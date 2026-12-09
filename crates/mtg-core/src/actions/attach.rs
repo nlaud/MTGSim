@@ -1,11 +1,9 @@
 //! Attach and unattach (rule 701.3).
 
-use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::TargetChoice;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
-use crate::zone::ZoneId;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::Effect;
 
@@ -51,24 +49,7 @@ impl Game {
                     CardType::Creature
                 };
                 if chars.card_types.contains(&wanted) && chars.controller == controller {
-                    if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
-                        let actual_target = self
-                            .pin(ZoneId::Battlefield, target_gid)
-                            .unwrap_or(target_gid);
-                        self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
-                            state.attached_to = Some(actual_target);
-                            // It gets a new place in the timestamp order (rule 613.7e).
-                            state.timestamp = crate::object::Stamp(0);
-                        });
-                        self.bump_characteristics_generation();
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::Attached {
-                                attachment: source_gid,
-                                target: Some(actual_target),
-                            },
-                            qty: Qty::ONE,
-                        });
-                    }
+                    self.set_attachment(source_gid, &Qty::ONE, Some(target_gid));
                 }
             }
         }
@@ -91,23 +72,9 @@ impl Game {
         ) else {
             return;
         };
-        if self.battlefield.find(target_gid).is_none() || self.battlefield.find(token).is_none() {
-            return;
+        if self.battlefield.find(target_gid).is_some() {
+            self.set_attachment(token, &Qty::ONE, Some(target_gid));
         }
-        let actual_target = self
-            .pin(ZoneId::Battlefield, target_gid)
-            .unwrap_or(target_gid);
-        self.modify_battlefield_state(token, &Qty::ONE, |state| {
-            state.attached_to = Some(actual_target);
-        });
-        self.bump_characteristics_generation();
-        self.game_events.push(GameEvent {
-            kind: GameEventKind::Attached {
-                attachment: token,
-                target: Some(actual_target),
-            },
-            qty: Qty::ONE,
-        });
     }
 
     pub(crate) fn action_unattach(
@@ -125,17 +92,6 @@ impl Game {
             .as_ref()
             .map(|s| s.old_group_id)
             .unwrap_or(context.source);
-        if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
-            self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
-                state.attached_to = None;
-            });
-            self.bump_characteristics_generation();
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::Unattached {
-                    attachment: source_gid,
-                },
-                qty: Qty::ONE,
-            });
-        }
+        self.set_attachment(source_gid, &Qty::ONE, None);
     }
 }

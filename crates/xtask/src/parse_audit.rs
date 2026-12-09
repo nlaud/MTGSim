@@ -49,11 +49,14 @@ struct FaceRow {
     oracle_text: String,
     power: Option<String>,
     toughness: Option<String>,
+    loyalty: Option<String>,
+    defense: Option<String>,
 }
 
 fn load_faces(conn: &Connection) -> anyhow::Result<Vec<FaceRow>> {
     let mut stmt = conn.prepare(
-        "SELECT f.name, f.mana_cost, f.type_line, f.oracle_text, f.power, f.toughness, c.layout \
+        "SELECT f.name, f.mana_cost, f.type_line, f.oracle_text, f.power, f.toughness, f.loyalty, f.defense, \
+         c.layout \
          FROM faces f JOIN cards c ON c.oracle_id = f.oracle_id \
          WHERE f.type_line NOT IN ('Card // Card', 'Card', 'Stickers') \
          ORDER BY f.name, f.face_index",
@@ -67,8 +70,10 @@ fn load_faces(conn: &Connection) -> anyhow::Result<Vec<FaceRow>> {
                 oracle_text: row.get(3)?,
                 power: row.get(4)?,
                 toughness: row.get(5)?,
+                loyalty: row.get(6)?,
+                defense: row.get(7)?,
             },
-            row.get::<_, String>(6)?,
+            row.get::<_, String>(8)?,
         ))
     })?;
     let mut out = Vec::new();
@@ -89,8 +94,8 @@ fn parse_face(f: &FaceRow) -> Result<mtg_ir::CardFace, mtg_text::ParseError> {
         Some(f.oracle_text.as_str()).filter(|s| !s.is_empty()),
         f.power.as_deref().filter(|s| !s.is_empty()),
         f.toughness.as_deref().filter(|s| !s.is_empty()),
-        None,
-        None,
+        f.loyalty.as_deref(),
+        f.defense.as_deref(),
     )
 }
 
@@ -251,10 +256,11 @@ mod tests {
         conn.execute_batch(
             "CREATE TABLE cards (oracle_id TEXT, layout TEXT);
              CREATE TABLE faces (oracle_id TEXT, face_index INTEGER, name TEXT, mana_cost TEXT,
-                type_line TEXT, oracle_text TEXT, power TEXT, toughness TEXT);
+                type_line TEXT, oracle_text TEXT, power TEXT, toughness TEXT,
+                loyalty TEXT, defense TEXT);
              INSERT INTO cards VALUES ('a', 'normal');
              INSERT INTO faces VALUES ('a', 0, 'Test Bolt', '{R}', 'Instant',
-                '~ deals 2 damage to any target.', NULL, NULL);",
+                '~ deals 2 damage to any target.', NULL, NULL, NULL, NULL);",
         )
         .expect("schema");
         let report = evaluate_audit(&conn).expect("audit");

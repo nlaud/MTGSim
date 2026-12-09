@@ -8,7 +8,7 @@ pub mod types;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use mtg_cards::{
@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeader;
 pub use types::*;
 
 /// The largest replay or pack upload: a pack of a large run is a few hundred megabytes.
@@ -123,7 +124,13 @@ pub fn app_with_options(options: ServerOptions) -> Router {
     }
 
     let index_file = options.web_dir.join("index.html");
-    let static_service = ServeDir::new(&options.web_dir).fallback(ServeFile::new(index_file));
+    // The browser asks whether a file changed before it uses its copy, so an updated app shows at
+    // once.
+    let static_service = SetResponseHeader::overriding(
+        ServeDir::new(&options.web_dir).fallback(ServeFile::new(index_file)),
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-cache"),
+    );
 
     let api_router = Router::new()
         .route("/cards/status", get(handle_cards_status))
@@ -855,6 +862,39 @@ mod tests {
             .to_bytes();
         let json: Value = serde_json::from_slice(&body_bytes).expect("invalid json response");
         assert_eq!(json["engineVersion"], mtg_core::ENGINE_VERSION);
+    }
+
+    #[tokio::test]
+    async fn the_browser_checks_the_web_files_before_it_uses_its_copy() {
+        let temp_web = tempdir().expect("failed to create tempdir");
+        let temp_cache = tempdir().expect("failed to create cache tempdir");
+        let temp_data = tempdir().expect("failed to create data tempdir");
+        fs::write(temp_web.path().join("index.html"), "<html></html>")
+            .expect("failed to write index.html");
+        let app = app_with_options(ServerOptions {
+            web_dir: temp_web.path().to_path_buf(),
+            cache_dir: temp_cache.path().to_path_buf(),
+            data_dir: temp_data.path().to_path_buf(),
+            scryfall_api_base: None,
+            ..Default::default()
+        });
+        for uri in ["/", "/decks/some-deck"] {
+            let request = Request::builder()
+                .uri(uri)
+                .body(Body::empty())
+                .expect("failed to build request");
+            let response = app
+                .clone()
+                .oneshot(request)
+                .await
+                .expect("failed to execute request");
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "no-cache",
+                "{uri}"
+            );
+        }
     }
 
     #[tokio::test]

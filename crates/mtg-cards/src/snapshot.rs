@@ -6,13 +6,16 @@ use crate::support::SupportStatus;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
+/// The fields that hold a card name or a text. A meld card names its partner and the result.
+const NAME_KEYS: [&str; 4] = ["name", "description", "partner", "into"];
+
 /// Empties every name and description in the tree, at any depth.
 fn strip_names(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
             for (key, child) in map {
                 match child {
-                    serde_json::Value::String(text) if key == "name" || key == "description" => {
+                    serde_json::Value::String(text) if NAME_KEYS.contains(&key.as_str()) => {
                         text.clear();
                     }
                     _ => strip_names(child),

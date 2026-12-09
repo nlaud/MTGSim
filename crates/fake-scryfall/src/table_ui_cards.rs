@@ -392,6 +392,15 @@ Synthetic Right Wing -> Synthetic Depths: You gain 3 life.
 Synthetic Depths: You gain 4 life.",
             serde_json::json!({}),
         ),
+        card(
+            604,
+            "Synthetic Burrow",
+            "",
+            "Dungeon",
+            "Synthetic Mouth: You gain 5 life.
+Synthetic Pool: You gain 6 life.",
+            serde_json::json!({}),
+        ),
         // Choices that are typed or searched as a permanent enters (rules 201.4, 205.3e).
         card(
             470,
@@ -1176,6 +1185,16 @@ Enchanted creature is a copy of the chosen permanent.",
                     }
                 ]
             }),
+        ),
+        // An attack trigger that makes the next spell cheaper, for a spell cast face down after it.
+        card(
+            605,
+            "Synthetic Rager",
+            "{0}",
+            "Creature - Human Berserker",
+            "Haste
+Whenever Synthetic Rager attacks, the next spell you cast this turn costs {1} less to cast.",
+            serde_json::json!({ "power": "3", "toughness": "2", "colors": ["R"], "color_identity": ["R"] }),
         ),
     ]
 }

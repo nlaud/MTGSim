@@ -564,6 +564,11 @@ pub enum Effect {
     RadiationCheck {
         player: PlayerRef,
     },
+    /// The player's speed increases by 1, up to 4; a player with no speed gets speed 1 (rules
+    /// 702.179c and 702.179d).
+    IncreaseSpeed {
+        player: PlayerRef,
+    },
     /// The turn ends (rule 725.1) or the combat phase ends (rule 725.2).
     EndTurnOrPhase {
         combat_only: bool,
@@ -993,6 +998,7 @@ impl Effect {
             | Self::TakeInitiative { player }
             | Self::GameResult { player, .. }
             | Self::GivePlayerCounters { player, .. }
+            | Self::CreateEmblem { player, .. }
             | Self::SacrificeChoice { player, .. }
             | Self::ExileTopOfLibrary { player, .. }
             | Self::LoseLife { player, .. } => match player {
@@ -1087,6 +1093,7 @@ impl Effect {
             | Self::TakeInitiative { player }
             | Self::GameResult { player, .. }
             | Self::GivePlayerCounters { player, .. }
+            | Self::CreateEmblem { player, .. }
             | Self::SacrificeChoice { player, .. }
             | Self::ExileTopOfLibrary { player, .. }
             | Self::LoseLife { player, .. } => match player {

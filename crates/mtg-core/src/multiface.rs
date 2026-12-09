@@ -194,6 +194,7 @@ pub fn available_face_options(
             is_arrangement: false,
             is_timestamp_order: false,
             is_sticker_keeper: false,
+            cost_now: None,
         }];
     }
 
@@ -214,6 +215,7 @@ pub fn available_face_options(
                     is_arrangement: false,
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
+                    cost_now: None,
                 },
                 FaceOption {
                     face_index: 1,
@@ -229,6 +231,7 @@ pub fn available_face_options(
                     is_arrangement: false,
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
+                    cost_now: None,
                 },
             ];
 
@@ -258,6 +261,7 @@ pub fn available_face_options(
                     is_arrangement: false,
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
+                    cost_now: None,
                 });
             }
 
@@ -282,6 +286,7 @@ pub fn available_face_options(
                 is_arrangement: false,
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
+                cost_now: None,
             })
             .collect(),
         CardLayout::Adventure if def.faces.len() >= 2 => vec![
@@ -299,6 +304,7 @@ pub fn available_face_options(
                 is_arrangement: false,
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
+                cost_now: None,
             },
             FaceOption {
                 face_index: 1,
@@ -314,6 +320,7 @@ pub fn available_face_options(
                 is_arrangement: false,
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
+                cost_now: None,
             },
         ],
         CardLayout::Prototype if def.faces.len() >= 2 => vec![
@@ -331,6 +338,7 @@ pub fn available_face_options(
                 is_arrangement: false,
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
+                cost_now: None,
             },
             FaceOption {
                 face_index: 1,
@@ -346,6 +354,7 @@ pub fn available_face_options(
                 is_arrangement: false,
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
+                cost_now: None,
             },
         ],
         _ => {
@@ -364,6 +373,7 @@ pub fn available_face_options(
                 is_arrangement: false,
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
+                cost_now: None,
             }];
 
             for cost in &face.additional_costs {
@@ -386,6 +396,7 @@ pub fn available_face_options(
                         is_arrangement: false,
                         is_timestamp_order: false,
                         is_sticker_keeper: false,
+                        cost_now: None,
                     });
                 }
             }
@@ -410,6 +421,7 @@ pub fn available_face_options(
                     is_arrangement: false,
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
+                    cost_now: None,
                 });
             }
 
@@ -430,6 +442,7 @@ pub fn available_face_options(
                         is_arrangement: false,
                         is_timestamp_order: false,
                         is_sticker_keeper: false,
+                        cost_now: None,
                     });
                 }
             }
@@ -450,6 +463,7 @@ pub fn available_face_options(
                         is_arrangement: false,
                         is_timestamp_order: false,
                         is_sticker_keeper: false,
+                        cost_now: None,
                     });
                 }
             }

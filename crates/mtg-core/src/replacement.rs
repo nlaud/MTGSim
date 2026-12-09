@@ -1147,8 +1147,12 @@ impl Game {
     }
 
     /// Asks the affected player which of several replacement or prevention effects applies
-    /// first (rule 616.1).
+    /// first (rule 616.1). A second event waits until the first one is settled.
     fn ask_replacement_choice(&mut self, choice: PendingReplacementChoice) {
+        if self.pending_replacement.is_some() {
+            self.queued_replacements.push(choice);
+            return;
+        }
         let active = collect_active_replacement_effects(self, None);
         let options = choice
             .candidate_ids
@@ -1336,11 +1340,16 @@ impl Game {
                 to,
                 qty,
             } => {
+                // The objects that move. Permanents that leave a pile behind get an id of their
+                // own, so that an ability about them does not mean the rest of the pile.
+                let mut mover = object;
                 let moved_group = match from {
                     ZoneId::Battlefield => {
                         let new_split_id = self.gen_group_id();
                         let g = self.battlefield.split_off(object, &qty, new_split_id);
-                        if g.is_some() {
+                        if let Some(split) = &g {
+                            mover = split.id;
+                            self.lki.record_split(object, mover);
                             self.bump_characteristics_generation();
                             self.move_combat_members(object, CombatMove::Left(new_split_id), &qty);
                         }
@@ -1537,6 +1546,7 @@ impl Game {
                     }
                     if let Some(group) = landed {
                         self.lki.record_move(object, to, group);
+                        self.lki.record_move(mover, to, group);
                         if to == ZoneId::Exile {
                             self.link_replaced_exile(object, &qty, group);
                         }
@@ -1557,7 +1567,11 @@ impl Game {
                         self.hold_stickers(keeper);
                     }
                     self.game_events.push(GameEvent {
-                        kind: GameEventKind::ZoneChange { object, from, to },
+                        kind: GameEventKind::ZoneChange {
+                            object: mover,
+                            from,
+                            to,
+                        },
                         qty,
                     });
                     if let Some(saga) = saga_entered {
@@ -1600,7 +1614,7 @@ impl Game {
                 if amount > Qty::ZERO {
                     // A shield counter is removed instead of the permanent being dealt damage.
                     if let TargetChoice::Object(gid) = target
-                        && self.consume_shield_counter(gid)
+                        && self.consume_shield_counter(gid, &qty)
                     {
                         return;
                     }
@@ -1609,6 +1623,7 @@ impl Game {
                             // A player who can't lose life is still dealt the damage (rule 119.8).
                             if !self.player_cant_lose_life(p.0) {
                                 self.players[p.0].life -= &amount;
+                                self.push_life_lost(p.0, &amount);
                             }
                             if is_combat {
                                 self.record_commander_damage(source, p.0, &amount);
@@ -1617,15 +1632,17 @@ impl Game {
                                 kind: GameEventKind::Damage {
                                     source,
                                     target,
-                                    amount,
+                                    amount: amount.clone(),
                                     excess: Qty::ZERO,
                                 },
                                 qty: Qty::ONE,
                             });
+                            self.gain_life_from_lifelink(source, amount);
                         }
                         TargetChoice::Object(gid) => {
                             let dmg = amount.to_i64().unwrap_or(0) as i32;
-                            let excess = self.excess_over_lethal(&target, &amount);
+                            let deathtouch = self.source_has_deathtouch(source);
+                            let excess = self.excess_over_lethal(&target, &amount, deathtouch);
                             let (is_planeswalker, is_battle) = self
                                 .battlefield
                                 .find(gid)
@@ -1665,19 +1682,22 @@ impl Game {
                             } else {
                                 self.modify_battlefield_state(gid, &qty, |state| {
                                     state.marked_damage += dmg;
+                                    state.deathtouch_damage |= deathtouch;
                                 })
                             };
 
-                            if modified.is_some() {
+                            if let Some(damaged) = modified {
+                                let all = &amount * &qty;
                                 self.game_events.push(GameEvent {
                                     kind: GameEventKind::Damage {
                                         source,
-                                        target,
+                                        target: TargetChoice::Object(damaged),
                                         amount,
                                         excess,
                                     },
                                     qty,
                                 });
+                                self.gain_life_from_lifelink(source, all);
                             }
                         }
                     }
@@ -1693,7 +1713,15 @@ impl Game {
                     return;
                 }
                 // A token is summoning sick like any permanent that just arrived (rule 302.6).
-                let state = ObjectState::new_token(definition.clone(), PlayerId(seat));
+                let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
+                // A Saga token enters with a lore counter like a Saga card (rule 715.3a).
+                let is_saga = definition
+                    .subtypes
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case("Saga"));
+                if is_saga {
+                    state.counters.insert(CounterKind::Lore, Qty::ONE);
+                }
                 let gid = self.gen_group_id();
                 let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
                 self.bump_characteristics_generation();
@@ -1719,6 +1747,9 @@ impl Game {
                     },
                     qty,
                 });
+                if is_saga {
+                    self.push_first_saga_chapter(actual_gid);
+                }
             }
             // Counters that can't be put on the permanent are not put on it (rule 113.6i).
             PendingEvent::PutCounters {
@@ -2074,7 +2105,14 @@ impl Game {
         let mut active = collect_active_replacement_effects(self, None);
         active.sort_by_key(enter_tier);
         for r in active {
-            if enter_tier(&r) == 3 && replacement_applies_to_event(self, &r, &ev) {
+            if enter_tier(&r) != 3 {
+                continue;
+            }
+            // Each permanent of a pile has an effect of its own (rule 614.5).
+            for _ in 0..replacement_copies(self, &r) {
+                if !replacement_applies_to_event(self, &r, &ev) {
+                    break;
+                }
                 apply_replacement_to_event(self, r.id, &mut ev);
             }
         }
@@ -2478,6 +2516,19 @@ impl Game {
                 counters.push((counter, qty));
             }
         }
+        // The copied permanent's own "enters with" effects apply to the copy (rule 614.12).
+        if choice.is_some()
+            && let Some((object, _)) = entering
+        {
+            for r in collect_active_replacement_effects(self, None) {
+                if enter_tier(&r) == 0
+                    && r.source == object
+                    && replacement_applies_to_event(self, &r, &ev)
+                {
+                    apply_replacement_to_event(self, r.id, &mut ev);
+                }
+            }
+        }
         self.pending_request = None;
         self.continue_enters(ev);
         if let Some((object, controller)) = entering {
@@ -2530,18 +2581,47 @@ impl Game {
 
         match crate::replacement::apply_replacement_chain(self, ev, applied_ids) {
             Ok(final_ev) => {
-                self.execute_final_event(final_ev);
                 self.pending_request = None;
-                self.decision_log
-                    .push(Decision::ChooseReplacement { option_index });
-                Ok(())
+                self.execute_final_event(final_ev);
+                self.resume_after_replacement();
             }
-            Err(next_choice) => {
-                self.ask_replacement_choice(*next_choice);
-                self.decision_log
-                    .push(Decision::ChooseReplacement { option_index });
-                Ok(())
+            Err(next_choice) => self.ask_replacement_choice(*next_choice),
+        }
+        self.decision_log
+            .push(Decision::ChooseReplacement { option_index });
+        Ok(())
+    }
+
+    /// Asks about the next event that waits, or lets the spell or ability that caused the events
+    /// go on (rule 608.2c).
+    pub(crate) fn resume_after_replacement(&mut self) {
+        if self.pending_request.is_some() {
+            return;
+        }
+        if self.pending_replacement.is_none() && !self.queued_replacements.is_empty() {
+            let next = self.queued_replacements.remove(0);
+            self.ask_replacement_choice(next);
+        } else {
+            self.after_enter_answer();
+        }
+    }
+
+    /// Forgets the choices of a player who left the game (rule 800.4a).
+    pub(crate) fn drop_replacement_choices(&mut self, seat: usize) {
+        self.queued_replacements.retain(|r| r.seat != seat);
+        if self
+            .pending_replacement
+            .as_ref()
+            .is_some_and(|r| r.seat == seat)
+        {
+            self.pending_replacement = None;
+            if matches!(
+                self.pending_request,
+                Some(DecisionRequest::ChooseReplacement { .. })
+            ) {
+                self.pending_request = None;
             }
+            self.resume_after_replacement();
         }
     }
 }

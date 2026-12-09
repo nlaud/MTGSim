@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, Decision, DecisionError, FormatConfig, Game, Group, ObjectState, PlayerId,
-    PriorityAction, Qty, SimpleCatalog,
+    AbilityBlock, BlockedAbility, CardDef, CardType, Decision, DecisionError, FormatConfig, Game,
+    Group, ObjectState, PlayerId, PriorityAction, Qty, SimpleCatalog,
 };
 use mtg_ir::ability::ActivationRestriction;
 use mtg_ir::cost::Cost;
@@ -180,7 +180,12 @@ fn test_activation_restrictions() {
     })
     .expect("activate once");
 
-    // Once activated, cannot activate again this turn
+    // Once activated, cannot activate again this turn, and the request says why.
+    assert!(game.blocked_abilities(0).contains(&BlockedAbility {
+        group_id: gid_once,
+        ability_index: 0,
+        reason: AbilityBlock::OncePerTurn,
+    }));
     let err = game.submit(Decision::ActivateAbility {
         group_id: gid_once,
         ability_index: 0,
@@ -200,6 +205,11 @@ fn test_activation_restrictions() {
         })
     );
 
+    assert!(game.blocked_abilities(0).contains(&BlockedAbility {
+        group_id: gid_chrono,
+        ability_index: 0,
+        reason: AbilityBlock::WrongTiming,
+    }));
     let err_chrono = game.submit(Decision::ActivateAbility {
         group_id: gid_chrono,
         ability_index: 0,
@@ -286,4 +296,51 @@ fn test_planeswalker_loyalty_and_death() {
     game.check_state_based_actions();
     assert!(game.battlefield.find(gid_sage).is_none());
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
+}
+
+/// A permanent whose ability is activated keeps its place among the other permanents: the
+/// table shows the battlefield in this order, so a permanent that moved would jump on screen.
+#[test]
+fn test_activation_keeps_the_place_of_the_permanent() {
+    let cat = test_catalog();
+    let mut game = setup_game(cat);
+    let mut ids = Vec::new();
+    for card in ["test-chrono", "test-once", "test-chrono"] {
+        let gid = game.gen_group_id();
+        let mut state = ObjectState::new_card(card, PlayerId(0));
+        state.summoning_sick = false;
+        // The two Chronos differ, so they stay two groups around the one in the middle.
+        state.tapped = ids.len() == 2;
+        game.battlefield.insert(state, Qty::ONE, false, gid);
+        ids.push(gid);
+    }
+    let _ = game.advance();
+    let order = |game: &Game| -> Vec<String> {
+        game.battlefield
+            .groups
+            .iter()
+            .map(|g| match &g.state.kind {
+                mtg_core::ObjectKind::Card(id) => id.clone(),
+                _ => String::new(),
+            })
+            .collect()
+    };
+    let before = order(&game);
+    game.submit(Decision::ActivateAbility {
+        group_id: ids[1],
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .expect("activate");
+    assert_eq!(order(&game), before);
+    // The first Chrono taps for its ability and stays first.
+    game.submit(Decision::ActivateAbility {
+        group_id: ids[0],
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .ok();
+    assert_eq!(order(&game), before);
 }

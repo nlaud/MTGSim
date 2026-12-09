@@ -136,8 +136,9 @@ impl Game {
             let mut rest = base;
             for id in owned_by_seat {
                 if self.catalog.get(id).is_some_and(|d| d.is_dungeon()) {
-                    sideboard.push(id.clone());
-                } else if let Some(pos) = rest.iter().position(|b| b == id) {
+                    continue;
+                }
+                if let Some(pos) = rest.iter().position(|b| b == id) {
                     rest.swap_remove(pos);
                 } else {
                     added.push(id.clone());

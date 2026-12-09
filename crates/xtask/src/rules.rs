@@ -305,12 +305,11 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
 }
 
 /// Runs .rules test files against the scenario engine.
-pub fn run_rules_test(repo_root: &Path, prefix: Option<&str>) -> anyhow::Result<()> {
-    let rules_dir = repo_root.join("tests/rules");
+pub fn run_rules_test(rules_dir: &Path, prefix: Option<&str>) -> anyhow::Result<()> {
     if !rules_dir.exists() {
         anyhow::bail!("Rules directory {:?} does not exist", rules_dir);
     }
-    let res = mtg_scenario::run_rules_suite(&rules_dir, prefix)?;
+    let res = mtg_scenario::run_rules_suite(rules_dir, prefix)?;
     println!(
         "Rules test summary: {} file(s) run, {} passed, {} pending, {} failed",
         res.files_run, res.passed, res.pending, res.failed

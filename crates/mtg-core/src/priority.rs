@@ -1,7 +1,7 @@
-use crate::decision::{BlockedCard, CastBlock, PriorityAction};
+use crate::decision::{AbilityBlock, BlockedAbility, BlockedCard, CastBlock, PriorityAction};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
-use crate::game::{Game, GameStage};
-use crate::object::{GroupId, ObjectKind, PlayerId};
+use crate::game::Game;
+use crate::object::{Group, GroupId, ObjectKind, PlayerId};
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
@@ -506,12 +506,247 @@ impl Game {
         blocked
     }
 
+    /// Why the seat cannot activate an activated ability of a permanent it controls now, or
+    /// the costs it pays with every increase and reduction (rule 602.1e) when it can.
+    #[allow(clippy::too_many_arguments)]
+    fn ability_blocker(
+        &self,
+        seat: usize,
+        group: &Group,
+        idx: usize,
+        costs: &[Cost],
+        effects: &[mtg_ir::Effect],
+        restrictions: &[mtg_ir::ability::ActivationRestriction],
+        is_loyalty: bool,
+        sorcery_time: bool,
+    ) -> Result<Vec<Cost>, AbilityBlock> {
+        use mtg_ir::ability::ActivationRestriction as R;
+        let adjusted = self.activation_costs(group, costs, false);
+        // A player can't begin to activate a prohibited ability (rule 602.5).
+        if self.activation_prohibited(group, false) {
+            return Err(AbilityBlock::Prohibited);
+        }
+        if (is_loyalty || restrictions.contains(&R::SorcerySpeed)) && !sorcery_time {
+            return Err(AbilityBlock::WrongTiming);
+        }
+        if restrictions
+            .iter()
+            .any(|r| matches!(r, R::CombatTiming(t) if !self.combat_timing_allows(t)))
+        {
+            return Err(AbilityBlock::WrongTiming);
+        }
+        let used = group
+            .state
+            .activations_this_turn
+            .get(&idx)
+            .copied()
+            .unwrap_or(0)
+            > 0;
+        if restrictions.contains(&R::OncePerTurn) && used {
+            return Err(AbilityBlock::OncePerTurn);
+        }
+        // Only one loyalty ability of a permanent each turn (rule 606.3).
+        if is_loyalty && group.state.loyalty_activated_this_turn {
+            return Err(AbilityBlock::OncePerTurn);
+        }
+        let class_level = group.state.class_level.max(1);
+        let charge = group
+            .state
+            .counters
+            .get(&CounterKind::Charge)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        if restrictions.iter().any(|r| match r {
+            R::ClassLevelIs(n) => class_level != *n,
+            R::ClassLevelAtLeast(n) => class_level < *n,
+            R::Solved => !group.state.solved,
+            R::ChargeAtLeast(n) => charge < i64::from(*n),
+            _ => false,
+        }) {
+            return Err(AbilityBlock::ConditionNotMet);
+        }
+        for cost in &adjusted {
+            self.cost_blocker(seat, group, idx, cost, &adjusted)?;
+        }
+        let specs: Vec<_> = effects
+            .iter()
+            .filter_map(|eff| eff.target_spec().cloned())
+            .collect();
+        if !self.targets_choosable(seat, Some(group.id), &specs) {
+            return Err(AbilityBlock::NoLegalTargets);
+        }
+        Ok(adjusted)
+    }
+
+    /// Why one cost of an activated ability cannot be paid now, if it cannot.
+    fn cost_blocker(
+        &self,
+        seat: usize,
+        group: &Group,
+        idx: usize,
+        cost: &Cost,
+        costs: &[Cost],
+    ) -> Result<(), AbilityBlock> {
+        let payable = match cost {
+            Cost::Tap => {
+                if group.state.tapped || self.declaring_attackers.contains(&group.id) {
+                    return Err(AbilityBlock::Tapped);
+                }
+                if !self.can_pay_tap_cost(group) {
+                    return Err(AbilityBlock::SummoningSick);
+                }
+                true
+            }
+            Cost::Loyalty(delta) => {
+                let loyalty = group
+                    .state
+                    .counters
+                    .get(&CounterKind::Loyalty)
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0);
+                if *delta < 0 && loyalty < -*delta {
+                    return Err(AbilityBlock::NotEnoughLoyalty);
+                }
+                true
+            }
+            Cost::SacrificeSelf => true,
+            Cost::SacrificeGranter => {
+                let granter = self.compute_characteristics(group).ability_granter(idx);
+                self.can_sacrifice_granter(seat, granter)
+            }
+            Cost::Sacrifice { filter, count } => {
+                self.can_pay_sacrifice(seat, group.id, filter, count)
+            }
+            Cost::PayLife(val) => match self.eval_defined_simple_value(val, seat) {
+                None => false,
+                Some(q) => {
+                    !matches!(val, Value::Fixed(_) | Value::CommanderColorIdentityCount(_))
+                        || self.can_pay_life(seat, &q)
+                }
+            },
+            Cost::Mana(mc) => {
+                let uses_source = costs
+                    .iter()
+                    .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
+                let affordable = if uses_source {
+                    self.can_afford_without(seat, mc, group.id)
+                } else {
+                    self.can_afford(seat, mc)
+                };
+                if !affordable {
+                    return Err(AbilityBlock::NotEnoughMana);
+                }
+                true
+            }
+            // Another untapped creature with power (rule 702.184a).
+            Cost::Station => !self.crew_options(seat, group.id).is_empty(),
+            Cost::Crew(power) => {
+                // A Vehicle can't crew itself (rule 702.122a).
+                let total_power =
+                    self.crew_options(seat, group.id)
+                        .iter()
+                        .fold(0i64, |acc, (_, q, p)| {
+                            acc.saturating_add(
+                                q.to_i64().unwrap_or(i64::MAX).saturating_mul(i64::from(*p)),
+                            )
+                        });
+                if total_power < i64::from(*power) {
+                    return Err(AbilityBlock::NotEnoughCrewPower);
+                }
+                true
+            }
+            Cost::Untap => self.can_pay_untap_cost(group),
+            Cost::PayPlayerCounters { kind, count } => {
+                self.can_pay_player_counters_cost(seat, *kind, count)
+            }
+            Cost::DiscardCard(val) => {
+                let req = match val {
+                    Value::Fixed(q) => q.to_i64().unwrap_or(0).max(0) as usize,
+                    _ => 1,
+                };
+                let hand_count = self.players[seat]
+                    .hand
+                    .groups
+                    .iter()
+                    .map(|g| g.qty.to_i64().unwrap_or(1).max(1) as usize)
+                    .sum::<usize>();
+                hand_count >= req
+            }
+            Cost::Kicker(mc) => {
+                if !self.can_afford(seat, mc) {
+                    return Err(AbilityBlock::NotEnoughMana);
+                }
+                true
+            }
+            Cost::Flashback(_)
+            | Cost::Morph(_)
+            | Cost::Mutate(_)
+            | Cost::Megamorph(_)
+            | Cost::Disguise(_)
+            | Cost::ManaCostOf(_)
+            | Cost::MayExileFromGraveyard { .. }
+            | Cost::ExileSelfFromGraveyard => false,
+        };
+        if payable {
+            Ok(())
+        } else {
+            Err(AbilityBlock::CannotPayCost)
+        }
+    }
+
+    /// The activated abilities of the seat's permanents that `legal_priority_actions` leaves
+    /// out, each with the reason, so the table can say why one cannot be used now.
+    pub fn blocked_abilities(&self, seat: usize) -> Vec<BlockedAbility> {
+        let sorcery_time = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
+            && seat == self.active_player
+            && self.stack.runs.is_empty();
+        let mut blocked = Vec::new();
+        for group in &self.battlefield.groups {
+            if self.effective_controller(group) != seat || !self.has_card_def(&group.state.kind) {
+                continue;
+            }
+            for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
+                let Ability::Activated {
+                    costs,
+                    effects,
+                    is_mana_ability,
+                    restrictions,
+                } = ab
+                else {
+                    continue;
+                };
+                let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
+                if *is_mana_ability && !is_loyalty {
+                    continue;
+                }
+                if let Err(reason) = self.ability_blocker(
+                    seat,
+                    group,
+                    idx,
+                    costs,
+                    effects,
+                    restrictions,
+                    is_loyalty,
+                    sorcery_time,
+                ) {
+                    blocked.push(BlockedAbility {
+                        group_id: group.id,
+                        ability_index: idx,
+                        reason,
+                    });
+                }
+            }
+        }
+        blocked
+    }
+
     pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
 
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let is_active = seat == self.active_player;
         let stack_empty = self.stack.runs.is_empty();
+        let sorcery_time = main_phase && is_active && stack_empty;
 
         // 1. Play Land (rule 305.1)
         if self.land_play_blocker(seat).is_none() {
@@ -623,218 +858,22 @@ impl Game {
                 if *is_mana_ability && !is_loyalty {
                     continue;
                 }
-                // Effects that make activated abilities cost more or less (rule 602.1e).
-                let adjusted = self.activation_costs(group, costs, false);
-                let costs = &adjusted;
-                // A player can't begin to activate a prohibited ability (rule 602.5).
-                if self.activation_prohibited(group, false) {
+                let Ok(costs) = self.ability_blocker(
+                    seat,
+                    group,
+                    idx,
+                    costs,
+                    effects,
+                    restrictions,
+                    is_loyalty,
+                    sorcery_time,
+                ) else {
                     continue;
-                }
-
-                // Restriction checks
-                let sorcery_speed = is_loyalty
-                    || restrictions.contains(&mtg_ir::ability::ActivationRestriction::SorcerySpeed);
-                if sorcery_speed && !(main_phase && is_active && stack_empty) {
-                    continue;
-                }
-                if restrictions.iter().any(|r| {
-                    matches!(
-                        r,
-                        mtg_ir::ability::ActivationRestriction::CombatTiming(t)
-                            if !self.combat_timing_allows(t)
-                    )
-                }) {
-                    continue;
-                }
-                if restrictions.contains(&mtg_ir::ability::ActivationRestriction::OncePerTurn)
-                    && group
-                        .state
-                        .activations_this_turn
-                        .get(&idx)
-                        .copied()
-                        .unwrap_or(0)
-                        > 0
-                {
-                    continue;
-                }
-                if is_loyalty && group.state.loyalty_activated_this_turn {
-                    continue;
-                }
-                let class_level = group.state.class_level.max(1);
-                if restrictions.iter().any(|r| match r {
-                    mtg_ir::ability::ActivationRestriction::ClassLevelIs(n) => class_level != *n,
-                    mtg_ir::ability::ActivationRestriction::ClassLevelAtLeast(n) => {
-                        class_level < *n
-                    }
-                    mtg_ir::ability::ActivationRestriction::Solved => !group.state.solved,
-                    mtg_ir::ability::ActivationRestriction::ChargeAtLeast(n) => {
-                        group
-                            .state
-                            .counters
-                            .get(&mtg_ir::obj_ref::CounterKind::Charge)
-                            .and_then(|q| q.to_i64())
-                            .unwrap_or(0)
-                            < i64::from(*n)
-                    }
-                    _ => false,
-                }) {
-                    continue;
-                }
-
-                // Cost checks
-                let mut can_pay = true;
-                for cost in costs {
-                    match cost {
-                        Cost::Tap => {
-                            if !self.can_pay_tap_cost(group) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Loyalty(delta) => {
-                            if *delta < 0 {
-                                let cur = group
-                                    .state
-                                    .counters
-                                    .get(&CounterKind::Loyalty)
-                                    .and_then(|q| q.to_i64())
-                                    .unwrap_or(0);
-                                if cur < -*delta {
-                                    can_pay = false;
-                                    break;
-                                }
-                            }
-                        }
-                        Cost::SacrificeSelf => {}
-                        Cost::SacrificeGranter => {
-                            let granter = self.compute_characteristics(group).ability_granter(idx);
-                            if !self.can_sacrifice_granter(seat, granter) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Sacrifice { filter, count } => {
-                            if !self.can_pay_sacrifice(seat, group.id, filter, count) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::PayLife(val) => {
-                            let Some(q) = self.eval_defined_simple_value(val, seat) else {
-                                can_pay = false;
-                                break;
-                            };
-                            if matches!(
-                                val,
-                                Value::Fixed(_) | Value::CommanderColorIdentityCount(_)
-                            ) && !self.can_pay_life(seat, &q)
-                            {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Mana(mc) => {
-                            let uses_source = costs
-                                .iter()
-                                .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
-                            let affordable = if uses_source {
-                                self.can_afford_without(seat, mc, group.id)
-                            } else {
-                                self.can_afford(seat, mc)
-                            };
-                            if !affordable {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Station => {
-                            // Another untapped creature with power (rule 702.184a).
-                            if self.crew_options(seat, group.id).is_empty() {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Crew(power) => {
-                            // A Vehicle can't crew itself (rule 702.122a).
-                            let total_power = self.crew_options(seat, group.id).iter().fold(
-                                0i64,
-                                |acc, (_, q, p)| {
-                                    acc.saturating_add(
-                                        q.to_i64()
-                                            .unwrap_or(i64::MAX)
-                                            .saturating_mul(i64::from(*p)),
-                                    )
-                                },
-                            );
-                            if total_power < i64::from(*power) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Untap => {
-                            if !self.can_pay_untap_cost(group) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::PayPlayerCounters { kind, count } => {
-                            if !self.can_pay_player_counters_cost(seat, *kind, count) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::DiscardCard(val) => {
-                            let req = match val {
-                                Value::Fixed(q) => q.to_i64().unwrap_or(0).max(0) as usize,
-                                _ => 1,
-                            };
-                            let hand_count = self.players[seat]
-                                .hand
-                                .groups
-                                .iter()
-                                .map(|g| g.qty.to_i64().unwrap_or(1).max(1) as usize)
-                                .sum::<usize>();
-                            if hand_count < req {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Kicker(mc) => {
-                            if !self.can_afford(seat, mc) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Flashback(_)
-                        | Cost::Morph(_)
-                        | Cost::Mutate(_)
-                        | Cost::Megamorph(_)
-                        | Cost::Disguise(_)
-                        | Cost::ManaCostOf(_)
-                        | Cost::MayExileFromGraveyard { .. }
-                        | Cost::ExileSelfFromGraveyard => {
-                            can_pay = false;
-                            break;
-                        }
-                    }
-                }
-                if !can_pay {
-                    continue;
-                }
-
-                // Target checks
-                let specs: Vec<_> = effects
-                    .iter()
-                    .filter_map(|eff| eff.target_spec().cloned())
-                    .collect();
-                if !self.targets_choosable(seat, Some(group.id), &specs) {
-                    continue;
-                }
-
+                };
                 actions.push(PriorityAction::ActivateAbility {
                     group_id: group.id,
                     ability_index: idx,
-                    qty: activation_qty(costs, group),
+                    qty: activation_qty(&costs, group),
                     is_mana_ability: false,
                 });
             }
@@ -983,8 +1022,7 @@ impl Game {
                         self.resolve_top_of_stack();
                         self.release_pins();
                         if let Some(go) = self.check_state_based_actions() {
-                            self.stage = GameStage::Over(go.clone());
-                            self.pending_request = Some(DecisionRequest::GameOver(go));
+                            self.end_game(go);
                             return Ok(());
                         }
                         if self.pending_request.is_some() {

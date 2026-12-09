@@ -126,18 +126,37 @@ impl Game {
         self.ignored_statics.contains(&(source, index, player))
     }
 
-    /// Pays to end an effect of the permanent, which is a creature again (rule 116.2c).
+    /// Pays for a special action of a card or permanent (rule 116.2). Returns false while the
+    /// player still has to pay.
+    pub(crate) fn pay_for_special(
+        &mut self,
+        seat: usize,
+        cost: &ManaCost,
+        group_id: GroupId,
+        special: SpecialActionKind,
+    ) -> Result<bool, DecisionError> {
+        self.pay_for_action(
+            seat,
+            cost,
+            crate::decision::Decision::Special { group_id, special },
+        )
+    }
+
+    /// Pays to end an effect of the permanent, which is a creature again (rule 116.2c). Returns
+    /// false while the player still has to pay.
     pub(crate) fn end_effect_by_cost(
         &mut self,
         seat: usize,
         group_id: GroupId,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<bool, DecisionError> {
         let mana = self
             .battlefield
             .find(group_id)
             .and_then(|group| self.end_effect_cost(group))
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-        self.auto_pay_mana(seat, &mana, &[])?;
+        if !self.pay_for_special(seat, &mana, group_id, SpecialActionKind::EndEffect)? {
+            return Ok(false);
+        }
         let ids: Vec<_> = self
             .continuous_effects
             .iter()
@@ -147,23 +166,24 @@ impl Game {
         self.continuous_effects.retain(|r| !ids.contains(&r.id));
         let _ = self.modify_battlefield_state(group_id, &crate::qty::Qty::ONE, |state| {
             state.applied_effects.retain(|id| !ids.contains(id));
-            state.attached_to = None;
         });
+        self.set_attachment(group_id, &crate::qty::Qty::ONE, None);
         self.bump_characteristics_generation();
         self.log_events.push(LogEvent::Note(format!(
             "Seat {} pays to end an effect",
             seat + 1
         )));
-        Ok(())
+        Ok(true)
     }
 
-    /// Takes the special action that an ability of the card or permanent allows.
+    /// Takes the special action that an ability of the card or permanent allows. Returns false
+    /// while the player still has to pay.
     pub(crate) fn use_special_ability(
         &mut self,
         seat: usize,
         group_id: GroupId,
         ability_index: usize,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<bool, DecisionError> {
         if self.players[seat].hand.find(group_id).is_some() {
             // Discarding the card, any time the player has priority (rule 116.2e).
             let qty = crate::qty::Qty::ONE;
@@ -192,7 +212,10 @@ impl Game {
                 return Err(DecisionError::ObjectNotFound(group_id.0));
             };
             let mana = Self::special_action_mana(cost).unwrap_or_default();
-            self.auto_pay_mana(seat, &mana, &[])?;
+            let special = SpecialActionKind::UseAbility { ability_index };
+            if !self.pay_for_special(seat, &mana, group_id, special)? {
+                return Ok(false);
+            }
             self.ignored_statics
                 .push((group_id, ability_index.wrapping_sub(1), seat));
             self.log_events.push(LogEvent::Note(format!(
@@ -202,6 +225,6 @@ impl Game {
         } else {
             return Err(DecisionError::ObjectNotFound(group_id.0));
         }
-        Ok(())
+        Ok(true)
     }
 }

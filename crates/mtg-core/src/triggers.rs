@@ -1,3 +1,4 @@
+use crate::ability_piles::{OnceKey, once_key, same_event_for};
 use crate::catalog::CardType;
 use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, TriggerGroupView};
@@ -17,6 +18,7 @@ use mtg_ir::trigger::{
     Trigger, TriggeredAbility,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// A delayed triggered ability (rule 603.7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,23 +120,27 @@ impl Game {
         }
         self.turn_events.1.extend(events.iter().cloned());
         // Permanents that left the battlefield together see each other leave (rule 603.10a).
-        let mut left: Vec<GroupId> = Vec::new();
+        let mut left: Vec<(GroupId, Qty)> = Vec::new();
         for event in &events {
             if let GameEventKind::ZoneChange {
                 object,
                 from: ZoneId::Battlefield,
                 ..
             } = &event.kind
-                && !left.contains(object)
             {
-                left.push(*object);
+                match left.iter_mut().find(|(id, _)| id == object) {
+                    Some((_, qty)) => *qty += &event.qty,
+                    None => left.push((*object, event.qty.clone())),
+                }
             }
         }
+        let mut once = HashSet::new();
         for event in &events {
             self.collect_inherent_event_triggers(event);
             self.collect_initiative_event_triggers(event);
+            self.collect_speed_trigger(event);
             self.collect_siege_defeat_trigger(event);
-            self.collect_event_triggers(event, &left);
+            self.collect_event_triggers(event, &left, &mut once);
         }
     }
 
@@ -261,13 +267,13 @@ impl Game {
     /// already waiting or on the stack does not trigger again until it has left them.
     fn check_state_triggers(&mut self) {
         for g_idx in 0..self.battlefield.groups.len() {
-            let (gid, ctrl, card_id) = {
+            let (gid, ctrl, card_id, pile) = {
                 let g = &self.battlefield.groups[g_idx];
                 let cid = match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                (g.id, self.effective_controller(g), cid)
+                (g.id, self.effective_controller(g), cid, g.qty.clone())
             };
             let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
             for (ab_idx, ab) in abilities.iter().enumerate() {
@@ -307,7 +313,7 @@ impl Game {
                     ta.clone(),
                     ctrl,
                     TriggerContext::default(),
-                    Qty::ONE,
+                    pile.clone(),
                     self.trigger_granter(ta, granters.get(ab_idx).copied().flatten()),
                     copy_links.get(ab_idx).copied().flatten(),
                 );
@@ -348,7 +354,7 @@ impl Game {
                     ta.clone(),
                     src.controller,
                     TriggerContext::default(),
-                    Qty::ONE,
+                    src.qty.clone(),
                     None,
                     None,
                 );
@@ -385,13 +391,13 @@ impl Game {
 
         // Check battlefield permanents
         for g_idx in 0..self.battlefield.groups.len() {
-            let (gid, ctrl, card_id) = {
+            let (gid, ctrl, card_id, pile) = {
                 let g = &self.battlefield.groups[g_idx];
                 let cid = match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                (g.id, self.effective_controller(g), cid)
+                (g.id, self.effective_controller(g), cid, g.qty.clone())
             };
 
             let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
@@ -418,7 +424,7 @@ impl Game {
                             ta.clone(),
                             ctrl,
                             TriggerContext::default(),
-                            Qty::ONE,
+                            pile.clone(),
                             granter,
                             copy_link,
                         );
@@ -444,7 +450,7 @@ impl Game {
                         ta.clone(),
                         src.controller,
                         TriggerContext::default(),
-                        Qty::ONE,
+                        src.qty.clone(),
                         None,
                         None,
                     );
@@ -540,7 +546,14 @@ impl Game {
     }
 
     /// Evaluates game events against battlefield, graveyard, delayed, and granted triggers.
-    fn collect_event_triggers(&mut self, event: &GameEvent, left: &[GroupId]) {
+    /// `left` has the permanents that left the battlefield in these events, and `once` the
+    /// "one or more" abilities that these events triggered already.
+    fn collect_event_triggers(
+        &mut self,
+        event: &GameEvent,
+        left: &[(GroupId, Qty)],
+        once: &mut HashSet<OnceKey>,
+    ) {
         // 1. Permanents on the battlefield
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, state, qty) = {
@@ -567,19 +580,10 @@ impl Game {
                 let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
                 let copy_link = copy_links.get(ab_idx).copied().flatten();
 
-                if let Some(ctx) = self.matches_event_trigger(ta, gid, ctrl, &state, event) {
-                    let trigger_qty = if match &ta.trigger {
-                        Trigger::Event { one_or_more, .. } => *one_or_more,
-                        _ => false,
-                    } {
-                        Qty::ONE
-                    } else if matches!(ta.trigger, Trigger::Event { event: EventPattern::ZoneChange { ref filter, .. }, .. } if matches!(filter, Filter::SelfRef))
-                    {
-                        event.qty.clone()
-                    } else {
-                        // Multiplied by the permanent's quantity if it represents a pile
-                        &qty * &event.qty
-                    };
+                if let Some((ctx, trigger_qty)) =
+                    self.pile_event_triggers(ta, gid, &qty, ctrl, &state, event)
+                    && once_key(ta, gid, ab_idx, event).is_none_or(|key| once.insert(key))
+                {
                     // Effects that make it trigger an additional time (rule 603.2d).
                     let extra = self.additional_trigger_times(
                         self.battlefield.groups.get(g_idx),
@@ -612,8 +616,14 @@ impl Game {
                 {
                     continue;
                 }
-                if let Some(ctx) =
-                    self.matches_event_trigger(ta, src.gid, src.controller, &src.state, event)
+                if let Some((ctx, trigger_qty)) = self.pile_event_triggers(
+                    ta,
+                    src.gid,
+                    &src.qty,
+                    src.controller,
+                    &src.state,
+                    event,
+                ) && once_key(ta, src.gid, *ab_idx, event).is_none_or(|key| once.insert(key))
                 {
                     self.try_add_pending_trigger(
                         src.gid,
@@ -622,7 +632,7 @@ impl Game {
                         ta.clone(),
                         src.controller,
                         ctx,
-                        event.qty.clone(),
+                        trigger_qty,
                         None,
                         None,
                     );
@@ -639,14 +649,14 @@ impl Game {
             GameEventKind::Death { object } => Some(*object),
             _ => None,
         };
-        let mut lki_sources: Vec<GroupId> = left.to_vec();
+        let mut lki_sources: Vec<(GroupId, Qty)> = left.to_vec();
         if let Some(object) = lki_object
-            && !lki_sources.contains(&object)
+            && !lki_sources.iter().any(|(id, _)| *id == object)
         {
-            lki_sources.push(object);
+            lki_sources.push((object, event.qty.clone()));
         }
         if lki_object.is_some() {
-            for object in lki_sources {
+            for (object, pile) in lki_sources {
                 let Some(snapshot) = self.lki.get(object).cloned() else {
                     continue;
                 };
@@ -701,21 +711,16 @@ impl Game {
                             continue;
                         };
 
-                        if let Some(ctx) = self.matches_event_trigger(
+                        if let Some((ctx, trigger_qty)) = self.pile_event_triggers(
                             ta,
                             snapshot.old_group_id,
+                            &pile,
                             ctrl,
                             &snapshot.state,
                             event,
-                        ) {
-                            let trigger_qty = if match &ta.trigger {
-                                Trigger::Event { one_or_more, .. } => *one_or_more,
-                                _ => false,
-                            } {
-                                Qty::ONE
-                            } else {
-                                event.qty.clone()
-                            };
+                        ) && once_key(ta, snapshot.old_group_id, ab_idx, event)
+                            .is_none_or(|key| once.insert(key))
+                        {
                             let extra = self.additional_trigger_times(None, &snapshot.state, event);
                             let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
 
@@ -848,6 +853,7 @@ impl Game {
                 && pt.controller == controller
                 && pt.granter == granter
                 && pt.copy_link == copy_link
+                && same_event_for(&ability, &pt.trigger_context, &trigger_context)
         }) {
             existing.qty += qty;
         } else {
@@ -873,7 +879,7 @@ impl Game {
     }
 
     /// Matches a triggered ability's event pattern against a game event.
-    fn matches_event_trigger(
+    pub(crate) fn matches_event_trigger(
         &self,
         ta: &TriggeredAbility,
         source_gid: GroupId,
@@ -1305,27 +1311,23 @@ impl Game {
                 combat_only,
                 excess_only,
             } => {
-                if *excess_only
-                    && !matches!(&event.kind, GameEventKind::Damage { excess, .. } if excess.is_positive())
-                {
-                    return None;
-                }
-                let (tgt, amt, is_combat) = match &event.kind {
-                    GameEventKind::Damage { target, amount, .. } => {
-                        (*target, amount.clone(), false)
-                    }
-                    GameEventKind::CombatDamage(cde) => {
-                        let target_choice = match cde.target {
-                            crate::combat::CombatDamageTarget::Group(g) => TargetChoice::Object(g),
-                            crate::combat::CombatDamageTarget::Player(p) => {
-                                TargetChoice::Player(PlayerId(p))
-                            }
-                        };
-                        (target_choice, cde.amount.clone(), true)
-                    }
+                // A permanent that several sources deal combat damage at once is dealt damage
+                // once (rule 510.2).
+                let (tgt, amt, excess, is_combat) = match &event.kind {
+                    GameEventKind::Damage {
+                        target,
+                        amount,
+                        excess,
+                        ..
+                    } => (*target, amount.clone(), excess, false),
+                    GameEventKind::TookCombatDamage {
+                        object,
+                        amount,
+                        excess,
+                    } => (TargetChoice::Object(*object), amount.clone(), excess, true),
                     _ => return None,
                 };
-                if *combat_only && !is_combat {
+                if (*combat_only && !is_combat) || (*excess_only && !excess.is_positive()) {
                     return None;
                 }
                 match tgt {
@@ -1958,8 +1960,15 @@ impl Game {
                 })
             }
             EventPattern::Unattached { attachment } => {
-                let GameEventKind::Unattached { attachment: att } = &event.kind else {
-                    return None;
+                // An attachment that leaves the battlefield becomes unattached too (rule 701.3d).
+                let (att, host) = match &event.kind {
+                    GameEventKind::Unattached { attachment, from } => (attachment, *from),
+                    GameEventKind::ZoneChange {
+                        object,
+                        from: ZoneId::Battlefield,
+                        ..
+                    } => (object, self.lki.get(*object)?.state.attached_to?),
+                    _ => return None,
                 };
                 if matches!(attachment, Filter::SelfRef) {
                     if *att != source_gid {
@@ -1977,7 +1986,7 @@ impl Game {
                 }
                 Some(TriggerContext {
                     triggering_object: self
-                        .snapshot_object(*att, ZoneId::Battlefield)
+                        .snapshot_object(host, ZoneId::Battlefield)
                         .map(Box::new),
                     triggering_player: None,
                     amount: Some(Qty::ONE),
@@ -2646,6 +2655,9 @@ impl Game {
                     .or_else(|| self.lki.get(id).map(|s| &s.state))
                     .is_some_and(|state| self.chose_word(state, word))
             }),
+            Condition::CanMeldWith { partner } => {
+                source.is_some_and(|id| self.meld_partner(controller, id, partner).is_some())
+            }
             Condition::PaidAsEntered => source.is_some_and(|id| {
                 self.battlefield
                     .find(id)
@@ -2740,21 +2752,35 @@ impl Game {
         }
     }
 
-    /// Snapshot an object in a zone for trigger context / lookback.
     /// The types a permanent has now, from layer 4 (rule 613.1d), for last known information.
     pub fn types_in_play(&self, id: GroupId) -> Option<crate::zone::SnapshotTypes> {
         let group = self.battlefield.find(id)?;
-        let chars = self.compute_characteristics(group);
-        let modified = group.state.has_counters() || chars.modified_by_attachment;
-        Some(crate::zone::SnapshotTypes {
-            modified,
+        Some(self.snapshot_types(id, &group.state, self.compute_characteristics(group)))
+    }
+
+    /// What last known information keeps of the characteristics of a permanent.
+    pub(crate) fn snapshot_types(
+        &self,
+        id: GroupId,
+        state: &ObjectState,
+        chars: crate::continuous::ComputedCharacteristics,
+    ) -> crate::zone::SnapshotTypes {
+        crate::zone::SnapshotTypes {
+            modified: state.has_counters() || chars.modified_by_attachment,
             card_types: chars.card_types,
             supertypes: chars.supertypes,
             subtypes: chars.subtypes,
             colors: chars.colors,
             power: chars.power,
             toughness: chars.toughness,
-        })
+            attachments: self
+                .battlefield
+                .groups
+                .iter()
+                .filter(|g| g.state.attached_to == Some(id))
+                .map(|g| g.id)
+                .collect(),
+        }
     }
 
     /// Whether the object had a type when its snapshot was taken: the type in play when the
@@ -2762,11 +2788,9 @@ impl Game {
     pub fn snapshot_has_type(&self, snapshot: &ObjectSnapshot, card_type: CardType) -> bool {
         match &snapshot.types {
             Some(types) => types.card_types.contains(&card_type),
-            None => self.get_card_def(&snapshot.state.kind).is_some_and(|d| {
-                d.active_face(&snapshot.state)
-                    .card_types
-                    .contains(&card_type)
-            }),
+            None => self
+                .get_card_def(&snapshot.state.kind)
+                .is_some_and(|d| d.seen_face(&snapshot.state).card_types.contains(&card_type)),
         }
     }
 
@@ -2833,7 +2857,14 @@ impl Game {
                     .map(|g| g.state.attached_to)
                     .or_else(|| self.lki.get(source_gid).map(|s| s.state.attached_to))
                     .flatten();
-                snapshot.state.attached_to == Some(source_gid)
+                // An Equipment stays on the battlefield and is unattached by now, so the object
+                // itself remembers what was attached to it (rule 603.10a).
+                let was_attached = snapshot
+                    .types
+                    .as_ref()
+                    .is_some_and(|t| t.attachments.contains(&source_gid));
+                was_attached
+                    || snapshot.state.attached_to == Some(source_gid)
                     || source_attached == Some(snapshot.old_group_id)
             }
             Filter::Controller(tc) => match tc {
@@ -2954,7 +2985,7 @@ impl Game {
         pt.source_card_id
             .as_deref()
             .map(|id| self.card_name(id))
-            .unwrap_or_else(|| "Ability".to_string())
+            .unwrap_or_else(|| self.group_name(pt.source_group_id))
     }
 
     /// The text of a waiting trigger's own ability: the rules text line of the card face the
@@ -2971,13 +3002,8 @@ impl Game {
                     .and_then(|id| self.catalog.get(id))
             });
         let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
-        if let Some(text) = self.ability_rules_text(source, &wanted) {
-            return text;
-        }
-        match &pt.ability.trigger {
-            Trigger::Phase { step, .. } => format!("At the {}", step_label(*step)),
-            _ => "A triggered ability".to_string(),
-        }
+        self.ability_rules_text(source, &wanted)
+            .unwrap_or_else(|| crate::ability_text::describe_ability(&wanted))
     }
 
     /// Puts all waiting pending triggers on the stack in APNAP order (rule 603.3b).
@@ -2986,6 +3012,7 @@ impl Game {
         self.pending_triggers
             .retain(|pt| !self.players[pt.controller].lost);
         if self.pending_triggers.is_empty() {
+            self.release_pins();
             return None;
         }
 
@@ -3010,7 +3037,12 @@ impl Game {
                 continue;
             }
 
-            let need_ordering = indices.len() >= 2
+            // One ability that triggered for several objects goes on the stack without a question.
+            let origin = |idx: usize| {
+                let trigger = &self.pending_triggers[idx];
+                (trigger.source_group_id, &trigger.ability)
+            };
+            let need_ordering = indices.iter().any(|&idx| origin(idx) != origin(indices[0]))
                 && !indices
                     .iter()
                     .all(|&idx| self.pending_triggers[idx].ordered);
@@ -3196,6 +3228,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));
+        self.hold_acted_on(new_gid);
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
@@ -3239,21 +3272,6 @@ fn names_opponent(filter: &Filter) -> bool {
         Filter::Controller(mtg_ir::filter::TargetController::Opponent) => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_opponent),
         _ => false,
-    }
-}
-
-fn step_label(step: mtg_ir::trigger::StepPattern) -> &'static str {
-    use mtg_ir::trigger::StepPattern::*;
-    match step {
-        BeginningOfUpkeep => "beginning of upkeep",
-        BeginningOfDraw => "beginning of the draw step",
-        BeginningOfPreCombatMain => "beginning of the precombat main phase",
-        BeginningOfCombat => "beginning of combat",
-        EndOfCombat => "end of combat",
-        BeginningOfPostCombatMain => "beginning of the postcombat main phase",
-        BeginningOfEndStep => "beginning of the end step",
-        BeginningOfFirstMain => "beginning of the first main phase",
-        BeginningOfSecondMain => "beginning of the second main phase",
     }
 }
 

@@ -1,5 +1,6 @@
 use crate::continuous::{ComputedCharacteristics, EffectId};
 use crate::events::CombatDamageEvent;
+use crate::facedown::FACE_DOWN_NAME;
 use crate::game::{Game, LogEvent};
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, PlayerId, TargetChoice};
@@ -75,7 +76,7 @@ pub struct ObjectViewState {
     #[ts(optional)]
     pub art_source: Option<crate::copy::ArtSource>,
     /// The face in use, for a card with more than one face.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub current_face: Option<usize>,
     /// The value of X announced for a spell on the stack (rule 107.3).
@@ -108,21 +109,21 @@ pub struct ObjectViewState {
     pub prepared: bool,
     /// For a face-down permanent its controller sees: what turning it face up costs
     /// (rules 708.5 and 708.7).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub turn_up_cost: Option<mtg_ir::mana::ManaCost>,
     /// What its controller pays to end the effect that made the permanent an Aura, while that
     /// effect lasts (rule 116.2c).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
     /// What the permanent chose, such as a color or a card name, for its other abilities
     /// (rule 607.2d).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub chosen_text: Option<String>,
     /// The name of the card the permanent noted (rule 707.14).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub noted_card_name: Option<String>,
     /// Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
@@ -223,7 +224,7 @@ impl GroupView {
                 kicker_paid: g.state.kicker_paid,
                 cast_with_flashback: g.state.cast_with_flashback,
                 commander: g.state.commander_id(),
-                unlocked: g.state.unlocked,
+                unlocked: g.state.unlocked & 3,
                 class_level: chars
                     .filter(|c| c.subtypes.iter().any(|t| t.eq_ignore_ascii_case("Class")))
                     .map_or(0, |_| g.state.class_level.max(1)),
@@ -323,6 +324,11 @@ pub struct SeatView {
     /// What the abilities on the stack say.
     #[serde(default)]
     pub stack_texts: Vec<StackText>,
+    /// What the activated abilities of the permanents and of the cards in graveyards say. Only
+    /// a view for a person has it: the server fills it in with [`Game::ability_texts`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ability_texts: Option<Vec<AbilityText>>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
     /// Each commander: how often it was cast from the command zone, its tax now and the combat
@@ -437,20 +443,20 @@ pub struct BattlefieldCharacteristics {
     pub abilities: Vec<Ability>,
     pub trace: Vec<crate::continuous::LayerTraceStep>,
     /// What ending the effect that made the permanent an Aura costs (rule 116.2c).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
     /// The name the permanent has now, when it is not the printed one.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub current_name: Option<String>,
     /// What the permanent chose, such as a color or a card name, for its other abilities
     /// (rule 607.2d).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub chosen_text: Option<String>,
     /// The name of the card the permanent noted (rule 707.14).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub noted_card_name: Option<String>,
 }
@@ -461,6 +467,18 @@ pub struct BattlefieldCharacteristics {
 #[ts(export, rename_all = "camelCase")]
 pub struct StackText {
     pub group_id: GroupId,
+    /// The name of the spell, or of the source of the ability.
+    pub source_name: String,
+    pub text: String,
+}
+
+/// The rules text of an activated ability of a permanent or of a card in a graveyard.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct AbilityText {
+    pub group_id: GroupId,
+    pub ability_index: usize,
     pub text: String,
 }
 
@@ -484,6 +502,11 @@ pub struct FullView {
     /// What the abilities on the stack say.
     #[serde(default)]
     pub stack_texts: Vec<StackText>,
+    /// What the activated abilities of the permanents and of the cards in graveyards say. Only
+    /// a view for a person has it: the server fills it in with [`Game::ability_texts`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ability_texts: Option<Vec<AbilityText>>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
     /// Each commander: how often it was cast from the command zone, its tax now and the combat
@@ -616,10 +639,18 @@ impl Game {
                 .map(|g| {
                     let mut view = GroupView::from_group(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
+                    // An ability shows the name and art its source has (rule 707.2).
+                    if let ObjectKind::Ability(ab) = &g.state.kind
+                        && let Some((name, art)) = self.ability_source_look(ab)
+                    {
+                        view.state.current_name = Some(name);
+                        view.state.art_source = art;
+                    }
                     view
                 })
                 .collect(),
             stack_texts: self.stack_texts(),
+            ability_texts: None,
             exile: self
                 .exile
                 .groups
@@ -660,8 +691,7 @@ impl Game {
         }
     }
 
-    /// A face-down spell or permanent shows its card only to its controller, who may look at
-    /// it at any time (rule 708.5), with what turning it face up costs.
+    /// Whether a flip card shows its other half (rule 710.2).
     fn show_flipped(&self, g: &Group, view: &mut GroupView) {
         view.state.flipped = g.state.current_face == 1
             && self
@@ -669,6 +699,7 @@ impl Game {
                 .is_some_and(|d| d.layout == mtg_ir::CardLayout::Flip);
     }
 
+    /// The two doors of a Room, with their names, costs and whether they are unlocked.
     fn show_doors(&self, g: &Group, view: &mut GroupView) {
         self.with_card_def(&g.state.kind, |def| {
             if !def.is_room() {
@@ -688,6 +719,8 @@ impl Game {
         });
     }
 
+    /// A face-down spell or permanent shows its card only to its controller, who may look at
+    /// it at any time (rule 708.5), with what turning it face up costs.
     fn show_face_down_to_controller(&self, g: &Group, viewer_seat: usize, view: &mut GroupView) {
         if g.state.face_down && self.effective_controller(g) == viewer_seat {
             view.state.kind = Some(g.state.kind.clone());
@@ -759,6 +792,7 @@ impl Game {
                 .collect(),
             stack: self.stack.runs.clone(),
             stack_texts: self.stack_texts(),
+            ability_texts: None,
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
             commanders: self.commander_views(),
@@ -776,18 +810,21 @@ impl Game {
         }
     }
 
-    /// The rules text of each ability on the stack. An ability that no card in a public zone
-    /// prints has no text here.
+    /// The source and the rules text of each ability on the stack. An ability that no card
+    /// prints says what it does in words made from the ability.
     fn stack_texts(&self) -> Vec<StackText> {
         self.stack
             .runs
             .iter()
             .filter(|g| matches!(g.state.kind, ObjectKind::Ability(_)))
-            .map(|g| StackText {
-                group_id: g.id,
-                text: self.stack_object_asker(&g.state).text,
+            .map(|g| {
+                let asker = self.stack_object_asker(&g.state);
+                StackText {
+                    group_id: g.id,
+                    source_name: asker.source_name,
+                    text: asker.text,
+                }
             })
-            .filter(|entry| !entry.text.is_empty())
             .collect()
     }
 
@@ -802,7 +839,7 @@ impl Game {
         if !has_name_sticker || view.state.kind.is_none() {
             return;
         }
-        let mut name = self.object_name(&g.state);
+        let mut name = self.revealed_name(&g.state);
         for placed in &g.state.stickers {
             crate::stickers::add_name_sticker(&mut name, placed);
         }
@@ -816,17 +853,26 @@ impl Game {
             .then(|| now.to_string())
     }
 
-    /// The name of an object for the log: a card's name, or a token's name.
+    /// The name of an object for the log: a card's name, or a token's name. Every player reads the
+    /// log, so it does not tell what a face-down object is (rule 708.5).
     pub fn object_name(&self, state: &crate::object::ObjectState) -> String {
+        if state.face_down {
+            return FACE_DOWN_NAME.to_string();
+        }
+        self.revealed_name(state)
+    }
+
+    /// The name of an object that the reader may know, even when it is face down.
+    pub(crate) fn revealed_name(&self, state: &crate::object::ObjectState) -> String {
         match &state.kind {
             ObjectKind::Card(id) => self.card_name(id),
             ObjectKind::Token(t) => t.name.clone(),
-            ObjectKind::Ability(ab) => ab
-                .source_card_id
-                .as_deref()
-                .map(|id| self.card_name(id))
+            ObjectKind::Ability(ab) => self
+                .ability_source_look(ab)
+                .map(|(name, _)| name)
+                .or_else(|| ab.source_card_id.as_deref().map(|id| self.card_name(id)))
                 .or_else(|| Self::inherent_source_name(ab.source_group_id).map(String::from))
-                .unwrap_or_else(|| "Ability".to_string()),
+                .unwrap_or_else(|| self.group_name(ab.source_group_id)),
         }
     }
 
@@ -845,6 +891,8 @@ impl Game {
     pub fn pile_text(&self, name: &str, qty: &Qty) -> String {
         if *qty == Qty::ONE {
             name.to_string()
+        } else if name == FACE_DOWN_NAME {
+            format!("{qty} face-down cards")
         } else {
             format!("{qty} {name}")
         }
@@ -857,7 +905,17 @@ impl Game {
             .unwrap_or_else(|| card_id.to_string())
     }
 
+    /// A log event as a line of text, for one seat or for a viewer who sees everything.
     pub fn format_event(&self, event: &LogEvent, viewer: Option<usize>) -> String {
+        let mut line = self.event_text(event, viewer);
+        // A face-down card has no name to start the line with.
+        if line.starts_with(FACE_DOWN_NAME) {
+            line.replace_range(..1, "A");
+        }
+        line
+    }
+
+    fn event_text(&self, event: &LogEvent, viewer: Option<usize>) -> String {
         match event {
             LogEvent::TurnStart {
                 turn_number,

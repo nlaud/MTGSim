@@ -11,7 +11,10 @@ use axum::response::{IntoResponse, Json, Response};
 use mtg_cards::{DeckSection, FormatKey, parse_decklist, validate_deck};
 use mtg_core::protocol::PROTOCOL_VERSION;
 use mtg_core::rng::Rng;
-use mtg_core::{CardCatalog, Decision, DecisionRequest, FormatConfig, Game, SeatDeck, replay};
+use mtg_core::{
+    CardCatalog, Decision, DecisionRequest, FormatConfig, FullView, Game, SeatDeck, SeatView,
+    replay,
+};
 use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
 use mtg_sim::runner::EliminationOrder;
 use mtg_sim::stdio_bot::{BUILTIN_BOTS, builtin_bot};
@@ -489,6 +492,20 @@ fn request_for(
     }
 }
 
+/// The view of a seat for a person: with the text of the abilities they can activate.
+pub(crate) fn shown_seat_view(game: &Game, seat: usize) -> SeatView {
+    let mut view = game.seat_view(seat);
+    view.ability_texts = Some(game.ability_texts());
+    view
+}
+
+/// The full view for a person: with the text of the abilities in play.
+pub(crate) fn shown_full_view(game: &Game) -> FullView {
+    let mut view = game.full_view();
+    view.ability_texts = Some(game.ability_texts());
+    view
+}
+
 fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
     let decision_request = request_for(
         viewer,
@@ -497,11 +514,11 @@ fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
     );
     match viewer {
         Viewer::Full => ServerMessage::FullView {
-            view: game.full_view(),
+            view: shown_full_view(game),
             decision_request,
         },
         Viewer::Seat(seat) => ServerMessage::SeatView {
-            view: game.seat_view(seat),
+            view: shown_seat_view(game, seat),
             decision_request,
         },
     }

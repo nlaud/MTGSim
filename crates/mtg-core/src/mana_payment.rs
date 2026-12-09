@@ -109,7 +109,7 @@ struct Unit {
 }
 
 /// Life paid for each Phyrexian symbol that is not paid with mana (rule 107.4f).
-const PHYREXIAN_LIFE: u32 = 2;
+pub(crate) const PHYREXIAN_LIFE: u32 = 2;
 
 /// Finds a way to pay `cost`, or `None` when the pool and the sources together cannot.
 /// A Phyrexian symbol is paid with mana of its color when the rest of the cost still can be
@@ -300,7 +300,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
 
 /// One mana symbol of a cost.
 #[derive(Clone, Copy, Debug)]
-enum Pip {
+pub(crate) enum Pip {
     Exact(ManaColor),
     Hybrid(ManaColor, ManaColor),
     Generic,
@@ -309,7 +309,7 @@ enum Pip {
 }
 
 impl Pip {
-    fn accepts(self, kind: ManaColor) -> bool {
+    pub(crate) fn accepts(self, kind: ManaColor) -> bool {
         match self {
             Pip::Exact(c) => c == kind,
             Pip::Hybrid(a, b) => a == kind || b == kind,
@@ -318,7 +318,7 @@ impl Pip {
     }
 
     /// The kind that a unit with these kinds pays this pip with.
-    fn pick(self, kinds: &[ManaColor]) -> ManaColor {
+    pub(crate) fn pick(self, kinds: &[ManaColor]) -> ManaColor {
         kinds
             .iter()
             .copied()
@@ -328,7 +328,7 @@ impl Pip {
 }
 
 /// The pips of a cost, most constrained first. X is paid as zero.
-fn pips_of(cost: &ManaCost) -> Vec<Pip> {
+pub(crate) fn pips_of(cost: &ManaCost) -> Vec<Pip> {
     let mut pips = Vec::new();
     for kind in ALL_KINDS {
         for _ in 0..symbol_count(cost, kind) {
@@ -391,24 +391,27 @@ fn augment(
     false
 }
 
+/// The units of mana that fixed symbols such as {G} or {C}{C} add.
+pub(crate) fn fixed_mana_units(mana: &ManaCost) -> Vec<Vec<ManaColor>> {
+    let mut units = Vec::new();
+    for kind in ALL_KINDS {
+        let n = symbol_count(mana, kind)
+            + if kind == ManaColor::Colorless {
+                mana.generic
+            } else {
+                0
+            };
+        for _ in 0..n {
+            units.push(vec![kind]);
+        }
+    }
+    units
+}
+
 /// The units that one activation of a source adds, as the kinds each unit can be.
 fn activation_units(mana: &SourceMana) -> Vec<Vec<ManaColor>> {
     match mana {
-        SourceMana::Fixed(cost) => {
-            let mut units = Vec::new();
-            for kind in ALL_KINDS {
-                let n = symbol_count(cost, kind)
-                    + if kind == ManaColor::Colorless {
-                        cost.generic
-                    } else {
-                        0
-                    };
-                for _ in 0..n {
-                    units.push(vec![kind]);
-                }
-            }
-            units
-        }
+        SourceMana::Fixed(cost) => fixed_mana_units(cost),
         SourceMana::Choice { amount, options } => {
             if options.is_empty() {
                 return Vec::new();
@@ -566,6 +569,11 @@ impl Game {
             self.pay_life(seat, &Qty::from(i64::from(life)));
             spent
         };
+
+        if let Some(paid) = pending.action {
+            self.decision_log.push(Decision::PayMana { auto });
+            return self.finish_paid_action(*paid);
+        }
 
         // Life an additional cost of the spell asks for (rule 119.4).
         if pending.activation.is_none() {

@@ -1,0 +1,55 @@
+rule 508.1d
+title A creature that must attack attacks when it can, but no player has to pay a cost for it
+
+card "Test Mountain" Land - Mountain
+card "Test Berserker" {1}{R} Creature - Human 2/2: Test Berserker attacks each combat if able.
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Well" Land: {T}, Pay 1 life: Add one mana of any color.
+card "Test Druid" {G} Creature - Elf Druid 1/1: {T}: Add {G}{G}.
+card "Test Toll" {1}{W} Enchantment: Creatures can't attack you unless their controller pays {2} for each of those creatures.
+
+test "a creature that must attack is declared as an attacker"
+    given seat 1 battlefield: Test Berserker x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused declaring no attackers
+    when seat 1 attacks with Test Berserker against seat 2
+    then Test Berserker is attacking seat 2
+
+test "a player who cannot pay the cost to attack does not have to attack"
+    given seat 1 battlefield: Test Berserker x1
+    and seat 2 battlefield: Test Toll x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Berserker against seat 2
+    when seat 1 declares no attackers
+    then Test Berserker is untapped
+
+test "a player who can pay the cost to attack does not have to pay it"
+    given seat 1 battlefield: Test Berserker x1, Test Mountain x2
+    and seat 2 battlefield: Test Toll x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 declares no attackers
+    then Test Berserker is untapped
+    and Test Mountain is untapped
+
+test "a creature that must attack attacks something that has no cost"
+    given seat 1 battlefield: Test Berserker x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3, Test Toll x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused declaring no attackers
+    when seat 1 attacks with Test Berserker against seat 2 "Test Sage"
+    then Test Berserker is tapped
+
+test "a mana ability that costs life can pay the cost to attack"
+    given seat 1 battlefield: Test Berserker x1, Test Well x2
+    and seat 2 battlefield: Test Toll x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Berserker against seat 2
+    and seat 1 pays by hand
+    then Test Berserker is attacking seat 2
+    and seat 1 life is 18
+
+test "an attacker cannot be tapped for the mana that attacking costs"
+    given seat 1 battlefield: Test Druid x2
+    and seat 2 battlefield: Test Toll x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Druid x2 against seat 2

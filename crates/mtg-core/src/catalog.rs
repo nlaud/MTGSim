@@ -26,7 +26,7 @@ pub struct CardDef {
     #[ts(skip)]
     pub room_faces: Vec<CardFace>,
     /// Canonical key shared by cards with interchangeable names (rule 201.3).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
 }
@@ -81,6 +81,14 @@ impl CardDef {
                 .cloned()
                 .unwrap_or_else(|| CardFace::inert("Unknown"))
         };
+        // A flipped permanent keeps the color and mana cost of the card (rule 710.1c).
+        let mut faces = faces;
+        if layout == CardLayout::Flip
+            && let [front, flipped, ..] = faces.as_mut_slice()
+            && flipped.mana_cost.is_none()
+        {
+            flipped.mana_cost = front.mana_cost.clone();
+        }
         let card_types = primary_face.card_types.clone();
         let name = primary_face.name.clone();
         let room_faces = if layout == CardLayout::Split && faces.len() >= 2 {
@@ -103,6 +111,17 @@ impl CardDef {
     /// Whether this is a dungeon card (rule 309.1).
     pub fn is_dungeon(&self) -> bool {
         self.card_types.contains(&mtg_ir::CardType::Dungeon)
+    }
+
+    /// Whether this is a dungeon card with the dungeon type, or with no dungeon type when none is
+    /// given (rules 205.3p, 701.49a, 701.49d).
+    pub fn is_dungeon_of_type(&self, subtype: Option<&str>) -> bool {
+        let mut subtypes = self.face.subtypes.iter();
+        self.is_dungeon()
+            && match subtype {
+                Some(want) => subtypes.any(|s| s.eq_ignore_ascii_case(want)),
+                None => !subtypes.any(|s| mtg_ir::card_type::is_dungeon_type(s)),
+            }
     }
 
     /// Whether this is an Attraction card, which has an Astrotorium card back (rule 718.1).
@@ -172,8 +191,14 @@ impl CardDef {
                     &self.face
                 }
             }
-            CardLayout::Split if self.is_room() && !state.half_chosen => {
-                // A Room permanent has the halves that are unlocked (rule 709.5).
+            CardLayout::Split
+                if self.is_room()
+                    && !state.half_chosen
+                    && (state.unlocked & crate::object::ROOM_PERMANENT != 0
+                        || matches!(state.kind, crate::object::ObjectKind::Token(_))) =>
+            {
+                // A Room permanent has the halves that are unlocked (rule 709.5). A Room card
+                // anywhere else has both halves, like any split card (rule 709.4).
                 &self.room_faces[usize::from(state.unlocked & 3)]
             }
             CardLayout::Split => {
@@ -282,6 +307,10 @@ pub struct TokenDef {
     pub abilities: Vec<Ability>,
     #[serde(default)]
     pub mana_cost: Option<ManaCost>,
+    /// What an Aura token can enchant, for a copy of an Aura (rule 702.5a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub enchant: Option<Box<mtg_ir::Filter>>,
     /// The card whose ability created the token, so the table can show the token art that
     /// card uses. It is not a characteristic (rule 111.4): tokens from different cards play
     /// the same, but each card's tokens stay in a pile of their own.
@@ -289,26 +318,26 @@ pub struct TokenDef {
     pub source: Option<String>,
     /// For a token that is a copy of another object: the object whose art the token shows.
     /// It is not a characteristic.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub copy_art: Option<Box<crate::copy::ArtSource>>,
     /// The back face of a double-faced token, such as a copy of a double-faced permanent spell
     /// (rule 707.10g). The token shows it when its current face is the second.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub back: Option<Box<TokenDef>>,
     /// For a token that is a copy of a Room: the Room card. Both halves are part of its
     /// copiable values (rule 709.5b), and the token starts with neither half unlocked.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub room: Option<String>,
     /// Canonical key shared by objects with interchangeable names (rule 201.3).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
     /// The object that the names in the token's abilities mean: the one whose effect gave the
     /// token an ability that names it (rule 201.5a).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub granter: Option<crate::object::GroupId>,
 }
@@ -331,6 +360,7 @@ impl TokenDef {
             keywords: Vec::new(),
             abilities: Vec::new(),
             mana_cost: None,
+            enchant: None,
             source: None,
             copy_art: None,
             back: None,
@@ -588,9 +618,9 @@ pub trait CardCatalog: Send + Sync {
         Vec::new()
     }
 
-    /// The ids of the dungeon cards of this catalog that have the dungeon type (rule 205.3p),
-    /// in a fixed order.
-    fn dungeons_of_type(&self, _subtype: &str) -> Vec<String> {
+    /// The ids of the dungeon cards of this catalog that have the dungeon type (rule 205.3p), or
+    /// that have no dungeon type, in a fixed order.
+    fn dungeons(&self, _subtype: Option<&str>) -> Vec<String> {
         Vec::new()
     }
 }
@@ -618,18 +648,11 @@ impl SimpleCatalog {
 }
 
 impl CardCatalog for SimpleCatalog {
-    fn dungeons_of_type(&self, subtype: &str) -> Vec<String> {
+    fn dungeons(&self, subtype: Option<&str>) -> Vec<String> {
         let mut ids: Vec<String> = self
             .cards
             .iter()
-            .filter(|(_, def)| {
-                def.is_dungeon()
-                    && def
-                        .face
-                        .subtypes
-                        .iter()
-                        .any(|s| s.eq_ignore_ascii_case(subtype))
-            })
+            .filter(|(_, def)| def.is_dungeon_of_type(subtype))
             .map(|(id, _)| id.clone())
             .collect();
         ids.sort();

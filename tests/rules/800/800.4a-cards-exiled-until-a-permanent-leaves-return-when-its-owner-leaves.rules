@@ -1,0 +1,33 @@
+rule 800.4a
+title cards exiled until a permanent leaves the battlefield return when that permanent's owner leaves the game
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Banish" {1}{W} Enchantment: When ~ enters, exile target creature an opponent controls until ~ leaves the battlefield.
+
+test "the exiled creature comes back when the owner of the banisher concedes"
+    given seat 1 battlefield: Test Bear x3
+    and seat 2 hand: Test Banish x1
+    and seat 2 battlefield: Test Plains x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Banish
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    when seat 2 concedes
+    then seat 1 battlefield has Test Bear x3
+
+test "two banishers of the leaving seat give two creatures back"
+    given seat 1 battlefield: Test Bear x3
+    and seat 2 hand: Test Banish x2
+    and seat 2 battlefield: Test Plains x4
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Banish
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 casts Test Banish
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    when seat 2 concedes
+    then seat 1 battlefield has Test Bear x3

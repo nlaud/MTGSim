@@ -107,7 +107,9 @@ async fn two_seat_run_writes_every_output_file() {
     let lines: Vec<&str> = games.lines().collect();
     assert_eq!(lines.len(), 25);
     assert!(lines[1].starts_with("0,"));
-    assert!(lines[1].ends_with("http://127.0.0.1:7878/replays?run=two&game=0"));
+    // A game without an engine error has an empty error message after its link.
+    assert!(lines[0].ends_with(",link,error_message"));
+    assert!(lines[1].ends_with("http://127.0.0.1:7878/replays?run=two&game=0,"));
 
     let pack = PackReader::open(out.join("replays.mtgpack")).unwrap();
     assert_eq!(pack.index().len(), 24);

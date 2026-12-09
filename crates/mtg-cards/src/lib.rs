@@ -262,6 +262,78 @@ mod tests {
         assert_eq!(card.faces.len(), 1);
     }
 
+    /// A battle has its defense, and a planeswalker on a back face its loyalty, on the face and not
+    /// on the card (rules 209 and 210).
+    #[test]
+    fn a_face_keeps_its_own_defense_and_loyalty() {
+        let db = CardDatabase::open_in_memory().expect("open db");
+        let siege = serde_json::json!({
+            "id": "print-siege",
+            "oracle_id": "oracle-siege",
+            "name": "Synthetic Rampart // Synthetic Regent",
+            "layout": "transform",
+            "type_line": "Battle - Siege // Legendary Planeswalker - Synth",
+            "legalities": { "modern": "legal" },
+            "card_faces": [
+                {
+                    "name": "Synthetic Rampart",
+                    "mana_cost": "{1}{W}",
+                    "type_line": "Battle - Siege",
+                    "oracle_text": "When Synthetic Rampart enters, draw a card.",
+                    "defense": "5"
+                },
+                {
+                    "name": "Synthetic Regent",
+                    "mana_cost": "",
+                    "type_line": "Legendary Planeswalker - Synth",
+                    "oracle_text": "+1: You gain 2 life.",
+                    "loyalty": "3"
+                }
+            ]
+        });
+        db.insert_card_json(&siege).expect("insert");
+        let (def, status) = db.get_or_parse_card_def("oracle-siege").expect("parse");
+        assert_eq!(status, SupportStatus::Implemented);
+        assert_eq!(def.faces[0].defense, Some(5));
+        assert_eq!(def.faces[1].loyalty, Some(3));
+    }
+
+    /// A dungeon card is not part of a deck, so a game with a card that ventures also holds the
+    /// dungeons it can enter (rules 309.2a and 701.49).
+    #[test]
+    fn a_card_that_ventures_brings_its_dungeons_into_the_catalog() {
+        let db = CardDatabase::open_in_memory().expect("open db");
+        let insert = |id: &str, type_line: &str, text: &str| {
+            db.insert_card_json(&serde_json::json!({
+                "id": format!("print-{id}"),
+                "oracle_id": id,
+                "name": format!("Synthetic {id}"),
+                "layout": "normal",
+                "type_line": type_line,
+                "oracle_text": text,
+                "legalities": { "modern": "legal" }
+            }))
+            .expect("insert");
+        };
+        let rooms = "Synthetic Door: You gain 1 life.\nSynthetic Cellar: You gain 2 life.";
+        insert("map", "Artifact", "{T}: Venture into the dungeon.");
+        insert("torch", "Artifact", "{T}: You gain 1 life.");
+        insert("scout", "Artifact", "{T}: You take the initiative.");
+        insert("crypt", "Dungeon", rooms);
+        insert("maze", "Dungeon", rooms);
+        insert("deep", "Dungeon \u{2014} Undercity", rooms);
+        insert("host", "Legendary Planeswalker \u{2014} Dungeon Host", "");
+
+        let related = |id: &str| {
+            let deck = std::collections::BTreeSet::from([id.to_string()]);
+            let all = db.with_related_cards(&deck).expect("related cards");
+            all.difference(&deck).cloned().collect::<Vec<_>>()
+        };
+        assert_eq!(related("map"), ["crypt", "maze"]);
+        assert_eq!(related("scout"), ["deep"]);
+        assert!(related("torch").is_empty());
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn an_old_import_version_rebuilds_from_the_cache_and_keeps_the_dates() {
         let fake_server = FakeScryfallServer::start(0)

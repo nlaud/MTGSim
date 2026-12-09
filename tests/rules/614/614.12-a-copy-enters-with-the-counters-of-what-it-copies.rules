@@ -1,0 +1,17 @@
+rule 614.12
+title A permanent that enters as a copy gets the counters the copied permanent enters with
+card "Test Forest" Land - Forest
+card "Test Mason" {2}{G} Creature - Dwarf 1/1: ~ enters with two +1/+1 counters on it.
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 2 or less.
+
+test "a copy of a creature that enters with two counters gets them"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Mimic x1
+    and seat 2 battlefield: Test Mason x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mimic
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Mason"
+    then Test Mimic has 2 +1/+1 counters
+    and Test Mimic is 3/3

@@ -177,6 +177,7 @@ impl Game {
                     face: face_state.current_face,
                 })),
                 interchangeable_key: chars.interchangeable_key,
+                enchant: chars.enchant,
                 granter: None,
                 back: None,
                 room: None,
@@ -293,6 +294,7 @@ impl Game {
             keywords: chars.keywords,
             abilities: chars.abilities,
             mana_cost,
+            enchant: chars.enchant,
             interchangeable_key: chars.interchangeable_key,
         })
     }

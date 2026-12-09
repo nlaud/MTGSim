@@ -1,5 +1,6 @@
 use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
+use crate::facedown::FACE_DOWN_NAME;
 use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
 use crate::mana_payment::{
     ManaSource, SourceMana, combine_mana_abilities, plan_payment, unpaid_part,
@@ -20,16 +21,6 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
-
-/// Which mana abilities may pay a cost.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SourceUse {
-    /// Abilities whose only cost is tapping the source, which auto pay may activate.
-    TapOnly,
-    /// Also abilities that sacrifice the source or do more than add mana, which the player may
-    /// activate by hand. Only for finding out whether a cost can be paid.
-    AnyManaAbility,
-}
 
 impl Game {
     /// The modes of a modal spell or ability whose targets all have a legal choice.
@@ -228,7 +219,10 @@ impl Game {
         // The card being cast: its own cost changes, and which spells the filters of other
         // permanents' cost changes apply to.
         let cast_def = card_id.and_then(|id| self.catalog.get(id));
-        let cast_face = cast_def.as_ref().map(|def| &def.face);
+        let cast_face = cast_def
+            .as_ref()
+            .zip(card_id)
+            .map(|(def, id)| self.cast_face(def, id));
 
         // 2. The spell's own cost changes, such as "this spell costs {2} less to cast if ..."
         if let Some(face) = cast_face {
@@ -392,6 +386,81 @@ impl Game {
         }
     }
 
+    /// The face a card has while it is cast: the chosen face or half, or the plain 2/2 of a
+    /// spell cast face down (rules 601.3e and 708.2). Outside a cast of the card, its main face.
+    fn cast_face<'a>(
+        &self,
+        def: &'a crate::catalog::CardDef,
+        card_id: &str,
+    ) -> &'a mtg_ir::card_face::CardFace {
+        self.pending_cast
+            .as_ref()
+            .and_then(|p| self.pending_cast_spell_state(p))
+            .filter(|state| matches!(&state.kind, ObjectKind::Card(id) if id == card_id))
+            .map_or(&def.face, |state| def.seen_face(&state))
+    }
+
+    /// What each way to cast a card costs now, with every cost change in effect (rule 601.2f),
+    /// so the player sees the price of each choice before making it.
+    fn price_face_options(&mut self, options: &mut [crate::decision::FaceOption]) {
+        let Some(saved) = self.pending_cast.clone() else {
+            return;
+        };
+        for opt in options.iter_mut().filter(|o| !o.is_land) {
+            let mut form = saved.clone();
+            form.face_index = Some(opt.face_index);
+            form.is_fused = opt.is_fused;
+            form.is_prototyped = opt.is_prototyped;
+            form.face_down = opt.is_face_down;
+            form.mutate = opt.is_mutate;
+            form.kicker_paid = opt.is_kicked;
+            if opt.is_alternative {
+                form.alternative_cost = opt.mana_cost.clone();
+            }
+            self.pending_cast = Some(form);
+            opt.cost_now = self
+                .pending_cast
+                .as_ref()
+                .and_then(|p| self.pending_spell_cost(p, 0));
+        }
+        self.pending_cast = Some(saved);
+    }
+
+    /// The mana a pending spell cast costs for X, with every cost change in effect.
+    fn pending_spell_cost(&self, pending: &PendingCast, x: u32) -> Option<ManaCost> {
+        let seat = pending.seat;
+        let group_id = pending.spell_group_id;
+        let player = &self.players[seat];
+        let group = if pending.is_flashback {
+            player.graveyard.find(group_id)
+        } else {
+            self.exile
+                .find(group_id)
+                .or_else(|| self.command.find(group_id))
+                .or_else(|| player.hand.find(group_id))
+                .or_else(|| player.library.find(group_id))
+        }?;
+        let ObjectKind::Card(card_id) = &group.state.kind else {
+            return None;
+        };
+        let def = self.catalog.get(card_id)?;
+        let fd_face;
+        let active_face = if pending.face_down {
+            fd_face = crate::facedown::face_down_card_face();
+            &fd_face
+        } else if pending.is_fused && def.faces.len() >= 2 {
+            &def.face
+        } else {
+            def.faces
+                .get(pending.face_index.unwrap_or(0))
+                .unwrap_or(&def.face)
+        };
+        let base = Self::spell_base_cost(&def, active_face, pending)
+            .add(&self.commander_tax_cost(group_id));
+        let kicker = Self::spell_kicker_cost(active_face, pending);
+        Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
+    }
+
     /// The kicker cost a pending spell cast pays, when it is kicked.
     fn spell_kicker_cost(
         active_face: &mtg_ir::card_face::CardFace,
@@ -429,35 +498,9 @@ impl Game {
                 }
                 return Some(total);
             }
-            let group_id = pending.spell_group_id;
-            let group = if pending.is_flashback {
-                self.players[seat].graveyard.find(group_id)
-            } else if let Some(g) = self.exile.find(group_id) {
-                Some(g)
-            } else if let Some(g) = self.command.find(group_id) {
-                Some(g)
-            } else if let Some(g) = self.players[seat].hand.find(group_id) {
-                Some(g)
-            } else {
-                self.players[seat].library.find(group_id)
-            }?;
-            let ObjectKind::Card(card_id) = &group.state.kind else {
-                return None;
-            };
-            let def = self.catalog.get(card_id)?;
-            let active_face = if pending.is_fused && def.faces.len() >= 2 {
-                &def.face
-            } else {
-                def.faces
-                    .get(pending.face_index.unwrap_or(0))
-                    .unwrap_or(&def.face)
-            };
-            let base = Self::spell_base_cost(&def, active_face, pending)
-                .add(&self.commander_tax_cost(group_id));
-            let kicker = Self::spell_kicker_cost(active_face, pending);
-            Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
+            self.pending_spell_cost(pending, x)
         };
-        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_auto_pay(seat, &c, None));
+        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_afford(seat, &c));
         if !affordable(0) {
             return Some(0);
         }
@@ -480,6 +523,32 @@ impl Game {
             }
         }
         Some(low)
+    }
+
+    /// Pays for the ability being activated once its targets are chosen, wherever its source is.
+    fn finish_pending_activation(
+        &mut self,
+        seat: usize,
+        targets: Vec<TargetChoice>,
+    ) -> Result<(), DecisionError> {
+        let Some(activation) = self
+            .pending_cast
+            .as_ref()
+            .and_then(|pending| pending.activation.as_ref())
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "No ability is being activated".to_string(),
+            ));
+        };
+        if activation.source_snapshot.zone != ZoneId::Battlefield {
+            return self.finish_zone_activation(seat, targets);
+        }
+        let (source, index, qty) = (
+            activation.source_group_id,
+            activation.ability_index,
+            activation.qty.clone(),
+        );
+        self.finish_activation(seat, source, index, qty, targets)
     }
 
     pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<(), DecisionError> {
@@ -508,6 +577,7 @@ impl Game {
 
             if activation.ability.has_x() && pending.x_value.is_none() {
                 let asker = self.ability_asker(
+                    activation.source_snapshot.old_group_id,
                     &activation.source_snapshot.state,
                     &activation.ability,
                     &pending.chosen_modes,
@@ -542,6 +612,7 @@ impl Game {
                     ));
                 }
                 let asker = self.ability_asker(
+                    activation.source_snapshot.old_group_id,
                     &activation.source_snapshot.state,
                     &activation.ability,
                     &pending.chosen_modes,
@@ -562,16 +633,8 @@ impl Game {
                 return Ok(());
             }
 
-            let (act_gid, act_idx, act_qty) = (
-                activation.source_group_id,
-                activation.ability_index,
-                activation.qty.clone(),
-            );
             let targets = pending.chosen_targets.clone();
-            if activation.source_snapshot.zone != ZoneId::Battlefield {
-                return self.finish_zone_activation(seat, targets);
-            }
-            return self.finish_activation(seat, act_gid, act_idx, act_qty, targets);
+            return self.finish_pending_activation(seat, targets);
         }
 
         // Spell cast
@@ -630,6 +693,7 @@ impl Game {
                     is_arrangement: false,
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
+                    cost_now: None,
                 }];
             }
             let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
@@ -753,6 +817,8 @@ impl Game {
                 })
                 .collect();
             if options.len() > 1 {
+                let mut options = options;
+                self.price_face_options(&mut options);
                 self.pending_request = Some(DecisionRequest::ChooseFace {
                     seat,
                     spell_group_id: group_id,
@@ -1023,6 +1089,9 @@ impl Game {
             .pay_with_life(&cost)
             == Some(0);
         if pool_covers && self.pay_pool_for(seat, &cost, spell.as_ref()).is_some() {
+            if let Some(paid) = pending.action {
+                return self.finish_paid_action(*paid);
+            }
             if let Some(activation) = pending.activation {
                 self.put_ability_on_stack(seat, activation, pending.chosen_targets)?;
             } else {
@@ -1068,9 +1137,8 @@ impl Game {
         card_id: Option<&str>,
     ) -> bool {
         let spell = card_id.map(|id| Self::card_spell_state(seat, id));
-        let sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[], spell.as_ref());
-        let pool = self.spendable_pool(seat, spell.as_ref());
-        self.plan_affordable(seat, &pool, &sources, cost)
+        self.can_auto_pay(seat, cost, spell.as_ref())
+            || self.payable_by_hand(seat, cost, spell.as_ref(), None)
     }
 
     /// Whether a payment plan exists and the player has the life that it costs.
@@ -1090,7 +1158,7 @@ impl Game {
     /// Whether the player can pay `cost` without one object of `used`: an ability that taps or
     /// sacrifices its source as a cost can't use that source's mana to pay the rest.
     pub(crate) fn can_afford_without(&self, seat: usize, cost: &ManaCost, used: GroupId) -> bool {
-        let mut sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[], None);
+        let mut sources = self.mana_sources(seat, &[], None);
         for source in &mut sources {
             if source.group == used {
                 source.qty = &source.qty - &Qty::ONE;
@@ -1099,6 +1167,7 @@ impl Game {
         sources.retain(|s| s.qty.is_positive());
         let pool = self.spendable_pool(seat, None);
         self.plan_affordable(seat, &pool, &sources, cost)
+            || self.payable_by_hand(seat, cost, None, Some(used))
     }
 
     /// Whether auto pay can pay `cost` by tapping sources only. It never sacrifices a permanent.
@@ -1108,7 +1177,7 @@ impl Game {
         cost: &ManaCost,
         spell: Option<&ObjectState>,
     ) -> bool {
-        let sources = self.mana_sources(seat, SourceUse::TapOnly, &[], spell);
+        let sources = self.mana_sources(seat, &[], spell);
         let pool = self.spendable_pool(seat, spell);
         self.plan_affordable(seat, &pool, &sources, cost)
     }
@@ -1119,7 +1188,6 @@ impl Game {
     pub(crate) fn mana_sources(
         &self,
         seat: usize,
-        usage: SourceUse,
         targeted: &[TargetChoice],
         spell: Option<&ObjectState>,
     ) -> Vec<ManaSource> {
@@ -1142,15 +1210,9 @@ impl Game {
                 else {
                     continue;
                 };
-                let costs_fit = costs.iter().all(|c| match usage {
-                    SourceUse::TapOnly => matches!(c, Cost::Tap),
-                    SourceUse::AnyManaAbility => matches!(c, Cost::Tap | Cost::SacrificeSelf),
-                });
-                if !costs_fit || !costs.contains(&Cost::Tap) {
-                    continue;
-                }
-                // Auto pay leaves an ability that also does something else to the player.
-                if usage == SourceUse::TapOnly && effects.len() != 1 {
+                // Auto pay leaves an ability that costs more than a tap, or that also does
+                // something else, to the player.
+                if costs.as_slice() != [Cost::Tap] || effects.len() != 1 {
                     continue;
                 }
                 let Some((_, mana, restriction)) = effects.iter().find_map(|e| e.added_mana())
@@ -1243,7 +1305,7 @@ impl Game {
         if sacrifices.is_empty() {
             return;
         }
-        let all = self.mana_sources(seat, SourceUse::TapOnly, &[], None);
+        let all = self.mana_sources(seat, &[], None);
         let mut rest = all.clone();
         for source in &mut rest {
             if let Some((_, q)) = sacrifices.iter().find(|(g, _)| *g == source.group) {
@@ -1304,25 +1366,25 @@ impl Game {
         targeted: &[TargetChoice],
         spell: Option<&ObjectState>,
     ) -> Result<u64, DecisionError> {
-        let sources = self.mana_sources(seat, SourceUse::TapOnly, targeted, spell);
+        let sources = self.mana_sources(seat, targeted, spell);
         let cost = &self.payable_cost(seat, cost);
         let plan = plan_payment(&self.spendable_pool(seat, spell), &sources, cost)
             .ok_or_else(|| DecisionError::InvalidDecision("Could not pay mana cost".to_string()))?;
         for tap in plan.taps {
             let snow = self.group_is_snow(tap.group);
             let new_split_id = self.gen_group_id();
-            let mut split = self
+            let (mut split, place) = self
                 .battlefield
-                .split_off(tap.group, &Qty::ONE, new_split_id)
+                .split_off_in_place(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
             // A land the spell targets keeps its group, pinned, so the target stays legal.
             // Every other land joins the pile of its tapped copies.
             let targeted_land = targeted.contains(&TargetChoice::Object(tap.group));
             let keep_id = split.id;
-            let tapped_id = self
-                .battlefield
-                .insert(split.state, Qty::ONE, targeted_land, keep_id);
+            let tapped_id =
+                self.battlefield
+                    .insert_at(place, split.state, Qty::ONE, targeted_land, keep_id);
             let mana: Vec<_> = tap
                 .mana
                 .into_iter()
@@ -1358,7 +1420,17 @@ impl Game {
     }
 
     /// The name of the adventure half of a card, when the adventure was cast (rule 715.3).
-    pub(crate) fn adventure_face_name(&self, card_id: &str, as_adventure: bool) -> Option<String> {
+    /// What the log calls a spell when that is not the name of the whole card: the adventure half
+    /// that was cast, or nothing that tells what a face-down spell is (rule 708.4).
+    pub(crate) fn logged_spell_name(
+        &self,
+        card_id: &str,
+        as_adventure: bool,
+        face_down: bool,
+    ) -> Option<String> {
+        if face_down {
+            return Some(FACE_DOWN_NAME.to_string());
+        }
         if !as_adventure {
             return None;
         }
@@ -1460,16 +1532,11 @@ impl Game {
                         .any(|c| matches!(c, Cost::Flashback(_)))
                 });
             stack_state.kicker_paid = pending.kicker_paid;
-            stack_state.current_face = pending.face_index.unwrap_or(0);
-            stack_state.is_fused = pending.is_fused;
-            stack_state.half_chosen = !pending.is_fused;
+            self.set_cast_form(&mut stack_state, pending, &card_id);
             stack_state.on_an_adventure = false;
-            stack_state.face_down = false;
             stack_state.face_down_viewer = None;
-            stack_state.cast_prototyped = pending.is_prototyped;
             stack_state.mutating = pending.mutate;
             if pending.face_down {
-                stack_state.face_down = true;
                 stack_state.face_down_ward = self.catalog.get(&card_id).is_some_and(|d| {
                     d.faces.first().is_some_and(|f| {
                         f.alternative_costs
@@ -1478,14 +1545,10 @@ impl Game {
                     })
                 });
             }
-            if let Some(def) = self.catalog.get(&card_id) {
-                if def.layout == mtg_ir::CardLayout::Adventure && pending.face_index == Some(1) {
-                    stack_state.cast_as_adventure = true;
-                }
-            }
         }
 
         let stack_cast_as_adventure = stack_state.cast_as_adventure;
+        let cast_face_down = stack_state.face_down;
         if cast_from_face_down_exile {
             self.create_delayed_triggers_for_face_down_cast(seat);
         }
@@ -1507,7 +1570,7 @@ impl Game {
         self.stack_just_resolved = false;
 
         self.give_priority_after_action(seat);
-        let face_name = self.adventure_face_name(&card_id, stack_cast_as_adventure);
+        let face_name = self.logged_spell_name(&card_id, stack_cast_as_adventure, cast_face_down);
         self.log_events.push(LogEvent::CastSpell {
             seat,
             card_id: card_id.clone(),
@@ -1667,11 +1730,11 @@ impl Game {
         // The cost with the effects that make activated abilities cost more or less (rule 602.1e).
         let costs = self.activation_costs(group, &costs, is_mana_ability);
 
-        // Split off qty for this activation
+        // Split off qty for this activation. The part that acts comes back to the same place.
         let new_split_id = self.gen_group_id();
-        let mut split_group = self
+        let (mut split_group, place) = self
             .battlefield
-            .split_off(group_id, &qty, new_split_id)
+            .split_off_in_place(group_id, &qty, new_split_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let mut source_snapshot = ObjectSnapshot {
             old_group_id: group_id,
@@ -1791,9 +1854,9 @@ impl Game {
         }
 
         let keep_id = split_group.id;
-        let actual = self
-            .battlefield
-            .insert(split_group.state, qty.clone(), false, keep_id);
+        let actual =
+            self.battlefield
+                .insert_at(place, split_group.state, qty.clone(), false, keep_id);
         // Tapping a permanent for a cost makes it become tapped (rule 603.2e).
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {
@@ -2059,7 +2122,7 @@ impl Game {
     }
 
     /// The number of cards a discard cost asks for.
-    fn discard_cost_count(count: &Value) -> usize {
+    pub(crate) fn discard_cost_count(count: &Value) -> usize {
         match count {
             Value::Fixed(q) => q.to_i64().unwrap_or(1).max(0) as usize,
             _ => 1,
@@ -2067,7 +2130,7 @@ impl Game {
     }
 
     /// The cards in a hand, one entry for each card of a pile.
-    fn hand_cards(&self, seat: usize) -> Vec<GroupId> {
+    pub(crate) fn hand_cards(&self, seat: usize) -> Vec<GroupId> {
         let mut cards = Vec::new();
         for g in &self.players[seat].hand.groups {
             let copies = g.qty.to_i64().unwrap_or(1).max(0) as usize;
@@ -2271,6 +2334,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
+        self.hold_acted_on(new_gid);
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.give_priority_after_action(seat);
@@ -2323,6 +2387,13 @@ impl Game {
                 "No spell is being cast".to_string(),
             ));
         }
+        self.restore_cast_checkpoint()?;
+        self.decision_log.push(Decision::CancelCast);
+        Ok(())
+    }
+
+    /// Takes back everything since the spell, ability or action that is being paid for began.
+    pub(crate) fn restore_cast_checkpoint(&mut self) -> Result<(), DecisionError> {
         let checkpoint = self.cast_checkpoint.take().ok_or_else(|| {
             DecisionError::InvalidDecision("This cast cannot be undone".to_string())
         })?;
@@ -2333,7 +2404,6 @@ impl Game {
         self.activation_sacrifice = None;
         self.activation_crew = None;
         self.activation_discard = None;
-        self.decision_log.push(Decision::CancelCast);
         Ok(())
     }
 
@@ -2535,13 +2605,12 @@ impl Game {
             }
             return Ok(());
         }
-        if let Some(ref pending) = self.pending_cast
-            && let Some(ref act) = pending.activation
+        if self
+            .pending_cast
+            .as_ref()
+            .is_some_and(|pending| pending.activation.is_some())
         {
-            let (act_gid, act_idx, act_qty) =
-                (act.source_group_id, act.ability_index, act.qty.clone());
-            self.finish_activation(seat, act_gid, act_idx, act_qty, targets)?;
-            return Ok(());
+            return self.finish_pending_activation(seat, targets);
         }
         self.finish_cast(seat, spell_group_id, targets)?;
         Ok(())

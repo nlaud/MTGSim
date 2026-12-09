@@ -1,0 +1,35 @@
+rule 614.1a
+title a replacement effect for a permanent or player applies to both
+
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/8
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 9: +1: You gain 1 life.
+card "Test Furnace" {2}{R} Enchantment: If a source would deal damage to a permanent or player, that source deals double that damage instead.
+card "Test Forge" {2}{R} Enchantment: If a source would deal damage to a permanent or player, that source deals double that damage to that permanent or player instead.
+
+test "damage to a player is doubled, whoever controls the effect"
+    given seat 1 battlefield: Test Ogre x2
+    and seat 2 battlefield: Test Furnace x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x2 against seat 2
+    and all pass
+    then seat 2 life is 8
+
+test "damage to a planeswalker is doubled"
+    given seat 1 battlefield: Test Ogre x1, Test Forge x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 9
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 "Test Sage"
+    and all pass
+    then Test Sage has 3 loyalty counters
+
+test "damage to a creature is doubled"
+    given seat 1 battlefield: Test Ogre x1, Test Forge x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall
+    and all pass
+    then Test Wall has 6 damage
+    and seat 2 life is 20

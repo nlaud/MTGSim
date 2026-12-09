@@ -139,6 +139,14 @@ impl<'a> BotContext<'a> {
         is_legal(self.game, decision)
     }
 
+    /// The declaration of attackers or blockers with only the creatures that must attack or
+    /// block, see [`Game::required_combat_decision`].
+    pub fn required_combat_decision(&self) -> Decision {
+        self.game
+            .required_combat_decision()
+            .unwrap_or(Decision::PassPriority)
+    }
+
     /// The largest X the seat can pay for while a cast asks for X, see
     /// [`Game::max_affordable_x`].
     pub fn max_affordable_x(&self) -> Option<u32> {
@@ -429,6 +437,8 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         } => {
             if *can_auto_pay {
                 raw.push(Decision::PayMana { auto: true });
+            } else {
+                raw.extend(game.next_mana_decision());
             }
             for a in mana_abilities {
                 if let PriorityAction::ActivateAbility {
@@ -463,9 +473,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             defenders,
             ..
         } => {
-            raw.push(Decision::DeclareAttackers {
-                attacks: Vec::new(),
-            });
+            raw.extend(game.required_combat_decision());
             for def in defenders {
                 // All out attack
                 if !legal_attackers.is_empty() {
@@ -489,7 +497,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             attackers,
             ..
         } => {
-            raw.push(Decision::DeclareBlockers { blocks: Vec::new() });
+            raw.extend(game.required_combat_decision());
             for &blk in legal_blockers {
                 for &att in attackers {
                     raw.push(Decision::DeclareBlockers {
@@ -1118,6 +1126,8 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             let mut list = Vec::new();
             if *can_auto_pay {
                 list.push(Decision::PayMana { auto: true });
+            } else {
+                list.extend(game.next_mana_decision());
             }
             for a in mana_abilities {
                 if let PriorityAction::ActivateAbility {
@@ -1156,9 +1166,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             ..
         } => {
             // Lazy combinations of attackers
-            let mut list = vec![Decision::DeclareAttackers {
-                attacks: Vec::new(),
-            }];
+            let mut list: Vec<Decision> = game.required_combat_decision().into_iter().collect();
             for def in defenders {
                 for &id in legal_attackers {
                     list.push(Decision::DeclareAttackers {
@@ -1181,7 +1189,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             attackers,
             ..
         } => {
-            let mut list = vec![Decision::DeclareBlockers { blocks: Vec::new() }];
+            let mut list: Vec<Decision> = game.required_combat_decision().into_iter().collect();
             for &blk in legal_blockers {
                 for &att in attackers {
                     list.push(Decision::DeclareBlockers {

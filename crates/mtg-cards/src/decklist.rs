@@ -25,7 +25,7 @@ pub struct DecklistEntry {
     pub collector_number: Option<String>,
     /// The colors circled for the card, as letters such as "WB", written as `[WB]` after the
     /// name (rule 207.5).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub circled: Option<String>,
     pub raw_line: String,

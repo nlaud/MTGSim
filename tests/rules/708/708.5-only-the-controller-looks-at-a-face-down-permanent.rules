@@ -17,6 +17,24 @@ test "the controller sees the card and the opponent sees no card"
     then seat 1 can see the card of Test Morpher
     and seat 2 cannot see the card of Test Morpher
 
+test "the log does not tell what a face-down spell or creature is"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Morpher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 log says: Seat 1 casts a face-down card
+    and seat 2 log never says: Test Morpher
+
+test "the log of a combat does not tell what a face-down creature is"
+    given seat 1 battlefield: Test Morpher x1 facedown
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Morpher against seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 2 log never says: Test Morpher
+
 test "a face-down permanent that is destroyed is revealed to every player"
     given seat 1 battlefield: Test Forest x3
     and seat 1 hand: Test Morpher x1

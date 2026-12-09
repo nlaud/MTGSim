@@ -1130,8 +1130,7 @@ impl Game {
             winner: None,
             reason: "Game drawn: a mandatory loop repeated a game state (rule 104.4b).".to_string(),
         };
-        self.stage = GameStage::Over(go.clone());
-        self.pending_request = Some(DecisionRequest::GameOver(go));
+        self.end_game(go);
         true
     }
 }

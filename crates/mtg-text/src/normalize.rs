@@ -70,6 +70,14 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         "this vehicle".to_string(),
         "this battle".to_string(),
         "this class".to_string(),
+        "this saga".to_string(),
+        "this siege".to_string(),
+        "this spacecraft".to_string(),
+        "this mount".to_string(),
+        "this case".to_string(),
+        "this attraction".to_string(),
+        "this planet".to_string(),
+        "this room".to_string(),
     ];
     this_phrases.sort_by_key(|b| std::cmp::Reverse(b.len()));
 

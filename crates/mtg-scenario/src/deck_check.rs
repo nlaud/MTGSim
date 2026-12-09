@@ -172,6 +172,8 @@ pub(crate) fn check_format_deck(
                     oracle_text: oracle,
                     power: c.power.clone(),
                     toughness: c.toughness.clone(),
+                    loyalty: c.loyalty.clone(),
+                    defense: c.defense.clone(),
                 });
             }
             let mf_id = format!("scen-mf-{idx}");

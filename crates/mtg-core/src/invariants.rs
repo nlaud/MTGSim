@@ -971,6 +971,15 @@ pub fn check_decision_request_has_legal_answer(
     }
 }
 
+/// The decision when the game accepts it, or else the other one.
+fn accepted_or(game: &Game, decision: Decision, other: Decision) -> Option<Decision> {
+    if decision == other || game.clone().submit(decision.clone()).is_err() {
+        Some(other)
+    } else {
+        Some(decision)
+    }
+}
+
 /// Generates a valid legal decision for the pending request, prioritizing active choices.
 pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
     let req = game.pending_request.as_ref()?;
@@ -1110,6 +1119,8 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
         } => {
             if *can_auto_pay {
                 Some(Decision::PayMana { auto: true })
+            } else if let Some(step) = game.next_mana_decision() {
+                Some(step)
             } else if !mana_abilities.is_empty() {
                 let idx = rng.next_bounded(mana_abilities.len() as u64) as usize;
                 match &mana_abilities[idx] {
@@ -1161,38 +1172,50 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             defenders,
             ..
         } => {
-            let mut attacks = Vec::new();
-            if !legal_attackers.is_empty() && !defenders.is_empty() {
-                for &att in legal_attackers {
-                    if rng.next_bounded(2) == 1 {
-                        let def_idx = rng.next_bounded(defenders.len() as u64) as usize;
-                        attacks.push((att, Qty::ONE, defenders[def_idx]));
-                    }
+            // What must attack, and some of the other creatures when the game allows it.
+            let required = game.required_combat_decision()?;
+            let Decision::DeclareAttackers { attacks: base } = &required else {
+                return None;
+            };
+            let mut attacks = base.clone();
+            for &att in legal_attackers {
+                if !defenders.is_empty()
+                    && !base.iter().any(|(id, _, _)| *id == att)
+                    && rng.next_bounded(2) == 1
+                {
+                    let def_idx = rng.next_bounded(defenders.len() as u64) as usize;
+                    attacks.push((att, Qty::ONE, defenders[def_idx]));
                 }
             }
-            Some(Decision::DeclareAttackers { attacks })
+            accepted_or(game, Decision::DeclareAttackers { attacks }, required)
         }
         DecisionRequest::DeclareBlockers {
             legal_blockers,
             attackers,
             ..
         } => {
-            let mut blocks = Vec::new();
-            if !legal_blockers.is_empty() && !attackers.is_empty() {
-                for &blk in legal_blockers {
-                    if rng.next_bounded(2) == 1 {
-                        let att_idx = rng.next_bounded(attackers.len() as u64) as usize;
-                        blocks.push(BlockAssignment {
-                            blocker: blk,
-                            blockers: Qty::ONE,
-                            attacker: attackers[att_idx],
-                            attackers: Qty::ONE,
-                            with_block: None,
-                        });
-                    }
+            // What must block, and some of the other creatures when the game allows it.
+            let required = game.required_combat_decision()?;
+            let Decision::DeclareBlockers { blocks: base } = &required else {
+                return None;
+            };
+            let mut blocks = base.clone();
+            for &blk in legal_blockers {
+                if !attackers.is_empty()
+                    && !base.iter().any(|b| b.blocker == blk)
+                    && rng.next_bounded(2) == 1
+                {
+                    let att_idx = rng.next_bounded(attackers.len() as u64) as usize;
+                    blocks.push(BlockAssignment {
+                        blocker: blk,
+                        blockers: Qty::ONE,
+                        attacker: attackers[att_idx],
+                        attackers: Qty::ONE,
+                        with_block: None,
+                    });
                 }
             }
-            Some(Decision::DeclareBlockers { blocks })
+            accepted_or(game, Decision::DeclareBlockers { blocks }, required)
         }
         DecisionRequest::AssignCombatDamage { choices, .. } => {
             let assignments: Vec<DamageAssignment> =
@@ -1626,8 +1649,6 @@ fn is_pile_target(snap: &EffectSnapshot, gid: GroupId) -> bool {
     })
 }
 
-/// Whether a group that did not exist before the effect is a part split off an affected pile:
-/// it holds the same kind of object as a pile the effect acted on part of.
 /// Whether the objects an effect tapped or untapped in the pile `gid` are now `tapped`. When the
 /// effect acts on part of a pile, that part splits off, and it may join another pile of the same
 /// object. So this counts objects: the same object in the new state grew by at least as many as
@@ -1657,17 +1678,26 @@ fn tapped_state_reached(game: &Game, snap: &EffectSnapshot, gid: GroupId, tapped
     count_after >= &count_before + acted_on
 }
 
+/// Whether a group that did not exist before the effect is a part split off an affected pile:
+/// it holds the same kind of object as a pile the effect acted on part of.
 fn split_from_affected_pile(snap: &EffectSnapshot, g: &Group) -> bool {
     !snap.battlefield.contains_key(&g.id)
         && snap.affected_groups.iter().any(|gid| {
-            snap.battlefield.get(gid).is_some_and(|s| {
-                s.kind == g.state.kind
-                    && snap
-                        .affected_qty
-                        .get(gid)
-                        .is_some_and(|acted_on| *acted_on < s.qty)
-            })
+            snap.battlefield
+                .get(gid)
+                .is_some_and(|s| s.kind == g.state.kind && s.qty > Qty::ONE)
         })
+}
+
+/// How many targets of the effect are the same kind of object as the target `gid`.
+fn hits_on_kind(snap: &EffectSnapshot, context: &ResolutionContext, gid: GroupId) -> i64 {
+    let kind_of = |id: &GroupId| snap.battlefield.get(id).map(|s| &s.kind);
+    let kind = kind_of(&gid);
+    context
+        .current_targets
+        .iter()
+        .filter(|t| matches!(t, TargetChoice::Object(id) if *id == gid || kind.is_some() && kind_of(id) == kind))
+        .count() as i64
 }
 
 /// Compares the expected changes from an IR effect with actual state changes.
@@ -1684,8 +1714,10 @@ pub fn verify_effect(
         return Ok(());
     }
 
-    // A player who can't gain or lose life is not a failure of the effect (rules 119.7, 119.8).
+    // A player who can't gain or lose life is not a failure of the effect (rules 119.7, 119.8), and
+    // neither is the life that a source with lifelink gives back (rule 702.15b).
     let replaced = had_replacement_or_prevention(game, snap)
+        || game.source_has_lifelink(context.source_permanent())
         || (0..game.players.len())
             .any(|s| game.player_cant_gain_life(s) || game.player_cant_lose_life(s));
 
@@ -1773,12 +1805,19 @@ pub fn verify_effect(
                                             gid, expected_defense, actual_defense
                                         ));
                                     }
-                                } else if is_pile_target(snap, *gid) {
+                                } else if is_pile_target(snap, *gid)
+                                    || hits_on_kind(snap, context, *gid) > 1
+                                {
                                     // The damaged object split off the pile: the pile keeps its
                                     // damage, and the damage shows on the part that split off.
+                                    // An effect with several targets can hit the pile again.
+                                    let kind = &cur_g.state.kind;
+                                    let expected_amt =
+                                        expected_amt * hits_on_kind(snap, context, *gid);
                                     let before: i64 = snap
                                         .battlefield
                                         .values()
+                                        .filter(|s| s.kind == *kind)
                                         .map(|s| {
                                             i64::from(s.marked_damage) * s.qty.to_i64().unwrap_or(1)
                                         })
@@ -1787,6 +1826,7 @@ pub fn verify_effect(
                                         .battlefield
                                         .groups
                                         .iter()
+                                        .filter(|g| g.state.kind == *kind)
                                         .map(|g| {
                                             i64::from(g.state.marked_damage)
                                                 * g.qty.to_i64().unwrap_or(1)
@@ -2069,8 +2109,7 @@ pub fn verify_effect(
                     .eval_context_value(count, context)
                     .to_i64()
                     .unwrap_or(0),
-            } * context.batch_qty.to_i64().unwrap_or(1)
-                * game.counters_put_factor(controller, *counter);
+            } * game.counters_put_factor(controller, *counter);
 
             let target_groups = game.get_affected_groups(target, controller, context);
             let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
@@ -2093,7 +2132,8 @@ pub fn verify_effect(
                     let expected = if game.permanent_blocks_counters(gid, *counter) {
                         snap_cnt
                     } else {
-                        snap_cnt + expected_cnt
+                        let times = context.times_on(gid).to_i64().unwrap_or(1);
+                        snap_cnt + expected_cnt * times
                     };
                     // A target that is one object of a pile splits off the pile, and the
                     // counters are on the group that split off.
@@ -2340,7 +2380,7 @@ pub fn verify_effect(
             }
 
             for g in &game.battlefield.groups {
-                if !target_set.contains(&g.id) {
+                if !target_set.contains(&g.id) && !split_from_affected_pile(snap, g) {
                     let snap_tapped = snap
                         .battlefield
                         .get(&g.id)
@@ -2378,7 +2418,7 @@ pub fn verify_effect(
             }
 
             for g in &game.battlefield.groups {
-                if !target_set.contains(&g.id) {
+                if !target_set.contains(&g.id) && !split_from_affected_pile(snap, g) {
                     let snap_tapped = snap
                         .battlefield
                         .get(&g.id)
@@ -2609,6 +2649,7 @@ mod tests {
             keywords: vec![],
             abilities: vec![],
             mana_cost: None,
+            enchant: None,
             source: None,
             copy_art: None,
             back: None,

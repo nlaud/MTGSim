@@ -163,6 +163,7 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         toughness: 5,
         keywords: vec![KeywordId::Trample, KeywordId::Deathtouch],
         marked_damage: 0,
+        struck_first: false,
     };
 
     // Blocker: 3/3
@@ -173,6 +174,7 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         toughness: 3,
         keywords: Vec::new(),
         marked_damage: 0,
+        struck_first: false,
     };
 
     let events = assign_combat_damage(
@@ -216,6 +218,7 @@ fn test_trample_damage_events_follow_assignment_order() {
         toughness,
         keywords,
         marked_damage: 0,
+        struck_first: false,
     };
     // A 7/7 trampler blocked by a 0/2 and a 0/3, in that damage assignment order.
     let events = assign_combat_damage(
@@ -253,6 +256,8 @@ fn test_first_strike_blocker_hits_in_the_first_step_only() {
         qty: Qty::ONE,
         power,
         toughness,
+        // The step before noted who had first strike as it began (rule 510.4).
+        struck_first: keywords.contains(&KeywordId::FirstStrike),
         keywords,
         marked_damage: 0,
     };
@@ -290,6 +295,7 @@ fn test_blocked_attacker_without_blockers_deals_no_damage_without_trample() {
             toughness: 2,
             keywords,
             marked_damage: 0,
+            struck_first: false,
         },
         target: AttackTarget::Player(1),
         defender_seat: 1,
@@ -379,6 +385,7 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
             toughness,
             keywords,
             marked_damage: 0,
+            struck_first: false,
         };
     // A 4/4 trampler blocked by a pile of a trillion 0/1 creatures: it kills four of them and
     // nothing tramples over, since each blocker needs lethal damage first.

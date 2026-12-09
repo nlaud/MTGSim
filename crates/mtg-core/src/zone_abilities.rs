@@ -5,7 +5,8 @@
 //! abilities work where the object is now.
 
 use crate::game::Game;
-use crate::object::{GroupId, ObjectKind, ObjectState};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState};
+use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::ability::Ability;
 use mtg_ir::effect::Effect;
@@ -19,6 +20,8 @@ pub(crate) struct OffBattlefieldSource {
     pub controller: usize,
     pub card_id: Option<String>,
     pub state: ObjectState,
+    /// How many identical objects there are.
+    pub qty: Qty,
     /// The triggered abilities that work in the zone, each with its index among all abilities.
     pub abilities: Vec<(usize, TriggeredAbility)>,
 }
@@ -90,7 +93,8 @@ impl Game {
     pub(crate) fn off_battlefield_trigger_sources(&self) -> Vec<OffBattlefieldSource> {
         let mut sources = Vec::new();
         {
-            let mut add = |gid: GroupId, zone: ZoneId, controller: usize, state: &ObjectState| {
+            let mut add = |run: &Group, zone: ZoneId, controller: usize| {
+                let state = &run.state;
                 let ObjectKind::Card(card_id) = &state.kind else {
                     return;
                 };
@@ -113,41 +117,42 @@ impl Game {
                     .collect();
                 if !abilities.is_empty() {
                     sources.push(OffBattlefieldSource {
-                        gid,
+                        gid: run.id,
                         zone,
                         controller,
                         card_id: Some(card_id.clone()),
                         state: state.clone(),
+                        qty: run.qty.clone(),
                         abilities,
                     });
                 }
             };
             for run in &self.stack.runs {
-                add(run.id, ZoneId::Stack, run.state.controller.0, &run.state);
+                add(run, ZoneId::Stack, run.state.controller.0);
             }
             for p in &self.players {
                 for run in &p.graveyard.runs {
-                    add(run.id, ZoneId::Graveyard(p.seat), p.seat, &run.state);
+                    add(run, ZoneId::Graveyard(p.seat), p.seat);
                 }
                 for run in &p.hand.groups {
                     if !run.state.face_down {
-                        add(run.id, ZoneId::Hand(p.seat), p.seat, &run.state);
+                        add(run, ZoneId::Hand(p.seat), p.seat);
                     }
                 }
                 for run in &p.library.runs {
-                    add(run.id, ZoneId::Library(p.seat), p.seat, &run.state);
+                    add(run, ZoneId::Library(p.seat), p.seat);
                 }
             }
             for run in &self.exile.groups {
                 if !run.state.face_down {
-                    add(run.id, ZoneId::Exile, run.state.owner.0, &run.state);
+                    add(run, ZoneId::Exile, run.state.owner.0);
                 }
             }
 
             // Cards in the command zone with abilities that say they work there (rule 113.6c).
             for run in &self.command.groups {
                 if !matches!(run.state.kind, ObjectKind::Token(_)) {
-                    add(run.id, ZoneId::Command, run.state.owner.0, &run.state);
+                    add(run, ZoneId::Command, run.state.owner.0);
                 }
             }
         }
@@ -171,6 +176,7 @@ impl Game {
                         controller: run.state.controller.0,
                         card_id: None,
                         state: run.state.clone(),
+                        qty: run.qty.clone(),
                         abilities,
                     });
                 }

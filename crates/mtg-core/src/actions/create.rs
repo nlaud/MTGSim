@@ -81,6 +81,7 @@ impl Game {
                 } else {
                     card_types.clone()
                 },
+                enchant: None,
                 supertypes: supertypes.clone(),
                 subtypes: subtypes.clone(),
                 colors: if predefined.is_some() {
@@ -182,6 +183,7 @@ impl Game {
                 power: face.power,
                 toughness: face.toughness,
                 keywords: face.keywords.clone(),
+                enchant: face.enchant_filter.clone().map(Box::new),
                 abilities: face.abilities.clone(),
                 mana_cost: None,
                 source: None,
@@ -315,6 +317,7 @@ impl Game {
                         keywords: final_copiable.keywords.clone(),
                         abilities: final_copiable.abilities.clone(),
                         mana_cost: final_copiable.mana_cost.clone(),
+                        enchant: final_copiable.enchant.clone(),
                         source: context.source_snapshot.as_ref().and_then(|snap| {
                             match &snap.state.kind {
                                 ObjectKind::Card(card_id) => Some(card_id.clone()),

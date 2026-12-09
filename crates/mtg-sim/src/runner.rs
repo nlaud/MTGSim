@@ -211,7 +211,7 @@ pub fn play_game_with_options(
                             }
                             return (
                                 Some(game),
-                                Some(format!("Fallback decision failed: {e}")),
+                                Some(format!("Fallback decision {legal:?} failed: {e}")),
                                 false,
                             );
                         }
@@ -750,6 +750,7 @@ mod loop_guard_tests {
             seat: 0,
             actions: Vec::new(),
             blocked: Vec::new(),
+            blocked_abilities: Vec::new(),
         }
     }
 

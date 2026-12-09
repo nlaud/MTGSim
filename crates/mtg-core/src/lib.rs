@@ -2,6 +2,7 @@
 
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
+mod ability_piles;
 pub mod ability_text;
 pub mod actions;
 pub mod activation;
@@ -16,8 +17,10 @@ pub mod circled;
 mod class;
 pub mod coin;
 pub mod combat;
+pub mod combat_damage;
 pub mod combat_decisions;
 pub mod combat_entry;
+pub mod combat_requirements;
 pub mod combat_timing;
 pub mod commander;
 pub mod continuous;
@@ -46,6 +49,7 @@ mod library_order;
 mod library_put;
 pub mod linked;
 mod linked_exile;
+pub mod mana_by_hand;
 pub mod mana_could_produce;
 pub mod mana_payment;
 pub mod mana_pool;
@@ -72,6 +76,7 @@ mod read_ahead;
 pub mod restart;
 pub mod sectors;
 pub mod special_actions;
+pub mod speed;
 pub mod stickers;
 mod turn_extra;
 pub mod qty {
@@ -106,8 +111,8 @@ pub use combat::{
 pub use commander::CommanderView;
 pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
-    BlockAssignment, BlockedCard, CastBlock, Decision, DecisionError, DecisionRequest, GameOver,
-    PriorityAction,
+    AbilityBlock, BlockAssignment, BlockedAbility, BlockedCard, CastBlock, Decision, DecisionError,
+    DecisionRequest, GameOver, PriorityAction,
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};

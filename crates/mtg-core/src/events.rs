@@ -87,6 +87,13 @@ pub enum GameEventKind {
         object: GroupId,
     },
     CombatDamage(CombatDamageEvent),
+    /// A permanent was dealt combat damage, by however many sources at once.
+    TookCombatDamage {
+        object: GroupId,
+        amount: Qty,
+        /// The part of the damage that was more than lethal (rule 120.10).
+        excess: Qty,
+    },
     SpellCast {
         spell: GroupId,
         card_id: Option<String>,
@@ -196,8 +203,10 @@ pub enum GameEventKind {
         attachment: GroupId,
         target: Option<GroupId>,
     },
+    /// An attachment is no longer attached to `from` (rule 701.3d).
     Unattached {
         attachment: GroupId,
+        from: GroupId,
     },
     /// A permanent changed controller from `from` to `to` (rule 603.10d).
     ControlLost {

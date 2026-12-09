@@ -455,11 +455,12 @@ impl Game {
 
     /// Pays the cost of attacking with these creatures as they are declared. The total is fixed
     /// once the attackers and their defenders are chosen (rule 508.1h), and a declaration the
-    /// player cannot pay for is illegal (rule 508.1).
+    /// player cannot pay for is illegal (rule 508.1). Returns false while the player still has to
+    /// pay.
     pub(crate) fn pay_attack_costs(
         &mut self,
         attacks: &[(GroupId, Qty, AttackTarget)],
-    ) -> Result<(), DecisionError> {
+    ) -> Result<bool, DecisionError> {
         let mut total = 0u32;
         for (_, qty, target) in attacks {
             let each = self.attack_tax(*target);
@@ -471,19 +472,35 @@ impl Game {
             );
         }
         if total == 0 {
-            return Ok(());
+            return Ok(true);
         }
         let cost = mtg_ir::mana::ManaCost {
             generic: total as _,
             ..Default::default()
         };
         let seat = self.active_player;
-        if !self.can_afford(seat, &cost) {
-            return Err(DecisionError::InvalidDecision(
-                "The cost of attacking with these creatures cannot be paid".to_string(),
-            ));
+        self.declaring_attackers = attacks
+            .iter()
+            .map(|(gid, _, _)| *gid)
+            .filter(|gid| {
+                self.battlefield
+                    .find(*gid)
+                    .is_some_and(|g| crate::keywords::taps_on_attack(&self.keywords_of(&g.state)))
+            })
+            .collect();
+        let action = Decision::DeclareAttackers {
+            attacks: attacks.to_vec(),
+        };
+        let paid = self.pay_for_action(seat, &cost, action);
+        // While the player pays by hand, the attackers stay reserved.
+        if !matches!(paid, Ok(false)) {
+            self.declaring_attackers.clear();
         }
-        self.auto_pay_mana(seat, &cost, &[])
+        paid.map_err(|_| {
+            DecisionError::InvalidDecision(
+                "The cost of attacking with these creatures cannot be paid".to_string(),
+            )
+        })
     }
 
     /// The defending player named by a player reference, for effects that refer to one.
@@ -519,67 +536,27 @@ impl Game {
     }
 
     /// Pays the cost of blocking with `count` creatures as they are declared. A declaration
-    /// the player cannot pay for is illegal (rule 509.1).
+    /// the player cannot pay for is illegal (rule 509.1). Returns false while the player still has
+    /// to pay.
     pub(crate) fn pay_block_costs(
         &mut self,
         seat: usize,
         each: u32,
         count: u32,
-    ) -> Result<(), DecisionError> {
+        action: Decision,
+    ) -> Result<bool, DecisionError> {
         let total = each.saturating_mul(count);
         if total == 0 {
-            return Ok(());
+            return Ok(true);
         }
         let cost = mtg_ir::mana::ManaCost {
             generic: total as _,
             ..Default::default()
         };
-        if !self.can_afford(seat, &cost) {
-            return Err(DecisionError::InvalidDecision(
+        self.pay_for_action(seat, &cost, action).map_err(|_| {
+            DecisionError::InvalidDecision(
                 "The cost of blocking with these creatures cannot be paid".to_string(),
-            ));
-        }
-        self.auto_pay_mana(seat, &cost, &[])
-    }
-
-    /// Checks that every creature that must block if able does, as far as the player can pay
-    /// for it (rules 509.1c and 509.1d).
-    pub(crate) fn check_block_requirements(
-        &self,
-        seat: usize,
-        blocks: &[crate::decision::BlockAssignment],
-        required: &[GroupId],
-        block_cost: u32,
-    ) -> Result<(), DecisionError> {
-        let count = |b: &crate::decision::BlockAssignment| {
-            b.blockers
-                .to_usize()
-                .map_or(u32::MAX, |n| n.try_into().unwrap_or(u32::MAX))
-        };
-        let declared = blocks.iter().fold(0u32, |s, b| s.saturating_add(count(b)));
-        for id in required {
-            let Some(group) = self.battlefield.find(*id) else {
-                continue;
-            };
-            let used = blocks
-                .iter()
-                .filter(|b| b.blocker == *id)
-                .fold(Qty::ZERO, |sum, b| &sum + &b.blockers);
-            if used >= group.qty {
-                continue;
-            }
-            let more = declared.saturating_add(1);
-            let cost = mtg_ir::mana::ManaCost {
-                generic: block_cost.saturating_mul(more) as _,
-                ..Default::default()
-            };
-            if block_cost == 0 || self.can_afford(seat, &cost) {
-                return Err(DecisionError::InvalidDecision(
-                    "A creature that must block if able has to be declared as a blocker"
-                        .to_string(),
-                ));
-            }
-        }
-        Ok(())
+            )
+        })
     }
 }

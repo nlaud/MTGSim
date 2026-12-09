@@ -84,19 +84,44 @@ pub(crate) fn parse_damage_replacement_this_turn(
     })
 }
 
+/// Reads who or what would be dealt the damage: "you", "a permanent or player", or a kind of
+/// creature. Any other recipient is not read, so that the card counts as unsupported instead
+/// of having an effect that never applies.
+fn parse_damage_recipient(stream: &mut TokenStream) -> Option<DamageTargetFilterAst> {
+    if stream.match_word("you") {
+        return Some(DamageTargetFilterAst::Player(SubjectAst::You));
+    }
+    let np = parse_noun_phrase(stream).ok()?;
+    match &np.head {
+        HeadNounAst::Creature | HeadNounAst::Subtype(_) => {
+            Some(DamageTargetFilterAst::Creature(Some(np)))
+        }
+        HeadNounAst::CompoundOr(heads)
+            if *heads == [HeadNounAst::Permanent, HeadNounAst::Player]
+                && np.adjectives.is_empty()
+                && np.qualifiers.is_empty() =>
+        {
+            Some(DamageTargetFilterAst::Any)
+        }
+        _ => None,
+    }
+}
+
+/// Reads the optional "to that permanent or player" that repeats the recipient.
+fn match_to_that_recipient(stream: &mut TokenStream, target: &DamageTargetFilterAst) -> bool {
+    *target != DamageTargetFilterAst::Any
+        || !stream.match_word("to")
+        || ["that", "permanent", "or", "player"]
+            .iter()
+            .all(|word| stream.match_word(word))
+}
+
 fn parse_damage_replacement_inner(
     stream: &mut TokenStream,
     allow_this_turn: bool,
 ) -> Result<Option<(AbilityAst, bool)>, ParseError> {
     let cp = stream.checkpoint();
-    let target = if stream.match_word("you") {
-        DamageTargetFilterAst::Player(SubjectAst::You)
-    } else if stream.match_exact_token(&Token::SelfRef) || stream.match_word("this") {
-        stream.restore(cp);
-        return Ok(None);
-    } else if let Ok(np) = parse_noun_phrase(stream) {
-        DamageTargetFilterAst::Creature(Some(np))
-    } else {
+    let Some(target) = parse_damage_recipient(stream) else {
         stream.restore(cp);
         return Ok(None);
     };
@@ -116,6 +141,7 @@ fn parse_damage_replacement_inner(
         if (stream.match_word("double") || stream.match_word("twice"))
             && stream.match_word("that")
             && stream.match_word("damage")
+            && match_to_that_recipient(stream, &target)
             && stream.match_word("instead")
         {
             DamageModificationAst::Double
@@ -125,7 +151,7 @@ fn parse_damage_replacement_inner(
             && stream.match_word("plus")
         {
             let amount = parse_value_expression(stream)?;
-            if !stream.match_word("instead") {
+            if !(match_to_that_recipient(stream, &target) && stream.match_word("instead")) {
                 stream.restore(cp);
                 return Ok(None);
             }

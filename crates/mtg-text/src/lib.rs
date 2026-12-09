@@ -31,6 +31,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::PlayerRef;
+use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardFace};
 
 /// How many modes a "choose ..." header allows.
@@ -325,34 +326,52 @@ fn parse_die_table_row(line: &str) -> Result<Option<mtg_ir::DieResultRow>, Parse
     }))
 }
 
-/// Whether a line is a bullet, a pawprint line or a Spree cost line of a modal ability.
-/// "LEVEL 2-4" or "LEVEL 5+": the range of level counters a leveler's striation covers
-/// (rule 711.2).
-/// "[cost: | trigger, ]exile ~ and A, then meld them into B." (rules 701.42 and 713.1a). The text
-/// before it comes back separately: ending in a colon it is a cost, ending in a comma a trigger.
-fn parse_meld_line(line: &str) -> Option<(String, Effect)> {
-    let lower = line.to_lowercase();
-    let at = lower.find("exile ")?;
-    let (prefix, body) = line.split_at(at);
-    let prefix = prefix.trim();
+/// A meld ability that is split into its parts (rules 701.42 and 713.1a).
+struct MeldLine {
+    /// The text before the effect. It is a cost when it ends in a colon, else a trigger.
+    prefix: String,
+    partner: String,
+    into: String,
+    /// The line asks "if you both own and control" the two cards.
+    checks_partner: bool,
+}
+
+/// "[cost: | trigger, ]exile ~ and A, then meld them into B." or the same with "if you both own
+/// and control ~ and a creature named A, exile them, then meld them into B."
+fn parse_meld_line(line: &str) -> Option<MeldLine> {
+    const SELF_WORDS: [&str; 4] = [
+        "~ and ",
+        "this permanent and ",
+        "this creature and ",
+        "this land and ",
+    ];
+    const CHECK: &str = "if you both own and control ";
+    let (head, into) = line.split_once(", then meld them into ")?;
+    let head_lower = head.to_ascii_lowercase();
+    let after_self = |at: usize| {
+        SELF_WORDS
+            .iter()
+            .find(|w| head_lower[at..].starts_with(**w))
+            .map(|w| &head[at + w.len()..])
+    };
+    let (at, partner, checks_partner) = if let Some(at) = head_lower.find(CHECK) {
+        let named = after_self(at + CHECK.len())?.strip_suffix(", exile them")?;
+        let (_, partner) = named.split_once(" named ")?;
+        (at, partner, true)
+    } else {
+        let at = head_lower.find("exile ")?;
+        (at, after_self(at + "exile ".len())?, false)
+    };
+    let prefix = head[..at].trim();
     if prefix.is_empty() {
         return None;
     }
-    let body = body.trim_end().trim_end_matches('.');
-    let rest = &body["exile ".len()..];
-    let rest_lower = rest.to_lowercase();
-    let after_self = ["~ and ", "this permanent and ", "this creature and "]
-        .iter()
-        .find(|p| rest_lower.starts_with(**p))?;
-    let rest = &rest[after_self.len()..];
-    let (partner, into) = rest.split_once(", then meld them into ")?;
-    Some((
-        prefix.to_string(),
-        Effect::Meld {
-            partner: partner.trim().to_string(),
-            into: into.trim().to_string(),
-        },
-    ))
+    Some(MeldLine {
+        prefix: prefix.to_string(),
+        partner: partner.trim().to_string(),
+        into: into.trim_end().trim_end_matches('.').trim().to_string(),
+        checks_partner,
+    })
 }
 
 /// A visit ability line: its lit-up numbers, when it has any, and its effect (rule 718.5).
@@ -498,6 +517,8 @@ fn apply_class_levels(
     Ok(())
 }
 
+/// "LEVEL 2-4" or "LEVEL 5+": the range of level counters a leveler's striation covers
+/// (rule 711.2).
 fn parse_level_header(line: &str) -> Option<(u32, Option<u32>)> {
     let rest = line
         .trim()
@@ -518,6 +539,7 @@ fn parse_plain_pt(line: &str) -> Option<(i32, i32)> {
     Some((p.trim().parse().ok()?, t.trim().parse().ok()?))
 }
 
+/// Whether a line is a bullet, a pawprint line or a Spree cost line of a modal ability.
 fn is_mode_line(trimmed: &str) -> bool {
     trimmed.starts_with('•')
         || trimmed.starts_with('*')
@@ -1189,8 +1211,12 @@ Any player may pay",
                 }
                 continue;
             }
-            if let Some((prefix, meld)) = parse_meld_line(line) {
-                let shell = format!("{prefix} you gain 1 life.");
+            if let Some(line_parts) = parse_meld_line(line) {
+                let meld = Effect::Meld {
+                    partner: line_parts.partner.clone(),
+                    into: line_parts.into,
+                };
+                let shell = format!("{} you gain 1 life.", line_parts.prefix);
                 let tokens = tokenize::tokenize(&shell);
                 let mut stream = grammar::TokenStream::new(&tokens, &shell);
                 let mut extra = Vec::new();
@@ -1217,6 +1243,11 @@ Any player may pay",
                         }
                         Ability::Triggered(mut t) if !done => {
                             t.effects = vec![meld.clone()];
+                            if line_parts.checks_partner {
+                                t.intervening_if = Some(Condition::CanMeldWith {
+                                    partner: line_parts.partner.clone(),
+                                });
+                            }
                             abilities.push(Ability::Triggered(t));
                             done = true;
                         }

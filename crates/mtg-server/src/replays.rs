@@ -1,5 +1,6 @@
 //! Replay viewer session registry and API handlers.
 
+use crate::games::{shown_full_view, shown_seat_view};
 use crate::{AppState, error_response};
 use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
@@ -489,7 +490,7 @@ pub async fn handle_replay_frame(
 
     let (view, decision_request) = match viewer {
         ReplayViewer::Full => (
-            ReplayFrameView::Full(game.full_view()),
+            ReplayFrameView::Full(shown_full_view(&game)),
             game.pending_request.clone(),
         ),
         ReplayViewer::Seat(seat) => {
@@ -498,7 +499,7 @@ pub async fn handle_replay_frame(
             } else {
                 None
             };
-            (ReplayFrameView::Seat(game.seat_view(seat)), req)
+            (ReplayFrameView::Seat(shown_seat_view(&game, seat)), req)
         }
     };
 

@@ -589,7 +589,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })?;
             }
 
-            if let Some(DecisionRequest::PayMana { .. }) = &game.pending_request
+            // A cost that auto pay cannot pay waits for "pays by hand".
+            if let Some(DecisionRequest::PayMana {
+                can_auto_pay: true, ..
+            }) = &game.pending_request
                 && game
                     .pending_cast
                     .as_ref()
@@ -948,6 +951,18 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .map_err(|e| anyhow::Error::new(e).context("Failed to auto-pay"))?;
             }
         }
+        ScenarioCmd::PayByHand => {
+            if !matches!(game.pending_request, Some(DecisionRequest::PayMana { .. })) {
+                return Err(anyhow!("No cost is waiting to be paid"));
+            }
+            while matches!(game.pending_request, Some(DecisionRequest::PayMana { .. })) {
+                let step = game
+                    .next_mana_decision()
+                    .ok_or_else(|| anyhow!("No mana ability helps to pay the cost"))?;
+                game.submit(step)
+                    .map_err(|e| anyhow::Error::new(e).context("Failed to activate for mana"))?;
+            }
+        }
         ScenarioCmd::OrderTriggers(order) => {
             if game.pending_request.is_none() {
                 let _ = game.advance();
@@ -1055,6 +1070,22 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             if source_name != source || shown != *text {
                 return Err(anyhow!(
                     "The question shows {source_name:?}: {shown:?}, expected {source:?}: {text:?}"
+                ));
+            }
+        }
+        ScenarioCmd::ExpectStackText { source, text } => {
+            let shown: Vec<(String, String)> = game
+                .full_view()
+                .stack_texts
+                .into_iter()
+                .map(|entry| (entry.source_name, entry.text.replace('\n', " | ")))
+                .collect();
+            if !shown
+                .iter()
+                .any(|(name, said)| *name == source && *said == text)
+            {
+                return Err(anyhow!(
+                    "The stack shows {shown:?}, expected {source:?}: {text:?}"
                 ));
             }
         }
@@ -1264,6 +1295,25 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
             if game.pending_request != before {
                 return Err(anyhow!("A refused cancel changed the question"));
+            }
+        }
+        ScenarioCmd::ExpectCannotTurnUp { seat, name } => {
+            let gid = find_card_on_battlefield(game, seat - 1, &name)
+                .ok_or_else(|| anyhow!("'{name}' not found on seat {seat} battlefield"))?;
+            let Some(DecisionRequest::Priority { actions, .. }) = &game.pending_request else {
+                return Err(anyhow!("Seat {seat} does not have priority"));
+            };
+            let offered = actions.iter().any(|a| {
+                matches!(
+                    a,
+                    mtg_core::PriorityAction::Special {
+                        group_id,
+                        action: mtg_core::decision::SpecialActionKind::TurnFaceUp,
+                    } if *group_id == gid
+                )
+            });
+            if offered {
+                return Err(anyhow!("Seat {seat} can turn '{name}' face up"));
             }
         }
         ScenarioCmd::ExpectActiveSeat(seat) => {
@@ -1774,6 +1824,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::SpecialStep { name, door } => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
             let seat = game.priority_player.unwrap_or(game.active_player);
             let group = game
                 .battlefield
@@ -1883,11 +1936,16 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 ));
             }
         }
-        ScenarioCmd::ExpectLogLine { seat, text } => {
+        ScenarioCmd::ExpectLogLine {
+            seat,
+            text,
+            present,
+        } => {
             let log = game.seat_log(seat - 1);
-            if !log.iter().any(|line| line.contains(&text)) {
+            if log.iter().any(|line| line.contains(&text)) != present {
                 return Err(anyhow!(
-                    "Seat {seat} log has no line with '{text}'; it has {log:?}"
+                    "Seat {seat} log has {} line with '{text}'; it has {log:?}",
+                    if present { "no" } else { "a" }
                 ));
             }
         }

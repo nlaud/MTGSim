@@ -128,24 +128,29 @@ impl Game {
                 "That special action is not legal now".to_string(),
             ));
         }
-        match action {
+        let done = match action {
             SpecialActionKind::UnlockDoor { door } => {
                 let cost = self
                     .unlock_cost(group_id, door)
                     .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-                self.auto_pay_mana(seat, &cost, &[])?;
-                self.unlock_door(group_id, door);
+                let paid = self.pay_for_special(seat, &cost, group_id, action)?;
+                if paid {
+                    self.unlock_door(group_id, door);
+                }
+                paid
             }
             SpecialActionKind::TurnFaceUp => self.turn_face_up_by_cost(seat, group_id)?,
             SpecialActionKind::UseAbility { ability_index } => {
                 self.use_special_ability(seat, group_id, ability_index)?
             }
             SpecialActionKind::EndEffect => self.end_effect_by_cost(seat, group_id)?,
+        };
+        if done {
+            self.decision_log.push(Decision::Special {
+                group_id,
+                special: action,
+            });
         }
-        self.decision_log.push(Decision::Special {
-            group_id,
-            special: action,
-        });
         Ok(())
     }
 

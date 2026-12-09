@@ -165,6 +165,11 @@ pub enum Condition {
     },
     /// The source has the solved designation (rule 720.3b).
     Solved,
+    /// "if you both own and control this permanent and a creature named ...": the check of a
+    /// meld card for its partner (rule 713.1a).
+    CanMeldWith {
+        partner: String,
+    },
     /// Every condition holds.
     All(Vec<Condition>),
     /// The source of the ability is in this zone, as in "if this card is in your graveyard". An

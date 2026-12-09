@@ -32,6 +32,24 @@ impl Game {
             .map(|g| g.id)
     }
 
+    /// The counterpart that a meld card can meld with now: the seat both owns and controls the
+    /// two cards (rule 701.42b).
+    pub(crate) fn meld_partner(
+        &self,
+        seat: usize,
+        source: GroupId,
+        partner: &str,
+    ) -> Option<GroupId> {
+        let group = self.battlefield.find(source)?;
+        if group.state.owner.0 != seat
+            || self.effective_controller(group) != seat
+            || group.state.melded.is_some()
+        {
+            return None;
+        }
+        self.owned_and_controlled_named(seat, partner, source)
+    }
+
     /// Exiles this permanent and its counterpart, then melds them: the two cards enter the
     /// battlefield as one permanent with their back faces up and combined (rules 701.42,
     /// 713.1a and 713.6). Nothing happens when its controller does not both own and control
@@ -46,19 +64,12 @@ impl Game {
             return;
         };
         let source = context.source_permanent();
-        let Some(source_group) = self.battlefield.find(source) else {
+        let Some(partner_gid) = self.meld_partner(controller, source, partner) else {
             return;
         };
-        if source_group.state.owner.0 != controller
-            || self.effective_controller(source_group) != controller
-            || source_group.state.melded.is_some()
-        {
-            return;
-        }
-        let ObjectKind::Card(source_card) = source_group.state.kind.clone() else {
-            return;
-        };
-        let Some(partner_gid) = self.owned_and_controlled_named(controller, partner, source) else {
+        let Some(ObjectKind::Card(source_card)) =
+            self.battlefield.find(source).map(|g| g.state.kind.clone())
+        else {
             return;
         };
         let Some(ObjectKind::Card(partner_card)) = self

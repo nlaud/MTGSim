@@ -4,6 +4,7 @@ title A face-down creature is turned face up whenever its controller has priorit
 card "Test Forest" Land - Forest
 card "Test Morpher" {2}{G}{G} Creature - Beast 4/4: Morph {1}{G}
 card "Test Growth" {G} Instant: You gain 2 life.
+card "Test Hoard" {G} Sorcery: Create two Treasure tokens.
 
 test "it works on another player's turn, with a spell waiting on the stack"
     given seat 1 battlefield: Test Forest x5
@@ -36,4 +37,37 @@ test "it works outside a main phase"
     given turn 3 upkeep, seat 1
     when seat 1 turns Test Morpher face up
     then Test Morpher is face up
+    and the stack is empty
+
+test "a Treasure pays when its controller sacrifices it for the cost"
+    given seat 1 battlefield: Test Forest x4
+    and seat 1 hand: Test Morpher x1, Test Hoard x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Hoard
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Treasure x2
+    when seat 1 turns Test Morpher face up
+    then Test Morpher is face down
+    when seat 1 pays by hand
+    then Test Morpher is face up
+    and seat 1 battlefield has Treasure x0
+
+test "a player who stops paying has not turned it face up"
+    given seat 1 battlefield: Test Forest x4
+    and seat 1 hand: Test Morpher x1, Test Hoard x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Hoard
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Morpher face up
+    and seat 1 cancels the cast
+    then Test Morpher is face down
+    and seat 1 battlefield has Treasure x2
     and the stack is empty

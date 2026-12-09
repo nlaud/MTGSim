@@ -121,7 +121,7 @@ impl Game {
             qty: qty.clone(),
             color_choices: color_choices.clone(),
         };
-        let asker = self.ability_asker(&group.state, ability, &[]);
+        let asker = self.ability_asker(group.id, &group.state, ability, &[]);
         if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone(), asker)? {
             return Ok(());
         }
@@ -213,11 +213,11 @@ impl Game {
             }
         }
 
-        // Split off qty
+        // Split off qty. The part that acts comes back to the same place on the battlefield.
         let new_split_id = self.gen_group_id();
-        let mut split_group = self
+        let (mut split_group, place) = self
             .battlefield
-            .split_off(group_id, &qty, new_split_id)
+            .split_off_in_place(group_id, &qty, new_split_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let source_state = split_group.state.clone();
 
@@ -326,9 +326,9 @@ impl Game {
         }
 
         let keep_id = split_group.id;
-        let source_now = self
-            .battlefield
-            .insert(split_group.state, qty.clone(), false, keep_id);
+        let source_now =
+            self.battlefield
+                .insert_at(place, split_group.state, qty.clone(), false, keep_id);
         // Tapping a permanent for a cost makes it become tapped (rule 603.2e).
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {

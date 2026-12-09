@@ -8609,6 +8609,164 @@
       "rooms": []
     }
   ],
+  "03259ab0-caa8-4620-b070-127e2c712252": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "createToken": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "power": 2,
+                  "toughness": 2,
+                  "colors": [],
+                  "subtypes": [
+                    "Robot"
+                  ],
+                  "card_types": [
+                    "artifact",
+                    "creature"
+                  ],
+                  "keywords": [],
+                  "abilities": [],
+                  "player": "you",
+                  "name": null,
+                  "supertypes": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 9,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "firstStrike"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 9,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "3"
+                  },
+                  "toughness": {
+                    "fixed": "4"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 9,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "032b5fc4-5aca-41b6-9bf6-2c1ed0018968": [
     {
       "name": "",
@@ -36128,6 +36286,139 @@
               }
             }
           ]
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "0e735ba6-7fd1-4d12-b20c-21525dc1e2b5": [
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "land"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "fixed": {
+                      "generic": 0,
+                      "white": 0,
+                      "blue": 0,
+                      "black": 0,
+                      "red": 0,
+                      "green": 0,
+                      "colorless": 1,
+                      "hybrid": [],
+                      "phyrexian": [],
+                      "snow": 0,
+                      "x": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": []
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 0,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              },
+              "tap"
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "hasType": "creature"
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "power_mod": 0,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "haste"
+                  ]
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 3,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 2,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              },
+              "tap"
+            ],
+            "effects": [
+              {
+                "meld": {
+                  "partner": "",
+                  "into": ""
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
         }
       ],
       "abilityTexts": [],
@@ -153469,6 +153760,66 @@
       "rooms": []
     }
   ],
+  "3d960d33-623a-4415-ae00-f8cffbc15f5a": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 2,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flash"
+      ],
+      "abilities": [
+        {
+          "keyword": "flash"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": false,
+              "condition": null,
+              "kind": {
+                "kind": "damage",
+                "source_filter": null,
+                "target_filter": "any",
+                "is_combat": null,
+                "modification": {
+                  "kind": "double"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "3db0207d-d80b-4915-b157-6a3e5b3a154e": [
     {
       "name": "",
@@ -161543,6 +161894,152 @@
               }
             }
           ]
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "4122720b-cad9-4ebb-b458-be71411c21e3": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Room"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "unlocksDoor": {
+                    "fully": false
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "opponent"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "amount": {
+                    "fixed": "4"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Room"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfEndStep",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "controller": "opponent"
+                      }
+                    }
+                  },
+                  "amount": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
         }
       ],
       "abilityTexts": [],
@@ -192714,6 +193211,144 @@
       "rooms": []
     }
   ],
+  "4cfb6f06-137c-4b41-97ef-6710e899473b": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "hasType": "artifact"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 6,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "5"
+                  },
+                  "toughness": {
+                    "fixed": "5"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 6,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "4cfd04b3-57bd-4860-8b47-57a0fd0a23fa": [
     {
       "name": "",
@@ -206345,6 +206980,162 @@
             ],
             "is_mana_ability": false,
             "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "52c6afc6-aff1-46a8-b1ea-b183facec1ae": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 8,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "trample"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 8,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "5"
+                  },
+                  "toughness": {
+                    "fixed": "4"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 8,
+                "max": null
+              }
+            },
+            "replacement": null
           }
         }
       ],
@@ -231910,6 +232701,132 @@
             "restrictions": [
               "sorcerySpeed"
             ]
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "5d2016ed-3ea0-4938-b95e-ee582307e475": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 5,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "3"
+                  },
+                  "toughness": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 5,
+                "max": null
+              }
+            },
+            "replacement": null
           }
         }
       ],
@@ -258282,6 +259199,61 @@
             "optional": false,
             "interveningIf": null,
             "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "68715465-6cf9-4006-87e9-31f227fe9ed3": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 3,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": false,
+              "condition": null,
+              "kind": {
+                "kind": "damage",
+                "source_filter": null,
+                "target_filter": "any",
+                "is_combat": null,
+                "modification": {
+                  "kind": "double"
+                }
+              }
+            }
           }
         }
       ],
@@ -327088,6 +328060,181 @@
       "rooms": []
     }
   ],
+  "83f426db-3b25-4407-afd0-0465e3900c24": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Saga"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 1
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": {
+                    "each": {
+                      "and": []
+                    }
+                  }
+                }
+              },
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "and": []
+                      }
+                    }
+                  },
+                  "amount": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 2
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": {
+                    "each": {
+                      "and": []
+                    }
+                  }
+                }
+              },
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "and": []
+                      }
+                    }
+                  },
+                  "amount": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 3
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": {
+                    "each": {
+                      "and": []
+                    }
+                  }
+                }
+              },
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "and": []
+                      }
+                    }
+                  },
+                  "amount": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "83f9d84a-a011-4fa9-a3a4-51eb39159c54": [
     {
       "name": "",
@@ -330433,6 +331580,68 @@
               }
             },
             "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "852edc00-9d98-427c-9869-7d0c8c121118": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Rat"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfCombat",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "meld": {
+                  "partner": "",
+                  "into": ""
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": {
+              "canMeldWith": {
+                "partner": ""
+              }
+            },
+            "limit": null
           }
         }
       ],
@@ -348317,6 +349526,146 @@
             ],
             "is_mana_ability": true,
             "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "8b5add91-2e82-4430-bfc5-f4a6366dbbdb": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "battle"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Siege"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": 4,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "returnToHand": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "hasType": "creature"
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": true
+                    }
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Angel",
+        "Knight"
+      ],
+      "power": 0,
+      "toughness": 0,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "setPtCda": {
+                  "power": {
+                    "countMatching": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "toughness": {
+                    "countMatching": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ],
+            "condition": null,
+            "replacement": null
           }
         }
       ],
@@ -389904,6 +391253,179 @@
       "rooms": []
     }
   ],
+  "9c14e21b-a733-4882-8e09-6dbfc85ac3aa": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "createToken": {
+                  "count": {
+                    "fixed": "2"
+                  },
+                  "power": 1,
+                  "toughness": 1,
+                  "colors": [],
+                  "subtypes": [
+                    "Borg"
+                  ],
+                  "card_types": [
+                    "artifact",
+                    "creature"
+                  ],
+                  "keywords": [],
+                  "abilities": [],
+                  "player": "you",
+                  "name": null,
+                  "supertypes": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 7,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "hasType": "artifact"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "modifyPt": {
+                  "power": 1,
+                  "toughness": 1
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 7,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "4"
+                  },
+                  "toughness": {
+                    "fixed": "4"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 7,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "9c247a17-361c-435e-90c8-ce9c6b71f7db": [
     {
       "name": "",
@@ -422917,6 +424439,374 @@
                     "cantBlock"
                   ],
                   "duration": "untilEndOfTurn"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "a97d6c5c-1cff-442d-b535-fc8389160b0b": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Saga"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 1
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "opponent"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "amount": {
+                    "fixed": "6"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 2
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "destroy": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "artifact"
+                            },
+                            {
+                              "controller": "opponent"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 3
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "fixed": {
+                      "generic": 0,
+                      "white": 0,
+                      "blue": 0,
+                      "black": 0,
+                      "red": 1,
+                      "green": 0,
+                      "colorless": 0,
+                      "hybrid": [],
+                      "phyrexian": [],
+                      "snow": 0,
+                      "x": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "sagaChapter": {
+                    "saga": "selfRef",
+                    "chapter": 4
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "fixed": {
+                      "generic": 0,
+                      "white": 0,
+                      "blue": 0,
+                      "black": 0,
+                      "red": 1,
+                      "green": 0,
+                      "colorless": 0,
+                      "hybrid": [],
+                      "phyrexian": [],
+                      "snow": 0,
+                      "x": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "a9855326-8958-4b03-b81b-1f9e4d1335b1": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "battle"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Siege"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": 5,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dryad"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "ward": [
+            {
+              "mana": {
+                "generic": 2,
+                "white": 0,
+                "blue": 0,
+                "black": 0,
+                "red": 0,
+                "green": 0,
+                "colorless": 0,
+                "hybrid": [],
+                "phyrexian": [],
+                "snow": 0,
+                "x": 0
+              }
+            }
+          ]
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfEndStep",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
                 }
               }
             ],
@@ -555084,6 +556974,112 @@
       "rooms": []
     }
   ],
+  "dcbd8b15-e5fd-4f0d-ba2d-06f018b64fb3": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "battle"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Siege"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": 5,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "gainLife": {
+                  "amount": {
+                    "fixed": "4"
+                  },
+                  "player": "you"
+                }
+              },
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Angel"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "vigilance"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "vigilance"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "dcc55415-216e-4e18-83d6-43f301359f84": [
     {
       "name": "",
@@ -566383,6 +568379,186 @@
       "rooms": []
     }
   ],
+  "e1c9783a-1d1b-40d7-872e-0ca11b229ce6": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "spellCast": {
+                    "filter": {
+                      "hasType": "artifact"
+                    },
+                    "caster": "you",
+                    "order": null,
+                    "from_zone": null
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              },
+              {
+                "putCounters": {
+                  "target": {
+                    "ref": "source"
+                  },
+                  "counter": "charge",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 3,
+                "max": null
+              }
+            },
+            "limit": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 12,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "modifyPtValue": {
+                  "power": {
+                    "countMatching": {
+                      "and": [
+                        {
+                          "hasType": "artifact"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "toughness": {
+                    "fixed": "0"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 12,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "0"
+                  },
+                  "toughness": {
+                    "fixed": "8"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 12,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "e1ce32c7-a882-4d3a-9fd6-e5e2943382fb": [
     {
       "name": "",
@@ -572990,7 +575166,19 @@
     },
     {
       "name": "",
-      "manaCost": null,
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
       "additionalCosts": [],
       "alternativeCosts": [],
       "cardTypes": [
@@ -573267,6 +575455,135 @@
             ],
             "is_mana_ability": false,
             "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "e462e78d-2d26-4a2d-8d8f-5f31abe5c924": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "battle"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Siege"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": 5,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "createToken": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "power": 2,
+                  "toughness": 2,
+                  "colors": [
+                    "white",
+                    "blue"
+                  ],
+                  "subtypes": [
+                    "Knight"
+                  ],
+                  "card_types": [
+                    "creature"
+                  ],
+                  "keywords": [
+                    "vigilance"
+                  ],
+                  "abilities": [],
+                  "player": "you",
+                  "name": null,
+                  "supertypes": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "modifyPt": {
+                  "power": 1,
+                  "toughness": 1
+                }
+              }
+            ],
+            "condition": null,
+            "replacement": null
           }
         }
       ],
@@ -613605,6 +615922,84 @@
       "rooms": []
     }
   ],
+  "f3e23d5e-bd88-4e7c-a3fb-db2a8cb05b22": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [
+        "legendary"
+      ],
+      "subtypes": [
+        "Angel",
+        "Horror"
+      ],
+      "power": 4,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "firstStrike",
+        "lifelink"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "firstStrike"
+        },
+        {
+          "keyword": "lifelink"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfEndStep",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "meld": {
+                  "partner": "",
+                  "into": ""
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": {
+              "canMeldWith": {
+                "partner": ""
+              }
+            },
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "f3e28778-0149-4dbd-badb-ba5aeacacd76": [
     {
       "name": "",
@@ -633290,6 +635685,185 @@
             "optional": false,
             "interveningIf": null,
             "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "fb84b94c-dc8c-4182-9b96-abd092b20981": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Spacecraft"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "returnToHand": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "not": {
+                                "hasSubtype": "Spacecraft"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "count": 2,
+                      "chooser": "controller",
+                      "upTo": true
+                    }
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "station"
+            ],
+            "effects": [
+              "stationCounters"
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 9,
+                "max": null
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "attacks": {
+                    "filter": "selfRef",
+                    "alone": false
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "mill": {
+                  "count": {
+                    "fixed": "4"
+                  },
+                  "player": {
+                    "defendingPlayer": "triggering"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 9,
+                "max": null
+              }
+            },
+            "limit": null
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addType": "creature"
+              },
+              {
+                "setPt": {
+                  "power": {
+                    "fixed": "4"
+                  },
+                  "toughness": {
+                    "fixed": "7"
+                  }
+                }
+              }
+            ],
+            "condition": {
+              "counterRange": {
+                "counter": "charge",
+                "min": 9,
+                "max": null
+              }
+            },
+            "replacement": null
           }
         }
       ],

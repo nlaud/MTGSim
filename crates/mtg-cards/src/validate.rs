@@ -54,9 +54,13 @@ pub struct ResolvedDeckEntry {
     pub support_status: SupportStatus,
     pub note: Option<String>,
     /// The colors circled for the card, as letters (rule 207.5).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub circled: Option<String>,
+    /// The card belongs to the Attraction deck and not to the main deck (rule 718.2).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub attraction: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -140,6 +144,7 @@ pub fn validate_deck_with(
     let mut attraction_names: Vec<String> = Vec::new();
 
     for entry in &parsed.entries {
+        let mut attraction = false;
         match entry.section {
             DeckSection::Deck => deck_count += entry.quantity,
             DeckSection::Sideboard => sideboard_count += entry.quantity,
@@ -325,6 +330,7 @@ pub fn validate_deck_with(
                             .split_whitespace()
                             .any(|w| w.eq_ignore_ascii_case("Attraction"))
                     {
+                        attraction = true;
                         deck_count = deck_count.saturating_sub(entry.quantity);
                         for _ in 0..entry.quantity {
                             attraction_names.push(card.name.clone());
@@ -385,6 +391,7 @@ pub fn validate_deck_with(
             support_status: support,
             note,
             circled: entry.circled.clone(),
+            attraction,
         });
     }
 
@@ -504,8 +511,9 @@ pub fn validate_deck_with(
         }
     }
 
-    // The Attraction deck of a constructed deck (rule 718.2a).
-    if !attraction_names.is_empty()
+    // The Attraction deck of a constructed deck (rule 718.2a). Freeform has no deck limits.
+    if format != FormatKey::Freeform
+        && !attraction_names.is_empty()
         && let Some(message) =
             mtg_core::attractions::attraction_deck_problem(&attraction_names, false)
     {
@@ -649,6 +657,11 @@ mod tests {
                 .iter()
                 .any(|p| p.target == "Attraction deck" && p.message.contains("minimum is 10"))
         );
+
+        let freeform = validate_deck(&parsed, FormatKey::Freeform, Some(&db));
+        assert_eq!(freeform.totals.deck_count, 0);
+        assert!(freeform.entries[0].attraction);
+        assert!(freeform.problems.is_empty());
     }
 
     #[test]

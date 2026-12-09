@@ -838,6 +838,7 @@ name = "mtg-core"
 version = "0.1.0"
 dependencies = [
  "mtg-ir",
+ "mtg-text",
  "num-bigint",
  "num-traits",
  "serde",

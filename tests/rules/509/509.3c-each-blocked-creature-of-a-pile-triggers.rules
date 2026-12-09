@@ -1,0 +1,29 @@
+rule 509.3c
+title Each of several identical attackers that become blocked triggers once, and each identical blocker triggers for its own block
+
+card "Test Squire" {1} Creature - Human 1/1: Whenever ~ becomes blocked, you gain 1 life.
+card "Test Guard" {1} Creature - Human 1/4: Whenever this creature blocks, you gain 1 life.
+
+test "two of three identical attackers become blocked"
+    given seat 1 battlefield: Test Squire x3
+    and seat 2 battlefield: Test Guard x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Squire x3 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Squire with Test Guard x2 each 1
+    and all pass
+    then seat 1 life is 22
+    and seat 2 life is 21
+
+test "an attacker with two blockers becomes blocked once"
+    given seat 1 battlefield: Test Squire x1
+    and seat 2 battlefield: Test Guard x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Squire with Test Guard x2
+    and all pass
+    then seat 1 life is 21
+    and seat 2 life is 22

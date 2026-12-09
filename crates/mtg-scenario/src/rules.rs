@@ -226,7 +226,7 @@ static RE_SEES_CARD: LazyLock<Regex> = LazyLock::new(|| {
 static RE_SEES_FLIPPED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+sees\s+(flipped|unflipped)\s+(.+)$"#).unwrap());
 static RE_LOG_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+log\s+says:\s*(.+)$"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+log\s+(never\s+says|says):\s*(.+)$"#).unwrap());
 static RE_FACE_DOWN_COUNT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^seat\s+(\d+)\s+controls\s+(\d+)\s+face-down\s+permanents?$"#).unwrap()
 });
@@ -239,6 +239,8 @@ static RE_LEGAL_TARGETS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the legal targets for target\s+(\d+)\s+are\s+(.+)$"#).unwrap());
 static RE_QUESTION_SAYS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the question from\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
+static RE_STACK_SAYS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^the stack entry from\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
 static RE_GAME_OVER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the game is over(?:\s+and\s+seat\s+(\d+)\s+won)?$"#).unwrap());
 
@@ -605,6 +607,15 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             },
         )));
     }
+    if verb == "declares no blockers" {
+        return Ok(Some(as_seat(
+            seat,
+            ScenarioCmd::Block {
+                blocks: Vec::new(),
+                refused: false,
+            },
+        )));
+    }
     if let Some(caps) = RE_ATTACKS.captures(verb) {
         return Ok(Some(parse_attack_sentence(seat, &caps[1], false)?));
     }
@@ -624,6 +635,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         "concedes" => return Ok(Some(ScenarioCmd::Concede { seat })),
         "passes" | "passes priority" => Some(ScenarioCmd::Pass),
         "pays automatically" => Some(ScenarioCmd::AutoPay),
+        "pays by hand" => Some(ScenarioCmd::PayByHand),
         "cancels the cast" => Some(ScenarioCmd::CancelCast),
         "accepts the optional effect" => Some(ScenarioCmd::ChooseOptional(true)),
         "declines the optional effect" => Some(ScenarioCmd::ChooseOptional(false)),
@@ -861,6 +873,12 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             targets: parse_target_list(&caps[2])?,
         }));
     }
+    if let Some(caps) = RE_STACK_SAYS.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectStackText {
+            source: caps[1].to_string(),
+            text: caps[2].trim().to_string(),
+        }));
+    }
     if let Some(caps) = RE_QUESTION_SAYS.captures(rest) {
         return Ok(Some(ScenarioCmd::ExpectQuestionText {
             source: caps[1].to_string(),
@@ -902,7 +920,8 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(caps) = RE_LOG_LINE.captures(rest) {
         return Ok(Some(ScenarioCmd::ExpectLogLine {
             seat: caps[1].parse()?,
-            text: caps[2].trim().to_string(),
+            text: caps[3].trim().to_string(),
+            present: &caps[2] == "says",
         }));
     }
     if let Some(caps) = RE_FACE_DOWN_COUNT.captures(rest) {
@@ -968,6 +987,16 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             names: what.split(',').map(bare_name).collect(),
         }));
     }
+    if let Some(name) = caps[2]
+        .trim()
+        .strip_prefix("cannot turn ")
+        .and_then(|rest| rest.strip_suffix(" face up"))
+    {
+        return Ok(Some(ScenarioCmd::ExpectCannotTurnUp {
+            seat,
+            name: bare_name(name),
+        }));
+    }
     if let Some(what) = caps[2].trim().strip_prefix("sees exile as ") {
         return Ok(Some(ScenarioCmd::ExpectSeenExile {
             viewer: seat,
@@ -1006,6 +1035,24 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     let Some(verb) = caps[2].trim().strip_prefix("is refused ") else {
         return Ok(None);
     };
+    if verb == "declaring no attackers" {
+        return Ok(Some(as_seat(
+            seat,
+            ScenarioCmd::Attack {
+                attacks: Vec::new(),
+                refused: true,
+            },
+        )));
+    }
+    if verb == "declaring no blockers" {
+        return Ok(Some(as_seat(
+            seat,
+            ScenarioCmd::Block {
+                blocks: Vec::new(),
+                refused: true,
+            },
+        )));
+    }
     if let Some(body) = verb.strip_prefix("attacking with ") {
         return Ok(Some(parse_attack_sentence(seat, body, true)?));
     }
@@ -1979,6 +2026,7 @@ test "documented steps"
     then the stack is empty
     then seat 1 can cast Test Growth
     then seat 1 cannot cast Test Bolt
+    then seat 1 cannot turn Test Morpher face up
     then seat 2 cannot block with Test Wall
     then seat 2 has lost
     then the game is a draw
@@ -1990,6 +2038,8 @@ test "documented steps"
     then the question cannot be cancelled
     then seat 1 is refused attacking with Test Rig against seat 2
     then seat 2 is refused blocking Test Bear with Test Wall
+    then seat 1 is refused declaring no attackers
+    then seat 2 is refused declaring no blockers
     then seat 1 is refused dividing damage "Test Ogre": "Test Wall" 1*3
     then seat 1 is refused targeting seat 2 "Test Bear"
 "#;

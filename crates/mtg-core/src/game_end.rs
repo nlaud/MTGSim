@@ -11,6 +11,15 @@ use mtg_ir::obj_ref::CounterKind;
 const POISON_LIMIT: i64 = 10;
 
 impl Game {
+    /// Ends the game with this result. Every face-down object is revealed then (rule 708.9).
+    pub(crate) fn end_game(&mut self, result: GameOver) -> DecisionRequest {
+        self.reveal_face_down_objects(None);
+        self.stage = GameStage::Over(result.clone());
+        let request = DecisionRequest::GameOver(result);
+        self.pending_request = Some(request.clone());
+        request
+    }
+
     /// Carries out an effect that says how the game ends for the given players.
     pub(crate) fn apply_game_result(&mut self, seats: &[usize], result: GameResultKind) {
         match result {
@@ -26,12 +35,10 @@ impl Game {
                 if matches!(self.stage, GameStage::Over(_)) {
                     return;
                 }
-                let go = GameOver {
+                self.end_game(GameOver {
                     winner: None,
                     reason: "Game drawn: an effect said so.".to_string(),
-                };
-                self.stage = GameStage::Over(go.clone());
-                self.pending_request = Some(DecisionRequest::GameOver(go));
+                });
             }
         }
     }

@@ -1,17 +1,23 @@
 //! Face-down spells and permanents: morph, megamorph, disguise, manifest and cloak (rule 708).
 
+use crate::catalog::CardDef;
 use crate::decision::{DecisionError, DecisionRequest, PriorityAction, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
-use crate::object::{Group, GroupId, ObjectKind};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use crate::zone::ZoneId;
+use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Effect, ManifestKind};
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::CounterKind;
+use std::sync::LazyLock;
+
+/// What the log calls an object that is face down.
+pub(crate) const FACE_DOWN_NAME: &str = "a face-down card";
 
 /// The cost of casting a card face down (rules 702.37 and 702.168).
 pub fn face_down_cast_cost() -> ManaCost {
@@ -22,13 +28,32 @@ pub fn face_down_cast_cost() -> ManaCost {
 }
 
 /// The characteristics of a spell cast face down (rules 708.2 and 708.4).
-pub fn face_down_card_face() -> mtg_ir::card_face::CardFace {
-    mtg_ir::card_face::CardFace {
+pub fn face_down_card_face() -> CardFace {
+    CardFace {
         mana_cost: Some(face_down_cast_cost()),
         card_types: vec![CardType::Creature],
         power: Some(2),
         toughness: Some(2),
         ..Default::default()
+    }
+}
+
+/// What a face-down spell or permanent looks like to the game: a 2/2 creature with no mana
+/// cost, colors, name or subtypes (rule 708.2a). Casting it costs {3} all the same.
+static SEEN_FACE_DOWN: LazyLock<CardFace> = LazyLock::new(|| CardFace {
+    mana_cost: None,
+    ..face_down_card_face()
+});
+
+impl CardDef {
+    /// The face that the rest of the game sees on a spell or permanent: the face in use, or
+    /// the plain 2/2 creature of a face-down object.
+    pub(crate) fn seen_face<'a>(&'a self, state: &ObjectState) -> &'a CardFace {
+        if state.face_down {
+            &SEEN_FACE_DOWN
+        } else {
+            self.active_face(state)
+        }
     }
 }
 
@@ -89,18 +114,21 @@ impl Game {
         out
     }
 
-    /// Pays the turn-up cost of a face-down permanent and turns it face up (rule 708.7).
+    /// Pays the turn-up cost of a face-down permanent and turns it face up (rule 708.7). Returns
+    /// false while the player still has to pay.
     pub(crate) fn turn_face_up_by_cost(
         &mut self,
         seat: usize,
         gid: GroupId,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<bool, DecisionError> {
         let (cost, megamorph) = self
             .turn_up_cost(gid)
             .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-        self.auto_pay_mana(seat, &cost, &[])?;
+        if !self.pay_for_special(seat, &cost, gid, SpecialActionKind::TurnFaceUp)? {
+            return Ok(false);
+        }
         self.turn_face_up(gid, &Qty::ONE, megamorph);
-        Ok(())
+        Ok(true)
     }
 
     /// Turns a face-down permanent face up. Its copiable values revert to the normal ones, and
@@ -115,7 +143,7 @@ impl Game {
         // A face-down merged permanent with an instant or sorcery card in it cannot be turned
         // face up: its controller reveals it and it stays face down (rule 731.2g).
         if self.merged_has_instant_or_sorcery(&group.state) {
-            let name = self.object_name(&group.state);
+            let name = self.revealed_name(&group.state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
                 "The face-down card {name} is revealed and stays face down"
             )));
@@ -262,10 +290,26 @@ impl Game {
     /// game, is revealed to all players (rule 708.9).
     pub(crate) fn reveal_if_face_down(&mut self, state: &crate::object::ObjectState) {
         if state.face_down {
-            let name = self.object_name(state);
+            let name = self.revealed_name(state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
                 "The face-down card {name} is revealed"
             )));
+        }
+    }
+
+    /// Reveals the face-down spells and permanents of a player who leaves the game, or of every
+    /// player when the game ends (rule 708.9).
+    pub(crate) fn reveal_face_down_objects(&mut self, owner: Option<PlayerId>) {
+        let hidden: Vec<ObjectState> = self
+            .battlefield
+            .groups
+            .iter()
+            .chain(&self.stack.runs)
+            .filter(|g| g.state.face_down && owner.is_none_or(|o| g.state.owner == o))
+            .map(|g| g.state.clone())
+            .collect();
+        for state in &hidden {
+            self.reveal_if_face_down(state);
         }
     }
 
@@ -324,7 +368,7 @@ impl Game {
         if group.state.attached_to.is_some() {
             return;
         }
-        let Some(enchant_filter) = self.enchant_filter_of(&group.state) else {
+        let Some(enchant_filter) = self.enchant_filter_of(group) else {
             return;
         };
         let controller = self.effective_controller(group);
@@ -339,7 +383,7 @@ impl Game {
             .collect();
         match options[..] {
             [] => {}
-            [only] if !optional => self.attach_entering_aura(aura, only),
+            [only] if !optional => self.set_attachment(aura, &Qty::ONE, Some(only)),
             _ => {
                 self.pending_request = Some(DecisionRequest::ChooseAttachment {
                     seat: controller,

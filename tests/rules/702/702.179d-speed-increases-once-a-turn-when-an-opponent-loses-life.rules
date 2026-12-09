@@ -1,0 +1,53 @@
+rule 702.179d
+title Speed increases once each turn when an opponent loses life during your turn
+
+card "Test Mountain" Land - Mountain
+card "Test Racer" {W} Creature - Vehicle 1/1: Start your engines!
+card "Test Raider" {1}{R} Creature - Goblin 2/2
+card "Test Zap" {R} Instant: Test Zap deals 1 damage to target player.
+
+test "combat damage to an opponent raises the speed"
+    given seat 1 battlefield: Test Racer x1, Test Raider x1
+    given turn 3 declareattackers, seat 1
+    then seat 1 speed is 1
+    when seat 1 attacks with Test Raider x1 against seat 2
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and seat 1 speed is 2
+
+test "the ability says what it does on the stack"
+    given seat 1 battlefield: Test Racer x1, Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then the stack entry from "Speed" says: Whenever one or more opponents lose life, your speed increases by 1.
+
+test "the speed increases only once in a turn"
+    given seat 1 battlefield: Test Racer x1, Test Mountain x2
+    and seat 1 hand: Test Zap x2
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 speed is 2
+
+test "an opponent losing life on their own turn does not raise the speed"
+    given seat 1 battlefield: Test Racer x1, Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    given turn 4 main1, seat 2
+    when seat 2 passes
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19
+    and seat 1 speed is 1

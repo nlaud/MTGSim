@@ -71,6 +71,7 @@ impl Game {
             is_arrangement: false,
             is_timestamp_order: false,
             is_sticker_keeper: false,
+            cost_now: None,
         };
         self.pending_mutate = Some(spell.id);
         self.pending_request = Some(DecisionRequest::ChooseFace {
@@ -287,6 +288,7 @@ impl Game {
                     is_arrangement: true,
                     is_timestamp_order: timestamps,
                     is_sticker_keeper: false,
+                    cost_now: None,
                 });
             }
             let chooser = job.chooser;

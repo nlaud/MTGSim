@@ -85,15 +85,7 @@ impl Game {
         let lki_types = (from_zone == ZoneId::Battlefield).then(|| {
             let chars = self.compute_characteristics(&group);
             lki_state.controller = PlayerId(chars.controller);
-            crate::zone::SnapshotTypes {
-                modified: group.state.has_counters() || chars.modified_by_attachment,
-                card_types: chars.card_types,
-                supertypes: chars.supertypes,
-                subtypes: chars.subtypes,
-                colors: chars.colors,
-                power: chars.power,
-                toughness: chars.toughness,
-            }
+            self.snapshot_types(group_id, &group.state, chars)
         });
         self.lki
             .record_with_types(group_id, lki_state, from_zone, lki_types);

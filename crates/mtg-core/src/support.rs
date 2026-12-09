@@ -1138,6 +1138,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::RadiationCheck")?;
             check_player_ref(player)?;
         }
+        Effect::IncreaseSpeed { player } => {
+            check_variant("Effect::IncreaseSpeed")?;
+            check_player_ref(player)?;
+        }
         Effect::EndTurnOrPhase { .. } => {
             check_variant("Effect::EndTurnOrPhase")?;
         }
@@ -1505,6 +1509,9 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
         }
         Condition::PaidAsEntered => {
             check_variant("Condition::PaidAsEntered")?;
+        }
+        Condition::CanMeldWith { .. } => {
+            check_variant("Condition::CanMeldWith")?;
         }
         Condition::WasKicked => {
             check_variant("Condition::WasKicked")?;

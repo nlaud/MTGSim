@@ -250,9 +250,10 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
             let mut unlock_trigger = None;
             if stream.match_word("you") {
                 let fully = stream.match_word("fully");
+                // "this Room" is the card itself, and "this door" one half of it.
                 if stream.match_word("unlock")
-                    && stream.match_word("this")
-                    && (stream.match_word("door") || stream.match_word("room"))
+                    && (stream.match_exact_token(&Token::SelfRef)
+                        || (stream.match_word("this") && stream.match_word("door")))
                 {
                     unlock_trigger = Some(TriggerAst::When(EventPatternAst::UnlocksDoor { fully }));
                 }

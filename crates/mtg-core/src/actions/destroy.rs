@@ -25,7 +25,7 @@ impl Game {
                 continue;
             }
             // A shield counter is removed instead of destroying the permanent.
-            if self.consume_shield_counter(gid) {
+            if self.consume_shield_counter(gid, &qty) {
                 continue;
             }
             self.record_battlefield_lki(gid, state.clone());

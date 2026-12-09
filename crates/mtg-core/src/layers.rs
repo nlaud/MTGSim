@@ -910,6 +910,7 @@ fn apply_continuous_modification_with_copy(
         ContinuousModification::Copy { values, exceptions } => {
             chars.name = values.name.clone();
             chars.interchangeable_key = values.interchangeable_key.clone();
+            chars.enchant = values.enchant.clone();
             chars.card_types = values.card_types.clone();
             chars.supertypes = values.supertypes.clone();
             chars.subtypes = values.subtypes.clone();
@@ -1717,6 +1718,7 @@ pub fn eval_condition(
         Condition::AllTriggerConditionsThisTurn
         | Condition::AbilityResolvedThisTurn(_)
         | Condition::PaidAsEntered
+        | Condition::CanMeldWith { .. }
         | Condition::ChoseWord(_) => false,
         // Evaluated for objects outside the battlefield by the trigger code.
         Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,

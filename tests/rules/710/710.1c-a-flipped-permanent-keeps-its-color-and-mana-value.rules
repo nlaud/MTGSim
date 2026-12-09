@@ -1,0 +1,40 @@
+rule 710.1c
+title a flipped permanent keeps the color and mana value of the card
+
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Acolyte" {1}{R} Creature - Human Monk 1/1: {1}: Flip ~.
+card "Test Zealot" Legendary Creature - Human Monk 3/3
+multiface flip "Test Acolyte" = "Test Acolyte" + "Test Zealot"
+card "Test Kill2" {B} Instant: Destroy target creature with mana value 2.
+card "Test KillRed" {B} Instant: Destroy target red creature.
+
+test "the unflipped permanent is red"
+    given seat 1 battlefield: Test Mountain x2, Test Acolyte x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test KillRed x1
+    given turn 3 main1, seat 1
+    when seat 1 passes priority
+    then seat 2 can cast Test KillRed
+
+test "the flipped permanent has mana value 2"
+    given seat 1 battlefield: Test Mountain x2, Test Acolyte x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Kill2 x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Acolyte
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 passes priority
+    then seat 2 can cast Test Kill2
+
+test "the flipped permanent is red"
+    given seat 1 battlefield: Test Mountain x2, Test Acolyte x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test KillRed x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Acolyte
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 passes priority
+    then seat 2 can cast Test KillRed

@@ -131,7 +131,7 @@ pub struct AbilityOnStack {
     #[serde(default)]
     pub x_value: Option<Qty>,
     /// The object that granted this ability, when the ability names it (rule 201.5a).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub granter: Option<crate::granter::Granter>,
     /// The copy effect that gave this ability when it came from a copy (rule 707.7).
@@ -197,6 +197,10 @@ impl std::hash::Hash for Stamp {
     fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
 }
 
+/// The bit of `ObjectState::unlocked` that marks a Room card on the battlefield: a Room
+/// permanent has only its unlocked halves (rule 709.5), a Room card elsewhere has both (709.4).
+pub const ROOM_PERMANENT: u8 = 4;
+
 /// The full state that decides whether two objects are identical.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -247,6 +251,11 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub had_to_attack: bool,
+    /// The creature had first strike or double strike as the first-strike combat damage step
+    /// of this combat began (rule 510.4).
+    #[serde(default)]
+    #[ts(skip)]
+    pub struck_first: bool,
     pub blocking: Option<GroupId>,
     #[serde(default)]
     pub attached_to: Option<GroupId>,
@@ -299,7 +308,8 @@ pub struct ObjectState {
     #[ts(skip)]
     pub half_chosen: bool,
     /// For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
-    /// for the right (rule 709.5c).
+    /// for the right (rule 709.5c). Bit 2 (`ROOM_PERMANENT`) marks a Room card that is a
+    /// permanent, which has only its unlocked halves.
     #[serde(default)]
     pub unlocked: u8,
     /// The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
@@ -509,6 +519,7 @@ impl ObjectState {
             attacking: None,
             last_defender: None,
             had_to_attack: false,
+            struck_first: false,
             blocking: None,
             attached_to: None,
             protector: None,
@@ -577,6 +588,7 @@ impl ObjectState {
             attacking: None,
             last_defender: None,
             had_to_attack: false,
+            struck_first: false,
             blocking: None,
             attached_to: None,
             protector: None,
@@ -645,6 +657,7 @@ impl ObjectState {
             attacking: None,
             last_defender: None,
             had_to_attack: false,
+            struck_first: false,
             blocking: None,
             attached_to: None,
             protector: None,

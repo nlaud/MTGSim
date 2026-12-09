@@ -65,3 +65,16 @@ test "a dungeon card is not a spell and cannot be cast"
     and seat 1 hand: Test Crypt x1
     given turn 1 main1, seat 1
     then seat 1 cannot cast Test Crypt
+
+test "a player whose deck lists no dungeon card chooses among all the dungeons"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Delve x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to dungeon
+    when seat 1 chooses the dungeon Test Crypt
+    then seat 1 dungeon is Test Crypt in room Test Entry
+    when all pass
+    then seat 1 life is 21

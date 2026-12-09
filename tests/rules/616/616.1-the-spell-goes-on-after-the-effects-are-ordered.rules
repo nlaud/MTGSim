@@ -1,0 +1,53 @@
+rule 616.1
+title The spell or ability that caused the event goes on once the replacement effects are ordered
+
+card "Test Plains" Land - Plains
+card "Test Echo" {2}{W} Artifact: If you would gain life, you gain double that much life instead.
+card "Test Bonus" {2}{W} Enchantment: If you would gain life, you gain that much life plus 2 instead.
+card "Test Tonic" {W} Sorcery: You gain 2 life. Draw a card.
+card "Test Cleric" {W} Creature - Cleric 1/1: When Test Cleric enters, you gain 2 life.
+card "Test Feast" {W} Sorcery: Each player gains 2 life.
+
+test "a spell carries out its other instructions once and leaves the stack"
+    given seat 1 battlefield: Test Plains x1, Test Echo x1, Test Bonus x1
+    and seat 1 hand: Test Tonic x1
+    and seat 1 library: Test Plains x3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 applies first the effect of "Test Bonus"
+    then seat 1 life is 28
+    and seat 1 hand has Test Plains x1
+    and the stack is empty
+    and seat 1 graveyard has Test Tonic x1
+
+test "a triggered ability resolves only once"
+    given seat 1 battlefield: Test Plains x1, Test Echo x1, Test Bonus x1
+    and seat 1 hand: Test Cleric x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cleric
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and seat 1 applies first the effect of "Test Echo"
+    then seat 1 life is 26
+    and the stack is empty
+
+test "each affected player orders the effects for their own event"
+    given seat 1 battlefield: Test Plains x1, Test Echo x1, Test Bonus x1
+    and seat 2 battlefield: Test Echo x1, Test Bonus x1
+    and seat 1 hand: Test Feast x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Feast
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 applies first the effect of "Test Bonus"
+    and seat 2 applies first the effect of "Test Echo"
+    then seat 1 life is 28
+    and seat 2 life is 26
+    and the stack is empty

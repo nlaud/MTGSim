@@ -49,6 +49,9 @@ pub struct ResolutionContext {
     pub x_value: Option<Qty>,
     pub chosen_modes: Vec<usize>,
     pub batch_qty: Qty,
+    /// The pile of identical permanents that the resolving abilities act on, one for each
+    /// permanent or several for each, when they all resolve in one step.
+    pub whole_pile: Option<(GroupId, Qty)>,
     /// How many of `targets` earlier effects of the ability have used. Each effect that names
     /// a target owns the next targets in the list (rule 115.1).
     pub target_cursor: usize,
@@ -137,6 +140,7 @@ impl ResolutionContext {
             x_value: None,
             chosen_modes: Vec::new(),
             batch_qty: Qty::ONE,
+            whole_pile: None,
             target_cursor: 0,
             target_base: 0,
             current_targets: Vec::new(),
@@ -309,18 +313,7 @@ impl ResolutionContext {
 
 impl Game {
     pub fn resolve_top_of_stack(&mut self) {
-        // A run of identical objects resolves in one step only when that provably equals
-        // resolving them one by one. Otherwise one object is split off the run and resolves
-        // alone, and the rest of the run waits below it.
-        if let Some(top) = self.stack.runs.first().cloned()
-            && top.qty > Qty::ONE
-            && !crate::batch::can_batch_resolve(self, &top)
-        {
-            let single_id = self.gen_group_id();
-            if let Some(single) = self.stack.split_off(top.id, &Qty::ONE, single_id) {
-                self.stack.runs.insert(0, single);
-            }
-        }
+        let whole_pile = self.prepare_top_of_stack();
         // The object stays on the stack while it resolves, so it shows there while its
         // controller makes a choice it asks for (rule 608.2).
         let Some(spell_group) = self.stack.runs.first().cloned() else {
@@ -402,6 +395,7 @@ impl Game {
             context.x_value = ab.x_value.clone();
             context.chosen_modes = ab.chosen_modes.clone();
             context.batch_qty = spell_group.qty.clone();
+            context.whole_pile = whole_pile;
             context.granter = ab.granter;
             context.copy_link = ab.copy_link;
             let effects = ab.effects.clone();
@@ -429,7 +423,11 @@ impl Game {
             return;
         };
 
-        let face_name = self.adventure_face_name(&card_id, spell_group.state.cast_as_adventure);
+        let face_name = self.logged_spell_name(
+            &card_id,
+            spell_group.state.cast_as_adventure,
+            spell_group.state.face_down,
+        );
         self.log_events.push(LogEvent::ResolveSpell {
             card_id: card_id.clone(),
             face_name,
@@ -516,7 +514,9 @@ impl Game {
             state.controller = PlayerId(controller);
             let aura_target = if is_aura {
                 state.targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => Some(*gid),
+                    TargetChoice::Object(gid) => {
+                        Some(self.pin(ZoneId::Battlefield, *gid).unwrap_or(*gid))
+                    }
                     _ => None,
                 })
             } else {
@@ -530,12 +530,7 @@ impl Game {
             {
                 state = token;
             }
-            if let Some(target_gid) = aura_target {
-                let actual_target = self
-                    .pin(ZoneId::Battlefield, target_gid)
-                    .unwrap_or(target_gid);
-                state.attached_to = Some(actual_target);
-            }
+            state.attached_to = aura_target;
             let is_saga = self.prepare_entering_state(&mut state, controller);
             let new_gid = self.gen_group_id();
             // A permanent that a shield watches stays apart from the permanents equal to it.
@@ -559,11 +554,11 @@ impl Game {
             if is_saga {
                 self.push_first_saga_chapter(actual_gid);
             }
-            if let Some(target_gid) = aura_target {
+            if aura_target.is_some() {
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::Attached {
                         attachment: actual_gid,
-                        target: Some(target_gid),
+                        target: aura_target,
                     },
                     qty: Qty::ONE,
                 });
@@ -835,9 +830,10 @@ impl Game {
                 if !self.has_undefined_commander_quality(amount, controller) {
                     let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
                     let source = context.source_permanent();
+                    let deathtouch = self.source_has_deathtouch(source);
                     context.excess_damage = Qty::ZERO;
                     for (target, qty) in self.damage_recipients(target, controller, context) {
-                        let excess = self.excess_over_lethal(&target, &amt);
+                        let excess = self.excess_over_lethal(&target, &amt, deathtouch);
                         context.excess_damage = &context.excess_damage + &excess;
                         self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                             source,
@@ -855,6 +851,7 @@ impl Game {
                 let slots = target.count.max(1) as usize;
                 let start = context.target_cursor.saturating_sub(slots);
                 let source = context.source_permanent();
+                let deathtouch = self.source_has_deathtouch(source);
                 context.excess_damage = Qty::ZERO;
                 for part in 0..slots {
                     let position = start + part;
@@ -868,7 +865,7 @@ impl Game {
                     }
                     let target = *target;
                     let amount = &Qty::from(u64::from(share)) * &context.batch_qty;
-                    let excess = self.excess_over_lethal(&target, &amount);
+                    let excess = self.excess_over_lethal(&target, &amount, deathtouch);
                     context.excess_damage = &context.excess_damage + &excess;
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                         source,
@@ -983,9 +980,10 @@ impl Game {
             Effect::DealDamageExcessToController { target, amount } => {
                 let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
                 let source = context.source_permanent();
+                let deathtouch = self.source_has_deathtouch(source);
                 context.excess_damage = Qty::ZERO;
                 for (target, qty) in self.damage_recipients(target, controller, context) {
-                    let excess = self.excess_over_lethal(&target, &amt);
+                    let excess = self.excess_over_lethal(&target, &amt, deathtouch);
                     context.excess_damage = &context.excess_damage + &excess;
                     // The controller is read before the damage can end the creature.
                     let owner_of_damage = match target {
@@ -1334,8 +1332,8 @@ impl Game {
                 counter,
                 count,
             } => {
-                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
-                let cnt = &cnt * &Qty::from(self.counters_put_factor(controller, *counter));
+                let cnt = &self.eval_context_value(count, context)
+                    * &Qty::from(self.counters_put_factor(controller, *counter));
                 for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
                     let holder = self
                         .battlefield
@@ -1346,7 +1344,7 @@ impl Game {
                         object: gid,
                         controller: holder,
                         counter: *counter,
-                        count: cnt.clone(),
+                        count: &cnt * &context.times_on(gid),
                         qty,
                     });
                 }
@@ -1488,6 +1486,13 @@ impl Game {
                 let target_groups = self.get_affected_groups(affected, controller, context);
                 let ts = self.gen_timestamp();
                 let source_gid = context.source;
+                // Several abilities that resolve in one step all act on the same object.
+                let times = target_groups.first().map_or(1, |(gid, _, _)| {
+                    let times = context.times_on(*gid).to_i64();
+                    times
+                        .and_then(|t| i32::try_from(t).ok())
+                        .unwrap_or(i32::MAX)
+                });
                 if *power_mod != 0 || *toughness_mod != 0 {
                     let eff_id = self.gen_effect_id();
                     self.continuous_effects.push(ContinuousEffectRecord {
@@ -1497,8 +1502,8 @@ impl Game {
                         controller,
                         duration: EffectDuration::UntilEndOfTurn,
                         modification: ContinuousModification::ModifyPt {
-                            power: *power_mod,
-                            toughness: *toughness_mod,
+                            power: power_mod.saturating_mul(times),
+                            toughness: toughness_mod.saturating_mul(times),
                         },
                         filter: None,
                         condition: None,
@@ -2532,7 +2537,7 @@ impl Game {
 
     /// What a permanent gets as it enters, however it enters: a planeswalker its loyalty
     /// counters (rule 306.5b), a battle its defense counters and a protector (rules 310.4b,
-    /// 310.11a), and a Saga its first lore counter (rule 714.3a). Returns whether it is a Saga,
+    /// 310.11a), and a Saga its first lore counter (rule 715.3a). Returns whether it is a Saga,
     /// whose first chapter then triggers.
     pub(crate) fn prepare_entering_state(
         &self,
@@ -2549,11 +2554,12 @@ impl Game {
         // A Room enters with the half that was cast unlocked, and with neither when it was not
         // cast (rule 709.5d).
         if def.is_room() {
-            state.unlocked = if state.half_chosen && state.current_face < 2 {
-                1 << state.current_face
-            } else {
-                0
-            };
+            state.unlocked = crate::object::ROOM_PERMANENT
+                | if state.half_chosen && state.current_face < 2 {
+                    1 << state.current_face
+                } else {
+                    0
+                };
             state.half_chosen = false;
         }
         // "This creature enters prepared" (rule 723.3a).
@@ -2620,7 +2626,7 @@ impl Game {
         face.is_permanent()
     }
 
-    /// The first chapter of a Saga that just entered with its first lore counter (rule 714.3b).
+    /// The first chapter of a Saga that just entered with its first lore counter (rule 715.2b).
     pub(crate) fn push_first_saga_chapter(&mut self, saga: GroupId) {
         // A Saga with read ahead starts on a chapter its controller chooses (rule 715.3b).
         if self.ask_read_ahead(saga) {
@@ -2830,7 +2836,7 @@ impl Game {
 
     /// Removes one shield counter from a permanent, which replaces damage to it or its
     /// destruction (rule 122.1c). Returns whether a counter was removed.
-    pub(crate) fn consume_shield_counter(&mut self, gid: GroupId) -> bool {
+    pub(crate) fn consume_shield_counter(&mut self, gid: GroupId, qty: &Qty) -> bool {
         let has = self.battlefield.find(gid).is_some_and(|g| {
             g.state
                 .counters
@@ -2840,7 +2846,7 @@ impl Game {
         if !has {
             return false;
         }
-        self.modify_battlefield_state(gid, &Qty::ONE, |s| {
+        self.modify_battlefield_state(gid, qty, |s| {
             let cur = s
                 .counters
                 .get(&CounterKind::Shield)
@@ -2970,12 +2976,12 @@ impl Game {
         match prop {
             ObjProperty::Power => state.effective_power(
                 def.as_ref()
-                    .and_then(|d| d.active_face(state).power)
+                    .and_then(|d| d.seen_face(state).power)
                     .unwrap_or(0),
             ) as i64,
             ObjProperty::Toughness => state.effective_toughness(
                 def.as_ref()
-                    .and_then(|d| d.active_face(state).toughness)
+                    .and_then(|d| d.seen_face(state).toughness)
                     .unwrap_or(0),
             ) as i64,
             ObjProperty::ManaValue => {
@@ -2986,7 +2992,7 @@ impl Game {
                     .unwrap_or(0)
                     .max(0) as u32;
                 def.as_ref()
-                    .and_then(|d| d.active_face(state).mana_cost.as_ref())
+                    .and_then(|d| d.seen_face(state).mana_cost.as_ref())
                     .map_or(0, |c| c.mana_value_with_x(x_val)) as i64
             }
             ObjProperty::CounterCount(counter) => state
@@ -2997,11 +3003,11 @@ impl Game {
             ObjProperty::XValue => state.x_value.as_ref().and_then(|q| q.to_i64()).unwrap_or(0),
             ObjProperty::BasePower => def
                 .as_ref()
-                .and_then(|d| d.active_face(state).power)
+                .and_then(|d| d.seen_face(state).power)
                 .unwrap_or(0) as i64,
             ObjProperty::BaseToughness => def
                 .as_ref()
-                .and_then(|d| d.active_face(state).toughness)
+                .and_then(|d| d.seen_face(state).toughness)
                 .unwrap_or(0) as i64,
             ObjProperty::Controller
             | ObjProperty::Owner
@@ -3324,7 +3330,12 @@ impl Game {
     /// matches, each with how many identical objects take it.
     /// The part of `amount` damage to `target` that is more than lethal, taking into account
     /// damage already marked on a creature and the loyalty of a planeswalker (rule 120.4a).
-    pub(crate) fn excess_over_lethal(&self, target: &TargetChoice, amount: &Qty) -> Qty {
+    pub(crate) fn excess_over_lethal(
+        &self,
+        target: &TargetChoice,
+        amount: &Qty,
+        deathtouch: bool,
+    ) -> Qty {
         let TargetChoice::Object(gid) = target else {
             return Qty::ZERO;
         };
@@ -3334,7 +3345,8 @@ impl Game {
         let chars = self.compute_characteristics(group);
         let lethal = if chars.card_types.contains(&CardType::Creature) {
             Qty::from(i64::from(
-                (chars.toughness.unwrap_or(0) - group.state.marked_damage).max(0),
+                (chars.toughness.unwrap_or(0) - group.state.marked_damage)
+                    .clamp(0, if deathtouch { 1 } else { i32::MAX }),
             ))
         } else if chars.card_types.contains(&CardType::Planeswalker) {
             group
@@ -3447,7 +3459,7 @@ impl Game {
                 gid.and_then(|gid| {
                     self.battlefield
                         .find(gid)
-                        .map(|g| vec![(g.id, Qty::ONE, g.state.clone())])
+                        .map(|g| vec![(g.id, context.meant_objects(g.id), g.state.clone())])
                         .or_else(|| self.get_stack_target_group(gid).map(|e| vec![e]))
                 })
                 .unwrap_or_default()

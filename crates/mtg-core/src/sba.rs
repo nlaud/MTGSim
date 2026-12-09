@@ -4,7 +4,6 @@ use crate::continuous::ComputedCharacteristics;
 use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, GameOver};
 use crate::events::{GameEvent, GameEventKind};
-use crate::game::*;
 use crate::game::{Game, LogEvent};
 use crate::keywords::is_indestructible;
 use crate::object::{GroupId, ObjectKind, PlayerId};
@@ -460,7 +459,7 @@ impl Game {
 
             // Rule 704.5m: Aura not attached or attached to illegal object goes to graveyard
             for group in &self.battlefield.groups {
-                let enchant_filter = self.enchant_filter_of(&group.state);
+                let enchant_filter = self.enchant_filter_of(group);
                 let is_aura = enchant_filter.is_some()
                     || self.with_characteristics(group, |c| has_subtype(c, "Aura"));
                 if is_aura {
@@ -543,12 +542,7 @@ impl Game {
                 }
             }
             for (eq_id, qty) in unattach_equip {
-                self.modify_battlefield_state(eq_id, &qty, |s| s.attached_to = None);
-                self.bump_characteristics_generation();
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::Unattached { attachment: eq_id },
-                    qty,
-                });
+                self.set_attachment(eq_id, &qty, None);
                 changed = true;
             }
 
@@ -696,7 +690,7 @@ impl Game {
                             .iter()
                             .any(|pt| pt.source_group_id == group.id);
                         // The chapter event of the last lore counter may not have become a
-                        // trigger yet (rule 714.4: the saga stays until that ability is gone).
+                        // trigger yet (rule 715.4: the saga stays until that ability is gone).
                         let has_event = self.game_events.iter().any(|ev| {
                             matches!(
                                 &ev.kind,
@@ -947,10 +941,16 @@ impl Game {
         self.release_pins();
     }
 
-    /// Pins keep a group's id while a spell on the stack or a combat refers to it. Once
-    /// nothing does, the pins go, and identical groups merge into piles again.
+    /// Pins keep a group's id while a spell on the stack or a combat refers to it, or while an
+    /// ability that just triggered might. Once nothing does, the pins go, and identical groups
+    /// merge into piles again.
     pub(crate) fn release_pins(&mut self) {
-        if !self.stack.runs.is_empty() || !self.attacks.is_empty() || !self.blocks.is_empty() {
+        if !self.stack.runs.is_empty()
+            || !self.attacks.is_empty()
+            || !self.blocks.is_empty()
+            || !self.game_events.is_empty()
+            || !self.pending_triggers.is_empty()
+        {
             return;
         }
         let mut attached_targets = std::collections::HashSet::new();
@@ -996,8 +996,12 @@ impl Game {
         // Rule 727.4: the initiative passes on as the player leaves.
         self.initiative_leaves_game(seat);
 
+        self.reveal_face_down_objects(Some(owner));
         // Rule 800.4a, Step 1: All objects owned by that player leave the game.
         self.remove_player_objects(seat);
+        // Cards that a permanent of that player exiled "until it leaves the battlefield" come
+        // back, since that permanent left (rules 610.3c and 800.4a).
+        self.release_held_exiles();
 
         // Rule 800.4a, Step 2: Continuous effects that give that player control of any objects or players end.
         let control_effects_to_remove: Vec<crate::continuous::EffectId> = self
@@ -1045,6 +1049,7 @@ impl Game {
             if let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) {
                 let r = self.stack.runs.remove(pos);
                 let mut state = r.state;
+                self.reveal_if_face_down(&state);
                 state.become_new_object();
                 self.exile.insert(state, r.qty, false, gid);
             }
@@ -1210,11 +1215,7 @@ impl Game {
         self.drop_command_zone_questions(seat);
         self.pending_arrangements.retain(|a| a.chooser != seat);
         self.pending_sticker_keepers.retain(|k| k.owner != seat);
-        if let Some(ref pr) = self.pending_replacement {
-            if pr.seat == seat {
-                self.pending_replacement = None;
-            }
-        }
+        self.drop_replacement_choices(seat);
         if let Some((_, ref req)) = self.pending_activation {
             if req.seat() == Some(seat) {
                 self.pending_activation = None;
@@ -1328,15 +1329,13 @@ impl Game {
                 winner: Some(winner),
                 reason: format!("Seat {} won: all other players lost.", winner + 1),
             };
-            self.stage = GameStage::Over(go.clone());
-            self.pending_request = Some(DecisionRequest::GameOver(go));
+            self.end_game(go);
         } else if alive.is_empty() {
             let go = GameOver {
                 winner: None,
                 reason: "Game drawn: all players lost simultaneously.".to_string(),
             };
-            self.stage = GameStage::Over(go.clone());
-            self.pending_request = Some(DecisionRequest::GameOver(go));
+            self.end_game(go);
         }
         Ok(())
     }

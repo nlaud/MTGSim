@@ -1,4 +1,4 @@
-//! An Aura that enters the battlefield without being cast as an Aura spell (rule 303.4f).
+//! Attaching permanents (rule 701.3), and an Aura that enters the battlefield without being cast as an Aura spell (rule 303.4f).
 //!
 //! The player who controls it chooses what it enchants as it enters, among the objects its
 //! enchant ability allows. With one legal choice there is nothing to choose, and with none
@@ -7,29 +7,61 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
-use crate::object::{GroupId, ObjectState};
+use crate::object::{Group, GroupId};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
 
 impl Game {
     /// The enchant ability a permanent has now. A face-down permanent has none (rule 708.2a).
-    pub(crate) fn enchant_filter_of(&self, state: &ObjectState) -> Option<Filter> {
-        if state.face_down {
-            return None;
+    pub(crate) fn enchant_filter_of(&self, group: &Group) -> Option<Filter> {
+        self.with_characteristics(group, |c| c.enchant.as_deref().cloned())
+    }
+
+    /// Attaches `qty` permanents of a pile to one permanent, or unattaches them (rule 701.3).
+    /// Attaching to what they are already attached to does nothing (rule 701.3b).
+    pub(crate) fn set_attachment(&mut self, attachment: GroupId, qty: &Qty, to: Option<GroupId>) {
+        let to = to.map(|to| self.pin(ZoneId::Battlefield, to).unwrap_or(to));
+        let Some(from) = self
+            .battlefield
+            .find(attachment)
+            .map(|g| g.state.attached_to)
+        else {
+            return;
+        };
+        if from == to {
+            return;
         }
-        self.with_card_def(&state.kind, |def| {
-            def.active_face(state).enchant_filter.clone()
-        })
-        .flatten()
+        let Some(attachment) = self.modify_battlefield_state(attachment, qty, |state| {
+            state.attached_to = to;
+            state.awaiting_attachment = false;
+            if to.is_some() {
+                // It gets a new place in the timestamp order (rule 613.7e).
+                state.timestamp = crate::object::Stamp(0);
+            }
+        }) else {
+            return;
+        };
+        let left = from.map(|from| GameEventKind::Unattached { attachment, from });
+        let joined = to.map(|_| GameEventKind::Attached {
+            attachment,
+            target: to,
+        });
+        for kind in left.into_iter().chain(joined) {
+            self.game_events.push(GameEvent {
+                kind,
+                qty: qty.clone(),
+            });
+        }
     }
 
     /// Notes a permanent that entered as an Aura attached to nothing, so that its controller
     /// is asked what it enchants (rule 303.4f).
     pub(crate) fn note_entering_aura(&mut self, gid: GroupId) {
-        let unattached_aura = self.battlefield.find(gid).is_some_and(|g| {
-            g.state.attached_to.is_none() && self.enchant_filter_of(&g.state).is_some()
-        });
+        let unattached_aura = self
+            .battlefield
+            .find(gid)
+            .is_some_and(|g| g.state.attached_to.is_none() && self.enchant_filter_of(g).is_some());
         if unattached_aura && let Some(group) = self.battlefield.find_mut(gid) {
             group.state.awaiting_attachment = true;
         }
@@ -65,7 +97,7 @@ impl Game {
                 break;
             };
             let seat = self.effective_controller(group);
-            let options = match self.enchant_filter_of(&group.state) {
+            let options = match self.enchant_filter_of(group) {
                 Some(filter) if group.state.attached_to.is_none() => {
                     self.enchant_options(aura, &filter)
                 }
@@ -78,7 +110,7 @@ impl Game {
                     }
                 }
                 [only] => {
-                    self.attach_entering_aura(aura, only);
+                    self.set_attachment(aura, &Qty::ONE, Some(only));
                     return true;
                 }
                 _ => {
@@ -93,22 +125,6 @@ impl Game {
             }
         }
         false
-    }
-
-    pub(crate) fn attach_entering_aura(&mut self, aura: GroupId, target: GroupId) {
-        let actual = self.pin(ZoneId::Battlefield, target).unwrap_or(target);
-        self.modify_battlefield_state(aura, &Qty::ONE, |s| {
-            s.attached_to = Some(actual);
-            s.awaiting_attachment = false;
-        });
-        self.bump_characteristics_generation();
-        self.game_events.push(GameEvent {
-            kind: GameEventKind::Attached {
-                attachment: aura,
-                target: Some(actual),
-            },
-            qty: Qty::ONE,
-        });
     }
 
     pub(crate) fn apply_choose_attachment(
@@ -129,7 +145,7 @@ impl Game {
         match target {
             Some(target) if options.contains(&target) => {
                 self.pending_request = None;
-                self.attach_entering_aura(attachment, target);
+                self.set_attachment(attachment, &Qty::ONE, Some(target));
             }
             None if optional => self.pending_request = None,
             _ => {
@@ -159,7 +175,7 @@ impl Game {
         }
         let perm_chars = self.compute_characteristics(perm_group);
         let perm_ctrl = perm_chars.controller;
-        let enchant_filter = self.enchant_filter_of(&perm_group.state);
+        let enchant_filter = self.enchant_filter_of(perm_group);
         let is_aura = perm_chars
             .subtypes
             .iter()
@@ -201,18 +217,7 @@ impl Game {
         };
 
         if can_attach {
-            let actual = self
-                .pin(ZoneId::Battlefield, target_gid)
-                .unwrap_or(target_gid);
-            self.modify_battlefield_state(perm_gid, &Qty::ONE, |s| s.attached_to = Some(actual));
-            self.bump_characteristics_generation();
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::Attached {
-                    attachment: perm_gid,
-                    target: Some(actual),
-                },
-                qty: Qty::ONE,
-            });
+            self.set_attachment(perm_gid, &Qty::ONE, Some(target_gid));
         }
     }
 

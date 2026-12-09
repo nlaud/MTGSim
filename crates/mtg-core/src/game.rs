@@ -42,6 +42,14 @@ pub struct PendingActivation {
     pub copy_link: Option<u64>,
 }
 
+/// An action that goes on once its cost is paid, such as turning a permanent face up, with the
+/// request that it answers.
+#[derive(Clone, Debug)]
+pub struct PaidAction {
+    pub decision: Decision,
+    pub request: Option<DecisionRequest>,
+}
+
 /// Pending spell cast or ability activation while awaiting targets or payment.
 #[derive(Clone, Debug)]
 pub struct PendingCast {
@@ -65,6 +73,8 @@ pub struct PendingCast {
     /// The mana cost to pay, known once targets are chosen.
     pub cost: ManaCost,
     pub activation: Option<PendingActivation>,
+    /// The action that the player pays for, when it is neither a spell nor an ability.
+    pub action: Option<Box<PaidAction>>,
     pub face_index: Option<usize>,
     pub is_fused: bool,
     pub is_prototyped: bool,
@@ -94,6 +104,7 @@ impl PendingCast {
             alternative_cost: None,
             cost: ManaCost::default(),
             activation: None,
+            action: None,
             face_index: None,
             is_fused: false,
             is_prototyped: false,
@@ -209,7 +220,9 @@ pub struct PlayerState {
     pub revealed_draw_cards: Vec<GroupId>,
     pub spells_cast_this_turn: usize,
     pub cards_drawn_this_turn: usize,
-    /// The dungeon cards the player owns outside the game, by card id (rule 309.2a).
+    /// The dungeon cards the player's deck lists, by card id (rule 309.2a). A card stays on the
+    /// list while it is in the command zone: the player can't bring in another one until it is
+    /// outside the game again (rule 309.3).
     pub dungeons_outside: Vec<String>,
     /// How many dungeons the player has completed (rule 309.7).
     pub dungeons_completed: u32,
@@ -217,6 +230,9 @@ pub struct PlayerState {
     pub tally: crate::player_stats::TurnTally,
     /// The player's speed; none until a rule sets it (rule 702.179b).
     pub speed: Option<u32>,
+    /// The turn in which the inherent ability of the player's speed last triggered; it
+    /// triggers only once each turn (rule 702.179d).
+    pub speed_triggered_turn: Option<u32>,
     /// Counters the player has, such as poison, energy and rad counters (rule 122.1).
     pub counters: std::collections::BTreeMap<mtg_ir::obj_ref::CounterKind, Qty>,
     /// An effect said that this player wins the game, and the state-based actions have not
@@ -254,6 +270,7 @@ impl PlayerState {
             dungeons_completed: 0,
             tally: crate::player_stats::TurnTally::default(),
             speed: None,
+            speed_triggered_turn: None,
             counters: std::collections::BTreeMap::new(),
             won_game: false,
             sideboard: Vec::new(),
@@ -407,6 +424,8 @@ pub struct Game {
     pub characteristics_generation: u64,
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
+    /// Events of the same effect whose replacement effects are ordered after the pending one.
+    pub queued_replacements: Vec<crate::replacement::PendingReplacementChoice>,
     /// How many times each commander has been cast from the command zone (rule 903.8), by
     /// commander identity.
     pub commander_casts: Vec<u32>,
@@ -511,6 +530,11 @@ pub struct Game {
     pub decision_log: Vec<Decision>,
     pub pending_request: Option<DecisionRequest>,
     pub pending_cast: Option<PendingCast>,
+    /// The cost of the action that is being applied was paid before (rule 116.2).
+    pub(crate) cost_prepaid: bool,
+    /// The creatures being declared as attackers that the attack taps. They can't be tapped for
+    /// the mana that attacking costs (rules 508.1f and 508.1i).
+    pub(crate) declaring_attackers: Vec<GroupId>,
     /// The game as it was when the pending cast began, so the cast can be undone.
     pub cast_checkpoint: Option<Box<Game>>,
     /// An activation waiting for the player to choose what to sacrifice for its cost, with the
@@ -625,6 +649,7 @@ impl Clone for Game {
             characteristics_generation: self.characteristics_generation,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: self.pending_replacement.clone(),
+            queued_replacements: self.queued_replacements.clone(),
             commander_casts: self.commander_casts.clone(),
             commander_damage: self.commander_damage.clone(),
             commander_declined: self.commander_declined.clone(),
@@ -670,6 +695,8 @@ impl Clone for Game {
             decision_log: self.decision_log.clone(),
             pending_request: self.pending_request.clone(),
             pending_cast: self.pending_cast.clone(),
+            cost_prepaid: self.cost_prepaid,
+            declaring_attackers: self.declaring_attackers.clone(),
             cast_checkpoint: self.cast_checkpoint.clone(),
             pending_activation: self.pending_activation.clone(),
             activation_sacrifice: self.activation_sacrifice.clone(),
@@ -859,6 +886,7 @@ impl Game {
             characteristics_generation: 1,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
+            queued_replacements: Vec::new(),
             commander_casts: Vec::new(),
             commander_damage: Vec::new(),
             commander_declined: Vec::new(),
@@ -904,6 +932,8 @@ impl Game {
             decision_log: Vec::new(),
             pending_request: None,
             pending_cast: None,
+            cost_prepaid: false,
+            declaring_attackers: Vec::new(),
             cast_checkpoint: None,
             pending_activation: None,
             activation_sacrifice: None,
@@ -1226,7 +1256,7 @@ impl Game {
     }
 
     pub fn can_pay_tap_cost(&self, group: &Group) -> bool {
-        if group.state.tapped {
+        if group.state.tapped || self.declaring_attackers.contains(&group.id) {
             return false;
         }
         let chars = self.compute_characteristics(group);
@@ -1282,6 +1312,7 @@ impl Game {
                     toughness: t.toughness,
                     keywords: t.keywords.clone(),
                     abilities: t.abilities.clone(),
+                    enchant_filter: t.enchant.as_deref().cloned(),
                     ..Default::default()
                 };
                 Some(crate::catalog::CardDef::from_face(t.name.clone(), face))
@@ -1341,10 +1372,7 @@ impl Game {
         }
 
         if let Some(go) = self.check_state_based_actions() {
-            self.stage = GameStage::Over(go.clone());
-            let req = DecisionRequest::GameOver(go);
-            self.pending_request = Some(req.clone());
-            return req;
+            return self.end_game(go);
         }
         // A state-based action may ask a question, such as which legendary permanent to keep.
         if let Some(ref req) = self.pending_request {
@@ -1395,11 +1423,16 @@ impl Game {
             seat,
             actions,
             blocked,
+            blocked_abilities: self.blocked_abilities(seat),
         }
     }
 
     pub(crate) fn priority_request_or_triggers(&mut self, seat: usize) -> DecisionRequest {
         self.collect_triggers();
+        // A card that came back as its holder left may ask what it needs to enter (rule 614.12a).
+        if let Some(req) = &self.pending_request {
+            return req.clone();
+        }
         if let Some(req) = self.process_pending_triggers_apnap() {
             self.pending_request = Some(req.clone());
             return req;
@@ -1472,10 +1505,15 @@ impl Game {
                 old_req,
                 Some(DecisionRequest::PayUnless { .. } | DecisionRequest::PayWard { .. })
             );
+        // A dungeon choice clears its request itself, because the next venture of the same effect
+        // can offer the same dungeons again (rule 309.5b).
         let answers_request = !keeps_question
             && !matches!(
                 decision,
-                Decision::StartRecording | Decision::StopRecording | Decision::Concede { .. }
+                Decision::StartRecording
+                    | Decision::StopRecording
+                    | Decision::Concede { .. }
+                    | Decision::ChooseDungeon { .. }
             );
         let result = self.apply(decision);
         match result {
@@ -1546,7 +1584,7 @@ impl Game {
         result
     }
 
-    fn apply_decision(&mut self, decision: Decision) -> Result<(), DecisionError> {
+    pub(crate) fn apply_decision(&mut self, decision: Decision) -> Result<(), DecisionError> {
         match decision {
             Decision::Concede { seat } => self.apply_concede(seat),
             Decision::StartRecording => self.start_recording(),

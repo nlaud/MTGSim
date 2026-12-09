@@ -137,10 +137,7 @@ impl Game {
         }
 
         if let Some(go) = self.check_state_based_actions() {
-            self.stage = GameStage::Over(go.clone());
-            let req = DecisionRequest::GameOver(go);
-            self.pending_request = Some(req.clone());
-            return Some(req);
+            return Some(self.end_game(go));
         }
         if let Some(ref req) = self.pending_request {
             return Some(req.clone());
@@ -163,6 +160,9 @@ impl Game {
         self.first_strike_damage_done = false;
         self.regular_damage_done = false;
         self.damage_assignments = None;
+        for group in &mut self.battlefield.groups {
+            group.state.struck_first = false;
+        }
         let seat = self.priority_player.unwrap_or(self.active_player);
         Some(self.priority_request_or_triggers(seat))
     }
@@ -280,8 +280,28 @@ impl Game {
         Some(self.priority_request_or_triggers(seat))
     }
 
+    /// Notes which creatures have first strike or double strike as the first-strike combat
+    /// damage step begins: the second step leaves them out unless they have double strike
+    /// (rule 510.4).
+    fn note_first_strikers(&mut self) {
+        let strikers: Vec<bool> = self
+            .battlefield
+            .groups
+            .iter()
+            .map(|g| {
+                self.with_characteristics(g, |c| {
+                    crate::keywords::has_first_strike_damage(&c.keywords)
+                })
+            })
+            .collect();
+        for (group, struck) in self.battlefield.groups.iter_mut().zip(strikers) {
+            group.state.struck_first = struck;
+        }
+    }
+
     pub(crate) fn step_first_strike_combat_damage(&mut self) -> Option<DecisionRequest> {
         if !self.first_strike_damage_done {
+            self.note_first_strikers();
             if let Some(req) = self.damage_assignment_request(true) {
                 self.pending_request = Some(req.clone());
                 return Some(req);
@@ -289,10 +309,7 @@ impl Game {
             self.perform_combat_damage(true);
             self.first_strike_damage_done = true;
             if let Some(go) = self.check_state_based_actions() {
-                self.stage = GameStage::Over(go.clone());
-                let req = DecisionRequest::GameOver(go);
-                self.pending_request = Some(req.clone());
-                return Some(req);
+                return Some(self.end_game(go));
             }
             if let Some(ref req) = self.pending_request {
                 return Some(req.clone());
@@ -311,10 +328,7 @@ impl Game {
             self.perform_combat_damage(false);
             self.regular_damage_done = true;
             if let Some(go) = self.check_state_based_actions() {
-                self.stage = GameStage::Over(go.clone());
-                let req = DecisionRequest::GameOver(go);
-                self.pending_request = Some(req.clone());
-                return Some(req);
+                return Some(self.end_game(go));
             }
             if let Some(ref req) = self.pending_request {
                 return Some(req.clone());
@@ -444,10 +458,7 @@ impl Game {
         // begins afterwards.
         let carried_events = self.game_events.len();
         if let Some(go) = self.check_state_based_actions() {
-            self.stage = GameStage::Over(go.clone());
-            let req = DecisionRequest::GameOver(go);
-            self.pending_request = Some(req.clone());
-            return Some(req);
+            return Some(self.end_game(go));
         }
         if let Some(req) = self.pending_request.clone() {
             return Some(req);
@@ -462,7 +473,7 @@ impl Game {
             return Some(self.priority_request_or_triggers(seat));
         }
         // The spells the turn's active player cast decide the next day or night check
-        // (rule 726.3a).
+        // (rule 732.2).
         self.last_turn_spells = self.players[self.active_player].spells_cast_this_turn;
 
         // Empty all mana pools and reset per-turn counters

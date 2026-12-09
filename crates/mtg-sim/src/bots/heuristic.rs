@@ -281,10 +281,8 @@ impl HeuristicBot {
             }
         }
 
-        // Otherwise no attacks
-        Decision::DeclareAttackers {
-            attacks: Vec::new(),
-        }
+        // Otherwise only what must attack
+        ctx.required_combat_decision()
     }
 
     fn decide_blockers(
@@ -398,7 +396,8 @@ impl HeuristicBot {
             }
         }
 
-        Decision::DeclareBlockers { blocks: Vec::new() }
+        // Otherwise only what must block
+        ctx.required_combat_decision()
     }
 
     fn decide_targets(

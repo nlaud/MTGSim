@@ -435,6 +435,12 @@ fn try_parse_pt_x(slice: &str) -> Option<(Token, usize)> {
     ))
 }
 
+/// Adds a digit to a number, or gives none when the number gets too big.
+fn push_digit(number: i32, digit: char) -> Option<i32> {
+    let digit = i32::try_from(digit.to_digit(10)?).ok()?;
+    number.checked_mul(10)?.checked_add(digit)
+}
+
 /// Helper to parse P/T patterns like +3/+3, -1/-1, +1/+0, 3/3.
 fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     let mut chars = slice.char_indices().peekable();
@@ -456,7 +462,7 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     while let Some(&(_, ch)) = chars.peek() {
         if ch.is_ascii_digit() {
             has_p_digits = true;
-            power_val = power_val * 10 + (ch as i32 - '0' as i32);
+            power_val = push_digit(power_val, ch)?;
             chars.next();
         } else {
             break;
@@ -489,7 +495,7 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     while let Some((idx, ch)) = chars.peek() {
         if ch.is_ascii_digit() {
             has_t_digits = true;
-            tough_val = tough_val * 10 + (*ch as i32 - '0' as i32);
+            tough_val = push_digit(tough_val, *ch)?;
             end_idx = *idx + ch.len_utf8();
             chars.next();
         } else {

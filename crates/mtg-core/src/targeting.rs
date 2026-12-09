@@ -148,6 +148,9 @@ impl Game {
                 let wanted = wanted.to_i64().unwrap_or(0);
                 cmp.compare_i64(self.get_object_property(state, prop.clone()), wanted)
             }
+            Filter::HasPrepareSpell | Filter::HasOmen | Filter::HasAdventure if state.face_down => {
+                false
+            }
             Filter::HasPrepareSpell => self
                 .get_card_def(&state.kind)
                 .is_some_and(|d| d.layout == mtg_ir::CardLayout::Prepare),
@@ -159,10 +162,10 @@ impl Game {
                 let Some(def) = self.get_card_def(&state.kind) else {
                     return false;
                 };
+                let face = def.seen_face(state);
                 let colors = match &state.kind {
-                    ObjectKind::Token(t) => t.colors.clone(),
-                    ObjectKind::Card(_) => def
-                        .active_face(state)
+                    ObjectKind::Token(t) if !state.face_down => t.colors.clone(),
+                    ObjectKind::Token(_) | ObjectKind::Card(_) => face
                         .mana_cost
                         .as_ref()
                         .map(|c| c.colors())
@@ -170,9 +173,9 @@ impl Game {
                     ObjectKind::Ability(_) => Vec::new(),
                 };
                 leaf.matches_static(
-                    &def.active_face(state).card_types,
-                    &def.active_face(state).supertypes,
-                    &def.active_face(state).subtypes,
+                    &face.card_types,
+                    &face.supertypes,
+                    &face.subtypes,
                     &colors,
                     state.tapped,
                     state.controller.0 == viewer,

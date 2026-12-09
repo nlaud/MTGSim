@@ -25,8 +25,12 @@ pub struct CopiableValues {
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
     pub mana_cost: Option<ManaCost>,
+    /// What the enchant ability of an Aura allows it to enchant (rule 702.5a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub enchant: Option<Box<crate::filter::Filter>>,
     /// Canonical key shared by cards with interchangeable names (rule 201.3).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
     /// The object that the names in these abilities mean, when one object granted an ability

@@ -308,12 +308,13 @@ impl Game {
             && self.can_afford(seat, &Self::companion_cost())
     }
 
-    /// Pays {3} and puts the companion into the hand (rules 702.139a and 116.2g).
+    /// Pays {3} and puts the companion into the hand (rules 702.139a and 116.2g). Returns false
+    /// while the player still has to pay.
     pub(crate) fn take_companion(
         &mut self,
         seat: usize,
         group_id: GroupId,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<bool, DecisionError> {
         let card_id_check = self
             .outside_game
             .find(group_id)
@@ -328,7 +329,10 @@ impl Game {
                     .to_string(),
             ));
         }
-        self.auto_pay_mana(seat, &Self::companion_cost(), &[])?;
+        let action = Decision::TakeCompanion { group_id };
+        if !self.pay_for_action(seat, &Self::companion_cost(), action)? {
+            return Ok(false);
+        }
         let Some(pos) = self
             .outside_game
             .groups
@@ -351,7 +355,7 @@ impl Game {
             "Seat {} pays {{3}} and puts their companion {name} into their hand",
             seat + 1
         )));
-        Ok(())
+        Ok(true)
     }
 
     /// The extra generic mana a commander costs to cast from the command zone now (rule 903.8).
@@ -584,9 +588,8 @@ impl Game {
             let question = self.queued_command_zone.remove(0);
             self.ask_command_zone(question);
         }
-        if self.pending_command_zone.is_none() && self.pending_resolution.is_some() {
-            self.continue_resolution();
-            self.release_pins();
+        if self.pending_command_zone.is_none() {
+            self.resume_after_replacement();
         }
     }
 
@@ -922,8 +925,9 @@ impl Game {
                 "Cannot take the companion right now".to_string(),
             ));
         }
-        self.take_companion(seat, group_id)?;
-        self.decision_log.push(Decision::TakeCompanion { group_id });
+        if self.take_companion(seat, group_id)? {
+            self.decision_log.push(Decision::TakeCompanion { group_id });
+        }
         Ok(())
     }
 

@@ -82,7 +82,8 @@ pub struct GameRow {
     pub decisions: u32,
     pub capped: bool,
     pub bot_loops: u32,
-    pub error: bool,
+    /// Why the engine stopped the game, if it did.
+    pub error: Option<String>,
     pub kept: bool,
 }
 
@@ -100,7 +101,7 @@ impl GameRow {
             decisions: record.decisions,
             capped: record.capped,
             bot_loops: record.bot_loops,
-            error: record.engine_error.is_some(),
+            error: record.engine_error.clone(),
             kept,
         }
     }
@@ -362,7 +363,7 @@ impl Collector {
         };
 
         let players = rows.iter().map(|r| r.placements.len()).max().unwrap_or(0);
-        let counted: Vec<&GameRow> = rows.iter().filter(|r| !r.error).collect();
+        let counted: Vec<&GameRow> = rows.iter().filter(|r| r.error.is_none()).collect();
 
         // Subjects in (deck, bot) order.
         let subjects: Vec<(usize, String)> = counted
@@ -399,7 +400,7 @@ impl Collector {
         let mut counted_games = Vec::new();
 
         for r in &rows {
-            if r.error {
+            if r.error.is_some() {
                 error_games.push(r.game);
                 continue;
             }
@@ -682,7 +683,7 @@ mod tests {
             decisions: 100,
             capped: false,
             bot_loops: 0,
-            error: false,
+            error: None,
             kept,
         }
     }
@@ -847,7 +848,7 @@ mod tests {
         let mut c = Collector::new();
         c.add_row(game(0, &[0, 1], &[1, 2], 0, true));
         let mut bad = game(1, &[0, 1], &[1, 1], 0, true);
-        bad.error = true;
+        bad.error = Some("no resolver".to_string());
         c.add_row(bad);
         let mut capped = game(2, &[0, 1], &[1, 1], 0, false);
         capped.capped = true;

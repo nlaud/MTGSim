@@ -1162,8 +1162,14 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::TakeInitiative { player } => {
             format!("{} take the initiative", render_player(player))
         }
+        Effect::IncreaseSpeed { player } => match render_player(player).as_str() {
+            "" => "your speed increases by 1".into(),
+            who => format!("the speed of {who} increases by 1"),
+        },
         Effect::RadiationCheck { player } => {
-            format!("{} check rad counters", render_player(player))
+            let who = render_player(player);
+            let act = "mill a card for each rad counter, then lose 1 life and take off a rad counter for each nonland card milled";
+            if who.is_empty() { act.to_string() } else { format!("{who} {act}") }
         }
         Effect::ControlPlayer { player } => format!(
             "you control {} during that player's next turn",
@@ -1655,6 +1661,9 @@ fn render_condition(c: &Condition) -> String {
         }
         Condition::WasKicked => "it was kicked".into(),
         Condition::PaidAsEntered => "you paid as it entered".into(),
+        Condition::CanMeldWith { partner } => {
+            format!("you both own and control ~ and a creature named {partner}")
+        }
         Condition::ChoseWord(word) => format!("you chose {word}"),
         Condition::AbilityResolvedThisTurn(n) => {
             format!("this is the {n}th time this ability has resolved this turn")
@@ -1990,17 +1999,36 @@ fn render_event(e: &EventPattern) -> String {
     }
 }
 
+/// An event that happens to one or more players or objects at once ("one or more opponents
+/// lose life").
+fn render_one_or_more_event(event: &EventPattern) -> String {
+    let players = |p: &PlayerFilter| match p {
+        PlayerFilter::Opponent => Some("opponents"),
+        PlayerFilter::Any => Some("players"),
+        _ => None,
+    };
+    let plural = match event {
+        EventPattern::LifeLost { player } => players(player).map(|who| (who, "lose life")),
+        EventPattern::LifeGained { player } => players(player).map(|who| (who, "gain life")),
+        _ => None,
+    };
+    match plural {
+        Some((who, verb)) => format!("one or more {who} {verb}"),
+        None => format!("one or more {}", render_event(event)),
+    }
+}
+
 fn render_trigger(t: &Trigger) -> String {
     match t {
         Trigger::Event {
             event: event @ EventPattern::SagaChapter { .. },
             ..
         } => render_event(event),
-        Trigger::Event { event, one_or_more } => format!(
-            "when {}{}",
-            if *one_or_more { "1 or more " } else { "" },
-            render_event(event)
-        ),
+        Trigger::Event {
+            event,
+            one_or_more: true,
+        } => format!("whenever {}", render_one_or_more_event(event)),
+        Trigger::Event { event, .. } => format!("when {}", render_event(event)),
         Trigger::Phase { step, whose } => {
             let who = |w: &PlayerFilter| match w {
                 PlayerFilter::You => "your",

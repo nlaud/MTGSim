@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The version of the database layout and of how the import fills it. A change rebuilds the
 /// database from the bulk files in the cache.
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
 
 /// A fingerprint of the Oracle text parser and the IR, computed by the build script from their
 /// source. Any change to either one gives a new value, so cached parses are never stale.
@@ -45,6 +45,8 @@ pub struct CardFaceRecord {
     pub oracle_text: String,
     pub power: Option<String>,
     pub toughness: Option<String>,
+    pub loyalty: Option<String>,
+    pub defense: Option<String>,
 }
 
 pub type CardFace = CardFaceRecord;
@@ -192,8 +194,10 @@ pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
     let mana_cost = parse_cost_str(&f.mana_cost);
     let power = parse_pt_str(f.power.as_deref());
     let toughness = parse_pt_str(f.toughness.as_deref());
+    let loyalty = parse_pt_str(f.loyalty.as_deref());
+    let defense = parse_pt_str(f.defense.as_deref());
     mtg_ir::CardFace::inert_typed(
-        &f.name, mana_cost, card_types, supertypes, subtypes, power, toughness, None, None,
+        &f.name, mana_cost, card_types, supertypes, subtypes, power, toughness, loyalty, defense,
     )
 }
 
@@ -201,7 +205,8 @@ pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
 #[derive(Default)]
 struct RelatedCards {
     meld_into: std::collections::BTreeSet<String>,
-    dungeon_types: std::collections::BTreeSet<String>,
+    /// The dungeon types the card ventures into, or none for a plain venture.
+    dungeon_types: std::collections::BTreeSet<Option<String>>,
 }
 
 impl RelatedCards {
@@ -217,11 +222,11 @@ impl RelatedCards {
                         }
                         "ventureInto" => {
                             self.dungeon_types
-                                .extend(text("subtype").map(str::to_string));
+                                .extend(text("subtype").map(|s| Some(s.to_string())));
                         }
                         "takeInitiative" => {
                             self.dungeon_types
-                                .insert(mtg_ir::card_type::UNDERCITY.to_string());
+                                .insert(Some(mtg_ir::card_type::UNDERCITY.to_string()));
                         }
                         _ => {}
                     }
@@ -229,10 +234,18 @@ impl RelatedCards {
                 }
             }
             serde_json::Value::Array(items) => items.iter().for_each(|i| self.collect(i)),
+            // `Effect::Venture` has no fields, so it is a plain string.
+            serde_json::Value::String(text) if text == "venture" => {
+                self.dungeon_types.insert(None);
+            }
             _ => {}
         }
     }
 }
+
+/// A dungeon card for casual play that is not one of the dungeons a venture normally offers. A
+/// deck can still list it.
+const CASUAL_DUNGEON: &str = "06b9590d-01bf-4fae-9837-352c9e04267a";
 
 #[derive(Clone)]
 pub struct CardDatabase {
@@ -342,6 +355,8 @@ impl CardDatabase {
                         "oracle_text": f.oracle_text,
                         "power": f.power,
                         "toughness": f.toughness,
+                        "loyalty": f.loyalty,
+                        "defense": f.defense,
                     })
                 })
                 .collect();
@@ -437,6 +452,8 @@ impl CardDatabase {
                 oracle_text TEXT NOT NULL,
                 power TEXT,
                 toughness TEXT,
+                loyalty TEXT,
+                defense TEXT,
                 PRIMARY KEY (oracle_id, face_index)
             );
             CREATE INDEX IF NOT EXISTS idx_faces_oracle_id ON faces(oracle_id);
@@ -496,6 +513,16 @@ impl CardDatabase {
                 PRIMARY KEY (oracle_id, token_printing_id)
             );",
         )?;
+        // A database from before import version 4 has no loyalty and defense of a face. The rows
+        // get their values when the import version makes the app import the cards again.
+        for column in ["loyalty", "defense"] {
+            let exists = conn
+                .prepare("SELECT 1 FROM pragma_table_info('faces') WHERE name = ?1")?
+                .exists(params![column])?;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE faces ADD COLUMN {column} TEXT"), [])?;
+            }
+        }
         // Parses from any other parser build are stale.
         conn.execute(
             "DELETE FROM parse_cache WHERE parser_version != ?1",
@@ -789,7 +816,8 @@ impl CardDatabase {
 
         // Query faces
         let mut faces_stmt = conn.prepare(
-            "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness
+            "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness,
+                    loyalty, defense
              FROM faces WHERE oracle_id = ?1 ORDER BY face_index ASC",
         )?;
         let faces_iter = faces_stmt.query_map(params![oracle_id], |row| {
@@ -801,6 +829,8 @@ impl CardDatabase {
                 oracle_text: row.get(4)?,
                 power: row.get(5)?,
                 toughness: row.get(6)?,
+                loyalty: row.get(7)?,
+                defense: row.get(8)?,
             })
         })?;
 
@@ -1050,19 +1080,19 @@ impl CardDatabase {
         Ok((face, status))
     }
 
-    /// Finds oracle ids of Dungeon cards that have the given dungeon subtype (rule 205.3p).
-    pub fn find_dungeons_by_subtype(&self, subtype: &str) -> Result<Vec<String>, rusqlite::Error> {
+    /// Finds the oracle ids of the dungeon cards with the dungeon type, or of those without any
+    /// dungeon type (rule 205.3p).
+    pub fn find_dungeons(&self, subtype: Option<&str>) -> Result<Vec<String>, rusqlite::Error> {
         let conn = self.reader.lock().unwrap();
-        let pattern = format!("%{}%", subtype.trim().to_lowercase());
+        let pattern = match subtype {
+            Some(subtype) => format!("Dungeon _ {}%", subtype.trim()),
+            None => "Dungeon".to_string(),
+        };
         let mut stmt = conn.prepare(
-            "SELECT oracle_id FROM cards WHERE type_line LIKE '%Dungeon%' AND LOWER(type_line) LIKE ?1",
+            "SELECT oracle_id FROM cards WHERE type_line LIKE ?1 AND oracle_id <> ?2 ORDER BY oracle_id",
         )?;
-        let rows = stmt.query_map(params![pattern], |row| row.get(0))?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
-        }
-        Ok(out)
+        let rows = stmt.query_map(params![pattern, CASUAL_DUNGEON], |row| row.get(0))?;
+        rows.collect()
     }
 
     /// The catalog of a game with these cards: the cards, the cards they refer to, and the
@@ -1086,9 +1116,9 @@ impl CardDatabase {
     }
 
     /// The cards a game needs besides the ones in the decks: the combined card that a meld
-    /// card melds into (rule 713.1a) and the dungeon that a card ventures into by its dungeon
-    /// type, as taking the initiative does (rules 701.49d and 727.2). The result holds the
-    /// given ids and those cards.
+    /// card melds into (rule 713.1a) and the dungeons that a card ventures into, with or without
+    /// a dungeon type (rules 701.49a, 701.49d and 727.2). The result holds the given ids and
+    /// those cards.
     pub fn with_related_cards(
         &self,
         card_ids: &std::collections::BTreeSet<String>,
@@ -1108,7 +1138,7 @@ impl CardDatabase {
                 found.extend(self.find_by_name(name)?);
             }
             for subtype in &related.dungeon_types {
-                found.extend(self.find_dungeons_by_subtype(subtype)?);
+                found.extend(self.find_dungeons(subtype.as_deref())?);
             }
             for related_id in found {
                 if all.insert(related_id.clone()) {
@@ -1218,8 +1248,8 @@ impl CardDatabase {
                     },
                     f.power.as_deref(),
                     f.toughness.as_deref(),
-                    None,
-                    None,
+                    f.loyalty.as_deref(),
+                    f.defense.as_deref(),
                 ) {
                     Ok(parsed) => parsed_faces.push(parsed),
                     Err(e) => {
@@ -1688,8 +1718,9 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
 
     let mut insert_face = conn.prepare_cached(
         "INSERT INTO faces (
-            oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness,
+            loyalty, defense
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;
     match faces {
         Some(faces) if faces.len() > 1 => {
@@ -1703,6 +1734,8 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                     str_field(f, "oracle_text").unwrap_or(""),
                     str_field(f, "power"),
                     str_field(f, "toughness"),
+                    str_field(f, "loyalty"),
+                    str_field(f, "defense"),
                 ])?;
             }
         }
@@ -1716,6 +1749,8 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                 oracle_text,
                 field("power"),
                 field("toughness"),
+                field("loyalty"),
+                field("defense"),
             ])?;
         }
     }
@@ -1811,8 +1846,8 @@ impl DbCatalog {
 }
 
 impl mtg_core::CardCatalog for DbCatalog {
-    fn dungeons_of_type(&self, subtype: &str) -> Vec<String> {
-        self.inner.dungeons_of_type(subtype)
+    fn dungeons(&self, subtype: Option<&str>) -> Vec<String> {
+        self.inner.dungeons(subtype)
     }
 
     fn peek(&self, card_id: &str) -> Option<&mtg_core::CardDef> {

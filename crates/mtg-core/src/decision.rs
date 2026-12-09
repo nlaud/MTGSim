@@ -95,6 +95,47 @@ pub enum CastBlock {
     NeedsLegend,
 }
 
+/// Why an activated ability of a permanent cannot be activated now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum AbilityBlock {
+    /// A rule or effect stops its activation (rule 602.5).
+    Prohibited,
+    /// It can be activated only at sorcery speed, or only at a set time in combat.
+    WrongTiming,
+    /// It, or a loyalty ability of the permanent, was activated this turn already (rule 606.3).
+    OncePerTurn,
+    /// A condition of the ability, such as a Class level or a number of counters, is not met.
+    ConditionNotMet,
+    /// Its cost includes {T} and the permanent is tapped.
+    Tapped,
+    /// Its cost includes {T} and the creature came under its controller's control this turn
+    /// (rule 302.6).
+    SummoningSick,
+    /// A loyalty cost takes more loyalty counters than the permanent has (rule 606.6).
+    NotEnoughLoyalty,
+    /// The seat cannot pay its mana cost.
+    NotEnoughMana,
+    /// The untapped creatures other than the Vehicle have too little power (rule 702.122a).
+    NotEnoughCrewPower,
+    /// Another part of its cost, such as a sacrifice, cannot be paid.
+    CannotPayCost,
+    /// A target has no legal choice, such as an Equipment with no creature to attach to (rule
+    /// 602.2b).
+    NoLegalTargets,
+}
+
+/// An activated ability of a permanent that cannot be activated now, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockedAbility {
+    pub group_id: GroupId,
+    pub ability_index: usize,
+    pub reason: AbilityBlock,
+}
+
 /// A card in the hand that cannot be played or cast now, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -142,6 +183,11 @@ pub enum DecisionRequest {
         /// nothing. A card with no known reason is not listed.
         #[serde(default)]
         blocked: Vec<BlockedCard>,
+        /// The activated abilities of the seat's permanents that are not in `actions`, each with
+        /// the reason.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(optional, as = "Option<Vec<BlockedAbility>>")]
+        blocked_abilities: Vec<BlockedAbility>,
     },
     DiscardToHandSize {
         seat: usize,
@@ -676,6 +722,10 @@ pub struct FaceOption {
     /// The option is a card that can keep the stickers of the permanent that left (rule 123.5c).
     #[serde(default)]
     pub is_sticker_keeper: bool,
+    /// The mana the option costs now, with every cost change in effect (rule 601.2f), or none
+    /// when the option is not priced, as a land or a choice that is not a cast.
+    #[serde(default)]
+    pub cost_now: Option<ManaCost>,
 }
 
 impl DecisionRequest {
@@ -1250,6 +1300,7 @@ mod tests {
                 seat: 0,
                 actions: Vec::new(),
                 blocked: Vec::new(),
+                blocked_abilities: Vec::new(),
             },
             DecisionRequest::DiscardToHandSize {
                 seat: 0,

@@ -252,6 +252,8 @@ pub enum ScenarioCmd {
         cmd: Box<ScenarioCmd>,
     },
     AutoPay,
+    /// Activates mana abilities one by one until the cost is paid.
+    PayByHand,
     /// Stops casting the spell that waits for targets or payment.
     CancelCast,
     Pass,
@@ -274,8 +276,18 @@ pub enum ScenarioCmd {
         source: String,
         text: String,
     },
+    /// The name of the source and the rules text that the stack shows for an ability on it.
+    ExpectStackText {
+        source: String,
+        text: String,
+    },
     /// The engine must refuse to cancel the pending question: it is a mandatory choice.
     ExpectCancelRefused,
+    /// The game does not offer the seat to turn this permanent face up now (rule 116.2b).
+    ExpectCannotTurnUp {
+        seat: usize,
+        name: String,
+    },
     /// What a seat sees of another seat's hand: `Some(n)` for n hidden cards, or the card names.
     ExpectSeenHand {
         viewer: usize,
@@ -507,10 +519,11 @@ pub enum ScenarioCmd {
         name: String,
         flipped: bool,
     },
-    /// The log a seat sees has a line with this text.
+    /// The log a seat sees has a line with this text, or none.
     ExpectLogLine {
         seat: usize,
         text: String,
+        present: bool,
     },
     /// The seat controls this many face-down permanents.
     ExpectFaceDownCount {
@@ -773,6 +786,13 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let rest = caps.get(3).unwrap().as_str().trim();
 
             let items = parse_zone_items(rest)?;
+            if let Some(empty) = items.iter().find(|item| item.qty < 1) {
+                return Err(anyhow!(
+                    "Line {line_num}: A zone cannot start with {} of '{}'",
+                    empty.qty,
+                    empty.name
+                ));
+            }
             cmds.push(ScenarioCmd::ZoneSetup { seat, zone, items });
             continue;
         }

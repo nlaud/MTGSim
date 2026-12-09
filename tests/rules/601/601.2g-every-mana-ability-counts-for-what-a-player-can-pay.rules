@@ -1,0 +1,146 @@
+rule 601.2g
+rule 605.3a
+title A player can cast a spell when any of their mana abilities can pay for it, whatever else those abilities cost
+
+card "Test Mountain" Land - Mountain
+card "Test Forest" Land - Forest
+card "Test Well" Land: {T}, Pay 1 life: Add one mana of any color.
+card "Test Mirror" Land: {T}: Add one mana of any type that lands you control could produce.
+card "Test Seal" {2} Artifact: {1}, {T}: Add {U}{B}.
+card "Test Prism" {2} Artifact: {3}: Add {U}{U}{U}{U}.
+card "Test Lotus" {5} Artifact: {T}: Add three mana of any one color.
+card "Test Ring" {1} Artifact: {T}: Add {C}{C}.
+card "Test Shrine" Land: {T}: Add {C}.\n{T}, Sacrifice a creature: Add {B}{B}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Elf" {G} Creature - Elf 1/1: {T}: Add {G}.
+card "Test Altar" {3} Artifact: Sacrifice a creature: Add {C}{C}.
+card "Test Forge" {2} Artifact: Sacrifice an artifact: Add {R}{R}.
+card "Test Petal" {0} Artifact: {T}, Sacrifice ~: Add one mana of any color.
+card "Test Great Rite" {B}{B}{B}{B} Instant: You gain 1 life.
+card "Test Four" {4} Artifact
+card "Test Five" {5} Artifact
+card "Test Insight" {U}{U} Instant: You gain 1 life.
+card "Test Trick" {U} Instant: You gain 1 life.
+card "Test Pact" {U}{B} Instant: You gain 1 life.
+card "Test Rite" {B}{B} Instant: You gain 1 life.
+card "Test Triple" {U}{U}{U} Instant: You gain 1 life.
+card "Test Mix" {U}{B}{R} Instant: You gain 1 life.
+card "Test Fireball" {X}{U} Sorcery: You gain X life.
+
+test "an ability that costs life counts"
+    given seat 1 battlefield: Test Well x2
+    and seat 1 hand: Test Insight x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Insight
+    when seat 1 casts Test Insight without paying
+    and seat 1 pays by hand
+    then seat 1 life is 18
+    and the stack has Test Insight
+
+test "an ability that costs more life than the player has does not count"
+    given seat 1 battlefield: Test Well x2
+    and seat 1 hand: Test Insight x1
+    and seat 1 life: 1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Insight
+
+test "an ability that copies what other lands make counts"
+    given seat 1 battlefield: Test Mirror x1, Test Well x1
+    and seat 1 hand: Test Insight x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Insight without paying
+    and seat 1 pays by hand
+    then seat 1 life is 19
+
+test "an ability that costs mana counts when other mana pays for it"
+    given seat 1 battlefield: Test Mountain x1, Test Seal x1
+    and seat 1 hand: Test Pact x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pact without paying
+    and seat 1 pays by hand
+    then the stack has Test Pact
+    and Test Mountain is tapped
+    and Test Seal is tapped
+
+test "an ability that costs mana does not count without that mana"
+    given seat 1 battlefield: Test Seal x2
+    and seat 1 hand: Test Pact x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Pact
+
+test "mana that went into an ability is gone"
+    given seat 1 battlefield: Test Mountain x1, Test Seal x1
+    and seat 1 hand: Test Mix x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Mix
+
+test "one ability can pay for the next"
+    given seat 1 battlefield: Test Ring x1, Test Forest x1, Test Prism x1
+    and seat 1 hand: Test Triple x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Triple without paying
+    and seat 1 pays by hand
+    then the stack has Test Triple
+
+test "mana of one chosen color is all the same color"
+    given seat 1 battlefield: Test Lotus x1
+    and seat 1 hand: Test Triple x1, Test Mix x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Mix
+    when seat 1 casts Test Triple without paying
+    and seat 1 pays by hand
+    then the stack has Test Triple
+
+test "an ability that costs a creature counts while there is one"
+    given seat 1 battlefield: Test Shrine x1, Test Bear x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Rite
+
+test "an ability that costs a creature does not count without one"
+    given seat 1 battlefield: Test Shrine x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Rite
+
+test "X can use such abilities too"
+    given seat 1 battlefield: Test Mountain x2, Test Well x1
+    and seat 1 hand: Test Fireball x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fireball x 2 without paying
+    and seat 1 pays by hand
+    and all pass
+    then seat 1 life is 21
+
+test "each use of an ability that costs a creature counts"
+    given seat 1 battlefield: Test Shrine x2, Test Bear x1, Test Cub x1
+    and seat 1 hand: Test Great Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Great Rite
+
+test "one creature pays for one use"
+    given seat 1 battlefield: Test Shrine x2, Test Bear x1
+    and seat 1 hand: Test Great Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Great Rite
+
+test "an ability without a tap cost counts once for each creature"
+    given seat 1 battlefield: Test Altar x1, Test Bear x2
+    and seat 1 hand: Test Four x1, Test Five x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Four
+    and seat 1 cannot cast Test Five
+
+test "a creature makes mana before it is sacrificed"
+    given seat 1 battlefield: Test Altar x1, Test Elf x2
+    and seat 1 hand: Test Five x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Five
+
+test "a permanent is sacrificed for one ability only"
+    given seat 1 battlefield: Test Forge x1, Test Petal x1
+    and seat 1 hand: Test Four x1, Test Five x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Four
+    and seat 1 cannot cast Test Five

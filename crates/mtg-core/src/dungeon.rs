@@ -132,28 +132,18 @@ impl Game {
     fn start_dungeon(&mut self, seat: usize, subtype: Option<&str>) {
         let mut options: Vec<String> = Vec::new();
         for id in &self.players[seat].dungeons_outside {
-            let matches_subtype = self.catalog.peek(id).is_some_and(|def| match subtype {
-                Some(want) => def
-                    .face
-                    .subtypes
-                    .iter()
-                    .any(|s| s.eq_ignore_ascii_case(want)),
-                None => !def
-                    .face
-                    .subtypes
-                    .iter()
-                    .any(|s| mtg_ir::card_type::is_dungeon_type(s)),
-            });
-            if matches_subtype && !options.contains(id) {
+            let fits = self
+                .catalog
+                .peek(id)
+                .is_some_and(|def| def.is_dungeon_of_type(subtype));
+            if fits && !options.contains(id) {
                 options.push(id.clone());
             }
         }
-        // Rule 205.3p: the dungeon with a dungeon type is a card each player has outside the
-        // game for the effects that name it, whether or not their deck lists it.
-        if options.is_empty()
-            && let Some(want) = subtype
-        {
-            options = self.catalog.dungeons_of_type(want);
+        // A dungeon card is not part of a deck (rule 309.2a), so a player whose deck lists none
+        // that fits chooses among all of them.
+        if options.is_empty() {
+            options = self.catalog.dungeons(subtype);
         }
         match options.len() {
             0 => {}
@@ -163,13 +153,6 @@ impl Game {
     }
 
     fn bring_dungeon_into_game(&mut self, seat: usize, card_id: &str) {
-        if let Some(at) = self.players[seat]
-            .dungeons_outside
-            .iter()
-            .position(|c| c == card_id)
-        {
-            self.players[seat].dungeons_outside.remove(at);
-        }
         // Rule 309.4a: the marker starts on the topmost room.
         let mut state = ObjectState::new_card(card_id, PlayerId(seat));
         state.venture_room = Some(0);
@@ -240,12 +223,7 @@ impl Game {
             return;
         };
         let state = self.command.groups.remove(at).state;
-        let owner = &mut self.players[state.owner.0];
-        owner.dungeons_completed += 1;
-        // It is outside the game again, so its owner can venture into it once more (rule 309.2a).
-        if let ObjectKind::Card(id) = state.kind {
-            owner.dungeons_outside.push(id);
-        }
+        self.players[state.owner.0].dungeons_completed += 1;
     }
 
     /// The state-based action of rule 309.6: a dungeon whose marker is on its bottommost room

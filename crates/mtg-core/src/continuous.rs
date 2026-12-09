@@ -58,7 +58,7 @@ pub struct LayerTraceStep {
 pub struct ComputedCharacteristics {
     pub name: String,
     /// Canonical key shared by cards with interchangeable names (rule 201.3).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
     pub card_types: Vec<CardType>,
@@ -88,6 +88,10 @@ pub struct ComputedCharacteristics {
     /// The mana cost the object has, which devotion counts (rule 700.5).
     #[serde(default)]
     pub mana_cost: Option<mtg_ir::ManaCost>,
+    /// What the enchant ability of an Aura allows it to enchant (rule 702.5a).
+    #[serde(skip)]
+    #[ts(skip)]
+    pub enchant: Option<Box<mtg_ir::Filter>>,
     pub cant_attack: bool,
     #[serde(default)]
     pub cant_attack_alone: bool,
@@ -223,6 +227,7 @@ impl ComputedCharacteristics {
             return Self {
                 name: String::new(),
                 interchangeable_key: None,
+                enchant: None,
                 card_types: vec![CardType::Creature],
                 supertypes: Vec::new(),
                 subtypes: Vec::new(),
@@ -382,6 +387,7 @@ impl ComputedCharacteristics {
                     Self {
                         name: def.active_name(state).to_string(),
                         interchangeable_key: def.interchangeable_key.clone(),
+                        enchant: active.enchant_filter.clone().map(Box::new),
                         card_types,
                         supertypes,
                         subtypes,
@@ -452,6 +458,7 @@ impl ComputedCharacteristics {
                 Self {
                     name: token.name.clone(),
                     interchangeable_key: token.interchangeable_key.clone(),
+                    enchant: token.enchant.clone(),
                     card_types: token.card_types.clone(),
                     supertypes: token.supertypes.clone(),
                     subtypes: token.subtypes.clone(),
@@ -490,6 +497,7 @@ impl ComputedCharacteristics {
             ObjectKind::Ability(ab) => Self {
                 name: "Ability".to_string(),
                 interchangeable_key: None,
+                enchant: None,
                 card_types: Vec::new(),
                 supertypes: Vec::new(),
                 subtypes: Vec::new(),
@@ -531,6 +539,7 @@ impl ComputedCharacteristics {
         Self {
             name: String::new(),
             interchangeable_key: None,
+            enchant: None,
             card_types: Vec::new(),
             supertypes: Vec::new(),
             subtypes: Vec::new(),

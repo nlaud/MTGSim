@@ -105,6 +105,7 @@ impl Game {
             Effect::BecomeMonarch { .. } => self.action_become_monarch(eff, controller, context),
             Effect::TakeInitiative { .. } => self.action_take_initiative(eff, controller, context),
             Effect::RadiationCheck { .. } => self.action_radiation_check(eff, controller, context),
+            Effect::IncreaseSpeed { .. } => self.action_increase_speed(eff, controller, context),
             Effect::ControlPlayer { .. } => self.action_control_player(eff, controller, context),
             Effect::EndTurnOrPhase { combat_only } => self.action_end_turn_or_phase(*combat_only),
             Effect::StationCounters => self.action_station_counters(controller, context),

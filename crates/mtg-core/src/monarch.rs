@@ -19,6 +19,8 @@ pub const MONARCH_SOURCE: GroupId = GroupId(u64::MAX - 1);
 pub const RAD_SOURCE: GroupId = GroupId(u64::MAX - 2);
 /// The stand-in source of the inherent triggered abilities of the initiative (rule 727.2).
 pub const INITIATIVE_SOURCE: GroupId = GroupId(u64::MAX - 3);
+/// The stand-in source of the inherent triggered ability of speed (rule 702.179d).
+pub const SPEED_SOURCE: GroupId = GroupId(u64::MAX - 4);
 
 impl Game {
     /// The player who is the monarch, if there is one (rule 726.1).
@@ -34,6 +36,8 @@ impl Game {
             Some("Rad counters")
         } else if source == INITIATIVE_SOURCE {
             Some("The initiative")
+        } else if source == SPEED_SOURCE {
+            Some("Speed")
         } else {
             None
         }

@@ -214,6 +214,7 @@ pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) ->
         "engine_error".into(),
         "kept".into(),
         "link".into(),
+        "error_message".into(),
     ]);
     let join = |items: Vec<String>| items.join("|");
     for r in rows {
@@ -234,13 +235,14 @@ pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) ->
             join(r.mulligans.iter().map(u32::to_string).collect()),
             r.capped.to_string(),
             r.bot_loops.to_string(),
-            r.error.to_string(),
+            r.error.is_some().to_string(),
             r.kept.to_string(),
             if r.kept {
                 ctx.link(r.game)
             } else {
                 String::new()
             },
+            r.error.clone().unwrap_or_default(),
         ]));
     }
     out

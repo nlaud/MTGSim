@@ -74,6 +74,7 @@ impl Game {
                     is_arrangement: false,
                     is_timestamp_order: false,
                     is_sticker_keeper: true,
+                    cost_now: None,
                 });
             }
         }

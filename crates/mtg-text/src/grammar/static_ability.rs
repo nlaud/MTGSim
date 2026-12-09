@@ -1975,7 +1975,8 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
 }
 
 /// Reads what happens instead of a life gain: "you gain that much life plus 1 instead", "you gain
-/// twice that much life instead", or "you draw that many cards instead" (rule 614.1a).
+/// twice (or double) that much life instead", or "you draw that many cards instead" (rule
+/// 614.1a).
 fn parse_life_gain_change(
     stream: &mut TokenStream,
 ) -> Result<Option<LifeGainModificationAst>, ParseError> {
@@ -1989,7 +1990,7 @@ fn parse_life_gain_change(
     } else if !stream.match_word("gain") {
         None
     } else {
-        let twice = stream.match_word("twice");
+        let twice = stream.match_word("twice") || stream.match_word("double");
         if !(stream.match_word("that") && stream.match_word("much") && stream.match_word("life")) {
             None
         } else if twice {

@@ -1,0 +1,24 @@
+rule 614.5
+title Each permanent of a pile doubles the counters a permanent enters with
+card "Test Forest" Land - Forest
+card "Test Mason" {2}{G} Creature - Dwarf 1/1: ~ enters with two +1/+1 counters on it.
+card "Test Echo Field" {G} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Echo Yard" {G} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+
+test "a pile of two doublers doubles the counters twice"
+    given seat 1 battlefield: Test Echo Field x2, Test Forest x3
+    and seat 1 hand: Test Mason x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mason
+    and seat 1 pays automatically
+    and all pass
+    then Test Mason has 8 +1/+1 counters
+
+test "two different doublers double the counters twice"
+    given seat 1 battlefield: Test Echo Field x1, Test Echo Yard x1, Test Forest x3
+    and seat 1 hand: Test Mason x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mason
+    and seat 1 pays automatically
+    and all pass
+    then Test Mason has 8 +1/+1 counters
