@@ -97,6 +97,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 casts Test Recall modes 0,1 targeting seat 1 "Test Bear"`
 - `when seat 1 casts Test Fireball x 3`
 - `when seat 1 pays automatically`
+- `when seat 1 pays by hand`
 - `when seat 1 cancels the cast`
 - `when seat 1 plays the land Test Forest`
 - `when seat 1 activates Test Rod`
@@ -108,6 +109,8 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 attacks with Test Bear against seat 2`
 - `when seat 1 attacks with Test Bear x2 against seat 2 and Test Ogre against seat 3`
 - `when seat 2 blocks Test Bear with Test Wall`
+- `when seat 1 declares no attackers`
+- `when seat 2 declares no blockers`
 - `when seat 2 blocks Test Ogre with Test Squire x4 each 2 and Test Brute with Test Knight joining block 1`
 - `when seat 1 divides damage "Test Ogre": "Test Wall" 1*3 1*0`
 - `when seat 1 targets seat 2 "Test Bear" and seat 1`
@@ -153,6 +156,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then the stack is empty`
 - `then seat 1 can cast Test Growth`
 - `then seat 1 cannot cast Test Bolt`
+- `then seat 1 cannot turn Test Morpher face up`
 - `then seat 2 cannot block with Test Wall`
 - `then seat 1 is asked to <kind>`
 - `then seat 2 has lost`
@@ -163,9 +167,14 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then every effect did what its text says`
 - `then the legal targets for target 1 are seat 1, seat 2 "Test Bear"`
 - `then the question from "Test Zap" says: <rules text of the spell>`
+- `then the stack entry from "Rad counters" says: <what the ability on the stack says>`
 - `then the question cannot be cancelled`
+- `then seat 2 log says: Seat 1 casts Test Bolt`
+- `then seat 2 log never says: Test Morpher`
 - `then seat 1 is refused attacking with Test Rig against seat 2`
 - `then seat 2 is refused blocking Test Bear with Test Wall`
+- `then seat 1 is refused declaring no attackers`
+- `then seat 2 is refused declaring no blockers`
 - `then seat 1 is refused dividing damage "Test Ogre": "Test Wall" 1*3`
 - `then seat 1 is refused targeting seat 2 "Test Bear"`
 
@@ -221,6 +230,14 @@ To run tests for a specific rule or chapter:
 ```sh
 cargo xtask rules-test 702.19
 cargo xtask rules-test 5
+```
+
+### Run the tests of another folder
+
+To try tests out before they go into `tests/rules`, put them in a folder of their own:
+
+```sh
+cargo xtask rules-test --dir target/tmp/rules
 ```
 
 ### Output and Error Reporting

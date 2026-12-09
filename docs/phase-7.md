@@ -52,7 +52,7 @@ Stream K2 covers rules 702.1-702.98.
 Stream K3 covers rules 702.99 onwards.
 Each keyword receives subrule tests, IR representations, dedicated engine logic, Oracle grammar, and table UI support.
 Wave 2 also adds an exile pile for each player to the table, because many keywords use exile (suspend, foretell, plot).
-Abilities that are activated from the hand become possible, and lifelink applies to every kind of damage.
+Abilities that are activated from the hand become possible.
 The four rooms of the Undercity that do nothing yet get their effects.
 Keyword logic lives in `crates/mtg-core/src/keywords/<name>.rs` and `crates/mtg-core/src/actions/<name>.rs`.
 
