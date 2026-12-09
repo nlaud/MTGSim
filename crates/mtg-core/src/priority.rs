@@ -697,51 +697,21 @@ impl Game {
     /// The activated abilities of the seat's permanents that `legal_priority_actions` leaves
     /// out, each with the reason, so the table can say why one cannot be used now.
     pub fn blocked_abilities(&self, seat: usize) -> Vec<BlockedAbility> {
-        let sorcery_time = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
-            && seat == self.active_player
-            && self.stack.runs.is_empty();
-        let mut blocked = Vec::new();
-        for group in &self.battlefield.groups {
-            if self.effective_controller(group) != seat || !self.has_card_def(&group.state.kind) {
-                continue;
-            }
-            for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
-                let Ability::Activated {
-                    costs,
-                    effects,
-                    is_mana_ability,
-                    restrictions,
-                } = ab
-                else {
-                    continue;
-                };
-                let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
-                if *is_mana_ability && !is_loyalty {
-                    continue;
-                }
-                if let Err(reason) = self.ability_blocker(
-                    seat,
-                    group,
-                    idx,
-                    costs,
-                    effects,
-                    restrictions,
-                    is_loyalty,
-                    sorcery_time,
-                ) {
-                    blocked.push(BlockedAbility {
-                        group_id: group.id,
-                        ability_index: idx,
-                        reason,
-                    });
-                }
-            }
-        }
-        blocked
+        self.priority_choices(seat).1
     }
 
     pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
+        self.priority_choices(seat).0
+    }
+
+    /// What the seat can do with priority, and why each activated ability it cannot activate
+    /// is blocked. One pass gives both, as the checks that decide one also give the other.
+    pub(crate) fn priority_choices(
+        &self,
+        seat: usize,
+    ) -> (Vec<PriorityAction>, Vec<BlockedAbility>) {
         let mut actions = Vec::new();
+        let mut blocked = Vec::new();
 
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let is_active = seat == self.active_player;
@@ -858,7 +828,7 @@ impl Game {
                 if *is_mana_ability && !is_loyalty {
                     continue;
                 }
-                let Ok(costs) = self.ability_blocker(
+                let costs = match self.ability_blocker(
                     seat,
                     group,
                     idx,
@@ -867,8 +837,16 @@ impl Game {
                     restrictions,
                     is_loyalty,
                     sorcery_time,
-                ) else {
-                    continue;
+                ) {
+                    Ok(costs) => costs,
+                    Err(reason) => {
+                        blocked.push(BlockedAbility {
+                            group_id: group.id,
+                            ability_index: idx,
+                            reason,
+                        });
+                        continue;
+                    }
                 };
                 actions.push(PriorityAction::ActivateAbility {
                     group_id: group.id,
@@ -885,7 +863,7 @@ impl Game {
         // 4. Activate mana ability (rule 605)
         actions.extend(self.mana_ability_actions(seat));
 
-        actions
+        (actions, blocked)
     }
 
     /// The mana abilities the player can activate now (rule 605), also while paying a cost.
