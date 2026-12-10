@@ -92,7 +92,6 @@ export function NamedChoiceDialog({
               type="button"
               className="color-pick"
               data-sound="confirm"
-              data-autofocus={index === 0 ? true : undefined}
               onClick={() => {
                 onChoose(index);
               }}

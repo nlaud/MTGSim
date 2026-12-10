@@ -604,7 +604,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
         if (JSON.stringify(frames).includes('"rotate"') && this.closest('.bf-tile, .tap-ghost')) {
           w.turns += 1;
         }
-        if (JSON.stringify(frames).includes('scale(1.08)')) {
+        if (JSON.stringify(frames).includes('"scale":"1.08"')) {
           w.smashes += 1;
           for (const life of document.querySelectorAll('[aria-label^="Life: "]')) {
             w.lifeAtSmash.push(life.textContent);
@@ -731,7 +731,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
-        if (JSON.stringify(frames).includes('scale(1.08)')) {
+        if (JSON.stringify(frames).includes('"scale":"1.08"')) {
           w.motion.push(`${turn()} smash ${this.getAttribute('aria-label') ?? ''}`);
         }
         return animate.call(this, frames, options);
@@ -917,7 +917,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
         if ((this.getAttribute('aria-label') ?? '').includes('Viper') && Array.isArray(frames)) {
-          const stops = frames.filter((f) => String(f.transform).includes('scale(1.08)'));
+          const stops = frames.filter((f) => String(f.scale) === '1.08');
           if (stops.length > 0) w.charges.push(stops.length);
         }
         return animate.call(this, frames, options);
@@ -1117,7 +1117,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
-        if (JSON.stringify(frames).includes('scale(1.08)')) {
+        if (JSON.stringify(frames).includes('"scale":"1.08"')) {
           w.dialogAtSmash.push(document.querySelector('.damage-dialog') !== null);
         }
         return animate.call(this, frames, options);

@@ -55,7 +55,17 @@ pub enum ServerMessage {
 )]
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ClientMessage {
-    Decision { decision: Decision },
+    /// `answers` is the `decisionIndex` of the view the client decided on. When a decision that
+    /// answered a request came after that view, the request it answers is gone and the host
+    /// drops the decision without an error. Sandbox commands, loop recording and concessions in
+    /// between do not change the request. A client that leaves it out answers whatever request
+    /// is pending.
+    Decision {
+        decision: Decision,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        answers: Option<usize>,
+    },
 }
 
 impl ServerMessage {

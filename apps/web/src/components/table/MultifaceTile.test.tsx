@@ -56,12 +56,62 @@ describe('Room doors', () => {
     ],
   });
 
-  it('shows which doors are open, with no button on the tile', () => {
+  it('darkens the locked half with a lock and puts no text or button on the tile', () => {
     const { container } = render(
       <BattlefieldTile group={room} cardCache={cache} isSandbox={false} />,
     );
-    expect(screen.getByText('Open Test Hall')).toHaveClass('unlocked');
-    expect(screen.getByText('Locked Test Cellar')).toHaveClass('locked');
+    const halves = container.querySelectorAll('.bf-door');
+    expect(halves).toHaveLength(2);
+    expect(halves[0]).toHaveClass('unlocked');
+    expect(screen.getByRole('img', { name: 'Test Cellar: locked' })).toHaveClass('locked');
+    expect(container.querySelector('.bf-doors')?.textContent).toBe('');
     expect(container.querySelector('button')).toBeNull();
+  });
+
+  it('is named after its unlocked halves', () => {
+    const open = permanent(2, 'hall', {
+      doors: [
+        { name: 'Test Hall', unlocked: true, cost: null },
+        { name: 'Test Cellar', unlocked: true, cost: null },
+      ],
+    });
+    const { container } = render(
+      <BattlefieldTile group={open} cardCache={cache} isSandbox={false} />,
+    );
+    expect(container.querySelector('.nm')?.textContent).toBe('Test Hall // Test Cellar');
+  });
+
+  it('unlocks a half that can be unlocked now with a click on it', () => {
+    const picked: number[] = [];
+    const tileClicks: number[] = [];
+    render(
+      <BattlefieldTile
+        group={room}
+        cardCache={cache}
+        isSandbox={false}
+        pickableDoors={[1]}
+        onDoorClick={(_group, door) => picked.push(door)}
+        onTileClick={(group) => tileClicks.push(group.id)}
+      />,
+    );
+    screen.getByRole('button', { name: 'Unlock Test Cellar for {0}' }).click();
+    expect(picked).toEqual([1]);
+    expect(tileClicks).toEqual([]);
+  });
+
+  it('picks an unlocked half for an effect that locks a door', () => {
+    const picked: number[] = [];
+    render(
+      <BattlefieldTile
+        group={room}
+        cardCache={cache}
+        isSandbox={false}
+        pickableDoors={[0]}
+        doorAction="lock"
+        onDoorClick={(_group, door) => picked.push(door)}
+      />,
+    );
+    screen.getByRole('button', { name: 'Lock Test Hall' }).click();
+    expect(picked).toEqual([0]);
   });
 });

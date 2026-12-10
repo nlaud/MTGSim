@@ -21,15 +21,31 @@ impl Game {
         let Effect::CreateEmblem { player, abilities } = eff else {
             return;
         };
+        // The card that made the emblem, so the table can show its text (rule 114.1).
+        let source = context
+            .source_snapshot
+            .as_ref()
+            .and_then(|snap| match &snap.state.kind {
+                ObjectKind::Card(card_id) => Some(card_id.clone()),
+                ObjectKind::Token(_) => None,
+                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
+            });
         for seat in self.eval_context_player(player, controller, context) {
-            self.put_emblem_in_command_zone(seat, abilities.clone());
+            self.put_emblem_in_command_zone(seat, abilities.clone(), source.clone());
         }
     }
 
-    pub(crate) fn put_emblem_in_command_zone(&mut self, seat: usize, abilities: Vec<Ability>) {
-        // An emblem has no characteristics other than its abilities (rule 114.3).
+    pub(crate) fn put_emblem_in_command_zone(
+        &mut self,
+        seat: usize,
+        abilities: Vec<Ability>,
+        source: Option<String>,
+    ) {
+        // An emblem has no characteristics other than its abilities (rule 114.3). The card that
+        // made it is not a characteristic: it is there for the table to show.
         let mut def = crate::catalog::TokenDef::new("Emblem", Vec::new(), None, None);
         def.abilities = abilities.clone();
+        def.source = source;
         let mut state = ObjectState::new_token(def, PlayerId(seat));
         state.summoning_sick = false;
         let timestamp = self.gen_timestamp();

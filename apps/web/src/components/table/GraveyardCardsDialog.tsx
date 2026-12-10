@@ -78,14 +78,13 @@ export function GraveyardCardsDialog({
     >
       <form onSubmit={submit}>
         <div className="card-choice-grid" role="group" aria-label="Cards in your graveyard">
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <CardChoice
               key={row.key}
               name={row.name}
               imageUrl={row.imageUrl}
               role="checkbox"
               selected={selected.has(row.key)}
-              autoFocus={index === 0}
               onClick={() => {
                 toggle(row.key);
               }}

@@ -4,4 +4,4 @@ import type { Decision } from "./Decision";
 /**
  * A message from a client to the host.
  */
-export type ClientMessage = { "type": "decision", decision: Decision, };
+export type ClientMessage = { "type": "decision", decision: Decision, answers?: number, };

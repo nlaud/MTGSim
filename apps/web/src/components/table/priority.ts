@@ -42,9 +42,21 @@ export function activatableAbilityIds(request: DecisionRequest | null): GroupId[
   for (const action of actionsOfKind(request.actions, 'activateAbility')) {
     if (!action.isManaAbility) ids.add(action.groupId);
   }
-  // A click on a permanent takes its special actions too (rule 116.2).
-  for (const { groupId } of specialActions(request)) ids.add(groupId);
+  // A click on a permanent takes its special actions too (rule 116.2). A door is unlocked by a
+  // click on its own half of the Room, which glows instead of the whole permanent.
+  for (const { groupId, action } of specialActions(request)) {
+    if (action.kind !== 'unlockDoor') ids.add(groupId);
+  }
   return [...ids];
+}
+
+/** The doors of Rooms the player can unlock now, each a click on its half of the card (rule 709.5). */
+export function unlockableDoors(
+  request: DecisionRequest | null,
+): { groupId: GroupId; door: number }[] {
+  return specialActions(request).flatMap(({ groupId, action }) =>
+    action.kind === 'unlockDoor' ? [{ groupId, door: action.door }] : [],
+  );
 }
 
 /** The special actions the priority request lets the player take, by permanent (rule 116.2). */

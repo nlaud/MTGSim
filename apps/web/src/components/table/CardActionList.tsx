@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { CardAction } from './cardActions';
 
@@ -18,7 +17,6 @@ const UNLABELED = new Set(['Loyalty', 'Activated']);
  */
 export function CardActionList({ actions, noAutofocus = false, onChoose }: CardActionListProps) {
   const first = actions.find((a) => a.isLegal) ?? actions[0];
-  const [selectedKey, setSelectedKey] = useState(first?.key ?? null);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -38,15 +36,12 @@ export function CardActionList({ actions, noAutofocus = false, onChoose }: CardA
         <button
           key={action.key}
           type="button"
-          className={`ability-item ${action.isLegal ? 'legal' : 'disabled'} ${selectedKey === action.key ? 'selected' : ''}`}
+          className={`ability-item ${action.isLegal ? 'legal' : 'disabled'}`}
           disabled={!action.isLegal}
           data-autofocus={action === first && !noAutofocus ? '' : undefined}
           data-space-primary={action === first ? '' : undefined}
           data-sound="confirm"
           aria-label={`${UNLABELED.has(action.kindLabel) ? '' : `${action.kindLabel} `}ability: ${action.costText}: ${action.effectText}${action.disabledReason ? ` (${action.disabledReason})` : ''}`}
-          onFocus={() => {
-            setSelectedKey(action.key);
-          }}
           onClick={(e) => {
             onChoose(action, e.timeStamp);
           }}

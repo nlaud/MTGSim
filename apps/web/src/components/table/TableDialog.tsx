@@ -23,6 +23,7 @@ interface TableDialogProps {
 }
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled)';
+const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not(:disabled)';
 
 /**
  * A small window over the table, for a choice that needs more than a click on a card.
@@ -45,12 +46,17 @@ export function TableDialog({
     onOpen();
   }, [onOpen]);
 
+  // Focus goes to the control marked data-autofocus, else to the first field to type in, else
+  // to the window itself. A choice among cards or options never starts on its first one:
+  // after a key such as Space the browser would draw the keyboard focus ring on it, though
+  // nothing is picked yet. Tab goes into the window from there.
   useEffect(() => {
     const panel = panelRef.current;
-    const first =
+    (
       panel?.querySelector<HTMLElement>('[data-autofocus]') ??
-      panel?.querySelector<HTMLElement>(FOCUSABLE);
-    first?.focus();
+      panel?.querySelector<HTMLElement>(TEXT_FIELD) ??
+      panel
+    )?.focus();
   }, []);
 
   return createPortal(
@@ -69,6 +75,7 @@ export function TableDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && onCancel) {
             e.preventDefault();
@@ -80,7 +87,8 @@ export function TableDialog({
             const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
+            const onPanel = document.activeElement === panelRef.current;
+            if (e.shiftKey && (onPanel || document.activeElement === first)) {
               e.preventDefault();
               last?.focus();
             } else if (!e.shiftKey && document.activeElement === last) {

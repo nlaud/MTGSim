@@ -13,6 +13,8 @@ card "Test Gift" {2}{G} Instant: Destroy target permanent. Its controller create
 card "Test Wolf Call" {1}{G} Sorcery: Create two 2/2 green Wolf creature tokens.
 card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
 card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Herald" {0} Artifact: When ~ enters, target opponent creates a 1/1 white Spirit creature token.
+card "Test Grove" Land: {T}: Add {G}.\nWhenever you tap ~ for mana, target opponent creates a 1/1 white Spirit creature token.
 
 test "the token's creator controls it and it has the characteristics its effect gave it"
     given seat 1 battlefield: Test Forest x2
@@ -52,3 +54,20 @@ test "a token that dies leaves no card behind and is not a card"
     then seat 1 battlefield has Wolf x1
     and seat 1 graveyard has Test Wolf Call x1
     and seat 1 has 1 card in graveyard
+
+test "the target player of an ability creates the token"
+    given seat 1 hand: Test Herald x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald
+    and all pass
+    and all pass
+    then seat 2 battlefield has Spirit x1
+    and seat 1 battlefield has Test Herald x1
+
+test "a target opponent creates the token of a trigger of a land tapped for mana"
+    given seat 1 battlefield: Test Grove x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Grove
+    and all pass
+    then seat 2 battlefield has Spirit x1
+    and seat 1 has 1 green mana

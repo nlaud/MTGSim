@@ -150,6 +150,36 @@ function hit(el: HTMLElement, amount: string): void {
   floatDamage(el, amount);
 }
 
+/**
+ * Lets a creature leave its row while it charges. A row clips its cards so that it can scroll
+ * sideways, and each seat draws its lanes in page order, so a charge would be cut off at the
+ * edge of its row or pass behind the cards of a seat drawn later. While the charge plays, the
+ * row stops clipping and the lanes of the creature's seat draw in front of every other seat.
+ * A row scrolled sideways keeps its scroll: its cards move back by the scroll, and it clips
+ * only at its sides. Returns the function that puts the row and the lanes back.
+ */
+function liftForCharge(el: HTMLElement): () => void {
+  const row = el.closest<HTMLElement>('.row');
+  const lanes = el.closest<HTMLElement>('.lanes');
+  const scroll = row?.scrollLeft ?? 0;
+  lanes?.classList.add('charging');
+  if (row) {
+    if (scroll > 0) {
+      row.style.setProperty('--charge-scroll', `${scroll.toString()}px`);
+      row.classList.add('scrolled');
+    }
+    row.classList.add('charging');
+  }
+  return () => {
+    lanes?.classList.remove('charging');
+    if (row) {
+      row.classList.remove('charging', 'scrolled');
+      row.style.removeProperty('--charge-scroll');
+      row.scrollLeft = scroll;
+    }
+  };
+}
+
 /** How long a charge takes to reach its first stop, and to move on to each later one. */
 const FIRST_LEG_MS = SMASH_DURATION_MS * 0.45;
 const NEXT_LEG_MS = 240;
@@ -184,10 +214,16 @@ export async function playCombatDamageSmash(
     const sy = sRect.top + sRect.height / 2;
     const lunge = (el: HTMLElement) => {
       const r = el.getBoundingClientRect();
-      const x = (r.left + r.width / 2 - sx) * REACH;
-      const y = (r.top + r.height / 2 - sy) * REACH;
-      return { x, y, css: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` };
+      return {
+        x: (r.left + r.width / 2 - sx) * REACH,
+        y: (r.top + r.height / 2 - sy) * REACH,
+      };
     };
+    const at = (x: number, y: number, scale: number) => ({
+      left: `${x.toFixed(1)}px`,
+      top: `${y.toFixed(1)}px`,
+      scale: scale.toString(),
+    });
 
     // The time each stop is reached, from the start of the charge.
     const arrivals = stops.map((_, i) => FIRST_LEG_MS + i * NEXT_LEG_MS);
@@ -195,21 +231,25 @@ export async function playCombatDamageSmash(
     const duration = lastArrival + RECOIL_MS + RETURN_MS;
     const last = lunge(stops[stops.length - 1]?.el ?? sourceEl);
     const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+    // The tile moves by left and top, not by a transform. The browser runs a transform on the
+    // compositor, a frame ahead of the page, and the attack arrow, which the page draws from
+    // the tile each frame, would come off the moving creature. It also keeps the transform
+    // that pushes an attacker forward.
     const keyframes: Keyframe[] = [
-      { transform: 'none', easing },
-      ...stops.map((stop, i) => ({
-        transform: `${lunge(stop.el).css} scale(1.08)`,
-        offset: (arrivals[i] ?? 0) / duration,
-        easing,
-      })),
+      { ...at(0, 0, 1), easing },
+      ...stops.map((stop, i) => {
+        const { x, y } = lunge(stop.el);
+        return { ...at(x, y, 1.08), offset: (arrivals[i] ?? 0) / duration, easing };
+      }),
       {
-        transform: `translate(${(last.x * 0.8).toFixed(1)}px, ${(last.y * 0.8).toFixed(1)}px) scale(1.02)`,
+        ...at(last.x * 0.8, last.y * 0.8, 1.02),
         offset: (lastArrival + RECOIL_MS) / duration,
         easing,
       },
-      { transform: 'none' },
+      at(0, 0, 1),
     ];
 
+    const putBack = liftForCharge(sourceEl);
     try {
       sourceEl.style.zIndex = '100';
       const sourceAnim = sourceEl.animate(keyframes, { duration });
@@ -225,6 +265,7 @@ export async function playCombatDamageSmash(
       // An element that left the page cannot animate.
     } finally {
       sourceEl.style.zIndex = '';
+      putBack();
     }
 
     await sleep(60);

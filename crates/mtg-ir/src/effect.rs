@@ -1001,6 +1001,7 @@ impl Effect {
             | Self::CreateEmblem { player, .. }
             | Self::SacrificeChoice { player, .. }
             | Self::ExileTopOfLibrary { player, .. }
+            | Self::CreateToken { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -1096,6 +1097,7 @@ impl Effect {
             | Self::CreateEmblem { player, .. }
             | Self::SacrificeChoice { player, .. }
             | Self::ExileTopOfLibrary { player, .. }
+            | Self::CreateToken { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,

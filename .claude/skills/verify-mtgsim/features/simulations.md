@@ -1,0 +1,43 @@
+# Simulations
+
+A run is a simulation: bots play many games between the decks the player picks, and the server keeps the statistics and the replays.
+The Replays screen (`/replays`) starts runs, lists them, shows the statistics of each, lists its games, and opens a game in the replay viewer.
+
+## Sub-features
+
+- The Replays screen: the runs on the server, Open a replay file, and the Start a run form.
+- The Start a run form: Add a deck (a deck added twice plays mirror games), the bot of each deck, Remove, Seats, Run name, Games, Seed, Format, Replays to keep.
+- The progress of a run that plays, and its row in the run list with its progress bar and Stop.
+- A stopped run: the notice says how many games it played, and Delete asks first.
+- The statistics of a finished run: Decks (places and average place), Matchups (with mirrors), and Turn order.
+- The statistics in a narrow window (1024 wide): long deck and bot names wrap, and a table that is still too wide scrolls on its own.
+- The games of a matchup, and the game list with its filters (winner, turn cap, turns) and pages.
+- The replay viewer: the table of a game at each decision, Next decision, the seat to see from, the name of the last decision, Take over here, and Back to the games.
+- Renaming a run from its title, and deleting it from its page.
+- A `.mtgpack` or `.json` replay file opened from the computer.
+
+## How to get to it (user POV)
+
+1. Click Replays in the top bar.
+2. In Start a run, add the decks, pick a bot for each, set the seats and the number of games, and click Start run.
+3. The page shows the progress. When the run ends, it shows the Statistics tab.
+4. Click the games button of a matchup, or the Games tab, to see the games. Click a game to open it.
+5. Step through the game with Next decision. Click Back to the games to return.
+6. Click All runs to see every run. Stop or delete a run from its row.
+
+## Driving it with Playwright
+
+- Journey: `apps/web/verify/simulations.spec.ts`.
+- Setup: `syncCards(request)` and `seedDeck(request, name, text)` for each deck. Creature decks (`20 Synthetic Forest` and `20 Synthetic Bear` or `Synthetic Trampler`) attack, so the seats finish in different places.
+- Form: `getByRole('region', { name: 'Start a run' })`, and its fields by label: `Add a deck`, `Bot for <deck>`, `Seats`, `Run name`, `Games` (`exact: true`).
+- Progress: `getByRole('status', { name: 'Run progress' })`. Run rows: `tr[data-run="<name>"]`. Game rows: `tr[data-game]`.
+- Statistics: the `Statistics` tab, and the regions `Decks`, `Matchups` and `Turn order`. A matchup row has a `Games of ...` button.
+- Viewer: `.replay-controls-bar`, `getByRole('button', { name: 'Next decision' })`, `.replay-step-info`, `.replay-perspective-select`.
+- The e2e suite asserts the numbers and the filters (`e2e/run_start.spec.ts`, `e2e/replay_runs.spec.ts`, `e2e/replays.spec.ts`). The journey shows the screens.
+
+## Gotchas
+
+- A run of 12 games at 3 seats takes up to a minute in the e2e build. Wait for the Statistics tab with a long timeout, not for a time.
+- To capture the progress, start a run with very many games and stop it. Delete each run at the end of the journey, with the `removeRun` helper: a run that plays refuses Delete until it stops.
+- The statistics change with the cards and the bots. Look at the shape of the tables in the captures, not the numbers.
+- Delete asks with a browser confirm dialog. Accept it with `page.once('dialog', ...)` before the click.

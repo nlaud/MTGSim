@@ -26,7 +26,6 @@ interface CardChoiceProps extends CardFaceProps {
   detail?: ReactNode;
   /** The spoken name, when it says more than the text of the card. */
   label?: string | undefined;
-  autoFocus?: boolean;
   onClick: () => void;
   onDoubleClick?: (() => void) | undefined;
 }
@@ -43,7 +42,6 @@ export function CardChoice({
   mark = '✓',
   detail,
   label,
-  autoFocus = false,
   onClick,
   onDoubleClick,
 }: CardChoiceProps) {
@@ -55,7 +53,6 @@ export function CardChoice({
       aria-checked={role ? selected : undefined}
       aria-pressed={role ? undefined : selected}
       aria-label={label}
-      data-autofocus={autoFocus ? '' : undefined}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
     >

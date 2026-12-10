@@ -56,6 +56,7 @@ export type BoardPick =
   | { kind: 'attachment'; candidates: GroupId[]; optional: boolean }
   | { kind: 'attackTarget'; candidates: GroupId[]; seats: number[] }
   | { kind: 'room'; candidates: GroupId[]; dungeon: GroupId; rooms: number[] }
+  | { kind: 'door'; candidates: GroupId[]; room: GroupId; doors: number[]; unlock: boolean }
   | { kind: 'replacement'; candidates: GroupId[]; optionOf: Map<GroupId, number> }
   | { kind: 'sticker'; candidates: GroupId[]; what: string }
   | { kind: 'sacrifice'; candidates: GroupId[]; max: Map<GroupId, Qty>; count: Qty; what: string }
@@ -105,6 +106,15 @@ export function boardPickOf(
     case 'chooseRoom':
       // The rooms are on the dungeon card, not battlefield permanents, so nothing is a candidate.
       return { kind: 'room', candidates: [], dungeon: request.dungeon, rooms: request.options };
+    case 'chooseDoor':
+      // The doors are halves of the Room's tile: a click on the tile itself picks nothing.
+      return {
+        kind: 'door',
+        candidates: [],
+        room: request.groupId,
+        doors: request.doors,
+        unlock: request.unlock,
+      };
     case 'chooseReplacement': {
       // The effects are picked by clicking their sources on the table (rule 616.1). A source with
       // no tile, or one source that has two of the effects, is listed in a dialog instead.
@@ -254,6 +264,8 @@ export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): st
       return 'Choose a player or permanent for the creature to attack';
     case 'room':
       return 'Choose the next room of the dungeon';
+    case 'door':
+      return `Choose the door of the Room to ${pick.unlock ? 'unlock' : 'lock'}`;
     case 'damageSource':
       return `Choose a source of damage for ${sourceName || 'it'}: click a permanent or a spell`;
     case 'replacement':

@@ -30,6 +30,8 @@ export interface CardInfo {
   faceIndex?: number;
   /** A card printed on two faces, each with its own image: a transforming or modal double-faced card. */
   twoSided?: boolean;
+  /** The name printed on the card, with the names of all its faces, such as both halves of a split card. */
+  printedName?: string;
 }
 
 /** Layouts with one image per face. Split, adventure and flip cards print on one image. */
@@ -241,12 +243,18 @@ export function getGroupCardInfo(
   const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
+  // A Room on the battlefield has the names of its unlocked halves (rule 709.5).
+  const doors = 'doors' in group.state ? group.state.doors : [];
+  const roomName = doors
+    .filter((door) => door.unlocked)
+    .map((door) => door.name)
+    .join(' // ');
   // A copy has the name of what it copies (rule 707.2). The game sends the name of a permanent
   // that is not the printed one; a copy on the stack takes it from what it copies.
   const name =
     currentName ??
     (copied ? copiedName(copied, cardCache) : null) ??
-    (face ? face.name : detail.name);
+    (roomName || (face ? face.name : detail.name));
   const typeLine = face ? face.typeLine : detail.typeLine;
   // The types in play now count when the game sent them: a crewed Vehicle is a creature.
   // Without them, the card's own types do.
@@ -270,6 +278,7 @@ export function getGroupCardInfo(
     damage: group.state.markedDamage,
     faceIndex: copiedArt ? copiedArt.faceIndex : faceIndex,
     twoSided: !copiedArt && detail.faces.length > 1 && TWO_SIDED_LAYOUTS.has(detail.layout),
+    printedName: detail.name,
   };
 }
 

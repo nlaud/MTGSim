@@ -4,6 +4,7 @@ import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Step } from '../../generated/Step';
 import {
   activatableAbilityIds,
+  unlockableDoors,
   manaAbilityActions,
   playableLandIds,
   priorityHasActions,
@@ -82,13 +83,15 @@ describe('activatableAbilityIds', () => {
     expect(activatableAbilityIds(request)).toEqual([4, 5]);
   });
 
-  it('lists permanents with a special action of the ability menu', () => {
+  it('lists permanents with a special action of the ability menu, but not a door to unlock', () => {
     const request = priorityWith([
       { kind: 'special', groupId: 6, action: { kind: 'useAbility', abilityIndex: 1 } },
       { kind: 'special', groupId: 7, action: { kind: 'endEffect' } },
       { kind: 'special', groupId: 8, action: { kind: 'unlockDoor', door: 0 } },
     ]);
-    expect(activatableAbilityIds(request)).toEqual([6, 7, 8]);
+    expect(activatableAbilityIds(request)).toEqual([6, 7]);
+    expect(unlockableDoors(request)).toEqual([{ groupId: 8, door: 0 }]);
+    expect(unlockableDoors(mulligan)).toEqual([]);
   });
 
   it('leaves out a permanent that has only mana abilities', () => {

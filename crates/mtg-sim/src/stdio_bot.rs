@@ -77,8 +77,11 @@ pub fn serve(
             continue;
         }
         let decision = wire_decision(&request, args.bot, &mut rng);
-        let reply = serde_json::to_string(&ClientMessage::Decision { decision })
-            .map_err(std::io::Error::other)?;
+        let reply = serde_json::to_string(&ClientMessage::Decision {
+            decision,
+            answers: Some(view.decision_index),
+        })
+        .map_err(std::io::Error::other)?;
         writeln!(output, "{reply}")?;
         output.flush()?;
     }

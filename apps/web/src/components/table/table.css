@@ -2118,6 +2118,27 @@ html.vt-pov .hand-dock {
 }
 
 /*
+ * A creature that charges in combat damage leaves its row and passes in front of every seat
+ * (combatAnimation.ts). A row scrolled sideways keeps showing the same cards, and clips only at
+ * its sides.
+ */
+.lanes.charging {
+  z-index: 100;
+}
+
+.row.charging {
+  overflow: visible;
+}
+
+.row.charging.scrolled {
+  clip-path: inset(-100vh 0);
+}
+
+.row.charging.scrolled > * {
+  translate: calc(-1 * var(--charge-scroll, 0px)) 0;
+}
+
+/*
  * Tile highlights. The outline and the glow go on the front card and on each copy behind it,
  * so they follow the rounded corners and the shape of a pile, and turn with a tapped tile.
  * --hl is the outline color and --glow the glow color.
@@ -2334,6 +2355,11 @@ html.vt-pov .hand-dock {
 .modal.table-dialog {
   width: min(360px, 100%);
   gap: 14px;
+}
+
+/* The window takes focus when it opens, so that no card or option in it looks picked. */
+.modal.table-dialog:focus {
+  outline: none;
 }
 
 .table-dialog form {
@@ -3080,8 +3106,9 @@ html.vt-pov .hand-dock {
   cursor: pointer;
 }
 
+/* Only the pointer or the keyboard marks a row: a row never looks picked when the menu opens. */
 .ability-item.legal:hover,
-.ability-item.selected {
+.ability-item.legal:focus-visible {
   border-color: var(--t-accent);
   background: #1e2936;
 }
@@ -5045,6 +5072,13 @@ button.dungeon-spot.pickable:focus-visible {
   left: 0;
 }
 
+/* With three or more seats the dungeon sits at the right end of the seat bar, next to the
+   log, so the card opens to the left, over the table. */
+.who .seat-header-right .dungeon-card {
+  right: 0;
+  left: auto;
+}
+
 /* The viewer's seat is at the bottom of the table, so its dungeon card opens upward. */
 .viewer-seat-area .dungeon-card {
   top: auto;
@@ -5259,35 +5293,98 @@ button.die-tile {
   }
 }
 
-/* Rooms: the state of the two doors. A click on the tile unlocks one (rule 709.5). */
+/* Rooms: the two halves of the card over its art, the first door at the left. A locked half is
+   dark with a lock. A half that a click unlocks, or that an effect asks to pick, glows like
+   anything else the player can use now (rules 709.5 and 116.2m). */
 .bf-doors {
   position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 22px;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  z-index: 3;
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: rgb(12 15 19 / 0.82);
+  pointer-events: none;
 }
 
 .bf-door {
-  font-size: 10px;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.78);
+  font: inherit;
 }
 
 .bf-door.locked {
-  color: var(--t-muted);
+  background: rgb(6 8 11 / 0.58);
+  backdrop-filter: grayscale(0.9);
 }
 
-.bf-door.unlocked {
-  color: #79e2a8;
+.bf-door-lock {
+  width: 34%;
+  max-width: 30px;
+  min-width: 12px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8));
+}
+
+.bf-door-lock path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+}
+
+.bf-door-lock rect {
+  fill: currentColor;
+}
+
+/* An unlocked half shows no lock until it can be picked to lock it. */
+.bf-door.unlocked .bf-door-lock {
+  opacity: 0;
+}
+
+.bf-door.pickable {
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--t-playable);
+  box-shadow:
+    inset 0 0 0 2px var(--t-playable),
+    inset 0 0 14px var(--t-playable-glow);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.bf-door.pickable .bf-door-lock {
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.bf-door.pickable:hover {
+  background: rgb(6 8 11 / 0.3);
+  color: #fff;
+}
+
+.bf-door.pickable:hover .bf-door-lock {
+  transform: scale(1.15);
+}
+
+.bf-door.unlocked.pickable:hover .bf-door-lock {
+  opacity: 1;
+}
+
+.bf-door.pickable:focus {
+  outline: none;
+}
+
+html[data-input='keyboard'] .bf-door.pickable:focus-visible {
+  box-shadow:
+    inset 0 0 0 3px var(--t-text),
+    inset 0 0 14px var(--t-playable-glow);
 }
 
 /* A face-down permanent shows a card back to everyone but its controller. */
@@ -5491,6 +5588,13 @@ button.die-tile {
   border-radius: 3px;
   background: var(--t-surface, #1c1f26);
   color: var(--t-muted);
+}
+
+/* The emblem opens its zoom on hover, as the cards beside it do. */
+.command-emblem:hover,
+.command-emblem:focus-visible {
+  border-color: var(--t-accent);
+  color: var(--t-text);
 }
 
 .command-emblem-mark {

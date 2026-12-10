@@ -86,6 +86,7 @@ export const CARD = {
   rollBooster: 311,
   maskling: 500,
   rager: 605,
+  room: 606,
   trainee: 501,
   pennant: 502,
   epic: 503,

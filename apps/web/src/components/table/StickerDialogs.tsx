@@ -32,7 +32,7 @@ export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogPro
     >
       <form onSubmit={submit}>
         <div className="choice-list" role="radiogroup" aria-label="Sticker sheet">
-          {options.map(({ sticker, affordable }, index) => {
+          {options.map(({ sticker, affordable }) => {
             const isSelected = selected === sticker.id;
             return (
               <button
@@ -42,7 +42,6 @@ export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogPro
                 role="radio"
                 aria-checked={isSelected}
                 disabled={!affordable}
-                data-autofocus={index === 0 ? true : undefined}
                 onClick={() => {
                   setSelected(sticker.id);
                 }}
@@ -122,7 +121,6 @@ export function StickerPositionDialog({ sticker, names, onConfirm }: StickerPosi
                 className={isSelected ? 'choice-card selected' : 'choice-card'}
                 role="radio"
                 aria-checked={isSelected}
-                data-autofocus={index === 0 ? true : undefined}
                 onClick={() => {
                   setSelected(index);
                 }}

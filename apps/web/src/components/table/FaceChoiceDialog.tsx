@@ -103,7 +103,6 @@ export function FaceChoiceDialog({
                 className={isSelected ? 'choice-card selected' : 'choice-card'}
                 role="radio"
                 aria-checked={isSelected}
-                data-autofocus={index === 0 ? true : undefined}
                 onClick={() => {
                   setSelected(index);
                 }}

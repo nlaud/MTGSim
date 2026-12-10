@@ -108,8 +108,10 @@ import {
   activatableAbilityIds,
   manaAbilityActions,
   shouldAutoPass,
+  unlockableDoors,
   useFullControl,
 } from './table/priority';
+import type { DoorAction } from './table/BattlefieldTile';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
@@ -265,6 +267,8 @@ function choiceText(
       return `${name} chooses a dungeon`;
     case 'chooseRoom':
       return `${name} chooses the next room`;
+    case 'chooseDoor':
+      return `${name} chooses a door to ${request.unlock ? 'unlock' : 'lock'}`;
     case 'chooseDamageSource':
       return `${name} chooses a source of damage`;
     case 'chooseNamed':
@@ -510,6 +514,9 @@ function ActiveGameScreen({
   // The decision at which the damage division went out. Its window closes at once, before
   // the game answers and the damage plays.
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
+  // The decision index of the view the last decision answered. Until the next view comes, that
+  // decision is on its way, and passing again would answer the same request twice.
+  const [sentFor, setSentFor] = useState<number | null>(null);
   const nextBlockId = useRef(0);
 
   // Loop shortcut recording and error state (rule 733)
@@ -607,6 +614,8 @@ function ActiveGameScreen({
         ensureCard(kind.value);
       } else if (kind?.kind === 'token') {
         ensureToken(kind.value);
+        // An emblem shows the card that made it.
+        if (kind.value.name === 'Emblem' && kind.value.source) ensureCard(kind.value.source);
       } else if (kind?.kind === 'ability' && kind.value.sourceCardId) {
         ensureCard(kind.value.sourceCardId);
       }
@@ -938,6 +947,7 @@ function ActiveGameScreen({
       }
       // A refused division of damage asks again.
       setDamageSentAt(null);
+      setSentFor(null);
     };
 
     const fullWs = openGameSocket(gameId, 'full');
@@ -1037,7 +1047,7 @@ function ActiveGameScreen({
 
   // Send a decision through the appropriate socket
   const sendDecision = useCallback(
-    (decision: Decision, isSandbox = false) => {
+    (decision: Decision, isSandbox = false, answers?: number) => {
       if (readOnly) {
         return;
       }
@@ -1054,11 +1064,20 @@ function ActiveGameScreen({
         targetSeat = activeRequest.seat;
       }
 
+      // The decision answers the view the player decided on: the one on screen, unless the
+      // caller decided on another. When the game has moved on before it arrives, such as after
+      // a second press of Space, the server drops it.
+      const index = answers ?? currentView?.decisionIndex;
+      const message = encodeClientMessage({
+        type: 'decision',
+        decision,
+        ...(index === undefined ? {} : { answers: index }),
+      });
       const seatWs = socketsRef.current.seats.get(targetSeat);
-      if (seatWs?.readyState === WebSocket.OPEN) {
-        seatWs.send(encodeClientMessage({ type: 'decision', decision }));
-      } else if (socketsRef.current.full?.readyState === WebSocket.OPEN) {
-        socketsRef.current.full.send(encodeClientMessage({ type: 'decision', decision }));
+      const socket = seatWs?.readyState === WebSocket.OPEN ? seatWs : socketsRef.current.full;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(message);
+        setSentFor(index ?? null);
       }
     },
     [activeRequest, currentView, readOnly],
@@ -1092,7 +1111,7 @@ function ActiveGameScreen({
       return;
     }
     autoPassedIndexRef.current = fullView.decisionIndex;
-    sendDecision({ action: 'passPriority' });
+    sendDecision({ action: 'passPriority' }, false, fullView.decisionIndex);
   }, [fullView, fullRequest, fullControl, sendDecision]);
 
   // The seats that always move their commander answer the command zone question at once.
@@ -1109,7 +1128,7 @@ function ActiveGameScreen({
       return;
     }
     autoAnsweredZoneRef.current = fullView.decisionIndex;
-    sendDecision({ action: 'chooseCommandZone', moveIt: true });
+    sendDecision({ action: 'chooseCommandZone', moveIt: true }, false, fullView.decisionIndex);
   }, [fullView, fullRequest, alwaysCommandZone, sendDecision]);
 
   // UI Handlers
@@ -1687,6 +1706,23 @@ function ActiveGameScreen({
 
   // A question answered by clicking permanents on the board, such as a sacrifice cost.
   const boardPick = canViewerAct ? boardPickOf(activeRequest, currentView.battlefield) : null;
+  // The doors of Rooms a click picks: the ones the player can unlock now for their cost, or the
+  // ones an effect asks the player to choose from.
+  const doorPicks =
+    boardPick?.kind === 'door'
+      ? boardPick.doors.map((door) => ({ groupId: boardPick.room, door }))
+      : viewerDecides
+        ? unlockableDoors(activeRequest)
+        : [];
+  const doorAction: DoorAction =
+    boardPick?.kind === 'door' ? (boardPick.unlock ? 'unlock' : 'lock') : 'payToUnlock';
+  const handleDoorClick = (group: GroupView | Group, door: number) => {
+    if (boardPick?.kind === 'door') {
+      sendDecision({ action: 'chooseDoor', door });
+    } else {
+      handleSpecialAction(group.id, { kind: 'unlockDoor', door });
+    }
+  };
   const picked: Picked =
     pickedFor.index === currentView.decisionIndex ? pickedFor.picked : new Map<GroupId, Qty>();
   const setPicked = (next: Map<GroupId, Qty>) => {
@@ -1715,7 +1751,7 @@ function ActiveGameScreen({
       return;
     }
     // The rooms of a dungeon are chosen on its card, not on a permanent.
-    if (boardPick.kind === 'room') return;
+    if (boardPick.kind === 'room' || boardPick.kind === 'door') return;
     if (boardPick.kind === 'damageSource') {
       sendDecision({ action: 'chooseDamageSource', source: group.id });
       return;
@@ -1861,7 +1897,9 @@ function ActiveGameScreen({
   const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
   const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
   const shownDecider = autoPassing ? heldStatus.decider : activeDeciderSeat;
-  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct && !autoPassing;
+  const decisionInFlight = sentFor !== null && sentFor === currentView.decisionIndex;
+  const canPassPriority =
+    activeRequest?.kind === 'priority' && canViewerAct && !autoPassing && !decisionInFlight;
   const askedText = choiceText(activeRequest, playerNames, currentView.step === 'cleanup');
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
@@ -1894,6 +1932,11 @@ function ActiveGameScreen({
     return found ? getGroupCardInfo(found, cardCache, tokenArt) : undefined;
   };
   const nameOfGroup = (id: GroupId): string | undefined => infoOfGroup(id)?.name;
+  // A choice between the faces of a card names the whole card, such as both halves of a Room.
+  const printedNameOfGroup = (id: GroupId): string | undefined => {
+    const info = infoOfGroup(id);
+    return info?.printedName ?? info?.name;
+  };
   const pictureOfGroup = (id: GroupId): string | null => {
     const info = infoOfGroup(id);
     return info?.printingId ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid') : null;
@@ -2031,6 +2074,9 @@ function ActiveGameScreen({
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
         activatableIds={activatableIds}
+        doorPicks={doorPicks}
+        doorAction={doorAction}
+        onDoorClick={handleDoorClick}
         attackTargetIds={attackTargetIds}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
@@ -2437,7 +2483,7 @@ function ActiveGameScreen({
           <FaceChoiceDialog
             key={currentView.decisionIndex}
             options={activeRequest.options}
-            sourceName={nameOfGroup(activeRequest.spellGroupId)}
+            sourceName={printedNameOfGroup(activeRequest.spellGroupId)}
             onConfirm={(choiceIndex) => {
               sendDecision({ action: 'chooseFace', choiceIndex });
             }}

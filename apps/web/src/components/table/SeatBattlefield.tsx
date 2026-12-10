@@ -11,6 +11,7 @@ import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
+import type { DoorAction } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
@@ -77,6 +78,10 @@ interface SeatBattlefieldProps {
   seatDivision?: DivisionControl | undefined;
   /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
+  /** The doors of Rooms that a click on their half picks: see `BattlefieldTile`. */
+  doorPicks?: readonly { groupId: GroupId; door: number }[] | undefined;
+  doorAction?: DoorAction | undefined;
+  onDoorClick?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
@@ -146,6 +151,9 @@ export function SeatBattlefield({
   boardPickKind,
   clickableManaSourceIds,
   activatableIds,
+  doorPicks,
+  doorAction,
+  onDoorClick,
   attackTargetIds,
   onTileClick,
   onPlayerTargetClick,
@@ -465,6 +473,11 @@ export function SeatBattlefield({
       division={part === null ? divisionByGroup?.get(g.id) : undefined}
       canActivate={activatableIds?.includes(g.id)}
       activatableIds={activatableIds}
+      pickableDoors={
+        part === null ? doorPicks?.filter((d) => d.groupId === g.id).map((d) => d.door) : undefined
+      }
+      doorAction={doorAction}
+      onDoorClick={onDoorClick}
       isAttackTarget={attackTargetIds?.includes(g.id)}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
       legalTargetIds={legalTargetIds}

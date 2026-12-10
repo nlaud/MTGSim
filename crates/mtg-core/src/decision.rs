@@ -1161,6 +1161,22 @@ pub enum Decision {
     },
 }
 
+impl Decision {
+    /// Whether the decision answers a request of the game. Sandbox commands, recording a loop
+    /// and conceding change the game beside the request, which stays the same.
+    pub fn answers_request(&self) -> bool {
+        !matches!(
+            self,
+            Decision::CreateTokens { .. }
+                | Decision::MoveObjects { .. }
+                | Decision::SetLife { .. }
+                | Decision::StartRecording
+                | Decision::StopRecording
+                | Decision::Concede { .. }
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
 #[ts(export, rename_all = "camelCase")]
 pub enum DecisionError {

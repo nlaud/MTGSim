@@ -40,7 +40,6 @@ export function OutsideCardDialog({ cards, cardCache = {}, onConfirm }: OutsideC
               imageUrl={cardPicture(card.cardId, cardCache)}
               role="radio"
               selected={selected === index}
-              autoFocus={index === 0}
               onClick={() => {
                 setSelected(index);
               }}

@@ -107,7 +107,6 @@ export function ModeChoiceDialog({
                   role={single ? 'radio' : 'checkbox'}
                   aria-checked={on}
                   disabled={locked && !(on && !allowRepeat)}
-                  data-autofocus={index === 0 ? true : undefined}
                   onClick={() => {
                     toggle(index);
                   }}

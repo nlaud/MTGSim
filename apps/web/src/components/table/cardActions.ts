@@ -107,7 +107,7 @@ export function activatedAbilityWords(
 
 /**
  * Everything a click on a permanent can do for the seat that acts, whether it can do it now or
- * not: turn it face up, unlock its doors, activate its abilities and take its special actions
+ * not: turn it face up, activate its abilities and take its special actions
  * (rules 116.2 and 602). A permanent that another player controls lists only what the seat can
  * do with it.
  */
@@ -159,20 +159,7 @@ export function permanentActions(
       { label: 'Special', cost: formatManaCost(state.turnUpCost), effect: 'Turn it face up.' },
     );
   }
-  if ('doors' in state) {
-    state.doors.forEach((door, index) => {
-      if (door.unlocked) return;
-      addSpecial(
-        { kind: 'unlockDoor', door: index },
-        {
-          label: 'Special',
-          cost: door.cost ? formatManaCost(door.cost) : '{0}',
-          effect: `Unlock ${door.name}.`,
-        },
-        sorceryTime ? 'Cannot pay cost' : 'Sorcery speed only',
-      );
-    });
-  }
+  // The doors of a Room are not here: a click on the half of the card unlocks it.
 
   // Only the next level of a Class can be gained, so the other level bars are not shown.
   const nextLevel = 'classLevel' in state ? state.classLevel + 1 : null;
@@ -264,15 +251,16 @@ export function permanentActions(
 
 /**
  * The action a click takes at once, without asking: the only thing the permanent can do. While a
- * cost is paid only the abilities that can help count, since the others cannot be used then. A
- * pile always asks, for how many of it act.
+ * cost is paid only the abilities that can help count, since the others cannot be used then, and
+ * a click on a pile uses one of it, as a click on one land pays one mana. Otherwise a pile asks
+ * for how many of it act.
  */
 export function directAction(
   group: GroupView | Group,
   actions: readonly CardAction[],
   isPaying: boolean,
 ): CardAction | null {
-  if (group.qty !== '1') return null;
+  if (group.qty !== '1' && !isPaying) return null;
   const choices = isPaying ? actions.filter((a) => a.isLegal) : actions;
   const only = choices.length === 1 ? choices[0] : undefined;
   return only?.isLegal ? only : null;

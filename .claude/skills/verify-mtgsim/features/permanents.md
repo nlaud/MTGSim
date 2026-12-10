@@ -1,0 +1,45 @@
+# Permanents
+
+The tiles of the battlefield: one tile for each pile of the same permanent, in lanes (creatures, other permanents, lands).
+Each kind of permanent adds its own badges and actions to its tile.
+
+## Sub-features
+
+- A tile: art, name, power and toughness, tapped (turned), damage, counters, keywords.
+- A pile: identical permanents share a tile, with a count in its corner. A pile splits when part of it taps or is picked.
+- The hover state of a tile: it lifts and its zoom opens. A permanent that can be used glows (`can-activate`).
+- Lanes: creatures, other permanents and lands each keep one row, which scrolls sideways when full.
+- Auras and Equipment tucked under their creature. Hovering one outlines its host.
+- Casting an Aura or equipping: the creatures that can take it glow, and the prompt says what to pick.
+- A planeswalker: its loyalty badge, and a click lists its loyalty abilities. No row of the list looks hovered until the pointer or the keyboard is on it.
+- A battle: its defense badge and the opponent that protects it. A Siege asks for its protector when there are two opponents.
+- Attackers picking a planeswalker or a battle to attack.
+- A Saga and its lore badge. Read ahead asks which chapter it starts on.
+- A Vehicle that glows when it can be crewed, the crew picks on the table, and the crewed Vehicle in the creature lane.
+- A Class and its level badge. A click asks for the cost of the next level.
+- A leveler and its level, a Case and its solved badge, a Spacecraft and its charge counters.
+- The legend rule: the player clicks the legendary permanent to keep.
+- Gaining control: the permanent moves to the new controller's battlefield.
+- A Room and its doors: see [rooms.md](rooms.md). A dungeon: see [dungeons.md](dungeons.md).
+- Face-down, two-faced, melded and merged permanents: see [card-faces.md](card-faces.md).
+
+## How to get to it (user POV)
+
+1. Cast the permanent from the hand and pass with Space until it resolves.
+2. Click it to use its abilities: equip, crew, level up, a loyalty ability.
+3. Hover it to see its zoom. Right click to pin the zoom.
+
+## Driving it with Playwright
+
+- Journey: `apps/web/verify/permanents.spec.ts`.
+- Tiles: `tile(page, 'viewer' | 'other', name)`. A pile has `data-qty`. Badges: `.badge-loyalty`, `.badge-defense`, `.badge-protector`, `.badge-lore`, `.badge-class`, `.badge-picked`. Attachments: `.bf-attach`.
+- Tokens for a pile: `makeTokens(page, name, seat, qty)` in the Sandbox view.
+- Cards: Synthetic Squire (creature), Rampart (Aura), Blade (Equipment), Skiff (Vehicle), Chronicle (Saga), Sage (planeswalker), Bastion (Siege), Pennant (Class), Trainee (leveler), Casebook (Case), Gunboat (Spacecraft).
+- The planeswalker and battle test plays at 3 seats, so the Siege asks for its protector, and the third seat attacks them.
+- The e2e checks: `e2e/phase4_permanents.spec.ts`, `e2e/phase4_abilities.spec.ts`, `e2e/m3_facedown.spec.ts` (levelers), `e2e/m4_class_meld.spec.ts`, `e2e/m5_designations.spec.ts`, `e2e/legend_rule.spec.ts`, `e2e/lane_layout.spec.ts`.
+
+## Gotchas
+
+- A creature is summoning sick on the turn it comes. To attack or crew with it, pass to the next turn of its controller (`passUntil` with `turnNumber >= 3`).
+- A tile that glows is easy to mistake for a picked one. Move the pointer away before the screenshot.
+- The zoom of a hover capture shows away from the tile: pass the whole table or seat as the part.

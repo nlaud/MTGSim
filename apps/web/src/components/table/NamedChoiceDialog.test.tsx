@@ -144,13 +144,13 @@ describe('NamedChoiceDialog', () => {
     expect(searchCards).toHaveBeenLastCalledWith('Hill', 15, { not: { hasType: 'land' } });
   });
 
-  it('shows a mana symbol for a color and focuses the first option', () => {
+  it('shows a mana symbol for a color, with focus on the window and not on an option', () => {
     render(<NamedChoiceDialog options={COLORS} playerNames={[]} onChoose={vi.fn()} />);
     const white = screen.getByRole('button', { name: 'White' });
     expect(white.className).toContain('color-pick');
     expect(white.getAttribute('data-sound')).toBe('confirm');
     expect(white.querySelector('.mana-pip-white')?.textContent).toBe('W');
-    expect(document.activeElement).toBe(white);
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
   });
 
   it('filters creature types and keeps the original option index', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { MovePopoverState } from './types';
 import type { ZoneId } from '../../generated/ZoneId';
@@ -24,6 +24,19 @@ export function MovePopover({
     'battlefield' | 'hand' | 'graveyard' | 'library' | 'exile'
   >('graveyard');
   const [targetSeat, setTargetSeat] = useState<number>(popoverState.fromZone.seat ?? 0);
+
+  // Escape closes the form, as it closes every window over the table.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onCancel]);
 
   const handleSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();

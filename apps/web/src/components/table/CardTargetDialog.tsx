@@ -64,7 +64,6 @@ export function CardTargetDialog({
               imageUrl={opt.imageUrl}
               role="radio"
               selected={selected === index}
-              autoFocus={index === 0}
               detail={
                 <>
                   {current.includes(opt.id) ? ' (current target)' : ''}

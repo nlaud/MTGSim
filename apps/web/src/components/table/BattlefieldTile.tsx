@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
+import type { DoorView } from '../../generated/DoorView';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
@@ -50,7 +51,18 @@ interface BattlefieldTileProps {
   canActivate?: boolean | undefined;
   /** The permanents with an ability to activate now, for the attachments under this one. */
   activatableIds?: readonly number[] | undefined;
-  /** The player clicked a locked door of this Room. */
+  /**
+   * The doors of this Room, by their index, that a click unlocks now, or that the player
+   * picks for an effect that unlocks or locks a door.
+   */
+  pickableDoors?: readonly number[] | undefined;
+  /**
+   * What a click on a pickable door does: unlock it for its mana cost (a special action), or
+   * pick it for an effect that unlocks or locks it.
+   */
+  doorAction?: DoorAction | undefined;
+  /** A click on the half of a Room whose door is pickable. */
+  onDoorClick?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The attacker being placed can attack this planeswalker or battle. */
   isAttackTarget?: boolean | undefined;
   /** Auras, Equipment and other permanents attached to this one, drawn tucked under it. */
@@ -63,6 +75,79 @@ interface BattlefieldTileProps {
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: CardPinHandler | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
+}
+
+/** What a click on a door of a Room does: see `doorAction`. */
+export type DoorAction = 'payToUnlock' | 'unlock' | 'lock';
+
+const LOCK = (
+  <svg className="bf-door-lock" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M5 7V5.2a3 3 0 0 1 6 0V7" />
+    <rect x="3" y="7" width="10" height="7.5" rx="1.6" />
+  </svg>
+);
+
+/**
+ * The two halves of a Room on its tile, as its art shows them: the first door at the left and
+ * the second at the right. A locked half is dark with a lock. A half that the player can pick
+ * glows, and a click on it unlocks it (rules 709.5 and 116.2m), or picks it for an effect that
+ * unlocks or locks a door (rule 709.5f). A click on any other part of the tile does what a
+ * click on the permanent does.
+ */
+function RoomDoors({
+  doors,
+  pickable,
+  action,
+  onPick,
+}: {
+  doors: readonly DoorView[];
+  pickable: readonly number[];
+  action: DoorAction;
+  onPick: (door: number) => void;
+}) {
+  return (
+    <div className="bf-doors">
+      {doors.map((door, index) => {
+        const state = door.unlocked ? 'unlocked' : 'locked';
+        const cost = door.cost ? formatManaCost(door.cost) : '{0}';
+        if (!pickable.includes(index)) {
+          return door.unlocked ? (
+            <span key={door.name} className="bf-door unlocked" />
+          ) : (
+            <span
+              key={door.name}
+              className="bf-door locked"
+              role="img"
+              aria-label={`${door.name}: locked`}
+              title={`${door.name}: locked. Unlocking it costs ${cost}.`}
+            >
+              {LOCK}
+            </span>
+          );
+        }
+        const label =
+          action === 'payToUnlock'
+            ? `Unlock ${door.name} for ${cost}`
+            : `${action === 'lock' ? 'Lock' : 'Unlock'} ${door.name}`;
+        return (
+          <button
+            key={door.name}
+            type="button"
+            className={`bf-door ${state} pickable`}
+            aria-label={label}
+            title={label}
+            data-sound="confirm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPick(index);
+            }}
+          >
+            {LOCK}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -100,6 +185,9 @@ export function BattlefieldTile({
   division,
   canActivate = false,
   activatableIds = [],
+  pickableDoors = [],
+  doorAction = 'payToUnlock',
+  onDoorClick,
   isAttackTarget = false,
   attachments = [],
   legalTargetIds = [],
@@ -123,13 +211,29 @@ export function BattlefieldTile({
     !faceDown && info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
 
   const notes = activeEffects(group, info);
+  // A tile that goes away under the pointer (a permanent turned face up, transformed or melded
+  // is a new tile) gets no mouse leave, so it closes its zoom as it goes.
+  const hoveredRef = useRef(false);
+  const leaveRef = useRef(onLeaveCard);
+  useEffect(() => {
+    leaveRef.current = onLeaveCard;
+  }, [onLeaveCard]);
+  useEffect(
+    () => () => {
+      if (hoveredRef.current) leaveRef.current?.();
+    },
+    [],
+  );
+
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
+    hoveredRef.current = true;
     if (onHoverCard && zoomSrcs.length > 0) {
       onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes);
     }
   };
 
   const handleMouseLeave = () => {
+    hoveredRef.current = false;
     if (onLeaveCard) {
       onLeaveCard();
     }
@@ -328,21 +432,12 @@ export function BattlefieldTile({
           )}
           <div className="nm">{faceDown ? 'Face-down 2/2' : info.name}</div>
           {'doors' in group.state && group.state.doors.length > 0 && (
-            <div className="bf-doors">
-              {group.state.doors.map((door) => (
-                <span
-                  key={door.name}
-                  className={`bf-door ${door.unlocked ? 'unlocked' : 'locked'}`}
-                  title={
-                    door.unlocked
-                      ? `${door.name}: unlocked`
-                      : `${door.name}: locked. Unlock it for ${door.cost ? formatManaCost(door.cost) : '{0}'}.`
-                  }
-                >
-                  {door.unlocked ? 'Open' : 'Locked'} {door.name}
-                </span>
-              ))}
-            </div>
+            <RoomDoors
+              doors={group.state.doors}
+              pickable={pickableDoors}
+              action={doorAction}
+              onPick={(door) => onDoorClick?.(group, door)}
+            />
           )}
           <div className="bf-badges">
             {group.state.counters.loyalty && (

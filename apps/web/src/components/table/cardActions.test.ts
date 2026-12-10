@@ -105,21 +105,14 @@ describe('permanentActions', () => {
     expect(directAction(group, actions, false)).toBeNull();
   });
 
-  it('offers the locked doors of a Room, each with its cost', () => {
+  it('leaves the doors of a Room to the halves of its card on the tile', () => {
     const doors = [
       { name: 'Test Hall', unlocked: true, cost: mana(1) },
       { name: 'Test Cellar', unlocked: false, cost: mana(2) },
     ];
     const group = permanent({ doors });
     const unlock = special({ kind: 'unlockDoor', door: 1 });
-    const actions = permanentActions(group, context({ legalActions: [unlock] }));
-    expect(actions.map((a) => [a.costText, a.effectText])).toEqual([
-      ['{2}', 'Unlock Test Cellar.'],
-    ]);
-    expect(directAction(group, actions, false)).toBe(actions[0]);
-
-    const later = permanentActions(group, context({ isStackEmpty: false }));
-    expect(later[0]?.disabledReason).toBe('Sorcery speed only');
+    expect(permanentActions(group, context({ legalActions: [unlock] }))).toEqual([]);
   });
 
   it('offers only the next level of a Class, next to its other abilities', () => {
@@ -179,10 +172,16 @@ describe('permanentActions', () => {
 });
 
 describe('directAction', () => {
-  it('always asks for a pile', () => {
+  it('asks for a pile at priority', () => {
     const group = permanent({ abilities: [tapToDraw] }, '3');
     const actions = permanentActions(group, context({ legalActions: [activate(0)] }));
     expect(directAction(group, actions, false)).toBeNull();
+  });
+
+  it('uses one of a pile while a cost is paid', () => {
+    const group = permanent({ abilities: [tapToDraw] }, '3');
+    const actions = permanentActions(group, context({ legalActions: [activate(0)] }));
+    expect(directAction(group, actions, true)?.run).toEqual({ kind: 'ability', abilityIndex: 0 });
   });
 
   it('counts only the abilities that can help while a cost is paid', () => {

@@ -37,7 +37,7 @@ export function LibraryOrderDialog({ cards, onAnswer }: LibraryOrderDialogProps)
       className="card-pick-dialog library-order-dialog"
     >
       <div className="card-choice-grid" role="group" aria-label="Cards to arrange">
-        {cards.map((card, index) => {
+        {cards.map((card) => {
           const place = picked.indexOf(card.id);
           return (
             <CardChoice
@@ -46,7 +46,6 @@ export function LibraryOrderDialog({ cards, onAnswer }: LibraryOrderDialogProps)
               imageUrl={card.imageUrl}
               selected={place >= 0}
               mark={(place + 1).toString()}
-              autoFocus={index === 0}
               onClick={() => {
                 toggle(card.id);
               }}

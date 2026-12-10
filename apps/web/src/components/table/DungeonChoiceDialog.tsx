@@ -26,12 +26,11 @@ export function DungeonChoiceDialog({ options, onAnswer }: DungeonChoiceDialogPr
       className="card-pick-dialog dungeon-choice-dialog"
     >
       <div className="card-choice-grid" role="group" aria-label="Dungeons">
-        {options.map((option, index) => (
+        {options.map((option) => (
           <CardChoice
             key={option.cardId}
             name={option.name}
             imageUrl={option.imageUrl}
-            autoFocus={index === 0}
             onClick={() => {
               onAnswer(option.cardId);
             }}

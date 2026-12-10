@@ -565,9 +565,22 @@ fn is_sandbox(decision: &Decision) -> bool {
 
 /// Applies a client decision. Seat sockets may only answer their own pending request.
 fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Result<(), String> {
-    let ClientMessage::Decision { decision } =
+    let ClientMessage::Decision { decision, answers } =
         serde_json::from_str(text).map_err(|e| format!("Bad message: {e}"))?;
     let mut game = session.lock();
+    // A decision made on an older view answers a request that is gone when a decision that
+    // answered a request came after that view, such as a second press of a key before the new
+    // view came. The views that come next show the client where the game is, so it is dropped
+    // without an error. Sandbox commands in between leave the request as it was.
+    let concede = matches!(decision, Decision::Concede { .. });
+    let stale = answers.is_some_and(|index| {
+        game.decision_log
+            .get(index..)
+            .is_none_or(|later| later.iter().any(Decision::answers_request))
+    });
+    if !concede && stale {
+        return Ok(());
+    }
     if let Viewer::Seat(seat) = viewer {
         if is_sandbox(&decision) {
             return Err("Sandbox commands need the full view".to_string());

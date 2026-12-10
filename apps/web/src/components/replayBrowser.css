@@ -613,6 +613,13 @@
   white-space: nowrap;
 }
 
+/* A table wider than the window scrolls on its own instead of going past the page. The
+   section keeps its height in the column, since a scroll box could shrink. */
+.stats-section {
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
 .stats-section h3 {
   margin: 0 0 8px;
   font-size: 13px;
@@ -631,6 +638,8 @@
 
 .stats-table .stats-name {
   font-weight: 600;
+  /* A long deck and bot name wraps, so the table fits a narrow window. */
+  white-space: normal;
 }
 
 .stats-table .muted {

@@ -99,7 +99,16 @@ export function SeatCommandZone({
       {emblems.map((emblem) => {
         const abilityCount =
           emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.abilities.length : 0;
-        const label = `Emblem with ${abilityCount.toString()} ${abilityCount === 1 ? 'ability' : 'abilities'}`;
+        // The zoom shows the card that made the emblem, whose text says what the emblem does.
+        const sourceId =
+          emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.source : null;
+        const source = sourceId ? cardCache[sourceId] : undefined;
+        const zoomSrcs = source ? [cardImageUrl(source.defaultPrintingId, 0, 'display')] : [];
+        const label = `Emblem with ${abilityCount.toString()} ${abilityCount === 1 ? 'ability' : 'abilities'}${source ? `, from ${source.name}` : ''}`;
+        const notes = [source ? `Emblem from ${source.name}` : label];
+        const zoom = (e: { currentTarget: HTMLElement }) => {
+          onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes);
+        };
         return (
           <div key={emblem.id} className="command-pile">
             <div
@@ -107,7 +116,16 @@ export function SeatCommandZone({
               tabIndex={0}
               role="img"
               aria-label={label}
-              title={label}
+              onMouseEnter={zoom}
+              onFocus={zoom}
+              onBlur={onLeaveCard}
+              onMouseLeave={onLeaveCard}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (zoomSrcs.length > 0) {
+                  onContextMenuCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+                }
+              }}
             >
               <span className="command-emblem-mark">&#9670;</span>
             </div>

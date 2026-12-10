@@ -1186,6 +1186,35 @@ Enchanted creature is a copy of the chosen permanent.",
                 ]
             }),
         ),
+        // A Room, for unlocking a door on the battlefield (rules 709.5 and 116.2m).
+        card(
+            606,
+            "Synthetic Parlor // Synthetic Vault",
+            "{0} // {0}",
+            "Enchantment - Room // Enchantment - Room",
+            "When you unlock this door, you gain 2 life.
+//
+When you unlock this door, you gain 1 life and draw a card.",
+            serde_json::json!({
+                "layout": "split",
+                "card_faces": [
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Parlor",
+                        "mana_cost": "{0}",
+                        "type_line": "Enchantment - Room",
+                        "oracle_text": "When you unlock this door, you gain 2 life."
+                    },
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Vault",
+                        "mana_cost": "{0}",
+                        "type_line": "Enchantment - Room",
+                        "oracle_text": "When you unlock this door, you gain 1 life and draw a card."
+                    }
+                ]
+            }),
+        ),
         // An attack trigger that makes the next spell cheaper, for a spell cast face down after it.
         card(
             605,

@@ -157,7 +157,6 @@ export function ChoosePileDialog({
               type="button"
               className="choice-card pile-pick-card"
               aria-label={`Choose ${label}`}
-              data-autofocus={index === 0 ? true : undefined}
               onClick={() => {
                 onChoose(index);
               }}
