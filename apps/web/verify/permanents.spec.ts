@@ -2,19 +2,22 @@ import { expect, test } from '@playwright/test';
 import {
   CARD,
   clickHandCard,
+  countCard,
+  findGroup,
   life,
   makeTokens,
   moveCard,
   passOnce,
   passUntil,
   seedDeck,
+  sendDecision,
   startSandboxGame,
   switchPov,
   syncCards,
   takeSeat,
   tile,
 } from '../e2e/table_helpers';
-import { hoverShot, shot } from './evidence';
+import { clip, hoverShot, shot } from './evidence';
 
 const FEATURE = 'permanents';
 const ATTACH_DECK = 'Verify Attach Deck';
@@ -22,6 +25,7 @@ const VEHICLE_DECK = 'Verify Vehicle Deck';
 const ATTACK_DECK = 'Verify Walker Deck';
 const CLASS_DECK = 'Verify Class Deck';
 const EPIC_DECK = 'Verify Epic Deck';
+const UNTAP_DECK = 'Verify Untap Deck';
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
@@ -42,6 +46,7 @@ test.beforeAll(async ({ request }) => {
   );
   await seedDeck(request, CLASS_DECK, '32 Synthetic Forest\n8 Synthetic Pennant');
   await seedDeck(request, EPIC_DECK, '30 Synthetic Forest\n10 Synthetic Epic');
+  await seedDeck(request, UNTAP_DECK, '20 Synthetic Forest\n20 Synthetic Squire');
 });
 
 /** Waits for Main 1 of the first turn and gives the seat every priority. */
@@ -388,5 +393,97 @@ test('a Saga with read ahead starts on the chapter its player picks, and skips t
     FEATURE,
     'read-ahead-chapter-3',
     'Starting on chapter III triggers only chapter III: 100 life, not 111.',
+  );
+});
+
+/**
+ * Counts every frame the browser paints in which a row of the viewer's seat shows a scroll
+ * bar, until `scrollBarFrames` reads the count.
+ */
+async function watchScrollBars(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __scrollBarFrames: number; __watchRows: boolean };
+    w.__scrollBarFrames = 0;
+    w.__watchRows = true;
+    const watch = () => {
+      if (!w.__watchRows) return;
+      const rows = document.querySelectorAll<HTMLElement>('.viewer-seat-area .row');
+      // A horizontal scroll bar takes height from the row, so its client box is shorter.
+      if (Array.from(rows).some((row) => row.offsetHeight > row.clientHeight)) {
+        w.__scrollBarFrames++;
+      }
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+}
+
+async function scrollBarFrames(page: import('@playwright/test').Page): Promise<number> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __scrollBarFrames: number; __watchRows: boolean };
+    w.__watchRows = false;
+    return w.__scrollBarFrames;
+  });
+}
+
+test('a pile turns without a scroll bar when it taps and untaps', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { me, opp } = await startSandboxGame(page, [UNTAP_DECK, UNTAP_DECK], {
+    needs: [[CARD.forest, 4]],
+  });
+  for (let i = 0; i < 4; i++) await moveCard(page, CARD.forest, 'hand', 'battlefield', me);
+  // The other seat plays a card, so it does not discard to hand size before the untap step.
+  const oppCard = (await countCard(page, 'hand', opp, CARD.forest)) > 0 ? CARD.forest : CARD.squire;
+  await moveCard(page, oppCard, 'hand', 'battlefield', opp);
+  await sitDown(page, me);
+  const forests = tile(page, 'viewer', 'Synthetic Forest');
+  const lane = page.locator('.viewer-seat-area .edge-lane');
+
+  // Tap the four Forests for mana, so they are one tapped pile.
+  await watchScrollBars(page);
+  await sendDecision(page, {
+    action: 'activateAbility',
+    groupId: await findGroup(page, 'battlefield', me, CARD.forest),
+    abilityIndex: 0,
+    qty: '4',
+    colorChoices: null,
+  });
+  await expect(forests).toHaveClass(/tapped/, { timeout: 10000 });
+  await page.waitForTimeout(500);
+  expect(await scrollBarFrames(page), 'frames with a scroll bar while the pile taps').toBe(0);
+
+  // The other seat's turn passes by itself. Stop at its end step, on this seat.
+  await passUntil(page, (view) => view.activePlayer !== me && view.step === 'endStep');
+  await expect(page.locator('.pass-switch')).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'untap-before',
+    'Four tapped Forests in one pile, before the untap step.',
+    lane,
+  );
+
+  await watchScrollBars(page);
+  await clip(
+    page,
+    FEATURE,
+    'untap-step',
+    'The untap step: the pile turns upright, and no scroll bar shows under its row while it turns.',
+    async () => {
+      await page.keyboard.press('Space');
+      await expect(forests).not.toHaveClass(/tapped/, { timeout: 10000 });
+    },
+    600,
+    lane,
+  );
+  expect(await scrollBarFrames(page), 'frames with a scroll bar while the pile untaps').toBe(0);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'untap-after',
+    'The Forests upright after the untap step, with no scroll bar under their row.',
+    lane,
   );
 });

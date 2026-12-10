@@ -34,6 +34,7 @@ The run starts its own servers and never touches a dev server or an e2e run:
 | fake Scryfall | 7889 | invented cards only                                               |
 
 The cards come from the fake Scryfall server (`crates/fake-scryfall`), so every card in the evidence is invented and safe to publish.
+The browser shows its scroll bars, as a player sees them: Playwright hides them in headless Chromium by default, and the verify config turns that off.
 
 To see a bug with real cards, put a journey in `apps/web/verify/real/` (that folder is gitignored) and run it with `VERIFY_REAL_CARDS=1`.
 It uses the real card data in `.cache` and port 7886.
@@ -77,7 +78,8 @@ Each capture takes a caption that says what it proves, in the words of the pull 
 
 - `shot(page, feature, name, caption, part?)` is a screenshot of the page, or of one part of it with some room around it.
 - `hoverShot(page, feature, name, caption, target, part?)` moves the real pointer over `target` and captures its hover state.
-- `clip(page, feature, name, caption, action, tailMs?)` records every frame the browser paints while `action` runs, and makes a GIF that plays at real speed.
+- `clip(page, feature, name, caption, action, tailMs?, part?)` records every frame the browser paints while `action` runs, and makes a GIF that plays at real speed.
+  With `part`, the GIF shows only that part of the page, at its real size when it fits, so a small detail such as a scroll bar stays visible.
 
 Capture every new or changed UI state:
 

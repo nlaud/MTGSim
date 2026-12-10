@@ -144,6 +144,9 @@ function ffmpeg(): string | null {
  * runs and for `tailMs` after it, with the real time of each frame, so the GIF plays at the
  * speed a player sees. Without ffmpeg the frames stay in a folder and the run fails, since a
  * pull request needs the GIF.
+ *
+ * With `part`, the GIF shows only that part of the page, with some room around it, at its real
+ * size when it fits: a small detail, such as a thin scroll bar, stays visible.
  */
 export async function clip(
   page: Page,
@@ -152,7 +155,24 @@ export async function clip(
   caption: string,
   action: () => Promise<void>,
   tailMs = 600,
+  part?: Locator,
 ): Promise<void> {
+  // The crop, as fractions of the page, since the frames can be larger than the window.
+  let crop = '';
+  if (part) {
+    const box = await part.boundingBox();
+    if (!box) throw new Error(`${name}: the part to record is not on screen`);
+    const view = page.viewportSize() ?? { width: 1600, height: 900 };
+    const pad = 24;
+    const x = Math.max(0, box.x - pad);
+    const y = Math.max(0, box.y - pad);
+    const w = Math.min(view.width - x, box.width + pad * 2);
+    const h = Math.min(view.height - y, box.height + pad * 2);
+    const f = (n: number, of: number) => (n / of).toFixed(5);
+    crop =
+      `crop=iw*${f(w, view.width)}:ih*${f(h, view.height)}:` +
+      `iw*${f(x, view.width)}:ih*${f(y, view.height)},`;
+  }
   const dir = featureDir(feature);
   const framesDir = path.join(dir, `${name}-frames`);
   fs.rmSync(framesDir, { recursive: true, force: true });
@@ -206,7 +226,7 @@ export async function clip(
       '-i',
       'frames.txt',
       '-vf',
-      'fps=30,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4',
+      `fps=30,${crop}scale='min(960,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`,
       path.join(dir, file),
     ],
     { cwd: framesDir },

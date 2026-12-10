@@ -2,11 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useSidewaysWheel } from './useSidewaysWheel';
 
-function Strip({ cards }: { cards: number }) {
+function Strip({ cards, className = 'hand' }: { cards: number; className?: string }) {
   useSidewaysWheel();
   return (
     <div
-      className="hand"
+      className={className}
       data-testid="strip"
       ref={(el) => {
         if (!el) return;
@@ -35,5 +35,17 @@ describe('useSidewaysWheel', () => {
     expect(fireEvent.wheel(card, { deltaY: 120, ctrlKey: true })).toBe(true);
     expect(fireEvent.wheel(card, { deltaX: 50, deltaY: 120 })).toBe(true);
     expect(screen.getByTestId('strip').scrollLeft).toBe(0);
+  });
+
+  it('scrolls a row of tiles only when its tiles do not fit', () => {
+    // A card that turns reaches past a row whose tiles fit. That row does not scroll.
+    render(<Strip cards={9} className="row" />);
+    const card = screen.getByText('Card');
+    expect(fireEvent.wheel(card, { deltaY: 120 })).toBe(true);
+    expect(screen.getByTestId('strip').scrollLeft).toBe(0);
+    // rowScroll.ts marks a row whose tiles do not fit.
+    screen.getByTestId('strip').setAttribute('data-scrolls', '');
+    expect(fireEvent.wheel(card, { deltaY: 120 })).toBe(false);
+    expect(screen.getByTestId('strip').scrollLeft).toBe(120);
   });
 });

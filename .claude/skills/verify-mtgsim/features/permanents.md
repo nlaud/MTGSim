@@ -10,6 +10,8 @@ Each kind of permanent adds its own badges and actions to its tile.
   The count of a tapped pile sits in the top right corner of the turned card, clear of its name down the left side.
 - The hover state of a tile: it lifts and its zoom opens. A permanent that can be used glows (`can-activate`).
 - Lanes: creatures, other permanents and lands each keep one row, which scrolls sideways when full.
+  Only a row whose tiles do not fit scrolls (`data-scrolls`). A row whose tiles fit does not clip them.
+- Tapping and untapping: a tile turns a quarter turn. While it turns, the card shows whole and no scroll bar shows under its row.
 - Auras and Equipment tucked under their creature. Hovering one outlines its host.
 - Casting an Aura or equipping: the creatures that can take it glow, and the prompt says what to pick.
   Cancel in the pass panel shows `Esc`, and Escape cancels the cast like Cancel does.
@@ -39,6 +41,8 @@ Each kind of permanent adds its own badges and actions to its tile.
 - Tokens for a pile: `makeTokens(page, name, seat, qty)` in the Sandbox view.
 - Cards: Synthetic Squire (creature), Rampart (Aura), Blade (Equipment), Skiff (Vehicle), Chronicle (Saga), Sage (planeswalker), Bastion (Siege), Pennant (Class), Trainee (leveler), Casebook (Case), Gunboat (Spacecraft).
 - The planeswalker and battle test plays at 3 seats, so the Siege asks for its protector, and the third seat attacks them.
+- The tap and untap test taps a pile of Forests, passes to the end step of the other seat, and records the untap step with `clip` on the edge lane.
+  `watchScrollBars` counts the painted frames in which a row of the seat shows a scroll bar, and the test expects none.
 - The e2e checks: `e2e/phase4_permanents.spec.ts`, `e2e/phase4_abilities.spec.ts`, `e2e/m3_facedown.spec.ts` (levelers), `e2e/m4_class_meld.spec.ts`, `e2e/m5_designations.spec.ts`, `e2e/legend_rule.spec.ts`, `e2e/lane_layout.spec.ts`.
 
 ## Gotchas
@@ -46,3 +50,5 @@ Each kind of permanent adds its own badges and actions to its tile.
 - A creature is summoning sick on the turn it comes. To attack or crew with it, pass to the next turn of its controller (`passUntil` with `turnNumber >= 3`).
 - A tile that glows is easy to mistake for a picked one. Move the pointer away before the screenshot.
 - The zoom of a hover capture shows away from the tile: pass the whole table or seat as the part.
+- A seat that holds more than seven cards discards in its cleanup step, which stops the turn before the untap step. Have the other seat play a card first.
+- A row with a scroll bar has a client box shorter than its box (`offsetHeight > clientHeight`). `scrollWidth` is no test: a turning card makes it larger in a row that does not scroll too.

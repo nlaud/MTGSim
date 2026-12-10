@@ -633,14 +633,14 @@
   flex-wrap: nowrap;
   gap: 10px calc(var(--tile-w) * 0.22);
   align-items: center;
-  /* The row scrolls inside itself when its tiles are at the floor size. */
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
   /*
-   * A row that scrolls sideways clips its cards at its edges. Room on each side for the
-   * copies behind a pile (above a card, and below it when the card is tapped) and the count
-   * badge.
+   * A row whose tiles fit does not clip them: a card that turns as it taps or untaps covers
+   * more room than its tile while it turns, and it shows whole, with no scroll bar.
+   */
+  overflow: visible;
+  /*
+   * Room on each side for the copies behind a pile (above a card, and below it when the card
+   * is tapped) and the count badge, which a row that scrolls clips at its edges.
    */
   padding: var(--row-pad) 18px;
   min-width: 0;
@@ -649,6 +649,16 @@
    * and the row must not clip it.
    */
   align-self: stretch;
+}
+
+/*
+ * The row scrolls inside itself when its tiles are at the floor size and still do not fit
+ * (rowScroll.ts measures it).
+ */
+.row[data-scrolls] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 
 .table-screen[data-seats='3'] .row,

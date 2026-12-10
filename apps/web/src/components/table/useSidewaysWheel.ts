@@ -1,7 +1,10 @@
 import { useEffect } from 'react';
 
-/** The strips of cards on the table that scroll only sideways. */
-const STRIPS = '.hand, .row, .revealed-hand-row';
+/**
+ * The strips of cards on the table that scroll only sideways. A row of battlefield tiles
+ * scrolls only when its tiles do not fit (rowScroll.ts).
+ */
+const STRIPS = '.hand, .row[data-scrolls], .revealed-hand-row';
 
 /** Pixels per line, for a mouse that reports its wheel in lines (Firefox). */
 const LINE_PX = 40;

@@ -62,6 +62,9 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     baseURL: `http://127.0.0.1:${SERVER_PORT}`,
     viewport: { width: 1600, height: 900 },
+    // Playwright hides scroll bars in headless Chromium. A player sees them, so the evidence
+    // shows them too: a scroll bar that comes and goes is a bug to catch.
+    launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
     trace: 'off',
   },
   webServer: [
