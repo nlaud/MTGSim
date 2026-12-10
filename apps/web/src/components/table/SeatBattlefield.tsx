@@ -13,6 +13,7 @@ import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import type { DoorAction } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
+import { useRowScroll } from './rowScroll';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { SeatCounterBadges } from './SeatCounterBadges';
@@ -180,6 +181,7 @@ export function SeatBattlefield({
   // Filter permanents controlled by this seat
   const seatRef = useRef<HTMLDivElement>(null);
   usePartReturn(seatRef);
+  const rowRef = useRowScroll();
   // An attachment is drawn tucked under its host, whoever controls it.
   const attachments = attachmentsByHost(battlefield);
   const tucked = tuckedIds(attachments);
@@ -515,7 +517,7 @@ export function SeatBattlefield({
 
   const creaturesLane = (
     <div className="lane creature-lane" style={laneStyle(creatureTiles.length)}>
-      <div className="row" data-row="creatures">
+      <div ref={rowRef} className="row" data-row="creatures">
         {creatureTiles}
       </div>
     </div>
@@ -571,10 +573,10 @@ export function SeatBattlefield({
 
   const edgeLane = (
     <div className="lane edge-lane" style={laneStyle(landTiles.length + otherTiles.length)}>
-      <div className="row lands-row" data-row="lands">
+      <div ref={rowRef} className="row lands-row" data-row="lands">
         {landTiles}
       </div>
-      <div className="row end others-row" data-row="others">
+      <div ref={rowRef} className="row end others-row" data-row="others">
         {otherTiles}
       </div>
     </div>
