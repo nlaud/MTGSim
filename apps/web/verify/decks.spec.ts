@@ -13,12 +13,23 @@ test.beforeAll(async ({ request }) => {
 const saved = (page: Page) => page.getByRole('status').filter({ hasText: 'Saved' });
 
 test('creating a deck: the editor, the saved deck, and its name', async ({ page }) => {
+  // With decks, the screen opens the first one. With none, it says how to make one.
+  let noDecks = true;
+  await page.route('/api/decks', (route) =>
+    noDecks && route.request().method() === 'GET' ? route.fulfill({ json: [] }) : route.fallback(),
+  );
   await page.goto('/decks');
   const create = page.getByRole('button', { name: 'Create new deck' });
-  await expect(create).toBeVisible();
+  await expect(page.locator('.ed-empty')).toContainText('No decks yet. Make one with New deck.');
   await page.mouse.move(5, 5);
-  await shot(page, FEATURE, 'deck-screen', 'The Decks screen: the deck collection on the left.');
+  await shot(
+    page,
+    FEATURE,
+    'deck-screen-empty',
+    'The Decks screen with no decks: an empty collection, and a note that says how to make one.',
+  );
   await hoverShot(page, FEATURE, 'create-hover', 'The hover state of Create new deck.', create);
+  noDecks = false;
 
   await create.click();
   const dialog = page.getByRole('dialog', { name: 'Edit decklist' });
@@ -146,4 +157,59 @@ test('editing a deck: problems, the card viewer, the format, duplicate and delet
   page.once('dialog', (confirm) => void confirm.accept());
   await remove.click();
   await expect(rail).not.toContainText(`${NAME} copy`);
+});
+
+test('a deck with a long unknown name: the problems, the pile and the viewer wrap', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/decks');
+  await page.getByRole('button', { name: 'Create new deck' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit decklist' });
+  const longName = `Synthetic ${'Q'.repeat(400)}`;
+  await dialog.getByRole('textbox', { name: 'Decklist input' }).fill(`1 ${longName}`);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(saved(page)).toBeVisible();
+  const problems = page.getByRole('list', { name: 'Deck problems' });
+  // One card is "1 card", and the line is named once.
+  await expect(problems).toContainText('1 card. The minimum is 60.');
+  await page.getByRole('button', { name: /^1 copy of Synthetic Q/ }).click();
+  await expect(page.locator('.view')).toContainText('Card not in database');
+  // Nothing is wider than the window.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'long-unknown-name',
+    'A long unknown card name wraps in the problems and the viewer, and the pile keeps its shape.',
+  );
+
+  // In a narrow window the tools go under the deck name.
+  await page.setViewportSize({ width: 700, height: 700 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'deck-head-700',
+    'At 700 wide the format and the tools go under the deck name.',
+  );
+  await page.setViewportSize({ width: 1600, height: 900 });
+
+  // A second new deck gets a number, so the two can be told apart.
+  await page.getByRole('button', { name: 'Create new deck' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  const rail = page.getByRole('navigation', { name: 'Deck collection' });
+  await expect(rail).toContainText('New Deck 2');
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'new-deck-numbered', 'The second new deck is New Deck 2.', rail);
+
+  // The two new decks go, so later journeys start from the same collection.
+  const list = (await (await request.get('/api/decks')).json()) as { slug: string; name: string }[];
+  for (const deck of list.filter((d) => d.name.startsWith('New Deck'))) {
+    await request.delete(`/api/decks/${deck.slug}`);
+  }
 });

@@ -392,4 +392,27 @@ describe('PassPriorityControl', () => {
       expect(onShorten).toHaveBeenCalledWith('3');
     });
   });
+
+  it('cancels target picking on Escape unless a window is open', () => {
+    const onCancelCast = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName="Seat 1"
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        onCancelCast={onCancelCast}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancelCast).toHaveBeenCalledTimes(1);
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancelCast).toHaveBeenCalledTimes(1);
+    dialog.remove();
+  });
 });

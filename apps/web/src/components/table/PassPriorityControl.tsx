@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
@@ -177,6 +177,8 @@ export function PassPriorityControl({
   boardPick,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
+  const cancelCast = (isPayMana || isTargeting || boardPick) && onCancelCast ? onCancelCast : null;
+  useEscapeCancels(cancelCast);
 
   let status: string;
   if (gameOver) {
@@ -260,9 +262,15 @@ export function PassPriorityControl({
         </div>
       )}
 
-      {(isPayMana || isTargeting || boardPick) && onCancelCast && (
-        <button type="button" className="btn2 cancel-cast-btn" onClick={onCancelCast}>
+      {cancelCast && (
+        <button
+          type="button"
+          className="btn2 cancel-cast-btn"
+          onClick={cancelCast}
+          aria-label="Cancel"
+        >
           Cancel
+          <kbd>Esc</kbd>
         </button>
       )}
 
@@ -413,4 +421,24 @@ export function PassPriorityControl({
         )}
     </div>
   );
+}
+
+/**
+ * Escape cancels the spell or ability that is being cast, like the Cancel button, while no
+ * window is open over the table: a window closes on Escape itself.
+ */
+function useEscapeCancels(cancel: (() => void) | null): void {
+  useEffect(() => {
+    if (!cancel) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      cancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [cancel]);
 }

@@ -18,6 +18,7 @@ The side panel holds the stack and the log, and the pass control sits under it.
 - The stack and the log in the side panel.
 - The game over banner.
 - The layout at 1280 by 720, 1600 by 900 and 1920 by 1080: nothing scrolls, no seat overlaps another.
+  At 3 and 4 seats the lanes keep every tile in view, also when the Sandbox view shows the hands of the other seats.
 
 ## How to get to it (user POV)
 

@@ -46,6 +46,7 @@ function report(stopped: boolean): RunReport {
       keep: 'all',
       kept_games: 30,
       decks: ['red', 'green', 'blue'],
+      deck_names: ['Red Deck', 'Green Deck', 'Blue Deck'],
       bots: ['heuristic'],
     },
     timing: { seconds: 2, games_per_second: 15, threads: 4 },
@@ -120,6 +121,8 @@ describe('RunStats', () => {
     }
     const red = decks.querySelector('tr[data-deck="red"]');
     if (!(red instanceof HTMLElement)) throw new Error('red row not found');
+    // The row shows the name of the deck, not its slug.
+    expect(within(red).getByText('Red Deck')).toBeInTheDocument();
     expect(within(red).getByText('40.0%')).toBeInTheDocument();
     expect(within(red).getByText('1.87')).toBeInTheDocument();
     expect(within(red).getByText('8')).toBeInTheDocument();
@@ -131,9 +134,9 @@ describe('RunStats', () => {
   it('opens the games of a deck and of a matchup by deck number', () => {
     const onShowGames = vi.fn();
     render(<RunStats report={report(false)} onShowGames={onShowGames} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Games of blue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Games of Blue Deck' }));
     expect(onShowGames).toHaveBeenLastCalledWith({ deck: '2', vs: '' });
-    fireEvent.click(screen.getByRole('button', { name: 'Games of green against blue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Games of Green Deck against Blue Deck' }));
     expect(onShowGames).toHaveBeenLastCalledWith({ deck: '1', vs: '2' });
   });
 
@@ -155,7 +158,9 @@ describe('RunStats', () => {
     expect(within(mirror).getByText('14.5')).toBeInTheDocument();
     expect(within(mirror).getByText('47.4%')).toBeInTheDocument();
     expect(screen.getByText(/the wins are those of the copy that plays first/)).toBeVisible();
-    fireEvent.click(within(mirror).getByRole('button', { name: 'Games of red against red' }));
+    fireEvent.click(
+      within(mirror).getByRole('button', { name: 'Games of Red Deck against Red Deck' }),
+    );
     expect(onShowGames).toHaveBeenLastCalledWith({ deck: '0', vs: '0' });
   });
 

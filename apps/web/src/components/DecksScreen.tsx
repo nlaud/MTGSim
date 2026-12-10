@@ -19,6 +19,7 @@ import type { FormatKey } from '../generated/FormatKey';
 import { ALL_FORMATS, FORMAT_LABELS } from '../formats';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
 import type { ValidationReport } from '../generated/ValidationReport';
+import { newDeckName } from './deckNames';
 import { CardDataBanner } from './CardDataBanner';
 import { CardImage, Spinner } from './CardImage';
 import { CardStack } from './CardStack';
@@ -265,7 +266,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     setPendingAction('create');
     try {
       const newDeck = await createDeck({
-        name: 'New Deck',
+        name: newDeckName(decks.map((d) => d.name)),
         format: 'modern',
         text: '',
       });
@@ -574,320 +575,336 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           })}
           {decks.length === 0 && (
             <div style={{ padding: '16px', color: 'var(--t-muted)', fontSize: '12px' }}>
-              No decks saved yet. Click &quot;New deck&quot; to begin.
+              No decks yet.
             </div>
           )}
         </nav>
 
         {/* Middle Column: Deck Editor */}
         <main className="ed">
-          <div className="deck-head">
-            <EditableTitle
-              key={slug ?? 'none'}
-              name={currentDeckName}
-              label="Deck name"
-              hint="Rename deck"
-              onRename={handleRename}
-            />
-            <span className="save-state" role="status">
-              {saveState.status === 'saving' && (
-                <>
-                  <Spinner />
-                  Saving
-                </>
-              )}
-              {saveState.status === 'saved' && 'Saved'}
-              {saveState.status === 'error' && (
-                <span className="save-error" title={saveState.message}>
-                  Not saved
+          {/* With no deck open there is nothing to edit: no title, format, tools or problems. */}
+          {!slug ? (
+            <p className="ed-empty">
+              {decks.length === 0
+                ? 'No decks yet. Make one with New deck.'
+                : 'Pick a deck on the left to see its cards.'}
+            </p>
+          ) : (
+            <>
+              <div className="deck-head">
+                <EditableTitle
+                  key={slug}
+                  name={currentDeckName}
+                  label="Deck name"
+                  hint="Rename deck"
+                  onRename={handleRename}
+                />
+                <span className="save-state" role="status">
+                  {saveState.status === 'saving' && (
+                    <>
+                      <Spinner />
+                      Saving
+                    </>
+                  )}
+                  {saveState.status === 'saved' && 'Saved'}
+                  {saveState.status === 'error' && (
+                    <span className="save-error" title={saveState.message}>
+                      Not saved
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
 
-            <select
-              className="inp"
-              value={currentFormat}
-              onChange={(e) => {
-                handleFormatChange(e.target.value as FormatKey);
-              }}
-              aria-label="Format selection"
-              disabled={!slug}
-            >
-              {ALL_FORMATS.map((fmt) => (
-                <option key={fmt} value={fmt}>
-                  {FORMAT_LABELS[fmt]}
-                </option>
-              ))}
-            </select>
-
-            <div className="icon-group">
-              <button
-                ref={editButtonRef}
-                type="button"
-                className="icon-btn"
-                onClick={() => {
-                  openEditor(null);
-                }}
-                disabled={!slug || isLoadingDeck}
-                aria-label="Edit decklist"
-                title="Edit decklist"
-              >
-                <EditIcon />
-              </button>
-
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={handleExportDeck}
-                disabled={!slug || isLoadingDeck}
-                aria-label="Export decklist"
-                title="Export decklist"
-              >
-                <ExportIcon />
-              </button>
-
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => {
-                  void handleDuplicateDeck();
-                }}
-                disabled={pendingAction !== null || saveState.status === 'saving' || !slug}
-                aria-label="Duplicate deck"
-                title="Duplicate deck"
-                aria-busy={pendingAction === 'duplicate'}
-              >
-                {pendingAction === 'duplicate' ? <Spinner /> : <DuplicateIcon />}
-              </button>
-
-              <button
-                type="button"
-                className="icon-btn danger"
-                onClick={() => {
-                  void handleDeleteDeck();
-                }}
-                disabled={pendingAction !== null || saveState.status === 'saving' || !slug}
-                aria-label="Delete deck"
-                title="Delete deck"
-                aria-busy={pendingAction === 'delete'}
-              >
-                {pendingAction === 'delete' ? <Spinner /> : <DeleteIcon />}
-              </button>
-            </div>
-          </div>
-
-          {validationReport && validationReport.problems.length > 0 && (
-            <ul
-              className={isReportStale ? 'deck-problems stale' : 'deck-problems'}
-              aria-label="Deck problems"
-            >
-              {validationReport.problems.map((prob, idx) => {
-                const line = prob.lineNumber;
-                return (
-                  <li key={idx} className="problem">
-                    {line === null ? (
-                      <span className="problem-target">{prob.target}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="problem-target"
-                        aria-label={`Edit ${prob.target} in the decklist`}
-                        title="Edit this line"
-                        onClick={() => {
-                          openEditor(line);
-                        }}
-                      >
-                        {prob.target}
-                      </button>
-                    )}
-                    <span className="problem-msg">{prob.message}</span>
-                    {prob.isUnknown && prob.unknownName && (
-                      <button
-                        type="button"
-                        className="action-link"
-                        disabled={lookupName !== null}
-                        aria-busy={lookupName === prob.unknownName}
-                        onClick={() => {
-                          const name = prob.unknownName;
-                          if (name) {
-                            void handleScryfallLookup(name);
-                          }
-                        }}
-                      >
-                        {lookupName === prob.unknownName ? (
-                          <>
-                            <Spinner />
-                            Looking up on Scryfall
-                          </>
-                        ) : (
-                          'Look up on Scryfall'
-                        )}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {circledEntries.length > 0 && (
-            <div
-              className={isReportStale ? 'deck-note stale' : 'deck-note'}
-              role="note"
-              aria-label="Circled colors notice"
-            >
-              <span className="deck-note-label">Circled colors</span>
-              <span className="deck-note-msg">
-                {circledEntries
-                  .map((e) => `${e.resolvedName ?? e.typedName} [${e.circled ?? ''}]`)
-                  .join(', ')}
-                . Keep the [WB] suffix in the decklist to pick two colors; they also count toward
-                Commander color identity.
-              </span>
-            </div>
-          )}
-
-          {editor.open && (
-            <DecklistEditor
-              deckName={currentDeckName}
-              text={deckText}
-              problemCount={validationReport?.problems.length ?? 0}
-              selectLine={editor.line}
-              onChange={setDeckText}
-              onClose={closeEditor}
-            />
-          )}
-
-          {/* Card Grid Sections */}
-          <div className={isReportStale && !showPlaceholderGrid ? 'grid-area stale' : 'grid-area'}>
-            {showPlaceholderGrid && (
-              <div className="grid6" aria-hidden="true">
-                {Array.from({ length: PLACEHOLDER_TILES }, (_, i) => (
-                  <div key={i} className="tile placeholder">
-                    <div className="card-img loading" />
-                  </div>
-                ))}
-              </div>
-            )}
-            {groupedEntries.commander.length > 0 && (
-              <div style={{ marginBottom: '16px' }}>
-                <p className="lab" style={{ marginBottom: '8px' }}>
-                  Commander - {groupedEntries.commander.reduce((acc, c) => acc + c.quantity, 0)}{' '}
-                  cards
-                </p>
-                <div className="grid6">
-                  {groupedEntries.commander.map((entry, idx) => (
-                    <CardTile
-                      key={`cmd-${idx.toString()}`}
-                      entry={entry}
-                      isSelected={
-                        selectedEntry?.typedName === entry.typedName &&
-                        selectedEntry.lineNumber === entry.lineNumber
-                      }
-                      onSelect={() => {
-                        setSelectedEntry(entry);
-                      }}
-                    />
+                <select
+                  className="inp"
+                  value={currentFormat}
+                  onChange={(e) => {
+                    handleFormatChange(e.target.value as FormatKey);
+                  }}
+                  aria-label="Format selection"
+                  disabled={!slug}
+                >
+                  {ALL_FORMATS.map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      {FORMAT_LABELS[fmt]}
+                    </option>
                   ))}
-                </div>
-              </div>
-            )}
+                </select>
 
-            <div hidden={showPlaceholderGrid}>
-              <p className="lab grid-lab">
-                <span>
-                  Deck - {formatCards(groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0))}
-                  {isReportStale && <Spinner />}
-                </span>
-                {validationReport && validationReport.totals.totalDistinctCards > 0 && (
-                  <span className="grid-lab-note">
-                    {validationReport.totals.notImplementedDistinct} of{' '}
-                    {validationReport.totals.totalDistinctCards} not implemented
-                    {validationReport.totals.notPlannedDistinct > 0 && (
-                      <>, {validationReport.totals.notPlannedDistinct} not planned</>
-                    )}
-                  </span>
-                )}
-              </p>
-              {validationReport?.entries.length === 0 && !isReportStale && (
-                <p className="empty-deck">
-                  This deck has no cards yet.{' '}
+                <div className="icon-group">
                   <button
+                    ref={editButtonRef}
                     type="button"
-                    className="action-link"
+                    className="icon-btn"
                     onClick={() => {
                       openEditor(null);
                     }}
+                    disabled={!slug || isLoadingDeck}
+                    aria-label="Edit decklist"
+                    title="Edit decklist"
                   >
-                    Edit the decklist
+                    <EditIcon />
                   </button>
-                </p>
-              )}
-              <div className="grid6">
-                {groupedEntries.deck.map((entry, idx) => (
-                  <CardTile
-                    key={`deck-${idx.toString()}`}
-                    entry={entry}
-                    isSelected={
-                      selectedEntry?.typedName === entry.typedName &&
-                      selectedEntry.lineNumber === entry.lineNumber
-                    }
-                    onSelect={() => {
-                      setSelectedEntry(entry);
+
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={handleExportDeck}
+                    disabled={!slug || isLoadingDeck}
+                    aria-label="Export decklist"
+                    title="Export decklist"
+                  >
+                    <ExportIcon />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => {
+                      void handleDuplicateDeck();
                     }}
-                  />
-                ))}
-              </div>
-            </div>
+                    disabled={pendingAction !== null || saveState.status === 'saving' || !slug}
+                    aria-label="Duplicate deck"
+                    title="Duplicate deck"
+                    aria-busy={pendingAction === 'duplicate'}
+                  >
+                    {pendingAction === 'duplicate' ? <Spinner /> : <DuplicateIcon />}
+                  </button>
 
-            {groupedEntries.attractions.length > 0 && (
-              <div style={{ marginTop: '16px' }}>
-                <p className="lab" style={{ marginBottom: '8px' }}>
-                  Attraction deck -{' '}
-                  {formatCards(groupedEntries.attractions.reduce((acc, c) => acc + c.quantity, 0))}
-                </p>
-                <div className="grid6">
-                  {groupedEntries.attractions.map((entry, idx) => (
-                    <CardTile
-                      key={`attraction-${idx.toString()}`}
-                      entry={entry}
-                      isSelected={
-                        selectedEntry?.typedName === entry.typedName &&
-                        selectedEntry.lineNumber === entry.lineNumber
-                      }
-                      onSelect={() => {
-                        setSelectedEntry(entry);
-                      }}
-                    />
-                  ))}
+                  <button
+                    type="button"
+                    className="icon-btn danger"
+                    onClick={() => {
+                      void handleDeleteDeck();
+                    }}
+                    disabled={pendingAction !== null || saveState.status === 'saving' || !slug}
+                    aria-label="Delete deck"
+                    title="Delete deck"
+                    aria-busy={pendingAction === 'delete'}
+                  >
+                    {pendingAction === 'delete' ? <Spinner /> : <DeleteIcon />}
+                  </button>
                 </div>
               </div>
-            )}
 
-            {groupedEntries.sideboard.length > 0 && (
-              <div style={{ marginTop: '16px' }}>
-                <p className="lab" style={{ marginBottom: '8px' }}>
-                  Sideboard - {groupedEntries.sideboard.reduce((acc, c) => acc + c.quantity, 0)}{' '}
-                  cards
-                </p>
-                <div className="grid6">
-                  {groupedEntries.sideboard.map((entry, idx) => (
-                    <CardTile
-                      key={`sb-${idx.toString()}`}
-                      entry={entry}
-                      isSelected={
-                        selectedEntry?.typedName === entry.typedName &&
-                        selectedEntry.lineNumber === entry.lineNumber
-                      }
-                      onSelect={() => {
-                        setSelectedEntry(entry);
-                      }}
-                    />
-                  ))}
+              {validationReport && validationReport.problems.length > 0 && (
+                <ul
+                  className={isReportStale ? 'deck-problems stale' : 'deck-problems'}
+                  aria-label="Deck problems"
+                >
+                  {validationReport.problems.map((prob, idx) => {
+                    const line = prob.lineNumber;
+                    return (
+                      <li key={idx} className="problem">
+                        {line === null ? (
+                          <span className="problem-target">{prob.target}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="problem-target"
+                            aria-label={`Edit ${prob.target} in the decklist`}
+                            title="Edit this line"
+                            onClick={() => {
+                              openEditor(line);
+                            }}
+                          >
+                            {prob.target}
+                          </button>
+                        )}
+                        <span className="problem-msg">{prob.message}</span>
+                        {prob.isUnknown && prob.unknownName && (
+                          <button
+                            type="button"
+                            className="action-link"
+                            disabled={lookupName !== null}
+                            aria-busy={lookupName === prob.unknownName}
+                            onClick={() => {
+                              const name = prob.unknownName;
+                              if (name) {
+                                void handleScryfallLookup(name);
+                              }
+                            }}
+                          >
+                            {lookupName === prob.unknownName ? (
+                              <>
+                                <Spinner />
+                                Looking up on Scryfall
+                              </>
+                            ) : (
+                              'Look up on Scryfall'
+                            )}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {circledEntries.length > 0 && (
+                <div
+                  className={isReportStale ? 'deck-note stale' : 'deck-note'}
+                  role="note"
+                  aria-label="Circled colors notice"
+                >
+                  <span className="deck-note-label">Circled colors</span>
+                  <span className="deck-note-msg">
+                    {circledEntries
+                      .map((e) => `${e.resolvedName ?? e.typedName} [${e.circled ?? ''}]`)
+                      .join(', ')}
+                    . Keep the [WB] suffix in the decklist to pick two colors; they also count
+                    toward Commander color identity.
+                  </span>
                 </div>
+              )}
+
+              {editor.open && (
+                <DecklistEditor
+                  deckName={currentDeckName}
+                  text={deckText}
+                  problemCount={validationReport?.problems.length ?? 0}
+                  selectLine={editor.line}
+                  onChange={setDeckText}
+                  onClose={closeEditor}
+                />
+              )}
+
+              {/* Card Grid Sections */}
+              <div
+                className={isReportStale && !showPlaceholderGrid ? 'grid-area stale' : 'grid-area'}
+              >
+                {showPlaceholderGrid && (
+                  <div className="grid6" aria-hidden="true">
+                    {Array.from({ length: PLACEHOLDER_TILES }, (_, i) => (
+                      <div key={i} className="tile placeholder">
+                        <div className="card-img loading" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {groupedEntries.commander.length > 0 && (
+                  <div style={{ marginBottom: '16px' }}>
+                    <p className="lab" style={{ marginBottom: '8px' }}>
+                      Commander - {groupedEntries.commander.reduce((acc, c) => acc + c.quantity, 0)}{' '}
+                      cards
+                    </p>
+                    <div className="grid6">
+                      {groupedEntries.commander.map((entry, idx) => (
+                        <CardTile
+                          key={`cmd-${idx.toString()}`}
+                          entry={entry}
+                          isSelected={
+                            selectedEntry?.typedName === entry.typedName &&
+                            selectedEntry.lineNumber === entry.lineNumber
+                          }
+                          onSelect={() => {
+                            setSelectedEntry(entry);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div hidden={showPlaceholderGrid}>
+                  <p className="lab grid-lab">
+                    <span>
+                      Deck -{' '}
+                      {formatCards(groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0))}
+                      {isReportStale && <Spinner />}
+                    </span>
+                    {validationReport && validationReport.totals.totalDistinctCards > 0 && (
+                      <span className="grid-lab-note">
+                        {validationReport.totals.notImplementedDistinct} of{' '}
+                        {validationReport.totals.totalDistinctCards} not implemented
+                        {validationReport.totals.notPlannedDistinct > 0 && (
+                          <>, {validationReport.totals.notPlannedDistinct} not planned</>
+                        )}
+                      </span>
+                    )}
+                  </p>
+                  {validationReport?.entries.length === 0 && !isReportStale && (
+                    <p className="empty-deck">
+                      This deck has no cards yet.{' '}
+                      <button
+                        type="button"
+                        className="action-link"
+                        onClick={() => {
+                          openEditor(null);
+                        }}
+                      >
+                        Edit the decklist
+                      </button>
+                    </p>
+                  )}
+                  <div className="grid6">
+                    {groupedEntries.deck.map((entry, idx) => (
+                      <CardTile
+                        key={`deck-${idx.toString()}`}
+                        entry={entry}
+                        isSelected={
+                          selectedEntry?.typedName === entry.typedName &&
+                          selectedEntry.lineNumber === entry.lineNumber
+                        }
+                        onSelect={() => {
+                          setSelectedEntry(entry);
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {groupedEntries.attractions.length > 0 && (
+                  <div style={{ marginTop: '16px' }}>
+                    <p className="lab" style={{ marginBottom: '8px' }}>
+                      Attraction deck -{' '}
+                      {formatCards(
+                        groupedEntries.attractions.reduce((acc, c) => acc + c.quantity, 0),
+                      )}
+                    </p>
+                    <div className="grid6">
+                      {groupedEntries.attractions.map((entry, idx) => (
+                        <CardTile
+                          key={`attraction-${idx.toString()}`}
+                          entry={entry}
+                          isSelected={
+                            selectedEntry?.typedName === entry.typedName &&
+                            selectedEntry.lineNumber === entry.lineNumber
+                          }
+                          onSelect={() => {
+                            setSelectedEntry(entry);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {groupedEntries.sideboard.length > 0 && (
+                  <div style={{ marginTop: '16px' }}>
+                    <p className="lab" style={{ marginBottom: '8px' }}>
+                      Sideboard - {groupedEntries.sideboard.reduce((acc, c) => acc + c.quantity, 0)}{' '}
+                      cards
+                    </p>
+                    <div className="grid6">
+                      {groupedEntries.sideboard.map((entry, idx) => (
+                        <CardTile
+                          key={`sb-${idx.toString()}`}
+                          entry={entry}
+                          isSelected={
+                            selectedEntry?.typedName === entry.typedName &&
+                            selectedEntry.lineNumber === entry.lineNumber
+                          }
+                          onSelect={() => {
+                            setSelectedEntry(entry);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
         </main>
 
         {/* Right Column: Card Inspector */}
@@ -946,7 +963,9 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
           entry.printingId ? (
             <CardImage src={cardImageUrl(entry.printingId, 0, 'grid')} alt={name} />
           ) : (
-            <div className="ph">{entry.typedName}</div>
+            <div className="ph" title={entry.typedName}>
+              <span className="ph-name">{entry.typedName}</span>
+            </div>
           )
         }
         countBadge={

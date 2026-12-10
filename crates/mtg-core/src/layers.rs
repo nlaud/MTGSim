@@ -692,13 +692,30 @@ fn apply_layer_record(
                     source_group: Some(chosen_rec.source),
                     source_name: src_name,
                     timestamp: chosen_rec.timestamp,
-                    characteristic: format!("{:?}", chosen_rec.modification.layer()),
+                    characteristic: characteristic_name(chosen_rec.modification.layer())
+                        .to_string(),
                     value_after: after_summary,
                     duration: (!from_mark).then_some(chosen_rec.duration),
                     granted_keywords,
                 });
             }
         }
+    }
+}
+
+/// What the effects of a layer change, in the words the table shows (rule 613.1).
+fn characteristic_name(layer: Layer) -> &'static str {
+    match layer {
+        Layer::Copy => "Copiable values",
+        Layer::Control => "Controller",
+        Layer::Text => "Text",
+        Layer::Type => "Types",
+        Layer::Color => "Colors",
+        Layer::Ability => "Abilities",
+        Layer::Pt7aCda | Layer::Pt7bSet | Layer::Pt7cModify | Layer::Pt7dSwitch => {
+            "Power and toughness"
+        }
+        Layer::Rules => "Rules",
     }
 }
 

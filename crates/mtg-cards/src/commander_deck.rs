@@ -1039,8 +1039,8 @@ pub(crate) fn check_commander_rules(
     for cmd_entry in &commander_entries {
         if cmd_entry.quantity > 1 {
             problems.push(line_problem(cmd_entry.line_number, format!(
-                    "Line {}: {} has quantity {}. Commander decks allow only one copy of each commander (rule 903.5b).",
-                    cmd_entry.line_number, cmd_entry.typed_name, cmd_entry.quantity
+                    "{} has quantity {}. Commander decks allow only one copy of each commander (rule 903.5b).",
+                    cmd_entry.typed_name, cmd_entry.quantity
                 )));
             illegal_lines.insert(cmd_entry.line_number);
         }
@@ -1057,8 +1057,8 @@ pub(crate) fn check_commander_rules(
                 problems.push(line_problem(
                     cmd_entry.line_number,
                     format!(
-                        "Line {}: {} is not eligible to be a commander ({}).",
-                        cmd_entry.line_number, card.name, rule_no
+                        "{} is not eligible to be a commander ({}).",
+                        card.name, rule_no
                     ),
                 ));
                 illegal_lines.insert(cmd_entry.line_number);
@@ -1137,16 +1137,16 @@ pub(crate) fn check_commander_rules(
                         {
                             if all_basic_land_types.len() > 1 {
                                 problems.push(line_problem(entry.line_number, format!(
-                                        "Line {}: {} has basic land type {} but Brawl decks with a colorless commander may only contain basic lands of one type (rule 903.12e).",
-                                        entry.line_number, card.name, blt
+                                        "{} has basic land type {} but Brawl decks with a colorless commander may only contain basic lands of one type (rule 903.12e).",
+                                        card.name, blt
                                     )));
                                 illegal_lines.insert(entry.line_number);
                                 already_flagged = true;
                             }
                         } else {
                             problems.push(line_problem(entry.line_number, format!(
-                                    "Line {}: {} has basic land type {} that produces {} outside the commander's color identity (rule 903.5d).",
-                                    entry.line_number, card.name, blt, color
+                                    "{} has basic land type {} that produces {} outside the commander's color identity (rule 903.5d).",
+                                    card.name, blt, color
                                 )));
                             illegal_lines.insert(entry.line_number);
                             already_flagged = true;
@@ -1159,8 +1159,7 @@ pub(crate) fn check_commander_rules(
                     for c in &identity {
                         if !combined_identity.contains(c) {
                             problems.push(line_problem(entry.line_number, format!(
-                                    "Line {}: {} has color identity [{}] outside the commander's color identity (rule 903.5c).",
-                                    entry.line_number,
+                                    "{} has color identity [{}] outside the commander's color identity (rule 903.5c).",
                                     card.name,
                                     identity.join(", ")
                                 )));
@@ -1203,10 +1202,7 @@ pub(crate) fn check_companion_rules(
         if comp_entry.quantity > 1 {
             problems.push(line_problem(
                 comp_entry.line_number,
-                format!(
-                    "Line {}: Companion section allows only one copy (rule 702.139a).",
-                    comp_entry.line_number
-                ),
+                "Companion section allows only one copy (rule 702.139a).".to_string(),
             ));
             illegal_lines.insert(comp_entry.line_number);
         }
@@ -1223,8 +1219,8 @@ pub(crate) fn check_companion_rules(
                 problems.push(line_problem(
                     comp_entry.line_number,
                     format!(
-                        "Line {}: {} has the same name as a card in the starting deck or command zone (rule 903.11a).",
-                        comp_entry.line_number, card.name
+                        "{} has the same name as a card in the starting deck or command zone (rule 903.11a).",
+                        card.name
                     ),
                 ));
                 illegal_lines.insert(comp_entry.line_number);
@@ -1241,8 +1237,8 @@ pub(crate) fn check_companion_rules(
                     problems.push(line_problem(
                         comp_entry.line_number,
                         format!(
-                            "Line {}: {} does not have the companion ability (rule 702.139).",
-                            comp_entry.line_number, card.name
+                            "{} does not have the companion ability (rule 702.139).",
+                            card.name
                         ),
                     ));
                     illegal_lines.insert(comp_entry.line_number);
@@ -1272,8 +1268,8 @@ pub(crate) fn check_companion_rules(
                         problems.push(line_problem(
                             comp_entry.line_number,
                             format!(
-                                "Line {}: {} fails companion condition: {} (rule 702.139).",
-                                comp_entry.line_number, card.name, err_msg
+                                "{} fails companion condition: {} (rule 702.139).",
+                                card.name, err_msg
                             ),
                         ));
                         illegal_lines.insert(comp_entry.line_number);

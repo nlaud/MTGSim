@@ -114,9 +114,11 @@ async fn two_seat_run_writes_every_output_file() {
     let pack = PackReader::open(out.join("replays.mtgpack")).unwrap();
     assert_eq!(pack.index().len(), 24);
     assert_eq!(pack.header().deck_table.len(), 2);
+    // The replays name the decks as their files do: by the name inside a deck file, else by
+    // the file name.
     assert_eq!(
         pack.header().deck_names,
-        vec!["synthetic-balanced", "synthetic-green"]
+        vec!["Synthetic Balanced", "synthetic-green"]
     );
 
     // Same seed gives the same statistics.

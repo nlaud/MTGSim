@@ -161,6 +161,13 @@
   text-align: right;
 }
 
+/* A long run name wraps, so the other columns stay in view. */
+.browser-table .run-name-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 12ch;
+}
+
 .run-link {
   color: var(--t-accent);
   font-weight: 600;
@@ -393,8 +400,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Start a run: the decks, then a row of fields, then the hint and the button. The hint takes
-   more room than the fields leave, so it always starts a row of its own. */
+/* Start a run: the decks, then a row of fields that ends with the button, then the hint on a
+   row of its own. The button stays next to the fields it starts the run with. */
 .new-run-panel {
   display: flex;
   flex-wrap: wrap;
@@ -463,8 +470,8 @@
 }
 
 .new-run-hint {
-  flex: 1 0 60%;
-  align-self: center;
+  order: 1;
+  flex: 1 0 100%;
   margin: 0;
   color: var(--t-muted);
 }
@@ -479,6 +486,7 @@
 }
 
 .new-run-panel > .replay-error {
+  order: 2;
   flex: 1 0 100%;
   max-height: 168px;
   overflow-y: auto;

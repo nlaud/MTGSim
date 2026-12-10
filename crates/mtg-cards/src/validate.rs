@@ -408,9 +408,10 @@ pub fn validate_deck_with(
         {
             over_limit_oracle_ids.insert(oid.clone());
             let message = if deck_rules.commander.is_some() {
+                // The target already names the line.
                 format!(
-                    "Line {}: {} copies of {}. The limit is {} (rule 903.5b).",
-                    stats.first_line, stats.total_qty, stats.name, limit
+                    "{} copies of {}. The limit is {} (rule 903.5b).",
+                    stats.total_qty, stats.name, limit
                 )
             } else {
                 format!(
@@ -486,8 +487,9 @@ pub fn validate_deck_with(
                 target: "Deck".to_string(),
                 line_number: None,
                 message: format!(
-                    "{} cards. The minimum is {}.",
-                    deck_count, deck_rules.min_size
+                    "{}. The minimum is {}.",
+                    card_count(deck_count),
+                    deck_rules.min_size
                 ),
                 is_unknown: false,
                 unknown_name: None,
@@ -501,8 +503,9 @@ pub fn validate_deck_with(
                 target: "Sideboard".to_string(),
                 line_number: None,
                 message: format!(
-                    "{} cards. The maximum sideboard size is {}.",
-                    sideboard_count, max_sb
+                    "{}. The maximum sideboard size is {}.",
+                    card_count(sideboard_count),
+                    max_sb
                 ),
                 is_unknown: false,
                 unknown_name: None,
@@ -596,6 +599,16 @@ pub fn validate_deck_with(
     }
 }
 
+/// A number of cards with its noun, such as "1 card" or "11 cards".
+fn card_count(count: impl std::fmt::Display) -> String {
+    let count = count.to_string();
+    if count == "1" {
+        "1 card".to_string()
+    } else {
+        format!("{count} cards")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -662,6 +675,42 @@ mod tests {
         assert_eq!(freeform.totals.deck_count, 0);
         assert!(freeform.entries[0].attraction);
         assert!(freeform.problems.is_empty());
+    }
+
+    #[test]
+    fn a_deck_of_one_card_says_card() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let bear = make_test_card(
+            "00000000-0000-0000-0000-000000000030",
+            "Synthetic Cub",
+            "Creature - Bear",
+            "",
+            Some("2"),
+            Some("2"),
+            vec!["G"],
+        );
+        db.insert_card_json(&bear).expect("insert");
+        let one = validate_deck(
+            &parse_decklist("1 Synthetic Cub"),
+            FormatKey::Modern,
+            Some(&db),
+        );
+        assert!(
+            one.problems
+                .iter()
+                .any(|p| p.target == "Deck" && p.message == "1 card. The minimum is 60.")
+        );
+        let two = validate_deck(
+            &parse_decklist("2 Synthetic Cub"),
+            FormatKey::Modern,
+            Some(&db),
+        );
+        assert!(
+            two.problems
+                .iter()
+                .any(|p| p.target == "Deck" && p.message == "2 cards. The minimum is 60.")
+        );
     }
 
     #[test]

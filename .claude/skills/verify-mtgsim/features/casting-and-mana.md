@@ -7,7 +7,7 @@ Casting a spell or activating an ability, from the click to the stack: targets, 
 - Choosing a target: legal targets glow on the board or on the seat headers, the prompt says what to pick and shows the rules text.
 - Paying mana: the lands that can pay glow, the cost left shows in the pass control, with Auto pay and Cancel.
 - Paying by hand: a click on a land taps it for the cost, and a click on a pile of lands taps one of them. Space pays with Auto pay.
-- Cancel puts the spell back with nothing tapped.
+- Cancel puts the spell back with nothing tapped. The Cancel button shows `Esc`, and Escape cancels too while no dialog is open.
 - The stack entry of the spell, and its hover: arrows to its source and targets.
 - Modes: the dialog says how many to choose, Confirm waits for a valid pick, and the stack entry names the modes.
 - X: the dialog takes any number and reads it back. A value that is not a number cannot be confirmed.

@@ -39,4 +39,13 @@ describe('GameOverBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New game' }));
     expect(onNewGame).toHaveBeenCalledOnce();
   });
+
+  it('closes in a replay with its button or Escape, and has no New game button', () => {
+    const onClose = vi.fn();
+    render(<GameOverBanner winnerName="Seat 1" details={[]} onClose={onClose} />);
+    expect(screen.queryByRole('button', { name: 'New game' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
 });

@@ -86,8 +86,9 @@ impl Game {
         true
     }
 
-    /// The chosen chapter: the Saga has that many lore counters and every chapter up to it
-    /// triggers (rule 715.3b).
+    /// The chosen chapter: the Saga has that many lore counters and only that chapter triggers,
+    /// because the chapters it skipped can't trigger the turn it entered (rules 702.155a and
+    /// 715.3b).
     pub(crate) fn apply_read_ahead_choice(
         &mut self,
         choice_index: usize,
@@ -112,15 +113,13 @@ impl Game {
                     .insert(CounterKind::Lore, Qty::Small(chosen as i64));
             })
             .unwrap_or(saga);
-        for chapter in 1..=chosen {
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::SagaChapter {
-                    saga: new_gid,
-                    chapter: Some(chapter as u32),
-                },
-                qty: Qty::ONE,
-            });
-        }
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::SagaChapter {
+                saga: new_gid,
+                chapter: Some(chosen as u32),
+            },
+            qty: Qty::ONE,
+        });
         self.decision_log
             .push(Decision::ChooseFace { choice_index });
         Ok(())

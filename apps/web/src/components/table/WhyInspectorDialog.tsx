@@ -17,6 +17,16 @@ interface WhyInspectorDialogProps {
 
 type FilterCategory = 'all' | 'pt' | 'type' | 'color' | 'ability' | 'control';
 
+/** The tabs that filter the trace, in order. */
+const TABS: [FilterCategory, string][] = [
+  ['all', 'All'],
+  ['pt', 'Power & Toughness'],
+  ['type', 'Types'],
+  ['color', 'Colors'],
+  ['ability', 'Abilities'],
+  ['control', 'Controller'],
+];
+
 const LAYER_LABELS: Record<Layer, string> = {
   copy: 'Layer 1 (Copy)',
   control: 'Layer 2 (Control)',
@@ -145,73 +155,46 @@ export function WhyInspectorDialog({
           )}
         </div>
 
-        <div className="why-filter-tabs" role="tablist" aria-label="Filter characteristics trace">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={category === 'all'}
-            className={`tab-btn ${category === 'all' ? 'active' : ''}`}
-            onClick={() => {
-              setCategory('all');
-            }}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={category === 'pt'}
-            className={`tab-btn ${category === 'pt' ? 'active' : ''}`}
-            onClick={() => {
-              setCategory('pt');
-            }}
-          >
-            Power &amp; Toughness
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={category === 'type'}
-            className={`tab-btn ${category === 'type' ? 'active' : ''}`}
-            onClick={() => {
-              setCategory('type');
-            }}
-          >
-            Types
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={category === 'color'}
-            className={`tab-btn ${category === 'color' ? 'active' : ''}`}
-            onClick={() => {
-              setCategory('color');
-            }}
-          >
-            Colors
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={category === 'ability'}
-            className={`tab-btn ${category === 'ability' ? 'active' : ''}`}
-            onClick={() => {
-              setCategory('ability');
-            }}
-          >
-            Abilities
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={category === 'control'}
-            className={`tab-btn ${category === 'control' ? 'active' : ''}`}
-            onClick={() => {
-              setCategory('control');
-            }}
-          >
-            Controller
-          </button>
+        <div
+          className="why-filter-tabs"
+          role="tablist"
+          aria-label="Filter characteristics trace"
+          onKeyDown={(e) => {
+            // The arrow keys, Home and End move between the tabs, as in any tab list.
+            const at = TABS.findIndex(([key]) => key === category);
+            const next =
+              e.key === 'ArrowRight'
+                ? (at + 1) % TABS.length
+                : e.key === 'ArrowLeft'
+                  ? (at - 1 + TABS.length) % TABS.length
+                  : e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? TABS.length - 1
+                      : null;
+            const tab = next === null ? undefined : TABS[next];
+            if (!tab) return;
+            e.preventDefault();
+            setCategory(tab[0]);
+            e.currentTarget.querySelector<HTMLElement>(`[data-tab="${tab[0]}"]`)?.focus();
+          }}
+        >
+          {TABS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              data-tab={key}
+              aria-selected={category === key}
+              tabIndex={category === key ? 0 : -1}
+              className={`tab-btn ${category === key ? 'active' : ''}`}
+              onClick={() => {
+                setCategory(key);
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {filteredSteps.length === 0 ? (

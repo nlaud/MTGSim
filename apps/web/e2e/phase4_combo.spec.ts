@@ -118,11 +118,12 @@ test.describe('Phase 4: Infinite loop shortcut and responsiveness', () => {
     await page.getByLabel('Shorten to this many repeats').fill('');
     await page.getByRole('button', { name: 'Accept the shortcut' }).click();
 
-    // 5. Restorer pile shows the right count at once
-    const tokenPileCount = page.locator('.viewer-seat-area .bf-tile .count', {
-      hasText: 'x1,000,001',
-    });
+    // 5. Restorer pile shows the right count at once: short on the badge, in full on its hover
+    const tokenPileCount = page.locator(
+      '.viewer-seat-area .bf-tile .count[title="1,000,001 copies"]',
+    );
     await expect(tokenPileCount).toBeVisible({ timeout: 10000 });
+    await expect(tokenPileCount).toHaveText('x1M');
 
     // Verify in view data that total Restorers is 1,000,002 (1 original + 1,000,001 tokens)
     const view = await currentView(page);

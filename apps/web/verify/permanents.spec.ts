@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   CARD,
   clickHandCard,
+  life,
   makeTokens,
   moveCard,
   passOnce,
@@ -20,6 +21,7 @@ const ATTACH_DECK = 'Verify Attach Deck';
 const VEHICLE_DECK = 'Verify Vehicle Deck';
 const ATTACK_DECK = 'Verify Walker Deck';
 const CLASS_DECK = 'Verify Class Deck';
+const EPIC_DECK = 'Verify Epic Deck';
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
@@ -39,6 +41,7 @@ test.beforeAll(async ({ request }) => {
     '14 Synthetic Squire\n13 Synthetic Sage\n13 Synthetic Bastion',
   );
   await seedDeck(request, CLASS_DECK, '32 Synthetic Forest\n8 Synthetic Pennant');
+  await seedDeck(request, EPIC_DECK, '30 Synthetic Forest\n10 Synthetic Epic');
 });
 
 /** Waits for Main 1 of the first turn and gives the seat every priority. */
@@ -86,6 +89,27 @@ test('tokens in a pile, an Aura and an Equipment tucked under their creature', a
     'aura-targets',
     'Casting an Aura: the creatures it can enchant glow, and the prompt says what to pick.',
   );
+  const pass = page.locator('.pass');
+  await shot(
+    page,
+    FEATURE,
+    'target-cancel',
+    'While a target is picked, Cancel says that Escape cancels too.',
+    pass,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'target-cancel-hover',
+    'The hover state of Cancel.',
+    pass.getByRole('button', { name: 'Cancel' }),
+    pass,
+  );
+  // Escape cancels the cast, like Cancel: the Aura goes back to the hand.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pass-status')).not.toHaveText(/Choose target/);
+  await clickHandCard(page, 'Synthetic Rampart');
+  await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature/);
   await squire.click();
   await passOnce(page);
   const rampart = squire.locator('.bf-attach', { hasText: 'Synthetic Rampart' });
@@ -327,5 +351,42 @@ test('a Class levels up with a click', async ({ page }) => {
     'class-level-2',
     'The Class on level 2.',
     page.locator('.viewer-seat-area'),
+  );
+});
+
+test('a Saga with read ahead starts on the chapter its player picks, and skips the others', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { me } = await startSandboxGame(page, [EPIC_DECK, EPIC_DECK], { needs: [CARD.epic] });
+  await sitDown(page, me);
+  const lifeBefore = Number(await life(page, me));
+  await clickHandCard(page, 'Synthetic Epic');
+  await passOnce(page);
+  const dialog = page.getByRole('dialog', { name: /Choose chapter/ });
+  await expect(dialog).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.pass-status')).toHaveText(/chooses the chapter to start on/);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'read-ahead-choice',
+    'A Saga with read ahead asks which chapter it starts on, and the pass panel says so.',
+  );
+  await dialog.getByRole('radio', { name: 'III', exact: true }).click();
+  await dialog.getByRole('button', { name: /confirm/i }).click();
+  const epic = tile(page, 'viewer', 'Synthetic Epic');
+  await expect(epic.locator('.badge-lore')).toContainText('Lore 3/3', { timeout: 10000 });
+  // Only chapter III triggers: the chapters it skipped don't (rule 702.155a).
+  await passOnce(page);
+  await expect
+    .poll(async () => Number(await life(page, me)), { timeout: 10000 })
+    .toBe(lifeBefore + 100);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'read-ahead-chapter-3',
+    'Starting on chapter III triggers only chapter III: 100 life, not 111.',
   );
 });

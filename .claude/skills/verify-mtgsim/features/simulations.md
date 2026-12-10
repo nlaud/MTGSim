@@ -10,9 +10,15 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 - The progress of a run that plays, and its row in the run list with its progress bar and Stop.
 - A stopped run: the notice says how many games it played, and Delete asks first.
 - The statistics of a finished run: Decks (places and average place), Matchups (with mirrors), and Turn order.
+  The decks have the names of the deck collection, not their slugs.
+  When a deck sits twice in a game, a note says that the results of a matchup can add up to more than its games.
 - The statistics in a narrow window (1024 wide): long deck and bot names wrap, and a table that is still too wide scrolls on its own.
 - The games of a matchup, and the game list with its filters (winner, turn cap, turns) and pages.
 - The replay viewer: the table of a game at each decision, Next decision, the seat to see from, the name of the last decision, Take over here, and Back to the games.
+- The end of a replay: the game over banner has Close (and Escape), not New game, so the final board can be seen.
+- The run list with a long run name: the name wraps, and the other columns stay in view at 1024 wide.
+- The link of a run that is gone: one message, with no tables, tabs or Delete.
+- The Start a run form: Start run sits at the end of the row of fields, and the hint is on a line under them.
 - Renaming a run from its title, and deleting it from its page.
 - A `.mtgpack` or `.json` replay file opened from the computer.
 

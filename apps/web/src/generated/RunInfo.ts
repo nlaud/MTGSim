@@ -11,4 +11,13 @@ games: number,
 /**
  * The run was stopped before it played all its games. The statistics count the games played.
  */
-stopped: boolean, seed: number, max_turns: number, max_decisions: number, keep: string, kept_games: number, decks: Array<string>, bots: Array<string>, };
+stopped: boolean, seed: number, max_turns: number, max_decisions: number, keep: string, kept_games: number, 
+/**
+ * The slug of each deck of the deck table: what the statistics name the decks by.
+ */
+decks: Array<string>, 
+/**
+ * The name of each deck, in the order of `decks`, to show. Empty in a summary written
+ * before runs kept the names.
+ */
+deck_names: Array<string>, bots: Array<string>, };

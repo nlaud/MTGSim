@@ -9,13 +9,15 @@ They share `TableDialog`, which sets their focus, Escape and Tab behavior.
 - The hover state of each card or option in it.
 - The selected state of a card or option, and the Confirm button that it enables.
 - A dialog with a field to type in (a number, a name to search) opens with the caret in that field.
-- Space presses the main button of the dialog. Escape closes a dialog that can be cancelled.
+  When the first control is disabled (Confirm before a pick), the focus goes to the dialog itself, so the keys still work.
+- Space presses the main button of the dialog. Escape closes a dialog that can be cancelled, also after a click outside it moved the focus.
 - Tab moves through the dialog and stays in it.
 - The coin call (Heads or Tails), and the result of a coin flip or a die roll.
 - A card target dialog, for a target in a zone the table does not show (a library, a graveyard).
 - Putting cards in order on the library, with the top marked.
 - The order of triggers, when two or more trigger at the same time.
 - The Why inspector: the pinned zoom of a permanent has a Why button that lists the effects that change it, by layer.
+  Each step names what it changes in plain words (Power and toughness, Abilities, Types), and the arrow keys, Home and End move between its tabs.
 - Other dialogs with their own feature: Choose face ([card-faces.md](card-faces.md)), modes and X ([casting-and-mana.md](casting-and-mana.md)), the dungeon pick ([dungeons.md](dungeons.md)), the command zone choice ([commander.md](commander.md)).
 
 ## How to get to it (user POV)

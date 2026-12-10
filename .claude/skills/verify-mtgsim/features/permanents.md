@@ -7,14 +7,17 @@ Each kind of permanent adds its own badges and actions to its tile.
 
 - A tile: art, name, power and toughness, tapped (turned), damage, counters, keywords.
 - A pile: identical permanents share a tile, with a count in its corner. A pile splits when part of it taps or is picked.
+  The count of a tapped pile sits in the top right corner of the turned card, clear of its name down the left side.
 - The hover state of a tile: it lifts and its zoom opens. A permanent that can be used glows (`can-activate`).
 - Lanes: creatures, other permanents and lands each keep one row, which scrolls sideways when full.
 - Auras and Equipment tucked under their creature. Hovering one outlines its host.
 - Casting an Aura or equipping: the creatures that can take it glow, and the prompt says what to pick.
+  Cancel in the pass panel shows `Esc`, and Escape cancels the cast like Cancel does.
 - A planeswalker: its loyalty badge, and a click lists its loyalty abilities. No row of the list looks hovered until the pointer or the keyboard is on it.
 - A battle: its defense badge and the opponent that protects it. A Siege asks for its protector when there are two opponents.
 - Attackers picking a planeswalker or a battle to attack.
-- A Saga and its lore badge. Read ahead asks which chapter it starts on.
+- A Saga and its lore badge. Read ahead asks which chapter it starts on, and the pass panel says `chooses the chapter to start on`.
+  Only the chosen chapter triggers: starting on III gains 100 life, not 111 (rule 702.155a).
 - A Vehicle that glows when it can be crewed, the crew picks on the table, and the crewed Vehicle in the creature lane.
 - A Class and its level badge. A click asks for the cost of the next level.
 - A leveler and its level, a Case and its solved badge, a Spacecraft and its charge counters.

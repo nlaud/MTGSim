@@ -47,7 +47,12 @@ pub struct RunInfo {
     pub keep: String,
     #[ts(type = "number")]
     pub kept_games: u64,
+    /// The slug of each deck of the deck table: what the statistics name the decks by.
     pub decks: Vec<String>,
+    /// The name of each deck, in the order of `decks`, to show. Empty in a summary written
+    /// before runs kept the names.
+    #[serde(default)]
+    pub deck_names: Vec<String>,
     pub bots: Vec<String>,
 }
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import type { FaceOption } from '../../generated/FaceOption';
 import { formatCardText } from './abilitySummary';
+import { isChapterChoice } from './faceChoice';
 import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
 
@@ -34,8 +35,8 @@ export function FaceChoiceDialog({
     }
   };
 
-  // A Saga with read ahead asks for its chapter, named by Roman numerals (rule 715.3b).
-  const chapters = options.length > 1 && options.every((opt) => /^[IVX]+$/.test(opt.name));
+  // A Saga with read ahead asks for its chapter (rule 715.3b).
+  const chapters = isChapterChoice(options);
   // A mutating creature spell goes over or under the creature it merges with (rule 702.140c).
   const mergeSide =
     options.length === 2 && options[0]?.name === 'Over' && options[1]?.name === 'Under';

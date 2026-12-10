@@ -22,7 +22,9 @@ interface TableDialogProps {
   children: ReactNode;
 }
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled)';
+const FOCUSABLE = ['button', 'input', 'select']
+  .map((tag) => `${tag}:not(:disabled):not([tabindex="-1"])`)
+  .join(', ');
 const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not(:disabled)';
 
 /**
@@ -49,15 +51,37 @@ export function TableDialog({
   // Focus goes to the control marked data-autofocus, else to the first field to type in, else
   // to the window itself. A choice among cards or options never starts on its first one:
   // after a key such as Space the browser would draw the keyboard focus ring on it, though
-  // nothing is picked yet. Tab goes into the window from there.
+  // nothing is picked yet. Tab goes into the window from there. A disabled control can't take
+  // the focus, for example an ability that can't be used until the player gets priority back,
+  // so the window takes it then, or the focus would stay on the card behind the window.
   useEffect(() => {
     const panel = panelRef.current;
     (
-      panel?.querySelector<HTMLElement>('[data-autofocus]') ??
+      panel?.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ??
       panel?.querySelector<HTMLElement>(TEXT_FIELD) ??
       panel
     )?.focus();
   }, []);
+
+  // Escape still closes the window when the focus left it, for example to the page when the
+  // control that had it became disabled. Only the window on top closes, and only when the
+  // focus is not in another window.
+  useEffect(() => {
+    if (!onCancel) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (e.key !== 'Escape' || e.defaultPrevented || !panel) return;
+      if (document.activeElement?.closest('[role="dialog"]')) return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs[dialogs.length - 1] !== panel) return;
+      e.preventDefault();
+      onCancel();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onCancel]);
 
   return createPortal(
     <div

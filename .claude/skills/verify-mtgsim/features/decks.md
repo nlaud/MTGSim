@@ -5,12 +5,15 @@ A player creates a deck, types or pastes its decklist in the editor, names it, p
 
 ## Sub-features
 
-- The deck collection, and Create new deck.
+- The deck collection, and Create new deck. A new deck is New Deck, then New Deck 2, New Deck 3.
+- The empty editor: with no deck picked, it says to pick a deck or to make one with New deck.
 - The decklist editor: a new deck opens it with the text box focused. It counts the problems while the player types.
 - Save in the editor, a click outside it, and Escape: each one saves and closes the editor, and the Saved notice shows.
 - The deck name: a heading that becomes a text box on a click. Enter keeps the new name, and the address changes to the new slug.
+  A long name wraps, and at 700 pixels wide the header buttons wrap under it.
 - The cards in piles: one image per copy up to four, and a count above four. Flags on the piles: Illegal, Unknown, Implemented, and circled colors such as `[WB]`.
 - The problems list: too many copies, an unknown card, a banned card, too few cards. A line link opens the editor at that line.
+  Counts read `1 card` and `2 cards`, and a long unknown card name wraps in the list and in its pile.
 - Look up on Scryfall, for a card that is not in the card data.
 - The card viewer: the card that was clicked, its text mana cost and its support. Turn over turns a two-sided card with a flip.
 - The format selection, which saves at once and changes the problems.

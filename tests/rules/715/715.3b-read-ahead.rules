@@ -1,5 +1,5 @@
 rule 715.3b
-title A Saga with read ahead enters with the number of lore counters its controller chooses and every chapter up to it triggers
+title A Saga with read ahead enters with the number of lore counters its controller chooses and only that chapter triggers
 
 card "Test Island" Land - Island
 card "Test Epic" {1}{U} Enchantment - Saga: Read ahead\nI - You gain 1 life.\nII - You gain 10 life.\nIII - You gain 100 life.
@@ -17,9 +17,9 @@ test "the chosen chapter is the one the Saga starts on"
     and all pass
     and all pass
     then Test Epic has 2 lore counters
-    and seat 1 life is 21
+    and seat 1 life is 20
 
-test "starting on the final chapter triggers all of them"
+test "starting on the final chapter skips the earlier chapters"
     given seat 1 battlefield: Test Island x2
     and seat 1 hand: Test Epic x1
     and seat 1 life: 10
@@ -30,5 +30,4 @@ test "starting on the final chapter triggers all of them"
     and seat 1 chooses the face III
     and all pass
     and all pass
-    and all pass
-    then seat 1 life is 121
+    then seat 1 life is 110

@@ -273,7 +273,18 @@ export function encodeClientMessage(message: ClientMessage): string {
   return JSON.stringify(message);
 }
 
-async function failure(what: string, response: Response): Promise<Error> {
+/** A request that the server refused, with the HTTP status it answered. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function failure(what: string, response: Response): Promise<ApiError> {
   let detail = '';
   try {
     const body = (await response.json()) as { error?: string };
@@ -281,7 +292,7 @@ async function failure(what: string, response: Response): Promise<Error> {
   } catch {
     // The body is not JSON: the status is enough.
   }
-  return new Error(`${what}: HTTP ${response.status.toString()}${detail}`);
+  return new ApiError(`${what}: HTTP ${response.status.toString()}${detail}`, response.status);
 }
 
 export async function createReplaySession(file: ReplayFile): Promise<CreateReplayResponse> {

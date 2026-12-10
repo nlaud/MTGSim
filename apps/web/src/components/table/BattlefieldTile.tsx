@@ -8,6 +8,7 @@ import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
 import {
   formatQty,
+  formatShortQty,
   getStackLayers,
   isCountGreaterThan,
   MAX_STACKED_COPIES,
@@ -374,7 +375,11 @@ export function BattlefieldTile({
       }
     >
       {division && <DivisionStepper control={division} />}
-      {showCount && <span className="count">x{formatQty(group.qty)}</span>}
+      {showCount && (
+        <span className="count" title={`${formatQty(group.qty)} copies`}>
+          x{formatShortQty(group.qty)}
+        </span>
+      )}
       <div className="rot">
         {(attachments.length > 0 || mergedParts.length > 0) && (
           <div className="bf-attachments">

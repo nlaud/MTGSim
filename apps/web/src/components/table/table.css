@@ -219,7 +219,9 @@
    * What one seat needs besides the cards of its two lanes: the name bar and the seat
    * padding, the row padding above and below each lane, and the move of an attacker.
    */
-  --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push));
+  --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push) + var(--seat-extra));
+  /* The row of an opponent's hand cards, when the point of view shows them. */
+  --seat-extra: 0px;
   /*
    * The height each lane gives its cards. A tapped card is as tall as the tile is wide, and
    * an untapped one is as tall as the tile, so the tile fits the lane either way.
@@ -235,8 +237,18 @@
 .table-screen[data-seats='4'] .table-field {
   --seats: 2;
   --tile-min: 44px;
-  --seat-fixed: calc(34px + 4 * var(--row-pad) + var(--attack-push));
+  /* The seat bar is 49px tall, with 4px of seat padding above and below and a 2px gap. */
+  --seat-fixed: calc(59px + 4 * var(--row-pad) + var(--attack-push) + var(--seat-extra));
   padding-bottom: calc(var(--hand-peek) + 12px);
+}
+
+/*
+ * The Sandbox and a replay with full information show the hand cards of the opponents in a
+ * row above their lanes. The lanes give it its height, so their cards still fit.
+ */
+.table-field:has(.other-seats .revealed-hand-row) {
+  /* 50px cards, 4px of padding above and below, and a 2px margin. */
+  --seat-extra: 60px;
 }
 
 .other-seats {
@@ -955,6 +967,16 @@
   right: -4px;
 }
 
+/*
+ * A tapped card shows its name down its left side, so the badge goes to the top right corner
+ * of the turned card instead, clear of the name and of the copies behind it.
+ */
+.bf-tile.tapped .count {
+  left: auto;
+  /* The turned card is as wide as the tile is tall, centered on the tile. */
+  right: calc(-4px + (var(--tile-w) - var(--tile-h)) / 2);
+}
+
 .bf-tile:hover {
   z-index: 4;
 }
@@ -1438,7 +1460,9 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .auto-pay-btn kbd,
 .btn-confirm kbd,
 .modal-foot button kbd,
-.dialog-btn kbd {
+.dialog-btn kbd,
+.cancel-cast-btn kbd,
+.game-over-new kbd {
   margin-left: 8px;
   padding: 0 4px;
   border: 1px solid rgb(6 20 28 / 0.35);
@@ -1450,7 +1474,9 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 }
 
 /* A dark button needs a light border around the key. */
-.modal-foot .btn2:not(.pri) kbd {
+.modal-foot .btn2:not(.pri) kbd,
+.cancel-cast-btn kbd,
+.game-over-new:not(.pri) kbd {
   border-color: var(--t-line);
 }
 
@@ -1592,6 +1618,17 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   font-size: 11px;
   font-family: inherit;
   min-width: 0;
+}
+
+/* What is wrong with a field, under it. */
+.form-row .form-error {
+  margin: 0;
+  color: var(--t-danger);
+  font-size: 10px;
+}
+
+.form-row input[aria-invalid='true'] {
+  border-color: var(--t-danger);
 }
 
 .form-row.checkbox-row {
@@ -1920,6 +1957,7 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   }
 
   .sandbox-form .form-row:has(#token-name),
+  .sandbox-form .token-keywords,
   .sandbox-form .sandbox-btn {
     grid-column: 1 / -1;
   }
@@ -1936,7 +1974,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
     order: 3;
   }
 
-  .sandbox-form .pt-row {
+  .sandbox-form .pt-row,
+  .sandbox-form .token-keywords {
     order: 4;
   }
 
@@ -1944,8 +1983,19 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
     order: 5;
   }
 
+  /* Power and toughness share half the form, so their boxes take the room that is left. */
+  .sandbox-form .pt-row {
+    gap: 4px;
+  }
+
+  .sandbox-form .pt-row div {
+    flex: 1 1 0;
+  }
+
   .sandbox-form .pt-row input {
-    width: 40px;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
   }
 
   .sandbox-section-title {

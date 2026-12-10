@@ -601,7 +601,9 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
       qty: '1000000000000',
       creature: true,
     });
-    await expect(page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' })).toBeVisible();
+    await expect(page.locator('.bf-tile .count[title="1,000,000,000,000 copies"]')).toHaveText(
+      'x1T',
+    );
     await moveOneToGraveyard(page);
     await createTokens(page, { name: 'Synthetic Plains', seat: '1', qty: '2', creature: false });
     await povSelect(page).selectOption('0');
@@ -639,8 +641,8 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
       qty: '1000000000000',
       creature: true,
     });
-    const badge = page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' });
-    await expect(badge).toBeVisible({ timeout: 5000 });
+    const badge = page.locator('.bf-tile .count[title="1,000,000,000,000 copies"]');
+    await expect(badge).toHaveText('x1T', { timeout: 5000 });
     await expect(page.locator('.log')).toContainText('1,000,000,000,000');
     // The page stays responsive with huge numbers: measure the main thread in the page,
     // not the wall clock of a Playwright call, which also waits on the test machine.

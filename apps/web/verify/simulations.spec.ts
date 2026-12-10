@@ -91,6 +91,9 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   await expect(page.locator('.browser-facts')).toContainText('12 games, 3 seats');
   const matchups = page.getByRole('region', { name: 'Matchups' });
   await expect(matchups.locator('tbody tr')).toHaveCount(3);
+  // The statistics name the decks as the deck collection does, not by their slugs.
+  await expect(page.getByRole('region', { name: 'Decks' })).toContainText('Verify Pod Bears');
+  await expect(matchups).not.toContainText('verify-pod-bears');
   await page.mouse.move(5, 5);
   await shot(
     page,
@@ -151,6 +154,21 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   );
   await hoverShot(page, FEATURE, 'next-hover', 'The hover state of Next decision.', next, bar);
 
+  // At the end the game over banner shows. A replay has no new game to start, so the banner
+  // closes instead, with Close or Escape, to show the final board.
+  await page.getByRole('button', { name: 'Last decision' }).click();
+  const banner = page.locator('.game-over-banner');
+  await expect(banner).toBeVisible({ timeout: 15000 });
+  await expect(banner.getByRole('button', { name: 'New game' })).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'replay-end', 'The end of a replay: who won, and Close.');
+  const close = banner.getByRole('button', { name: 'Close' });
+  await hoverShot(page, FEATURE, 'replay-close-hover', 'The hover state of Close.', close, banner);
+  await page.keyboard.press('Escape');
+  await expect(banner).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'replay-final-board', 'The final board, with the banner closed.');
+
   await page.getByRole('button', { name: 'Back to the games' }).click();
   await expect(rows.first()).toBeVisible();
   await removeRun(request, RUN);
@@ -196,4 +214,41 @@ test('a long run: its progress, the run list, and stopping it', async ({ page, r
     row.getByRole('button', { name: `Delete ${LONG_RUN}` }),
   );
   await removeRun(request, LONG_RUN);
+});
+
+test('a run with a long name in the run list, and the link of a run that is gone', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const longName = `verify-${'long-name-'.repeat(12)}end`;
+  await page.goto('/replays');
+  const form = await fillRun(page, longName, 2);
+  await form.getByRole('button', { name: 'Start run' }).click();
+  await expect(page.getByRole('tab', { name: 'Statistics' })).toBeVisible({ timeout: 60_000 });
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByRole('button', { name: 'All runs' }).click();
+  const row = page.locator(`tr[data-run="${longName}"]`);
+  await expect(row).toBeVisible();
+  // The name wraps, so the other columns stay in the window.
+  await expect(row.getByRole('button', { name: `Delete ${longName}` })).toBeInViewport();
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'run-list-long-name',
+    'A long run name wraps in the run list at 1024 wide, and every column stays in view.',
+    page.getByRole('table', { name: 'Runs' }),
+  );
+  await page.setViewportSize({ width: 1600, height: 900 });
+
+  // The link of a deleted run says so once, with nothing else to do but go back.
+  await removeRun(request, longName);
+  await page.goto(`/replays?run=${longName}`);
+  await expect(page.getByText(/This server has no run named/)).toBeVisible();
+  await expect(page.locator('.replay-error')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete run' })).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'run-gone', 'The link of a run that was deleted.');
 });

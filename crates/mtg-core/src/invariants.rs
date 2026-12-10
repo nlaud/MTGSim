@@ -560,9 +560,11 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
         }
     }
 
-    // 2. Every attached_to points to a permanent that exists on the battlefield
+    // 2. Every attached_to points to a permanent that exists on the battlefield. While a spell
+    // or ability is being cast or activated, no state-based action is checked (rules 117.5,
+    // 601.2), so an Aura whose creature was sacrificed for a cost stays attached until it ends.
     let battlefield_ids: HashSet<GroupId> = game.battlefield.groups.iter().map(|g| g.id).collect();
-    for (g, _) in &all {
+    for (g, _) in all.iter().filter(|_| game.pending_cast.is_none()) {
         if let Some(target_id) = g.state.attached_to {
             if !battlefield_ids.contains(&target_id) {
                 return Err(InvariantError::DanglingAttachment {
@@ -767,22 +769,22 @@ pub fn check_decision_request_has_legal_answer(
     match req {
         DecisionRequest::Mulligan { .. } => Ok(()),
         DecisionRequest::OpeningHandActions { .. } => Ok(()),
-        DecisionRequest::LondonMulliganBottom { count, cards, .. } => {
-            if cards.len() < *count {
+        DecisionRequest::LondonMulliganBottom { seat, count, cards } => {
+            let held = hand_cards_offered(game, *seat, cards);
+            if held < *count {
                 Err(InvariantError::NoLegalDecision(format!(
-                    "LondonMulliganBottom requires {count} cards, but only {} provided",
-                    cards.len()
+                    "LondonMulliganBottom requires {count} cards, but only {held} provided"
                 )))
             } else {
                 Ok(())
             }
         }
         DecisionRequest::Priority { .. } => Ok(()),
-        DecisionRequest::DiscardToHandSize { count, cards, .. } => {
-            if cards.len() < *count {
+        DecisionRequest::DiscardToHandSize { seat, count, cards } => {
+            let held = hand_cards_offered(game, *seat, cards);
+            if held < *count {
                 Err(InvariantError::NoLegalDecision(format!(
-                    "DiscardToHandSize requires {count} cards, but only {} provided",
-                    cards.len()
+                    "DiscardToHandSize requires {count} cards, but only {held} provided"
                 )))
             } else {
                 Ok(())
@@ -981,6 +983,31 @@ fn accepted_or(game: &Game, decision: Decision, other: Decision) -> Option<Decis
 }
 
 /// Generates a valid legal decision for the pending request, prioritizing active choices.
+/// How many cards of the seat's hand the offered groups hold. A group of identical cards counts
+/// each card, since an answer may name its group once for each card.
+fn hand_cards_offered(game: &Game, seat: usize, cards: &[GroupId]) -> usize {
+    cards
+        .iter()
+        .filter_map(|id| game.players.get(seat)?.hand.find(*id))
+        .map(|group| group.qty.to_usize().unwrap_or(usize::MAX))
+        .fold(0, usize::saturating_add)
+}
+
+/// `count` cards from the offered groups of the seat's hand, naming a group once for each card.
+fn hand_picks(game: &Game, seat: usize, cards: &[GroupId], count: usize) -> Option<Vec<GroupId>> {
+    let mut picks = Vec::with_capacity(count);
+    for id in cards {
+        let held = game.players.get(seat)?.hand.find(*id)?.qty.to_usize();
+        let held = held.unwrap_or(usize::MAX);
+        let take = held.min(count - picks.len());
+        picks.extend(std::iter::repeat_n(*id, take));
+        if picks.len() == count {
+            return Some(picks);
+        }
+    }
+    (picks.len() == count).then_some(picks)
+}
+
 pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
     let req = game.pending_request.as_ref()?;
 
@@ -996,13 +1023,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 })
             }
         }
-        DecisionRequest::LondonMulliganBottom { cards, count, .. } => {
-            if cards.len() < *count {
-                None
-            } else {
-                let card_ids: Vec<GroupId> = cards.iter().take(*count).copied().collect();
-                Some(Decision::LondonMulliganBottom { card_ids })
-            }
+        DecisionRequest::LondonMulliganBottom { seat, cards, count } => {
+            hand_picks(game, *seat, cards, *count)
+                .map(|card_ids| Decision::LondonMulliganBottom { card_ids })
         }
         DecisionRequest::Priority { actions, .. } => {
             if actions.is_empty() {
@@ -1069,13 +1092,8 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 Some(Decision::PassPriority)
             }
         }
-        DecisionRequest::DiscardToHandSize { cards, count, .. } => {
-            if cards.len() < *count {
-                None
-            } else {
-                let card_ids: Vec<GroupId> = cards.iter().take(*count).copied().collect();
-                Some(Decision::Discard { card_ids })
-            }
+        DecisionRequest::DiscardToHandSize { seat, cards, count } => {
+            hand_picks(game, *seat, cards, *count).map(|card_ids| Decision::Discard { card_ids })
         }
         DecisionRequest::ChooseTargets {
             targets,
@@ -1238,6 +1256,7 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             min_modes,
             modes,
             legal_modes,
+            allow_repeat,
             ..
         } => {
             let mut pool: Vec<usize> = if legal_modes.is_empty() {
@@ -1245,7 +1264,17 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             } else {
                 legal_modes.clone()
             };
-            if pool.len() < *min_modes {
+            if *allow_repeat {
+                // A mode may be chosen more than once (rule 700.2d).
+                if pool.is_empty() {
+                    None
+                } else {
+                    let chosen = (0..(*min_modes).max(1))
+                        .map(|_| pool[rng.next_bounded(pool.len() as u64) as usize])
+                        .collect();
+                    Some(Decision::ChooseModes { modes: chosen })
+                }
+            } else if pool.len() < *min_modes {
                 None
             } else {
                 let mut chosen = Vec::new();

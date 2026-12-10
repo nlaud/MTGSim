@@ -147,6 +147,7 @@ import {
 } from './table/boardPick';
 import type { Picked } from './table/boardPick';
 import { opponentSeatsInTurnOrder } from './table/multiplayerLayout';
+import { isChapterChoice } from './table/faceChoice';
 import './table/table.css';
 
 /**
@@ -246,6 +247,9 @@ function choiceText(
       if (request.options.every((option) => option.isStickerKeeper)) {
         return `${name} chooses the card that keeps the stickers`;
       }
+      if (isChapterChoice(request.options)) {
+        return `${name} chooses the chapter to start on`;
+      }
       return request.options.every((option) => option.isArrangement)
         ? `${name} orders the cards`
         : `${name} chooses a face`;
@@ -309,7 +313,10 @@ interface ActiveGameScreenProps {
   onLeaveGame?: (() => void) | undefined;
   gameId?: string | undefined;
   onError?: ((msg: string) => void) | undefined;
-  onSwitchGame?: ((newGameId: string) => void) | undefined;
+  /** Goes on in another game, such as a rewound copy, from the same point of view. */
+  onSwitchGame?: ((newGameId: string, pov: PointOfView) => void) | undefined;
+  /** The point of view the game opens with. */
+  initialPov?: PointOfView | undefined;
   readOnly?: boolean | undefined;
   readOnlyFrame?: ReplayFrameResponse | null | undefined;
   readOnlyPov?: PointOfView | undefined;
@@ -322,6 +329,7 @@ function ActiveGameScreen({
   onError,
   onSwitchGame,
   onLeaveGame,
+  initialPov = 0,
   readOnly = false,
   readOnlyFrame = null,
   readOnlyPov,
@@ -340,7 +348,7 @@ function ActiveGameScreen({
       onLeaveGame();
     }
   };
-  const [internalPov, setInternalPov] = useState<PointOfView>(0);
+  const [internalPov, setInternalPov] = useState<PointOfView>(initialPov);
   const pov = readOnly && readOnlyPov !== undefined ? readOnlyPov : internalPov;
 
   // Game Views
@@ -1028,6 +1036,10 @@ function ActiveGameScreen({
       ? readOnlyFrame.decisionRequest
       : (fullRequest ?? Object.values(seatRequests).find(Boolean) ?? null);
 
+  // A replay hides the game over banner on request, to show the final board. The banner of a
+  // later frame shows again.
+  const [closedGameOver, setClosedGameOver] = useState<DecisionRequest | null>(null);
+
   // Cards that only the pending choice names, such as revealed cards of a library.
   useEffect(() => {
     for (const id of cardIdsOfRequest(activeRequest)) ensureCard(id);
@@ -1596,7 +1608,8 @@ function ActiveGameScreen({
     try {
       const replay = await fetchGameReplay(gameId);
       const newGameId = await startReplayGame({ replay, upto });
-      onSwitchGame?.(newGameId);
+      // The rewound game opens from the same point of view, such as the Sandbox.
+      onSwitchGame?.(newGameId, povRef.current);
     } catch (err: unknown) {
       // The game goes on: the failed rewind is said on the table like any refused action.
       notify(err instanceof Error ? err.message : 'Rewind failed');
@@ -2137,7 +2150,7 @@ function ActiveGameScreen({
                 {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
               </div>
               <div className="viewer-seat-area">{renderSeat(viewerSeat, true)}</div>
-              {activeRequest?.kind === 'gameOver' && (
+              {activeRequest?.kind === 'gameOver' && activeRequest !== closedGameOver && (
                 <GameOverBanner
                   winnerName={
                     activeRequest.winner === null
@@ -2147,7 +2160,14 @@ function ActiveGameScreen({
                   }
                   reason={activeRequest.reason}
                   details={currentView.log.filter((line) => line.includes(' lost: '))}
-                  onNewGame={handleNewGame}
+                  onNewGame={readOnly ? undefined : handleNewGame}
+                  onClose={
+                    readOnly
+                      ? () => {
+                          setClosedGameOver(activeRequest);
+                        }
+                      : undefined
+                  }
                 />
               )}
               {/* The hand floats over the bottom of the battlefield. It shows the top of its
@@ -2915,9 +2935,13 @@ export function TableScreen(props?: TableScreenProps) {
     setSearchParams({});
   }, [setSearchParams]);
 
+  // The point of view that a game switched to opens with, such as the Sandbox after a rewind.
+  const [carriedPov, setCarriedPov] = useState<{ gameId: string; pov: PointOfView } | null>(null);
+
   const handleSwitchGame = useCallback(
-    (newId: string) => {
+    (newId: string, pov: PointOfView) => {
       setErrorMessage(null);
+      setCarriedPov({ gameId: newId, pov });
       setSearchParams({ game: newId });
     },
     [setSearchParams],
@@ -2946,6 +2970,7 @@ export function TableScreen(props?: TableScreenProps) {
       onError={handleError}
       onSwitchGame={handleSwitchGame}
       onLeaveGame={handleLeaveGame}
+      initialPov={carriedPov?.gameId === gameId ? carriedPov.pov : undefined}
     />
   );
 }

@@ -537,15 +537,22 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             min_modes,
             max_modes,
             cancellable,
+            allow_repeat,
             ..
         } => {
             if *cancellable {
                 raw.push(Decision::CancelCast);
             }
             let mut tries: Vec<Vec<usize>> = Vec::new();
-            let lens = [*min_modes, (*max_modes).min(legal_modes.len())];
-            for len in lens {
-                tries.push(legal_modes.iter().take(len).copied().collect());
+            // A spell that may choose a mode more than once can choose more modes than are
+            // legal (rule 700.2d), so it cycles through them.
+            let most = if *allow_repeat {
+                *max_modes
+            } else {
+                (*max_modes).min(legal_modes.len())
+            };
+            for len in [*min_modes, most] {
+                tries.push(legal_modes.iter().cycle().take(len).copied().collect());
             }
             // A mode with pawprints may push a long choice over the budget, so try one mode too.
             tries.push(legal_modes.iter().take(1).copied().collect());
@@ -1232,14 +1239,26 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             min_modes,
             max_modes,
             cancellable,
+            allow_repeat,
             ..
         } => {
             let mut list = Vec::new();
             if *cancellable {
                 list.push(Decision::CancelCast);
             }
-            for k in *min_modes..=(*max_modes).min(legal_modes.len()) {
-                for comb in combinations(legal_modes, k) {
+            // A mode may be chosen more than once when the spell allows it (rule 700.2d).
+            let most = if *allow_repeat {
+                *max_modes
+            } else {
+                (*max_modes).min(legal_modes.len())
+            };
+            for k in *min_modes..=most {
+                let choices = if *allow_repeat {
+                    multisets(legal_modes, k)
+                } else {
+                    combinations(legal_modes, k)
+                };
+                for comb in choices {
                     if req.allows_modes(&comb) {
                         list.push(Decision::ChooseModes { modes: comb });
                     }
@@ -1574,6 +1593,22 @@ fn pile_splits(count: usize) -> Vec<Vec<usize>> {
         .collect()
 }
 
+/// Every choice of `k` items where an item may be chosen more than once, each in the order of
+/// `items`.
+fn multisets<T: Clone>(items: &[T], k: usize) -> Vec<Vec<T>> {
+    if k == 0 {
+        return vec![Vec::new()];
+    }
+    let mut res = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        for mut rest in multisets(&items[i..], k - 1) {
+            rest.insert(0, item.clone());
+            res.push(rest);
+        }
+    }
+    res
+}
+
 fn combinations<T: Clone>(items: &[T], k: usize) -> Vec<Vec<T>> {
     if k == 0 {
         return vec![Vec::new()];
@@ -1629,4 +1664,28 @@ fn cartesian_product<T: Clone>(pools: &[Vec<T>]) -> Vec<Vec<T>> {
 fn most_cards(options: &[GroupId], max: Option<u32>) -> Vec<GroupId> {
     let max = max.map_or(options.len(), |max| max as usize);
     options.iter().copied().take(max).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{combinations, multisets};
+
+    #[test]
+    fn multisets_choose_an_item_more_than_once() {
+        assert_eq!(
+            multisets(&[0, 1], 3),
+            vec![vec![0, 0, 0], vec![0, 0, 1], vec![0, 1, 1], vec![1, 1, 1]]
+        );
+        assert_eq!(multisets::<usize>(&[], 2), Vec::<Vec<usize>>::new());
+        assert_eq!(multisets(&[4], 0), vec![Vec::<i32>::new()]);
+    }
+
+    #[test]
+    fn combinations_never_repeat_an_item() {
+        assert_eq!(
+            combinations(&[0, 1, 2], 2),
+            vec![vec![0, 1], vec![0, 2], vec![1, 2]]
+        );
+        assert!(combinations(&[0, 1], 3).is_empty());
+    }
 }

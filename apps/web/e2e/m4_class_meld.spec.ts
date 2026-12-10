@@ -3,6 +3,7 @@ import {
   CARD,
   clickHandCard,
   countCard,
+  life,
   moveCard,
   passOnce,
   seedDeck,
@@ -74,6 +75,7 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
       timeout: 10000,
     });
     await takeSeat(page, me);
+    const lifeBefore = Number(await life(page, me));
     await clickHandCard(page, 'Synthetic Epic');
     await passOnce(page);
     const dialog = page.getByRole('dialog', { name: /Choose chapter/ });
@@ -83,6 +85,11 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     await dialog.getByRole('button', { name: /confirm/i }).click();
     const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Epic' });
     await expect(tile.locator('.badge-lore')).toContainText('Lore 2/3', { timeout: 10000 });
+    // Only chapter II triggers: chapter I is skipped (rule 702.155a).
+    await passOnce(page);
+    await expect
+      .poll(async () => Number(await life(page, me)), { timeout: 10000 })
+      .toBe(lifeBefore + 10);
     await takeScreenshot(page, 'm4-read-ahead-chapter-2.png');
   });
 
