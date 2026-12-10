@@ -1,0 +1,49 @@
+rule 506.2a
+rule 508.1
+rule 508.1b
+title In a multiplayer game the attacking player picks the defended opponent as part of declaring attackers, and may defend a planeswalker instead of a player
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+
+test "without the option to attack several players every attacker goes to one defending player"
+    given option attack_multiple_players false
+    and seat 1 battlefield: Test Bear x2
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bear against seat 2 and Test Bear against seat 3
+    when seat 1 attacks with Test Bear against seat 3
+    and all pass
+    then seat 3 life is 18
+    and seat 2 life is 20
+
+test "with the option to attack several players each attacker names its own defender"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Bear x2
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Bear against seat 3
+    and all pass
+    then seat 2 life is 18
+    and seat 3 life is 18
+
+test "the declaration names a planeswalker of the defending player and not a player"
+    given option attack_multiple_players false
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 "Test Sage"
+    and all pass
+    then seat 2 life is 20
+    and seat 2 battlefield has Test Sage x1 counters loyalty: 1
+
+test "a planeswalker of a different opponent cannot be mixed in without the option"
+    given option attack_multiple_players false
+    and seat 1 battlefield: Test Bear x2
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bear against seat 2 "Test Sage" and Test Bear against seat 3

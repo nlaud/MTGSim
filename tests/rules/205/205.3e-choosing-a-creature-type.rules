@@ -1,0 +1,53 @@
+rule 205.3e
+title A player choosing a creature type must pick a single valid creature subtype
+
+card "Test Plains" Land - Plains
+card "Test Banner" {1} Artifact: As ~ enters, choose a creature type.\nCreatures you control of the chosen type get +3/+1.
+card "Test Goblin" {1} Creature - Goblin 2/2
+card "Test Soldier" {1} Creature - Human Soldier 2/2
+card "Test Doctor" {1} Creature - Time Lord 1/3
+card "Test Kind Lock" {1} Artifact: As ~ enters, choose a card type.\nActivated abilities of permanents of the chosen type can't be activated.
+card "Test Rod" {0} Artifact: {T}: You gain 1 life.
+card "Test Priest" {1} Creature - Cleric 1/1: {T}: You gain 1 life.
+
+test "only valid single creature subtypes are accepted and pump matching creatures"
+    given seat 1 hand: Test Banner x1
+    and seat 1 battlefield: Test Plains x1, Test Goblin x1, Test Soldier x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and all pass
+    then seat 1 is refused choosing the creature type "Artifact"
+    and seat 1 is refused choosing the creature type "Plains"
+    and seat 1 is refused choosing the creature type "Goblin Soldier"
+    and seat 1 is refused choosing the creature type "InventedType"
+    when seat 1 chooses the creature type "Goblin"
+    then Test Goblin is 5/3
+    and Test Soldier is 2/2
+
+test "a two-word creature type is valid"
+    given seat 1 hand: Test Banner x1
+    and seat 1 battlefield: Test Plains x1, Test Doctor x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and all pass
+    when seat 1 chooses the creature type "Time Lord"
+    then Test Doctor is 4/4
+
+test "of the chosen type means the card type when a card type was chosen"
+    given seat 1 hand: Test Kind Lock x1
+    and seat 1 battlefield: Test Plains x1, Test Rod x1, Test Priest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kind Lock
+    and all pass
+    and seat 1 chooses the option "artifact"
+    then seat 1 cannot activate Test Rod
+    and seat 1 can activate Test Priest
+
+test "a bot can answer the choice of a creature type"
+    given seat 1 hand: Test Banner x1
+    and seat 1 battlefield: Test Plains x1, Test Goblin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and all pass
+    and a bot answers
+    then seat 1 is asked to priority

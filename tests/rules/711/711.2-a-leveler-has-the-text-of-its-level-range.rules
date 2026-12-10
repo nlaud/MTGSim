@@ -1,0 +1,39 @@
+rule 711.2
+rule 711.2a
+rule 711.2b
+rule 711.4
+rule 711.5
+rule 711.6
+title A leveler has the power, toughness and abilities of the level symbol its level counters reach
+
+card "Test Forest" Land - Forest
+card "Test Leveler" {1}{G} Creature - Beast 0/1: Level up {1}\nLEVEL 1-2\n2/3\nFlying\nLEVEL 3+\n4/5\nTrample
+card "Test Wall" {1}{G} Creature - Wall 0/4: Defender
+
+test "with fewer counters than the first range a leveler has the uppermost power and toughness"
+    given seat 1 battlefield: Test Forest x2, Test Leveler x1
+    given turn 3 main1, seat 1
+    then Test Leveler is 0/1
+
+test "level up adds a level counter and moves the creature into the first range, with flying"
+    given seat 1 battlefield: Test Forest x3, Test Leveler x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Leveler
+    and all pass
+    then Test Leveler has 1 level counters
+    and Test Leveler is 2/3
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Leveler against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Leveler with Test Wall
+
+test "a leveler with enough counters leaves the first range and loses its flying"
+    given seat 1 battlefield: Test Forest x3, Test Leveler x1 counters level: 3
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 main1, seat 1
+    then Test Leveler is 4/5
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Leveler against seat 2
+    given turn 3 declareblockers, seat 2
+    when seat 2 blocks Test Leveler with Test Wall

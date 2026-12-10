@@ -1,0 +1,40 @@
+rule 303.4f
+rule 707.2
+title A permanent that enters as a copy of an Aura, and a token that is a copy of one, enchant what their controller chooses
+
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Ox" {1}{G} Creature - Ox 4/4
+card "Test Chain" {1}{W} Enchantment - Aura: Enchant creature\nEnchanted creature gets -1/-1.
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have ~ enter as a copy of any nonland permanent on the battlefield.
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target enchantment.
+
+test "a creature card that enters as a copy of an aura enchants a creature"
+    given seat 2 battlefield: Test Bear x1, Test Chain x1
+    and seat 1 hand: Test Mimic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 2 "Test Chain"
+    then Test Bear is 1/1
+
+test "its controller chooses among several creatures"
+    given seat 2 battlefield: Test Bear x1, Test Chain x1
+    and seat 1 hand: Test Mimic x1, Test Ox x1
+    and seat 1 battlefield: Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 2 enchants seat 2 "Test Bear"
+    and seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 2 "Test Chain"
+    then seat 1 is asked to attachment
+    when seat 1 enchants seat 1 "Test Ox"
+    then Test Ox is 3/3
+    and Test Bear is 2/2
+
+test "a token that is a copy of an aura enchants a creature"
+    given seat 2 battlefield: Test Bear x1, Test Chain x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 2 "Test Chain"
+    and all pass
+    then Test Bear is 1/1

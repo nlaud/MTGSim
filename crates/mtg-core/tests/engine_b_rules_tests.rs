@@ -281,6 +281,8 @@ fn modal_catalog() -> SimpleCatalog {
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
                 kicked_selection: None,
+                allow_repeat: false,
+                chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![
                     Mode {
                         description: "Destroy target creature.".into(),
@@ -288,6 +290,8 @@ fn modal_catalog() -> SimpleCatalog {
                             target: Affected::Target(creature_spec.clone()),
                         }],
                         targets: vec![creature_spec],
+                        costs: Vec::new(),
+                        pawprints: 0,
                     },
                     Mode {
                         description: "You gain 3 life.".into(),
@@ -296,6 +300,8 @@ fn modal_catalog() -> SimpleCatalog {
                             player: PlayerRef::You,
                         }],
                         targets: vec![],
+                        costs: Vec::new(),
+                        pawprints: 0,
                     },
                 ],
             })])],
@@ -314,6 +320,8 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             player: PlayerRef::You,
         }],
         targets: vec![],
+        costs: Vec::new(),
+        pawprints: 0,
     };
     cat.add(CardDef::from_face(
         "test-inscription",
@@ -325,6 +333,8 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
                 kicked_selection: Some(ModeSelection::AnyNumber),
+                allow_repeat: false,
+                chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![mode("You gain 1 life.", 1), mode("You gain 2 life.", 2)],
             })])],
             ..Default::default()
@@ -907,6 +917,8 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
             x_value: None,
             effects: vec![],
             trigger_context: None,
+            granter: None,
+            copy_link: None,
         };
         game.stack.push_top(Group::new(
             id,
@@ -975,6 +987,7 @@ fn rule_733_repeat_follows_objects_that_swap_roles() {
         times: Qty::from(5),
     })
     .expect("the shortcut follows the keys");
+    game.submit(Decision::AcceptShortcut).expect("accepted");
 }
 
 fn ward_game() -> (Game, GroupId, GroupId) {
@@ -1096,6 +1109,7 @@ fn mdfc_catalog() -> SimpleCatalog {
             player: PlayerRef::You,
         }])],
         ability_texts: Vec::new(),
+        rooms: Vec::new(),
     };
     let land_face = CardFace {
         name: "Test MDFC Land Face".to_string(),
@@ -1113,6 +1127,7 @@ fn mdfc_catalog() -> SimpleCatalog {
         keywords: Vec::new(),
         abilities: Vec::new(),
         ability_texts: Vec::new(),
+        rooms: Vec::new(),
     };
     cat.add(CardDef::with_faces(
         "test-mdfc-card",
@@ -1253,6 +1268,7 @@ fn timing_catalog() -> SimpleCatalog {
             player: PlayerRef::You,
         }])],
         ability_texts: Vec::new(),
+        rooms: Vec::new(),
     };
     let land = CardFace {
         name: "Test Land".to_string(),

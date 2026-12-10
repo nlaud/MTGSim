@@ -1,0 +1,56 @@
+rule 903.11
+rule 903.11a
+title Traditional outside-the-game cards are excluded in Commander and allowed ones must be unique and within color identity
+
+card "Test Plains" Basic Land - Plains
+card "Test Warden" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Squire" {1}{W} Creature - Soldier 2/1
+card "Test Pet" {1}{W} Creature - Cat 2/2: Companion - Each permanent card in your starting deck has mana value 1 or less.
+card "Test Hydra" {2}{G} Creature - Hydra 3/3: Companion - Each permanent card in your starting deck has mana value 1 or less.
+
+test "sideboards are disallowed in Commander while a legal companion may be brought in via its special action"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Plains x99
+    and seat 1 sideboard: Test Squire x1
+    then seat 1 commander deck is not legal
+    given seat 2 deck: Test Plains x60
+    and seat 2 sideboard: Test Squire x1
+    then seat 2 modern deck is legal
+    given seat 3 commander: Test Warden
+    and seat 3 companion: Test Pet
+    and seat 3 deck: Test Plains x99
+    then seat 3 commander deck is legal
+    given option format commander
+    and seat 1 commander: Test Warden
+    and seat 1 companion: Test Pet
+    and seat 1 battlefield: Test Plains x3
+    given turn 1 main1, seat 1
+    when seat 1 takes the companion
+    then seat 1 hand has Test Pet x1
+    and Test Plains is tapped
+
+test "a card from outside the game cannot share a name with a card in the starting deck or exceed color identity"
+    given seat 1 commander: Test Warden
+    and seat 1 companion: Test Pet
+    and seat 1 deck: Test Pet x1, Test Plains x98
+    then seat 1 commander deck is not legal
+    given seat 2 commander: Test Warden
+    and seat 2 companion: Test Hydra
+    and seat 2 deck: Test Plains x99
+    then seat 2 commander deck is not legal
+
+test "an off-color companion cannot be brought into a Commander game"
+    given option format commander
+    and seat 1 commander: Test Warden
+    and seat 1 companion: Test Hydra
+    and seat 1 battlefield: Test Plains x3
+    given turn 1 main1, seat 1
+    then the engine refuses that seat 1 takes the companion
+
+test "a companion matching a card owned in the current game cannot be brought into a Commander game"
+    given option format commander
+    and seat 1 commander: Test Warden
+    and seat 1 companion: Test Pet
+    and seat 1 battlefield: Test Plains x3, Test Pet x1
+    given turn 1 main1, seat 1
+    then the engine refuses that seat 1 takes the companion

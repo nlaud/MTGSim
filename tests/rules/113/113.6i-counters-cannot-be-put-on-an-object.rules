@@ -1,0 +1,35 @@
+rule 113.6i
+title A statement that counters cannot be put on an object works as it enters and while it is on the battlefield
+
+card "Test Forest" Land - Forest
+card "Test Boost" {G} Instant: Put a +1/+1 counter on target creature.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bare Hide" {1}{G} Creature - Beast 2/2: ~ enters with two +1/+1 counters on it.\n~ can't have counters put on it.
+card "Test Fat Hide" {1}{G} Creature - Beast 2/2: ~ enters with two +1/+1 counters on it.
+
+test "a creature that cannot have counters enters without the counters it would enter with"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bare Hide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bare Hide
+    and seat 1 pays automatically
+    and all pass
+    then Test Bare Hide is 2/2
+
+test "the same creature without that statement enters with its counters"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Fat Hide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fat Hide
+    and seat 1 pays automatically
+    and all pass
+    then Test Fat Hide is 4/4
+
+test "a counter that would be put on such a creature later is not put on it"
+    given seat 1 battlefield: Test Forest x1, Test Bare Hide x1, Test Bear x1
+    and seat 1 hand: Test Boost x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Bare Hide"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bare Hide is 2/2

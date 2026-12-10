@@ -12,21 +12,35 @@ fn store() -> &'static RwLock<HashMap<String, String>> {
     STORE.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-/// Registers one subtype by its capitalized name, e.g. "Elf".
-pub fn register_subtype(name: &str) {
+fn creature_store() -> &'static RwLock<HashMap<String, String>> {
+    static STORE: OnceLock<RwLock<HashMap<String, String>>> = OnceLock::new();
+    STORE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn insert_into(map: &RwLock<HashMap<String, String>>, name: &str) {
     let name = name.trim();
     if name.is_empty() {
         return;
     }
     let key = name.to_lowercase();
-    if let Ok(read) = store().read()
+    if let Ok(read) = map.read()
         && read.contains_key(&key)
     {
         return;
     }
-    if let Ok(mut write) = store().write() {
+    if let Ok(mut write) = map.write() {
         write.insert(key, name.to_string());
     }
+}
+
+/// Registers one subtype by its capitalized name, e.g. "Elf".
+pub fn register_subtype(name: &str) {
+    insert_into(store(), name);
+}
+
+/// Registers one creature subtype by its capitalized name, e.g. "Elf" (rule 205.3m).
+pub fn register_creature_subtype(name: &str) {
+    insert_into(creature_store(), name);
 }
 
 /// Registers every subtype named on a type line such as "Legendary Creature - Elf Druid".
@@ -34,13 +48,50 @@ pub fn register_subtype(name: &str) {
 pub fn register_type_line(type_line: &str) {
     for face in type_line.split("//") {
         let mut halves = face.split(['-', '\u{2014}']);
-        let _types = halves.next();
+        let types = halves.next().unwrap_or("");
+        let is_creature_or_kindred = types
+            .split_whitespace()
+            .any(|w| w.eq_ignore_ascii_case("creature") || w.eq_ignore_ascii_case("kindred"));
         if let Some(subtypes) = halves.next() {
-            for word in subtypes.split_whitespace() {
-                register_subtype(word);
+            let words: Vec<&str> = subtypes.split_whitespace().collect();
+            let mut i = 0;
+            while i < words.len() {
+                if words[i].eq_ignore_ascii_case("time")
+                    && words
+                        .get(i + 1)
+                        .is_some_and(|w| w.eq_ignore_ascii_case("lord"))
+                {
+                    register_subtype("Time Lord");
+                    if is_creature_or_kindred {
+                        register_creature_subtype("Time Lord");
+                    }
+                    i += 2;
+                    continue;
+                }
+                register_subtype(words[i]);
+                if is_creature_or_kindred {
+                    register_creature_subtype(words[i]);
+                }
+                i += 1;
             }
         }
     }
+}
+
+/// Looks up an exact single creature subtype, case-insensitively (rule 205.3e).
+pub fn lookup_creature_subtype(word: &str) -> Option<String> {
+    let key = word.trim().to_lowercase();
+    creature_store().read().ok()?.get(&key).cloned()
+}
+
+/// All registered creature subtypes, sorted alphabetically (rule 205.3m).
+pub fn all_creature_subtypes() -> Vec<String> {
+    let Ok(read) = creature_store().read() else {
+        return Vec::new();
+    };
+    let mut all: Vec<String> = read.values().cloned().collect();
+    all.sort();
+    all
 }
 
 /// Number of registered subtypes.

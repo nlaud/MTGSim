@@ -1,0 +1,18 @@
+rule 306.4
+title Two planeswalkers with the same subtype can share the battlefield, and only the legend rule applies to legendary planeswalkers with the same name
+
+card "Test Sage" {2}{U} Legendary Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Adept" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+
+test "two planeswalkers with the same planeswalker type and different names stay on the battlefield"
+    given seat 1 battlefield: Test Sage x1 counters loyalty: 3, Test Adept x1 counters loyalty: 3
+    given turn 1 main1, seat 1
+    then seat 1 battlefield has Test Sage x1, Test Adept x1
+
+test "two legendary planeswalkers with the same name trigger the legend rule"
+    given seat 1 battlefield: Test Sage x1 counters loyalty: 3, Test Sage x1 counters loyalty: 4
+    given turn 1 main1, seat 1
+    then seat 1 is asked to legend
+    when seat 1 keeps legend 1
+    then seat 1 battlefield has Test Sage x1
+    and seat 1 graveyard has Test Sage x1

@@ -104,6 +104,42 @@
   display: none;
 }
 
+/* Day or night, shown while the game has either designation (rule 732.1). */
+.second-bar .day-night {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--t-line);
+  border-radius: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.second-bar .day-night.day {
+  color: #f2d27a;
+  background: #3d3413;
+}
+.second-bar .day-night.night {
+  color: #b9c4ff;
+  background: #1c2142;
+}
+.day-night-icon {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.day-night.day .day-night-icon {
+  background: #f2c94c;
+  box-shadow: 0 0 6px #f2c94c;
+}
+.day-night.night .day-night-icon {
+  background: transparent;
+  box-shadow: inset -3px -1px 0 0 #b9c4ff;
+}
+
 .second-bar .pov-control {
   display: flex;
   align-items: center;
@@ -183,7 +219,9 @@
    * What one seat needs besides the cards of its two lanes: the name bar and the seat
    * padding, the row padding above and below each lane, and the move of an attacker.
    */
-  --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push));
+  --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push) + var(--seat-extra));
+  /* The row of an opponent's hand cards, when the point of view shows them. */
+  --seat-extra: 0px;
   /*
    * The height each lane gives its cards. A tapped card is as tall as the tile is wide, and
    * an untapped one is as tall as the tile, so the tile fits the lane either way.
@@ -199,8 +237,18 @@
 .table-screen[data-seats='4'] .table-field {
   --seats: 2;
   --tile-min: 44px;
-  --seat-fixed: calc(34px + 4 * var(--row-pad) + var(--attack-push));
+  /* The seat bar is 49px tall, with 4px of seat padding above and below and a 2px gap. */
+  --seat-fixed: calc(59px + 4 * var(--row-pad) + var(--attack-push) + var(--seat-extra));
   padding-bottom: calc(var(--hand-peek) + 12px);
+}
+
+/*
+ * The Sandbox and a replay with full information show the hand cards of the opponents in a
+ * row above their lanes. The lanes give it its height, so their cards still fit.
+ */
+.table-field:has(.other-seats .revealed-hand-row) {
+  /* 50px cards, 4px of padding above and below, and a 2px margin. */
+  --seat-extra: 60px;
 }
 
 .other-seats {
@@ -338,7 +386,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
-  align-items: baseline;
+  /* Everything on the seat line, from the name to the dungeon card, sits on one center line. */
+  align-items: center;
   color: var(--t-muted);
   min-width: 0;
 }
@@ -918,6 +967,16 @@
   right: -4px;
 }
 
+/*
+ * A tapped card shows its name down its left side, so the badge goes to the top right corner
+ * of the turned card instead, clear of the name and of the copies behind it.
+ */
+.bf-tile.tapped .count {
+  left: auto;
+  /* The turned card is as wide as the tile is tall, centered on the tile. */
+  right: calc(-4px + (var(--tile-w) - var(--tile-h)) / 2);
+}
+
 .bf-tile:hover {
   z-index: 4;
 }
@@ -985,6 +1044,11 @@
   border: 1px solid var(--t-line);
   border-radius: 8px;
   background: var(--t-bg);
+}
+
+/* An ability with no card, such as the one of the monarch, has no art in front. */
+.stk.stk-no-art {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .stk img {
@@ -1083,6 +1147,8 @@
   display: flex;
   flex-direction: column;
   position: relative;
+  /* A hand too wide for the table scrolls, and leaves room for the second hand. */
+  min-width: 0;
   max-width: 100%;
   pointer-events: auto;
   border: 1px solid var(--t-line);
@@ -1100,6 +1166,11 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .hand-wrapper:has(.hand-controls),
 .hand-wrapper:has(.dragging) {
   transform: none;
+}
+
+/* A card dragged out of the hand: the hand folds, so the table shows where the card goes. */
+.hand-wrapper:has(.dragged-out) {
+  transform: translateY(calc(100% - var(--hand-peek)));
 }
 
 /* A card just played or cast from the hand: it folds so the card is seen landing. */
@@ -1216,6 +1287,22 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   filter: drop-shadow(0 10px 16px rgb(0 0 0 / 0.6));
 }
 
+/* The copy of a card that is out of the hand. It is over the table, where the hand does not
+   cut it off. Letting go of it plays the card. */
+.hand-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  transition: none;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.65));
+}
+
+.hand-drag-ghost .zone-tag {
+  display: none;
+}
+
 .hand-card .count {
   position: absolute;
   top: 5px;
@@ -1274,8 +1361,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
  * and opens like the hand, and each card says which zone it is in.
  */
 .outside-hand {
-  flex-shrink: 1;
-  min-width: 0;
+  flex-shrink: 0;
+  max-width: 45%;
 }
 
 .outside-hand .hand {
@@ -1373,7 +1460,9 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .auto-pay-btn kbd,
 .btn-confirm kbd,
 .modal-foot button kbd,
-.dialog-btn kbd {
+.dialog-btn kbd,
+.cancel-cast-btn kbd,
+.game-over-new kbd {
   margin-left: 8px;
   padding: 0 4px;
   border: 1px solid rgb(6 20 28 / 0.35);
@@ -1382,6 +1471,13 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   font-size: 10px;
   font-weight: 600;
   opacity: 0.7;
+}
+
+/* A dark button needs a light border around the key. */
+.modal-foot .btn2:not(.pri) kbd,
+.cancel-cast-btn kbd,
+.game-over-new:not(.pri) kbd {
+  border-color: var(--t-line);
 }
 
 .pass-status {
@@ -1522,6 +1618,17 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   font-size: 11px;
   font-family: inherit;
   min-width: 0;
+}
+
+/* What is wrong with a field, under it. */
+.form-row .form-error {
+  margin: 0;
+  color: var(--t-danger);
+  font-size: 10px;
+}
+
+.form-row input[aria-invalid='true'] {
+  border-color: var(--t-danger);
 }
 
 .form-row.checkbox-row {
@@ -1850,6 +1957,7 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   }
 
   .sandbox-form .form-row:has(#token-name),
+  .sandbox-form .token-keywords,
   .sandbox-form .sandbox-btn {
     grid-column: 1 / -1;
   }
@@ -1866,7 +1974,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
     order: 3;
   }
 
-  .sandbox-form .pt-row {
+  .sandbox-form .pt-row,
+  .sandbox-form .token-keywords {
     order: 4;
   }
 
@@ -1874,8 +1983,19 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
     order: 5;
   }
 
+  /* Power and toughness share half the form, so their boxes take the room that is left. */
+  .sandbox-form .pt-row {
+    gap: 4px;
+  }
+
+  .sandbox-form .pt-row div {
+    flex: 1 1 0;
+  }
+
   .sandbox-form .pt-row input {
-    width: 40px;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
   }
 
   .sandbox-section-title {
@@ -2048,6 +2168,27 @@ html.vt-pov .hand-dock {
 }
 
 /*
+ * A creature that charges in combat damage leaves its row and passes in front of every seat
+ * (combatAnimation.ts). A row scrolled sideways keeps showing the same cards, and clips only at
+ * its sides.
+ */
+.lanes.charging {
+  z-index: 100;
+}
+
+.row.charging {
+  overflow: visible;
+}
+
+.row.charging.scrolled {
+  clip-path: inset(-100vh 0);
+}
+
+.row.charging.scrolled > * {
+  translate: calc(-1 * var(--charge-scroll, 0px)) 0;
+}
+
+/*
  * Tile highlights. The outline and the glow go on the front card and on each copy behind it,
  * so they follow the rounded corners and the shape of a pile, and turn with a tapped tile.
  * --hl is the outline color and --glow the glow color.
@@ -2071,6 +2212,11 @@ html.vt-pov .hand-dock {
 }
 
 /* A permanent with an ability the player can activate now, glowing like a playable card. */
+.bf-attach.can-activate {
+  outline: 2px solid var(--t-playable);
+  box-shadow: 0 0 10px var(--t-playable-glow);
+}
+
 .bf-tile.can-activate {
   --hl: var(--t-playable);
   --glow: var(--t-playable-glow);
@@ -2261,6 +2407,11 @@ html.vt-pov .hand-dock {
   gap: 14px;
 }
 
+/* The window takes focus when it opens, so that no card or option in it looks picked. */
+.modal.table-dialog:focus {
+  outline: none;
+}
+
 .table-dialog form {
   display: flex;
   flex-direction: column;
@@ -2301,6 +2452,11 @@ html.vt-pov .hand-dock {
 
 .table-dialog .modal-foot {
   margin-top: 6px;
+}
+
+/* A footer without a hint keeps its buttons on the right, where the others have them. */
+.table-dialog .table-dialog-buttons:only-child {
+  margin-left: auto;
 }
 
 .table-dialog-buttons {
@@ -2528,7 +2684,9 @@ html.vt-pov .hand-dock {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px 6px 7px;
+  justify-content: center;
+  min-width: 48px;
+  padding: 6px 12px;
   border: 1px solid var(--t-line);
   border-radius: 999px;
   background: transparent;
@@ -2536,6 +2694,11 @@ html.vt-pov .hand-dock {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* A round mana symbol sits closer to the round end of the button than text does. */
+.color-pick:has(.mana-pip) {
+  padding-left: 7px;
 }
 
 .color-pick:hover,
@@ -2685,6 +2848,11 @@ html.vt-pov .hand-dock {
   gap: 8px;
 }
 
+.zoom-wrap .dungeon-face {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .zoom-wrap .zoom {
   position: static;
   flex: 1 1 0;
@@ -2693,14 +2861,14 @@ html.vt-pov .hand-dock {
   height: 100%;
 }
 
+/* What is in effect sits beside the card, so it never covers the text of the card. */
 .zoom-notes {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  margin: 0;
+  right: calc(100% + 8px);
+  bottom: 0;
+  width: max-content;
+  max-width: 210px;
   padding: 8px 10px;
-  list-style: none;
   border: 1px solid var(--t-line);
   border-radius: 8px;
   background: rgb(18 22 27 / 0.92);
@@ -2710,9 +2878,43 @@ html.vt-pov .hand-dock {
   line-height: 1.5;
 }
 
+.zoom-notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zoom-wrap[data-notes='right'] .zoom-notes {
+  right: auto;
+  left: calc(100% + 8px);
+}
+
+/* The pinned zoom of a permanent leads to the list of its effects. */
+.zoom-why {
+  width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.zoom-notes ul + .zoom-why {
+  margin-top: 8px;
+}
+
+.zoom-why:hover,
+.zoom-why:focus-visible {
+  border-color: var(--t-accent);
+  color: var(--t-accent);
+}
+
 .zoom-wrap:not(:has(.zoom)) .zoom-notes {
-  top: 0;
-  bottom: auto;
+  inset: auto 0 0 auto;
 }
 
 /* The part of a pile picked to block, before blockers are declared */
@@ -2733,6 +2935,34 @@ html.vt-pov .hand-dock {
 
 .pass-choice .pass-btn {
   flex: 1;
+}
+
+.pass-choice.shortcut-answer {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.shortcut-answer .pass-btn {
+  width: 100%;
+  flex: none;
+}
+
+.shortcut-shorten-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shortcut-shorten-row .shortcut-times-input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+
+.shortcut-shorten-row .pass-alt {
+  flex: none;
 }
 
 .btn2.pass-alt {
@@ -2756,7 +2986,9 @@ html.vt-pov .hand-dock {
   right: 4px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 2px;
+  max-width: calc(100% - 8px);
   z-index: 5;
 }
 
@@ -2802,41 +3034,6 @@ html.vt-pov .hand-dock {
   border-color: #7c2d26;
 }
 
-/* Why button on battlefield tile */
-.why-btn {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  background: rgb(27 33 41 / 0.9);
-  color: var(--t-muted);
-  border: 1px solid var(--t-line);
-  border-radius: 3px;
-  font-size: 9px;
-  font-weight: 600;
-  padding: 1px 4px;
-  cursor: pointer;
-  z-index: 6;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.bf-tile:hover .why-btn,
-.bf-tile:focus-within .why-btn,
-.why-btn:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.why-btn:hover,
-.why-btn:focus-visible {
-  color: var(--t-accent);
-  border-color: var(--t-accent);
-}
-
 /* Stack entry ability labels & styling */
 .stk-head-row {
   display: flex;
@@ -2873,7 +3070,7 @@ html.vt-pov .hand-dock {
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
 }
 
@@ -2943,6 +3140,9 @@ html.vt-pov .hand-dock {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  color: var(--t-text);
+  font: inherit;
+  text-align: left;
   padding: 10px 12px;
   border-radius: 6px;
   border: 1px solid var(--t-line);
@@ -2956,8 +3156,9 @@ html.vt-pov .hand-dock {
   cursor: pointer;
 }
 
+/* Only the pointer or the keyboard marks a row: a row never looks picked when the menu opens. */
 .ability-item.legal:hover,
-.ability-item.selected {
+.ability-item.legal:focus-visible {
   border-color: var(--t-accent);
   background: #1e2936;
 }
@@ -3007,6 +3208,11 @@ html.vt-pov .hand-dock {
   color: #b9bff0;
 }
 
+.ability-badge.badge-special {
+  background: #3a2346;
+  color: #e2b5f7;
+}
+
 .ability-cost {
   font-weight: 700;
   font-size: 13px;
@@ -3014,6 +3220,7 @@ html.vt-pov .hand-dock {
 }
 
 .ability-effect {
+  white-space: pre-line;
   font-size: 13px;
   color: var(--t-text);
   line-height: 1.4;
@@ -3410,6 +3617,30 @@ html.vt-pov .hand-dock {
   border: 1px solid #8c7d2a;
 }
 
+.badge-finality {
+  background: #3a1d1d;
+  color: #f0a9a9;
+  border: 1px solid #8a3a3a;
+}
+
+.badge-hone {
+  background: #3a2c16;
+  color: #f0cf90;
+  border: 1px solid #8a6a2c;
+}
+
+.badge-keyword {
+  background: #1f2f3d;
+  color: #a9d0ef;
+  border: 1px solid #3a6a8a;
+}
+
+.badge-sticker {
+  background: #3a1f3a;
+  color: #efb0ef;
+  border: 1px solid #8a3a8a;
+}
+
 .badge-protector {
   background: #3d1c19;
   color: #fca8a1;
@@ -3420,6 +3651,18 @@ html.vt-pov .hand-dock {
   background: #25203f;
   color: #c4b8f5;
   border: 1px solid #5b4fa8;
+}
+
+.badge-dice {
+  background: #2e2a17;
+  color: #f1dd8c;
+  border: 1px solid #8a7a2b;
+}
+
+.badge-sector {
+  background: #17343a;
+  color: #8ee3ee;
+  border: 1px solid #2b7b89;
 }
 
 /* Prompts for modes, X, triggers and replacement choices */
@@ -3479,9 +3722,216 @@ html.vt-pov .hand-dock {
   line-height: 1.4;
 }
 
+/* Cards that have no tile on the table, shown as pictures to click */
+.modal.table-dialog.card-pick-dialog {
+  width: min(560px, 100%);
+}
+
+.card-choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  max-height: min(56vh, 520px);
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.card-choice-grid > .card-choice {
+  width: 118px;
+}
+
+/* A dungeon is chosen by its rooms, so its card is large enough to read them. */
+.modal.table-dialog.dungeon-choice-dialog {
+  width: min(860px, 100%);
+}
+
+.dungeon-choice-dialog .card-choice-grid {
+  max-height: min(70vh, 520px);
+}
+
+.dungeon-choice-dialog .card-choice-grid > .card-choice {
+  width: 256px;
+}
+
+/* The card on the left, and what it can do on the right. */
+.outside-card-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.outside-card-actions .ability-list {
+  flex: 1;
+  min-width: 240px;
+  max-width: 340px;
+}
+
+.hand-card-dialog .card-choice-face {
+  width: 150px;
+  margin: 0 auto;
+}
+
+.card-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--t-text);
+  text-align: center;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.card-choice-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  overflow: hidden;
+  background: var(--t-surface);
+  border-radius: 5% / 3.6%;
+  box-shadow: 0 0 0 1px var(--t-line);
+  transition:
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.card-choice:hover .card-choice-face {
+  box-shadow: 0 0 0 2px var(--t-accent);
+}
+
+.card-choice.selected .card-choice-face {
+  box-shadow: 0 0 0 3px var(--t-accent);
+  transform: translateY(-2px);
+}
+
+.card-choice:focus-visible {
+  outline: none;
+}
+
+.card-choice:focus-visible .card-choice-face {
+  box-shadow: 0 0 0 3px var(--t-text);
+}
+
+.card-choice-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-choice-blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 8px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* A card that the player may not look at. */
+.card-choice-back {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
+}
+
+.card-choice-name {
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 .choice-detail {
   color: var(--t-muted);
   font-size: 0.9em;
+}
+
+.choice-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.choice-row > .choice-card {
+  flex: 1;
+}
+
+.choice-pawprints,
+.choice-cost,
+.choice-times {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--t-line);
+  background: var(--t-bg);
+  color: var(--t-accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Pile separation and pile choice dialog */
+.modal.table-dialog.pile-dialog {
+  width: min(680px, 100%);
+}
+
+.pile-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pile-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+}
+
+.pile-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--t-text);
+}
+
+.pile-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  color: var(--t-muted);
+  font-size: 11px;
+}
+
+.pile-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.pile-pick-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 120px;
+}
+
+.pile-empty {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--t-muted);
+  font-size: 12px;
+  font-style: italic;
 }
 
 .table-dialog-input.x-input {
@@ -3519,10 +3969,6 @@ html.vt-pov .hand-dock {
   overflow-wrap: anywhere;
 }
 
-.x-value-dialog .modal-foot {
-  justify-content: flex-end;
-}
-
 /* Face Choice Dialog */
 .face-choice-dialog .choice-list {
   display: flex;
@@ -3541,6 +3987,12 @@ html.vt-pov .hand-dock {
   font-size: 11px;
   color: var(--t-muted);
   margin-top: 2px;
+}
+
+/* The printed cost, struck through, when a discount or tax changes what the choice costs. */
+.face-option-printed {
+  margin-right: 6px;
+  opacity: 0.7;
 }
 
 /* Loop Controls (Floating shortcut panel in the bottom right corner of the battlefield) */
@@ -3711,16 +4163,6 @@ html.vt-pov .hand-dock {
   white-space: nowrap;
 }
 
-.loop-error {
-  font-size: 10px;
-  color: var(--t-danger);
-  line-height: 1.25;
-  padding: 2px 4px;
-  background: rgb(229 107 93 / 0.1);
-  border-radius: 4px;
-  border: 1px solid rgb(229 107 93 / 0.3);
-}
-
 /* Mandatory Loop Draw Banner */
 .game-over-loop-draw {
   font-size: 13px;
@@ -3734,13 +4176,23 @@ html.vt-pov .hand-dock {
   text-align: center;
 }
 
-/* Why a clicked card in the hand cannot be played or cast, above the hand. */
-.hand-note {
+/*
+ * The one message line of the table, above the hand, where the player acts: why a card cannot
+ * be played, why an action was refused, why a loop shortcut failed.
+ */
+.table-notice {
   position: absolute;
+  top: 6px;
   left: 50%;
-  bottom: calc(100% + 6px);
+  z-index: 1;
+  max-width: calc(100% - 32px);
   transform: translateX(-50%);
-  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.table-notice-text {
+  display: block;
+  overflow: hidden;
   padding: 5px 12px;
   border: 1px solid var(--t-danger);
   border-radius: 8px;
@@ -3748,13 +4200,16 @@ html.vt-pov .hand-dock {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   color: var(--t-danger);
   font-size: 12px;
-  font-style: italic;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
+  animation: table-notice-in 160ms ease-out;
 }
 
-.hand-note:empty {
-  display: none;
+@keyframes table-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 /* --- Replay Viewer Screen and Controls Bar --- */
@@ -4341,10 +4796,6 @@ html.vt-pov .hand-dock {
   width: min(480px, 100%);
 }
 
-.command-zone-dialog .modal-foot {
-  justify-content: flex-end;
-}
-
 .command-zone-dialog .table-dialog-buttons {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -4371,4 +4822,876 @@ html.vt-pov .hand-dock {
   margin: 6px 0 0;
   color: var(--t-muted);
   font-size: 12px;
+}
+
+/*
+ * A dungeon card of the command zone (rule 309), drawn from its rooms the way the card prints
+ * them: a dark frame, a title bar and stone rooms with arrows down to the next rooms. A gold dot
+ * is the venture marker. Every size comes from the width of the card, so the same card is the
+ * small copy in the seat header, the zoom and the card the player picks the next room on.
+ */
+.dungeon-face {
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 488 / 680;
+}
+
+.dungeon-face-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 4cqw 4cqw 6cqw;
+  border-radius: 4.6cqw;
+  background: linear-gradient(#232323, #121212);
+  box-shadow: inset 0 0 0 0.6cqw #3a3a3a;
+  color: #1c1b19;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.dungeon-face-title {
+  flex: none;
+  overflow: hidden;
+  padding: 1.6cqw 3cqw;
+  border: 0.5cqw solid #6b6b6b;
+  border-radius: 3cqw;
+  background: #0b0b0b;
+  color: #f4f1ea;
+  font-size: 5.4cqw;
+  font-variant: small-caps;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dungeon-face-rooms {
+  display: grid;
+  flex: 1;
+  gap: 1.6cqw;
+  min-height: 0;
+  padding: 1.6cqw;
+  border-radius: 1.2cqw;
+  background: #3b3b3a;
+}
+
+.dungeon-room {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6cqw;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: calc(1.6cqw * var(--dungeon-scale, 1)) 2cqw calc(2.6cqw * var(--dungeon-scale, 1));
+  border: 0.5cqw solid #2a2a29;
+  border-radius: 1cqw;
+  background: linear-gradient(#e6e3dc, #c8c4ba);
+  color: inherit;
+  font: inherit;
+}
+
+.dungeon-room-name {
+  font-size: calc(4.3cqw * var(--dungeon-scale, 1));
+  font-weight: 700;
+}
+
+.dungeon-room-text {
+  font-size: calc(3.5cqw * var(--dungeon-scale, 1));
+}
+
+.dungeon-room-gap {
+  color: #6b2a1d;
+  font-size: 3cqw;
+  font-style: italic;
+}
+
+.dungeon-room.unsupported {
+  background: linear-gradient(#d4d1cb, #b6b2a9);
+}
+
+/* An arrow to a next room, on the bottom edge of the room. */
+.dungeon-exit {
+  position: absolute;
+  bottom: 0.6cqw;
+  width: 0;
+  height: 0;
+  border-top: 1.8cqw solid #2a2a29;
+  border-right: 1.6cqw solid transparent;
+  border-left: 1.6cqw solid transparent;
+  transform: translateX(-50%);
+}
+
+.dungeon-room.current {
+  border-color: #b07a00;
+  background: linear-gradient(#f6ecd0, #dcc794);
+}
+
+/* The venture marker. */
+.dungeon-marker {
+  position: absolute;
+  top: 1.4cqw;
+  right: 1.4cqw;
+  width: 5cqw;
+  height: 5cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff6cf, #f5b301 55%, #9a6200);
+  box-shadow:
+    0 0 0 0.5cqw rgb(0 0 0 / 60%),
+    0 0 3cqw rgb(245 179 1 / 90%);
+}
+
+button.dungeon-room.pickable {
+  border-color: #16a34a;
+  box-shadow:
+    0 0 0 0.6cqw #22c55e,
+    0 0 3cqw rgb(34 197 94 / 70%);
+  cursor: pointer;
+}
+
+button.dungeon-room.pickable:hover,
+button.dungeon-room.pickable:focus-visible {
+  outline: none;
+  background: linear-gradient(#effbe9, #cfe9c4);
+}
+
+/* The small copy: the frame, the rooms and the marker, with no text. */
+.dungeon-face.mini .dungeon-face-card {
+  gap: 4cqw;
+  padding: 6cqw 6cqw 8cqw;
+  border-radius: 8cqw;
+}
+
+.dungeon-face.mini .dungeon-face-title {
+  height: 7cqw;
+  padding: 0;
+  border-width: 2cqw;
+  border-radius: 4cqw;
+  font-size: 0;
+}
+
+.dungeon-face.mini .dungeon-face-rooms {
+  gap: 4cqw;
+  padding: 0;
+  background: none;
+}
+
+.dungeon-face.mini .dungeon-room {
+  padding: 0;
+  border: 0;
+  border-radius: 3cqw;
+}
+
+.dungeon-face.mini .dungeon-marker {
+  top: 50%;
+  right: auto;
+  left: 50%;
+  width: 34cqw;
+  height: 34cqw;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 4cqw rgb(0 0 0 / 70%),
+    0 0 14cqw rgb(245 179 1 / 90%);
+}
+
+/*
+ * The printed dungeon card. Each room is a box over the printed room: the room of the venture
+ * marker has a gold edge, and the rooms the player may move into glow like any legal target.
+ */
+.dungeon-face.printed {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4.6cqw;
+  background: #121212;
+}
+
+.dungeon-face-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.dungeon-spot {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1cqw;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.dungeon-spot.current {
+  box-shadow:
+    inset 0 0 0 0.8cqw #f5b301,
+    0 0 2.4cqw rgb(245 179 1 / 70%);
+}
+
+.dungeon-spot.unsupported {
+  background: rgb(60 30 20 / 18%);
+}
+
+/* A room whose ability does nothing yet has a red mark in its corner, clear of the printed text. */
+.dungeon-spot-gap {
+  position: absolute;
+  top: 0.7cqw;
+  left: 0.7cqw;
+  display: grid;
+  place-items: center;
+  width: 3cqw;
+  height: 3cqw;
+  border-radius: 50%;
+  background: #b42318;
+  box-shadow: 0 0 0 0.4cqw rgb(255 255 255 / 80%);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 2.2cqw;
+  font-weight: 700;
+  line-height: 1;
+}
+
+button.dungeon-spot.pickable {
+  box-shadow:
+    inset 0 0 0 0.8cqw #22c55e,
+    0 0 3cqw rgb(34 197 94 / 70%);
+  background: rgb(34 197 94 / 12%);
+  cursor: pointer;
+}
+
+button.dungeon-spot.pickable:hover,
+button.dungeon-spot.pickable:focus-visible {
+  outline: none;
+  background: rgb(34 197 94 / 30%);
+}
+
+/* The small copy shows only the marker, large in the middle of its room. */
+.dungeon-face.printed.mini {
+  border-radius: 8cqw;
+}
+
+.dungeon-face.printed.mini .dungeon-spot.current {
+  box-shadow: none;
+}
+
+.seat-dungeon {
+  position: relative;
+  display: flex;
+}
+
+/* The small copy in the seat header, as tall as the command zone cards beside it. */
+.dungeon-badge {
+  display: block;
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+
+.dungeon-badge:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 1px;
+}
+
+/* The large card beside the small copy, open on a click or while the player picks a room. */
+.dungeon-card {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  width: 320px;
+  margin-top: 6px;
+  border-radius: 15px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 60%);
+}
+
+/* On the seat line at the left the card opens to the right of the small copy. */
+.who .dungeon-card {
+  right: auto;
+  left: 0;
+}
+
+/* With three or more seats the dungeon sits at the right end of the seat bar, next to the
+   log, so the card opens to the left, over the table. */
+.who .seat-header-right .dungeon-card {
+  right: 0;
+  left: auto;
+}
+
+/* The viewer's seat is at the bottom of the table, so its dungeon card opens upward. */
+.viewer-seat-area .dungeon-card {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 6px;
+}
+/* The amount a chosen target takes while a spell divides damage or counters among targets. */
+.division-stepper {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.92);
+  border: 1px solid #f59e0b;
+  z-index: 6;
+}
+
+.division-step {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #f59e0b;
+  background: #2a2014;
+  color: #fde7b0;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.division-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.division-amount {
+  min-width: 1.4em;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.1em;
+  color: #fff;
+}
+
+.who .division-stepper,
+.seat-header .division-stepper,
+.division-extra .division-stepper {
+  position: static;
+  transform: none;
+  display: inline-flex;
+  margin-left: 8px;
+}
+
+.division-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t-muted);
+}
+
+.bf-tile.has-division .face {
+  box-shadow:
+    0 0 0 2px #f59e0b,
+    0 0 12px rgb(245 158 11 / 0.45);
+}
+/* Coin flips and die rolls (rules 705 and 706) */
+.coin-call-row,
+.die-row {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 8px 0 12px;
+}
+
+.coin-face {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--t-line);
+  background: radial-gradient(circle at 35% 30%, #f4d27a, #b8862a 70%);
+  color: #3a2808;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.coin-face.coin-tails {
+  background: radial-gradient(circle at 35% 30%, #d9dde3, #8a929c 70%);
+  color: #23272d;
+}
+
+.coin-letter {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.coin-caption {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.coin-flipped {
+  cursor: default;
+  width: 44px;
+  height: 44px;
+  animation: coin-spin 700ms ease-out;
+}
+
+.coin-flipped .coin-letter {
+  font-size: 18px;
+}
+
+@keyframes coin-spin {
+  from {
+    transform: rotateY(0deg) scale(0.6);
+  }
+  to {
+    transform: rotateY(1080deg) scale(1);
+  }
+}
+
+.die-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  border: 2px solid var(--t-line);
+  background: var(--t-bg);
+  color: inherit;
+  font: inherit;
+}
+
+button.die-tile {
+  cursor: pointer;
+}
+
+.die-tile.selected {
+  border-color: #6aa9ff;
+  box-shadow: 0 0 0 2px #6aa9ff;
+}
+
+.die-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.die-sides {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.die-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.random-results {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.random-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--t-panel, #1b2230);
+  border: 1px solid var(--t-line);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
+  animation: random-result-in 220ms ease-out;
+}
+
+.random-result .die-tile {
+  width: 38px;
+  height: 38px;
+}
+
+.random-result .die-value {
+  font-size: 16px;
+}
+
+@keyframes random-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Rooms: the two halves of the card over its art, the first door at the left. A locked half is
+   dark with a lock. A half that a click unlocks, or that an effect asks to pick, glows like
+   anything else the player can use now (rules 709.5 and 116.2m). */
+.bf-doors {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  pointer-events: none;
+}
+
+.bf-door {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.78);
+  font: inherit;
+}
+
+.bf-door.locked {
+  background: rgb(6 8 11 / 0.58);
+  backdrop-filter: grayscale(0.9);
+}
+
+.bf-door-lock {
+  width: 34%;
+  max-width: 30px;
+  min-width: 12px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8));
+}
+
+.bf-door-lock path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+}
+
+.bf-door-lock rect {
+  fill: currentColor;
+}
+
+/* An unlocked half shows no lock until it can be picked to lock it. */
+.bf-door.unlocked .bf-door-lock {
+  opacity: 0;
+}
+
+.bf-door.pickable {
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--t-playable);
+  box-shadow:
+    inset 0 0 0 2px var(--t-playable),
+    inset 0 0 14px var(--t-playable-glow);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.bf-door.pickable .bf-door-lock {
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.bf-door.pickable:hover {
+  background: rgb(6 8 11 / 0.3);
+  color: #fff;
+}
+
+.bf-door.pickable:hover .bf-door-lock {
+  transform: scale(1.15);
+}
+
+.bf-door.unlocked.pickable:hover .bf-door-lock {
+  opacity: 1;
+}
+
+.bf-door.pickable:focus {
+  outline: none;
+}
+
+html[data-input='keyboard'] .bf-door.pickable:focus-visible {
+  box-shadow:
+    inset 0 0 0 3px var(--t-text),
+    inset 0 0 14px var(--t-playable-glow);
+}
+
+/* A face-down permanent shows a card back to everyone but its controller. */
+.bf-tile.face-down .face .nm {
+  font-style: italic;
+}
+.bf-tile.face-down .facedown-back {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background:
+    radial-gradient(circle at 50% 50%, #c9a24a 0 14%, transparent 15%),
+    repeating-linear-gradient(45deg, #5a3a1e 0 6px, #3f2713 6px 12px);
+  border: 2px solid #1c1208;
+}
+.badge-level {
+  background: #5c4a1f;
+  color: #fff;
+}
+.badge-class {
+  background: #2f5c4a;
+  color: #fff;
+}
+.badge-solved {
+  background: #2f6b3a;
+  color: #fff;
+}
+.badge-charge {
+  background: #2b4f7a;
+  color: #fff;
+}
+.badge-prepared {
+  background: #7a4f2b;
+  color: #fff;
+}
+/* A chosen card name can be longer than the tile is wide: it gets two lines. */
+.badge-chosen {
+  display: -webkit-box;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  background: #46407a;
+  color: #fff;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.seat-tag {
+  padding: 2px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: #3a2b52;
+  color: #fff;
+  font:
+    700 9px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.seat-tag.monarch {
+  background: #7a5a14;
+}
+.seat-tag.initiative {
+  background: #14587a;
+}
+
+/* A flip card that has flipped is shown turned over (rule 710.3). */
+.bf-tile.flipped .face img {
+  transform: rotate(180deg);
+}
+.badge-flipped {
+  background: #6b3f5c;
+  color: #fff;
+}
+.badge-merged {
+  background: #2b6b6b;
+  color: #fff;
+}
+/* A card merged into a permanent peeks out under the tile like an attachment (rule 731.2). */
+.bf-merged-part {
+  border-color: #2b6b6b;
+}
+/* Seat-header player counter badges (poison, energy, experience) */
+.seat-counter-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.counter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.counter-badge-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.counter-badge-name {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+
+.counter-badge-limit {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+
+.counter-badge.counter-poison {
+  border-color: rgb(34 197 94 / 0.55);
+  background: rgb(20 45 30 / 0.85);
+}
+
+.counter-badge.counter-poison .counter-badge-icon {
+  color: #4ade80;
+}
+
+.counter-badge.counter-poison.danger {
+  border-color: #f59e0b;
+  background: rgb(56 36 12 / 0.9);
+}
+
+.counter-badge.counter-poison.lethal {
+  border-color: var(--t-danger);
+  background: rgb(68 20 20 / 0.95);
+  color: #fecaca;
+}
+
+.counter-badge.counter-energy {
+  border-color: rgb(245 158 11 / 0.6);
+  background: rgb(48 34 12 / 0.85);
+}
+
+.counter-badge.counter-energy .counter-badge-icon {
+  color: #fbbf24;
+}
+
+.counter-badge.counter-experience {
+  border-color: rgb(90 168 227 / 0.6);
+  background: rgb(18 36 52 / 0.85);
+}
+
+.counter-badge.counter-experience .counter-badge-icon {
+  color: var(--t-accent);
+}
+
+.counter-badge.counter-ticket {
+  border-color: rgb(167 139 250 / 0.6);
+  background: rgb(36 26 56 / 0.85);
+}
+
+.counter-badge.counter-ticket .counter-badge-icon {
+  color: #c4b5fd;
+}
+
+.counter-badge.counter-rad {
+  border-color: rgb(163 230 53 / 0.6);
+  background: rgb(30 44 14 / 0.85);
+}
+
+.counter-badge.counter-rad .counter-badge-icon {
+  color: #bef264;
+}
+
+/* Opening-hand action cards */
+.hand-card.opening-action .hand-card-face {
+  box-shadow:
+    0 0 0 2px #f59e0b,
+    0 0 14px rgb(245 158 11 / 0.55);
+  cursor: pointer;
+}
+
+.opening-hand-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Emblems (rule 114): a small tile in the seat's command zone. */
+.command-emblem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 36px;
+  border: 1px solid var(--t-muted);
+  border-radius: 3px;
+  background: var(--t-surface, #1c1f26);
+  color: var(--t-muted);
+}
+
+/* The emblem opens its zoom on hover, as the cards beside it do. */
+.command-emblem:hover,
+.command-emblem:focus-visible {
+  border-color: var(--t-accent);
+  color: var(--t-text);
+}
+
+.command-emblem-mark {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* The choice of a card name, a creature type or another named value (rules 201.4, 205.3e) */
+.named-choice-error {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--t-danger);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.named-choice-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.named-choice-input-row .table-dialog-input {
+  flex: 1;
+}
+
+/* Long lists scroll inside the window, which keeps the field in view. */
+.named-choice-suggestions,
+.named-choice-types {
+  max-height: min(280px, 40vh);
+  overflow-y: auto;
+}
+
+.choice-card.named-suggestion {
+  flex-shrink: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-block: 7px;
+}
+
+.named-suggestion-type {
+  color: var(--t-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.named-choice-empty {
+  margin: 0;
+  color: var(--t-muted);
+  font-size: 13px;
 }

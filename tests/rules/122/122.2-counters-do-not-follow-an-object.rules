@@ -1,0 +1,17 @@
+rule 122.2
+title Counters on an object cease to exist when it changes zones
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {0} Sorcery: Destroy target creature.
+card "Test Raise" {0} Sorcery: Return target creature card with mana value 5 or less from your graveyard to the battlefield.
+
+test "a creature that returns from the graveyard has no counters"
+    given seat 1 battlefield: Test Bear x1 counters +1/+1: 2
+    and seat 1 hand: Test Doom x1, Test Raise x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Raise targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 0 +1/+1 counters
+    and Test Bear is 2/2

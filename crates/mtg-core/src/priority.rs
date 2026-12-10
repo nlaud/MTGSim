@@ -1,7 +1,7 @@
-use crate::decision::{BlockedCard, CastBlock, PriorityAction};
+use crate::decision::{AbilityBlock, BlockedAbility, BlockedCard, CastBlock, PriorityAction};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
-use crate::game::{Game, GameStage};
-use crate::object::{GroupId, ObjectKind};
+use crate::game::Game;
+use crate::object::{Group, GroupId, ObjectKind, PlayerId};
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
@@ -19,12 +19,30 @@ struct OutsideHandCast {
 }
 
 impl Game {
+    /// Whether the seat controls a legendary creature or a legendary planeswalker (rule 205.4e).
+    fn controls_legendary_creature_or_walker(&self, seat: usize) -> bool {
+        self.battlefield.groups.iter().any(|g| {
+            g.state.controller.0 == seat && {
+                let chars = self.compute_characteristics(g);
+                chars
+                    .supertypes
+                    .contains(&mtg_ir::card_type::SuperType::Legendary)
+                    && (chars
+                        .card_types
+                        .contains(&mtg_ir::card_type::CardType::Creature)
+                        || chars
+                            .card_types
+                            .contains(&mtg_ir::card_type::CardType::Planeswalker))
+            }
+        })
+    }
+
     /// Why playing a land is not legal now, or None when it is (rule 305.1).
     fn land_play_blocker(&self, seat: usize) -> Option<CastBlock> {
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         if !(main_phase && seat == self.active_player && self.stack.runs.is_empty()) {
             Some(CastBlock::WrongTiming)
-        } else if self.lands_played_this_turn >= 1 {
+        } else if self.lands_played_this_turn >= self.land_plays_allowed(seat) {
             Some(CastBlock::LandAlreadyPlayed)
         } else {
             None
@@ -41,7 +59,27 @@ impl Game {
         card_id: &str,
         face: &CardFace,
     ) -> Option<CastBlock> {
-        let costs: Vec<ManaCost> = face
+        let costs = self.face_cast_costs(seat, face);
+        // None when the card can be cast face up, so nothing else needs a look.
+        let face_up_block = self.spell_blocker(seat, group_id, card_id, face, &costs)?;
+        // A morph, megamorph or disguise card may be cast face down for {3} as a 2/2 creature
+        // spell with no targets or other face characteristics (rules 708.2 and 708.4).
+        if face
+            .alternative_costs
+            .iter()
+            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
+        {
+            let fd_face = crate::facedown::face_down_card_face();
+            let fd_cost = crate::facedown::face_down_cast_cost();
+            return self.spell_blocker(seat, group_id, card_id, &fd_face, &[fd_cost]);
+        }
+        Some(face_up_block)
+    }
+
+    /// The mana costs a spell face may be cast for from a zone that lets the seat cast it: its
+    /// printed cost and its alternative costs (rule 118.9).
+    fn face_cast_costs(&self, seat: usize, face: &CardFace) -> Vec<ManaCost> {
+        let mut costs: Vec<ManaCost> = face
             .mana_cost
             .iter()
             .chain(face.alternative_costs.iter().filter_map(|c| match c {
@@ -50,7 +88,27 @@ impl Game {
             }))
             .cloned()
             .collect();
-        self.spell_blocker(seat, group_id, card_id, face, &costs)
+        // A creature card with mutate may be cast for its mutate cost when a creature can be
+        // its target (rule 702.140a). Only such a card pays for the search for one.
+        let mutate: Vec<ManaCost> = face
+            .alternative_costs
+            .iter()
+            .filter_map(|c| match c {
+                Cost::Mutate(mc) => Some(mc.clone()),
+                _ => None,
+            })
+            .collect();
+        if !mutate.is_empty()
+            && face
+                .card_types
+                .contains(&mtg_ir::card_type::CardType::Creature)
+            && !self
+                .get_legal_target_choices(seat, &Self::mutate_target_spec(seat).filter)
+                .is_empty()
+        {
+            costs.extend(mutate);
+        }
+        costs
     }
 
     /// Why casting this spell face for one of `costs` is not legal now, or None when it is
@@ -64,17 +122,46 @@ impl Game {
         face: &CardFace,
         costs: &[ManaCost],
     ) -> Option<CastBlock> {
+        // A prohibition on casting (rule 601.3), and permission to cast as though with flash
+        // (rule 601.3b).
+        let (prohibited, flash_allowed) = self.cast_permissions(seat, card_id, face);
+        if prohibited {
+            return Some(CastBlock::Prohibited);
+        }
         // Timing check
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let sorcery_timing = main_phase && seat == self.active_player && self.stack.runs.is_empty();
-        let is_instant_speed = face.is_instant() || face.has_flash();
+        let is_instant_speed = face.is_instant() || face.has_flash() || flash_allowed;
         if !(is_instant_speed || sorcery_timing) {
             return Some(CastBlock::WrongTiming);
+        }
+        for ability in &face.abilities {
+            if let mtg_ir::Ability::CastOnlyAtCombatTiming(timing) = ability
+                && !self.combat_timing_allows(timing)
+            {
+                return Some(CastBlock::WrongTiming);
+            }
+            if let mtg_ir::Ability::CastOnlyAfterUpkeep { opponents_turn } = ability
+                && (!self.is_after_upkeep() || (*opponents_turn && seat == self.active_player))
+            {
+                return Some(CastBlock::WrongTiming);
+            }
+        }
+
+        // A legendary instant or sorcery can only be cast by a player who controls a
+        // legendary creature or a legendary planeswalker (rule 205.4e).
+        if face
+            .supertypes
+            .contains(&mtg_ir::card_type::SuperType::Legendary)
+            && (face.is_instant() || face.is_sorcery())
+            && !self.controls_legendary_creature_or_walker(seat)
+        {
+            return Some(CastBlock::NeedsLegend);
         }
 
         let can_afford = costs.iter().any(|cost| {
             let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-            self.can_afford(seat, &total_cost)
+            self.can_afford_spell(seat, &total_cost, Some(card_id))
         });
         if !can_afford {
             return Some(CastBlock::NotEnoughMana);
@@ -82,7 +169,14 @@ impl Game {
 
         // A modal spell needs enough modes with legal targets (rule 700.2a)
         if let Some(modes) = face.modal_modes()
+            && !modes.allow_repeat
             && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
+        {
+            return Some(CastBlock::NoLegalModes);
+        }
+        if let Some(modes) = face.modal_modes()
+            && modes.allow_repeat
+            && self.legal_mode_indices(seat, modes).is_empty()
         {
             return Some(CastBlock::NoLegalModes);
         }
@@ -104,6 +198,11 @@ impl Game {
             {
                 return Some(CastBlock::CannotPayCost);
             }
+            if let Cost::PayLife(Value::Fixed(q)) = cost
+                && !self.can_pay_life(seat, q)
+            {
+                return Some(CastBlock::CannotPayCost);
+            }
         }
         None
     }
@@ -118,7 +217,7 @@ impl Game {
             if group.state.owner.0 == seat
                 && group.state.on_an_adventure
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && def.layout == mtg_ir::CardLayout::Adventure
             {
                 let face = def.faces.first().unwrap_or(&def.face).clone();
@@ -130,12 +229,72 @@ impl Game {
                 });
             }
         }
+        // A card in exile that an effect lets this seat cast (rules 400.7h and 406.3a): a card
+        // that was exiled face down is cast for the cost of the card it is.
+        for group in &self.exile.groups {
+            if group.state.may_cast_by == Some(seat)
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
+                });
+            }
+        }
+        // A face-down card the seat exiled and may look at, when an effect lets it cast spells
+        // like it from among those cards (rule 601.3f).
+        for group in &self.exile.groups {
+            if group.state.face_down
+                && group.state.face_down_viewer == Some(PlayerId(seat))
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+            {
+                // The spell it can be cast as now, or else the first the effect allows.
+                let mut spells = self.face_down_exile_spells(seat, &def);
+                let now = spells.iter().position(|(face, cost)| {
+                    self.spell_blocker(seat, group.id, card_id, face, std::slice::from_ref(cost))
+                        .is_none()
+                });
+                if !spells.is_empty() {
+                    let (face, cost) = spells.swap_remove(now.unwrap_or(0));
+                    cards.push(OutsideHandCast {
+                        group_id: group.id,
+                        card_id: card_id.clone(),
+                        face,
+                        costs: vec![cost],
+                    });
+                }
+            }
+        }
+        // The copy of a prepare spell waits in exile while its permanent is prepared
+        // (rule 723.3c).
+        for group in &self.exile.groups {
+            if group.state.owner.0 == seat
+                && group.state.prepare_copy
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && let Some(spell) = def.faces.get(1)
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    costs: spell.mana_cost.iter().cloned().collect(),
+                    face: spell.clone(),
+                });
+            }
+        }
         // A commander in the command zone, for its mana cost plus its tax (rule 903.8).
         for group in &self.command.groups {
             if group.state.owner.0 == seat
                 && let Some(commander) = group.state.commander
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && let Some(cost) = def.face.mana_cost.as_ref()
             {
@@ -151,9 +310,57 @@ impl Game {
                 });
             }
         }
+        // The top card of the library, when an effect lets the seat cast spells from there
+        // (rule 401.5).
+        if let Some(group) = self.players[seat].library.runs.first()
+            && self.has_library_top_ability(
+                seat,
+                &mtg_ir::continuous::ContinuousModification::MayCastFromLibraryTop,
+            )
+            && let ObjectKind::Card(ref card_id) = group.state.kind
+            && let Some(def) = self.catalog.get(card_id)
+            && !def.is_land()
+            && let Some(cost) = def.face.mana_cost.as_ref()
+        {
+            cards.push(OutsideHandCast {
+                group_id: group.id,
+                card_id: card_id.clone(),
+                face: def.face.clone(),
+                costs: vec![cost.clone()],
+            });
+        }
+        // A card that says it may be cast from the graveyard (rule 113.6f).
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+                && def.face.abilities.iter().any(|a| match a {
+                    Ability::Static(sa) => {
+                        sa.modifications.iter().any(|m| {
+                            matches!(
+                                m,
+                                mtg_ir::continuous::ContinuousModification::CastableFromGraveyard
+                            )
+                        }) && sa
+                            .condition
+                            .as_ref()
+                            .is_none_or(|c| self.eval_condition(c, seat))
+                    }
+                    _ => false,
+                })
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
+                });
+            }
+        }
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && let Some(flashback) = def.face.alternative_costs.iter().find_map(|c| match c {
                     Cost::Flashback(mc) => Some(mc.clone()),
@@ -168,6 +375,26 @@ impl Game {
                 });
             }
         }
+        // A card an effect lets the seat cast from its graveyard (rule 611.3d). A card with
+        // flashback is listed above.
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && !cards.iter().any(|c| c.group_id == group.id)
+                && def.face.mana_cost.is_some()
+                && self
+                    .graveyard_cast_gains(seat, card_id, &def.face)
+                    .is_some()
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: self.face_cast_costs(seat, &def.face),
+                });
+            }
+        }
         cards
     }
 
@@ -179,8 +406,26 @@ impl Game {
             .into_iter()
             .map(|c| c.group_id)
             .collect();
+        // A land card in the graveyard that an effect lets the seat play (rule 400.7i).
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && def.is_land()
+                && self.may_play_land_from_graveyard(seat, card_id, &def.face)
+            {
+                ids.push(group.id);
+            }
+        }
         // The companion waits outside the game to be taken (rule 116.2g).
         ids.extend(self.waiting_companion(seat));
+        // A card in the graveyard whose ability works from there (rule 113.6j).
+        for action in self.graveyard_activation_actions(seat) {
+            if let PriorityAction::ActivateAbility { group_id, .. } = action
+                && !ids.contains(&group_id)
+            {
+                ids.push(group_id);
+            }
+        }
         ids
     }
 
@@ -193,7 +438,8 @@ impl Game {
             actions.iter().any(|a| match a {
                 PriorityAction::PlayLand { group_id }
                 | PriorityAction::CastSpell { group_id }
-                | PriorityAction::TakeCompanion { group_id } => *group_id == id,
+                | PriorityAction::TakeCompanion { group_id }
+                | PriorityAction::Special { group_id, .. } => *group_id == id,
                 PriorityAction::ActivateAbility { .. } => false,
             })
         };
@@ -205,7 +451,7 @@ impl Game {
             let ObjectKind::Card(ref card_id) = group.state.kind else {
                 continue;
             };
-            let Some(def) = self.catalog.get(card_id) else {
+            let Some(def) = self.catalog.peek(card_id) else {
                 continue;
             };
             let faces: Vec<&CardFace> = if def.faces.is_empty() {
@@ -260,18 +506,223 @@ impl Game {
         blocked
     }
 
+    /// Why the seat cannot activate an activated ability of a permanent it controls now, or
+    /// the costs it pays with every increase and reduction (rule 602.1e) when it can.
+    #[allow(clippy::too_many_arguments)]
+    fn ability_blocker(
+        &self,
+        seat: usize,
+        group: &Group,
+        idx: usize,
+        costs: &[Cost],
+        effects: &[mtg_ir::Effect],
+        restrictions: &[mtg_ir::ability::ActivationRestriction],
+        is_loyalty: bool,
+        sorcery_time: bool,
+    ) -> Result<Vec<Cost>, AbilityBlock> {
+        use mtg_ir::ability::ActivationRestriction as R;
+        let adjusted = self.activation_costs(group, costs, false);
+        // A player can't begin to activate a prohibited ability (rule 602.5).
+        if self.activation_prohibited(group, false) {
+            return Err(AbilityBlock::Prohibited);
+        }
+        if (is_loyalty || restrictions.contains(&R::SorcerySpeed)) && !sorcery_time {
+            return Err(AbilityBlock::WrongTiming);
+        }
+        if restrictions
+            .iter()
+            .any(|r| matches!(r, R::CombatTiming(t) if !self.combat_timing_allows(t)))
+        {
+            return Err(AbilityBlock::WrongTiming);
+        }
+        let used = group
+            .state
+            .activations_this_turn
+            .get(&idx)
+            .copied()
+            .unwrap_or(0)
+            > 0;
+        if restrictions.contains(&R::OncePerTurn) && used {
+            return Err(AbilityBlock::OncePerTurn);
+        }
+        // Only one loyalty ability of a permanent each turn (rule 606.3).
+        if is_loyalty && group.state.loyalty_activated_this_turn {
+            return Err(AbilityBlock::OncePerTurn);
+        }
+        let class_level = group.state.class_level.max(1);
+        let charge = group
+            .state
+            .counters
+            .get(&CounterKind::Charge)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        if restrictions.iter().any(|r| match r {
+            R::ClassLevelIs(n) => class_level != *n,
+            R::ClassLevelAtLeast(n) => class_level < *n,
+            R::Solved => !group.state.solved,
+            R::ChargeAtLeast(n) => charge < i64::from(*n),
+            _ => false,
+        }) {
+            return Err(AbilityBlock::ConditionNotMet);
+        }
+        for cost in &adjusted {
+            self.cost_blocker(seat, group, idx, cost, &adjusted)?;
+        }
+        let specs: Vec<_> = effects
+            .iter()
+            .filter_map(|eff| eff.target_spec().cloned())
+            .collect();
+        if !self.targets_choosable(seat, Some(group.id), &specs) {
+            return Err(AbilityBlock::NoLegalTargets);
+        }
+        Ok(adjusted)
+    }
+
+    /// Why one cost of an activated ability cannot be paid now, if it cannot.
+    fn cost_blocker(
+        &self,
+        seat: usize,
+        group: &Group,
+        idx: usize,
+        cost: &Cost,
+        costs: &[Cost],
+    ) -> Result<(), AbilityBlock> {
+        let payable = match cost {
+            Cost::Tap => {
+                if group.state.tapped || self.declaring_attackers.contains(&group.id) {
+                    return Err(AbilityBlock::Tapped);
+                }
+                if !self.can_pay_tap_cost(group) {
+                    return Err(AbilityBlock::SummoningSick);
+                }
+                true
+            }
+            Cost::Loyalty(delta) => {
+                let loyalty = group
+                    .state
+                    .counters
+                    .get(&CounterKind::Loyalty)
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0);
+                if *delta < 0 && loyalty < -*delta {
+                    return Err(AbilityBlock::NotEnoughLoyalty);
+                }
+                true
+            }
+            Cost::SacrificeSelf => true,
+            Cost::SacrificeGranter => {
+                let granter = self.compute_characteristics(group).ability_granter(idx);
+                self.can_sacrifice_granter(seat, granter)
+            }
+            Cost::Sacrifice { filter, count } => {
+                self.can_pay_sacrifice(seat, group.id, filter, count)
+            }
+            Cost::PayLife(val) => match self.eval_defined_simple_value(val, seat) {
+                None => false,
+                Some(q) => {
+                    !matches!(val, Value::Fixed(_) | Value::CommanderColorIdentityCount(_))
+                        || self.can_pay_life(seat, &q)
+                }
+            },
+            Cost::Mana(mc) => {
+                let uses_source = costs
+                    .iter()
+                    .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
+                let affordable = if uses_source {
+                    self.can_afford_without(seat, mc, group.id)
+                } else {
+                    self.can_afford(seat, mc)
+                };
+                if !affordable {
+                    return Err(AbilityBlock::NotEnoughMana);
+                }
+                true
+            }
+            // Another untapped creature with power (rule 702.184a).
+            Cost::Station => !self.crew_options(seat, group.id).is_empty(),
+            Cost::Crew(power) => {
+                // A Vehicle can't crew itself (rule 702.122a).
+                let total_power =
+                    self.crew_options(seat, group.id)
+                        .iter()
+                        .fold(0i64, |acc, (_, q, p)| {
+                            acc.saturating_add(
+                                q.to_i64().unwrap_or(i64::MAX).saturating_mul(i64::from(*p)),
+                            )
+                        });
+                if total_power < i64::from(*power) {
+                    return Err(AbilityBlock::NotEnoughCrewPower);
+                }
+                true
+            }
+            Cost::Untap => self.can_pay_untap_cost(group),
+            Cost::PayPlayerCounters { kind, count } => {
+                self.can_pay_player_counters_cost(seat, *kind, count)
+            }
+            Cost::DiscardCard(val) => {
+                let req = match val {
+                    Value::Fixed(q) => q.to_i64().unwrap_or(0).max(0) as usize,
+                    _ => 1,
+                };
+                let hand_count = self.players[seat]
+                    .hand
+                    .groups
+                    .iter()
+                    .map(|g| g.qty.to_i64().unwrap_or(1).max(1) as usize)
+                    .sum::<usize>();
+                hand_count >= req
+            }
+            Cost::Kicker(mc) => {
+                if !self.can_afford(seat, mc) {
+                    return Err(AbilityBlock::NotEnoughMana);
+                }
+                true
+            }
+            Cost::Flashback(_)
+            | Cost::Morph(_)
+            | Cost::Mutate(_)
+            | Cost::Megamorph(_)
+            | Cost::Disguise(_)
+            | Cost::ManaCostOf(_)
+            | Cost::MayExileFromGraveyard { .. }
+            | Cost::ExileSelfFromGraveyard => false,
+        };
+        if payable {
+            Ok(())
+        } else {
+            Err(AbilityBlock::CannotPayCost)
+        }
+    }
+
+    /// The activated abilities of the seat's permanents that `legal_priority_actions` leaves
+    /// out, each with the reason, so the table can say why one cannot be used now.
+    pub fn blocked_abilities(&self, seat: usize) -> Vec<BlockedAbility> {
+        self.priority_choices(seat).1
+    }
+
     pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
+        self.priority_choices(seat).0
+    }
+
+    /// What the seat can do with priority, and why each activated ability it cannot activate
+    /// is blocked. One pass gives both, as the checks that decide one also give the other.
+    pub(crate) fn priority_choices(
+        &self,
+        seat: usize,
+    ) -> (Vec<PriorityAction>, Vec<BlockedAbility>) {
         let mut actions = Vec::new();
+        let mut blocked = Vec::new();
 
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let is_active = seat == self.active_player;
         let stack_empty = self.stack.runs.is_empty();
+        let sorcery_time = main_phase && is_active && stack_empty;
 
         // 1. Play Land (rule 305.1)
         if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].hand.groups {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
-                    && let Some(def) = self.catalog.get(card_id)
+                    && let Some(def) = self.catalog.peek(card_id)
                 {
                     let can_play_land = def.is_land() || def.faces.iter().any(|f| f.is_land());
                     if can_play_land {
@@ -281,10 +732,23 @@ impl Game {
             }
         }
 
+        // A land card in the graveyard that an effect lets the seat play (rule 400.7i).
+        if self.land_play_blocker(seat).is_none() {
+            for group in &self.players[seat].graveyard.runs {
+                if let ObjectKind::Card(ref card_id) = group.state.kind
+                    && let Some(def) = self.catalog.get(card_id)
+                    && def.is_land()
+                    && self.may_play_land_from_graveyard(seat, card_id, &def.face)
+                {
+                    actions.push(PriorityAction::PlayLand { group_id: group.id });
+                }
+            }
+        }
+
         // 2. Cast Spell (rule 601.2)
         for group in &self.players[seat].hand.groups {
             if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
             {
                 let faces_to_check: Vec<&CardFace> = if def.faces.is_empty() {
                     vec![&def.face]
@@ -334,12 +798,18 @@ impl Game {
             });
         }
 
+        // 2d. Special actions: unlocking a door and turning a permanent face up.
+        actions.extend(self.unlock_actions(seat));
+        actions.extend(self.face_up_actions(seat));
+        // 2d. Special actions of cards and permanents (rules 116.2d, 116.2e).
+        actions.extend(self.special_action_choices(seat));
+
         // 3. Activate non-mana ability (rule 602, 606)
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
                 continue;
             }
-            if self.get_card_def(&group.state.kind).is_none() {
+            if !self.has_card_def(&group.state.kind) {
                 continue;
             }
             for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
@@ -358,167 +828,56 @@ impl Game {
                 if *is_mana_ability && !is_loyalty {
                     continue;
                 }
-
-                // Restriction checks
-                let sorcery_speed = is_loyalty
-                    || restrictions.contains(&mtg_ir::ability::ActivationRestriction::SorcerySpeed);
-                if sorcery_speed && !(main_phase && is_active && stack_empty) {
-                    continue;
-                }
-                if restrictions.contains(&mtg_ir::ability::ActivationRestriction::OncePerTurn)
-                    && group
-                        .state
-                        .activations_this_turn
-                        .get(&idx)
-                        .copied()
-                        .unwrap_or(0)
-                        > 0
-                {
-                    continue;
-                }
-                if is_loyalty && group.state.loyalty_activated_this_turn {
-                    continue;
-                }
-
-                // Cost checks
-                let mut can_pay = true;
-                for cost in costs {
-                    match cost {
-                        Cost::Tap => {
-                            if !self.can_pay_tap_cost(group) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Loyalty(delta) => {
-                            if *delta < 0 {
-                                let cur = group
-                                    .state
-                                    .counters
-                                    .get(&CounterKind::Loyalty)
-                                    .and_then(|q| q.to_i64())
-                                    .unwrap_or(0);
-                                if cur < -*delta {
-                                    can_pay = false;
-                                    break;
-                                }
-                            }
-                        }
-                        Cost::SacrificeSelf => {}
-                        Cost::Sacrifice { filter, count } => {
-                            if !self.can_pay_sacrifice(seat, group.id, filter, count) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::PayLife(val) => {
-                            if let Value::Fixed(q) = val
-                                && self.players[seat].life < *q
-                            {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Mana(mc) => {
-                            let uses_source = costs
-                                .iter()
-                                .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
-                            let affordable = if uses_source {
-                                self.can_afford_without(seat, mc, group.id)
-                            } else {
-                                self.can_afford(seat, mc)
-                            };
-                            if !affordable {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Crew(power) => {
-                            // A Vehicle can't crew itself (rule 702.122a).
-                            let total_power = self.crew_options(seat, group.id).iter().fold(
-                                0i64,
-                                |acc, (_, q, p)| {
-                                    acc.saturating_add(
-                                        q.to_i64()
-                                            .unwrap_or(i64::MAX)
-                                            .saturating_mul(i64::from(*p)),
-                                    )
-                                },
-                            );
-                            if total_power < i64::from(*power) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::DiscardCard(val) => {
-                            let req = match val {
-                                Value::Fixed(q) => q.to_i64().unwrap_or(0).max(0) as usize,
-                                _ => 1,
-                            };
-                            let hand_count = self.players[seat]
-                                .hand
-                                .groups
-                                .iter()
-                                .map(|g| g.qty.to_i64().unwrap_or(1).max(1) as usize)
-                                .sum::<usize>();
-                            if hand_count < req {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Kicker(mc) => {
-                            if !self.can_afford(seat, mc) {
-                                can_pay = false;
-                                break;
-                            }
-                        }
-                        Cost::Flashback(_) => {
-                            can_pay = false;
-                            break;
-                        }
+                let costs = match self.ability_blocker(
+                    seat,
+                    group,
+                    idx,
+                    costs,
+                    effects,
+                    restrictions,
+                    is_loyalty,
+                    sorcery_time,
+                ) {
+                    Ok(costs) => costs,
+                    Err(reason) => {
+                        blocked.push(BlockedAbility {
+                            group_id: group.id,
+                            ability_index: idx,
+                            reason,
+                        });
+                        continue;
                     }
-                }
-                if !can_pay {
-                    continue;
-                }
-
-                // Target checks
-                let specs: Vec<_> = effects
-                    .iter()
-                    .filter_map(|eff| eff.target_spec().cloned())
-                    .collect();
-                if !self.targets_choosable(seat, Some(group.id), &specs) {
-                    continue;
-                }
-
+                };
                 actions.push(PriorityAction::ActivateAbility {
                     group_id: group.id,
                     ability_index: idx,
-                    qty: group.qty.clone(),
+                    qty: activation_qty(&costs, group),
                     is_mana_ability: false,
                 });
             }
         }
 
+        // 3b. Abilities of cards in the graveyard (rule 113.6j)
+        actions.extend(self.graveyard_activation_actions(seat));
+
         // 4. Activate mana ability (rule 605)
         actions.extend(self.mana_ability_actions(seat));
 
-        actions
+        (actions, blocked)
     }
 
     /// The mana abilities the player can activate now (rule 605), also while paying a cost.
     pub fn mana_ability_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
         for group in &self.battlefield.groups {
-            if self.effective_controller(group) == seat
-                && self.get_card_def(&group.state.kind).is_some()
-            {
+            if self.effective_controller(group) == seat && self.has_card_def(&group.state.kind) {
                 for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
                     if let Ability::Activated {
                         costs,
                         is_mana_ability: true,
                         ..
                     } = ab
+                        && !self.activation_prohibited(group, true)
                     {
                         let mut can_pay = true;
                         for cost in costs {
@@ -530,6 +889,20 @@ impl Game {
                                     }
                                 }
                                 Cost::SacrificeSelf => {}
+                                Cost::SacrificeGranter => {
+                                    let granter =
+                                        self.compute_characteristics(group).ability_granter(idx);
+                                    if !self.can_sacrifice_granter(seat, granter) {
+                                        can_pay = false;
+                                        break;
+                                    }
+                                }
+                                Cost::DiscardCard(count) => {
+                                    if !self.can_pay_discard(seat, count) {
+                                        can_pay = false;
+                                        break;
+                                    }
+                                }
                                 Cost::Sacrifice { filter, count } => {
                                     if !self.can_pay_sacrifice(seat, group.id, filter, count) {
                                         can_pay = false;
@@ -538,7 +911,7 @@ impl Game {
                                 }
                                 Cost::PayLife(val) => {
                                     if let Value::Fixed(q) = val
-                                        && self.players[seat].life < *q
+                                        && !self.can_pay_life(seat, q)
                                     {
                                         can_pay = false;
                                         break;
@@ -550,11 +923,28 @@ impl Game {
                                         break;
                                     }
                                 }
+                                Cost::Untap => {
+                                    can_pay = false;
+                                    break;
+                                }
+                                Cost::PayPlayerCounters { kind, count } => {
+                                    if !self.can_pay_player_counters_cost(seat, *kind, count) {
+                                        can_pay = false;
+                                        break;
+                                    }
+                                }
                                 Cost::Loyalty(_)
                                 | Cost::Crew(_)
-                                | Cost::DiscardCard(_)
+                                | Cost::Station
                                 | Cost::Kicker(_)
-                                | Cost::Flashback(_) => {
+                                | Cost::Flashback(_)
+                                | Cost::Morph(_)
+                                | Cost::Mutate(_)
+                                | Cost::Megamorph(_)
+                                | Cost::Disguise(_)
+                                | Cost::MayExileFromGraveyard { .. }
+                                | Cost::ExileSelfFromGraveyard
+                                | Cost::ManaCostOf(_) => {
                                     can_pay = false;
                                     break;
                                 }
@@ -565,7 +955,7 @@ impl Game {
                             actions.push(PriorityAction::ActivateAbility {
                                 group_id: group.id,
                                 ability_index: idx,
-                                qty: group.qty.clone(),
+                                qty: activation_qty(costs, group),
                                 is_mana_ability: true,
                             });
                         }
@@ -575,6 +965,16 @@ impl Game {
         }
 
         actions
+    }
+}
+
+/// How many of a pile can activate an ability at once. A pile has only one granting object to
+/// sacrifice, so its members then activate one at a time (rule 201.5a).
+fn activation_qty(costs: &[Cost], group: &crate::object::Group) -> crate::qty::Qty {
+    if costs.contains(&Cost::SacrificeGranter) {
+        crate::qty::Qty::ONE
+    } else {
+        group.qty.clone()
     }
 }
 
@@ -600,8 +1000,7 @@ impl Game {
                         self.resolve_top_of_stack();
                         self.release_pins();
                         if let Some(go) = self.check_state_based_actions() {
-                            self.stage = GameStage::Over(go.clone());
-                            self.pending_request = Some(DecisionRequest::GameOver(go));
+                            self.end_game(go);
                             return Ok(());
                         }
                         if self.pending_request.is_some() {
@@ -632,24 +1031,11 @@ impl Game {
                             self.phase = self.step.phase();
                             self.check_step_triggers(self.step);
                             self.priority_player = Some(self.active_player);
-                        } else if let Some(next_step) = self.step.next() {
-                            if self.step == Step::EndOfCombat {
-                                self.end_combat();
-                            }
-                            self.step = next_step;
-                            self.phase = self.step.phase();
-                            if self.step == Step::PreCombatMain {
-                                self.advance_sagas();
-                            }
-                            self.check_step_triggers(self.step);
-                            if self.step.receives_priority() {
-                                self.priority_player = Some(self.active_player);
-                            } else {
-                                self.priority_player = None;
-                            }
+                        } else if let Some(offer) = self.offer_step_skip() {
+                            // The step ends once its next one is settled (rule 614.10).
+                            self.pending_request = Some(offer);
                         } else {
-                            self.step = Step::Cleanup;
-                            self.priority_player = None;
+                            self.go_to_next_step();
                         }
                     }
                 } else {

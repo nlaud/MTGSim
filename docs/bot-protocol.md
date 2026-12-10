@@ -53,6 +53,16 @@ The game stays where it was, and the bot may send another decision.
 { "type": "decision", "decision": { "action": "playLand", "groupId": 3 } }
 ```
 
+`answers` is optional: it is the `decisionIndex` of the view the decision was made on.
+When a decision that answered a request came after that view, the request is gone, and the host drops the decision without an error.
+Sandbox commands, loop recording and concessions in between do not answer a request, so the decision still counts.
+This keeps a second answer to the same request, sent before the next view came, from being refused or from answering the next request.
+A decision without `answers` answers whatever request is pending.
+
+```json
+{ "type": "decision", "decision": { "action": "passPriority" }, "answers": 14 }
+```
+
 A decision is a tagged object, `action` names the kind.
 The kind has to fit the request: `mulligan` is answered with `keep` or `mulligan`, `priority` with `passPriority`, `playLand`, `castSpell` or `activateAbility`, and so on.
 See `decisionRequest` and `decision` in `apps/web/src/generated` for every shape.

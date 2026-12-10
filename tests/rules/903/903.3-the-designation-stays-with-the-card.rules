@@ -1,0 +1,81 @@
+rule 903.3
+title The commander designation belongs to the card, not to what the object looks like
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test General" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Shifter" {1}{U} Legendary Creature - Shapeshifter 1/1: {1}: ~ becomes a copy of target creature until end of turn.
+card "Test Giant" {3}{U} Creature - Giant 4/4
+card "Test Banner" {1} Enchantment: Commanders you control get +1/+1.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Raise" {W} Sorcery: Return target Soldier creature card from your graveyard to the battlefield.
+card "Test Mask" {U} Sorcery: Turn target creature face down.
+card "Test Mirror" {U} Sorcery: Create a token that's a copy of target creature, except it has haste.
+
+test "a commander that left the battlefield and came back by another way is still a commander"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x4, Test Banner x1
+    and seat 1 hand: Test Raise x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    then Test General is 4/4
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 leaves the commander where it is
+    then seat 1 graveyard has Test General x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test General"
+    and seat 1 pays automatically
+    and all pass
+    then Test General is 4/4
+
+test "a commander that is turned face down is still a commander"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x3, Test Island x1, Test Banner x1
+    and seat 1 hand: Test Mask x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mask targeting seat 1 "Test General"
+    and seat 1 pays automatically
+    and all pass
+    then Test General is face down
+    and Test General is 3/3
+
+test "a commander that copies another creature is still a commander"
+    given seat 1 commander: Test Shifter
+    and seat 1 battlefield: Test Island x3, Test Banner x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shifter
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Shifter" is 2/2
+    when seat 1 activates Test Shifter targeting seat 2 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Shifter" is 5/5
+
+test "a token that copies a commander is not a commander"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x3
+    and seat 2 battlefield: Test Island x1, Test Banner x1
+    and seat 2 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Mirror targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test General x1
+    and seat 2 "Test General" is 3/3

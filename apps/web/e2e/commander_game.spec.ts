@@ -290,7 +290,7 @@ test.describe('4-seat Commander game full flow', () => {
       await takeTargetScreenshot(page, `commander-02-cast-${vp.name}.png`);
 
       // 4. Cast the commander from the command zone
-      const secondHand = page.getByRole('list', { name: 'Cards you can cast from other zones' });
+      const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
       const commanderCard = secondHand.getByRole('button', {
         name: /^Synthetic Triarch Sovereign.*, in Command \(click to cast spell\)$/,
       });

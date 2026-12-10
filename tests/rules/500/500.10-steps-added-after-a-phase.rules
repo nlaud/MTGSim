@@ -1,0 +1,22 @@
+rule 500.10
+title An effect that adds a step after a phase creates the phase that holds the step and skips the rest of its steps
+
+card "Test Island" Land - Island
+card "Test Spring" {U} Instant: After this phase, there is an additional upkeep step.
+card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
+card "Test Filler" {0} Artifact - Token
+
+test "the added upkeep step comes after the whole beginning phase and the draw step is not repeated"
+    given seat 1 battlefield: Test Island x1, Test Clock x1
+    and seat 1 hand: Test Spring x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x6
+    given turn 1 draw, seat 1
+    when seat 1 casts Test Spring
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then the stack has Test Clock
+    when all pass
+    then seat 1 life is 23
+    and seat 1 library has Test Filler x6

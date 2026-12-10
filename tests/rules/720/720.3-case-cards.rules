@@ -1,0 +1,53 @@
+rule 720.3
+rule 720.3a
+rule 720.3b
+rule 720.3c
+title A Case becomes solved at the end step when its condition holds, and then its solved ability works
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Casebook" {W} Enchantment - Case: To solve - You control three or more creatures.\nSolved - Creatures you control get +1/+1.
+card "Test Zap" {R} Instant: ~ deals 3 damage to target creature.
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Mirror" {W} Sorcery: Create a token that's a copy of target enchantment.
+
+test "the solved ability does nothing until the condition holds at the beginning of the end step"
+    given seat 1 battlefield: Test Casebook x1, Test Bear x2
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    then Test Bear is 2/2
+    given seat 1 battlefield: Test Bear x1
+    given turn 3 main2, seat 1
+    when all pass
+    and all pass
+    then Test Bear is 3/3
+
+test "a solved Case stays solved when the condition stops holding"
+    given seat 1 battlefield: Test Casebook x1, Test Bear x3, Test Mountain x2
+    and seat 1 hand: Test Zap x2
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    then Test Bear is 3/3
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Zap targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 3/3
+
+test "a copy of a solved Case is not solved"
+    given seat 1 battlefield: Test Casebook x1, Test Bear x3, Test Plains x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Casebook"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3

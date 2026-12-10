@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { CommanderView } from '../../generated/CommanderView';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { makeCardDetail, makeGroupView, makeObjectViewState } from './testGroups';
@@ -66,5 +66,85 @@ describe('SeatCommanderInfo', () => {
     const caption = commandCard.closest('.command-pile')?.querySelector('.command-caption');
     expect(caption).toHaveTextContent('Command+2');
     expect(caption?.querySelector('.tax-badge')).toHaveTextContent('+2');
+  });
+  it('shows an emblem of the seat in its command zone', () => {
+    const emblem = makeGroupView(11, {
+      state: makeObjectViewState({
+        owner: 1,
+        kind: {
+          kind: 'token',
+          value: {
+            name: 'Emblem',
+            cardTypes: [],
+            supertypes: [],
+            subtypes: [],
+            colors: [],
+            power: null,
+            toughness: null,
+            keywords: [],
+            abilities: [],
+            manaCost: null,
+            source: null,
+          },
+        },
+      }),
+    });
+
+    render(
+      <SeatCommandZone
+        seatIndex={1}
+        seatName="Seat 2"
+        commanders={[]}
+        command={[emblem]}
+        cardCache={{}}
+      />,
+    );
+
+    expect(screen.getByLabelText("Seat 2's command zone")).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Emblem with 0 abilities/ })).toBeInTheDocument();
+  });
+
+  it('zooms an emblem to the card that made it', () => {
+    const emblem = makeGroupView(12, {
+      state: makeObjectViewState({
+        owner: 0,
+        kind: {
+          kind: 'token',
+          value: {
+            name: 'Emblem',
+            cardTypes: [],
+            supertypes: [],
+            subtypes: [],
+            colors: [],
+            power: null,
+            toughness: null,
+            keywords: [],
+            abilities: [],
+            manaCost: null,
+            source: 'c1',
+          },
+        },
+      }),
+    });
+    const onHoverCard = vi.fn();
+
+    render(
+      <SeatCommandZone
+        seatIndex={0}
+        seatName="Seat 1"
+        commanders={[]}
+        command={[emblem]}
+        cardCache={cardCache}
+        onHoverCard={onHoverCard}
+      />,
+    );
+
+    const mark = screen.getByRole('img', { name: /Emblem with 0 abilities, from Invented Leader/ });
+    fireEvent.mouseEnter(mark);
+    expect(onHoverCard).toHaveBeenCalledWith(
+      [expect.stringContaining(cardCache.c1.defaultPrintingId)],
+      expect.anything(),
+      ['Emblem from Invented Leader'],
+    );
   });
 });

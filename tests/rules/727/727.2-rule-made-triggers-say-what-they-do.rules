@@ -1,0 +1,74 @@
+rule 726.2
+rule 727.2
+rule 309.4c
+title Triggered abilities that a rule or a dungeon room creates say on the stack what they do
+
+card "Test Plains" Land - Plains
+card "Test Filler" Land - Plains
+card "Test Deep" Dungeon - Undercity: Test Top: You gain 1 life.\nTest Middle: You gain 2 life.\nTest Lower: You gain 4 life.\nTest Floor: You gain 8 life.
+card "Test Crypt" Dungeon: Test Entry: You gain 1 life.\nTest Pit: You gain 4 life.
+card "Test Delve" {W} Instant: Venture into the dungeon.
+card "Test Claim" {W} Sorcery: You take the initiative.
+card "Test Raider" {1}{R} Creature - Goblin 2/2
+
+test "taking the initiative"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Claim x1
+    and seat 1 dungeons: Test Deep
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Claim
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then the stack entry from "The initiative" says: The player who took the initiative ventures into Undercity.
+    when seat 1 passes
+    and seat 2 passes
+    then the stack entry from "Test Deep" says: Test Top: You gain 1 life.
+
+test "the upkeep of the player with the initiative"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 dungeons: Test Deep
+    and seat 1 library: Test Filler x3
+    and the initiative: seat 1
+    given turn 1 upkeep, seat 1
+    then the stack entry from "The initiative" says: The player with the initiative ventures into Undercity as their upkeep begins.
+
+test "combat damage to the player with the initiative"
+    given seat 1 battlefield: Test Raider x1
+    and seat 1 dungeons: Test Deep
+    and the initiative: seat 2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider x1 against seat 2
+    and seat 1 passes
+    and seat 2 passes
+    and seat 1 passes
+    and seat 2 passes
+    then the stack entry from "The initiative" says: A creature dealt combat damage to the player with the initiative, so its controller takes the initiative.
+
+test "the end step of the monarch"
+    given seat 1 library: Test Filler x3
+    and the monarch: seat 1
+    given turn 1 end step, seat 1
+    then the stack entry from "The monarch" says: The monarch draws a card as their end step begins.
+
+test "combat damage to the monarch"
+    given seat 1 battlefield: Test Raider x1
+    and the monarch: seat 2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider x1 against seat 2
+    and seat 1 passes
+    and seat 2 passes
+    and seat 1 passes
+    and seat 2 passes
+    then the stack entry from "The monarch" says: A creature dealt combat damage to the monarch, so its controller becomes the monarch.
+
+test "a room of a dungeon that is not the Undercity"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Delve x1
+    and seat 1 dungeons: Test Crypt
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then the stack entry from "Test Crypt" says: Test Entry: You gain 1 life.

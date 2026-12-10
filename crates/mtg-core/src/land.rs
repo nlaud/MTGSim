@@ -9,6 +9,68 @@ use crate::qty::Qty;
 use crate::zone::ZoneId;
 
 impl Game {
+    /// How many lands `seat` may play this turn: one, and one more for each effect that allows
+    /// an additional land (rules 305.2 and 305.2a).
+    pub(crate) fn land_plays_allowed(&self, seat: usize) -> usize {
+        1 + self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| self.effective_controller(g) == seat)
+            .map(|g| {
+                let each = self.compute_characteristics(g).extra_land_plays as usize;
+                each.saturating_mul(g.copies() as usize)
+            })
+            .fold(0, usize::saturating_add)
+    }
+
+    /// Whether `seat` has a static ability with this modification (rule 401.5).
+    pub(crate) fn has_library_top_ability(
+        &self,
+        seat: usize,
+        wanted: &mtg_ir::continuous::ContinuousModification,
+    ) -> bool {
+        use mtg_ir::ability::Ability;
+        self.battlefield.groups.iter().any(|g| {
+            self.effective_controller(g) == seat
+                && self.abilities_in_play(g).iter().any(
+                    |ab| matches!(ab, Ability::Static(sa) if sa.modifications.contains(wanted)),
+                )
+        })
+    }
+
+    /// The top card of the library of a seat when it is revealed to everyone (rule 401.5).
+    /// While a spell is being cast the new top card is not revealed until it is cast.
+    pub(crate) fn revealed_library_top(&self, seat: usize) -> Option<&crate::object::Group> {
+        if self.pending_cast.is_some()
+            || !self.has_library_top_ability(
+                seat,
+                &mtg_ir::continuous::ContinuousModification::RevealTopOfLibrary,
+            )
+        {
+            return None;
+        }
+        self.players[seat].library.runs.first()
+    }
+
+    /// A top card that stops being revealed, even for a moment, is a new object when it is
+    /// revealed again (rule 401.6): give it a new identity as the reveal stops.
+    pub(crate) fn settle_library_top_identity(&mut self) {
+        let wanted = mtg_ir::continuous::ContinuousModification::RevealTopOfLibrary;
+        let count = self.players.len();
+        self.top_was_revealed.resize(count, false);
+        for seat in 0..count {
+            let now = self.has_library_top_ability(seat, &wanted);
+            if self.top_was_revealed[seat] && !now {
+                let fresh = self.gen_group_id();
+                if let Some(top) = self.players[seat].library.runs.first_mut() {
+                    top.id = fresh;
+                }
+            }
+            self.top_was_revealed[seat] = now;
+        }
+    }
+
     pub(crate) fn execute_play_land(
         &mut self,
         seat: usize,
@@ -16,10 +78,22 @@ impl Game {
         face_index: usize,
     ) -> Result<(), DecisionError> {
         let new_split_id = self.gen_group_id();
-        let split_group = self.players[seat]
-            .hand
-            .split_off(group_id, &Qty::ONE, new_split_id)
-            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        let from_graveyard = self.players[seat].graveyard.find(group_id).is_some();
+        let split_group = if from_graveyard {
+            self.players[seat]
+                .graveyard
+                .split_off(group_id, &Qty::ONE, new_split_id)
+        } else {
+            self.players[seat]
+                .hand
+                .split_off(group_id, &Qty::ONE, new_split_id)
+        }
+        .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        let from_zone = if from_graveyard {
+            ZoneId::Graveyard(seat)
+        } else {
+            ZoneId::Hand(seat)
+        };
 
         let card_id = match &split_group.state.kind {
             ObjectKind::Card(id) => id.clone(),
@@ -31,7 +105,7 @@ impl Game {
         };
 
         self.lki
-            .record(group_id, split_group.state.clone(), ZoneId::Hand(seat));
+            .record(group_id, split_group.state.clone(), from_zone);
 
         let mut battlefield_state = split_group.state;
         battlefield_state.current_face = face_index;
@@ -58,7 +132,7 @@ impl Game {
         self.game_events.push(GameEvent {
             kind: GameEventKind::ZoneChange {
                 object: new_gid,
-                from: ZoneId::Hand(seat),
+                from: from_zone,
                 to: ZoneId::Battlefield,
             },
             qty: Qty::ONE,

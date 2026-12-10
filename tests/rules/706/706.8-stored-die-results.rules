@@ -1,0 +1,45 @@
+rule 706.8
+rule 706.8a
+rule 706.8b
+rule 706.8c
+title Stored die results stay on the permanent, can be rerolled by stored die kind, and link abilities
+
+card "Test Island" Land - Island
+card "Test Die Vault" {2} Artifact: When ~ enters, roll a d4, a d6, and a d8 and store those results on ~.\n{1}: Reroll any number of stored results on ~.\n{T}: You gain life equal to the sum of the stored results on ~.
+card "Test Die Watcher" {2} Artifact: Whenever you roll a die, you gain 10 life.
+
+test "entering stores die kinds and results and linked ability reads their sum"
+    given next random results: 2, 3, 7
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Die Vault x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Die Vault
+    and seat 1 pays automatically
+    and all pass
+    then Test Die Vault has 3 stored die rolls
+    when seat 1 activates Test Die Vault ability 2
+    and all pass
+    then seat 1 life is 32
+
+test "rerolling chosen stored results replaces only those and keeps stored count"
+    given next random results: 2, 3, 7, 6
+    and seat 1 battlefield: Test Island x4, Test Die Watcher x1
+    and seat 1 hand: Test Die Vault x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Die Vault
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 50
+    and Test Die Vault has 3 stored die rolls
+    when seat 1 activates Test Die Vault ability 1
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 rerolls stored dice 2
+    and all pass
+    then seat 1 life is 60
+    and Test Die Vault has 3 stored die rolls
+    when seat 1 activates Test Die Vault ability 2
+    and all pass
+    then seat 1 life is 75

@@ -1,0 +1,44 @@
+rule 103.5
+rule 103.3
+rule 103.4
+title Opening hands, starting life and the mulligan
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "each player starts with 20 life and a seven card hand taken from the library"
+    given seat 1 library: Test Forest x30
+    and seat 2 library: Test Forest x30
+    given seat 1 is the starting player
+    given the opening hands of 7 cards are dealt
+    then seat 1 life is 20
+    and seat 2 life is 20
+    and seat 1 has 7 cards in hand
+    and seat 1 has 23 cards in library
+    and seat 2 has 7 cards in hand
+
+test "the starting player decides first and a kept hand starts the game"
+    given seat 1 library: Test Forest x30
+    and seat 2 library: Test Forest x30
+    given seat 2 is the starting player
+    given the opening hands of 7 cards are dealt
+    then seat 2 is asked to keep or mulligan
+    when seat 2 keeps the hand
+    then seat 1 is asked to keep or mulligan
+    when seat 1 keeps the hand
+    then it is turn 1 and seat 2 is the active player
+
+test "a mulligan draws a new hand and then cards go to the bottom of the library"
+    given seat 1 library: Test Forest x29, Test Bear x1
+    and seat 2 library: Test Forest x30
+    given seat 1 is the starting player
+    given the opening hands of 7 cards are dealt
+    when seat 1 takes a mulligan
+    and seat 2 keeps the hand
+    then seat 1 is asked to keep or mulligan
+    and seat 1 has 7 cards in hand
+    when seat 1 keeps the hand
+    then seat 1 is asked to put 1 card on the bottom
+    when seat 1 puts Test Forest on the bottom
+    then seat 1 has 6 cards in hand
+    and seat 1 has 24 cards in library

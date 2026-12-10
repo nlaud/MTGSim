@@ -1,0 +1,40 @@
+rule 603.1b
+title A triggered ability with several trigger conditions checks if all of them happened
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Opt" {U} Instant: You gain 1 life.
+card "Test Spark" {R} Sorcery: You gain 1 life.
+card "Test Scholar" {1}{U} Creature - Wizard 1/3: Whenever you cast an instant spell or whenever you cast a sorcery spell, you gain 1 life. Then if all of those conditions happened this turn, draw a card.
+card "Test Clue" {1} Instant: Draw a card.
+
+test "triggering on one condition alone does not satisfy the check for all conditions"
+    given seat 1 battlefield: Test Scholar, Test Island x1
+    and seat 1 hand: Test Opt
+    and seat 1 library: Test Clue
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Opt
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    and seat 1 hand is empty
+
+test "a condition that happened earlier in the turn before the permanent entered still counts"
+    given seat 1 battlefield: Test Mountain x1, Test Island x3
+    and seat 1 hand: Test Spark, Test Scholar, Test Opt
+    and seat 1 library: Test Clue
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    when seat 1 casts Test Scholar
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Opt
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 1 hand has Test Clue

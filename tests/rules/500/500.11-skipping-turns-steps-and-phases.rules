@@ -1,0 +1,40 @@
+rule 500.11
+title To skip a step, phase or turn is to go past it as though it did not exist
+
+card "Test Island" Land - Island
+card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
+card "Test Nap" {U} Sorcery: Skip your next upkeep step.
+card "Test Doze" {U} Sorcery: Skip your next turn.
+card "Test Filler" {0} Artifact - Token
+
+test "a skipped upkeep step does not begin, so its triggers do not happen"
+    given seat 1 battlefield: Test Island x1, Test Clock x1
+    and seat 1 hand: Test Nap x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nap
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 endstep, seat 2
+    when all pass
+    then seat 1 life is 20
+    and the stack is empty
+
+test "a skipped turn passes to the next player"
+    given seat 1 battlefield: Test Island x1, Test Clock x1
+    and seat 1 hand: Test Doze x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doze
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 endstep, seat 1
+    when all pass
+    given turn 2 endstep, seat 2
+    when all pass
+    then seat 1 life is 20
+    and the stack is empty

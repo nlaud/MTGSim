@@ -1,0 +1,30 @@
+rule 613.7m
+title Objects that get a timestamp at the same time are ordered in turn order starting with the active player
+
+card "Test Honor" {1} Enchantment: White creatures you control get +1/+1.
+card "Test Bat" {1} Creature - Bat 2/2
+card "Test Dawn White" {0} Enchantment: Creatures are white.
+card "Test Dusk White" Enchantment: Creatures are white.
+card "Test Dawn Red" {0} Enchantment: Creatures are red.
+card "Test Dusk Red" Enchantment: Creatures are red.
+card "Test Flip" {0} Sorcery: Transform all enchantments.
+multiface transform "Test Dawn White // Test Dusk White" = "Test Dawn White" + "Test Dusk White"
+multiface transform "Test Dawn Red // Test Dusk Red" = "Test Dawn Red" + "Test Dusk Red"
+
+test "the active player's banner is earlier, so the other player's banner wins"
+    given seat 1 battlefield: Test Honor x1, Test Bat x1, Test Dawn White // Test Dusk White x1
+    and seat 2 battlefield: Test Dawn Red // Test Dusk Red x1
+    and seat 1 hand: Test Flip x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flip
+    and all pass
+    then seat 1 "Test Bat" is 2/2
+
+test "when the other player is active the white banner is the later one"
+    given seat 1 battlefield: Test Honor x1, Test Bat x1, Test Dawn White // Test Dusk White x1
+    and seat 2 battlefield: Test Dawn Red // Test Dusk Red x1
+    and seat 2 hand: Test Flip x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Flip
+    and all pass
+    then seat 1 "Test Bat" is 3/3

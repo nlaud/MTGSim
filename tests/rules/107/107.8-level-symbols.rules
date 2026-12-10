@@ -1,0 +1,36 @@
+rule 107.8
+rule 107.8a
+rule 107.8b
+title A level symbol holds for its range of level counters, or from its number upward
+
+card "Test Climber" {G} Creature - Beast 1/1: Level up {1}\nLEVEL 2-3\n3/3\nLEVEL 5+\n6/6
+
+test "below the first range the printed power and toughness hold"
+    given seat 1 battlefield: Test Climber x1 counters level: 1
+    given turn 1 main1, seat 1
+    then Test Climber is 1/1
+
+test "both ends of a range belong to it"
+    given seat 1 battlefield: Test Climber x1 counters level: 2
+    given turn 1 main1, seat 1
+    then Test Climber is 3/3
+
+test "the upper end of a range belongs to it"
+    given seat 1 battlefield: Test Climber x1 counters level: 3
+    given turn 1 main1, seat 1
+    then Test Climber is 3/3
+
+test "between two ranges neither symbol applies"
+    given seat 1 battlefield: Test Climber x1 counters level: 4
+    given turn 1 main1, seat 1
+    then Test Climber is 1/1
+
+test "a symbol with a plus sign holds at its number"
+    given seat 1 battlefield: Test Climber x1 counters level: 5
+    given turn 1 main1, seat 1
+    then Test Climber is 6/6
+
+test "a symbol with a plus sign holds far above its number"
+    given seat 1 battlefield: Test Climber x1 counters level: 40
+    given turn 1 main1, seat 1
+    then Test Climber is 6/6

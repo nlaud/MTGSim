@@ -1,0 +1,33 @@
+rule 707.13
+title A copy of a card defined by name is made outside the game from the card's reference
+
+card "Test Island" Land - Island
+card "Test Heal" {U}{U}{U} Instant: You gain 3 life.
+card "Test Zap" {U}{U}{U} Instant: ~ deals 2 damage to target player.
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Zap and Test Heal. Create a copy of the card you named. You may cast the copy for free.
+
+test "the chosen name gives a copy of a card that is in no zone"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 1
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 13
+    and seat 1 graveyard has Test Heal x0
+    and seat 1 graveyard has Test Namer x1
+
+test "another chosen name gives the other card"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 18

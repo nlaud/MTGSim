@@ -1,0 +1,69 @@
+rule 601.3f
+title A spell can be cast from among face-down exiled cards only by a player who can look at the card and has an effect that allows it
+
+card "Test Mountain" Land - Mountain
+card "Test Lens" {2} Artifact: You may cast spells from among face-down cards you exiled.
+card "Test Narrow Lens" {2} Artifact: You may cast creature spells from among face-down cards you exiled.
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Cub" {R} Creature - Bear 2/1: Vigilance
+
+test "an effect lets the player cast a face-down exiled card they can look at"
+    given seat 1 battlefield: Test Lens x1, Test Mountain x2
+    and seat 1 exile: Test Spark facedown
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Spark
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 exile is empty
+
+test "without an effect that allows it the face-down card stays in exile"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 exile: Test Spark facedown
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Spark
+
+test "the effect only allows the spells it describes"
+    given seat 1 battlefield: Test Narrow Lens x1, Test Mountain x2
+    and seat 1 exile: Test Spark facedown, Test Cub facedown
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Spark
+    and seat 1 can cast Test Cub
+
+test "a face-down card the player cannot look at cannot be cast"
+    given seat 1 battlefield: Test Lens x1, Test Mountain x2
+    and seat 1 exile: Test Spark
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Spark
+
+card "Test Peek" {0} Sorcery: Exile the top card of your library face down and look at it.
+card "Test Burial" {0} Sorcery: Exile the top card of your library face down.
+
+test "a card an effect let the player look at while exiling it can be cast, and stays hidden from others"
+    given seat 1 battlefield: Test Lens x1, Test Mountain x2
+    and seat 1 hand: Test Peek x1
+    and seat 1 library: Test Spark x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Peek
+    and all pass
+    then seat 1 sees exile as Test Spark
+    and seat 2 sees exile as a face-down card
+    and seat 1 can cast Test Spark
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "a card exiled face down without that permission stays unknown and cannot be cast"
+    given seat 1 battlefield: Test Lens x1, Test Mountain x2
+    and seat 1 hand: Test Burial x1
+    and seat 1 library: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burial
+    and all pass
+    then seat 1 sees exile as a face-down card
+    and seat 2 sees exile as a face-down card
+    and seat 1 cannot cast Test Spark

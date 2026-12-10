@@ -1,0 +1,25 @@
+rule 500.5b
+title An effect that lasts until end of turn stays through the end of combat step and ends in the cleanup step
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Boost" {W} Instant: Target creature gets +2/+3 until end of turn.
+
+test "the boost remains when combat ends and is gone on the next turn"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1
+    and seat 1 hand: Test Boost x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 4/5
+    when all pass
+    then seat 1 "Test Bear" is 4/5
+    given turn 1 endofcombat, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 "Test Bear" is 4/5
+    given turn 1 endstep, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 "Test Bear" is 2/2

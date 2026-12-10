@@ -15,6 +15,19 @@ describe('abilitySummary', () => {
     expect(formatValue('eventAmount')).toBe('that much');
   });
 
+  it('summarizes exiling from the top of a library', () => {
+    expect(
+      summarizeEffect({
+        exileTopOfLibrary: { count: { fixed: '1' }, player: 'you', face_down: true, look: true },
+      }),
+    ).toBe('Exile the top card of your library face down and look at it');
+    expect(
+      summarizeEffect({
+        exileTopOfLibrary: { count: { fixed: '2' }, player: 'you', face_down: false, look: false },
+      }),
+    ).toBe('Exile the top 2 cards of your library');
+  });
+
   it('formats various costs', () => {
     expect(formatCost('tap')).toBe('{T}');
     expect(formatCost('sacrificeSelf')).toBe('Sacrifice this permanent');
@@ -33,6 +46,8 @@ describe('abilitySummary', () => {
           colorless: 0,
           x: 0,
           hybrid: [],
+          phyrexian: [],
+          snow: 0,
         },
       }),
     ).toBe('{1}{U}');
@@ -49,19 +64,19 @@ describe('abilitySummary', () => {
       summarizeEffect({
         dealDamage: {
           amount: { fixed: '3' },
-          target: { target: { filter: 'anyTarget', count: 1 } },
+          target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } },
         },
       }),
     ).toBe('Deal 3 damage');
     expect(
       summarizeEffect({
-        destroy: { target: { target: { filter: 'anyTarget', count: 1 } } },
+        destroy: { target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } } },
       }),
     ).toBe('Destroy target');
     expect(summarizeEffect('unattach')).toBe('Unattach');
     expect(
       summarizeEffect({
-        attach: { target: { filter: 'anyTarget', count: 1 } },
+        attach: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } },
       }),
     ).toBe('Attach to target');
     expect(

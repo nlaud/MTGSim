@@ -80,3 +80,16 @@ export function commanderSlots(
 export function taxOf(commander: CommanderView): number {
   return Number(commander.tax);
 }
+
+/** The emblems a seat owns: tokens named Emblem in the command zone (rule 114). */
+export function seatEmblems(
+  command: readonly (GroupView | Group)[],
+  seat: number,
+): (GroupView | Group)[] {
+  return command.filter(
+    (g) =>
+      g.state.owner === seat &&
+      g.state.kind?.kind === 'token' &&
+      g.state.kind.value.name === 'Emblem',
+  );
+}

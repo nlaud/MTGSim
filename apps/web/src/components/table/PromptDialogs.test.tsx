@@ -88,6 +88,56 @@ describe('ModeChoiceDialog', () => {
     expect(confirm).toHaveAttribute('data-space-primary');
     expect(confirm).toHaveAttribute('data-sound', 'confirm');
   });
+
+  it('allows repeating modes and removing one copy', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ModeChoiceDialog
+        modes={modes}
+        minModes={1}
+        maxModes={3}
+        allowRepeat
+        onConfirm={onConfirm}
+      />,
+    );
+    const drawBtn = screen.getByRole('checkbox', { name: /Draw a card/ });
+    fireEvent.click(drawBtn);
+    fireEvent.click(drawBtn);
+    expect(screen.getByLabelText('Chosen 2 times')).toHaveTextContent('×2');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove one: Draw a card.' }));
+    expect(screen.getByLabelText('Chosen 1 times')).toHaveTextContent('×1');
+    fireEvent.click(screen.getByRole('checkbox', { name: /You gain 3 life/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onConfirm).toHaveBeenCalledWith([0, 1]);
+  });
+
+  it('enforces a pawprint budget and shows mode costs and chooser notes', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ModeChoiceDialog
+        modes={modes}
+        minModes={0}
+        maxModes={3}
+        allowRepeat
+        pawprintBudget={3}
+        modePawprints={[1, 2, 3]}
+        modeCosts={['', '{1}', '{W}']}
+        chooserNote="Choosing modes for Seat 1's ability"
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByText("Choosing modes for Seat 1's ability")).toBeInTheDocument();
+    expect(screen.getByText('+ {1}')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('0 of 3 pawprints used');
+    fireEvent.click(screen.getByRole('checkbox', { name: /You gain 3 life/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 3 pawprints used');
+    // The 3-pawprint mode exceeds the 1 remaining pawprint.
+    expect(screen.getByRole('checkbox', { name: /loses 1 life/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Draw a card/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('3 of 3 pawprints used');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onConfirm).toHaveBeenCalledWith([0, 1]);
+  });
 });
 
 describe('XValueDialog', () => {

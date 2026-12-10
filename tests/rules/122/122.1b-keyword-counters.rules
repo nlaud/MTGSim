@@ -1,0 +1,33 @@
+rule 122.1b
+title A keyword counter gives its permanent that keyword
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Flyer" {0} Sorcery: Put a flying counter on target creature.
+card "Test Ward" {0} Sorcery: Put a lifelink counter on target creature.
+card "Test Raider" {1}{R} Creature - Warrior 2/2
+
+test "a flying counter lets a creature dodge a blocker without flying"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Flyer x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flyer targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 1 flying counters
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "a lifelink counter makes the damage it deals gain life"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Ward x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ward targeting seat 1 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    and all pass
+    then seat 1 life is 22
+    and seat 2 life is 18

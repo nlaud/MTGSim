@@ -5,9 +5,11 @@
 use crate::catalog::CardDef;
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState};
+use crate::view::AbilityText;
 use crate::zone::ObjectSnapshot;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
+use mtg_ir::cost::Cost;
 
 /// The spell or ability that asks a question, such as for targets: the name of the spell or of
 /// the source of the ability, and its rules text.
@@ -27,6 +29,7 @@ impl Game {
         source: Option<CardDef>,
         wanted: &Ability,
     ) -> Option<String> {
+        // A merged permanent has the abilities of each of its cards (rule 731.2b).
         let others = self
             .battlefield
             .groups
@@ -34,7 +37,10 @@ impl Game {
             .chain(self.stack.runs.iter())
             .chain(self.exile.groups.iter())
             .chain(self.players.iter().flat_map(|p| p.graveyard.runs.iter()))
-            .filter_map(|g| self.get_card_def(&g.state.kind));
+            .flat_map(|g| {
+                std::iter::once(&g.state.kind).chain(g.state.merged.iter().map(|part| &part.kind))
+            })
+            .filter_map(|kind| self.get_card_def(kind));
         let nested = match wanted {
             Ability::Triggered(t) => serde_json::to_string(t),
             other => serde_json::to_string(other),
@@ -46,18 +52,75 @@ impl Game {
                     if text.is_empty() {
                         continue;
                     }
+                    // A granted ability names the card that grants it (rule 201.5a): that is the
+                    // card whose text this is, while "~" means the object that has the ability.
+                    let named = |line: &str| line.replace("~granter", &face.name);
                     if ability == wanted {
-                        return Some(text.clone());
+                        return Some(named(text));
                     }
                     let holds_it = !nested.is_empty()
                         && serde_json::to_string(ability).is_ok_and(|json| json.contains(&nested));
                     if holds_it && let Some(part) = held_ability_text(text) {
-                        return Some(part);
+                        return Some(named(&part));
                     }
                 }
             }
         }
         None
+    }
+
+    /// What each activated ability of a permanent, and of a card in a graveyard that works from
+    /// there, says. An ability that no card in a public zone prints has no text here, such as the
+    /// mana ability of a basic land type.
+    pub fn ability_texts(&self) -> Vec<AbilityText> {
+        let mut texts = Vec::new();
+        for group in &self.battlefield.groups {
+            // A face-down permanent has none of the abilities of its card (rule 708.2a).
+            let def = (!group.state.face_down)
+                .then(|| self.get_card_def(&group.state.kind))
+                .flatten();
+            for (ability_index, ability) in self.abilities_in_play(group).iter().enumerate() {
+                let Ability::Activated {
+                    is_mana_ability, ..
+                } = ability
+                else {
+                    continue;
+                };
+                let text = match def.as_ref().and_then(|d| printed_text(d, ability)) {
+                    Some(text) => text,
+                    None if *is_mana_ability => describe_ability(ability),
+                    None => self
+                        .ability_rules_text(None, ability)
+                        .unwrap_or_else(|| describe_ability(ability)),
+                };
+                texts.push(AbilityText {
+                    group_id: group.id,
+                    ability_index,
+                    text,
+                });
+            }
+        }
+        for group in self.players.iter().flat_map(|p| &p.graveyard.runs) {
+            let Some(def) = self.get_card_def(&group.state.kind) else {
+                continue;
+            };
+            let face = def.active_face(&group.state);
+            for (ability_index, (ability, text)) in
+                face.abilities.iter().zip(&face.ability_texts).enumerate()
+            {
+                if matches!(ability, Ability::Activated { costs, .. }
+                    if costs.contains(&Cost::ExileSelfFromGraveyard))
+                    && !text.is_empty()
+                {
+                    texts.push(AbilityText {
+                        group_id: group.id,
+                        ability_index,
+                        text: text.clone(),
+                    });
+                }
+            }
+        }
+        texts
     }
 
     /// The card a snapshot of a permanent is, for the text of its abilities.
@@ -71,8 +134,40 @@ impl Game {
             .or_else(|| card_id.and_then(|id| self.catalog.get(id)))
     }
 
+    /// The name and art the source of an ability on the stack shows: as it is now while it is
+    /// on the battlefield, so a copy shows what it copies (rule 707.2), and as it last was once
+    /// it left. None for an ability with no source, or one whose source is face down.
+    pub(crate) fn ability_source_look(
+        &self,
+        ab: &crate::object::AbilityOnStack,
+    ) -> Option<(String, Option<crate::copy::ArtSource>)> {
+        if let Some(group) = self.battlefield.find(ab.source_group_id) {
+            if group.state.face_down {
+                return None;
+            }
+            let name = self.compute_characteristics(group).name;
+            return Some((name, self.art_source_of_object(group.id)));
+        }
+        let snap = ab.source_snapshot.as_deref()?;
+        if snap.state.face_down {
+            return None;
+        }
+        let art = match &snap.state.kind {
+            ObjectKind::Card(oracle_id) => Some(crate::copy::ArtSource::Card {
+                oracle_id: oracle_id.clone(),
+                face: snap.state.current_face,
+            }),
+            ObjectKind::Token(token) => Some(match &token.copy_art {
+                Some(art) => (**art).clone(),
+                None => crate::copy::ArtSource::Token(Box::new(token.clone())),
+            }),
+            ObjectKind::Ability(_) => None,
+        };
+        Some((self.permanent_name(&snap.state), art))
+    }
+
     /// The name of a permanent for a question about its ability: the name of the face it shows.
-    fn permanent_name(&self, state: &ObjectState) -> String {
+    pub(crate) fn permanent_name(&self, state: &ObjectState) -> String {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog
@@ -87,6 +182,7 @@ impl Game {
     /// modal one: the modes chosen, or else the line of rules text it came from.
     pub(crate) fn ability_asker(
         &self,
+        source_group: crate::object::GroupId,
         source: &ObjectState,
         ability: &Ability,
         chosen_modes: &[usize],
@@ -95,10 +191,15 @@ impl Game {
             self.ability_rules_text(self.get_card_def(&source.kind), ability)
                 .unwrap_or_default()
         });
-        Asker {
-            source_name: self.permanent_name(source),
-            text,
-        }
+        // A permanent on the battlefield goes by the name it has now, such as the name of what
+        // it copies (rule 707.2).
+        let source_name = self
+            .battlefield
+            .find(source_group)
+            .filter(|group| !group.state.face_down)
+            .map(|group| self.compute_characteristics(group).name)
+            .unwrap_or_else(|| self.permanent_name(source));
+        Asker { source_name, text }
     }
 
     /// What the spell or ability on the stack in group `id` says, or nothing when it is gone.
@@ -177,8 +278,8 @@ impl Game {
             ObjectKind::Ability(ab) => {
                 let source =
                     self.snapshot_def(ab.source_snapshot.as_deref(), ab.source_card_id.as_deref());
-                let source_name = match &ab.source_snapshot {
-                    Some(snap) => self.permanent_name(&snap.state),
+                let source_name = match self.ability_source_look(ab) {
+                    Some((name, _)) => name,
                     None => self.object_name(state),
                 };
                 let text = ab
@@ -186,7 +287,12 @@ impl Game {
                     .as_ref()
                     .map(|ability| {
                         chosen_mode_text(ability, &ab.chosen_modes).unwrap_or_else(|| {
-                            self.ability_rules_text(source, ability).unwrap_or_default()
+                            self.source_ability_text(
+                                ab.source_group_id,
+                                source,
+                                ab.ability_index,
+                                ability,
+                            )
                         })
                     })
                     .unwrap_or_default();
@@ -195,6 +301,76 @@ impl Game {
             ObjectKind::Token(_) => Asker::default(),
         }
     }
+}
+
+impl Game {
+    /// The words that say what an ability from a source does, on the stack or on its way there:
+    /// the hand-written text of an ability that a rule creates, the text of the dungeon room the
+    /// venture marker moved into, or the card's line of rules text. An ability with none of these
+    /// is described from the ability itself.
+    pub(crate) fn source_ability_text(
+        &self,
+        source_group: crate::object::GroupId,
+        source: Option<CardDef>,
+        ability_index: Option<usize>,
+        ability: &Ability,
+    ) -> String {
+        if let Ability::Triggered(trigger) = ability
+            && let Some(text) = crate::monarch::inherent_trigger_text(source_group, trigger)
+        {
+            return text.to_string();
+        }
+        if let Some(text) = source
+            .as_ref()
+            .and_then(|def| room_text(&def.face, ability_index, ability))
+        {
+            return text;
+        }
+        self.ability_rules_text(source, ability)
+            .unwrap_or_else(|| describe_ability(ability))
+    }
+}
+
+/// The text of the dungeon room whose ability this is (rule 309.4c): the room's name and the
+/// words of its ability, such as "Archives: Draw a card."
+fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<String> {
+    let Ability::Triggered(trigger) = ability else {
+        return None;
+    };
+    let room = face.rooms.get(room?)?;
+    if room.effects != trigger.effects {
+        return None;
+    }
+    let words = if room.text.is_empty() {
+        describe_ability(&Ability::Spell(room.effects.clone()))
+    } else {
+        room.text.clone()
+    };
+    Some(format!("{}: {words}", room.name))
+}
+
+/// What an ability that no card prints does, in words made from the ability itself: an ability
+/// that a rule creates, such as the one of rad counters, or one whose card is not known.
+pub(crate) fn describe_ability(ability: &Ability) -> String {
+    let words = mtg_text::audit::render_ability(ability);
+    let mut chars = words.trim().chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let mut sentence: String = first.to_uppercase().chain(chars).collect();
+    if !sentence.ends_with('.') {
+        sentence.push('.');
+    }
+    sentence
+}
+
+/// The line of rules text of a card that is exactly `wanted`.
+fn printed_text(def: &CardDef, wanted: &Ability) -> Option<String> {
+    def.faces
+        .iter()
+        .flat_map(|face| face.abilities.iter().zip(&face.ability_texts))
+        .find(|(ability, text)| *ability == wanted && !text.is_empty())
+        .map(|(_, text)| text.clone())
 }
 
 /// The text of the modes chosen for a modal ability, one mode a line. None when the ability is
@@ -300,6 +476,8 @@ mod tests {
             description: description.to_string(),
             effects: Vec::new(),
             targets: Vec::new(),
+            costs: Vec::new(),
+            pawprints: 0,
         }
     }
 
@@ -313,6 +491,8 @@ mod tests {
             ],
             selection: mtg_ir::mode::ModeSelection::Exact(2),
             kicked_selection: None,
+            allow_repeat: false,
+            chooser: mtg_ir::mode::ModeChooser::Controller,
         })]);
         let face = CardFace {
             abilities: vec![modal],

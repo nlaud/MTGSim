@@ -183,27 +183,16 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Chronomancer' });
     await expect(tile).toBeVisible({ timeout: 5000 });
 
-    // Click tile to open ability menu
+    // A click on a permanent with one ability activates it, with no menu.
     await tile.click();
-    const abilityMenu = page.locator('.ability-menu');
-    await expect(abilityMenu).toBeVisible();
-    await expect(page.getByText('Abilities: Synthetic Chronomancer')).toBeVisible();
-
-    // Select activated ability
-    const abilityItem = abilityMenu.locator('.ability-item.legal');
-    await expect(abilityItem).toBeVisible();
-    await expect(abilityItem.locator('.ability-badge')).toHaveText('Activated');
-    await expect(abilityItem.locator('.ability-cost')).toHaveText('{T}');
-    await expect(abilityItem.locator('.ability-effect')).toHaveText('Draw 1 card');
-
-    // Click to activate
-    await abilityItem.click();
 
     // Ability goes on the stack
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Chronomancer' });
     await expect(stackEntry).toBeVisible({ timeout: 5000 });
     await expect(stackEntry.locator('.stk-badge-activated')).toBeVisible();
-    await expect(stackEntry.locator('.stk-effect')).toHaveText('Draw 1 card');
+    await expect(stackEntry.locator('.stk-effect')).toHaveText(
+      '{T}: Draw a card. Activate only as a sorcery.',
+    );
 
     // Hover ability on stack -> source arrow and outline appear
     await stackEntry.hover();
@@ -267,7 +256,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await expect(plusOne.locator('.ability-badge')).toHaveCount(0);
     await expect(plusOne).not.toContainText(/loyalty/i);
     await takeScreenshot(page, 'phase4-planeswalker-menu.png');
-    await expect(plusOne.locator('.ability-effect')).toHaveText('Draw 1 card');
+    await expect(plusOne.locator('.ability-effect')).toHaveText('Draw a card.');
 
     const minusTwo = abilityMenu.locator('.ability-item', { hasText: '[-2]' });
     await expect(minusTwo).toBeVisible();
@@ -282,7 +271,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Sage' });
     await expect(stackEntry).toBeVisible({ timeout: 5000 });
     await expect(stackEntry.locator('.stk-badge-activated')).toBeVisible();
-    await expect(stackEntry.locator('.stk-effect')).toHaveText('Draw 1 card');
+    await expect(stackEntry.locator('.stk-effect')).toHaveText('+1: Draw a card.');
 
     await takeScreenshot(page, 'phase4-planeswalker-loyalty.png');
   });
@@ -462,11 +451,12 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const bearTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Bear' });
     await expect(bearTile).toBeVisible({ timeout: 5000 });
 
-    // Hover tile to reveal "Why?" button, then click it
+    // No button sits on the tile. A right click keeps its zoom open, which leads to the list.
     await bearTile.hover();
-    const whyBtn = bearTile.locator('.why-btn');
-    await expect(whyBtn).toBeVisible();
-    await whyBtn.click();
+    await expect(bearTile.getByRole('button')).toHaveCount(0);
+    await bearTile.click({ button: 'right' });
+    await takeScreenshot(page, 'phase4-why-in-zoom.png');
+    await page.locator('.zoom-wrap').getByRole('button', { name: 'Why?' }).click();
 
     // Why inspector dialog opens
     const dialog = page.locator('.why-inspector-dialog');
@@ -485,7 +475,9 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await expect(dialog).toBeHidden();
   });
 
-  test('replacement choice dialog confirms selection on Space key', async ({ page }) => {
+  test('the order of two replacement effects is picked by clicking their permanents', async ({
+    page,
+  }) => {
     const { me } = await startTableSandbox(page, ['Replacement Deck', 'Combat Deck 2'], {
       needs: [CARD.void, CARD.purifier, CARD.raider, CARD.sage],
     });
@@ -535,15 +527,20 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     });
     await passOnce(page);
 
-    // Raider dies from 2 lethal damage, triggering replacement choice between Void and Purifier
-    const repDialog = page.locator('.replacement-choice-dialog');
-    await expect(repDialog).toBeVisible({ timeout: 5000 });
-    await expect(repDialog.getByText('Choose Replacement Effect')).toBeVisible();
+    // Raider dies from 2 lethal damage. Two effects replace that, and the player picks which
+    // applies first by clicking the permanent that has it (rule 616.1), not in a dialog.
+    await expect(page.locator('.replacement-choice-dialog')).toHaveCount(0);
+    await expect(page.locator('.pass-status')).toContainText('click the permanent', {
+      timeout: 5000,
+    });
+    const voidTile = page.locator('.bf-tile.target-legal', { hasText: 'Synthetic Void' });
+    await expect(voidTile).toBeVisible();
+    await expect(
+      page.locator('.bf-tile.target-legal', { hasText: 'Synthetic Purifier' }),
+    ).toBeVisible();
+    await takeScreenshot(page, 'replacement-order-pick.png');
 
-    await takeScreenshot(page, 'phase4-replacement-dialog.png');
-
-    // Confirm replacement choice via Space key
-    await page.keyboard.press('Space');
-    await expect(repDialog).toBeHidden({ timeout: 5000 });
+    await voidTile.click();
+    await expect(page.locator('.pass-status')).not.toContainText('click the permanent');
   });
 });

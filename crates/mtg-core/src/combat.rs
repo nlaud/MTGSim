@@ -1,15 +1,10 @@
 use crate::decision::DecisionRequest;
 pub use crate::events::{CombatDamageEvent, CombatDamageTarget};
-use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
-use crate::keywords::{
-    can_block, has_deathtouch, has_first_strike_damage, has_regular_combat_damage, has_trample,
-};
-use crate::object::{Group, GroupId, PlayerId};
+use crate::keywords::{can_block, has_deathtouch, has_first_strike_damage, has_trample};
+use crate::object::{Group, GroupId};
 use crate::qty::Qty;
-use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
-use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 
 /// Where members of a combat group go when an effect splits or removes them.
@@ -62,6 +57,9 @@ pub struct CombatantInfo {
     pub toughness: i32,
     pub keywords: Vec<KeywordId>,
     pub marked_damage: i32,
+    /// Whether it had first strike or double strike as the first-strike combat damage step
+    /// began (rule 510.4).
+    pub struck_first: bool,
 }
 
 /// One attacking group in a combat damage step.
@@ -257,7 +255,7 @@ fn give_one_more(split: &mut Vec<CopyDamage>, i: usize, extra: i32) {
 /// attacker that deals damage now, with two or more blocking creatures or with trample.
 pub fn damage_choice(attacker: &AttackerInCombat, is_first_strike: bool) -> Option<DamageChoice> {
     let a = &attacker.info;
-    if !deals_damage_now(&a.keywords, is_first_strike) || a.power <= 0 || !attacker.blocked {
+    if !deals_damage_now(a, is_first_strike) || a.power <= 0 || !attacker.blocked {
         return None;
     }
     let shares = shares(attacker);
@@ -339,36 +337,25 @@ pub fn check_assignment(
 }
 
 /// Whether a creature deals damage in this combat damage step (rules 510.4, 702.4b, 702.7b).
-fn deals_damage_now(keywords: &[KeywordId], is_first_strike: bool) -> bool {
+/// In the second step, that is a creature that had neither first strike nor double strike as
+/// the first step began, or one that has double strike now: gaining or losing first strike
+/// in between changes nothing (rule 702.7c).
+fn deals_damage_now(creature: &CombatantInfo, is_first_strike: bool) -> bool {
     if is_first_strike {
-        has_first_strike_damage(keywords)
+        has_first_strike_damage(&creature.keywords)
     } else {
-        has_regular_combat_damage(keywords)
+        !creature.struck_first || creature.keywords.contains(&KeywordId::DoubleStrike)
     }
 }
 
-/// Adds damage to the event for this source and target, so each pair has one event.
-fn add_damage(
-    events: &mut Vec<CombatDamageEvent>,
-    source: GroupId,
-    target: CombatDamageTarget,
-    amount: Qty,
-) {
-    if amount.is_zero() {
-        return;
-    }
-    if let Some(event) = events
-        .iter_mut()
-        .find(|e| e.source == source && e.target == target)
-    {
-        event.amount += &amount;
-    } else {
-        events.push(CombatDamageEvent {
-            source,
-            target,
-            amount,
-        });
-    }
+/// Equal damage that objects of one group deal to a player or to objects of another group.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DamageHit {
+    pub source: GroupId,
+    pub target: CombatDamageTarget,
+    /// How many times one object hits another.
+    pub count: Qty,
+    pub each: Qty,
 }
 
 /// Damage marked on part of a group: `count` of its objects each take `each` damage.
@@ -387,8 +374,41 @@ pub struct DamageMark {
 pub struct CombatDamage {
     /// One event per source and target, with the total amount.
     pub events: Vec<CombatDamageEvent>,
+    /// The hits that make up the events.
+    pub hits: Vec<DamageHit>,
     /// Damage per object. A pile whose objects take different damage gets one mark per amount.
     pub marks: Vec<DamageMark>,
+}
+
+impl CombatDamage {
+    /// Adds `count` hits for `each` damage to the event for this source and target, so each pair
+    /// has one event.
+    fn add_hits(&mut self, source: GroupId, target: CombatDamageTarget, count: Qty, each: i32) {
+        let each = Qty::from(each);
+        let amount = &count * &each;
+        if amount.is_zero() {
+            return;
+        }
+        self.hits.push(DamageHit {
+            source,
+            target,
+            count,
+            each,
+        });
+        if let Some(event) = self
+            .events
+            .iter_mut()
+            .find(|e| e.source == source && e.target == target)
+        {
+            event.amount += &amount;
+        } else {
+            self.events.push(CombatDamageEvent {
+                source,
+                target,
+                amount,
+            });
+        }
+    }
 }
 
 fn add_mark(marks: &mut Vec<DamageMark>, target: GroupId, count: Qty, each: i32, deathtouch: bool) {
@@ -425,7 +445,7 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
         let a = &attacker.info;
         let units = a.qty.clone();
         let units_i = units.to_i64().unwrap_or(1).max(1);
-        if deals_damage_now(&a.keywords, is_first_strike) && a.power > 0 {
+        if deals_damage_now(a, is_first_strike) && a.power > 0 {
             let combat_target = match attacker.target {
                 AttackTarget::Player(seat) => CombatDamageTarget::Player(seat),
                 AttackTarget::Planeswalker(gid) | AttackTarget::Battle(gid) => {
@@ -435,12 +455,7 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
             let trample = has_trample(&a.keywords);
             let deathtouch = has_deathtouch(&a.keywords);
             if !attacker.blocked || (attacker.blockers.is_empty() && trample) {
-                add_damage(
-                    &mut damage.events,
-                    a.group_id,
-                    combat_target,
-                    &Qty::from(a.power) * &units,
-                );
+                damage.add_hits(a.group_id, combat_target, units.clone(), a.power);
             } else if !attacker.blockers.is_empty() {
                 let shares = shares(attacker);
                 let chosen = attacker.assignment.clone().filter(|chosen| {
@@ -450,17 +465,13 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                 let assignment = chosen.unwrap_or_else(|| suggested_assignment(attacker, &shares));
                 // The events keep the order of the division: the blockers, then the player.
                 for part in &assignment.blockers {
-                    let total = part
-                        .split
-                        .iter()
-                        .fold(Qty::ZERO, |sum, c| &sum + &(&c.copies * &Qty::from(c.each)));
-                    add_damage(
-                        &mut damage.events,
-                        a.group_id,
-                        CombatDamageTarget::Group(part.blocker),
-                        &total * &units,
-                    );
                     for c in &part.split {
+                        damage.add_hits(
+                            a.group_id,
+                            CombatDamageTarget::Group(part.blocker),
+                            &c.copies * &units,
+                            c.each,
+                        );
                         add_mark(
                             &mut damage.marks,
                             part.blocker,
@@ -471,12 +482,7 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                     }
                 }
                 if assignment.player > 0 {
-                    add_damage(
-                        &mut damage.events,
-                        a.group_id,
-                        combat_target,
-                        &Qty::from(assignment.player) * &units,
-                    );
+                    damage.add_hits(a.group_id, combat_target, units.clone(), assignment.player);
                 }
             }
         }
@@ -488,13 +494,13 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
         let mut each_attacker_takes: i32 = 0;
         let mut deathtouched = false;
         for blocker in &attacker.blockers {
-            if deals_damage_now(&blocker.keywords, is_first_strike) && blocker.power > 0 {
+            if deals_damage_now(blocker, is_first_strike) && blocker.power > 0 {
                 let total = &Qty::from(blocker.power) * &blocker.qty;
-                add_damage(
-                    &mut damage.events,
+                damage.add_hits(
                     blocker.group_id,
                     CombatDamageTarget::Group(a.group_id),
-                    total.clone(),
+                    blocker.qty.clone(),
+                    blocker.power,
                 );
                 let each = total
                     .to_i64()
@@ -517,7 +523,8 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
 }
 
 impl Game {
-    /// Moves combat participation of `qty` members of group `from` to `to`.
+    /// Moves what belongs to `qty` members of group `from` to `to`: their part in the combat
+    /// and the abilities on the stack that act on them.
     pub fn move_combat_members(&mut self, from: GroupId, to: CombatMove, qty: &Qty) {
         // The attacker pile held this many before the move.
         let before = &self
@@ -526,6 +533,8 @@ impl Game {
             .map(|g| g.qty.clone())
             .unwrap_or(Qty::ZERO)
             + qty;
+        let (CombatMove::To(now) | CombatMove::Left(now)) = to;
+        self.move_waiting_abilities(from, now, qty, &before);
 
         if let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) {
             let take = self.attacks[pos].qty.clone().min(qty.clone());
@@ -549,10 +558,8 @@ impl Game {
                         defender_seat,
                     });
                 }
+                self.combat_defenders_by_attacker.insert(to, defender_seat);
             }
-            let now = match to {
-                CombatMove::To(id) | CombatMove::Left(id) => id,
-            };
             self.move_blockers_of(from, now, qty, &before);
         }
 
@@ -689,6 +696,7 @@ impl Game {
                 seat,
                 legal_blockers,
                 attackers,
+                block_cost: self.block_tax(),
             });
         }
         None
@@ -726,6 +734,7 @@ impl Game {
                 toughness: chars.toughness.unwrap_or(0),
                 keywords: chars.keywords,
                 marked_damage: g.state.marked_damage,
+                struck_first: g.state.struck_first,
             })
         };
 
@@ -758,186 +767,5 @@ impl Game {
             });
         }
         attackers
-    }
-
-    pub fn perform_combat_damage(&mut self, is_first_strike: bool) {
-        // Each attacker divides its damage as its controller chose, if it had a choice.
-        let chosen = self.damage_assignments.take().unwrap_or_default();
-        let mut attackers = self.combat_attackers();
-        for attacker in &mut attackers {
-            attacker.assignment = chosen
-                .iter()
-                .find(|a| a.attacker == attacker.info.group_id)
-                .cloned();
-        }
-        let damage = assign_combat_damage(&attackers, is_first_strike);
-
-        // Replacement and prevention effects apply to each combat damage event (Rules 614, 615).
-        let mut final_events = Vec::new();
-        let mut original_total_for_target: std::collections::HashMap<CombatDamageTarget, Qty> =
-            std::collections::HashMap::new();
-        let mut new_total_for_target: std::collections::HashMap<CombatDamageTarget, Qty> =
-            std::collections::HashMap::new();
-
-        for evt in damage.events {
-            // Rule 800.4e: combat damage to a player who left or permanent controlled by a player who left is not assigned
-            match evt.target {
-                CombatDamageTarget::Player(seat) if self.players[seat].lost => continue,
-                CombatDamageTarget::Group(gid) => {
-                    if let Some(g) = self.battlefield.find(gid) {
-                        if self.players[self.effective_controller(g)].lost {
-                            continue;
-                        }
-                    } else {
-                        continue;
-                    }
-                }
-                _ => {}
-            }
-            *original_total_for_target
-                .entry(evt.target)
-                .or_insert(Qty::ZERO) += &evt.amount;
-            let pending_target = match evt.target {
-                CombatDamageTarget::Player(seat) => {
-                    crate::object::TargetChoice::Player(PlayerId(seat))
-                }
-                CombatDamageTarget::Group(gid) => crate::object::TargetChoice::Object(gid),
-            };
-            let pending = crate::replacement::PendingEvent::Damage {
-                source: evt.source,
-                target: pending_target,
-                amount: evt.amount.clone(),
-                is_combat: true,
-                qty: Qty::ONE,
-            };
-            if let Ok(crate::replacement::PendingEvent::Damage {
-                amount: mod_amount, ..
-            }) = crate::replacement::apply_replacement_chain(self, pending, Vec::new())
-            {
-                *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &mod_amount;
-                if mod_amount > Qty::ZERO {
-                    final_events.push(CombatDamageEvent {
-                        source: evt.source,
-                        target: evt.target,
-                        amount: mod_amount,
-                    });
-                }
-            } else {
-                *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &evt.amount;
-                final_events.push(evt);
-            }
-        }
-
-        // Mark damage object by object: a pile whose objects take different damage splits.
-        for mark in &damage.marks {
-            let Some(group) = self.battlefield.find(mark.target) else {
-                continue;
-            };
-            if self.players[self.effective_controller(group)].lost {
-                continue;
-            }
-            let orig = original_total_for_target
-                .get(&CombatDamageTarget::Group(mark.target))
-                .cloned()
-                .unwrap_or(Qty::ZERO);
-            let new_tot = new_total_for_target
-                .get(&CombatDamageTarget::Group(mark.target))
-                .cloned()
-                .unwrap_or(Qty::ZERO);
-            if new_tot.is_zero() && !orig.is_zero() {
-                continue;
-            }
-            let (each, deathtouch) = (mark.each, mark.deathtouch);
-            let dmg_to_mark = if orig == new_tot {
-                each
-            } else if let (Some(o), Some(n)) = (orig.to_i64(), new_tot.to_i64()) {
-                if o > 0 {
-                    ((each as i64 * n) / o) as i32
-                } else {
-                    each
-                }
-            } else {
-                each
-            };
-            let count = group.qty.clone().min(mark.count.clone());
-            self.modify_battlefield_state(mark.target, &count, |state| {
-                state.marked_damage += dmg_to_mark;
-                if deathtouch {
-                    state.deathtouch_damage = true;
-                }
-            });
-        }
-
-        for evt in &final_events {
-            let source_name = self.group_name(evt.source);
-            let target_name = match evt.target {
-                CombatDamageTarget::Player(seat) => format!("Seat {}", seat + 1),
-                CombatDamageTarget::Group(gid) => self.group_name(gid),
-            };
-            self.log_events.push(crate::game::LogEvent::Note(format!(
-                "{source_name} deals {} combat damage to {target_name}",
-                evt.amount
-            )));
-            match evt.target {
-                CombatDamageTarget::Player(seat) => {
-                    if !self.players[seat].lost {
-                        self.players[seat].life -= &evt.amount;
-                        self.record_commander_damage(evt.source, seat, &evt.amount);
-                    }
-                }
-                CombatDamageTarget::Group(gid) => {
-                    let dmg = evt.amount.to_i64().unwrap_or(0);
-                    if let Some(group) = self.battlefield.find(gid) {
-                        let chars = self.compute_characteristics(group);
-                        let is_pw = chars.card_types.contains(&CardType::Planeswalker);
-                        let is_battle = chars.card_types.contains(&CardType::Battle);
-                        if is_pw {
-                            let current = group
-                                .state
-                                .counters
-                                .get(&CounterKind::Loyalty)
-                                .cloned()
-                                .unwrap_or(Qty::ZERO);
-                            let remove = current.clone().min(Qty::Small(dmg));
-                            self.modify_battlefield_state(gid, &group.qty.clone(), |state| {
-                                state
-                                    .counters
-                                    .insert(CounterKind::Loyalty, &current - &remove);
-                            });
-                            self.bump_characteristics_generation();
-                        } else if is_battle {
-                            let current = group
-                                .state
-                                .counters
-                                .get(&CounterKind::Defense)
-                                .cloned()
-                                .unwrap_or(Qty::ZERO);
-                            let remove = current.clone().min(Qty::Small(dmg));
-                            self.modify_battlefield_state(gid, &group.qty.clone(), |state| {
-                                state
-                                    .counters
-                                    .insert(CounterKind::Defense, &current - &remove);
-                            });
-                            self.bump_characteristics_generation();
-                        }
-                    }
-                }
-            }
-            // Lifelink (rule 702.15b): the source's controller gains the damage it dealt.
-            if let Some(src_group) = self.battlefield.find(evt.source)
-                && self.has_keyword(&src_group.state, KeywordId::Lifelink)
-            {
-                let ctrl = self.effective_controller(src_group);
-                self.players[ctrl].life += &evt.amount;
-            }
-        }
-
-        for evt in &final_events {
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::CombatDamage(evt.clone()),
-                qty: Qty::ONE,
-            });
-        }
-        self.combat_damage_events.extend(final_events);
     }
 }

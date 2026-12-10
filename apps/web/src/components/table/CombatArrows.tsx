@@ -1,15 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupId } from '../../generated/GroupId';
 import { center, edgePoint } from './arrowGeometry';
 import type { Point } from './arrowGeometry';
 import type { CombatLink } from './combatLinks';
 
+/** An arrow to draw. Where it goes is kept apart, since it changes on every frame. */
 interface DrawnArrow {
   key: string;
-  from: Point;
-  to: Point;
   role: CombatLink['role'];
   pending: boolean;
+}
+
+interface Ends {
+  from: Point;
+  to: Point;
 }
 
 /** The tile of a pile, or of one part of it. Without a part, the rest of the pile. */
@@ -76,6 +80,24 @@ interface CombatArrowsProps {
  */
 export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: CombatArrowsProps) {
   const [arrows, setArrows] = useState<DrawnArrow[]>([]);
+  // The ends are written straight to the lines in the frame that measured them. Through React
+  // state they would show a frame or more late, and an arrow would come off a charging creature.
+  const ends = useRef(new Map<string, Ends>());
+  const lines = useRef(new Map<string, SVGLineElement>());
+
+  const place = () => {
+    for (const [key, line] of lines.current) {
+      const at = ends.current.get(key);
+      if (!at) continue;
+      line.setAttribute('x1', at.from.x.toString());
+      line.setAttribute('y1', at.from.y.toString());
+      line.setAttribute('x2', at.to.x.toString());
+      line.setAttribute('y2', at.to.y.toString());
+    }
+  };
+
+  // New lines get their ends before the browser paints them.
+  useLayoutEffect(place);
 
   useEffect(() => {
     if (links.length === 0 && aimFrom === null) {
@@ -89,19 +111,16 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
     let frame = 0;
     const measure = () => {
       const next: DrawnArrow[] = [];
+      const at = new Map<string, Ends>();
       links.forEach((link, i) => {
         const fromEl = tileFace(link.from, link.fromPart);
         const toEl = element(link.to);
         if (!fromEl || !toEl) return;
         const a = fromEl.getBoundingClientRect();
         const b = toEl.getBoundingClientRect();
-        next.push({
-          key: `${i.toString()}-${link.from.toString()}`,
-          from: edgePoint(a, center(b), 2),
-          to: edgePoint(b, center(a)),
-          role: link.role,
-          pending: link.pending,
-        });
+        const key = `${i.toString()}-${link.from.toString()}`;
+        next.push({ key, role: link.role, pending: link.pending });
+        at.set(key, { from: edgePoint(a, center(b), 2), to: edgePoint(b, center(a)) });
       });
       // The blocker's own tile, not a part of it that already blocks.
       const aimEl = aimFrom === null ? null : tileFace(aimFrom);
@@ -109,15 +128,12 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
         const a = aimEl.getBoundingClientRect();
         const end = aimEnd(a, pointer, aimRole);
         if (end) {
-          next.push({
-            key: 'aim',
-            from: edgePoint(a, end, 2),
-            to: end,
-            role: aimRole,
-            pending: true,
-          });
+          next.push({ key: 'aim', role: aimRole, pending: true });
+          at.set('aim', { from: edgePoint(a, end, 2), to: end });
         }
       }
+      ends.current = at;
+      place();
       setArrows((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       frame = requestAnimationFrame(measure);
     };
@@ -159,11 +175,11 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
       {arrows.map((a) => (
         <line
           key={a.key}
+          ref={(line) => {
+            if (line) lines.current.set(a.key, line);
+            else lines.current.delete(a.key);
+          }}
           className={`combat-arrow ${a.role}`}
-          x1={a.from.x}
-          y1={a.from.y}
-          x2={a.to.x}
-          y2={a.to.y}
           strokeDasharray={a.pending ? '6 5' : undefined}
           markerEnd={`url(#combat-head-${a.role})`}
         />

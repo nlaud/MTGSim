@@ -1,0 +1,58 @@
+rule 709.1
+rule 709.2
+rule 709.3a
+rule 709.3b
+rule 709.4b
+rule 709.4c
+title Off the stack a split card is one card with combined characteristics, and on the stack it is only the half cast
+
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Mend" {1}{W} Instant: You gain 3 life.
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Tutor" {U} Sorcery: Return target card with mana value 3 from your graveyard to your hand.
+card "Test Tiny Tutor" {U} Sorcery: Return target card with mana value 1 from your graveyard to your hand.
+multiface split "Test Spark // Test Mend" = "Test Spark" + "Test Mend"
+
+test "a split card in a graveyard has the combined mana value of both halves"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 graveyard: Test Spark // Test Mend x1
+    and seat 1 hand: Test Tutor x1, Test Tiny Tutor x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Tutor
+    when seat 1 casts Test Tutor targeting seat 1 "Test Spark // Test Mend"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Spark // Test Mend x1
+
+test "a split card in a graveyard does not have the mana value of one half"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 graveyard: Test Spark // Test Mend x1
+    and seat 1 hand: Test Tiny Tutor x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Tiny Tutor
+
+card "Test Snuff" {U} Instant: Counter target spell with mana value 1.
+
+test "the half on the stack is the only one with a mana value there"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark // Test Mend x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Snuff x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Snuff targeting seat 1 "Test Spark // Test Mend"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 20
+    and seat 1 graveyard has Test Spark // Test Mend x1
+
+test "drawing a split card draws one card"
+    given seat 1 library: Test Spark // Test Mend x1, Test Spark // Test Mend x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 hand has Test Spark // Test Mend x1

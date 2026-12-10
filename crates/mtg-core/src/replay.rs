@@ -67,6 +67,9 @@ pub struct FormatConfig {
     /// The Commander rules, when the game uses that variant (rule 903).
     #[serde(default)]
     pub commander: Option<CommanderRules>,
+    /// Whether seats are shuffled randomly around the table when the game begins (rule 806.3).
+    #[serde(default)]
+    pub random_seating: bool,
 }
 
 impl Default for FormatConfig {
@@ -79,6 +82,19 @@ impl Default for FormatConfig {
             free_mulligan: FreeMulligan::Multiplayer,
             attack_multiple_players: true,
             commander: None,
+            random_seating: false,
+        }
+    }
+}
+
+impl FormatConfig {
+    /// The starting life total that a named format gives each player (rule 103.4).
+    pub fn starting_life_for(format: &str, player_count: usize) -> Option<i64> {
+        match format {
+            "commander" => Some(40),
+            "brawl" => Some(if player_count > 2 { 30 } else { 25 }),
+            "standard" | "pioneer" | "modern" | "legacy" | "vintage" | "pauper" => Some(20),
+            _ => None,
         }
     }
 }
@@ -94,8 +110,22 @@ pub struct SeatDeck {
     pub main: Vec<String>,
     #[serde(default)]
     pub commanders: Vec<String>,
+    /// Pre-game color choices for commanders whose static ability calls for one, indexed to match
+    /// `commanders` (rule 903.4b).
+    #[serde(default)]
+    pub commander_colors: Vec<Option<mtg_ir::mana::Color>>,
     #[serde(default)]
     pub companion: Option<String>,
+    /// The cards the seat has outside the game: its sideboard (rule 108.3b) and its dungeon
+    /// cards (rule 309.2a).
+    #[serde(default)]
+    pub sideboard: Vec<String>,
+    /// The stickers the player has access to, as text such as "name Dark" (rule 123.2c).
+    #[serde(default)]
+    pub stickers: Vec<String>,
+    /// The colors circled for a card as letters, such as "WB" (rule 207.5).
+    #[serde(default)]
+    pub circled: Vec<(String, String)>,
 }
 
 impl SeatDeck {
@@ -104,7 +134,11 @@ impl SeatDeck {
         Self {
             main,
             commanders: Vec::new(),
+            commander_colors: Vec::new(),
             companion: None,
+            sideboard: Vec::new(),
+            stickers: Vec::new(),
+            circled: Vec::new(),
         }
     }
 
@@ -129,6 +163,19 @@ pub struct ReplayFile {
     /// The companion of each seat, empty for older files (rule 702.139a).
     #[serde(default)]
     pub companions: Vec<Option<String>>,
+    /// The sideboard of each seat, empty for older files (rule 108.3b).
+    #[serde(default)]
+    pub sideboards: Vec<Vec<String>>,
+    /// The stickers of each seat, empty for older files (rule 123.2c).
+    #[serde(default)]
+    pub stickers: Vec<Vec<String>>,
+    /// The colors circled by each seat, empty for older files (rule 207.5).
+    #[serde(default)]
+    pub circles: Vec<Vec<(String, String)>>,
+    /// The color each seat chose for each of its commanders, empty for older files
+    /// (rule 903.4b).
+    #[serde(default)]
+    pub commander_colors: Vec<Vec<Option<mtg_ir::mana::Color>>>,
     /// Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
     #[ts(type = "number")]
     pub seed: u64,
@@ -144,7 +191,11 @@ impl ReplayFile {
             .map(|(seat, main)| SeatDeck {
                 main: main.clone(),
                 commanders: self.commanders.get(seat).cloned().unwrap_or_default(),
+                commander_colors: self.commander_colors.get(seat).cloned().unwrap_or_default(),
                 companion: self.companions.get(seat).cloned().flatten(),
+                sideboard: self.sideboards.get(seat).cloned().unwrap_or_default(),
+                stickers: self.stickers.get(seat).cloned().unwrap_or_default(),
+                circled: self.circles.get(seat).cloned().unwrap_or_default(),
             })
             .collect()
     }

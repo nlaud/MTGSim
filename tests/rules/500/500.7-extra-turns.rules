@@ -1,0 +1,34 @@
+rule 500.7
+rule 500.12
+title An effect can give extra turns, which come directly after the current turn, most recent first
+
+card "Test Island" Land - Island
+card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
+card "Test Warp" {U} Sorcery: Take an extra turn after this one.
+card "Test Filler" {0} Artifact - Token
+
+test "the player takes another turn directly after the current one"
+    given seat 1 battlefield: Test Island x1, Test Clock x1
+    and seat 1 hand: Test Warp x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warp
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 endstep, seat 1
+    when all pass
+    then the stack has Test Clock
+    when all pass
+    then seat 1 life is 23
+
+test "without the effect the next turn belongs to the next player"
+    given seat 1 battlefield: Test Island x1, Test Clock x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 1 endstep, seat 1
+    when all pass
+    then seat 1 life is 20
+    and the stack is empty

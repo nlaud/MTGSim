@@ -3,4 +3,4 @@
 /**
  * Core card types in Magic (rule 300.1).
  */
-export type CardType = "land" | "creature" | "artifact" | "enchantment" | "planeswalker" | "instant" | "sorcery" | "battle";
+export type CardType = "land" | "creature" | "artifact" | "enchantment" | "planeswalker" | "instant" | "sorcery" | "battle" | "kindred" | "dungeon";

@@ -1,0 +1,30 @@
+rule 800.4b
+
+card "Test Mountain" Land - Mountain
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Feast" {2}{G} Sorcery: Each player creates a 1/1 green Saproling creature token.
+card "Test Treason" {2}{R} Sorcery: Gain control of target green creature until end of turn.
+
+test "a token that would be created for a player who has left is not created"
+    given seat 1 hand: Test Feast x1
+    and seat 1 battlefield: Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 2 concedes
+    and seat 1 casts Test Feast
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Saproling x1
+    and seat 2 battlefield is empty
+    and seat 3 battlefield has Saproling x1
+
+test "an object that would change to the control of a player who has left does not"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 hand: Test Treason x1
+    and seat 2 battlefield: Test Mountain x3
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Treason targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and seat 2 concedes
+    then seat 1 battlefield has Test Bear x1

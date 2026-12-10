@@ -1,0 +1,29 @@
+rule 503.2
+title A spell that may be cast only after an upkeep step can be cast any time after the first upkeep step ends
+
+card "Test Island" Land - Island
+card "Test Late" {U} Instant: Cast this spell only after your upkeep step.\nYou gain 2 life.
+card "Test Spur" {U} Instant: After this step, there is an additional upkeep step.
+
+test "it cannot be cast during the first upkeep step"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Late x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast Test Late
+
+test "it can be cast during a later step"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Late x1
+    given turn 1 draw, seat 1
+    then seat 1 can cast Test Late
+
+test "it can be cast during an additional upkeep step because the first one has ended"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Late x1, Test Spur x1
+    given turn 1 upkeep, seat 1
+    when seat 1 casts Test Spur
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and seat 1 passes priority
+    then seat 1 can cast Test Late

@@ -1,0 +1,38 @@
+rule 707.14
+title A copy of the card with a noted name is made from what the card was in the graveyard
+
+card "Test Island" Land - Island
+card "Test Heal" {U}{U}{U} Instant: You gain 3 life.
+card "Test Lute" {2} Artifact: {T}: Note the name of target instant or sorcery card in your graveyard.\n{1}: Create a copy of the card with the noted name. You may cast the copy for free.
+card "Test Purge" {U} Instant: Exile target instant card in your graveyard.
+
+test "the copy is cast after the noted card has left the graveyard"
+    given seat 1 battlefield: Test Lute x1, Test Island x2
+    and seat 1 graveyard: Test Heal x1
+    and seat 1 hand: Test Purge x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lute targeting seat 1 "Test Heal"
+    and all pass
+    and seat 1 casts Test Purge targeting seat 1 "Test Heal"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Heal x1
+    when seat 1 activates Test Lute ability 1
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 13
+    and seat 1 exile has Test Heal x1
+
+test "nothing is copied before a name is noted"
+    given seat 1 battlefield: Test Lute x1, Test Island x1
+    and seat 1 graveyard: Test Heal x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lute ability 1
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 life is 10

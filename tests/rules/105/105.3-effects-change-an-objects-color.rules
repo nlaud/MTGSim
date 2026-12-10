@@ -1,0 +1,47 @@
+rule 105.3
+title An effect that gives a new color replaces the old colors, unless it adds in addition, and an object can become colorless
+
+card "Test Dye" {U} Instant: Target creature becomes red until end of turn.
+card "Test Tint" {U} Instant: Target creature becomes red in addition to its other colors until end of turn.
+card "Test Fade" {U} Instant: Target creature becomes colorless until end of turn.
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Slay Green" {B} Instant: Destroy target green creature.
+card "Test Slay Red" {R} Instant: Destroy target red creature.
+
+test "a new color replaces the old color"
+    given seat 1 battlefield: Test Island x1, Test Swamp x1, Test Mountain x1
+    and seat 1 hand: Test Dye x1, Test Slay Green x1, Test Slay Red x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Slay Green
+    and seat 1 cannot cast Test Slay Red
+    when seat 1 casts Test Dye targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot cast Test Slay Green
+    and seat 1 can cast Test Slay Red
+
+test "an additional color keeps the old color"
+    given seat 1 battlefield: Test Island x1, Test Swamp x1, Test Mountain x1
+    and seat 1 hand: Test Tint x1, Test Slay Green x1, Test Slay Red x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tint targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 can cast Test Slay Green
+    and seat 1 can cast Test Slay Red
+
+test "an effect can make an object colorless"
+    given seat 1 battlefield: Test Island x1, Test Swamp x1, Test Mountain x1
+    and seat 1 hand: Test Fade x1, Test Slay Green x1, Test Slay Red x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fade targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot cast Test Slay Green
+    and seat 1 cannot cast Test Slay Red

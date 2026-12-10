@@ -38,8 +38,8 @@ test('the legend rule asks which legendary permanent to keep', async ({ page }) 
   await passOnce(page);
   const walker = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Groundskeeper' });
   await expect(walker).toBeVisible({ timeout: 10000 });
+  // Its one loyalty ability starts at the click.
   await walker.click();
-  await page.locator('.ability-menu .ability-item', { hasText: '[+1]' }).click();
   const forest = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Forest' });
   await forest.first().click();
   await forest.first().click();

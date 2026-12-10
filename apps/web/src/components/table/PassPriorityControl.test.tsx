@@ -175,6 +175,38 @@ describe('PassPriorityControl', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('shows what the declared attackers cost to attack', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isDeclareAttackers
+        attackCount="2"
+        attackCost={4}
+        onConfirmAttackers={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Declare attackers (pay 4)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Attack (2) and pay 4' })).toBeTruthy();
+  });
+
+  it('shows what the declared blockers cost to block', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isDeclareBlockers
+        blockCount="1"
+        blockCost={1}
+        onConfirmBlockers={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Declare blockers (pay 1)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Block (1) and pay 1' })).toBeTruthy();
+  });
+
   it('shows Keep and Mulligan in place of Pass priority, and keeps on Space', () => {
     const onKeep = vi.fn();
     const onMulligan = vi.fn();
@@ -191,6 +223,23 @@ describe('PassPriorityControl', () => {
     expect(onMulligan).toHaveBeenCalledOnce();
     fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
     expect(onKeep).toHaveBeenCalledOnce();
+  });
+
+  it('shows Done in place of Pass priority for opening-hand actions, and confirms on Space', () => {
+    const onDone = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        openingHand={{ count: 1, onDone }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done opening-hand actions' }));
+    expect(onDone).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onDone).toHaveBeenCalledTimes(2);
   });
 
   it('confirms a choice of cards in place of Pass priority', () => {
@@ -231,6 +280,23 @@ describe('PassPriorityControl', () => {
     expect(
       screen.getByText('Choose target (2/2): a creature controlled by Seat 3'),
     ).toBeInTheDocument();
+  });
+
+  it('lets the player stop choosing "up to" targets', () => {
+    const done = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        onDoneTargets={done}
+        targetCount={0}
+        totalTargets={1}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /No target/ }));
+    expect(done).toHaveBeenCalledOnce();
   });
 
   it('shows the rules text of the spell or ability that asks for targets', () => {
@@ -283,5 +349,70 @@ describe('PassPriorityControl', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Sacrifice' }));
     expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  describe('a proposed shortcut', () => {
+    const renderShortcut = (times = '1000000') => {
+      const onAccept = vi.fn();
+      const onShorten = vi.fn();
+      render(
+        <PassPriorityControl
+          priorityPlayerName={null}
+          canPass={false}
+          onPass={vi.fn()}
+          shortcut={{ proposerName: 'Seat 1', times, shortened: false, onAccept, onShorten }}
+        />,
+      );
+      return { onAccept, onShorten };
+    };
+
+    it('says who proposes it and takes the place of Pass priority', () => {
+      renderShortcut();
+      expect(screen.getByText(/Seat 1 repeats the loop/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    });
+
+    it('accepts with one click', () => {
+      const { onAccept } = renderShortcut();
+      fireEvent.click(screen.getByRole('button', { name: 'Accept the shortcut' }));
+      expect(onAccept).toHaveBeenCalledOnce();
+    });
+
+    it('shortens to a smaller number, and only a smaller one', () => {
+      const { onShorten } = renderShortcut('10');
+      const shorten = screen.getByRole('button', { name: 'Shorten the shortcut' });
+      expect(shorten).toBeDisabled();
+      const input = screen.getByLabelText('Shorten to this many repeats');
+      fireEvent.change(input, { target: { value: '10' } });
+      expect(shorten).toBeDisabled();
+      fireEvent.change(input, { target: { value: '0' } });
+      expect(shorten).toBeEnabled();
+      fireEvent.change(input, { target: { value: '3' } });
+      fireEvent.click(shorten);
+      expect(onShorten).toHaveBeenCalledWith('3');
+    });
+  });
+
+  it('cancels target picking on Escape unless a window is open', () => {
+    const onCancelCast = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName="Seat 1"
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        onCancelCast={onCancelCast}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancelCast).toHaveBeenCalledTimes(1);
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancelCast).toHaveBeenCalledTimes(1);
+    dialog.remove();
   });
 });

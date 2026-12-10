@@ -1,0 +1,22 @@
+rule 614.11b
+title When a draw is replaced the additional action is not performed on the card the replacement gives
+
+card "Test Seer" {1} Creature - Human Wizard 1/1: {T}: Draw a card and reveal it. If it isn't a land card, discard it.
+card "Test Watcher" {W} Artifact: If you would draw a card, exile the top card of your library instead.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "without a replacement the drawn card is discarded"
+    given seat 1 battlefield: Test Seer x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Seer
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+
+test "with the replacement the card that is exiled is not discarded and nothing is drawn"
+    given seat 1 battlefield: Test Seer x1, Test Watcher x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Seer
+    and all pass
+    then seat 1 exile has Test Bear x1

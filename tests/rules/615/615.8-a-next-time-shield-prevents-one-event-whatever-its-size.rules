@@ -1,0 +1,22 @@
+rule 615.8
+title A shield for the next time a source deals damage prevents one event of any size and is then used up
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Striker" {2}{R} Creature - Warrior 3/3: Double strike
+card "Test Fence" {W} Instant: The next time a source of your choice would deal damage to you this turn, prevent all of that damage.
+
+test "the first damage of a double striker is prevented and the second is dealt"
+    given seat 2 battlefield: Test Striker x1
+    and seat 1 hand: Test Fence x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Striker against seat 1
+    and seat 2 passes priority
+    and seat 1 casts Test Fence
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Striker"
+    and all pass
+    then seat 1 life is 17

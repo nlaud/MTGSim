@@ -1,0 +1,33 @@
+rule 708.11
+title An "as this is turned face up" ability applies while the permanent is turned over, without the stack
+
+card "Test Forest" Land - Forest
+card "Test Hydra" {3}{G}{G} Creature - Hydra 1/1: Morph {1}{G}\nAs ~ is turned face up, put five +1/+1 counters on it.
+card "Test Sprout" {3}{G}{G} Creature - Plant 1/1: Morph {1}{G}\nWhen ~ is turned face up, you gain 2 life.
+
+test "the counters are there as soon as it is face up and nothing waits on the stack"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Hydra x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hydra (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Hydra is 2/2
+    when seat 1 turns Test Hydra face up
+    then Test Hydra is face up
+    and Test Hydra is 6/6
+    and the stack is empty
+
+test "a when-turned-face-up ability goes on the stack instead"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Sprout x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Sprout face up
+    then the stack has Test Sprout
+    and seat 1 life is 10
+    when all pass
+    then seat 1 life is 12

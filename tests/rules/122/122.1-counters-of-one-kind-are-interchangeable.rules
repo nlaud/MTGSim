@@ -1,0 +1,29 @@
+rule 122.1
+title Counters with the same name are interchangeable and a counter is not a token
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Brew" {0} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Drain" {0} Sorcery: Remove a +1/+1 counter from target creature.
+
+test "putting a counter on a creature makes no object on the battlefield"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Brew x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 has 1 pile of Test Bear
+    and Test Bear has 2 +1/+1 counters
+
+test "counters put on by different spells are the same kind and come off one by one"
+    given seat 1 battlefield: Test Bear x1 counters +1/+1: 1
+    and seat 1 hand: Test Brew x1, Test Drain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Drain targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+    and Test Bear is 3/3

@@ -5,6 +5,7 @@ import type { GamePage } from '../generated/GamePage';
 import type { PackInfo } from '../generated/PackInfo';
 import { deckLabel, formatCount, ordinal } from './runFormat';
 import './replayBrowser.css';
+import { formatCards } from './cardStackUtils';
 
 const PAGE_SIZE = 50;
 const FILTER_DELAY_MS = 200;
@@ -51,7 +52,7 @@ function SeatCell({
   const cards = deck === undefined ? undefined : deckSizes[deck];
   return (
     <td className={isWinner ? 'seat-cell winner' : 'seat-cell'} data-seat={seat}>
-      <span className="seat-deck" title={cards === undefined ? '' : `${cards.toString()} cards`}>
+      <span className="seat-deck" title={cards === undefined ? '' : formatCards(cards)}>
         {deck === undefined ? 'Deck ?' : deckLabel(deckNames, deck)}
       </span>
       <span className="seat-bot">{game.bots[seat] ?? ''}</span>

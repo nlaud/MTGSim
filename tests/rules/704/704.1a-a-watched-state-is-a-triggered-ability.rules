@@ -1,0 +1,23 @@
+rule 704.1a
+title An ability that watches for a game state triggers and waits on the stack
+
+card "Test Hollow Idol" {2} Artifact: When you control no creatures, you gain 3 life.
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Pest" {B} Creature - Rat 1/1
+card "Test Mountain" Land - Mountain
+
+test "the ability waits on the stack and triggers again once it left while the state holds"
+    given seat 1 battlefield: Test Hollow Idol x1
+    and seat 2 battlefield: Test Cub x1
+    given turn 1 main1, seat 1
+    then the stack has Test Hollow Idol
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 23
+    and the stack has Test Hollow Idol
+
+test "the ability does not trigger while the state is false"
+    given seat 1 battlefield: Test Hollow Idol x1
+    and seat 1 battlefield: Test Pest x1
+    given turn 1 main1, seat 1
+    then the stack is empty

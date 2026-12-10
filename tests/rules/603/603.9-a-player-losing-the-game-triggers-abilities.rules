@@ -1,0 +1,29 @@
+rule 603.9
+rule 603.10f
+title Abilities that trigger when a player loses the game see every player who loses, whatever the reason
+
+card "Test Scavenger" {1} Enchantment: Whenever an opponent loses the game, you gain 5 life.
+card "Test Observer" {1} Enchantment: Whenever a player loses the game, you gain 1 life.
+
+test "an opponent conceding triggers an ability that watches for opponents losing"
+    given seat 1 battlefield: Test Scavenger x1
+    and seat 3 battlefield: Test Observer x1
+    and seat 1 life: 10
+    and seat 3 life: 10
+    given turn 1 main1, seat 1
+    when seat 2 concedes
+    and all pass
+    and all pass
+    then seat 1 life is 15
+    and seat 3 life is 11
+
+test "a player running out of life triggers the same abilities"
+    given seat 1 battlefield: Test Scavenger x1
+    and seat 3 battlefield: Test Observer x1
+    and seat 2 life: 0
+    and seat 1 life: 10
+    and seat 3 life: 10
+    given turn 1 main1, seat 1
+    when all pass
+    then seat 1 life is 15
+    and seat 3 life is 11

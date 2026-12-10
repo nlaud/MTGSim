@@ -1,0 +1,23 @@
+rule 709.5b
+title Both halves are part of a Room's copiable values, so a copy of a Room has two locked doors
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Hall" {2}{W} Enchantment - Room: Creatures you control get +1/+1.
+card "Test Cellar" {1}{B} Enchantment - Room: When you unlock this door, you gain 2 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mirror" {W} Sorcery: Create a token that's a copy of target enchantment.
+multiface split "Test Hall // Test Cellar" = "Test Hall" + "Test Cellar"
+
+test "a token copy of a Room has both halves locked, and a door can be unlocked on it"
+    given seat 1 battlefield: Test Plains x1, Test Swamp x2
+    and seat 2 battlefield: Test Hall // Test Cellar x1
+    and seat 1 hand: Test Mirror x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 2 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 unlocks the right door of Test Hall // Test Cellar
+    and all pass
+    then seat 1 life is 12

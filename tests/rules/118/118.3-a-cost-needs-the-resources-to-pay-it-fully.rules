@@ -1,0 +1,43 @@
+rule 118.1
+rule 118.3
+rule 118.3a
+rule 118.3b
+rule 118.3c
+title A player cannot pay a cost without the resources for all of it
+
+card "Test Mountain" Land - Mountain
+card "Test Pain Bolt" {R} Instant: As an additional cost to cast ~, pay 2 life.\n~ deals 3 damage to any target.
+card "Test Rod" {1} Artifact: {T}: You gain 1 life.
+card "Test Big Spell" {4}{R} Instant: ~ deals 1 damage to any target.
+
+test "a player with too little mana cannot cast the spell"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Big Spell x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Big Spell
+
+test "a player with too little life cannot pay life as a cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Pain Bolt x1
+    and seat 1 life: 1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Pain Bolt
+
+test "a tapped permanent cannot be tapped to pay a cost"
+    given seat 1 battlefield: Test Rod x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rod
+    and all pass
+    then seat 1 life is 21
+    then seat 1 cannot activate Test Rod
+    and seat 1 life is 21
+
+test "paying life subtracts it from the life total and the mana comes from the pool"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Pain Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pain Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 18
+    and seat 2 life is 17

@@ -5,12 +5,14 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
-import { formatQty, sumQty } from '../cardStackUtils';
+import { formatQty, sumQty, formatCards } from '../cardStackUtils';
 import { getGroupCardInfo, zoomUrls } from './types';
 
 interface LibraryGraveyardPilesProps {
   seatName: string;
   libraryCount: Qty;
+  /** The revealed top card of the library, when an effect reveals it (rule 401.5). */
+  libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
@@ -21,6 +23,7 @@ interface LibraryGraveyardPilesProps {
 export function LibraryGraveyardPiles({
   seatName,
   libraryCount,
+  libraryTop,
   graveyard,
   cardCache,
   onHoverCard,
@@ -47,6 +50,12 @@ export function LibraryGraveyardPiles({
   const topDisplayUrl = topZoomSrcs[0] ?? null;
   const topGridUrl = topInfo?.printingId ? cardImageUrl(topInfo.printingId, 0, 'grid') : null;
 
+  const libTopInfo = libraryTop ? getGroupCardInfo(libraryTop, cardCache) : null;
+  const libTopZoom = libTopInfo ? zoomUrls(libTopInfo) : [];
+  const libTopGridUrl = libTopInfo?.printingId
+    ? cardImageUrl(libTopInfo.printingId, 0, 'grid')
+    : null;
+
   const totalGyCount = sumQty(graveyard);
   const gyHasCards = totalGyCount !== '0';
 
@@ -68,13 +77,40 @@ export function LibraryGraveyardPiles({
       {/* Library Pile */}
       <div
         className="zone library-zone"
-        title={`${seatName}'s library: ${formatQty(libraryCount)} cards`}
-        aria-label={`${seatName}'s library, ${formatQty(libraryCount)} cards`}
+        title={`${seatName}'s library: ${formatCards(libraryCount)}`}
+        aria-label={`${seatName}'s library, ${formatCards(libraryCount)}`}
       >
-        <div className="pile">
-          <i aria-hidden="true" />
-          <div className="back" aria-hidden="true" />
-        </div>
+        {libTopInfo ? (
+          <div
+            className="pile revealed-top"
+            data-zoom={libTopZoom[0] ?? undefined}
+            aria-label={`Top of ${seatName}'s library, revealed: ${libTopInfo.name}`}
+            onMouseEnter={(e) => {
+              if (libTopZoom.length > 0 && onHoverCard) {
+                onHoverCard(libTopZoom, e.currentTarget.getBoundingClientRect());
+              }
+            }}
+            onMouseLeave={onLeaveCard}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (libTopZoom.length > 0 && onContextMenuCard) {
+                onContextMenuCard(libTopZoom, e.currentTarget.getBoundingClientRect());
+              }
+            }}
+          >
+            <i aria-hidden="true" />
+            {libTopGridUrl ? (
+              <img src={libTopGridUrl} alt={`Top of library: ${libTopInfo.name}`} />
+            ) : (
+              <div className="art-ph">{libTopInfo.name}</div>
+            )}
+          </div>
+        ) : (
+          <div className="pile">
+            <i aria-hidden="true" />
+            <div className="back" aria-hidden="true" />
+          </div>
+        )}
         <span>Library {formatQty(libraryCount)}</span>
       </div>
 
@@ -82,7 +118,7 @@ export function LibraryGraveyardPiles({
       <div
         className="zone graveyard-zone"
         data-zoom={topDisplayUrl ?? undefined}
-        title={`${seatName}'s graveyard: ${formatQty(totalGyCount)} cards. Click to see all.`}
+        title={`${seatName}'s graveyard: ${formatCards(totalGyCount)}. Click to see all.`}
       >
         <div
           className={gyHasCards ? 'pile' : 'pile empty-pile'}
@@ -103,7 +139,7 @@ export function LibraryGraveyardPiles({
             }
           }}
           aria-expanded={gyHasCards ? gyOpen : undefined}
-          aria-label={`${seatName}'s graveyard, ${formatQty(totalGyCount)} cards.`}
+          aria-label={`${seatName}'s graveyard, ${formatCards(totalGyCount)}.`}
         >
           {!gyHasCards ? (
             <div className="empty-slot" aria-hidden="true" />

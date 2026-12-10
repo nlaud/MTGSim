@@ -1,0 +1,26 @@
+rule 400.7c
+title Prevention effects on a permanent spell continue to apply to the permanent it becomes
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Charger" {1}{R} Creature - Warrior 3/1: Haste
+card "Test Peace" {W} Instant: Prevent all damage that would be dealt this turn by target creature spell.
+
+test "preventing damage from a creature spell prevents combat damage from the creature it becomes"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Charger x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Peace x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charger
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Peace targeting seat 1 "Test Charger"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Charger x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Charger against seat 2
+    and all pass
+    then seat 2 life is 20

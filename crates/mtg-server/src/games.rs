@@ -8,11 +8,12 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use mtg_cards::{CardDatabase, DeckSection, FormatKey, parse_decklist, validate_deck};
+use mtg_cards::{DeckSection, FormatKey, parse_decklist, validate_deck};
 use mtg_core::protocol::PROTOCOL_VERSION;
 use mtg_core::rng::Rng;
 use mtg_core::{
-    CardCatalog, Decision, DecisionRequest, FormatConfig, Game, SeatDeck, SimpleCatalog, replay,
+    CardCatalog, Decision, DecisionRequest, FormatConfig, FullView, Game, SeatDeck, SeatView,
+    replay,
 };
 use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
 use mtg_sim::runner::EliminationOrder;
@@ -63,7 +64,9 @@ impl BotSeats {
                 return;
             };
             let Some(seat) = request.seat() else { return };
-            let Some(Some(bot)) = self.bots.get_mut(seat) else {
+            // The controller of a player answers for them (rule 724.5).
+            let decider = game.deciding_seat(seat);
+            let Some(Some(bot)) = self.bots.get_mut(decider) else {
                 return;
             };
             let candidates = candidate_decisions(game);
@@ -160,18 +163,6 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
-/// Builds a catalog of the given card ids (oracle ids) from the card database.
-fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<SimpleCatalog, String> {
-    let mut catalog = SimpleCatalog::new();
-    for id in card_ids {
-        let (def, _status) = db
-            .get_or_parse_card_def(id)
-            .map_err(|e| format!("Card lookup failed: {e}"))?;
-        catalog.add(def);
-    }
-    Ok(catalog)
-}
-
 /// A deck of a game: what one seat brings, and the format the deck was saved for.
 struct ResolvedDeck {
     /// The name the deck has in the deck manager, for messages.
@@ -191,15 +182,17 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
     let report = validate_deck(&parsed, detail.format, Some(&state.db));
     let mut seat = SeatDeck::default();
     for entry in &report.entries {
-        if entry.section == DeckSection::Sideboard {
-            continue;
-        }
         let oracle_id = entry.oracle_id.clone().ok_or_else(|| {
             format!(
                 "Card '{}' in deck '{}' is not recognized",
                 entry.typed_name, detail.name
             )
         })?;
+        if let Some(letters) = &entry.circled
+            && !seat.circled.iter().any(|(id, _)| *id == oracle_id)
+        {
+            seat.circled.push((oracle_id.clone(), letters.clone()));
+        }
         match entry.section {
             DeckSection::Deck => {
                 seat.main
@@ -210,12 +203,16 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
                     .extend(std::iter::repeat_n(oracle_id, entry.quantity as usize));
             }
             DeckSection::Companion => seat.companion = Some(oracle_id),
-            DeckSection::Sideboard => {}
+            DeckSection::Sideboard => {
+                seat.sideboard
+                    .extend(std::iter::repeat_n(oracle_id, entry.quantity as usize));
+            }
         }
     }
     if seat.main.is_empty() {
         return Err(format!("Deck '{}' has no cards", detail.name));
     }
+    seat.stickers = mtg_core::stickers::default_sticker_sheet();
     Ok(ResolvedDeck {
         name: detail.name,
         format: detail.format,
@@ -348,10 +345,16 @@ pub async fn handle_game_create(
             let seat_decks: Vec<SeatDeck> = decks.into_iter().map(|d| d.seat).collect();
             let ids: BTreeSet<String> = seat_decks
                 .iter()
-                .flat_map(|d| d.main.iter().chain(&d.commanders).chain(&d.companion))
+                .flat_map(|d| {
+                    d.main
+                        .iter()
+                        .chain(&d.commanders)
+                        .chain(&d.companion)
+                        .chain(&d.sideboard)
+                })
                 .cloned()
                 .collect();
-            let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
+            let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
             let mut game = Game::new(rules.config.clone(), seat_decks, seed, catalog)
                 .map_err(|e| e.to_string())?;
             let mut eliminations = EliminationOrder::new(game.players.len());
@@ -391,10 +394,16 @@ pub async fn handle_game_replay_start(
             .replay
             .seat_decks()
             .iter()
-            .flat_map(|d| d.main.iter().chain(&d.commanders).chain(&d.companion))
+            .flat_map(|d| {
+                d.main
+                    .iter()
+                    .chain(&d.commanders)
+                    .chain(&d.companion)
+                    .chain(&d.sideboard)
+            })
             .cloned()
             .collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
+        let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
         replay(&req.replay, catalog, req.upto).map_err(|e| e.to_string())
     })
     .await;
@@ -470,24 +479,46 @@ pub async fn handle_game_ws(
 }
 
 /// The pending request, but only for the seat that has to answer it (or everyone on game over).
-fn request_for(viewer: Viewer, request: Option<&DecisionRequest>) -> Option<DecisionRequest> {
+fn request_for(
+    viewer: Viewer,
+    request: Option<&DecisionRequest>,
+    decider: Option<usize>,
+) -> Option<DecisionRequest> {
     let request = request?;
     match (viewer, request) {
         (Viewer::Full, _) | (_, DecisionRequest::GameOver(_)) => Some(request.clone()),
-        (Viewer::Seat(seat), req) if req.seat() == Some(seat) => Some(request.clone()),
+        (Viewer::Seat(seat), _) if decider == Some(seat) => Some(request.clone()),
         _ => None,
     }
 }
 
+/// The view of a seat for a person: with the text of the abilities they can activate.
+pub(crate) fn shown_seat_view(game: &Game, seat: usize) -> SeatView {
+    let mut view = game.seat_view(seat);
+    view.ability_texts = Some(game.ability_texts());
+    view
+}
+
+/// The full view for a person: with the text of the abilities in play.
+pub(crate) fn shown_full_view(game: &Game) -> FullView {
+    let mut view = game.full_view();
+    view.ability_texts = Some(game.ability_texts());
+    view
+}
+
 fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
-    let decision_request = request_for(viewer, game.pending_request.as_ref());
+    let decision_request = request_for(
+        viewer,
+        game.pending_request.as_ref(),
+        game.request_decider(),
+    );
     match viewer {
         Viewer::Full => ServerMessage::FullView {
-            view: game.full_view(),
+            view: shown_full_view(game),
             decision_request,
         },
         Viewer::Seat(seat) => ServerMessage::SeatView {
-            view: game.seat_view(seat),
+            view: shown_seat_view(game, seat),
             decision_request,
         },
     }
@@ -534,9 +565,22 @@ fn is_sandbox(decision: &Decision) -> bool {
 
 /// Applies a client decision. Seat sockets may only answer their own pending request.
 fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Result<(), String> {
-    let ClientMessage::Decision { decision } =
+    let ClientMessage::Decision { decision, answers } =
         serde_json::from_str(text).map_err(|e| format!("Bad message: {e}"))?;
     let mut game = session.lock();
+    // A decision made on an older view answers a request that is gone when a decision that
+    // answered a request came after that view, such as a second press of a key before the new
+    // view came. The views that come next show the client where the game is, so it is dropped
+    // without an error. Sandbox commands in between leave the request as it was.
+    let concede = matches!(decision, Decision::Concede { .. });
+    let stale = answers.is_some_and(|index| {
+        game.decision_log
+            .get(index..)
+            .is_none_or(|later| later.iter().any(Decision::answers_request))
+    });
+    if !concede && stale {
+        return Ok(());
+    }
     if let Viewer::Seat(seat) = viewer {
         if is_sandbox(&decision) {
             return Err("Sandbox commands need the full view".to_string());
@@ -549,7 +593,7 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
         if matches!(decision, Decision::Concede { .. }) && !own_concede {
             return Err("A seat can only concede for itself".to_string());
         }
-        let pending = game.pending_request.as_ref().and_then(|r| r.seat());
+        let pending = game.request_decider();
         if !own_concede && pending != Some(seat) {
             return Err("It is not your turn to decide".to_string());
         }

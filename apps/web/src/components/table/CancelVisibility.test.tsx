@@ -24,6 +24,12 @@ const face: FaceOption = {
   isPrototyped: false,
   isKicked: false,
   isAlternative: false,
+  isFaceDown: false,
+  isMutate: false,
+  isArrangement: false,
+  isTimestampOrder: false,
+  isStickerKeeper: false,
+  costNow: null,
 };
 
 /** Dialogs for the steps of casting a spell, which show Cancel exactly when the engine allows it. */
@@ -88,7 +94,9 @@ describe('Cancel in the dialogs of mandatory choices', () => {
     [
       'ReplacementChoiceDialog',
       <ReplacementChoiceDialog
-        options={[{ effectId: 1n, sourceName: 'Test Void', description: 'Exile it instead.' }]}
+        options={[
+          { effectId: 1n, sourceName: 'Test Void', description: 'Exile it instead.', source: null },
+        ]}
         onChoose={vi.fn()}
       />,
     ],

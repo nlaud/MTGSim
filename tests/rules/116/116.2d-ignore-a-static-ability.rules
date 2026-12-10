@@ -1,0 +1,27 @@
+rule 116.2d
+title A player may pay to ignore a static ability until end of turn, and only that player is freed from it
+
+card "Test Mountain" Land - Mountain
+card "Test Herald" {R} Sorcery: Create a 1/1 white Soldier creature token.
+card "Test Barrier" {1} Enchantment: Creatures can't enter the battlefield. Any player may pay {1} for that player to ignore this effect until end of turn.
+
+test "paying lets that player create a token despite the effect"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Herald x1
+    and seat 2 battlefield: Test Barrier x1
+    given turn 1 main1, seat 1
+    when seat 1 uses the special action of Test Barrier
+    and seat 1 casts Test Herald
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Soldier x1
+
+test "without paying the token is not created"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Herald x1
+    and seat 2 battlefield: Test Barrier x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Soldier x0

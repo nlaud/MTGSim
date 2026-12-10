@@ -1,0 +1,25 @@
+rule 103.4
+rule 103.4c
+rule 103.4d
+title Each format gives its own starting life total
+
+test "an ordinary two player game starts at 20 life"
+    given the format is modern
+    then seat 1 life is 20
+    and seat 2 life is 20
+
+test "a commander game starts at 40 life"
+    given the format is commander
+    then seat 1 life is 40
+    and seat 2 life is 40
+
+test "a two player brawl game starts at 25 life"
+    given the format is brawl
+    then seat 1 life is 25
+    and seat 2 life is 25
+
+test "a multiplayer brawl game starts at 30 life"
+    given seat 3 life: 1
+    given the format is brawl
+    then seat 1 life is 30
+    and seat 3 life is 30

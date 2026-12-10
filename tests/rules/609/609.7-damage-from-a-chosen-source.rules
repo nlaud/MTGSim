@@ -1,0 +1,92 @@
+rule 609.7
+rule 614.2
+rule 615.2
+rule 609.7a
+title A shield that names a source of damage applies only to damage from that source
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Other Bolt" {R} Instant: ~ deals 5 damage to any target.
+card "Test Ward" {W} Instant: Prevent the next 2 damage that a source of your choice would deal to you this turn.
+card "Test Pinger" {R} Creature - Goblin 1/1: Sacrifice ~: ~ deals 3 damage to target player.
+card "Test Great Ward" {W} Instant: Prevent the next 5 damage that a source of your choice would deal to you this turn.
+card "Test Bear" {1}{R} Creature - Bear 2/2
+card "Test Small Ward" {W} Instant: Prevent the next 1 damage that a source of your choice would deal to you this turn.
+
+test "a spell on the stack can be the chosen source and its damage is reduced"
+    given seat 2 hand: Test Red Bolt x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 hand: Test Ward x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Bolt targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Red Bolt"
+    and all pass
+    then seat 1 life is 19
+
+test "damage from another source is not prevented"
+    given seat 2 hand: Test Red Bolt x1, Test Other Bolt x1
+    and seat 2 battlefield: Test Mountain x2
+    and seat 1 hand: Test Ward x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Bolt targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Red Bolt"
+    and seat 2 casts Test Other Bolt targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then seat 1 life is 15
+    when all pass
+    then seat 1 life is 14
+
+test "only the chosen one of two equal creatures is shielded against"
+    given seat 2 battlefield: Test Bear x2
+    and seat 1 hand: Test Great Ward x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 attacks with Test Bear x2 against seat 1
+    and seat 2 passes priority
+    and seat 1 casts Test Great Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Bear"
+    and all pass
+    then seat 1 life is 18
+
+test "an attacker that is chosen as a source is still attacking"
+    given seat 2 battlefield: Test Bear x2
+    and seat 1 hand: Test Small Ward x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 attacks with Test Bear x2 against seat 1
+    and seat 2 passes priority
+    and seat 1 casts Test Small Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Bear"
+    and all pass
+    then seat 1 life is 17

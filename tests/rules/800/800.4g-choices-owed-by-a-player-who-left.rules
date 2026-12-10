@@ -1,0 +1,123 @@
+rule 800.4g
+rule 800.4h
+rule 800.4i
+rule 800.4j
+rule 800.4k
+rule 800.4m
+
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1} Creature - Wall 0/3
+card "Test Verdict Lamp" {2} Artifact: When ~ enters, an opponent chooses one -\n• You gain 3 life.\n• Each opponent loses 2 life.
+card "Test Study" {U} Instant: Draw two cards.
+card "Test Sponge" {2}{U} Creature - Sponge 1/1: This creature enters with a number of +1/+1 counters equal to the greatest number of cards an opponent has drawn this turn.
+card "Test Chill" {U} Instant: Target creature can't block until your next turn.
+
+test "a choice owed by a player who left is made by another opponent of the controller"
+    given seat 1 hand: Test Verdict Lamp x1
+    and seat 1 battlefield: Test Swamp x2
+    and seat 1 life: 10
+    and seat 3 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Verdict Lamp
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 is asked to choose modes
+    when seat 2 concedes
+    then seat 3 is asked to choose modes
+    when seat 3 chooses modes 0
+    and all pass
+    then seat 1 life is 13
+
+test "a rule choice of a player who left goes to the next player in turn order"
+    given seat 1 library: Test Forest x40
+    and seat 2 library: Test Forest x40
+    and seat 3 library: Test Forest x40
+    given the opening hands of 7 cards are dealt
+    when seat 1 concedes
+    then seat 2 is asked to mulligan
+    when seat 2 keeps the hand
+
+test "an effect that looks at actions of a player who left still finds them"
+    given seat 2 hand: Test Study x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 library: Test Forest x3
+    and seat 1 hand: Test Sponge x1
+    and seat 1 battlefield: Test Island x3
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Study
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 concedes
+    and seat 1 casts Test Sponge
+    and seat 1 pays automatically
+    and all pass
+    then Test Sponge has 2 +1/+1 counters
+
+test "a turn of the player who left does not begin and the turn goes on without an active player"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Forest x9
+    and seat 2 library: Test Forest x9
+    and seat 3 library: Test Forest x9
+    given turn 1 main1, seat 1
+    when seat 2 concedes
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 3 is the active player
+
+test "the active player who leaves ends nothing: the turn finishes and the next player takes priority"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Forest x9
+    and seat 2 library: Test Forest x9
+    and seat 3 library: Test Forest x9
+    given turn 1 main1, seat 1
+    when seat 1 concedes
+    then seat 2 is asked to priority
+    when all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 is the active player
+
+test "an effect that lasts until the next turn of a player who left lasts until that turn would have begun"
+    given seat 1 battlefield: Test Wall x1
+    and seat 2 hand: Test Chill x1
+    and seat 2 battlefield: Test Island x1
+    and seat 3 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Chill targeting seat 1 "Test Wall"
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 concedes
+    then seat 1 cannot block with Test Wall

@@ -522,7 +522,8 @@ fn is_allowed_override_string(s: &str) -> bool {
     if is_valid_field_name(s) {
         return true;
     }
-    false
+    // A counter kind is a closed set of its own, with values such as "keyword:flying".
+    serde_json::from_value::<mtg_ir::CounterKind>(serde_json::Value::String(s.to_string())).is_ok()
 }
 
 fn validate_override_val(val: &serde_json::Value) -> Option<String> {
@@ -872,6 +873,25 @@ mod tests {
             v_name
                 .reason
                 .contains("IR snapshot must hold no card names")
+        );
+
+        // A keyword counter is a value of the IR, and an unknown one is not
+        let counter = |kind: &str| {
+            format!(r#"{{"00000000-0000-0000-0000-000000000001": [{{"counter": "{kind}"}}]}}"#)
+        };
+        assert_eq!(
+            check_file(
+                "snapshots/ir_snapshot.json",
+                counter("keyword:flying").as_bytes()
+            ),
+            None
+        );
+        assert!(
+            check_file(
+                "snapshots/ir_snapshot.json",
+                counter("keyword:made up text").as_bytes()
+            )
+            .is_some()
         );
 
         // Disallow arbitrary card text

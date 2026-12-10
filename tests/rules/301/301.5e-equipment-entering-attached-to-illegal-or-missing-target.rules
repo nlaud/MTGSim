@@ -1,0 +1,43 @@
+rule 301.5e
+title An Equipment entering attached to an illegal or missing object enters unattached, and an Equipment token is still created
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {1}
+card "Test Living Blade" {2} Artifact Creature - Equipment 1/1: Equipped creature gets +1/+1.
+card "Test Recover Gear" {W} Sorcery: Return target Equipment card from your graveyard to the battlefield attached to target permanent.
+card "Test Forge Gear" {U} Sorcery: Create a token that's a copy of target Equipment, attached to target permanent.
+card "Test Snap" {U} Instant: Destroy target creature.
+
+test "an Equipment returned attached to a non-creature permanent enters unattached"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 graveyard: Test Blade x1
+    and seat 1 hand: Test Recover Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Recover Gear targeting seat 1 "Test Blade" and seat 1 "Test Plains"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Blade x1
+
+test "an Equipment that is also a creature enters unattached"
+    given seat 1 battlefield: Test Plains x2, Test Bear x1
+    and seat 1 graveyard: Test Living Blade x1
+    and seat 1 hand: Test Recover Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Recover Gear targeting seat 1 "Test Living Blade" and seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Living Blade x1
+    and seat 1 "Test Bear" is 2/2
+
+test "an Equipment token created attached to an illegal or missing target is still created unattached"
+    given seat 1 battlefield: Test Island x3, Test Plains x1, Test Blade x1, Test Bear x1
+    and seat 1 hand: Test Forge Gear x1, Test Snap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Forge Gear targeting seat 1 "Test Blade" and seat 1 "Test Bear"
+    and seat 1 pays automatically
+    when seat 1 casts Test Snap targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Blade x2

@@ -1,0 +1,21 @@
+rule 105.2
+rule 105.2a
+rule 105.2b
+rule 105.2c
+title An object is the color of the mana symbols in its cost, and no color if its cost has none
+
+card "Test Island" Land - Island
+card "Test Slay Green" {B} Instant: Destroy target green creature.
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Golem" {3} Artifact Creature - Golem 2/2
+card "Test Drake Bear" {G}{U} Creature - Chimera 2/2
+card "Test Ox" {2}{W} Creature - Ox 2/2
+
+test "the colors of an object come from its mana cost"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Green x1
+    and seat 2 battlefield: Test Bear x1, Test Golem x1, Test Drake Bear x1, Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Green
+    then the legal targets for target 1 are seat 2 "Test Bear", seat 2 "Test Drake Bear"

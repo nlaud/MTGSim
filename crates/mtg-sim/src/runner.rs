@@ -191,7 +191,7 @@ pub fn play_game_with_options(
             } else {
                 let mut ctx = BotContext::lazy(seat, &req, &mut bot_rng, &game)
                     .with_excluded_casts(guard.excluded_casts(seat));
-                let decision = bots[seat].decide(&mut ctx);
+                let decision = bots[game.deciding_seat(seat)].decide(&mut ctx);
                 guard.sanitize(seat, decision, &req)
             };
             match game.submit(choice.clone()) {
@@ -211,7 +211,7 @@ pub fn play_game_with_options(
                             }
                             return (
                                 Some(game),
-                                Some(format!("Fallback decision failed: {e}")),
+                                Some(format!("Fallback decision {legal:?} failed: {e}")),
                                 false,
                             );
                         }
@@ -659,7 +659,11 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                         .map(|&idx| SeatDeck {
                             main: spec.deck_table.get(idx).cloned().unwrap_or_default(),
                             commanders: spec.commander_table.get(idx).cloned().unwrap_or_default(),
+                            commander_colors: Vec::new(),
                             companion: spec.companion_table.get(idx).cloned().flatten(),
+                            sideboard: Vec::new(),
+                            stickers: Vec::new(),
+                            circled: Vec::new(),
                         })
                         .collect();
                     let bots: Vec<Box<dyn Bot>> = pod.iter().map(|e| (e.bot)()).collect();
@@ -746,6 +750,7 @@ mod loop_guard_tests {
             seat: 0,
             actions: Vec::new(),
             blocked: Vec::new(),
+            blocked_abilities: Vec::new(),
         }
     }
 

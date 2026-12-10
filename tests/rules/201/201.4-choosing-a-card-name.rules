@@ -1,0 +1,198 @@
+rule 201.4
+rule 201.4a
+rule 201.4b
+rule 201.4c
+rule 201.4d
+rule 201.4e
+rule 201.4f
+rule 201.4g
+title A player choosing a card name picks the name of a card, not an invented name or a combined multi-face name
+
+interchangeable "Test Hero Alpha" "Test Hero Beta"
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Name Seal" {1} Artifact: As ~ enters, choose a card name.\nActivated abilities of permanents with the chosen name can't be activated.
+card "Test Creature Seal" {1} Artifact: As ~ enters, choose a creature card name.\nActivated abilities of permanents with the chosen name can't be activated.
+card "Test Red Seal" {1} Artifact: As ~ enters, choose a red creature card name.\nActivated abilities of permanents with the chosen name can't be activated.
+card "Test Land Seal" {1} Artifact: As ~ enters, choose a land card name.
+card "Test Rod" {0} Artifact: {T}: You gain 1 life.
+card "Test Instant Seal" {1} Artifact: As ~ enters, choose an instant card name.
+card "Test Feast" {0} Instant: Create a Food token.
+card "Test Tax Seal" {1} Artifact: As ~ enters, choose a card name.\nSpells with the chosen name cost {2} more to cast.
+card "Test Source Seal" {1} Artifact: As ~ enters, choose a card name.\nActivated abilities of sources with the chosen name cannot be activated.
+card "Test Ghoul" {2}{B} Creature - Zombie 2/2: {1}, Exile ~ from your graveyard: You gain 3 life.
+card "Test Wraith" {2}{B} Creature - Zombie 2/2: {1}, Exile ~ from your graveyard: You gain 2 life.
+card "Test Hound" {1} Creature - Dog 2/2: {T}: You gain 1 life.
+card "Test Spark" {R} Sorcery: You gain 1 life.
+card "Test Chill" {U} Instant: Draw a card.
+card "Test Novice" {1}{R} Creature - Goblin 1/1: {T}: You gain 1 life.
+card "Test Elder" Legendary Creature - Goblin Shaman 2/2: {T}: You gain 2 life.
+card "Test Seed" {G} Creature - Plant 0/1
+card "Test Grove" Land - Forest: {T}: Add {G}.
+card "Test Knight" {2}{W} Creature - Human Knight 2/2: {T}: You gain 1 life.
+card "Test Charge" {W} Instant - Adventure: You gain 1 life.
+card "Test Hero Alpha" {0} Legendary Creature - Knight 2/2: {T}: You gain 1 life.
+card "Test Hero Beta" {0} Legendary Creature - Knight 2/2: {T}: You gain 1 life.
+card "Test Part A" {1} Creature - Soldier 2/1: {1}: Exile this creature and Test Part B, then meld them into Test Combined Titan.
+card "Test Part B" {2} Creature - Soldier 2/2
+card "Test Combined Titan" Creature - Horror 5/5: {T}: You gain 3 life.
+
+multiface split "Test Spark // Test Chill" = "Test Spark" + "Test Chill"
+multiface flip "Test Novice // Test Elder" = "Test Novice" + "Test Elder"
+multiface transform "Test Seed // Test Grove" = "Test Seed" + "Test Grove"
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+
+test "choosing a card name refuses an invented name or token name and blocks abilities of named sources"
+    given seat 1 hand: Test Name Seal x1
+    and seat 1 battlefield: Test Plains x1, Test Rod x1, Test Hound x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Invented Card"
+    when seat 1 chooses the card name "Test Rod"
+    then seat 1 cannot activate Test Rod
+    and seat 1 can activate Test Hound
+
+test "a filter on the card name choice rejects cards that do not match the filter"
+    given seat 1 hand: Test Creature Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Creature Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Rod"
+    when seat 1 chooses the card name "Test Hound"
+    then seat 1 battlefield has Test Creature Seal x1
+
+test "a player may choose either half of a split card, not both combined"
+    given seat 1 hand: Test Name Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Spark // Test Chill"
+    when seat 1 chooses the card name "Test Chill"
+    then seat 1 battlefield has Test Name Seal x1
+
+test "the alternative name of a flip card shares the front face's mana cost and color"
+    given seat 1 hand: Test Red Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Red Seal
+    and all pass
+    when seat 1 chooses the card name "Test Elder"
+    then seat 1 battlefield has Test Red Seal x1
+
+test "the back face of a double-faced card can be chosen with its own characteristics"
+    given seat 1 hand: Test Land Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Land Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Seed"
+    when seat 1 chooses the card name "Test Grove"
+    then seat 1 battlefield has Test Land Seal x1
+
+test "the combined back face of a meld pair can be chosen as a card name"
+    given seat 1 hand: Test Name Seal x1
+    and seat 1 battlefield: Test Plains x2, Test Part A x1, Test Part B x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Seal
+    and all pass
+    when seat 1 chooses the card name "Test Combined Titan"
+    and seat 1 activates Test Part A
+    and all pass
+    then seat 1 cannot activate Test Combined Titan
+
+test "an alternative name of an adventure card can be chosen, not the combined title"
+    given seat 1 hand: Test Name Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Knight // Test Charge"
+    when seat 1 chooses the card name "Test Charge"
+    then seat 1 battlefield has Test Name Seal x1
+
+test "choosing a name also matches cards with an interchangeable name"
+    given seat 1 hand: Test Name Seal x1
+    and seat 1 battlefield: Test Plains x1, Test Hero Beta x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Seal
+    and all pass
+    when seat 1 chooses the card name "Test Hero Alpha"
+    then seat 1 cannot activate Test Hero Beta
+
+test "a cost change about the chosen name touches only spells with that name"
+    given seat 1 hand: Test Tax Seal x1, Test Spark x1, Test Chill x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tax Seal
+    and all pass
+    and seat 1 chooses the card name "Test Spark"
+    and seat 1 mana R: 1
+    and seat 1 mana U: 1
+    then seat 1 cannot cast Test Spark
+    and seat 1 can cast Test Chill
+
+
+test "a ban on sources with the chosen name also stops an ability activated from a graveyard"
+    given seat 1 hand: Test Source Seal x1
+    and seat 1 battlefield: Test Plains x3
+    and seat 1 graveyard: Test Ghoul x1, Test Wraith x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Source Seal
+    and all pass
+    and seat 1 chooses the card name "Test Ghoul"
+    then seat 1 cannot activate Test Ghoul
+    and seat 1 can activate Test Wraith
+
+test "a ban on permanents with the chosen name leaves the graveyard alone"
+    given seat 1 hand: Test Name Seal x1
+    and seat 1 battlefield: Test Plains x3
+    and seat 1 graveyard: Test Ghoul x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Seal
+    and all pass
+    and seat 1 chooses the card name "Test Ghoul"
+    then seat 1 can activate Test Ghoul
+
+test "a bot can answer the choice of a card name"
+    given seat 1 hand: Test Creature Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Creature Seal
+    and all pass
+    and a bot answers
+    then seat 1 is asked to priority
+
+test "the name of a token that is no card cannot be chosen"
+    given seat 1 hand: Test Feast x1, Test Name Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Feast
+    and all pass
+    and seat 1 casts Test Name Seal
+    and all pass
+    then seat 1 battlefield has Food x1
+    and seat 1 is refused choosing the card name "Food"
+
+test "the half of a split card is judged by its own characteristics"
+    given seat 1 hand: Test Instant Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Instant Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Spark"
+    when seat 1 chooses the card name "Test Chill"
+    then seat 1 battlefield has Test Instant Seal x1
+
+test "the alternative name of an adventure card is judged by its alternative characteristics"
+    given seat 1 hand: Test Instant Seal x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Instant Seal
+    and all pass
+    then seat 1 is refused choosing the card name "Test Knight"
+    when seat 1 chooses the card name "Test Charge"
+    then seat 1 battlefield has Test Instant Seal x1

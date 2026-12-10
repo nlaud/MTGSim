@@ -11,8 +11,7 @@ fn commander_card(
     oracle_text: &str,
     extra: serde_json::Value,
 ) -> serde_json::Value {
-    let h = format!("{number:02x}");
-    let id = format!("{h}{h}{h}{h}-{h}{h}-{h}{h}-{h}{h}-{h}{h}{h}{h}{h}{h}");
+    let id = format!("c0de0000-0000-0000-0000-{number:012}");
     let image = |size: &str| format!("{base_url}/images/{id}/0/{size}.png?t=1700000000");
     let mut card = serde_json::json!({
         "id": id,

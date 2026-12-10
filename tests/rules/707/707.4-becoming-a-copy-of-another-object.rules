@@ -1,0 +1,43 @@
+rule 707.4
+rule 707.11
+title A permanent that becomes a copy of something else keeps its history and effects that name it still follow it
+
+card "Test Island" Land - Island
+card "Test Seer" {2}{G} Creature - Elf Druid 1/1: When ~ enters, you gain 3 life.
+card "Test Shifter" {1}{U} Creature - Shapeshifter 1/1: {1}: ~ becomes a copy of target creature until end of turn.
+card "Test Boost" {1} Instant: Target creature gets +1/+4 until end of turn.
+card "Test Giant" {3}{G}{G} Creature - Giant 4/4
+
+test "becoming a copy does not make enters abilities trigger again"
+    given seat 1 battlefield: Test Island x2, Test Shifter x1
+    and seat 2 battlefield: Test Seer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shifter targeting seat 2 "Test Seer"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10
+    and seat 1 "Test Shifter" is 1/1
+    and seat 1 battlefield has Test Shifter x1
+
+test "a permanent that becomes a copy has the copied characteristics"
+    given seat 1 battlefield: Test Island x2, Test Shifter x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shifter targeting seat 2 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Shifter" is 4/4
+
+test "an effect that was applied to the permanent keeps following it after it becomes a copy"
+    given seat 1 battlefield: Test Island x3, Test Shifter x1
+    and seat 1 hand: Test Boost x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Shifter"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Shifter targeting seat 2 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Shifter" is 5/8

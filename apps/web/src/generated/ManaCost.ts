@@ -4,4 +4,12 @@ import type { ManaColor } from "./ManaColor";
 /**
  * Concrete mana cost components (rule 202.1).
  */
-export type ManaCost = { generic: number, white: number, blue: number, black: number, red: number, green: number, colorless: number, hybrid: Array<[ManaColor, ManaColor]>, x: number, };
+export type ManaCost = { generic: number, white: number, blue: number, black: number, red: number, green: number, colorless: number, hybrid: Array<[ManaColor, ManaColor]>, 
+/**
+ * Phyrexian symbols: each is paid with one mana of its color or with 2 life (rule 107.4f).
+ */
+phyrexian: Array<ManaColor>, 
+/**
+ * Snow symbols: each is paid with one mana from a snow source (rule 107.4h).
+ */
+snow: number, x: number, };

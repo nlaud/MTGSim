@@ -1,0 +1,23 @@
+rule 115.8
+title Changing the target of a modal spell keeps the mode that was chosen
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Modal Zap" {R} Instant: Choose one -\n• ~ deals 3 damage to any target.\n• You gain 4 life.
+card "Test Redirect" {U} Instant: Change the target of target spell with exactly one target.
+
+test "the spell keeps its damage mode and only its target changes"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Modal Zap x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Redirect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Modal Zap modes 0 targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Redirect targeting seat 1 "Test Modal Zap"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 17
+    and seat 2 life is 20

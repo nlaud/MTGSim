@@ -1,0 +1,17 @@
+rule 611.3b
+title A static effect applies exactly as long as its source is on the battlefield
+
+card "Test Swamp" Land - Swamp
+card "Test Banner" {1} Artifact: Creatures you control get +1/+1.
+card "Test Elf" {G} Creature - Elf 1/1
+card "Test Smash" {B} Instant: Destroy target artifact.
+
+test "the bonus ends when the source leaves"
+    given seat 1 battlefield: Test Swamp x2, Test Banner x1, Test Elf x1
+    and seat 1 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Elf" is 2/2
+    when seat 1 casts Test Smash targeting seat 1 "Test Banner"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Elf" is 1/1

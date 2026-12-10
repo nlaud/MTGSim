@@ -1,0 +1,73 @@
+rule 707.12
+rule 707.12a
+rule 707.14
+title A copy of a card is made where the card is and cast while an effect resolves, and uses what the card last was
+
+card "Test Island" Land - Island
+card "Test Giant" {3}{G}{G} Creature - Giant 4/4
+card "Test Zap" {U}{U}{U} Instant: ~ deals 2 damage to target creature.
+card "Test Heal" {U}{U}{U} Instant: You gain 3 life.
+card "Test Echo" {U} Sorcery: You may cast a copy of target instant card in your graveyard without paying its mana cost.
+card "Test Twin Echo" {U} Sorcery: You may cast copies of two target instant cards in your graveyard without paying their mana costs.
+card "Test Reuse" {U} Sorcery: Exile target instant card in your graveyard. Cast a copy of it without paying its mana cost.
+
+test "a copy of a card in a graveyard is cast without its cost and the card stays"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Echo x1
+    and seat 1 graveyard: Test Zap x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 1 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2 "Test Giant"
+    then the stack has Test Zap
+    when all pass
+    then Test Giant has 2 damage
+    and seat 1 graveyard has Test Zap x1
+    and seat 1 graveyard has Test Echo x1
+
+test "a copy that is not cast ceases to exist"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Echo x1
+    and seat 1 graveyard: Test Zap x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 1 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 declines the optional effect
+    then the stack is empty
+    and Test Giant has 0 damage
+    and seat 1 graveyard has Test Zap x1
+
+test "each copy of several is cast or not on its own"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Twin Echo x1
+    and seat 1 graveyard: Test Zap x1, Test Heal x1
+    and seat 2 battlefield: Test Giant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Echo targeting seat 1 "Test Zap" and seat 1 "Test Heal"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 declines the optional effect
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 13
+    and Test Giant has 0 damage
+
+test "a copy of a card that left its zone has what the card last had"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Reuse x1
+    and seat 1 graveyard: Test Heal x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reuse targeting seat 1 "Test Heal"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 13
+    and seat 1 graveyard has Test Heal x0

@@ -1,0 +1,32 @@
+rule 400.7g
+title A card cast from the graveyard because of an effect becomes a new object on the stack that resolves normally
+
+card "Test Plains" Land - Plains
+card "Test Lens" {1} Artifact: You may cast instant cards from your graveyard.
+card "Test Heal" {W} Instant: You gain 3 life.
+
+test "a static effect lets its controller cast an instant card from the graveyard"
+    given seat 1 battlefield: Test Plains x1, Test Lens x1
+    and seat 1 graveyard: Test Heal x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Heal
+    when seat 1 casts Test Heal
+    and seat 1 pays automatically
+    then the stack has Test Heal
+    when all pass
+    then seat 1 life is 13
+    and seat 1 graveyard has Test Heal x1
+
+test "without the effect a card in the graveyard cannot be cast"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 graveyard: Test Heal x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Heal
+
+test "the opponent of the effect's controller cannot use it"
+    given seat 1 battlefield: Test Lens x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 graveyard: Test Heal x1
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast Test Heal

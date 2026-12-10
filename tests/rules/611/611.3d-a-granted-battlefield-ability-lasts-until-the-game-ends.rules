@@ -1,0 +1,35 @@
+rule 611.3d
+title A permission to cast from the graveyard that grants a battlefield ability keeps it as long as stated
+
+card "Test Swamp" Land - Swamp
+card "Test Crypt" {1} Enchantment: You may cast creature spells from your graveyard. If you cast a spell this way, it gains "When this creature dies, you gain 3 life."
+card "Test Bear" {1}{B} Creature - Bear 2/2
+card "Test Bolt" {B} Instant: Destroy target creature.
+
+test "the creature cast from the graveyard keeps the granted ability on the battlefield"
+    given seat 1 battlefield: Test Swamp x3, Test Crypt x1
+    and seat 1 hand: Test Bolt x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 13
+
+test "the same creature cast from the hand does not have it"
+    given seat 1 battlefield: Test Swamp x3, Test Crypt x1
+    and seat 1 hand: Test Bolt x1, Test Bear x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10

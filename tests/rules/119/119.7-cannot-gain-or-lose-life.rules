@@ -1,0 +1,40 @@
+rule 119.7
+rule 119.8
+title A player who cannot gain life stays as they are, and a player who cannot lose life keeps their total and cannot pay it
+
+card "Test Mountain" Land - Mountain
+card "Test Tonic" {R} Instant: You gain 4 life.
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Siphon" {R} Instant: Target player loses 5 life.
+card "Test Blood Deal" {R} Instant: As an additional cost to cast this spell, pay 2 life.\nYou gain 1 life.
+card "Test Hush" {1} Enchantment: Players can't gain life.
+card "Test Ward Stone" {1} Enchantment: Players can't lose life.
+
+test "a player who cannot gain life does not gain it"
+    given seat 1 battlefield: Test Mountain x1, Test Hush x1
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "a player who cannot lose life keeps the total when damaged or drained"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Bolt x1, Test Siphon x1
+    and seat 2 battlefield: Test Ward Stone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 20
+    when seat 1 casts Test Siphon targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 20
+
+test "a player who cannot lose life cannot pay life"
+    given seat 1 battlefield: Test Mountain x1, Test Ward Stone x1
+    and seat 1 hand: Test Blood Deal x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Blood Deal

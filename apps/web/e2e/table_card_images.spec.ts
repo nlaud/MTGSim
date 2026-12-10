@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   CARD,
-  currentView,
   clickHandCard,
-  passOnce,
+  currentView,
   moveCard,
+  passOnce,
+  printingOf,
   seedDeck,
   startSandboxGame,
   switchPov,
@@ -15,12 +16,6 @@ import {
 import type { GroupView } from '../src/generated/GroupView';
 
 const ART_DECK = 'Card Images Deck';
-
-/** The id of a fake Scryfall printing for a card number: 41 gives 41414141-4141-... */
-function printingOf(number: number): string {
-  const h = number.toString(16).padStart(2, '0');
-  return `${h}${h}${h}${h}-${h}${h}-${h}${h}-${h}${h}-${h.repeat(6)}`;
-}
 
 /** The printing ids that the table images of a seat point at, by the name on the tile. */
 async function tileImages(page: Page): Promise<{ name: string; src: string }[]> {

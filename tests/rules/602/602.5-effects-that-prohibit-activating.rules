@@ -1,0 +1,39 @@
+rule 602.5
+title An effect can stop an ability from being activated, and a player cannot begin to activate it
+
+card "Test Plains" Land - Plains
+card "Test Rod" {G} Creature - Construct 1/1: {1}: You gain 1 life.
+card "Test Jar" {G} Creature - Elf 1/1: {T}: Add {C}.
+card "Test Freeze" {2} Enchantment: Activated abilities of green creatures can't be activated.
+card "Test Soft Freeze" {2} Enchantment: Activated abilities of green creatures can't be activated unless they're mana abilities.
+card "Test Spark" {R} Instant: ~ deals 1 damage to any target.
+
+test "an ability that is prohibited cannot be started"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    and seat 2 battlefield: Test Freeze x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Rod
+
+test "the same ability can be started when nothing prohibits it"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rod
+
+test "an exception for mana abilities leaves the other abilities stopped"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    and seat 2 battlefield: Test Soft Freeze x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Rod
+
+test "a mana ability still works under an effect that excepts mana abilities"
+    given seat 1 battlefield: Test Jar x1
+    and seat 1 hand: Test Spark
+    and seat 2 battlefield: Test Soft Freeze x1
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Jar
+
+test "a mana ability is stopped by an effect that does not except it"
+    given seat 1 battlefield: Test Jar x1
+    and seat 2 battlefield: Test Freeze x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Jar

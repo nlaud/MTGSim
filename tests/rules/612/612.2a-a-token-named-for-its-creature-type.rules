@@ -1,0 +1,26 @@
+rule 612.2a
+title A creature type that also names a token is changed in both places
+
+card "Test Island" Land - Island
+card "Test Forge" {1} Artifact: {T}: Create a 1/1 green Elf creature token.
+card "Test Bend" {U} Instant: Change the text of target permanent by replacing all instances of one creature type with Vampire.
+
+test "the token made after the change is a Vampire named Vampire"
+    given seat 1 battlefield: Test Island x2, Test Forge x1
+    and seat 1 hand: Test Bend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bend targeting seat 1 "Test Forge"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option elf
+    and seat 1 activates Test Forge
+    and all pass
+    then seat 1 has 1 pile of Vampire
+    and seat 1 has 0 piles of Elf
+
+test "without the change the token is an Elf"
+    given seat 1 battlefield: Test Forge x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forge
+    and all pass
+    then seat 1 has 1 pile of Elf

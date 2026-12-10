@@ -1,0 +1,22 @@
+rule 709.4a
+title A player naming a split card chooses one of its two names, and the card has the chosen name
+
+card "Test Island" Land - Island
+card "Test Jolt" {R} Instant: ~ deals 2 damage to target player.
+card "Test Soothe" {1}{W} Instant: You gain 3 life.
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Jolt and Test Soothe. Create a copy of the card you named. You may cast the copy for free.
+multiface split "Test Jolt // Test Soothe" = "Test Jolt" + "Test Soothe"
+
+test "naming one half of a split card finds the split card"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 1
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face Test Soothe
+    and all pass
+    then seat 1 life is 13

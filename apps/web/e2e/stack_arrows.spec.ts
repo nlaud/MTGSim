@@ -34,7 +34,6 @@ test.describe('Stack arrows', () => {
       hasText: 'Synthetic Mirror Mage',
     });
     await mageTile.click();
-    await page.locator('.ability-menu .ability-item.legal').first().click();
     await page
       .locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Restorer' })
       .first()

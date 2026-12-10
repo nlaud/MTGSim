@@ -1,0 +1,40 @@
+rule 700.10
+title A permanent that was the source of an activated ability this turn
+
+card "Test Plains" Land - Plains
+card "Test Rod" {1} Artifact: {T}: You gain 1 life.
+card "Test Idol" {1} Artifact: {1}: You gain 1 life.
+card "Test Census" {W} Sorcery: You gain 1 life for each permanent you control that was activated this turn.
+
+test "a permanent that was activated this turn is counted"
+    given seat 1 battlefield: Test Plains x2, Test Rod x1, Test Idol x1
+    and seat 1 hand: Test Census x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rod
+    and all pass
+    then seat 1 life is 11
+    when seat 1 casts Test Census
+    and all pass
+    then seat 1 life is 12
+
+test "the count includes only permanents that were activated"
+    given seat 1 battlefield: Test Plains x2, Test Rod x1, Test Idol x1
+    and seat 1 hand: Test Census x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Census
+    and all pass
+    then seat 1 life is 10
+
+test "the mark is gone in the next turn"
+    given seat 1 battlefield: Test Plains x2, Test Rod x1
+    and seat 1 hand: Test Census x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rod
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Census
+    and all pass
+    then seat 1 life is 11

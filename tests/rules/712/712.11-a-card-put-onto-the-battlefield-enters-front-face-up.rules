@@ -1,0 +1,55 @@
+rule 712.11
+rule 712.11a
+rule 712.11b
+title A double-faced card enters transformed only when told to, and a card that cannot enter stays where it is
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Daywolf" {1}{G} Creature - Human 2/2
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Burn" {R} Sorcery: ~ deals 3 damage to any target.
+card "Test Shrine" Land - Mountain
+card "Test Rite" {B} Sorcery: Return target card from your graveyard to the battlefield transformed.
+card "Test Raise" {B} Sorcery: Return target card from your graveyard to the battlefield.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+multiface modal_dfc "Test Burn // Test Shrine" = "Test Burn" + "Test Shrine"
+
+test "a double-faced card told to enter transformed enters with its back face up"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Daywolf // Test Nightwolf"
+    and seat 1 pays automatically
+    and all pass
+    then Test Nightwolf is 4/4
+
+test "a card that is not double-faced stays in the graveyard when told to enter transformed"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+
+test "a double-faced card with a sorcery face up stays where it is"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Burn // Test Shrine x1
+    and seat 1 hand: Test Raise x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Burn // Test Shrine"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Burn // Test Shrine x1
+
+test "a double-faced card put onto the battlefield otherwise enters front face up"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Raise x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Daywolf // Test Nightwolf"
+    and seat 1 pays automatically
+    and all pass
+    then Test Daywolf is 2/2

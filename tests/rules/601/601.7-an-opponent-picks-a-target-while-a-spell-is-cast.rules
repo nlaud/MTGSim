@@ -1,0 +1,63 @@
+rule 601.7
+rule 601.7a
+rule 601.7b
+title An opponent picks the targets that are theirs to choose while a spell is cast or an ability is activated
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Edict" {W} Sorcery: Destroy target creature of an opponent's choice they control.
+card "Test Pair" {1}{W} Sorcery: Destroy target creature you control and destroy target creature of an opponent's choice they control.
+card "Test Warden" {1} Creature - Human 1/1: {T}: Destroy target creature of an opponent's choice they control.
+card "Test Duelist" {1} Creature - Human 1/1: {T}: Destroy target creature you control and destroy target creature of an opponent's choice they control.
+
+test "the opponent of the caster picks among their own creatures"
+    given seat 1 battlefield: Test Bear x1, Test Plains x1
+    and seat 1 hand: Test Edict
+    and seat 2 battlefield: Test Ogre x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict
+    then seat 2 is asked to choose targets
+    and the legal targets for target 1 are seat 2 "Test Ogre", seat 2 "Test Wall"
+    and the question cannot be cancelled
+    when seat 2 targets seat 2 "Test Wall"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Wall x1
+    and seat 2 battlefield has Test Ogre x1
+    and seat 1 battlefield has Test Bear x1
+
+test "the caster picks their own target first and the opponent picks after"
+    given seat 1 battlefield: Test Bear x1, Test Plains x2
+    and seat 1 hand: Test Pair
+    and seat 2 battlefield: Test Ogre x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pair
+    then seat 1 is asked to choose targets
+    and the legal targets for target 1 are seat 1 "Test Bear"
+    when seat 1 targets seat 1 "Test Bear"
+    then seat 2 is asked to choose targets
+    and the legal targets for target 1 are seat 2 "Test Ogre", seat 2 "Test Wall"
+    when seat 2 targets seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 2 graveyard has Test Ogre x1
+
+test "with several opponents the controller decides which opponent picks"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Edict
+    and seat 2 battlefield: Test Ogre x1, Test Wall x1
+    and seat 3 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 3
+    then seat 3 is asked to choose targets
+    and the legal targets for target 1 are seat 3 "Test Bear"
+    when seat 3 targets seat 3 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 3 graveyard has Test Bear x1
+    and seat 2 battlefield has Test Ogre x1, Test Wall x1

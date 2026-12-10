@@ -1,0 +1,32 @@
+rule 201.2
+rule 201.2a
+rule 201.2b
+rule 201.2c
+title Objects have the same name when they share a name and a different name when they share none
+
+card "Test Clone Bane" {0} Creature - Hunter 1/1: When ~ enters, destroy each other creature with the same name as ~.
+card "Test Odd Bane" {0} Creature - Hunter 1/1: When ~ enters, destroy each other creature with a different name than ~.
+card "Test Cub" {0} Creature - Bear 2/2
+card "Test Wolf" {0} Creature - Wolf 2/2
+
+test "only the objects with the same name are chosen"
+    given seat 1 battlefield: Test Clone Bane x1, Test Cub x1
+    and seat 1 hand: Test Clone Bane x1
+    and seat 2 battlefield: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clone Bane
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Cub x1, Test Clone Bane x1
+    and seat 2 battlefield has Test Cub x1
+
+test "objects with other names are the ones with a different name"
+    given seat 1 battlefield: Test Odd Bane x1, Test Cub x1
+    and seat 1 hand: Test Odd Bane x1
+    and seat 2 battlefield: Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Odd Bane
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Odd Bane x2
+    and seat 2 battlefield is empty

@@ -6,16 +6,15 @@ import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
+import { HandCardDialog, type HandCardAction } from './HandCardDialog';
 import { groupIdOfKey } from './handOrder';
-import { playableLandIds } from './priority';
+import { playableLandIds, specialActions } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo, zoomUrls } from './types';
 import { kindKey } from './zoneAnimation';
-
-/** How long the reason a card cannot be cast stays over the hand. */
-const NOTE_MS = 3500;
 
 /** How long the hand stays folded after a card leaves it, while the card lands. */
 const HAND_REST_MS = 700;
@@ -55,11 +54,35 @@ interface HandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   /** Casts a spell from hand. */
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
+  /** Takes a special action of a card in hand, such as discarding it (rule 116.2e). */
+  onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
+  /** Exiles the opening hand and draws that many cards (rule 103.5b). */
+  onMulliganExileAndDraw?: ((groupId: GroupId) => void) | undefined;
+  /** Performs an opening-hand action on a card after mulligans (rule 103.6). */
+  onOpeningHandAction?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
+  /** Says why a clicked card cannot be played or cast now, in the message line of the table. */
+  onNotice?: ((text: string) => void) | undefined;
+}
+
+/** The key of the `n`th card picked from a group that the hand shows as one tile. */
+function groupPickKey(group: GroupId, n: number): string {
+  return `${group.toString()}:pick${n.toString()}`;
+}
+
+/** Whether a key is one of a card picked from a group shown as one tile. */
+function isGroupPickKey(key: string): boolean {
+  return key.includes(':pick');
+}
+
+/** What the label of a card says about the picks: a tile counts the cards picked from it. */
+function selectedLabel(key: string | null, pickCount: number): string {
+  if (pickCount === 0) return '';
+  return key === null ? ` (${pickCount.toString()} selected)` : ' (selected)';
 }
 
 export function HandArea({
@@ -76,34 +99,34 @@ export function HandArea({
   canAct,
   onPlayLand,
   onCastSpell,
+  onSpecialAction,
+  onMulliganExileAndDraw,
+  onOpeningHandAction,
   onConfirmBottom,
   onConfirmDiscard,
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
+  onNotice,
 }: HandAreaProps) {
   // The cards picked for the bottom or the discard, one key per card.
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+  // The clicked card that can also take a special action, while the player chooses.
+  const [menuCard, setMenuCard] = useState<{ key: string | null; group: GroupView | Group } | null>(
+    null,
+  );
   // A card played or cast from the hand folds it, so the card is seen landing on the board.
   // The hand opens again when the pointer moves over it once the card is down, or comes back.
   const [resting, setResting] = useState(false);
-  // Why the last clicked card cannot be played or cast, shown over the hand for a moment.
-  const [note, setNote] = useState<string | null>(null);
-  const noteTimer = useRef<number | null>(null);
-  const showNote = (text: string) => {
-    setNote(text);
-    if (noteTimer.current !== null) window.clearTimeout(noteTimer.current);
-    noteTimer.current = window.setTimeout(() => {
-      noteTimer.current = null;
-      setNote(null);
-    }, NOTE_MS);
-  };
-  useEffect(
-    () => () => {
-      if (noteTimer.current !== null) window.clearTimeout(noteTimer.current);
-    },
-    [],
-  );
+  // The card under the pointer. A card that leaves the hand gets no mouseleave, so its zoom
+  // is taken away here.
+  const hoveredCard = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (hoveredCard.current && !hoveredCard.current.isConnected) {
+      hoveredCard.current = null;
+      onLeaveCard?.();
+    }
+  });
   const restSince = useRef(0);
   const rest = (at: number) => {
     restSince.current = at;
@@ -112,10 +135,16 @@ export function HandArea({
 
   const isMulligan = canAct && decisionRequest?.kind === 'mulligan';
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
+  const isOpeningHand = canAct && decisionRequest?.kind === 'openingHandActions';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  const openingActionIds = isOpeningHand
+    ? decisionRequest.cards
+    : isMulligan
+      ? (decisionRequest.exileAndDrawCards ?? [])
+      : [];
   // A click on a card the engine does not let the seat play or cast says why instead.
-  const explainsBlocks = !isMulligan && !isLondon && !isDiscard;
+  const explainsBlocks = !isMulligan && !isLondon && !isDiscard && !isOpeningHand;
   const blockedReasons = new Map(
     decisionRequest?.kind === 'priority' && canAct
       ? decisionRequest.blocked.map((b) => [b.groupId, b.reason] as const)
@@ -136,9 +165,26 @@ export function HandArea({
     }
   };
 
+  /** The cards picked from a group, counted for a tile that stands for the whole group. */
+  const pickedFrom = (group: GroupView | Group) =>
+    pickedKeys.filter((k) => groupIdOfKey(k) === group.id);
+
+  /**
+   * A click on a tile that stands for a whole group picks one more of its cards. Once no more
+   * can be picked from it, the click puts all of its cards back.
+   */
+  const pickFromGroup = (group: GroupView | Group) => {
+    const picked = pickedFrom(group);
+    if (picked.length < Number(group.qty) && pickedKeys.length < neededPickCount) {
+      setPickedKeys([...pickedKeys, groupPickKey(group.id, picked.length)]);
+    } else {
+      setPickedKeys(pickedKeys.filter((k) => !picked.includes(k)));
+    }
+  };
+
   const handleConfirmPicks = () => {
     const ids: GroupId[] = pickedKeys.map(groupIdOfKey);
-    onCardsLeaving(pickedKeys);
+    onCardsLeaving(pickedKeys.filter((k) => !isGroupPickKey(k)));
     if (isLondon) {
       onConfirmBottom(ids);
     } else if (isDiscard) {
@@ -174,13 +220,77 @@ export function HandArea({
     [onPickChange],
   );
 
-  const { shown, draggingKey, cardProps } = useHandDrag(order, onReorder, () => {
-    onLeaveCard?.();
-  });
-
   const legalLands = isPriority ? playableLandIds(decisionRequest) : [];
 
+  const handSpecials = isPriority ? specialActions(decisionRequest) : [];
+
   const groupsById = new Map((hand ?? []).map((group) => [group.id, group]));
+
+  /** What the card can be used for now. */
+  const optionsOf = (group: GroupView | Group) => ({
+    isPlayableLand: legalLands.includes(group.id),
+    isCastableSpell: castableSpellIds.includes(group.id),
+    hasSpecial: handSpecials.some((a) => a.groupId === group.id),
+    isOpeningAction: openingActionIds.includes(group.id),
+    isPickable: (isLondon || isDiscard) && decisionRequest.cards.includes(group.id),
+  });
+
+  /** What a click on a card does, or letting go of it over the table. */
+  const triggerCardAction = (key: string | null, group: GroupView | Group, timeStamp: number) => {
+    const { isPlayableLand, isCastableSpell, hasSpecial, isOpeningAction, isPickable } =
+      optionsOf(group);
+    if (hasSpecial) {
+      onLeaveCard?.();
+      setMenuCard({ key, group });
+    } else if (isPlayableLand && isCastableSpell && onCastSpell) {
+      if (key !== null) {
+        onCardsLeaving([key]);
+      }
+      onCastSpell(group.id);
+      rest(timeStamp);
+    } else if (isPlayableLand) {
+      if (key !== null) {
+        onCardsLeaving([key]);
+      }
+      onPlayLand(group.id, key);
+      rest(timeStamp);
+    } else if (isCastableSpell && onCastSpell) {
+      if (key !== null) {
+        onCardsLeaving([key]);
+      }
+      onCastSpell(group.id);
+      rest(timeStamp);
+    } else if (isOpeningAction) {
+      if (key !== null) {
+        onCardsLeaving([key]);
+      }
+      if (isMulligan) {
+        onMulliganExileAndDraw?.(group.id);
+      } else {
+        onOpeningHandAction?.(group.id);
+      }
+      rest(timeStamp);
+    } else if (isPickable) {
+      if (key !== null) togglePick(key);
+      else pickFromGroup(group);
+    } else if (explainsBlocks) {
+      onNotice?.(
+        isPriority ? castBlockText(blockedReasons.get(group.id) ?? null) : NO_PRIORITY_TEXT,
+      );
+    }
+  };
+
+  const { shown, draggingKey, outKey, cardProps } = useHandDrag({
+    order,
+    onReorder,
+    onDragStart: () => {
+      onLeaveCard?.();
+    },
+    onDropOut: (key, timeStamp) => {
+      const group = groupsById.get(groupIdOfKey(key));
+      if (group) triggerCardAction(key, group, timeStamp);
+    },
+  });
 
   /**
    * One card of the hand. `key` is null only for a hand too big to show card by card:
@@ -193,11 +303,10 @@ export function HandArea({
     total: number,
   ) => {
     const info = getGroupCardInfo(group, cardCache);
-    const isPlayableLand = legalLands.includes(group.id);
-    const isCastableSpell = castableSpellIds.includes(group.id);
-    const isPickable =
-      key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
-    const isPicked = key !== null && pickedKeys.includes(key);
+    const { isPlayableLand, isCastableSpell, hasSpecial, isOpeningAction, isPickable } =
+      optionsOf(group);
+    const pickCount = key !== null ? (pickedKeys.includes(key) ? 1 : 0) : pickedFrom(group).length;
+    const isPicked = pickCount > 0;
 
     const zoomSrcs = zoomUrls(info);
     const displayUrl = zoomSrcs[0] ?? null;
@@ -205,6 +314,7 @@ export function HandArea({
 
     const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
       if (zoomSrcs.length > 0 && onHoverCard && !draggingKey) {
+        hoveredCard.current = e.currentTarget;
         onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
       }
     };
@@ -216,36 +326,8 @@ export function HandArea({
       }
     };
 
-    const triggerCardAction = (timeStamp: number) => {
-      if (isPlayableLand && isCastableSpell && onCastSpell) {
-        if (key !== null) {
-          onCardsLeaving([key]);
-        }
-        onCastSpell(group.id);
-        rest(timeStamp);
-      } else if (isPlayableLand) {
-        if (key !== null) {
-          onCardsLeaving([key]);
-        }
-        onPlayLand(group.id, key);
-        rest(timeStamp);
-      } else if (isCastableSpell && onCastSpell) {
-        if (key !== null) {
-          onCardsLeaving([key]);
-        }
-        onCastSpell(group.id);
-        rest(timeStamp);
-      } else if (isPickable) {
-        togglePick(key);
-      } else if (explainsBlocks) {
-        showNote(
-          isPriority ? castBlockText(blockedReasons.get(group.id) ?? null) : NO_PRIORITY_TEXT,
-        );
-      }
-    };
-
     const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
-      triggerCardAction(e.timeStamp);
+      triggerCardAction(key, group, e.timeStamp);
     };
 
     const dragProps = key !== null ? cardProps(key) : null;
@@ -255,17 +337,19 @@ export function HandArea({
       if (e.defaultPrevented) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        triggerCardAction(e.timeStamp);
+        triggerCardAction(key, group, e.timeStamp);
       }
     };
 
     const cardClasses = [
       'hand-card',
       isPlayableLand ? 'playable' : '',
-      isCastableSpell ? 'castable' : '',
+      isCastableSpell || hasSpecial ? 'castable' : '',
+      isOpeningAction ? 'opening-action' : '',
       isPicked ? 'selected-pick' : '',
       isPickable ? 'pickable' : '',
       key !== null && key === draggingKey ? 'dragging' : '',
+      key !== null && key === outKey ? 'dragged-out' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -275,14 +359,19 @@ export function HandArea({
         ? `${formatQty(group.qty)} ${info.name}`
         : `${info.name}, card ${(index + 1).toString()} of ${total.toString()}`;
 
-    const actionLabel =
-      isPlayableLand && isCastableSpell
+    const actionLabel = hasSpecial
+      ? ' (click to choose an action)'
+      : isPlayableLand && isCastableSpell
         ? ' (click to play or cast)'
         : isPlayableLand
           ? ' (click to play land)'
           : isCastableSpell
             ? ' (click to cast spell)'
-            : '';
+            : isOpeningAction
+              ? isMulligan
+                ? ' (click to exile hand and draw)'
+                : ' (click for opening-hand action)'
+              : '';
 
     return (
       <div
@@ -294,15 +383,24 @@ export function HandArea({
         data-kind={kindKey(group.state.kind)}
         data-zoom={displayUrl ?? undefined}
         onMouseEnter={handleMouseEnter}
-        onMouseLeave={onLeaveCard}
+        onMouseLeave={() => {
+          hoveredCard.current = null;
+          onLeaveCard?.();
+        }}
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}
         role={
-          isPlayableLand || isCastableSpell || isPickable || explainsBlocks ? 'button' : 'listitem'
+          isPlayableLand || isCastableSpell || isOpeningAction || isPickable || explainsBlocks
+            ? 'button'
+            : 'listitem'
         }
-        tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
-        aria-label={`${label}${actionLabel}${isPicked ? ' (selected)' : ''}`}
+        tabIndex={
+          key !== null || isPlayableLand || isCastableSpell || isOpeningAction || isPickable
+            ? 0
+            : undefined
+        }
+        aria-label={`${label}${actionLabel}${selectedLabel(key, pickCount)}`}
       >
         {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
         <div className="hand-card-face">
@@ -312,10 +410,38 @@ export function HandArea({
             <div className="hand-card-fallback">{info.name}</div>
           )}
           {key === null && <span className="count">x{formatQty(group.qty)}</span>}
-          {isPicked && <span className="pick-badge">✓</span>}
+          {isPicked && (
+            <span className="pick-badge">{key === null ? `✓${pickCount.toString()}` : '✓'}</span>
+          )}
         </div>
       </div>
     );
+  };
+
+  // What the clicked card can do, read from the request so a stale choice cannot be sent.
+  const menuId = menuCard?.group.id;
+  const menuInfo = menuCard ? getGroupCardInfo(menuCard.group, cardCache) : null;
+  const menuPicture = menuInfo?.printingId ? cardImageUrl(menuInfo.printingId, 0, 'grid') : null;
+  const menuSpecial = handSpecials.find((a) => a.groupId === menuId);
+  const menuActions: HandCardAction[] =
+    menuId === undefined || !menuSpecial
+      ? []
+      : [
+          'discard',
+          ...(castableSpellIds.includes(menuId) ? (['cast'] as const) : []),
+          ...(legalLands.includes(menuId) && !castableSpellIds.includes(menuId)
+            ? (['play'] as const)
+            : []),
+        ];
+  const handleMenuChoice = (action: HandCardAction, timeStamp: number) => {
+    if (!menuCard || !menuSpecial) return;
+    const { key, group } = menuCard;
+    setMenuCard(null);
+    if (key !== null) onCardsLeaving([key]);
+    if (action === 'discard') onSpecialAction?.(group.id, menuSpecial.action);
+    else if (action === 'cast') onCastSpell?.(group.id);
+    else onPlayLand(group.id, key);
+    rest(timeStamp);
   };
 
   return (
@@ -330,8 +456,8 @@ export function HandArea({
         if (resting && e.timeStamp - restSince.current > HAND_REST_MS) setResting(false);
       }}
     >
-      {/* Action controls next to hand if mulligan/bottom/discard */}
-      {(isMulligan || isLondon || isDiscard) && (
+      {/* Action controls next to hand if mulligan/bottom/opening-hand/discard */}
+      {(isMulligan || isLondon || isOpeningHand || isDiscard) && (
         <div className="hand-controls" aria-label="Decision controls">
           {isMulligan && (
             <div className="mulligan-controls">
@@ -341,6 +467,15 @@ export function HandArea({
                 {decisionRequest.mulliganCount > 0
                   ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
                   : ''}
+                {openingActionIds.length > 0 ? ' - or click a highlighted card to swap hand' : ''}
+              </span>
+            </div>
+          )}
+
+          {isOpeningHand && (
+            <div className="opening-hand-controls">
+              <span className="pick-info">
+                {seatName}: Click a highlighted opening-hand card to use it, or click Done
               </span>
             </div>
           )}
@@ -367,11 +502,17 @@ export function HandArea({
         </div>
       )}
 
-      {/* Why a clicked card cannot be played or cast. The region is always there, so a screen
-          reader announces the text when it appears. */}
-      <div className="hand-note" role="status">
-        {note}
-      </div>
+      {menuCard !== null && menuActions.length > 0 && (
+        <HandCardDialog
+          cardName={menuInfo?.name ?? 'Card'}
+          imageUrl={menuPicture}
+          actions={menuActions}
+          onChoose={handleMenuChoice}
+          onClose={() => {
+            setMenuCard(null);
+          }}
+        />
+      )}
 
       {/* Hand Cards */}
       <div className="hand" role="list" aria-label="Your hand">

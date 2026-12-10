@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { checkTypedCount } from '../cardStackUtils';
 import type { SyntheticEvent } from 'react';
 import type { CardType } from '../../generated/CardType';
 import type { KeywordId } from '../../generated/KeywordId';
@@ -44,6 +45,7 @@ export function SandboxPanel({
   const [power, setPower] = useState('1');
   const [toughness, setToughness] = useState('1');
   const [qty, setQty] = useState('1');
+  const [qtyError, setQtyError] = useState<string | null>(null);
   const [keywords, setKeywords] = useState<KeywordId[]>([]);
 
   // Rewind slider state
@@ -79,8 +81,11 @@ export function SandboxPanel({
       source: null,
     };
 
-    const trimmedQty = qty.replace(/,/g, '').trim();
-    const cleanQty = trimmedQty !== '' ? trimmedQty : '1';
+    const { qty: cleanQty, error } = checkTypedCount(qty);
+    if (cleanQty === null) {
+      setQtyError(error);
+      return;
+    }
     onCreateTokens(tokenSeat, def, cleanQty);
   };
 
@@ -200,12 +205,19 @@ export function SandboxPanel({
             id="token-qty"
             type="text"
             value={qty}
+            aria-invalid={qtyError !== null}
+            aria-describedby={qtyError ? 'token-qty-error' : undefined}
             onChange={(e) => {
               setQty(e.target.value);
+              setQtyError(null);
             }}
             placeholder="e.g. 1000000000000"
-            required
           />
+          {qtyError && (
+            <p id="token-qty-error" className="form-error" role="alert">
+              {qtyError}
+            </p>
+          )}
         </div>
 
         <button type="submit" className="sandbox-btn">

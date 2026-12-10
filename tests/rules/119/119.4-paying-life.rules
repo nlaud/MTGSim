@@ -1,0 +1,44 @@
+rule 119.4
+rule 119.4b
+title A player may pay life only up to their life total, and may always pay zero
+
+card "Test Mountain" Land - Mountain
+card "Test Blood Deal" {R} Instant: As an additional cost to cast this spell, pay 5 life.\nDraw a card.
+card "Test Free Deal" {R} Instant: As an additional cost to cast this spell, pay 0 life.\nYou gain 1 life.
+card "Test Filler" {1} Artifact
+
+test "paying life subtracts it from the life total"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Blood Deal x1
+    and seat 1 library: Test Filler x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blood Deal
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 15
+
+test "a player with too little life cannot pay"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Blood Deal x1
+    and seat 1 life: 4
+    and seat 1 library: Test Filler x2
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Blood Deal
+
+test "a player at exactly the amount may pay it"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Blood Deal x1
+    and seat 1 life: 5
+    and seat 1 library: Test Filler x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blood Deal
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 0
+
+test "paying zero life is always allowed"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Free Deal x1
+    and seat 1 life: 0
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Free Deal

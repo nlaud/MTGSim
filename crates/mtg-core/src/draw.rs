@@ -48,7 +48,7 @@ impl Game {
             if self.intercept_commander_zone_change(event).is_some() {
                 self.draw_plain(seat, 1);
             } else {
-                if let Some(pending) = self.pending_command_zone.as_mut() {
+                if let Some(pending) = self.last_command_zone_question_mut() {
                     pending.draw_remaining = Some(remaining - 1);
                 }
                 return;
@@ -60,6 +60,8 @@ impl Game {
 
     /// Draws cards from the top of a library into a hand, with no commander question.
     pub(crate) fn draw_plain(&mut self, seat: usize, count: usize) {
+        // An ability may stop the draw or allow one card a turn (rules 121.2b, 121.3).
+        let count = count.min(self.draws_allowed(seat));
         if count == 0 {
             return;
         }
@@ -76,19 +78,31 @@ impl Game {
         }
 
         let mut card_ids = Vec::new();
-        for group in drawn {
+        let first_of_turn = self.players[seat].cards_drawn_this_turn == 0;
+        let mut first_group = None;
+        for mut group in drawn {
             let gid = self.gen_group_id();
+            // Rule 121.8: a card drawn while casting a spell or activating an ability stays face
+            // down until the player finishes paying for it.
+            if self.pending_cast.is_some() {
+                group.state.face_down = true;
+            }
             if let ObjectKind::Card(ref cid) = group.state.kind {
                 card_ids.push(cid.clone());
             }
-            self.players[seat]
+            let inserted = self.players[seat]
                 .hand
                 .insert(group.state, group.qty, false, gid);
+            first_group.get_or_insert(inserted);
+        }
+        if first_of_turn && let Some(group) = first_group {
+            self.note_first_draw(seat, group);
         }
 
         // A counted group of equal cards still counts every card in it.
         let total = total_drawn.to_usize().unwrap_or(card_ids.len());
         self.note_drawn(seat, card_ids, total);
+        self.offer_pending_reveal();
     }
 
     /// Records that cards were drawn: the count of the turn, the log and the draw event.

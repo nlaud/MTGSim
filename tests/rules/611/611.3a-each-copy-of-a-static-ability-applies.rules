@@ -1,0 +1,72 @@
+rule 611.3a
+rule 604.2
+title Each permanent with a static ability has an effect of its own, also when two of them are copies of one card
+
+card "Test Forest" Land - Forest
+card "Test Banner" {2} Artifact: Creatures you control get +1/+1.
+card "Test Chief" {1}{G} Creature - Elf 1/1: Other creatures you control get +1/+1.
+card "Test Elder" {1}{G} Creature - Elf 1/1: Creatures you control get +1/+1.
+card "Test Loner" {1}{G} Creature - Elf 1/1: ~ gets +2/+0.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Guide" {1} Artifact: Giant spells you cast cost {1} less to cast.
+card "Test Toll" {1} Artifact: Creature spells cost {1} more to cast.
+card "Test Giant" {3}{G} Creature - Giant 4/4
+card "Test Path" {1} Enchantment: You may play an additional land each turn.
+card "Test Echo" {1} Artifact: If you would gain life, you gain that much life plus 2 instead.
+card "Test Tonic" {G} Sorcery: You gain 3 life.
+
+test "two copies of an artifact give the bonus twice"
+    given seat 1 battlefield: Test Banner x2, Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 Test Bear is 4/4
+
+test "two copies of a creature that helps other creatures help each other"
+    given seat 1 battlefield: Test Chief x2, Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 Test Chief is 2/2
+    and seat 1 Test Bear is 4/4
+
+test "three copies of a creature that helps every creature also help themselves"
+    given seat 1 battlefield: Test Elder x3
+    given turn 1 main1, seat 1
+    then seat 1 Test Elder is 4/4
+
+test "a static ability about its own permanent applies once for each permanent"
+    given seat 1 battlefield: Test Loner x2
+    given turn 1 main1, seat 1
+    then seat 1 Test Loner is 3/1
+
+test "two copies of a cost reduction reduce the cost twice"
+    given seat 1 battlefield: Test Guide x2, Test Forest x2
+    and seat 1 hand: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Giant
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Giant x1
+
+test "two copies of a cost increase raise the cost twice"
+    given seat 1 battlefield: Test Toll x2, Test Forest x3
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Bear
+
+test "two copies of an additional land play allow three lands in a turn"
+    given seat 1 battlefield: Test Path x2
+    and seat 1 hand: Test Forest x4
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and seat 1 plays the land Test Forest
+    and seat 1 plays the land Test Forest
+    then seat 1 battlefield has Test Forest x3
+    and seat 1 hand has Test Forest x1
+    and seat 1 is refused playing the land Test Forest
+
+test "two copies of an effect that adds to life gained both add to it, without a question"
+    given seat 1 battlefield: Test Echo x2, Test Forest x1
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 27

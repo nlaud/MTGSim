@@ -6,6 +6,7 @@ import { ALL_FORMATS, FORMAT_LABELS, defaultSeats, seatRange } from '../../forma
 import { useFormats } from '../../hooks/useFormats';
 import type { FormatKey } from '../../generated/FormatKey';
 import type { DeckSummary } from '../../generated/DeckSummary';
+import { formatCards } from '../cardStackUtils';
 
 /** The most seats the form offers, whatever a format allows: the table lays out four. */
 const MOST_SEATS = 4;
@@ -230,7 +231,7 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
                   >
                     {decks.map((deck) => (
                       <option key={deck.slug} value={deck.slug}>
-                        {deck.name} ({deck.cardCount.toString()} cards)
+                        {deck.name} ({formatCards(deck.cardCount)})
                       </option>
                     ))}
                   </select>

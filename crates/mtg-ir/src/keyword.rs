@@ -23,6 +23,11 @@ pub enum KeywordId {
     Trample,
     Vigilance,
     Fuse,
+    StartYourEngines,
+    SpaceSculptor,
+    ReadAhead,
+    /// "This creature enters prepared" (rule 723.3a).
+    EntersPrepared,
 }
 
 impl KeywordId {
@@ -45,6 +50,10 @@ impl KeywordId {
             Self::Trample => "702.19",
             Self::Vigilance => "702.20",
             Self::Fuse => "702.102",
+            Self::StartYourEngines => "702.179",
+            Self::SpaceSculptor => "702.158",
+            Self::ReadAhead => "702.155",
+            Self::EntersPrepared => "723.3a",
         }
     }
 
@@ -67,6 +76,10 @@ impl KeywordId {
             Self::Trample => "trample",
             Self::Vigilance => "vigilance",
             Self::Fuse => "fuse",
+            Self::StartYourEngines => "start your engines",
+            Self::SpaceSculptor => "space sculptor",
+            Self::ReadAhead => "read ahead",
+            Self::EntersPrepared => "enters prepared",
         }
     }
 
@@ -104,6 +117,12 @@ impl KeywordId {
             Some(Self::Vigilance)
         } else if trimmed.eq_ignore_ascii_case("fuse") {
             Some(Self::Fuse)
+        } else if trimmed.eq_ignore_ascii_case("start your engines") {
+            Some(Self::StartYourEngines)
+        } else if trimmed.eq_ignore_ascii_case("space sculptor") {
+            Some(Self::SpaceSculptor)
+        } else if trimmed.eq_ignore_ascii_case("read ahead") {
+            Some(Self::ReadAhead)
         } else {
             None
         }

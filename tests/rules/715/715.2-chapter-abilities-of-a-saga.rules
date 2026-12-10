@@ -1,0 +1,90 @@
+rule 715.1a
+rule 715.2
+rule 715.2a
+rule 715.2b
+rule 715.2c
+rule 715.2d
+rule 715.2e
+rule 715.3
+rule 715.3a
+rule 715.3c
+rule 715.4
+title A chapter ability triggers when the lore counters pass its number, and the Saga goes after its final chapter
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Tale" {1}{U} Enchantment - Saga: I, II - You gain 1 life.\nIII - You gain 5 life.
+card "Test Surge" {U} Sorcery: Put two lore counters on target Saga.
+card "Test Mural" {1}{U} Enchantment - Saga: Creatures you control get +1/+1.
+card "Test Knight Saga" {1}{U} Enchantment Creature - Saga Knight 2/2: I - You gain 1 life.\nII - You gain 1 life.\nVigilance
+
+test "a Saga enters with one lore counter and its first chapter triggers"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Tale x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tale
+    and seat 1 pays automatically
+    and all pass
+    then Test Tale has 1 lore counters
+    and seat 1 life is 11
+
+test "one chapter line with two numbers gives an ability for each chapter"
+    given seat 1 battlefield: Test Island x2, Test Tale x1
+    and seat 1 library: Test Bear x4
+    and seat 1 life: 10
+    given turn 3 draw, seat 1
+    when all pass
+    then Test Tale has 1 lore counters
+    when all pass
+    then seat 1 life is 11
+    given turn 5 draw, seat 1
+    when all pass
+    then Test Tale has 2 lore counters
+    when all pass
+    then seat 1 life is 12
+
+test "putting several lore counters at once triggers every chapter that was passed"
+    given seat 1 battlefield: Test Island x2, Test Tale x1
+    and seat 1 hand: Test Surge x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surge targeting seat 1 "Test Tale"
+    and seat 1 pays automatically
+    and all pass
+    then Test Tale has 2 lore counters
+    and seat 1 life is 12
+
+test "the Saga is sacrificed after its final chapter ability leaves the stack"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Tale x1, Test Surge x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tale
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Surge targeting seat 1 "Test Tale"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 17
+    and seat 1 graveyard has Test Tale x1
+
+test "a Saga with no chapter abilities stays on the battlefield"
+    given seat 1 battlefield: Test Island x2, Test Mural x1
+    and seat 1 library: Test Bear x4
+    given turn 3 draw, seat 1
+    when all pass
+    then seat 1 battlefield has Test Mural x1
+    and Test Mural has 0 lore counters
+
+test "a Saga that is also a creature keeps its other abilities and its power and toughness"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Knight Saga x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Knight Saga
+    and seat 1 pays automatically
+    and all pass
+    then Test Knight Saga is 2/2
+    and Test Knight Saga has 1 lore counters
+    and seat 1 life is 11

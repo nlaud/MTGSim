@@ -14,6 +14,8 @@ const noCost: ManaCost = {
   generic: 0,
   x: 0,
   hybrid: [],
+  phyrexian: [],
+  snow: 0,
 };
 const noPool: ManaPool = {
   white: '0',
@@ -22,10 +24,13 @@ const noPool: ManaPool = {
   red: '0',
   green: '0',
   colorless: '0',
+  snow: '0',
+  restricted: [],
 };
 
 /** A question whose spell or ability text is unknown. */
-const NO_TEXT = { sourceName: '', text: '' };
+const PILE_CARD = { name: 'A', cardId: null };
+const NO_TEXT = { sourceName: '', text: '', askedFor: null };
 
 /** One request of every kind the table answers, with whether Cancel may show for it. */
 const requests: [string, DecisionRequest, boolean][] = [
@@ -96,6 +101,10 @@ const requests: [string, DecisionRequest, boolean][] = [
       modes: [],
       legalModes: [],
       cancellable: true,
+      allowRepeat: false,
+      pawprintBudget: null,
+      modePawprints: [],
+      modeCosts: [],
     },
     true,
   ],
@@ -110,6 +119,10 @@ const requests: [string, DecisionRequest, boolean][] = [
       modes: [],
       legalModes: [],
       cancellable: false,
+      allowRepeat: false,
+      pawprintBudget: null,
+      modePawprints: [],
+      modeCosts: [],
     },
     false,
   ],
@@ -122,6 +135,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       min: '0',
       max: null,
       cancellable: true,
+      paysLife: false,
       ...NO_TEXT,
     },
     true,
@@ -162,8 +176,16 @@ const requests: [string, DecisionRequest, boolean][] = [
     { kind: 'chooseColorChoice', seat: 0, options: [], amount: '1', mode: 'same' },
     false,
   ],
-  ['attackers', { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [] }, false],
-  ['blockers', { kind: 'declareBlockers', seat: 0, legalBlockers: [], attackers: [] }, false],
+  [
+    'attackers',
+    { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [], attackCosts: [] },
+    false,
+  ],
+  [
+    'blockers',
+    { kind: 'declareBlockers', seat: 0, legalBlockers: [], attackers: [], blockCost: 0 },
+    false,
+  ],
   [
     'combat damage assignment',
     { kind: 'assignCombatDamage', seat: 0, firstStrike: false, choices: [] },
@@ -180,7 +202,11 @@ const requests: [string, DecisionRequest, boolean][] = [
     },
     false,
   ],
-  ['a "you may" ability', { kind: 'chooseOptional', seat: 0, ability: 1, ...NO_TEXT }, false],
+  [
+    'a "you may" ability',
+    { kind: 'chooseOptional', skipsStep: false, seat: 0, ability: 1, ...NO_TEXT },
+    false,
+  ],
   [
     'ward payment',
     { kind: 'payWard', seat: 0, spell: 1, wardSource: 2, cost: [], ...NO_TEXT },
@@ -191,8 +217,27 @@ const requests: [string, DecisionRequest, boolean][] = [
     { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
     false,
   ],
+  [
+    'the Aura attachment',
+    { kind: 'chooseAttachment', seat: 0, attachment: 1, options: [2, 3], optional: false },
+    false,
+  ],
+  ['the dungeon room', { kind: 'chooseRoom', seat: 0, dungeon: 1, options: [2, 3] }, false],
+  ['the dungeon card', { kind: 'chooseDungeon', seat: 0, options: ['a', 'b'] }, false],
   ['the legend rule', { kind: 'chooseLegend', seat: 0, name: 'X', options: [1, 2] }, false],
-  ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],
+  ['separating piles', { kind: 'separatePiles', seat: 0, cards: [PILE_CARD] }, false],
+  [
+    'choosing a pile',
+    { kind: 'choosePile', seat: 0, piles: [[PILE_CARD], []], purpose: 'hand' },
+    false,
+  ],
+  ['choosing a party', { kind: 'chooseParty', seat: 0, options: [1, 2] }, false],
+  ['choosing sectors', { kind: 'chooseSector', seat: 0, creatures: [[1, 1]] }, false],
+  [
+    'what to copy',
+    { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], optional: true, ...NO_TEXT },
+    false,
+  ],
   ['game over', { kind: 'gameOver', winner: null, reason: 'done' }, false],
 ];
 

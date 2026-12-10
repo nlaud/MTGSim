@@ -64,8 +64,8 @@ test "a vehicle that came under your control this turn cannot attack when it bec
     and all pass
     given turn 1 beginningofcombat, seat 2
     when seat 2 activates Test Rig
-    and seat 1 passes priority
     and seat 2 passes priority
+    and seat 1 passes priority
     given turn 1 declareattackers, seat 1
     then seat 1 is refused attacking with Test Rig against seat 2
     when seat 1 attacks with Test Bear against seat 2

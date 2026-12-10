@@ -1,0 +1,39 @@
+rule 614.16
+title Replacement effects apply to counters and tokens that an effect creates and to counters a permanent enters with
+
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Grower" {G} Instant: Put two +1/+1 counters on target creature.
+card "Test Mason" {2}{G} Creature - Dwarf 1/1: ~ enters with two +1/+1 counters on it.
+card "Test Echo Field" {G} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Pair Maker" {W} Instant: Create two 1/1 white Knight creature tokens.
+card "Test Token Mirror" {W} Enchantment: If one or more tokens would be created, twice that many tokens are created instead.
+
+test "counters put by an effect are doubled"
+    given seat 1 battlefield: Test Echo Field x1, Test Bear x1, Test Forest x1
+    and seat 1 hand: Test Grower x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grower targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear has 4 +1/+1 counters
+
+test "counters a permanent enters with are doubled"
+    given seat 1 battlefield: Test Echo Field x1, Test Forest x3
+    and seat 1 hand: Test Mason x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mason
+    and seat 1 pays automatically
+    and all pass
+    then Test Mason has 4 +1/+1 counters
+
+test "tokens an effect creates are doubled"
+    given seat 1 battlefield: Test Token Mirror x1, Test Plains x1
+    and seat 1 hand: Test Pair Maker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pair Maker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 1 pile of Knight
+    and seat 1 battlefield has Knight x4, Test Token Mirror x1, Test Plains x1 tapped

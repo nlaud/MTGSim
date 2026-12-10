@@ -1,0 +1,392 @@
+import { expect, test } from '@playwright/test';
+import {
+  CARD,
+  clickHandCard,
+  life,
+  makeTokens,
+  moveCard,
+  passOnce,
+  passUntil,
+  seedDeck,
+  startSandboxGame,
+  switchPov,
+  syncCards,
+  takeSeat,
+  tile,
+} from '../e2e/table_helpers';
+import { hoverShot, shot } from './evidence';
+
+const FEATURE = 'permanents';
+const ATTACH_DECK = 'Verify Attach Deck';
+const VEHICLE_DECK = 'Verify Vehicle Deck';
+const ATTACK_DECK = 'Verify Walker Deck';
+const CLASS_DECK = 'Verify Class Deck';
+const EPIC_DECK = 'Verify Epic Deck';
+
+test.beforeAll(async ({ request }) => {
+  await syncCards(request);
+  await seedDeck(
+    request,
+    ATTACH_DECK,
+    '14 Synthetic Squire\n13 Synthetic Rampart\n13 Synthetic Blade',
+  );
+  await seedDeck(
+    request,
+    VEHICLE_DECK,
+    '14 Synthetic Plains\n13 Synthetic Skiff\n13 Synthetic Chronicle',
+  );
+  await seedDeck(
+    request,
+    ATTACK_DECK,
+    '14 Synthetic Squire\n13 Synthetic Sage\n13 Synthetic Bastion',
+  );
+  await seedDeck(request, CLASS_DECK, '32 Synthetic Forest\n8 Synthetic Pennant');
+  await seedDeck(request, EPIC_DECK, '30 Synthetic Forest\n10 Synthetic Epic');
+});
+
+/** Waits for Main 1 of the first turn and gives the seat every priority. */
+async function sitDown(page: import('@playwright/test').Page, seat: number) {
+  await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
+    timeout: 10000,
+  });
+  await takeSeat(page, seat);
+}
+
+test('tokens in a pile, an Aura and an Equipment tucked under their creature', async ({ page }) => {
+  const { me } = await startSandboxGame(page, [ATTACH_DECK, ATTACH_DECK], {
+    needs: [CARD.squire, CARD.rampart, CARD.blade],
+  });
+  await moveCard(page, CARD.squire, 'hand', 'battlefield', me);
+  await makeTokens(page, 'Verify Soldier', me, '5');
+  await sitDown(page, me);
+
+  const pile = tile(page, 'viewer', 'Verify Soldier');
+  await expect(pile).toHaveAttribute('data-qty', '5');
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'token-pile',
+    'Five tokens of one kind share a tile, with a count in its corner.',
+    page.locator('.viewer-seat-area'),
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'pile-hover',
+    'The hover state of a pile: it lifts and its zoom opens.',
+    pile,
+    page.locator('.table-screen'),
+  );
+
+  await clickHandCard(page, 'Synthetic Rampart');
+  await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature/);
+  const squire = tile(page, 'viewer', 'Synthetic Squire');
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'aura-targets',
+    'Casting an Aura: the creatures it can enchant glow, and the prompt says what to pick.',
+  );
+  const pass = page.locator('.pass');
+  await shot(
+    page,
+    FEATURE,
+    'target-cancel',
+    'While a target is picked, Cancel says that Escape cancels too.',
+    pass,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'target-cancel-hover',
+    'The hover state of Cancel.',
+    pass.getByRole('button', { name: 'Cancel' }),
+    pass,
+  );
+  // Escape cancels the cast, like Cancel: the Aura goes back to the hand.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pass-status')).not.toHaveText(/Choose target/);
+  await clickHandCard(page, 'Synthetic Rampart');
+  await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature/);
+  await squire.click();
+  await passOnce(page);
+  const rampart = squire.locator('.bf-attach', { hasText: 'Synthetic Rampart' });
+  await expect(rampart).toBeVisible({ timeout: 10000 });
+
+  await clickHandCard(page, 'Synthetic Blade');
+  await passOnce(page);
+  const blade = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Blade' });
+  await expect(blade).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'equipment-unattached',
+    'An Equipment on its own glows: its equip ability can be used.',
+    page.locator('.viewer-seat-area'),
+  );
+  await blade.click();
+  await squire.click();
+  await passOnce(page);
+  await expect(squire.locator('.bf-attach')).toHaveCount(2, { timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'attached',
+    'The Aura and the Equipment tucked under their creature, which shows its new power.',
+    page.locator('.viewer-seat-area'),
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'attachment-hover',
+    'The hover state of an attachment: its host is outlined.',
+    rampart,
+    page.locator('.viewer-seat-area'),
+  );
+});
+
+test('a planeswalker and a battle, and attackers that pick them', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { me, opp, third } = await startSandboxGame(page, [ATTACK_DECK, ATTACK_DECK, ATTACK_DECK], {
+    needs: [CARD.sage, CARD.bastion],
+  });
+  await makeTokens(page, 'Synthetic Squire', third, '1');
+  await makeTokens(page, 'Synthetic Raider', third, '3');
+  await sitDown(page, me);
+  await clickHandCard(page, 'Synthetic Sage');
+  await passOnce(page);
+  await clickHandCard(page, 'Synthetic Bastion');
+  await passOnce(page);
+
+  // With two opponents, the controller of a Siege picks the one that protects it.
+  const protector = page.locator('.named-choice-dialog');
+  await expect(protector).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'battle-protector',
+    'A Siege asks which opponent protects it.',
+    protector,
+  );
+  await protector.getByRole('button', { name: `Seat ${(opp + 1).toString()}` }).click();
+  await expect(protector).toBeHidden();
+
+  const sage = tile(page, 'viewer', 'Synthetic Sage');
+  await expect(sage.locator('.badge-loyalty')).toHaveText('Loyalty 3', { timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'walker-and-battle',
+    'A planeswalker with its loyalty, and a battle with its defense and protector.',
+    page.locator('.viewer-seat-area'),
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'loyalty-hover',
+    'The hover state of the loyalty badge.',
+    sage.locator('.badge-loyalty'),
+    sage,
+  );
+
+  // A click on the planeswalker lists its loyalty abilities.
+  await sage.click();
+  const menu = page.getByRole('dialog', { name: 'Abilities: Synthetic Sage' });
+  await expect(menu).toBeVisible();
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'walker-abilities',
+    'A click on a planeswalker lists its loyalty abilities.',
+    menu,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'walker-ability-hover',
+    'The hover state of a loyalty ability.',
+    menu.locator('.ability-item', { hasText: '[+1]' }),
+    menu,
+  );
+  await page.keyboard.press('Escape');
+
+  // On the turn of the third seat, its attacker picks the planeswalker or the battle.
+  await passUntil(page, (view) => view.activePlayer === third && view.step === 'declareAttackers');
+  await switchPov(page, third.toString());
+  const attacker = tile(page, 'viewer', 'Synthetic Squire');
+  await attacker.click();
+  const target = page.locator('.other-seats .bf-tile.attack-target', { hasText: 'Synthetic Sage' });
+  await expect(target).toBeVisible();
+  // The aim arrow follows the pointer: leave the pointer on the way from the attacker to the seats.
+  const from = await attacker.boundingBox();
+  if (!from) throw new Error('The attacker has no box.');
+  await page.mouse.move(from.x + from.width / 2, from.y - 120);
+  await shot(
+    page,
+    FEATURE,
+    'attack-targets',
+    'An attacker picks what it attacks: the planeswalker and the battle light up.',
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'attack-target-hover',
+    'The hover state of a planeswalker to attack.',
+    target,
+    page.locator('.other-seats'),
+  );
+});
+
+test('a Saga and its chapter, and a Vehicle crewed by part of a pile', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { me } = await startSandboxGame(page, [VEHICLE_DECK, VEHICLE_DECK], {
+    needs: [CARD.skiff, CARD.chronicle],
+  });
+  await makeTokens(page, 'Synthetic Squire', me, '5');
+  await sitDown(page, me);
+  await clickHandCard(page, 'Synthetic Skiff');
+  await passOnce(page);
+  await clickHandCard(page, 'Synthetic Chronicle');
+  await passOnce(page);
+  const saga = tile(page, 'viewer', 'Synthetic Chronicle');
+  await expect(saga.locator('.badge-lore')).toHaveText('Lore 1/3', { timeout: 10000 });
+
+  // Two turns later the tokens can crew.
+  await passUntil(
+    page,
+    (view) => view.turnNumber >= 3 && view.activePlayer === me && view.step === 'preCombatMain',
+  );
+  await expect(saga.locator('.badge-lore')).toHaveText('Lore 2/3', { timeout: 10000 });
+  const skiff = tile(page, 'viewer', 'Synthetic Skiff');
+  await expect(skiff).toHaveClass(/can-activate/);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'saga-and-vehicle',
+    'A Saga on chapter 2, and a Vehicle that glows because it can be crewed.',
+    page.locator('.viewer-seat-area'),
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'vehicle-hover',
+    'The hover state of a Vehicle that can be crewed.',
+    skiff,
+    page.locator('.viewer-seat-area'),
+  );
+
+  await skiff.click();
+  await tile(page, 'viewer', 'Synthetic Squire').click();
+  const howMany = page.getByRole('dialog', { name: 'Crew with Synthetic Squire' });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'crew-how-many',
+    'Crewing with a pile asks how many of it tap.',
+    howMany,
+  );
+  await howMany.getByRole('button', { name: 'Crew with 1' }).click();
+  await page.getByRole('button', { name: 'Crew', exact: true }).click();
+  await passOnce(page);
+  const crewed = page.locator('.viewer-seat-area .creature-lane .bf-tile', {
+    hasText: 'Synthetic Skiff',
+  });
+  await expect(crewed).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'crewed',
+    'The crewed Vehicle joins the creatures, and the pile splits into tapped and untapped.',
+    page.locator('.viewer-seat-area'),
+  );
+});
+
+test('a Class levels up with a click', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { me } = await startSandboxGame(page, [CLASS_DECK, CLASS_DECK], {
+    needs: [CARD.pennant, CARD.forest],
+  });
+  for (let i = 0; i < 3; i++) await moveCard(page, CARD.forest, 'hand', 'battlefield', me);
+  await sitDown(page, me);
+  await clickHandCard(page, 'Synthetic Pennant');
+  await passOnce(page);
+  const pennant = tile(page, 'viewer', 'Synthetic Pennant');
+  await expect(pennant.locator('.badge-class')).toContainText('Level 1/3', { timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'class-level-1',
+    'A Class on level 1, with its level badge.',
+    page.locator('.viewer-seat-area'),
+  );
+  await pennant.click();
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'class-level-up-cost',
+    'A click on the Class asks for the cost of the next level.',
+  );
+  await page
+    .getByRole('button', { name: /auto.?pay|pay/i })
+    .first()
+    .click();
+  await passOnce(page);
+  await expect(pennant.locator('.badge-class')).toContainText('Level 2/3', { timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'class-level-2',
+    'The Class on level 2.',
+    page.locator('.viewer-seat-area'),
+  );
+});
+
+test('a Saga with read ahead starts on the chapter its player picks, and skips the others', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { me } = await startSandboxGame(page, [EPIC_DECK, EPIC_DECK], { needs: [CARD.epic] });
+  await sitDown(page, me);
+  const lifeBefore = Number(await life(page, me));
+  await clickHandCard(page, 'Synthetic Epic');
+  await passOnce(page);
+  const dialog = page.getByRole('dialog', { name: /Choose chapter/ });
+  await expect(dialog).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.pass-status')).toHaveText(/chooses the chapter to start on/);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'read-ahead-choice',
+    'A Saga with read ahead asks which chapter it starts on, and the pass panel says so.',
+  );
+  await dialog.getByRole('radio', { name: 'III', exact: true }).click();
+  await dialog.getByRole('button', { name: /confirm/i }).click();
+  const epic = tile(page, 'viewer', 'Synthetic Epic');
+  await expect(epic.locator('.badge-lore')).toContainText('Lore 3/3', { timeout: 10000 });
+  // Only chapter III triggers: the chapters it skipped don't (rule 702.155a).
+  await passOnce(page);
+  await expect
+    .poll(async () => Number(await life(page, me)), { timeout: 10000 })
+    .toBe(lifeBefore + 100);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'read-ahead-chapter-3',
+    'Starting on chapter III triggers only chapter III: 100 life, not 111.',
+  );
+});

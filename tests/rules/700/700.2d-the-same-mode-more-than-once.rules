@@ -1,0 +1,17 @@
+rule 700.2d
+title A spell that allows it can choose the same mode more than once
+
+card "Test Plains" Land - Plains
+card "Test Triple Charm" {1}{W} Sorcery: Choose three. You may choose the same mode more than once.\n• You gain 1 life.\n• Each opponent loses 1 life.
+
+test "the same mode chosen twice happens twice"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Triple Charm x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Triple Charm modes 0,0,1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 9

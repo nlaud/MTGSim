@@ -1,0 +1,40 @@
+rule 613.7k
+title A sticker applies at its timestamp, which is renewed with the timestamp of its object
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+card "Test Smallness" {0} Enchantment: Creatures have base power and toughness 1/1.
+card "Test Doom" {0} Sorcery: Destroy target creature.
+card "Test Raise" {0} Sorcery: Return target creature card with mana value 0 from your graveyard to the battlefield.
+
+test "a sticker put on after a setting effect arrived is newer than that effect"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Smallness x1, Test Power Rite x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smallness
+    and all pass
+    then Test Bear is 1/1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    then Test Bear is 5/5
+
+test "a setting effect that arrives later is newer than the sticker, until the object returns"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1, Test Smallness x1, Test Doom x1, Test Raise x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Smallness
+    and all pass
+    then Test Bear is 1/1
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Raise targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 5/5

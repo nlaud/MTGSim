@@ -1,0 +1,88 @@
+rule 202.2
+rule 202.2a
+rule 202.2b
+rule 202.2c
+rule 202.2d
+rule 202.2e
+rule 202.2f
+title An object is the colors of the symbols in its mana cost
+
+card "Test Swamp" Land - Swamp
+card "Test Slay Red" {B} Instant: Destroy target red creature.
+card "Test Slay Blue" {B} Instant: Destroy target blue creature.
+card "Test Slay Green" {B} Instant: Destroy target green creature.
+card "Test Slay White" {B} Instant: Destroy target white creature.
+card "Test Slay Colorless" {B} Instant: Destroy target colorless creature.
+card "Test Slay Multicolor" {B} Instant: Destroy target multicolored creature.
+card "Test Red Imp" {R} Creature - Imp 1/1
+card "Test Gold Sprite" {R}{G} Creature - Sprite 1/1
+card "Test Hybrid Elf" {R/G}{R/G} Creature - Elf 1/1
+card "Test Phyrexian Wisp" {1}{U/P} Creature - Wisp 1/1
+card "Test Blank Golem" {3} Artifact Creature - Golem 1/1
+card "Test Dye Rite" {0} Sorcery: Target creature becomes white and green until end of turn.
+
+test "a mono colored object has only that color"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Red x1, Test Slay Colorless x1
+    and seat 2 battlefield: Test Red Imp x1, Test Blank Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Red
+    then the legal targets for target 1 are seat 2 "Test Red Imp"
+
+test "an object with no colored symbol is colorless"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Colorless x1
+    and seat 2 battlefield: Test Red Imp x1, Test Blank Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Colorless
+    then the legal targets for target 1 are seat 2 "Test Blank Golem"
+
+test "two different colored symbols make the object each of those colors and multicolored"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Red x1
+    and seat 2 battlefield: Test Gold Sprite x1, Test Red Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Red
+    then the legal targets for target 1 are seat 2 "Test Gold Sprite", seat 2 "Test Red Imp"
+
+test "the second color of a gold object counts too"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Green x1
+    and seat 2 battlefield: Test Gold Sprite x1, Test Red Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Green
+    then the legal targets for target 1 are seat 2 "Test Gold Sprite"
+
+test "only an object with two or more colors is multicolored"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Multicolor x1
+    and seat 2 battlefield: Test Gold Sprite x1, Test Red Imp x1, Test Blank Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Multicolor
+    then the legal targets for target 1 are seat 2 "Test Gold Sprite"
+
+test "a hybrid symbol gives both of its colors"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Green x1
+    and seat 2 battlefield: Test Hybrid Elf x1, Test Red Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Green
+    then the legal targets for target 1 are seat 2 "Test Hybrid Elf"
+
+test "a Phyrexian symbol gives its color"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Blue x1
+    and seat 2 battlefield: Test Phyrexian Wisp x1, Test Red Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Blue
+    then the legal targets for target 1 are seat 2 "Test Phyrexian Wisp"
+
+test "an effect can change the color of an object"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Dye Rite x1, Test Slay White x1
+    and seat 2 battlefield: Test Red Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dye Rite targeting seat 2 "Test Red Imp"
+    and all pass
+    and seat 1 casts Test Slay White
+    then the legal targets for target 1 are seat 2 "Test Red Imp"

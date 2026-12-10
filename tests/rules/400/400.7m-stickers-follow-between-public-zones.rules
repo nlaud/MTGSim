@@ -1,0 +1,60 @@
+rule 400.7m
+title Stickers stay on an object through public zones, including the stack, and keep applying there
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+card "Test Banish" {0} Sorcery: Exile target creature.
+card "Test Doom" {0} Sorcery: Destroy target creature.
+card "Test Raise" {0} Sorcery: Return target creature card with mana value 0 from your graveyard to the battlefield.
+card "Test Lantern" {0} Artifact: You may cast creature cards from your graveyard.
+card "Test Cancel" {0} Instant: Counter target spell.
+
+test "a card cast from the graveyard keeps its sticker on the stack and on the battlefield"
+    given seat 1 battlefield: Test Bear x1, Test Lantern x1
+    and seat 1 hand: Test Power Rite x1, Test Doom x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Bear
+    and all pass
+    then seat 1 "Test Bear" has 1 stickers
+    and Test Bear is 5/5
+
+test "a countered spell takes its sticker to the graveyard"
+    given seat 1 battlefield: Test Bear x1, Test Lantern x1
+    and seat 1 hand: Test Power Rite x1, Test Doom x1, Test Cancel x1, Test Raise x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Bear
+    and seat 1 casts Test Cancel targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    when seat 1 casts Test Raise targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" has 1 stickers
+    and Test Bear is 5/5
+
+test "a sticker stays on a card in exile"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1, Test Banish x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Banish targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Bear x1
+    and seat 1 "Test Bear" has 1 stickers

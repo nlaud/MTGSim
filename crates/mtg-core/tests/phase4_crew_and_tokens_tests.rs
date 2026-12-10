@@ -188,6 +188,8 @@ fn a_token_has_the_abilities_it_is_created_with() {
                     }),
                 ],
                 player: PlayerRef::You,
+                name: None,
+                supertypes: Vec::new(),
             }])],
             ..CardFace::default()
         },

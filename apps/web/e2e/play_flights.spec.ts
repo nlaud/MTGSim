@@ -163,7 +163,7 @@ test.describe('Cards fly from where they are played to where they land', () => {
     await enableFullControl(page, active);
 
     const commander = page
-      .getByRole('list', { name: 'Cards you can cast from other zones' })
+      .getByRole('list', { name: 'Cards you can use from other zones' })
       .getByRole('button', { name: /^Synthetic Bonded Sol.*\(click to cast spell\)$/ });
     await expect(commander).toBeVisible({ timeout: 10000 });
     await openHand(page, 'second');

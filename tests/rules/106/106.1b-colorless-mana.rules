@@ -1,0 +1,54 @@
+rule 106.1a
+rule 106.1b
+rule 107.4c
+rule 107.4a
+rule 107.4b
+rule 107.4d
+title Colorless mana is its own type, a colorless symbol needs it, and a zero cost needs nothing
+
+card "Test Plains" Land - Plains
+card "Test Rock" {1} Artifact: {T}: Add {C}.
+card "Test Shard" {C} Artifact
+card "Test Pebble" {0} Artifact
+card "Test Lantern" {W} Artifact
+card "Test Cairn" {1}{W} Artifact
+
+test "a colorless symbol cannot be paid with colored mana"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Shard x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Shard
+
+test "a permanent that makes colorless mana pays a colorless symbol"
+    given seat 1 battlefield: Test Rock x1
+    and seat 1 hand: Test Shard x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shard
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Shard x1
+    and Test Rock is tapped
+
+test "a numeric symbol is generic and any mana pays it, a colored symbol needs its color"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Cairn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cairn
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cairn x1
+    and Test Plains is tapped
+
+test "a cost of zero needs no mana"
+    given seat 1 hand: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and all pass
+    then seat 1 battlefield has Test Pebble x1
+
+test "the five colors of mana and colorless are separate types in the pool"
+    given seat 1 mana W: 1
+    and seat 1 mana C: 2
+    then seat 1 has 1 white mana
+    and seat 1 has 2 colorless mana
+    and seat 1 has 0 blue mana

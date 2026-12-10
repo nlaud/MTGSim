@@ -1,0 +1,74 @@
+rule 729.1
+rule 729.1a
+title Rad counters make their player mill cards at the start of their precombat main phase and lose life for nonland cards
+
+card "Test Plains" Land - Plains
+card "Test Filler" Land - Plains
+card "Test Mark" {B} Creature - Mutant 1/1
+card "Test Fallout" {W} Sorcery: Target player gets three rad counters.
+card "Test Mutant" {B} Creature - Mutant 2/2: You gain life instead of losing life from radiation.
+
+test "a player with rad counters mills that many cards and loses life for each nonland card"
+    given seat 1 library: Test Filler x3, Test Mark x2
+    and seat 1 rad counters: 3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when all pass
+    then seat 1 life is 18
+    and seat 1 rad counters is 1
+    and seat 1 graveyard has Test Mark x2
+    and seat 1 graveyard has Test Filler x1
+
+test "milling only lands costs no life and keeps the rad counters"
+    given seat 1 library: Test Filler x5
+    and seat 1 rad counters: 2
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when all pass
+    then seat 1 life is 20
+    and seat 1 rad counters is 2
+    and seat 1 graveyard has Test Filler x2
+
+test "the check happens at the precombat main phase of the player who has the counters"
+    given seat 1 library: Test Mark x5
+    and seat 2 library: Test Mark x5
+    and seat 2 rad counters: 2
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when all pass
+    then seat 2 life is 20
+    and seat 2 rad counters is 2
+    and seat 2 graveyard has Test Mark x0
+
+test "a spell can give a player rad counters"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Fallout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fallout targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 rad counters is 3
+    and seat 1 rad counters is 0
+
+test "a player with no rad counters mills nothing"
+    given seat 1 library: Test Mark x3
+    given turn 1 main1, seat 1
+    then seat 1 graveyard has Test Mark x0
+
+test "an effect can make the life lost to rad counters life gained"
+    given seat 1 library: Test Mark x3
+    and seat 1 battlefield: Test Mutant x1
+    and seat 1 rad counters: 3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when all pass
+    then seat 1 life is 23
+    and seat 1 rad counters is 0
+
+test "the rad counter ability on the stack names rad counters and says what it does"
+    given seat 1 library: Test Mark x5
+    and seat 1 rad counters: 2
+    given turn 1 draw, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then the stack entry from "Rad counters" says: The active player mills one card for each of their rad counters. For each nonland card milled, they lose 1 life and one rad counter.

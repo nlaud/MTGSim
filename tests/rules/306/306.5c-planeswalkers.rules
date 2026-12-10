@@ -1,0 +1,71 @@
+rule 306.2
+rule 306.5c
+rule 306.5d
+rule 306.6
+rule 306.8
+rule 306.9
+title A planeswalker resolves onto the battlefield, its loyalty is its counters, it has one loyalty ability a turn at sorcery speed, and attackers and damage remove its loyalty
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.\n-2: You gain 5 life.
+card "Test Zap" {R} Instant: Test Zap deals 2 damage to target planeswalker.
+
+test "a planeswalker spell resolves onto the battlefield with its loyalty as counters"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sage
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Sage x1
+    and Test Sage has 3 loyalty counters
+
+test "a loyalty ability is activated once a turn, at sorcery speed, and changes the loyalty counters"
+    given seat 1 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 life: 20
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 is refused activating Test Sage loyalty +1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sage loyalty +1
+    and all pass
+    then seat 1 life is 21
+    and Test Sage has 4 loyalty counters
+    and seat 1 is refused activating Test Sage loyalty -2
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Sage loyalty -2
+    and all pass
+    then seat 1 life is 26
+    and Test Sage has 2 loyalty counters
+
+test "a planeswalker can be attacked, and combat damage removes loyalty counters"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 "Test Sage"
+    and all pass
+    then Test Sage has 1 loyalty counters
+    and seat 2 life is 20
+
+test "a blocker can block a creature that attacks a planeswalker"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3, Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 "Test Sage"
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall
+    and all pass
+    then Test Sage has 3 loyalty counters
+
+test "damage dealt to a planeswalker by a spell removes that many loyalty counters and zero loyalty sends it to the graveyard"
+    given seat 1 battlefield: Test Sage x1 counters loyalty: 2
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1 "Test Sage"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Sage x1

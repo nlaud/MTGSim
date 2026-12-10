@@ -18,6 +18,21 @@ impl Game {
                         .subtypes
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Saga"))
+                        && def.faces.iter().chain(std::iter::once(&def.face)).any(|f| {
+                            f.abilities.iter().any(|ab| {
+                                matches!(
+                                    ab,
+                                    mtg_ir::Ability::Triggered(t)
+                                        if matches!(
+                                            &t.trigger,
+                                            mtg_ir::trigger::Trigger::Event {
+                                                event: mtg_ir::trigger::EventPattern::SagaChapter { .. },
+                                                ..
+                                            }
+                                        )
+                                )
+                            })
+                        })
                     {
                         let current = g
                             .state
@@ -46,5 +61,7 @@ impl Game {
                 qty: Qty::ONE,
             });
         }
+        // Rule 703.4g: after the lore counters, the active player rolls to visit.
+        self.roll_to_visit_attractions();
     }
 }

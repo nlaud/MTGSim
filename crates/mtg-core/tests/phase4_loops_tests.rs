@@ -247,6 +247,7 @@ fn the_shortcut_replays_from_the_decision_log() {
         times: Qty::from(5),
     })
     .expect("repeat");
+    game.submit(Decision::AcceptShortcut).expect("accept");
     let expected = fingerprint(&game);
     // Replay: the same decisions on a fresh copy of the starting game.
     let mut cat = SimpleCatalog::new();
@@ -459,4 +460,41 @@ fn a_mandatory_loop_is_a_draw() {
         }
     }
     panic!("the loop never ended");
+}
+
+#[test]
+fn an_old_replay_repeat_without_an_answer_is_accepted_when_it_plays() {
+    let mut game = combo();
+    game.submit(Decision::RepeatRecorded {
+        times: Qty::from(5),
+    })
+    .expect("repeat");
+    assert!(matches!(
+        game.pending_request,
+        Some(DecisionRequest::ShortcutProposal { seat: 1, .. })
+    ));
+    game.submit_replayed(Decision::PassPriority)
+        .expect("the proposal is accepted and the pass is played");
+    assert_eq!(token_count(&game), Qty::from(6));
+}
+
+#[test]
+fn a_shortcut_cannot_be_answered_by_other_decisions() {
+    let mut game = combo();
+    game.submit(Decision::RepeatRecorded {
+        times: Qty::from(5),
+    })
+    .expect("repeat");
+    assert!(game.submit(Decision::PassPriority).is_err());
+    assert!(
+        game.submit(Decision::ShortenShortcut {
+            times: Qty::from(5)
+        })
+        .is_err(),
+        "a shortened shortcut must repeat fewer times"
+    );
+    assert!(matches!(
+        game.pending_request,
+        Some(DecisionRequest::ShortcutProposal { .. })
+    ));
 }

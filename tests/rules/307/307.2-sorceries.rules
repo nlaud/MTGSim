@@ -1,0 +1,54 @@
+rule 307.2
+rule 307.4
+rule 307.5
+rule 307.5a
+rule 400.4a
+title A sorcery resolves and goes to the graveyard, cannot enter the battlefield, and sorcery timing needs priority, a main phase of your turn and an empty stack
+
+card "Test Island" Land - Island
+card "Test Zap" {U} Instant: Test Zap deals 1 damage to target player.
+card "Test Burn" {U} Sorcery: Test Burn deals 2 damage to target player.
+card "Test Rite" {1}{U} Sorcery: Return target sorcery card from your graveyard to the battlefield.
+card "Test Mill" {1} Artifact: {T}: You gain 1 life. Activate only as a sorcery.
+
+test "a sorcery resolves, does what it says and goes to the graveyard"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Burn x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burn targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Burn x1
+
+test "a sorcery card that would enter the battlefield stays in its previous zone"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 graveyard: Test Burn x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Burn"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Burn x1, Test Rite x1
+
+test "sorcery timing needs a main phase, an empty stack and your own turn"
+    given seat 1 battlefield: Test Island x2, Test Mill x1
+    and seat 1 hand: Test Burn x1, Test Zap x1
+    and seat 2 battlefield: Test Mill x1
+    and seat 2 life: 20
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 is refused casting Test Burn targeting seat 2
+    and seat 1 is refused activating Test Mill
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    then seat 1 is refused casting Test Burn targeting seat 2
+    and seat 1 is refused activating Test Mill
+    when all pass
+    given turn 2 main1, seat 2
+    then seat 1 is refused activating Test Mill
+    given turn 1 main2, seat 1
+    when seat 1 activates Test Mill
+    and all pass
+    then seat 1 life is 21

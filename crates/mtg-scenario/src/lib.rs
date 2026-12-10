@@ -1,6 +1,9 @@
+mod deck_check;
+pub mod game_steps;
 pub mod parser;
 pub mod rules;
 pub mod runner;
+mod setup;
 
 pub use parser::{ScenarioCmd, parse_scenario};
 pub use rules::{

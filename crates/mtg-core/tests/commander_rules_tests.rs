@@ -5,9 +5,12 @@ use mtg_core::{
     GameStage, GroupId, ObjectState, PendingEvent, Phase, PlayerId, Qty, SeatDeck, SimpleCatalog,
     Step, TargetChoice, ZoneId, check_game_invariants,
 };
+use mtg_ir::ability::{Ability, StaticAbility};
 use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
-use mtg_ir::mana::{ManaColor, ManaCost};
+use mtg_ir::continuous::ContinuousModification;
+use mtg_ir::filter::Filter;
+use mtg_ir::mana::{Color, ManaColor, ManaCost};
 use std::sync::Arc;
 
 fn catalog() -> Arc<SimpleCatalog> {
@@ -53,7 +56,11 @@ fn seat(commanders: &[&str]) -> SeatDeck {
     SeatDeck {
         main: vec!["test-forest".to_string(); 60],
         commanders: commanders.iter().map(|c| c.to_string()).collect(),
+        commander_colors: Vec::new(),
         companion: None,
+        sideboard: Vec::new(),
+        stickers: Vec::new(),
+        circled: Vec::new(),
     }
 }
 
@@ -792,4 +799,50 @@ fn rule_903_9b_a_commander_drawn_from_the_library_may_go_to_the_command_zone() {
         assert_eq!(game.players[0].cards_drawn_this_turn, 2);
         check_game_invariants(&game).unwrap();
     }
+}
+
+#[test]
+fn rule_903_4b_a_replay_keeps_the_color_chosen_for_a_commander() {
+    let mut cards = SimpleCatalog::new();
+    cards.add(CardDef::new(
+        "test-forest",
+        "Test Forest",
+        vec![CardType::Land],
+    ));
+    cards.add(CardDef::from_face(
+        "test-piper",
+        CardFace {
+            name: "Test Piper".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Static(StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: vec![ContinuousModification::ChooseColorBeforeGame],
+                condition: None,
+                replacement: None,
+            })],
+            ..Default::default()
+        },
+    ));
+    let cards = Arc::new(cards);
+    let piper = SeatDeck {
+        commander_colors: vec![Some(Color::Blue)],
+        ..seat(&["test-piper"])
+    };
+    let mut game = Game::new(
+        commander_config(2),
+        vec![piper, seat(&["test-piper"])],
+        11,
+        cards.clone(),
+    )
+    .expect("game");
+    game.advance();
+    assert_eq!(game.commander_color_identity[0], Some(vec![Color::Blue]));
+
+    let again = mtg_core::replay(&game.to_replay_file(), cards, None).expect("replay");
+    assert_eq!(
+        again.commander_color_identity,
+        game.commander_color_identity
+    );
 }

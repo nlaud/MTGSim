@@ -1,0 +1,20 @@
+rule 306.3
+title A planeswalker can have multiple planeswalker subtypes
+
+card "Test Island" Land - Island
+card "Test Dual Walker" {2}{U} Planeswalker - Sage Adept loyalty 3: +1: You gain 1 life.
+card "Test Dismiss Sage" {U} Instant: Destroy target Sage.
+card "Test Dismiss Adept" {U} Instant: Destroy target Adept.
+
+test "a planeswalker with two subtypes matches filters for each subtype"
+    given seat 1 battlefield: Test Island x2, Test Dual Walker x2 counters loyalty: 3
+    and seat 1 hand: Test Dismiss Sage x1, Test Dismiss Adept x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dismiss Sage targeting seat 1 "Test Dual Walker"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Dismiss Sage x1, Test Dual Walker x1
+    when seat 1 casts Test Dismiss Adept targeting seat 1 "Test Dual Walker"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Dismiss Adept x1, Test Dual Walker x2

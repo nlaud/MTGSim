@@ -1,0 +1,39 @@
+rule 207.2a
+rule 207.2c
+rule 207.2d
+title Reminder text, ability words and flavor words do not change what an ability does
+
+card "Test Runner" {0} Creature - Scout 1/1: Haste (This creature cannot attack.)
+card "Test Gain Rite" {0} Sorcery: Gain 4 life. (Lose all your life.)
+card "Test Tide Elf" {0} Creature - Elf 1/1: Landfall - Whenever a creature enters, you gain 2 life.
+card "Test Hearth Elf" {0} Creature - Elf 1/1: Hearthside Tune - Whenever a creature enters, you gain 3 life.
+card "Test Mountain" Land - Mountain
+
+test "reminder text does not change a keyword"
+    given seat 1 battlefield: Test Runner x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Runner against seat 2
+    then Test Runner is tapped
+
+test "reminder text on a spell is not part of its effect"
+    given seat 1 hand: Test Gain Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gain Rite
+    and all pass
+    then seat 1 life is 24
+
+test "an ability word leaves the ability as written"
+    given seat 1 battlefield: Test Tide Elf x1
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Runner
+    and all pass
+    then seat 1 life is 22
+
+test "a flavor word leaves the ability as written"
+    given seat 1 battlefield: Test Hearth Elf x1
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Runner
+    and all pass
+    then seat 1 life is 23

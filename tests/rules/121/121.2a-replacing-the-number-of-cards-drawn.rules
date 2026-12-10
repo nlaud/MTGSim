@@ -1,0 +1,28 @@
+rule 121.2a
+title A replacement effect that changes the number of cards drawn applies to the whole instruction
+
+card "Test Island" Land - Island
+card "Test Filler" {0} Artifact - Token
+card "Test Study" {U} Instant: Draw two cards.
+card "Test Boon" {1} Enchantment: If you would draw one or more cards, you draw that many cards plus one instead.
+card "Test Scribe" {1} Creature - Human 1/1: Whenever you draw a card, you gain 1 life.
+
+test "the extra card is added once to the whole draw"
+    given seat 1 battlefield: Test Island x1, Test Boon x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Filler x6
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x3
+
+test "each card of the changed draw is still a separate draw"
+    given seat 1 battlefield: Test Island x1, Test Boon x1, Test Scribe x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Filler x6
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23

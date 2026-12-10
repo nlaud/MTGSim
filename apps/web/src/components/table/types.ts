@@ -8,8 +8,11 @@ import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import type { ArtSource } from '../../generated/ArtSource';
 import type { CardType } from '../../generated/CardType';
+import type { DungeonView } from '../../generated/DungeonView';
+import type { DungeonArt } from './dungeonArt';
 import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
+import { formatManaCost } from './manaCost';
 import { hasTypeNow } from './typesInPlay';
 
 export type PointOfView = number | 'sandbox';
@@ -27,6 +30,8 @@ export interface CardInfo {
   faceIndex?: number;
   /** A card printed on two faces, each with its own image: a transforming or modal double-faced card. */
   twoSided?: boolean;
+  /** The name printed on the card, with the names of all its faces, such as both halves of a split card. */
+  printedName?: string;
 }
 
 /** Layouts with one image per face. Split, adventure and flip cards print on one image. */
@@ -160,12 +165,17 @@ export function getGroupCardInfo(
   const copiedArt = copied ? artForSource(copied, cardCache, tokenArt) : null;
   const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
   const granted = effectiveKeywords.includes('vigilance');
+  const currentName = 'currentName' in group.state ? group.state.currentName : null;
   if (!kind) {
+    // A face-down permanent another player controls is a plain 2/2 creature (rule 708.2a).
+    const power = 'effectivePower' in group.state ? group.state.effectivePower : null;
+    const toughness = 'effectiveToughness' in group.state ? group.state.effectiveToughness : null;
     return {
       name: 'Face-down card',
-      isCreature: false,
+      isCreature: group.state.faceDown,
       isLand: false,
-      powerToughness: null,
+      powerToughness:
+        power !== null && toughness !== null ? `${power.toString()}/${toughness.toString()}` : null,
       printingId: null,
       vigilance: false,
       damage: group.state.markedDamage,
@@ -182,7 +192,7 @@ export function getGroupCardInfo(
         ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
         : null;
     return {
-      name: token.name,
+      name: currentName ?? token.name,
       isCreature,
       isLand,
       powerToughness: pt,
@@ -195,17 +205,23 @@ export function getGroupCardInfo(
 
   if (kind.kind === 'ability') {
     const ab = kind.value;
-    const sourceName = ab.sourceCardId
-      ? (cardCache[ab.sourceCardId]?.name ?? 'Ability')
-      : 'Ability';
+    // The view names the source as it is now, such as what a copy copies, and its art.
+    const sourceName =
+      currentName ?? (ab.sourceCardId ? cardCache[ab.sourceCardId]?.name : undefined);
+    const kindName = ab.kind === 'activated' ? 'Activated ability' : 'Triggered ability';
     return {
-      name: `${sourceName} Ability`,
+      name: sourceName ? `${sourceName} ability` : kindName,
       isCreature: false,
       isLand: false,
       powerToughness: null,
-      printingId: ab.sourceCardId ? (cardCache[ab.sourceCardId]?.defaultPrintingId ?? null) : null,
+      printingId: copiedArt
+        ? copiedArt.printingId
+        : ab.sourceCardId
+          ? (cardCache[ab.sourceCardId]?.defaultPrintingId ?? null)
+          : null,
       vigilance: false,
       damage: 0,
+      faceIndex: copiedArt ? copiedArt.faceIndex : 0,
     };
   }
 
@@ -227,8 +243,18 @@ export function getGroupCardInfo(
   const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
-  // A copy has the name of what it copies (rule 707.2).
-  const name = (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
+  // A Room on the battlefield has the names of its unlocked halves (rule 709.5).
+  const doors = 'doors' in group.state ? group.state.doors : [];
+  const roomName = doors
+    .filter((door) => door.unlocked)
+    .map((door) => door.name)
+    .join(' // ');
+  // A copy has the name of what it copies (rule 707.2). The game sends the name of a permanent
+  // that is not the printed one; a copy on the stack takes it from what it copies.
+  const name =
+    currentName ??
+    (copied ? copiedName(copied, cardCache) : null) ??
+    (roomName || (face ? face.name : detail.name));
   const typeLine = face ? face.typeLine : detail.typeLine;
   // The types in play now count when the game sent them: a crewed Vehicle is a creature.
   // Without them, the card's own types do.
@@ -252,6 +278,7 @@ export function getGroupCardInfo(
     damage: group.state.markedDamage,
     faceIndex: copiedArt ? copiedArt.faceIndex : faceIndex,
     twoSided: !copiedArt && detail.faces.length > 1 && TWO_SIDED_LAYOUTS.has(detail.layout),
+    printedName: detail.name,
   };
 }
 
@@ -265,8 +292,20 @@ export interface ZoomState {
   /** The seat whose library and graveyard piles the zoom sits beside. */
   seat: number;
   pinned: boolean;
+  /** The permanent of a pinned zoom, whose effects the player can look into. */
+  permanent?: GroupView | Group | undefined;
   /** The card is in the hand, so the zoom shows above the open hand. */
   fromHand?: boolean | undefined;
+  /** A dungeon card, with the venture marker on its room. */
+  dungeon?: DungeonZoom | undefined;
+}
+
+/** A dungeon card to show large, with the printed text of each room's ability. */
+export interface DungeonZoom {
+  view: DungeonView;
+  texts: (string | null)[];
+  /** The printed card, when the dungeon has one. */
+  art: DungeonArt | null;
 }
 
 /** Called when the pointer is on a card that can be zoomed. */
@@ -274,6 +313,20 @@ export type CardZoomHandler = (
   displayUrls: string[],
   targetRect: DOMRect | null,
   notes?: string[],
+) => void;
+
+/** Called when the pointer is on a dungeon card of the command zone. */
+export type DungeonZoomHandler = (dungeon: DungeonZoom, targetRect: DOMRect) => void;
+
+/**
+ * Keeps the zoom of a card open after a right click. For a permanent it also gets what is in
+ * effect on it, and the permanent, so the zoom can lead to the list of those effects.
+ */
+export type CardPinHandler = (
+  displayUrls: string[],
+  targetRect: DOMRect | null,
+  notes?: string[],
+  permanent?: GroupView | Group,
 ) => void;
 
 const KEYWORD_NAMES: Record<KeywordId, string> = {
@@ -293,6 +346,10 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   shroud: 'Shroud',
   trample: 'Trample',
   vigilance: 'Vigilance',
+  startYourEngines: 'Start your engines!',
+  spaceSculptor: 'Space sculptor',
+  readAhead: 'Read ahead',
+  entersPrepared: 'Enters prepared',
 };
 
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
@@ -324,6 +381,9 @@ const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
+  if (s.faceDown && 'turnUpCost' in s) {
+    notes.push(`Turns face up for ${formatManaCost(s.turnUpCost)}`);
+  }
   const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
   let before: [number, number] | null = null;
   for (const step of trace) {

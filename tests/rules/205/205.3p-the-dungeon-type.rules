@@ -1,0 +1,28 @@
+rule 205.3p
+title The one dungeon type picks which dungeon card an effect that names the type brings in
+
+card "Test Plains" Land - Plains
+card "Test Typed Deep" Dungeon - Undercity: Test Top: You gain 1 life.\nTest Floor: You gain 2 life.
+card "Test Plain Maze" Dungeon: Test Gate: You gain 5 life.\nTest Core: You gain 6 life.
+card "Test Delve Typed" {W} Sorcery: Venture into Undercity.
+
+test "venturing into the dungeon type brings in only a dungeon card with that type"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Delve Typed x1
+    and seat 1 dungeons: Test Plain Maze, Test Typed Deep
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve Typed
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Typed Deep in room Test Top
+    when all pass
+    then seat 1 life is 21
+
+test "a player enters the dungeon of that type even when their deck did not list it"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Delve Typed x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve Typed
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Typed Deep in room Test Top

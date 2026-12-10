@@ -1,0 +1,27 @@
+rule 101.4c
+title When one player faces several choices in sequence, they decide in the written order
+
+card "Test Swamp" Land - Swamp
+card "Test Edict" {1}{B} Sorcery: Target player sacrifices a creature. Target player discards a card.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Dull" {1} Artifact
+card "Test Fine" {1} Artifact
+
+test "a player asked to sacrifice then discard makes the sacrifice choice first"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Edict x1
+    and seat 2 battlefield: Test Bear x1, Test Cub x1
+    and seat 2 hand: Test Dull x1, Test Fine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict targeting seat 2 and seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 is asked to sacrifice
+    when seat 2 sacrifices Test Cub
+    then seat 2 is asked to discard
+    when seat 2 discards Test Dull
+    then seat 2 graveyard has Test Cub x1
+    and seat 2 graveyard has Test Dull x1
+    and seat 2 battlefield has Test Bear x1
+    and seat 2 hand has Test Fine x1

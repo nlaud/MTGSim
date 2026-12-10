@@ -1,0 +1,28 @@
+rule 310.7
+title A Siege battle with zero defense goes to its owner's graveyard once it has no trigger on the stack
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Bolt" {R} Instant: ~ deals 3 damage to target battle.
+card "Test Stifle" {U} Instant: Counter target triggered ability.
+card "Test Siege" {2}{R} Battle - Siege defense 3
+card "Test Beast" Creature - Beast 4/4
+multiface transform "Test Siege // Test Beast" = "Test Siege" + "Test Beast"
+
+test "when a Siege's defeat trigger is countered, zero defense sends the Siege to its owner's graveyard"
+    given seat 1 battlefield: Test Mountain x1, Test Siege // Test Beast x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Stifle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Siege"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Siege x1
+    when seat 1 passes priority
+    and seat 2 casts Test Stifle targeting seat 1 "Test Siege"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Siege x1
+    and seat 1 battlefield has Test Siege x0

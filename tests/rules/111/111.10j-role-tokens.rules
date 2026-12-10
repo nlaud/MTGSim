@@ -1,0 +1,81 @@
+rule 111.10j
+rule 111.10k
+rule 111.10m
+rule 111.10p
+rule 111.10q
+rule 111.10r
+title Role tokens are Auras that enchant a creature and change it
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Curse" {B} Instant: Create a Cursed Role token attached to target creature that you control.
+card "Test Brute" {B} Instant: Create a Monster Role token attached to target creature that you control.
+card "Test Crown" {B} Instant: Create a Royal Role token attached to target creature that you control.
+card "Test Virtue" {B} Instant: Create a Virtuous Role token attached to target creature that you control.
+card "Test Sin" {B} Instant: Create a Wicked Role token attached to target creature that you control.
+card "Test Youth" {B} Instant: Create a Young Hero Role token attached to target creature that you control.
+card "Test Smite" {B} Instant: Destroy target creature.
+
+test "a Cursed Role makes the creature 1/1"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Curse x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Curse targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Cursed x1
+    and Test Bear is 1/1
+
+test "a Monster Role gives +1/+1"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Monster x1
+    and Test Bear is 3/3
+
+test "a Royal Role gives +1/+1"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Crown x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Crown targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Royal x1
+    and Test Bear is 3/3
+
+test "a Virtuous Role counts the enchantments its controller has, itself included"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Virtue x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Virtue targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Virtuous x1
+    and Test Bear is 3/3
+
+test "a Wicked Role makes each opponent lose 1 life when it goes to the graveyard"
+    given seat 1 battlefield: Test Swamp x2, Test Bear x1
+    and seat 1 hand: Test Sin x1, Test Smite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sin targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 casts Test Smite targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear
+    and seat 2 life is 19
+
+test "a Young Hero Role enchants the creature"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Youth x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Youth targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Young Hero x1
+    and Test Bear is 2/2

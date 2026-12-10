@@ -1,0 +1,69 @@
+rule 602.1e
+rule 602.4
+title Effects that make activated abilities cost more or less change the total cost, and only for abilities activated after them
+
+card "Test Plains" Land - Plains
+card "Test Rod" {1} Artifact: {3}: You gain 1 life.
+card "Test Spark" {1} Artifact: {1}: You gain 1 life.
+card "Test Jar" {1} Artifact: {T}: Add {C}.
+card "Test Grounds" {2} Artifact: Activated abilities cost {1} less to activate. This effect cannot reduce a cost below one mana.
+card "Test Tax" {2} Enchantment: Activated abilities of artifacts cost {2} more to activate unless they're mana abilities.
+card "Test Lever" {1} Artifact: {1}: Activated abilities of artifacts you control cost {1} less to activate this turn.
+
+test "a reduction takes generic mana off the cost of an activated ability"
+    given seat 1 battlefield: Test Rod x1, Test Plains x3
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rod
+    when seat 1 activates Test Rod
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and seat 1 battlefield has Test Plains x3 tapped
+
+test "a reduction leaves the ability alone when it is not in effect"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Rod
+
+test "with a reduction in play the same ability is affordable with less mana"
+    given seat 1 battlefield: Test Rod x1, Test Grounds x1, Test Plains x2
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rod
+    when seat 1 activates Test Rod
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and seat 1 battlefield has Test Plains x2 tapped
+
+test "a reduction never takes the mana in the cost below one mana"
+    given seat 1 battlefield: Test Spark x1, Test Grounds x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Spark
+
+test "an increase adds generic mana to the cost, and mana abilities are left out"
+    given seat 1 battlefield: Test Spark x1, Test Tax x1, Test Jar x1, Test Plains x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Spark
+    and seat 1 can activate Test Jar
+
+test "an increase can be paid with enough mana"
+    given seat 1 battlefield: Test Spark x1, Test Tax x1, Test Plains x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spark
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and seat 1 battlefield has Test Plains x3 tapped
+
+test "an ability that makes activated abilities cheaper does not change what is already on the stack"
+    given seat 1 battlefield: Test Lever x1, Test Rod x1, Test Plains x6
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rod
+    and seat 1 pays automatically
+    and seat 1 activates Test Lever
+    and seat 1 pays automatically
+    then seat 1 battlefield has Test Plains x4 tapped
+    and seat 1 life is 20
+    when all pass
+    then seat 1 life is 21
+    and seat 1 can activate Test Rod

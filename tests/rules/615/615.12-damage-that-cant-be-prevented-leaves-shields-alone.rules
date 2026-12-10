@@ -1,0 +1,28 @@
+rule 615.12
+title Unpreventable damage is dealt in full and does not use up a prevention shield
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Ward" {W} Instant: Prevent the next 2 damage that would be dealt to you this turn.
+card "Test Brand" {R} Artifact: Damage can't be prevented.
+card "Test Smash" {R} Instant: Destroy target artifact.
+
+test "the shield keeps its full amount while the damage cannot be prevented"
+    given seat 1 hand: Test Ward x1, Test Red Bolt x2, Test Smash x1
+    and seat 1 battlefield: Test Plains x1, Test Mountain x4, Test Brand x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 17
+    when seat 1 casts Test Smash targeting seat 1 "Test Brand"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 16

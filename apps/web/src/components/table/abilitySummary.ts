@@ -6,7 +6,7 @@ import type { Ability } from '../../generated/Ability';
 import { formatManaCost } from './manaCost';
 
 /** How each counter kind reads in a sentence, such as "Put 1 -1/-1 counter". */
-const COUNTER_NAMES: Record<CounterKind, string> = {
+const COUNTER_NAMES: Record<Exclude<CounterKind, `keyword:${string}`>, string> = {
   p1P1: '+1/+1',
   m1M1: '-1/-1',
   loyalty: 'loyalty',
@@ -14,7 +14,22 @@ const COUNTER_NAMES: Record<CounterKind, string> = {
   lore: 'lore',
   shield: 'shield',
   stun: 'stun',
+  level: 'level',
+  charge: 'charge',
+  poison: 'poison',
+  energy: 'energy',
+  experience: 'experience',
+  ticket: 'ticket',
+  finality: 'finality',
+  hone: 'hone',
+  rad: 'rad',
 };
+
+function counterName(kind: CounterKind): string {
+  return kind.startsWith('keyword:')
+    ? kind.slice('keyword:'.length)
+    : COUNTER_NAMES[kind as keyof typeof COUNTER_NAMES];
+}
 
 /** Formats an atomic value (fixed quantity or variable) for display in summaries. */
 export function formatValue(val: Value): string {
@@ -77,10 +92,21 @@ export function formatCosts(costs: Cost[]): string {
   return costs.map(formatCost).join(', ');
 }
 
+/** The effects that carry no details, in short, readable English. */
+const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
+  unattach: 'Unattach',
+  venture: 'Venture into the dungeon',
+  chooseColor: 'Choose a color',
+  eachPlayerChoosesParty: 'Each player chooses a party',
+  becomeSolved: 'Solve the Case',
+  stationCounters: 'Put charge counters on this',
+  openAttraction: 'Open an Attraction',
+};
+
 /** Summarizes an effect in short, readable English. */
 export function summarizeEffect(eff: Effect): string {
-  if (eff === 'unattach') {
-    return 'Unattach';
+  if (typeof eff === 'string') {
+    return WORD_EFFECTS[eff];
   }
   if ('dealDamage' in eff) {
     return `Deal ${formatValue(eff.dealDamage.amount)} damage`;
@@ -101,6 +127,21 @@ export function summarizeEffect(eff: Effect): string {
   if ('exile' in eff) {
     return 'Exile target';
   }
+  if ('exileFaceDown' in eff) {
+    return 'Exile target face down';
+  }
+  if ('exileTopOfLibrary' in eff) {
+    const { count, player, face_down, look } = eff.exileTopOfLibrary;
+    const c = formatValue(count);
+    const cards = c === '1' ? 'card' : `${c} cards`;
+    const library = player === 'you' ? 'your library' : 'a library';
+    const hidden = face_down ? ' face down' : '';
+    const peek = look ? ` and look at ${c === '1' ? 'it' : 'them'}` : '';
+    return `Exile the top ${cards} of ${library}${hidden}${peek}`;
+  }
+  if ('returnExiledWith' in eff) {
+    return 'Return the cards exiled with this';
+  }
   if ('createToken' in eff) {
     const t = eff.createToken;
     const c = formatValue(t.count);
@@ -111,7 +152,7 @@ export function summarizeEffect(eff: Effect): string {
   }
   if ('putCounters' in eff) {
     const c = formatValue(eff.putCounters.count);
-    return `Put ${c} ${COUNTER_NAMES[eff.putCounters.counter]} counter${c === '1' ? '' : 's'}`;
+    return `Put ${c} ${counterName(eff.putCounters.counter)} counter${c === '1' ? '' : 's'}`;
   }
   if ('counterSpell' in eff) {
     return 'Counter target spell';
@@ -168,10 +209,27 @@ export function summarizeEffect(eff: Effect): string {
   if ('reflexiveTrigger' in eff) {
     return 'When you do, triggered ability';
   }
+  if ('noteAmount' in eff) {
+    return 'Note an amount';
+  }
+  if ('preventDamageFromChosenSource' in eff) {
+    return 'Prevent damage from a source of your choice';
+  }
   if ('modal' in eff) {
     return `Choose modes (${eff.modal.modes.length.toString()} options)`;
   }
-  return 'Ability effect';
+  return describeVariant(eff);
+}
+
+/**
+ * The name of a rules object that has no summary of its own, from the name of its kind:
+ * `radiationCheck` reads "Radiation check". The view gives the rules text of every ability, so
+ * this shows only for data from before that, such as an old replay.
+ */
+function describeVariant(value: object | string): string {
+  const key = typeof value === 'string' ? value : (Object.keys(value)[0] ?? '');
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Summarizes multiple effects joined by semicolons. */
@@ -195,7 +253,8 @@ export function abilityKindLabel(ab: Ability): string {
   if ('triggered' in ab) return 'Triggered';
   if ('keyword' in ab) return 'Keyword';
   if ('static' in ab) return 'Static';
-  return 'Ability';
+  if ('specialAction' in ab) return 'Special';
+  return describeVariant(ab);
 }
 
 /** Replaces '~' card self-references with the card name. */

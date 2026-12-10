@@ -53,6 +53,14 @@ pub struct ResolvedDeckEntry {
     pub flags: Vec<String>,
     pub support_status: SupportStatus,
     pub note: Option<String>,
+    /// The colors circled for the card, as letters (rule 207.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub circled: Option<String>,
+    /// The card belongs to the Attraction deck and not to the main deck (rule 718.2).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub attraction: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -70,6 +78,31 @@ pub fn validate_deck(
     format: FormatKey,
     db: Option<&CardDatabase>,
 ) -> ValidationReport {
+    validate_deck_with(parsed, format, db, &DeckChecks::default())
+}
+
+/// Facts about a deck that the decklist itself does not carry.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DeckChecks<'a> {
+    /// The colors chosen for commanders that let their owner choose one (rule 903.4b).
+    pub commander_colors: &'a [&'a str],
+    /// Pairs of oracle ids with interchangeable names (rule 201.3b).
+    pub interchangeable: &'a [(&'a str, &'a str)],
+}
+
+/// Validates a decklist together with the choices and facts in `checks`.
+pub fn validate_deck_with(
+    parsed: &ParsedDecklist,
+    format: FormatKey,
+    db: Option<&CardDatabase>,
+    checks: &DeckChecks,
+) -> ValidationReport {
+    let pair_map =
+        mtg_ir::interchangeable::build_canonical_map(checks.interchangeable.iter().copied());
+    let canonical_oid = |oid: &str| -> String {
+        let folded = oid.trim().to_lowercase();
+        pair_map.get(&folded).cloned().unwrap_or(folded)
+    };
     let format_preset = format.format(2);
     let deck_rules = &format_preset.deck;
     let mut resolved_entries = Vec::new();
@@ -106,8 +139,12 @@ pub fn validate_deck(
     let mut distinct_oracle_ids = HashSet::new();
     let mut distinct_unknown_names = HashSet::new();
     let mut entry_details: Vec<EntryDetail> = Vec::new();
+    // Attraction cards form a deck of their own that does not count toward the deck size
+    // (rule 718.2).
+    let mut attraction_names: Vec<String> = Vec::new();
 
     for entry in &parsed.entries {
+        let mut attraction = false;
         match entry.section {
             DeckSection::Deck => deck_count += entry.quantity,
             DeckSection::Sideboard => sideboard_count += entry.quantity,
@@ -209,14 +246,38 @@ pub fn validate_deck(
 
                     distinct_oracle_ids.insert(oid.clone());
 
-                    // Legality check
+                    // Legality check (including interchangeable-name partners under rule 201.3b)
                     let mut is_restricted = false;
+                    let group_key = canonical_oid(&oid);
                     if let Some(scryfall_key) = deck_rules.legality_key {
-                        let status = card
+                        let mut status = card
                             .legalities
                             .get(scryfall_key)
                             .map(|s| s.as_str())
                             .unwrap_or("not_legal");
+
+                        if pair_map.contains_key(&oid.trim().to_lowercase()) {
+                            for (partner_oid, k) in &pair_map {
+                                if k == &group_key
+                                    && partner_oid != &oid.trim().to_lowercase()
+                                    && let Ok(Some(partner)) = database.get_card(partner_oid)
+                                {
+                                    let p_status = partner
+                                        .legalities
+                                        .get(scryfall_key)
+                                        .map(|s| s.as_str())
+                                        .unwrap_or("not_legal");
+                                    if p_status == "banned" {
+                                        status = "banned";
+                                        break;
+                                    } else if p_status == "restricted" && status != "banned" {
+                                        status = "restricted";
+                                    } else if p_status == "legal" && status == "not_legal" {
+                                        status = "legal";
+                                    }
+                                }
+                            }
+                        }
 
                         if status == "restricted" {
                             is_restricted = true;
@@ -252,7 +313,8 @@ pub fn validate_deck(
                     }
 
                     // Track for copy limit across deck and sideboard
-                    let stats = card_stats.entry(oid.clone()).or_insert_with(|| CardStats {
+                    // Cards with interchangeable names have the same name here (rule 201.3b).
+                    let stats = card_stats.entry(group_key).or_insert_with(|| CardStats {
                         total_qty: 0,
                         first_line: entry.line_number,
                         name: card.name.clone(),
@@ -260,7 +322,20 @@ pub fn validate_deck(
                         oracle_text: card.oracle_text.clone(),
                         is_restricted,
                     });
+                    stats.is_restricted |= is_restricted;
                     stats.total_qty += entry.quantity;
+                    if entry.section == DeckSection::Deck
+                        && card
+                            .type_line
+                            .split_whitespace()
+                            .any(|w| w.eq_ignore_ascii_case("Attraction"))
+                    {
+                        attraction = true;
+                        deck_count = deck_count.saturating_sub(entry.quantity);
+                        for _ in 0..entry.quantity {
+                            attraction_names.push(card.name.clone());
+                        }
+                    }
 
                     card_detail_opt = Some(card);
                 }
@@ -299,6 +374,8 @@ pub fn validate_deck(
             quantity: entry.quantity,
             typed_name: entry.name.clone(),
             card: card_detail_opt,
+            interchangeable_key: resolved_oracle_id.as_deref().map(&canonical_oid),
+            circled: entry.circled.clone(),
         });
 
         resolved_entries.push(ResolvedDeckEntry {
@@ -313,6 +390,8 @@ pub fn validate_deck(
             flags,
             support_status: support,
             note,
+            circled: entry.circled.clone(),
+            attraction,
         });
     }
 
@@ -329,9 +408,10 @@ pub fn validate_deck(
         {
             over_limit_oracle_ids.insert(oid.clone());
             let message = if deck_rules.commander.is_some() {
+                // The target already names the line.
                 format!(
-                    "Line {}: {} copies of {}. The limit is {} (rule 903.5b).",
-                    stats.first_line, stats.total_qty, stats.name, limit
+                    "{} copies of {}. The limit is {} (rule 903.5b).",
+                    stats.total_qty, stats.name, limit
                 )
             } else {
                 format!(
@@ -353,7 +433,7 @@ pub fn validate_deck(
     // Mark entries that exceeded copy limits as Illegal
     for entry in &mut resolved_entries {
         if let Some(oid) = &entry.oracle_id
-            && over_limit_oracle_ids.contains(oid)
+            && over_limit_oracle_ids.contains(&canonical_oid(oid))
             && !entry.flags.contains(&"Illegal".to_string())
         {
             entry.flags.insert(0, "Illegal".to_string());
@@ -407,8 +487,9 @@ pub fn validate_deck(
                 target: "Deck".to_string(),
                 line_number: None,
                 message: format!(
-                    "{} cards. The minimum is {}.",
-                    deck_count, deck_rules.min_size
+                    "{}. The minimum is {}.",
+                    card_count(deck_count),
+                    deck_rules.min_size
                 ),
                 is_unknown: false,
                 unknown_name: None,
@@ -422,14 +503,31 @@ pub fn validate_deck(
                 target: "Sideboard".to_string(),
                 line_number: None,
                 message: format!(
-                    "{} cards. The maximum sideboard size is {}.",
-                    sideboard_count, max_sb
+                    "{}. The maximum sideboard size is {}.",
+                    card_count(sideboard_count),
+                    max_sb
                 ),
                 is_unknown: false,
                 unknown_name: None,
                 candidates: None,
             });
         }
+    }
+
+    // The Attraction deck of a constructed deck (rule 718.2a). Freeform has no deck limits.
+    if format != FormatKey::Freeform
+        && !attraction_names.is_empty()
+        && let Some(message) =
+            mtg_core::attractions::attraction_deck_problem(&attraction_names, false)
+    {
+        problems.push(ValidationProblem {
+            target: "Attraction deck".to_string(),
+            line_number: None,
+            message,
+            is_unknown: false,
+            unknown_name: None,
+            candidates: None,
+        });
     }
 
     // 4. Commander rules (eligibility, count, pair validation, color identity, basic land types)
@@ -440,6 +538,7 @@ pub fn validate_deck(
             cmd_rules,
             &entry_details,
             commander_count,
+            checks.commander_colors,
             &mut problems,
             &mut illegal_lines,
         );
@@ -500,6 +599,16 @@ pub fn validate_deck(
     }
 }
 
+/// A number of cards with its noun, such as "1 card" or "11 cards".
+fn card_count(count: impl std::fmt::Display) -> String {
+    let count = count.to_string();
+    if count == "1" {
+        "1 card".to_string()
+    } else {
+        format!("{count} cards")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -536,6 +645,72 @@ mod tests {
             "set": "tst",
             "collector_number": oracle_id,
         })
+    }
+
+    #[test]
+    fn attraction_cards_form_their_own_deck() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let ride = make_test_card(
+            "00000000-0000-0000-0000-000000000020",
+            "Synthetic Ride",
+            "Artifact - Attraction",
+            "Visit - Gain 1 life.",
+            None,
+            None,
+            vec![],
+        );
+        db.insert_card_json(&ride).expect("insert");
+        let parsed = parse_decklist("2 Synthetic Ride");
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert_eq!(report.totals.deck_count, 0);
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.target == "Attraction deck" && p.message.contains("minimum is 10"))
+        );
+
+        let freeform = validate_deck(&parsed, FormatKey::Freeform, Some(&db));
+        assert_eq!(freeform.totals.deck_count, 0);
+        assert!(freeform.entries[0].attraction);
+        assert!(freeform.problems.is_empty());
+    }
+
+    #[test]
+    fn a_deck_of_one_card_says_card() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let bear = make_test_card(
+            "00000000-0000-0000-0000-000000000030",
+            "Synthetic Cub",
+            "Creature - Bear",
+            "",
+            Some("2"),
+            Some("2"),
+            vec!["G"],
+        );
+        db.insert_card_json(&bear).expect("insert");
+        let one = validate_deck(
+            &parse_decklist("1 Synthetic Cub"),
+            FormatKey::Modern,
+            Some(&db),
+        );
+        assert!(
+            one.problems
+                .iter()
+                .any(|p| p.target == "Deck" && p.message == "1 card. The minimum is 60.")
+        );
+        let two = validate_deck(
+            &parse_decklist("2 Synthetic Cub"),
+            FormatKey::Modern,
+            Some(&db),
+        );
+        assert!(
+            two.problems
+                .iter()
+                .any(|p| p.target == "Deck" && p.message == "2 cards. The minimum is 60.")
+        );
     }
 
     #[test]
@@ -1364,5 +1539,279 @@ mod tests {
                 "Deck {i} does not total 100 cards"
             );
         }
+    }
+
+    #[test]
+    fn test_interchangeable_names_in_deck_validation() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        let alpha_oid = "00000000-0000-0000-0000-000000001001";
+        let beta_oid = "00000000-0000-0000-0000-000000001002";
+        let banned_a = "00000000-0000-0000-0000-000000001003";
+        let banned_b = "00000000-0000-0000-0000-000000001004";
+        let restricted_a = "00000000-0000-0000-0000-000000001005";
+        let restricted_b = "00000000-0000-0000-0000-000000001006";
+
+        for card in [
+            make_test_card(
+                alpha_oid,
+                "Test Hero Alpha",
+                "Legendary Creature - Human Knight",
+                "",
+                Some("2"),
+                Some("2"),
+                vec!["W"],
+            ),
+            serde_json::json!({
+                "id": "print-beta",
+                "oracle_id": beta_oid,
+                "name": "Test Hero Beta",
+                "layout": "normal",
+                "mana_cost": "{2}",
+                "cmc": 2.0,
+                "type_line": "Legendary Creature - Human Knight",
+                "oracle_text": "",
+                "power": "2",
+                "toughness": "2",
+                "color_identity": ["W"],
+                "legalities": {
+                    "commander": "legal",
+                    "modern": "not_legal"
+                },
+                "set": "tst",
+                "collector_number": "1002",
+            }),
+            serde_json::json!({
+                "id": "print-banned-a",
+                "oracle_id": banned_a,
+                "name": "Test Banned Alpha",
+                "layout": "normal",
+                "mana_cost": "{1}",
+                "cmc": 1.0,
+                "type_line": "Artifact",
+                "oracle_text": "",
+                "color_identity": [],
+                "legalities": { "modern": "banned" },
+                "set": "tst",
+                "collector_number": "1003",
+            }),
+            make_test_card(
+                banned_b,
+                "Test Banned Beta",
+                "Artifact",
+                "",
+                None,
+                None,
+                vec![],
+            ),
+            serde_json::json!({
+                "id": "print-restricted-a",
+                "oracle_id": restricted_a,
+                "name": "Test Restricted Alpha",
+                "layout": "normal",
+                "mana_cost": "{0}",
+                "cmc": 0.0,
+                "type_line": "Artifact",
+                "oracle_text": "",
+                "color_identity": [],
+                "legalities": { "vintage": "restricted" },
+                "set": "tst",
+                "collector_number": "1005",
+            }),
+            serde_json::json!({
+                "id": "print-restricted-b",
+                "oracle_id": restricted_b,
+                "name": "Test Restricted Beta",
+                "layout": "normal",
+                "mana_cost": "{0}",
+                "cmc": 0.0,
+                "type_line": "Artifact",
+                "oracle_text": "",
+                "color_identity": [],
+                "legalities": { "vintage": "legal" },
+                "set": "tst",
+                "collector_number": "1006",
+            }),
+            make_test_card(
+                "00000000-0000-0000-0000-000000001010",
+                "Test White Commander",
+                "Legendary Creature - Soldier",
+                "",
+                Some("3"),
+                Some("3"),
+                vec!["W"],
+            ),
+            serde_json::json!({
+                "id": "print-plains",
+                "oracle_id": "00000000-0000-0000-0000-000000001011",
+                "name": "Test Plains",
+                "layout": "normal",
+                "mana_cost": "",
+                "cmc": 0.0,
+                "type_line": "Basic Land - Plains",
+                "oracle_text": "",
+                "color_identity": ["W"],
+                "legalities": { "commander": "legal", "modern": "legal", "vintage": "legal" },
+                "set": "tst",
+                "collector_number": "1011",
+            }),
+            make_test_card(
+                "00000000-0000-0000-0000-000000001012",
+                "Test Companion",
+                "Creature - Otter",
+                "Companion - Each nonland card in your starting deck has a different name.",
+                Some("3"),
+                Some("2"),
+                vec!["U"],
+            ),
+        ] {
+            db.insert_card_json(&card).expect("insert");
+        }
+
+        let pairs = [
+            (alpha_oid, beta_oid),
+            (banned_a, banned_b),
+            (restricted_a, restricted_b),
+        ];
+        let checks = DeckChecks {
+            interchangeable: &pairs,
+            ..Default::default()
+        };
+
+        // 1. Copy limit (4-of in Modern): 3 + 2 exceeds 4; 2 + 2 passes, and Beta inherits Modern legality from Alpha.
+        let over_four = parse_decklist("3 Test Hero Alpha\n2 Test Hero Beta\n55 Test Plains");
+        let rep = validate_deck_with(&over_four, FormatKey::Modern, Some(&db), &checks);
+        assert!(
+            rep.problems.iter().any(|p| p.message.contains("5 copies")),
+            "expected 5-copy problem: {:?}",
+            rep.problems
+        );
+        assert_eq!(rep.totals.illegal_count, 2);
+
+        let exact_four = parse_decklist("2 Test Hero Alpha\n2 Test Hero Beta\n56 Test Plains");
+        let rep = validate_deck_with(&exact_four, FormatKey::Modern, Some(&db), &checks);
+        assert!(
+            rep.problems.is_empty(),
+            "expected legal deck: {:?}",
+            rep.problems
+        );
+
+        // 2. Commander singleton rule (rule 903.5b): 1 Alpha + 1 Beta fails singleton.
+        let cmd_dup = parse_decklist(
+            "Commander\n1 Test White Commander\nDeck\n1 Test Hero Alpha\n1 Test Hero Beta\n97 Test Plains",
+        );
+        let rep = validate_deck_with(&cmd_dup, FormatKey::Commander, Some(&db), &checks);
+        assert!(
+            rep.problems
+                .iter()
+                .any(|p| p.message.contains("2 copies") && p.message.contains("rule 903.5b")),
+            "expected commander singleton problem: {:?}",
+            rep.problems
+        );
+
+        // 3. Companion singleton check: 1 Alpha + 1 Beta fails singleton-nonland companion.
+        let comp_dup = parse_decklist(
+            "Companion\n1 Test Companion\nDeck\n1 Test Hero Alpha\n1 Test Hero Beta\n58 Test Plains",
+        );
+        let rep = validate_deck_with(&comp_dup, FormatKey::Modern, Some(&db), &checks);
+        assert!(
+            rep.problems
+                .iter()
+                .any(|p| p.message.contains("fails companion condition")),
+            "expected companion singleton problem: {:?}",
+            rep.problems
+        );
+
+        // 4. Format legality: banned Alpha makes Beta banned in Modern; restricted Alpha limits Alpha + Beta to 1 in Vintage.
+        let banned_deck = parse_decklist("1 Test Banned Beta\n59 Test Plains");
+        let rep = validate_deck_with(&banned_deck, FormatKey::Modern, Some(&db), &checks);
+        assert!(
+            rep.problems.iter().any(|p| p.message.contains("banned")),
+            "expected banned problem for interchangeable card: {:?}",
+            rep.problems
+        );
+
+        let restricted_deck =
+            parse_decklist("1 Test Restricted Alpha\n1 Test Restricted Beta\n58 Test Plains");
+        let rep = validate_deck_with(&restricted_deck, FormatKey::Vintage, Some(&db), &checks);
+        assert!(
+            rep.problems
+                .iter()
+                .any(|p| p.message.contains("2 copies") && p.message.contains("limit is 1")),
+            "expected restricted limit problem across interchangeable pair: {:?}",
+            rep.problems
+        );
+    }
+
+    #[test]
+    fn test_circled_colors_in_commander_color_identity() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        for card in [
+            make_test_card(
+                "00000000-0000-0000-0000-000000002001",
+                "Test White Commander",
+                "Legendary Creature - Knight",
+                "",
+                Some("3"),
+                Some("3"),
+                vec!["W"],
+            ),
+            make_test_card(
+                "00000000-0000-0000-0000-000000002002",
+                "Test Boros Commander",
+                "Legendary Creature - Soldier",
+                "",
+                Some("3"),
+                Some("3"),
+                vec!["W", "R"],
+            ),
+            make_test_card(
+                "00000000-0000-0000-0000-000000002003",
+                "Test Spires",
+                "Land",
+                "{T}: Add one mana of either circled color.",
+                None,
+                None,
+                vec![],
+            ),
+            make_test_card(
+                "00000000-0000-0000-0000-000000002004",
+                "Test Plains",
+                "Basic Land - Plains",
+                "{T}: Add {W}.",
+                None,
+                None,
+                vec!["W"],
+            ),
+        ] {
+            db.insert_card_json(&card).expect("insert card");
+        }
+
+        // Off-color circled suffix [WB] under mono-white commander fails (rules 207.5, 903.4, 903.5c)
+        let bad = parse_decklist(
+            "Commander\n1 Test White Commander\nDeck\n1 Test Spires [WB]\n98 Test Plains",
+        );
+        let rep = validate_deck(&bad, FormatKey::Commander, Some(&db));
+        assert!(
+            rep.problems
+                .iter()
+                .any(|p| p.message.contains("Test Spires") && p.message.contains("rule 903.5c")),
+            "expected color identity failure for [WB] under mono-W commander: {:?}",
+            rep.problems
+        );
+
+        // Matching circled suffix [WR] under WR commander is legal (no color identity problem)
+        let good = parse_decklist(
+            "Commander\n1 Test Boros Commander\nDeck\n1 Test Spires [WR]\n98 Test Plains",
+        );
+        let rep = validate_deck(&good, FormatKey::Commander, Some(&db));
+        assert!(
+            rep.problems.is_empty(),
+            "expected [WR] under WR commander to be legal: {:?}",
+            rep.problems
+        );
     }
 }

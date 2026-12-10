@@ -1,0 +1,37 @@
+rule 401.5
+title A player may play with the top card of their library revealed, and cast it, and the new top card stays hidden while a spell is being cast
+
+card "Test Plains" Land - Plains
+card "Test Crystal" {1} Artifact: The top card of your library is revealed.\nYou may cast spells from the top of your library.
+card "Test Cub" {W} Creature - Bear 1/1
+card "Test Wolf" {W} Creature - Wolf 2/2
+card "Test Filler" {1} Artifact
+
+test "everyone sees the revealed top card and its player may cast it"
+    given seat 1 battlefield: Test Plains x2, Test Crystal x1
+    and seat 1 library: Test Filler x2, Test Wolf x1, Test Cub x1
+    given turn 1 main1, seat 1
+    then seat 2 sees seat 1 library top as "Test Cub"
+    and seat 1 sees seat 1 library top as "Test Cub"
+    and seat 1 can cast Test Cub
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cub x1
+    and seat 2 sees seat 1 library top as "Test Wolf"
+
+test "the new top card is not revealed until the spell has been cast"
+    given seat 1 battlefield: Test Plains x2, Test Crystal x1
+    and seat 1 library: Test Filler x2, Test Wolf x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub without paying
+    then seat 2 sees seat 1 library top as hidden
+    when seat 1 pays automatically
+    then seat 2 sees seat 1 library top as "Test Wolf"
+
+test "without the effect the top card stays hidden and cannot be cast"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 library: Test Wolf x1, Test Cub x1
+    given turn 1 main1, seat 1
+    then seat 2 sees seat 1 library top as hidden
+    and seat 1 cannot cast Test Cub

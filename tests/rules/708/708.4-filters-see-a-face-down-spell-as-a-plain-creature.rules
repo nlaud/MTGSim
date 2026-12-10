@@ -1,0 +1,38 @@
+rule 708.4
+title effects see a face-down spell as a 2/2 creature with no color, subtype or mana cost
+
+card "Test Plains" Land - Plains
+card "Test Seraph" {4}{W}{W} Creature - Angel 4/5: Flying\nMorph {2}{W}{W}
+card "Test Hush" {0} Instant: Counter target white spell.
+card "Test Veto" {0} Instant: Counter target Angel spell.
+card "Test Snub" {0} Instant: Counter target spell with mana value 6 or greater.
+card "Test Dispel" {0} Instant: Counter target creature spell with mana value 0.
+
+test "a filter for the hidden card does not match"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Seraph x1
+    and seat 2 hand: Test Hush x1, Test Veto x1, Test Snub x1, Test Dispel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seraph (Face down)
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Hush
+    and seat 2 cannot cast Test Veto
+    and seat 2 cannot cast Test Snub
+    when seat 2 casts Test Dispel targeting seat 1 "Test Seraph"
+    and all pass
+    then seat 1 graveyard has Test Seraph x1
+    and seat 2 log says: The face-down card Test Seraph is revealed
+
+test "the same card cast face up matches"
+    given seat 1 battlefield: Test Plains x6
+    and seat 1 hand: Test Seraph x1
+    and seat 2 hand: Test Hush x1, Test Dispel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seraph
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Dispel
+    when seat 2 casts Test Hush targeting seat 1 "Test Seraph"
+    and all pass
+    then seat 1 graveyard has Test Seraph x1

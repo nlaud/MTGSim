@@ -4,4 +4,4 @@ import type { Value } from "./Value";
 /**
  * Modification applied to life gain.
  */
-export type LifeGainModification = { "kind": "add" } & Value | { "kind": "double" };
+export type LifeGainModification = { "kind": "add" } & Value | { "kind": "double" } | { "kind": "drawThatMany" };

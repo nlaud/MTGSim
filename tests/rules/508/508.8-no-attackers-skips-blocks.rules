@@ -1,0 +1,36 @@
+rule 508.8
+rule 508.3f
+title Without attackers the declare blockers and combat damage steps are skipped, and an attacks and is not blocked trigger waits for the declare blockers step
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Sneak" {2}{R} Creature - Rogue 2/2: Whenever Test Sneak attacks and isn't blocked, you gain 3 life.
+
+test "declaring no attackers goes straight to the end of combat"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 declares no attackers
+    then the step is endofcombat
+    and seat 2 life is 20
+
+test "with an attacker the blockers are declared"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is asked to declareblockers
+
+test "an attacks and is not blocked ability does not trigger as the attackers are declared"
+    given seat 1 battlefield: Test Sneak x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Sneak against seat 2
+    then seat 1 life is 20
+    and the stack is empty
+    when all pass
+    then seat 1 life is 23

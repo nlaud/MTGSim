@@ -1,0 +1,11 @@
+rule 122.1d
+title A stun counter stops a permanent from untapping and is removed instead
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "the untap step removes a stun counter instead of untapping"
+    given seat 1 battlefield: Test Bear x1 tapped counters stun: 2
+    given turn 3 untap, seat 1
+    when all pass
+    then Test Bear is tapped
+    and Test Bear has 1 stun counters

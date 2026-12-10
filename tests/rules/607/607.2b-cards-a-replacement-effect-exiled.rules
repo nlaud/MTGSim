@@ -1,0 +1,41 @@
+rule 607.2b
+title The cards a replacement effect of an object exiles are the ones its linked ability finds
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Maw" {2} Creature - Horror 3/3: If a green creature would die, exile it instead.\n{T}: Return each card exiled with this creature to its owner's hand.
+card "Test Tender" {1} Creature - Zombie 2/2: As this creature enters, exile any number of green creature cards from your graveyard.\n{T}: Return each card exiled with this creature to its owner's hand.
+card "Test Slay" {0} Sorcery: Destroy target creature.
+
+test "a creature the replacement exiled instead of dying comes back, other exiled cards stay"
+    given seat 1 battlefield: Test Maw x1
+    and seat 1 hand: Test Slay x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 exile: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 exile has Test Bear x1, Test Ogre x1
+    when seat 1 activates Test Maw ability 1
+    and all pass
+    then seat 2 hand has Test Bear x1
+    and seat 2 exile has Test Ogre x1
+
+test "cards exiled as the permanent enters are linked to it"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Tender x1
+    and seat 1 graveyard: Test Bear x1, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tender
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the cards Test Bear
+    then seat 1 exile has Test Bear x1
+    given start of turn seat 1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Tender ability 1
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 exile is empty
+    and seat 1 graveyard has Test Ogre x1

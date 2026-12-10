@@ -1,0 +1,31 @@
+rule 616.2
+rule 616.1g
+title A replacement effect can become applicable because another one changed the event
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Tonic" {W} Instant: You gain 2 life.
+card "Test Lens" {W} Artifact: If you would gain life, you draw that many cards instead.
+card "Test Watcher" {W} Artifact: If you would draw a card, exile the top card of your library instead.
+
+test "gaining life becomes drawing and the draw is then replaced as well"
+    given seat 1 battlefield: Test Lens x1, Test Watcher x1, Test Plains x1
+    and seat 1 hand: Test Tonic x1
+    and seat 1 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and seat 1 exile has Test Bear x2
+
+test "without the second effect the cards are drawn"
+    given seat 1 battlefield: Test Lens x1, Test Plains x1
+    and seat 1 hand: Test Tonic x1
+    and seat 1 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and seat 1 hand has Test Bear x2

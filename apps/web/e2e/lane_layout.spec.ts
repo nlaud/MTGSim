@@ -94,6 +94,14 @@ test.describe('Battlefield lanes stay on one row', () => {
           if (count >= 40) {
             // Past the smallest tile, the row scrolls inside itself.
             expect(m.scrollWidth).toBeGreaterThan(m.clientWidth);
+            // A plain mouse wheel reaches the far tiles and comes back.
+            await row.hover();
+            const before = await row.evaluate((el) => el.scrollLeft);
+            await page.mouse.wheel(0, 200);
+            await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
+            await page.mouse.wheel(0, -10000);
+            await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBe(0);
+            await page.mouse.move(0, 0);
           }
           if (count === 1) expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
           // The page does not scroll sideways.

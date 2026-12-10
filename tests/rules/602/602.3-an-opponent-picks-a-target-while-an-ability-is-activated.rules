@@ -1,0 +1,53 @@
+rule 602.3
+rule 602.3a
+rule 602.3b
+title An opponent picks the targets that are theirs to choose while an ability is activated
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Edict" {W} Sorcery: Destroy target creature of an opponent's choice they control.
+card "Test Pair" {1}{W} Sorcery: Destroy target creature you control and destroy target creature of an opponent's choice they control.
+card "Test Warden" {1} Creature - Human 1/1: {T}: Destroy target creature of an opponent's choice they control.
+card "Test Duelist" {1} Creature - Human 1/1: {T}: Destroy target creature you control and destroy target creature of an opponent's choice they control.
+
+test "an activated ability lets the opponent pick when the ability is activated"
+    given seat 1 battlefield: Test Warden x1
+    and seat 2 battlefield: Test Ogre x1, Test Wall x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Warden
+    then seat 2 is asked to choose targets
+    and the question cannot be cancelled
+    when seat 2 targets seat 2 "Test Ogre"
+    and all pass
+    then seat 2 graveyard has Test Ogre x1
+    and seat 2 battlefield has Test Wall x1
+
+test "an activated ability asks the controller first and the opponent second"
+    given seat 1 battlefield: Test Duelist x1, Test Bear x1
+    and seat 2 battlefield: Test Ogre x1, Test Wall x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Duelist
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 1 "Test Bear"
+    then seat 2 is asked to choose targets
+    when seat 2 targets seat 2 "Test Wall"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 2 graveyard has Test Wall x1
+    and seat 2 battlefield has Test Ogre x1
+
+test "with several opponents the controller decides which opponent picks for an ability"
+    given seat 1 battlefield: Test Warden x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 3 battlefield: Test Wall x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Warden
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2
+    then seat 2 is asked to choose targets
+    when seat 2 targets seat 2 "Test Ogre"
+    and all pass
+    then seat 2 graveyard has Test Ogre x1
+    and seat 3 battlefield has Test Wall x1

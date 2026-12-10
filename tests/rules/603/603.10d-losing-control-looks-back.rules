@@ -1,0 +1,44 @@
+rule 603.10d
+title An ability that triggers when a player loses control of an object looks back in time
+
+card "Test Mountain" Land - Mountain
+card "Test Watcher" {1}{W} Creature - Human 2/2: When you lose control of ~, you gain 3 life.
+card "Test Lookout" {1}{W} Enchantment: Whenever you lose control of a creature, you gain 2 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Seize" {0} Sorcery: Gain control of target creature. You gain 1 life.
+
+test "a creature's own trigger fires for the player who lost it"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 1 life: 10
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Seize x1
+    and seat 2 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Seize targeting seat 1 "Test Watcher"
+    and all pass
+    and all pass
+    then seat 1 life is 13
+    and seat 2 life is 11
+
+test "another permanent triggers when its controller loses a creature"
+    given seat 1 battlefield: Test Bear x1, Test Lookout x1
+    and seat 1 life: 10
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Seize x1
+    and seat 2 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Seize targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 11
+
+test "the new controller does not trigger"
+    given seat 2 battlefield: Test Lookout x1, Test Mountain x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 hand: Test Seize x1
+    and seat 2 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Seize targeting seat 1 "Test Bear"
+    and all pass
+    then seat 2 life is 11

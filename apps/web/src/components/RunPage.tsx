@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ApiError,
   NO_GAME_FILTERS,
   deleteRun,
   fetchRunStatus,
@@ -114,6 +115,8 @@ export function RunPage({
   const source = useMemo<GameSource>(() => ({ kind: 'run', name: run }), [run]);
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  // The server has no run of this name, for example one that was deleted.
+  const [missing, setMissing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   // The run is being deleted or renamed.
   const [busy, setBusy] = useState(false);
@@ -121,7 +124,11 @@ export function RunPage({
   // Bumped when a run that played has finished: its pack is complete now.
   const [finishedCount, setFinishedCount] = useState(0);
   const playing = status?.progress != null;
-  const { info, error: infoError } = usePackInfo(source, finishedCount);
+  const { info, error: infoError } = usePackInfo(
+    source,
+    finishedCount,
+    status !== null && !playing,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +140,7 @@ export function RunPage({
           if (cancelled) return;
           setStatus(next);
           setStatusError(null);
+          setMissing(false);
           if (next.progress) {
             wasPlaying = true;
             timer = window.setTimeout(poll, POLL_MS);
@@ -142,8 +150,9 @@ export function RunPage({
           }
         },
         (err: unknown) => {
-          if (!cancelled)
-            setStatusError(err instanceof Error ? err.message : 'Failed to read the run');
+          if (cancelled) return;
+          setMissing(err instanceof ApiError && err.status === 404);
+          setStatusError(err instanceof Error ? err.message : 'Failed to read the run');
         },
       );
     };
@@ -184,7 +193,24 @@ export function RunPage({
   };
 
   // The run is known and does not play: it can be renamed and deleted.
-  const settled = (status !== null || statusError !== null) && !playing;
+  const settled = (status !== null || statusError !== null) && !playing && !missing;
+
+  if (missing) {
+    return (
+      <div className="replay-browser" role="region" aria-label="Games">
+        <BrowserHead
+          backLabel="All runs"
+          onBack={onClose}
+          title={<h2 className="browser-name">{run}</h2>}
+          facts={null}
+          action={null}
+        />
+        <p className="runs-empty">
+          This server has no run named {run}. It may have been deleted or renamed.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="replay-browser" role="region" aria-label="Games">

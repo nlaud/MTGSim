@@ -1,0 +1,20 @@
+rule 611.2e
+title A "is" effect from the resolving spell applies as the permanent enters, so enter triggers see it
+
+card "Test Swamp" Land - Swamp
+card "Test Husk" {B} Creature - Zombie 1/1
+card "Test Raise" {B} Sorcery: Return target Elf card from your graveyard to the battlefield. It is a Zombie in addition to its other types.
+card "Test Elf" {G} Creature - Elf 1/1
+card "Test Charm" {1} Enchantment: Whenever a Zombie you control enters, you gain 2 life.
+
+test "the returned creature is already a Zombie when it enters"
+    given seat 1 battlefield: Test Swamp x1, Test Charm x1
+    and seat 1 hand: Test Raise x1
+    and seat 1 graveyard: Test Elf x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Elf"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 12

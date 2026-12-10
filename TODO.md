@@ -5,6 +5,8 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 ## Table UI
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
+- [ ] Each player's exile pile shows on the table and opens like the graveyard.
+- [ ] The mana pool shows which mana has a spending limit.
 - [ ] Table layout for 5 and 6 seats, so the new game form can offer every seat count a format allows.
 
 ## Simulator
@@ -15,8 +17,10 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
 ## Phase 7 - Coverage growth and new releases
 
-- [ ] Wave 1 (core rules): R1 (100-123, 200-213), R2 (300-310, 400-406, 408, 500-514), R3 (600-616), R4 (700, 703-729, 731-734, 800-802, 806, 903).
 - [ ] Wave 2 (keywords): K1 (701 actions), K2 (702.1-702.98 abilities), K3 (702.99+ abilities).
+- [ ] The rooms of the Undercity and of the three regular dungeons that do nothing yet get their effects (Wave 2).
+- [ ] Searching a library, looking at the top cards of a library and choosing among them, with table UI (Wave 2).
+- [ ] The rooms of the dungeon whose card text names no exits get the exits that its card shows.
 - [ ] Wave 3 (card coverage): C1 (triggers/conditions), C2 (one-shot effects), C3 (statics/costs/replacements), C4 (object phrases/layouts).
 - [ ] Wave 4 (hardening): H1 (fuzz and invariants), H2 (differential tests and ruling scenarios), H3 (release check and docs).
 

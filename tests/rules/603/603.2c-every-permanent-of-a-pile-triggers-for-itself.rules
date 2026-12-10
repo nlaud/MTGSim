@@ -1,0 +1,178 @@
+rule 603.2c
+rule 603.3
+rule 603.10a
+title Identical permanents each trigger on their own, and each ability acts on its own object
+
+card "Test Forest" Land - Forest
+card "Test Ox" {1} Creature - Ox 2/4
+card "Test Cub" {1} Creature - Cat 1/1
+card "Test Spring" {1} Enchantment: At the beginning of your upkeep, you gain 3 life.
+card "Test Sapling" {1} Creature - Plant 1/1: At the beginning of your upkeep, put a +1/+1 counter on ~.
+card "Test Mate" {1} Creature - Cat 2/2: Whenever you gain life, put a +1/+1 counter on ~.
+card "Test Counter Mate" {1} Creature - Cat 2/2: Whenever you gain life, put a -1/-1 counter on ~.
+card "Test Tonic" {0} Instant: You gain 1 life.
+card "Test Double Tonic" {0} Instant: You gain 1 life. You gain 2 life.
+card "Test Charger" {1} Creature - Boar 1/1: Whenever ~ attacks, it gets +1/+1 until end of turn.
+card "Test Banner" {1} Enchantment: Whenever a creature you control attacks, it gets +1/+0 until end of turn.
+card "Test Drill" {1} Enchantment: Whenever a creature you control attacks, put a +1/+1 counter on that creature.
+card "Test Spoils" {1} Enchantment: Whenever a creature deals combat damage to a player, you gain that much life.
+card "Test Raid" {1} Enchantment: Whenever one or more creatures you control deal combat damage to a player, you gain 1 life.
+card "Test Mayfly" {1} Creature - Insect 1/1: At the beginning of your end step, sacrifice ~.
+card "Test Mourner" {1} Creature - Cleric 1/1: Whenever another creature dies, you gain 1 life.
+card "Test Roach" {1} Creature - Insect 1/1: When ~ dies, return it to its owner's hand.
+card "Test Tomb" {1} Enchantment: Whenever a creature you control dies, return it to its owner's hand.
+card "Test Wrath" {0} Sorcery: Destroy all creatures.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Trainee" {1} Creature - Monk 1/1: {0}: Put a +1/+1 counter on ~.
+
+test "each of two identical permanents triggers at the beginning of the upkeep"
+    given seat 1 battlefield: Test Spring x2
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 life is 26
+
+test "each of three identical creatures gets its own counter in the upkeep"
+    given seat 1 battlefield: Test Sapling x3
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 has 1 pile of Test Sapling
+    and Test Sapling is 2/2
+
+test "each of three identical creatures gets its own counter when its controller gains life"
+    given seat 1 battlefield: Test Mate x3
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and all pass
+    then seat 1 has 1 pile of Test Mate
+    and Test Mate is 3/3
+
+test "identical creatures that trigger twice each get two counters"
+    given seat 1 battlefield: Test Mate x2
+    and seat 1 hand: Test Double Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Tonic
+    and all pass
+    then seat 1 has 1 pile of Test Mate
+    and Test Mate is 4/4
+
+test "abilities that resolve one at a time reach every creature of the pile each time"
+    given seat 1 battlefield: Test Counter Mate x3
+    and seat 1 hand: Test Double Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Tonic
+    and all pass
+    then seat 1 graveyard has Test Counter Mate x3, Test Double Tonic x1
+
+test "a creature of the pile that dies in response takes its own ability with it"
+    given seat 1 battlefield: Test Mate x2
+    and seat 1 hand: Test Tonic x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack has Test Mate
+    when seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Mate"
+    and all pass
+    then seat 1 battlefield has Test Mate x1
+    and Test Mate is 3/3
+
+test "a trillion identical creatures get their counters in one step"
+    given seat 1 battlefield: Test Mate x1000000000000
+    and seat 1 hand: Test Double Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Tonic
+    and all pass
+    then seat 1 has 1 pile of Test Mate
+    and Test Mate is 4/4
+
+test "each of two identical attackers triggers once and gets its own bonus"
+    given seat 1 battlefield: Test Charger x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Charger x2 against seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 has 1 pile of Test Charger
+    and Test Charger is 2/2
+
+test "an ability that triggers for each attacker acts on that attacker"
+    given seat 1 battlefield: Test Banner x1, Test Ox x1, Test Cub x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ox against seat 2 and Test Cub against seat 2
+    and all pass
+    then Test Ox is 3/4
+    and Test Cub is 2/1
+    and seat 2 life is 15
+
+test "two identical enchantments each trigger for each attacker of a pile"
+    given seat 1 battlefield: Test Drill x2, Test Ox x3
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ox x3 against seat 2
+    and all pass
+    then seat 1 has 1 pile of Test Ox
+    and Test Ox is 4/6
+    and seat 2 life is 8
+
+test "an amount of the event belongs to the ability that the event triggered"
+    given seat 1 battlefield: Test Spoils x1, Test Ox x1, Test Cub x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ox against seat 2 and Test Cub against seat 2
+    and all pass
+    then seat 1 life is 23
+
+test "one or more creatures trigger an ability once, and each identical permanent has that ability"
+    given seat 1 battlefield: Test Raid x2, Test Ox x1, Test Cub x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ox against seat 2 and Test Cub x2 against seat 2
+    and all pass
+    then seat 1 life is 22
+
+test "each of three identical creatures is sacrificed by its own ability"
+    given seat 1 battlefield: Test Mayfly x3
+    given turn 1 endstep, seat 1
+    when all pass
+    then seat 1 graveyard has Test Mayfly x3
+
+test "identical creatures that die together see each other die"
+    given seat 1 battlefield: Test Mourner x3
+    and seat 1 hand: Test Wrath x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wrath
+    and all pass
+    then seat 1 life is 26
+
+test "identical creatures see another creature die, and a dead one of the pile counts for the others"
+    given seat 1 battlefield: Test Mourner x3, Test Ox x1
+    and seat 1 hand: Test Zap x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 1 "Test Ox"
+    and all pass
+    then seat 1 life is 23
+    when seat 1 casts Test Zap targeting seat 1 "Test Mourner"
+    and all pass
+    then seat 1 life is 25
+
+test "a creature that dies returns to its owner's hand with its own ability"
+    given seat 1 battlefield: Test Roach x3
+    and seat 1 hand: Test Wrath x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wrath
+    and all pass
+    then seat 1 hand has Test Roach x3
+
+test "an ability returns the creature whose death triggered it"
+    given seat 1 battlefield: Test Tomb x1, Test Ox x1, Test Cub x2
+    and seat 1 hand: Test Wrath x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wrath
+    and all pass
+    then seat 1 hand has Test Ox x1, Test Cub x2
+
+test "an activated ability of one creature of a pile acts on one creature"
+    given seat 1 battlefield: Test Trainee x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Trainee
+    and all pass
+    then seat 1 has 2 piles of Test Trainee

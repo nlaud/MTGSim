@@ -1,0 +1,40 @@
+rule 101.4
+rule 101.4a
+rule 101.4b
+title When several players choose at once, the active player chooses first, then the others in turn order
+
+card "Test Swamp" Land - Swamp
+card "Test Plague" {1}{B} Sorcery: Each player discards a card.
+card "Test Purge" {1}{B} Sorcery: Each player sacrifices a creature.
+card "Test Dull" {1} Artifact
+card "Test Fine" {1}{G} Creature - Bear 2/2
+card "Test Spare" {1}{G} Creature - Bear 2/2
+
+test "each player discards one card of their own choice"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Plague x1, Test Dull x1, Test Fine x1
+    and seat 2 hand: Test Dull x1, Test Fine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Plague
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 discards Test Dull
+    and seat 2 discards Test Fine
+    then seat 1 graveyard has Test Dull x1
+    and seat 2 graveyard has Test Fine x1
+    and seat 2 hand has Test Dull x1
+
+test "each player picks a creature to sacrifice"
+    given seat 1 battlefield: Test Swamp x2, Test Fine x1, Test Spare x1
+    and seat 1 hand: Test Purge x1
+    and seat 2 battlefield: Test Fine x1, Test Spare x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 sacrifices Test Spare
+    and seat 2 sacrifices Test Fine
+    then seat 1 graveyard has Test Spare x1
+    and seat 1 battlefield has Test Fine x1
+    and seat 2 graveyard has Test Fine x1
+    and seat 2 battlefield has Test Spare x1

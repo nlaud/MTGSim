@@ -1,0 +1,19 @@
+rule 602.5e
+title An ability limited to instant timing can be used whenever its controller has priority
+
+card "Test Plains" Land - Plains
+card "Test Spring" {1} Artifact: {1}: You gain 1 life. Activate only as an instant.
+
+test "an ability limited to instant timing can be used on the other player's turn"
+    given seat 1 battlefield: Test Spring x1, Test Plains x2
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    then seat 1 can activate Test Spring
+
+test "an ability limited to instant timing needs no instant card"
+    given seat 1 battlefield: Test Spring x1, Test Plains x2
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spring
+    and all pass
+    then seat 1 life is 11

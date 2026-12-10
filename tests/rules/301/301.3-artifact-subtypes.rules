@@ -1,0 +1,21 @@
+rule 301.3
+title An artifact can have multiple artifact subtypes
+
+card "Test Island" Land - Island
+card "Test Multi Gear" {1} Artifact - Gadget Clue
+card "Test Smash Gadget" {U} Instant: Destroy target Gadget.
+card "Test Smash Clue" {U} Instant: Destroy target Clue.
+
+test "an artifact with two subtypes matches filters for each subtype"
+    given seat 1 battlefield: Test Island x2, Test Multi Gear x2
+    and seat 1 hand: Test Smash Gadget x1, Test Smash Clue x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smash Gadget targeting seat 1 "Test Multi Gear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Smash Gadget x1, Test Multi Gear x1
+    when seat 1 casts Test Smash Clue targeting seat 1 "Test Multi Gear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Smash Clue x1, Test Multi Gear x2
+    and seat 1 battlefield has Test Island x2

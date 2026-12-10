@@ -3,6 +3,8 @@ import type { Ability } from "./Ability";
 import type { ArtSource } from "./ArtSource";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { Filter } from "./Filter";
+import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
@@ -11,6 +13,10 @@ import type { SuperType } from "./SuperType";
  * Definition of a token.
  */
 export type TokenDef = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, 
+/**
+ * What an Aura token can enchant, for a copy of an Aura (rule 702.5a).
+ */
+enchant?: Filter, 
 /**
  * The card whose ability created the token, so the table can show the token art that
  * card uses. It is not a characteristic (rule 111.4): tokens from different cards play
@@ -21,4 +27,23 @@ source: string | null,
  * For a token that is a copy of another object: the object whose art the token shows.
  * It is not a characteristic.
  */
-copyArt?: ArtSource, };
+copyArt?: ArtSource, 
+/**
+ * The back face of a double-faced token, such as a copy of a double-faced permanent spell
+ * (rule 707.10g). The token shows it when its current face is the second.
+ */
+back?: TokenDef, 
+/**
+ * For a token that is a copy of a Room: the Room card. Both halves are part of its
+ * copiable values (rule 709.5b), and the token starts with neither half unlocked.
+ */
+room?: string, 
+/**
+ * Canonical key shared by objects with interchangeable names (rule 201.3).
+ */
+interchangeableKey?: string, 
+/**
+ * The object that the names in the token's abilities mean: the one whose effect gave the
+ * token an ability that names it (rule 201.5a).
+ */
+granter?: GroupId, };

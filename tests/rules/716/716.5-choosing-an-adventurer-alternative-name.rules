@@ -1,0 +1,23 @@
+rule 716.5
+title A player may choose the alternative name of an adventurer card when choosing a card name
+
+card "Test Knight" {1}{W} Creature - Human Knight 2/2
+card "Test Charge" {W} Instant - Adventure: You gain 2 life.
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Charge and Test Bear. Create a copy of the card you named. You may cast the copy for free.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+
+test "the alternative name of an adventurer card can be chosen"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face Test Charge
+    and all pass
+    then seat 1 life is 12

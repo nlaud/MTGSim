@@ -1,0 +1,68 @@
+rule 303.4k
+rule 614.1e
+title An Aura turned face up under an effect that allows it to attach uses its face-up enchant ability
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Angel" {2}{W} Creature - Angel 3/3
+card "Test Doom Mantle" {2}{B} Enchantment - Aura: Enchant creature\nMorph {1}\nAs this Aura is turned face up, attach it to a creature.\nEnchanted creature gets +2/+2.
+card "Test Loyal Mantle" {2}{W} Enchantment - Aura: Enchant creature you control\nMorph {1}\nAs this Aura is turned face up, attach it to a creature.\nEnchanted creature gets +2/+2.
+card "Test Bare Mantle" {2}{W} Enchantment - Aura: Enchant creature\nMorph {1}\nEnchanted creature gets +2/+2.
+card "Test Free Mantle" {2}{W} Enchantment - Aura: Enchant creature\nMorph {1}\nAs this Aura is turned face up, you may attach it to a creature you control.\nEnchanted creature gets +2/+2.
+card "Test Reveal" {U} Instant: Turn target face-down permanent face up.
+
+test "an Aura turned face up with an attach effect lets its controller choose a legal permanent"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1, Test Cub x1
+    and seat 1 hand: Test Doom Mantle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom Mantle (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Doom Mantle is 2/2
+    when seat 1 turns Test Doom Mantle face up
+    then seat 1 is asked to attachment
+    when seat 1 enchants seat 1 "Test Cub"
+    then Test Cub is 3/3
+    and Test Bear is 2/2
+    and seat 1 battlefield has Test Doom Mantle x1
+
+test "the controller must still obey the Aura's face-up enchant ability"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1
+    and seat 2 battlefield: Test Angel x1
+    and seat 1 hand: Test Loyal Mantle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Loyal Mantle (Face down)
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 turns Test Loyal Mantle face up
+    then Test Bear is 4/4
+    and Test Angel is 3/3
+
+test "an Aura turned face up without an attach effect goes to its owner's graveyard"
+    given seat 1 battlefield: Test Plains x3, Test Island x1, Test Bear x1
+    and seat 1 hand: Test Bare Mantle x1, Test Reveal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bare Mantle (Face down)
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Reveal targeting seat 1 "Test Bare Mantle"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bare Mantle x1
+    and Test Bear is 2/2
+
+test "an Aura whose controller may attach it can be left unattached"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1
+    and seat 1 hand: Test Free Mantle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Free Mantle (Face down)
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 turns Test Free Mantle face up
+    then seat 1 is asked to attachment
+    when seat 1 declines to enchant
+    and seat 1 passes priority
+    then seat 1 graveyard has Test Free Mantle x1
+    and Test Bear is 2/2

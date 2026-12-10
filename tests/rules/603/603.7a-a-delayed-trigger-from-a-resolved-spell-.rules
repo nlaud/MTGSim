@@ -1,5 +1,6 @@
 rule 603.7a
 rule 603.7b
+rule 610.2
 title A delayed trigger from a resolved spell copies the next instant or sorcery cast this turn
 
 card "Test Mountain" Land - Mountain

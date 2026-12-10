@@ -1,0 +1,26 @@
+rule 613.2b
+title The face-down characteristics apply after copy effects, and later layers apply on top
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Morpher" {2}{G}{G} Creature - Beast 4/4: Morph {1}{G}
+card "Test Giant" {4}{G}{G} Creature - Giant 6/6
+card "Test Mirror" {U} Sorcery: Each face-down creature you control becomes a copy of target creature until end of turn.
+card "Test Bulwark" {0} Enchantment: Creatures you control get +0/+2.
+
+test "a copy effect does not replace the face-down values, and a later layer adds to them"
+    given seat 1 battlefield: Test Forest x3, Test Island x1
+    and seat 1 hand: Test Morpher x1, Test Mirror x1, Test Bulwark x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mirror targeting seat 2 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Morpher is face down
+    and Test Morpher is 2/2
+    when seat 1 casts Test Bulwark
+    and all pass
+    then Test Morpher is 2/4

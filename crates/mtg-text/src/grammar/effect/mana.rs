@@ -85,13 +85,73 @@ pub(crate) fn parse_add_mana(
     let amount = parse_value(stream)?;
     let _ = stream.match_word("mana");
 
+    let cp_chosen = stream.checkpoint();
+    if stream.match_word("of")
+        && stream.match_word("the")
+        && stream.match_word("chosen")
+        && stream.match_word("color")
+    {
+        return Ok(VerbAst::AddMana {
+            player,
+            production: ManaProductionAst::ChosenColor { amount },
+        });
+    }
+    stream.restore(cp_chosen);
+    // "one mana of either of the circled colors" / "one mana of either circled color" (rule 207.5)
+    let cp_circled = stream.checkpoint();
+    if stream.match_word("of")
+        && stream.match_word("either")
+        && ((stream.match_word("of")
+            && stream.match_word("the")
+            && stream.match_word("circled")
+            && stream.match_word("colors"))
+            || (stream.match_word("circled") && stream.match_word("color")))
+    {
+        return Ok(VerbAst::AddMana {
+            player,
+            production: ManaProductionAst::Circled,
+        });
+    }
+    stream.restore(cp_circled);
+
     if stream.match_word("of") && stream.match_word("any") {
         let mode = if stream.match_exact_token(&Token::Number(1)) {
             ChoiceMode::Same
         } else {
             ChoiceMode::AnyCombination
         };
+        // "any color that a land an opponent controls could produce" (rule 106.7)
+        let cp_could = stream.checkpoint();
+        let any_type = stream.peek_word() == Some("type");
+        if (any_type || stream.peek_word() == Some("color")) && amount == ValueAst::Fixed(1) {
+            stream.next();
+            if stream.match_word("that") {
+                if let Ok(filter) = crate::grammar::object_phrase::parse_noun_phrase(stream)
+                    && stream.match_word("could")
+                    && stream.match_word("produce")
+                {
+                    return Ok(VerbAst::AddMana {
+                        player,
+                        production: ManaProductionAst::CouldProduce { filter, any_type },
+                    });
+                }
+            }
+            stream.restore(cp_could);
+        }
         if stream.match_word("color") {
+            let cp_id = stream.checkpoint();
+            if stream.match_word("in")
+                && stream.match_word("your")
+                && stream.match_word("commander's")
+                && stream.match_word("color")
+                && stream.match_word("identity")
+            {
+                return Ok(VerbAst::AddMana {
+                    player,
+                    production: ManaProductionAst::CommanderColorIdentity { amount, mode },
+                });
+            }
+            stream.restore(cp_id);
             return Ok(VerbAst::AddMana {
                 player,
                 production: ManaProductionAst::Flexible {

@@ -1,0 +1,61 @@
+rule 300.2
+rule 300.2a
+rule 300.2b
+rule 305.9
+title An object with two card types is hit by effects aimed at either type, an artifact land is only played, and a kindred card follows its other type
+
+card "Test Forest" Land - Forest
+card "Test Golem" {2} Artifact Creature - Golem 2/2
+card "Test Smash" {G} Instant: Destroy target artifact.
+card "Test Slay" {G} Instant: Destroy target creature.
+card "Test Vault" Artifact Land
+card "Test Mirror" {1}{G} Kindred Enchantment - Merfolk: Whenever you cast a spell, you gain 1 life.
+card "Test Sting" {1}{G} Kindred Instant - Goblin: Test Sting deals 2 damage to target player.
+
+test "an artifact creature is destroyed by an effect aimed at artifacts"
+    given seat 1 battlefield: Test Golem x1
+    and seat 2 battlefield: Test Forest x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Smash targeting seat 1 "Test Golem"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Golem x1
+
+test "an artifact creature is destroyed by an effect aimed at creatures"
+    given seat 1 battlefield: Test Golem x1
+    and seat 2 battlefield: Test Forest x1
+    and seat 2 hand: Test Slay x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Slay targeting seat 1 "Test Golem"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Golem x1
+
+test "an artifact land is played as a land and cannot be cast"
+    given seat 1 hand: Test Vault x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Vault
+    when seat 1 plays the land Test Vault
+    then seat 1 battlefield has Test Vault x1
+    and seat 1 hand is empty
+
+test "a kindred enchantment is cast and resolves onto the battlefield like an enchantment"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mirror x1
+
+test "a kindred instant resolves like an instant and goes to the graveyard"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Sting x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sting targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Sting x1

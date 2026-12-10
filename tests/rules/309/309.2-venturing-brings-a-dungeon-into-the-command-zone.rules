@@ -1,0 +1,80 @@
+rule 309.2
+rule 309.2a
+rule 309.2b
+rule 309.2c
+rule 309.3
+rule 309.4
+rule 309.4a
+rule 309.4c
+rule 309.5
+rule 309.5a
+title Venturing brings a dungeon card into the command zone, the marker starts on the top room, and room abilities trigger as the marker enters
+
+card "Test Plains" Land - Plains
+card "Test Delve" {W} Instant: Venture into the dungeon.
+card "Test Crypt" Dungeon: Test Entry -> Test Hall, Test Vault: You gain 1 life.\nTest Hall -> Test Pit: You gain 2 life.\nTest Vault -> Test Pit: You gain 3 life.\nTest Pit: You gain 4 life.
+card "Test Maze" Dungeon: Test Gate: You gain 5 life.\nTest Core: You gain 6 life.
+
+test "the first venture brings in the only dungeon card and its top room ability triggers"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Delve x1
+    and seat 1 dungeons: Test Crypt
+    given turn 1 main1, seat 1
+    then seat 1 has no dungeon
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Crypt in room Test Entry
+    and seat 1 life is 21
+
+test "with two dungeon cards outside the game the venturing player chooses one"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Delve x1
+    and seat 1 dungeons: Test Crypt, Test Maze
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to dungeon
+    when seat 1 chooses the dungeon Test Maze
+    then seat 1 dungeon is Test Maze in room Test Gate
+    when all pass
+    then seat 1 life is 25
+
+test "a second venture moves the marker instead of bringing in another dungeon"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Delve x2
+    and seat 1 dungeons: Test Crypt, Test Maze
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the dungeon Test Crypt
+    and all pass
+    and seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to room
+    when seat 1 chooses the room Test Vault
+    then seat 1 dungeon is Test Crypt in room Test Vault
+    when all pass
+    then seat 1 life is 24
+
+test "a dungeon card is not a spell and cannot be cast"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Crypt x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Crypt
+
+test "a player whose deck lists no dungeon card chooses among all the dungeons"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Delve x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to dungeon
+    when seat 1 chooses the dungeon Test Crypt
+    then seat 1 dungeon is Test Crypt in room Test Entry
+    when all pass
+    then seat 1 life is 21

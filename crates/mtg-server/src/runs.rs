@@ -5,7 +5,7 @@
 //! so the list stays fast for a run of 100,000 games: the index is in memory and only one page of
 //! entries leaves the server.
 
-use crate::replays::{CreateReplayResponse, ReplaySession, build_catalog};
+use crate::replays::{CreateReplayResponse, ReplaySession};
 use crate::run_jobs::RunProgress;
 use crate::{AppState, error_response};
 use axum::extract::{Path as AxumPath, Query, State};
@@ -559,7 +559,7 @@ pub async fn create_session(state: AppState, file: ReplayFile) -> Response {
     let worker_state = state.clone();
     let built = tokio::task::spawn_blocking(move || -> Result<ReplaySession, String> {
         let ids: BTreeSet<String> = file.decks.iter().flatten().cloned().collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
+        let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
         ReplaySession::new(id, file, catalog)
     })
     .await;

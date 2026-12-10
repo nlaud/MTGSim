@@ -1,0 +1,42 @@
+rule 310.10
+title A battle cannot be attached to a permanent even if it is also an Aura or Equipment
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Halo" {W} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Blade" {0} Artifact - Equipment: Equipped creature gets +1/+1.\nEquip {0}
+card "Test Plating" {0} Sorcery: Put a defense counter on target permanent.
+card "Test Warper" {U} Enchantment: Auras you control are battles in addition to their other types.
+card "Test Forge" {U} Enchantment: Equipment you control are battles in addition to their other types.
+
+test "an Aura that also becomes a battle unattaches and goes to the graveyard"
+    given seat 1 battlefield: Test Plains x1, Test Island x1, Test Bear x1
+    and seat 1 hand: Test Halo x1, Test Plating x1, Test Warper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Halo targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Plating targeting seat 1 "Test Halo"
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 casts Test Warper
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Halo x1
+    and Test Bear is 2/2
+
+test "an Equipment that also becomes a battle unattaches and stays on the battlefield"
+    given seat 1 battlefield: Test Island x1, Test Bear x1, Test Blade x1
+    and seat 1 hand: Test Plating x1, Test Forge x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Plating targeting seat 1 "Test Blade"
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 casts Test Forge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Blade x1
+    and Test Bear is 2/2

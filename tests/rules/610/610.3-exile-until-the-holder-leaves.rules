@@ -1,0 +1,53 @@
+rule 610.3
+rule 610.3a
+rule 610.3b
+rule 610.3c
+rule 610.3d
+rule 610.2
+title A card exiled until a permanent leaves comes back when it leaves, under its owner's control
+
+card "Test Swamp" Land - Swamp
+card "Test Warden" {1}{B} Creature - Human 2/2: When ~ enters, exile target creature an opponent controls until ~ leaves the battlefield.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Chooser" {1} Artifact Creature - Construct 0/3: As ~ enters, choose a card type.\nActivated abilities of permanents of the chosen type can't be activated.
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Doom" {B} Instant: Destroy target creature.
+
+test "the exiled creature returns when the warden dies"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Warden x1, Test Doom x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 exile has Test Bear x1
+    when seat 1 casts Test Doom targeting seat 1 "Test Warden"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Warden x1
+    and seat 2 battlefield has Test Bear x1
+    and seat 2 exile is empty
+
+test "a card that comes back during combat asks the choice it makes as it enters"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Warden x1
+    and seat 2 battlefield: Test Chooser x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 exile has Test Chooser x1
+    given seat 2 battlefield: Test Ogre x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Ogre against seat 1
+    given turn 2 declareblockers, seat 1
+    when seat 1 blocks Test Ogre with Test Warden
+    and all pass
+    then seat 1 graveyard has Test Warden x1
+    and seat 2 battlefield has Test Chooser x1
+    and seat 2 is asked to choose option
+    when seat 2 chooses the option creature
+    then seat 2 is asked to priority

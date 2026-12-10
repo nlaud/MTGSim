@@ -2,6 +2,7 @@
 import type { Ability } from "./Ability";
 import type { CardType } from "./CardType";
 import type { Cost } from "./Cost";
+import type { DungeonRoom } from "./DungeonRoom";
 import type { Filter } from "./Filter";
 import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
@@ -14,4 +15,8 @@ export type CardFace = { name: string, manaCost: ManaCost | null, additionalCost
 /**
  * The line of rules text each ability came from, one per ability (empty when unknown).
  */
-abilityTexts: Array<string>, };
+abilityTexts: Array<string>, 
+/**
+ * The rooms of a dungeon card, topmost first (rule 309.4). Empty for any other card.
+ */
+rooms: Array<DungeonRoom>, };

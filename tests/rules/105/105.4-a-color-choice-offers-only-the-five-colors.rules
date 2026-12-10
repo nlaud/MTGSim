@@ -1,0 +1,17 @@
+rule 105.4
+title A choice of a color offers the five colors and never colorless
+
+card "Test Prism" {U} Instant: Add one mana of any color.
+card "Test Island" Land - Island
+
+test "colorless is not a color that a player can choose"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Prism x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prism
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to color
+    and seat 1 is refused choosing the color colorless
+    when seat 1 chooses the color white
+    then seat 1 has 1 white mana

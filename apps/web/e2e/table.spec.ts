@@ -520,6 +520,22 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
     await expect.poll(keys).toEqual(arranged.filter((k) => k !== playedKey));
 
+    // A card dragged out of the hand and back keeps its place and is not played.
+    await openHand(page);
+    const back = await cards.nth(1).boundingBox();
+    if (!back) {
+      throw new Error('hand card has no layout');
+    }
+    const order1 = await keys();
+    await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(back.x + 40, back.y - 220, { steps: 6 });
+    await expect(page.locator('.hand-drag-ghost')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.hand-drag-ghost')).toHaveCount(0);
+    await page.mouse.up();
+    await expect.poll(keys).toEqual(order1);
+
     // Let the land finish flying to the battlefield, and the hand finish closing up.
     await page.waitForFunction(
       () => !document.querySelector('.flying-card') && document.getAnimations().length === 0,
@@ -585,7 +601,9 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
       qty: '1000000000000',
       creature: true,
     });
-    await expect(page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' })).toBeVisible();
+    await expect(page.locator('.bf-tile .count[title="1,000,000,000,000 copies"]')).toHaveText(
+      'x1T',
+    );
     await moveOneToGraveyard(page);
     await createTokens(page, { name: 'Synthetic Plains', seat: '1', qty: '2', creature: false });
     await povSelect(page).selectOption('0');
@@ -623,8 +641,8 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
       qty: '1000000000000',
       creature: true,
     });
-    const badge = page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' });
-    await expect(badge).toBeVisible({ timeout: 5000 });
+    const badge = page.locator('.bf-tile .count[title="1,000,000,000,000 copies"]');
+    await expect(badge).toHaveText('x1T', { timeout: 5000 });
     await expect(page.locator('.log')).toContainText('1,000,000,000,000');
     // The page stays responsive with huge numbers: measure the main thread in the page,
     // not the wall clock of a Playwright call, which also waits on the test machine.

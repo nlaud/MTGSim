@@ -160,6 +160,12 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
         <span className="muted">Support</span>
         <span className={`flag ${support.tone}`}>{support.label}</span>
       </div>
+      {entry.circled && (
+        <div className="kv">
+          <span className="muted">Circled colors</span>
+          <span>[{entry.circled}]</span>
+        </div>
+      )}
       {support.reason && (
         <p className="why-line">
           <span className="why-label">Why:</span> {support.reason}

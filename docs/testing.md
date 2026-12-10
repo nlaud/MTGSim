@@ -78,6 +78,13 @@ Steps use BDD-style keywords:
 - `given seat 1 hand: Test Bolt`
 - `given seat 2 battlefield: Test Wall`
 - `given turn 3 declare attackers, seat 1`
+- `given next random results: 1, 6, 2` (fixes the next coin flips and die rolls, in order; a coin is 1 for heads and 2 for tails, a die shows its face number)
+- `given seat 1 battlefield: "Test Vora, the Bold" x1, Test Bear x2`
+  A name that holds a comma goes in double quotes, because a comma separates the items of a zone.
+- `interchangeable "Test Alpha" "Test Beta"` (as a line of its own, before the tests)
+  Makes the two cards have interchangeable names (rule 201.3): the legend rule and same-name filters treat them as one name.
+- `given seat 1 circledwb: Test Spires x1`
+  The colors circled for a card while the deck was built (rule 207.5), here white and blue.
 
 #### When (Actions and Decisions)
 
@@ -90,6 +97,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 casts Test Recall modes 0,1 targeting seat 1 "Test Bear"`
 - `when seat 1 casts Test Fireball x 3`
 - `when seat 1 pays automatically`
+- `when seat 1 pays by hand`
 - `when seat 1 cancels the cast`
 - `when seat 1 plays the land Test Forest`
 - `when seat 1 activates Test Rod`
@@ -101,6 +109,8 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 attacks with Test Bear against seat 2`
 - `when seat 1 attacks with Test Bear x2 against seat 2 and Test Ogre against seat 3`
 - `when seat 2 blocks Test Bear with Test Wall`
+- `when seat 1 declares no attackers`
+- `when seat 2 declares no blockers`
 - `when seat 2 blocks Test Ogre with Test Squire x4 each 2 and Test Brute with Test Knight joining block 1`
 - `when seat 1 divides damage "Test Ogre": "Test Wall" 1*3 1*0`
 - `when seat 1 targets seat 2 "Test Bear" and seat 1`
@@ -114,8 +124,11 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 copies seat 1 "Test Bear"`
 - `when seat 1 declines to copy`
 - `when seat 1 keeps legend 2`
+- `when seat 1 enchants seat 1 "Test Bear"`
 - `when seat 1 discards Test Card, Test Zap`
 - `when seat 3 concedes`
+- `when seat 1 takes the companion`
+- `when a bot answers` (answers the pending question with a legal decision, as a simple bot does)
 - `when the recording starts`
 - `when the recording stops`
 - `when the recording repeats 1000000 times`
@@ -130,10 +143,12 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then seat 1 has 1 pile of Test Swamp`
 - `then seat 1 has 2 piles of Test Restorer`
 - `then seat 2 graveyard has Test Wall`
+- `then the top card of seat 1 graveyard is Test Bear` (also `library`)
 - `then seat 1 battlefield is empty`
 - `then Test Bear is tapped`
 - `then Test Bear is untapped`
 - `then Test Bear is 5/5`
+- `then seat 1 graveyard card "Test Bear" has 1 stickers` (also `exile`)
 - `then seat 1 Test Bear is summoning sick`
 - `then Test Bear has 1 +1/+1 counters`
 - `then Test Wall has 3 damage`
@@ -141,17 +156,26 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then the stack is empty`
 - `then seat 1 can cast Test Growth`
 - `then seat 1 cannot cast Test Bolt`
+- `then seat 1 cannot turn Test Morpher face up`
 - `then seat 2 cannot block with Test Wall`
 - `then seat 1 is asked to <kind>`
 - `then seat 2 has lost`
 - `then the game is a draw`
 - `then the game is over and seat 2 won`
+- `then seat 1 commander deck is legal`
+- `then Test Bear is green`
 - `then every effect did what its text says`
 - `then the legal targets for target 1 are seat 1, seat 2 "Test Bear"`
 - `then the question from "Test Zap" says: <rules text of the spell>`
+- `then the stack entry from "Rad counters" says: <what the ability on the stack says>`
+- `then an ability of "Test Bear" says: <the text of one of its activated abilities>`
 - `then the question cannot be cancelled`
+- `then seat 2 log says: Seat 1 casts Test Bolt`
+- `then seat 2 log never says: Test Morpher`
 - `then seat 1 is refused attacking with Test Rig against seat 2`
 - `then seat 2 is refused blocking Test Bear with Test Wall`
+- `then seat 1 is refused declaring no attackers`
+- `then seat 2 is refused declaring no blockers`
 - `then seat 1 is refused dividing damage "Test Ogre": "Test Wall" 1*3`
 - `then seat 1 is refused targeting seat 2 "Test Bear"`
 
@@ -207,6 +231,14 @@ To run tests for a specific rule or chapter:
 ```sh
 cargo xtask rules-test 702.19
 cargo xtask rules-test 5
+```
+
+### Run the tests of another folder
+
+To try tests out before they go into `tests/rules`, put them in a folder of their own:
+
+```sh
+cargo xtask rules-test --dir target/tmp/rules
 ```
 
 ### Output and Error Reporting

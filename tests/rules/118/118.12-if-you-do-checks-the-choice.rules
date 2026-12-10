@@ -1,0 +1,30 @@
+rule 118.12
+title An "if you do" clause checks whether the player chose to pay
+
+card "Test Swamp" Land - Swamp
+card "Test Filler" {0} Artifact - Token
+card "Test Pay Draw" {B} Instant: You may pay 2 life. If you do, draw two cards.
+
+test "paying the optional cost lets the clause happen"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Pay Draw x1
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pay Draw
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 life is 18
+    and seat 1 hand has Test Filler x2
+
+test "declining the optional cost stops the clause"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Pay Draw x1
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pay Draw
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 declines to pay the cost
+    then seat 1 life is 20
+    and seat 1 hand has Test Filler x0

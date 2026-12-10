@@ -1,0 +1,46 @@
+rule 608.2i
+rule 608.2j
+title Looking back in time at past actions and checking only specified characteristics
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Rally" {1}{W} Instant: You gain 1 life for each creature you attacked with this turn.
+card "Test Paladin" {W}{B} Creature - Knight 2/2
+card "Test Purge" {1}{B} Sorcery: Destroy all black creatures.
+card "Test Banish" {1}{W} Sorcery: Destroy all nonblack creatures.
+
+test "an effect that looks back at creatures you attacked with this turn counts ones that later left the battlefield"
+    given seat 1 battlefield: Test Bear x1, Test Plains x2
+    and seat 1 hand: Test Rally x1
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes
+    and seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and seat 2 passes
+    and seat 1 passes
+    then seat 1 graveyard has Test Bear x1
+    when seat 1 casts Test Rally
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 life is 21
+
+test "checking black versus nonblack only inspects the named color regardless of other colors"
+    given seat 1 battlefield: Test Plains x2, Test Swamp x2
+    and seat 1 hand: Test Banish x1, Test Purge x1
+    and seat 2 battlefield: Test Paladin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banish
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Paladin x1
+    when seat 1 casts Test Purge
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Paladin x1

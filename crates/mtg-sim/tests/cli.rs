@@ -107,14 +107,18 @@ async fn two_seat_run_writes_every_output_file() {
     let lines: Vec<&str> = games.lines().collect();
     assert_eq!(lines.len(), 25);
     assert!(lines[1].starts_with("0,"));
-    assert!(lines[1].ends_with("http://127.0.0.1:7878/replays?run=two&game=0"));
+    // A game without an engine error has an empty error message after its link.
+    assert!(lines[0].ends_with(",link,error_message"));
+    assert!(lines[1].ends_with("http://127.0.0.1:7878/replays?run=two&game=0,"));
 
     let pack = PackReader::open(out.join("replays.mtgpack")).unwrap();
     assert_eq!(pack.index().len(), 24);
     assert_eq!(pack.header().deck_table.len(), 2);
+    // The replays name the decks as their files do: by the name inside a deck file, else by
+    // the file name.
     assert_eq!(
         pack.header().deck_names,
-        vec!["synthetic-balanced", "synthetic-green"]
+        vec!["Synthetic Balanced", "synthetic-green"]
     );
 
     // Same seed gives the same statistics.

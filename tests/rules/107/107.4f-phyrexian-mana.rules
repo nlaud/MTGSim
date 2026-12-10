@@ -1,0 +1,56 @@
+rule 107.4f
+rule 107.4g
+rule 106.9
+title A Phyrexian symbol is paid with mana of its color or with 2 life, and it is a colored symbol
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Mite" {1}{G/P} Creature - Insect 2/2
+card "Test Slay Green" {B/P} Instant: Destroy target green creature.
+card "Test Swamp" Land - Swamp
+card "Test Golem" {3} Artifact Creature - Golem 2/2
+
+test "a Phyrexian symbol is paid with mana when the player has it"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Mite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mite
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mite x1
+    and seat 1 life is 20
+
+test "a Phyrexian symbol is paid with 2 life when the player lacks the color"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Mite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mite
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mite x1
+    and seat 1 life is 18
+
+test "a spell with only a Phyrexian symbol can be cast with no mana at all"
+    given seat 1 hand: Test Slay Green x1
+    and seat 2 battlefield: Test Mite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Green targeting seat 2 "Test Mite"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Mite
+    and seat 1 life is 18
+
+test "a player cannot pay life they do not have"
+    given seat 1 hand: Test Slay Green x1
+    and seat 1 life: 1
+    and seat 2 battlefield: Test Mite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Slay Green
+
+test "a Phyrexian symbol counts toward the color of the object"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Slay Green x1
+    and seat 2 battlefield: Test Mite x1, Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Green
+    then the legal targets for target 1 are seat 2 "Test Mite"

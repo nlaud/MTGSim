@@ -1,0 +1,24 @@
+rule 400.7d
+title Permanent abilities can reference whether the spell that became them was kicked
+
+card "Test Forest" Land - Forest
+card "Test Brute" {1}{G} Creature - Bear 2/2: Kicker {1}{G}\nWhen this creature enters, if it was kicked, you gain 4 life.
+
+test "a permanent remembers that its kicker cost was paid on the stack"
+    given seat 1 battlefield: Test Forest x4
+    and seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Brute (Kicked)"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 24
+
+test "an unkicked permanent does not trigger its kicked condition"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20

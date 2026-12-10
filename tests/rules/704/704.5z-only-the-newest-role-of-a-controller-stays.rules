@@ -1,0 +1,22 @@
+rule 704.5z
+title Only the newest Role of one controller stays on a permanent
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Crown Role" {W} Enchantment - Aura Role: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Cloak Role" {W} Enchantment - Aura Role: Enchant creature\nEnchanted creature gets +0/+2.
+
+test "a second Role of the same controller sends the older one to the graveyard"
+    given seat 1 battlefield: Test Plains x2, Test Bear x1
+    and seat 1 hand: Test Crown Role x1, Test Cloak Role x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Crown Role targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 casts Test Cloak Role targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Crown Role x1
+    and seat 1 battlefield has Test Cloak Role x1
+    and Test Bear is 2/4

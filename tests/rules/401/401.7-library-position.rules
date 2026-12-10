@@ -1,0 +1,82 @@
+rule 401.7
+rule 400.12
+title A card put Nth from the top of a library takes that place, or the bottom when the library is shorter
+
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test Alpha" {0} Artifact - Token
+card "Test Beta" {0} Artifact - Token
+card "Test Gamma" {0} Artifact - Token
+card "Test Relic" {0} Artifact - Token
+card "Test Study" {U} Sorcery: Draw a card.
+card "Test Tuck" {U} Sorcery: Put target artifact card from your graveyard into your library third from the top.
+card "Test Lid" {U} Sorcery: Put target artifact card from your graveyard on top of your library.
+card "Test Floor" {U} Sorcery: Put target artifact card from your graveyard on the bottom of your library.
+card "Test Purge" {B} Sorcery: Target opponent discards their hand.
+
+test "a card put third from the top has two cards above it"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 library: Test Gamma x1, Test Beta x1, Test Alpha x1
+    and seat 1 graveyard: Test Relic x1
+    and seat 1 hand: Test Tuck x1, Test Study x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tuck targeting seat 1 "Test Relic"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 library has Test Alpha x1, Test Beta x1, Test Relic x1, Test Gamma x1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 library has Test Relic x1, Test Gamma x1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Alpha x1, Test Beta x1, Test Relic x1
+    and seat 1 library has Test Gamma x1
+
+test "a library with fewer cards than the position takes the card on the bottom"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 library: Test Gamma x1
+    and seat 1 graveyard: Test Relic x1
+    and seat 1 hand: Test Tuck x1, Test Study x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tuck targeting seat 1 "Test Relic"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Gamma x1
+    and seat 1 library has Test Relic x1
+
+test "a card put on top is drawn next and a card put on the bottom is drawn last"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 library: Test Gamma x1, Test Beta x1
+    and seat 1 graveyard: Test Relic x1, Test Alpha x1
+    and seat 1 hand: Test Lid x1, Test Floor x1, Test Study x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Floor targeting seat 1 "Test Alpha"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Lid targeting seat 1 "Test Relic"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Relic x1
+    and seat 1 library has Test Beta x1, Test Gamma x1, Test Alpha x1
+
+test "an effect on a whole zone acts on every card in it"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 2 hand: Test Alpha x3, Test Beta x1
+    and seat 1 hand: Test Purge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 hand is empty
+    and seat 2 graveyard has Test Alpha x3, Test Beta x1

@@ -33,6 +33,23 @@ pub struct CardFace {
     /// The line of rules text each ability came from, one per ability (empty when unknown).
     #[serde(default)]
     pub ability_texts: Vec<String>,
+    /// The rooms of a dungeon card, topmost first (rule 309.4). Empty for any other card.
+    #[serde(default)]
+    pub rooms: Vec<DungeonRoom>,
+}
+
+/// A room of a dungeon card (rule 309.4): its name, the rooms its arrows point to and the
+/// effects of its room ability.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DungeonRoom {
+    pub name: String,
+    pub exits: Vec<usize>,
+    pub effects: Vec<Effect>,
+    /// The words of the room's ability, as the card prints them.
+    #[serde(default)]
+    pub text: String,
 }
 
 impl CardFace {
@@ -130,6 +147,7 @@ impl CardFace {
             keywords: Vec::new(),
             abilities,
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         }
     }
 
@@ -163,10 +181,140 @@ impl CardFace {
     }
 
     pub fn colors(&self) -> Vec<crate::mana::Color> {
-        self.mana_cost
+        let mut colors = self
+            .mana_cost
             .as_ref()
             .map(|mc| mc.colors())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for ab in &self.abilities {
+            if let Ability::ColorIndicator(ind) = ab {
+                for &c in ind {
+                    if !colors.contains(&c) {
+                        colors.push(c);
+                    }
+                }
+            }
+        }
+        colors
+    }
+
+    /// Whether this face has a static ability choosing a color before the game begins (rule 903.4b).
+    pub fn has_pregame_color_choice(&self) -> bool {
+        self.abilities.iter().any(|ab| {
+            matches!(
+                ab,
+                Ability::Static(sa)
+                    if sa.modifications
+                        .iter()
+                        .any(|m| matches!(m, crate::continuous::ContinuousModification::ChooseColorBeforeGame))
+            )
+        })
+    }
+
+    /// Colors in this face's color identity (rules 903.4 and 903.4c): mana symbols in its mana cost
+    /// and non-reminder rules text, plus characteristic-defining color abilities.
+    pub fn color_identity(&self) -> Vec<crate::mana::Color> {
+        use crate::continuous::ContinuousModification;
+        use crate::filter::Filter;
+        use crate::mana::Color;
+
+        let mut cols = self.colors();
+        let mut add = |c: Color| {
+            if !cols.contains(&c) {
+                cols.push(c);
+            }
+        };
+
+        let is_basic = self.supertypes.contains(&SuperType::Basic);
+        let add_from_mana = |cols_fn: &mut dyn FnMut(Color), mc: &ManaCost| {
+            for c in mc.colors() {
+                cols_fn(c);
+            }
+        };
+
+        for ab in &self.abilities {
+            match ab {
+                Ability::Static(sa) if sa.filter == Filter::SelfRef && sa.condition.is_none() => {
+                    for m in &sa.modifications {
+                        match m {
+                            ContinuousModification::SetColors(cs) => {
+                                for c in cs {
+                                    add(*c);
+                                }
+                            }
+                            ContinuousModification::AddColor(c) => add(*c),
+                            ContinuousModification::CostReduction(mc)
+                            | ContinuousModification::CostIncrease(mc) => {
+                                add_from_mana(&mut add, mc)
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Ability::Activated { costs, effects, .. } => {
+                    for c in costs {
+                        if let Cost::Mana(mc)
+                        | Cost::Kicker(mc)
+                        | Cost::Flashback(mc)
+                        | Cost::Morph(mc)
+                        | Cost::Megamorph(mc)
+                        | Cost::Disguise(mc)
+                        | Cost::Mutate(mc) = c
+                        {
+                            add_from_mana(&mut add, mc);
+                        }
+                    }
+                    if !is_basic {
+                        for e in effects {
+                            if let Effect::AddMana {
+                                mana: ManaProduction::Fixed(mc),
+                                ..
+                            } = e
+                            {
+                                add_from_mana(&mut add, mc);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if !is_basic {
+            for text in &self.ability_texts {
+                // Ignore reminder text in parentheses (rule 903.4c).
+                let mut stripped = String::with_capacity(text.len());
+                let mut in_paren = false;
+                for ch in text.chars() {
+                    match ch {
+                        '(' => in_paren = true,
+                        ')' => in_paren = false,
+                        _ if !in_paren => stripped.push(ch),
+                        _ => {}
+                    }
+                }
+                let mut rest = stripped.as_str();
+                while let Some(open) = rest.find('{') {
+                    let after = &rest[open + 1..];
+                    let Some(close) = after.find('}') else {
+                        break;
+                    };
+                    for part in after[..close].split('/') {
+                        match part.trim().to_ascii_uppercase().as_str() {
+                            "W" => add(Color::White),
+                            "U" => add(Color::Blue),
+                            "B" => add(Color::Black),
+                            "R" => add(Color::Red),
+                            "G" => add(Color::Green),
+                            _ => {}
+                        }
+                    }
+                    rest = &after[close + 1..];
+                }
+            }
+        }
+
+        cols
     }
 
     pub fn spell_effects(&self) -> Vec<&Effect> {
@@ -250,6 +398,51 @@ impl CardFace {
     }
 
     /// Combines two split card faces into one combined set of characteristics (Rule 709.4).
+    /// For two halves that share one permanent type line with the Room subtype (rule 709.5):
+    /// the face the permanent has for each set of unlocked halves, indexed by bit 0 for the left
+    /// half and bit 1 for the right. A locked half gives no name, mana cost or rules text
+    /// (rule 709.5), and both halves share the types of the type line (rule 709.5a). Returns an
+    /// empty list for any other pair.
+    pub fn room_faces(left: &CardFace, right: &CardFace) -> Vec<CardFace> {
+        let is_room = |f: &CardFace| {
+            f.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Room"))
+                && f.card_types.contains(&CardType::Enchantment)
+        };
+        if !is_room(left) || !is_room(right) {
+            return Vec::new();
+        }
+        let shared = |name: &str| Self {
+            name: name.to_string(),
+            mana_cost: None,
+            additional_costs: Vec::new(),
+            alternative_costs: Vec::new(),
+            card_types: left.card_types.clone(),
+            supertypes: left.supertypes.clone(),
+            subtypes: left.subtypes.clone(),
+            power: None,
+            toughness: None,
+            loyalty: None,
+            defense: None,
+            enchant_filter: None,
+            keywords: Vec::new(),
+            abilities: Vec::new(),
+            ability_texts: Vec::new(),
+            rooms: Vec::new(),
+        };
+        let mut neither = shared("");
+        neither.name = String::new();
+        let mut only_left = left.clone();
+        only_left.subtypes = left.subtypes.clone();
+        let mut only_right = right.clone();
+        only_right.subtypes = left.subtypes.clone();
+        vec![
+            neither,
+            only_left,
+            only_right,
+            Self::combine_split(left, right),
+        ]
+    }
+
     pub fn combine_split(left: &CardFace, right: &CardFace) -> Self {
         let name = format!("{} // {}", left.name, right.name);
         let mana_cost = match (&left.mana_cost, &right.mana_cost) {
@@ -317,6 +510,7 @@ impl CardFace {
             keywords,
             abilities,
             ability_texts,
+            rooms: Vec::new(),
         }
     }
 }

@@ -1,0 +1,116 @@
+rule 208.2b
+rule 117.3c
+title Effects that let a creature choose power, toughness, and characteristics as it enters or turns face up set them cleanly
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test Ox" {W} Creature - Beast 1/1
+card "Test Wren" {U} Creature - Bird 1/1
+card "Test Shape" {1} Creature - Shapeshifter 0/0: As ~ enters, choose 3/3 or 1/5.
+card "Test Dual Construct" {1} Artifact Creature - Construct 0/0: ~ enters as a 4/1 red Construct or a 1/4 blue Construct.
+card "Test Dual Beast" {2} Creature - Shapeshifter 0/0: As ~ enters, choose a 3/3 white Beast with vigilance or a 1/4 blue Bird with flying.
+card "Test Morphling" {2} Creature - Shapeshifter 0/0: Morph {1}\nAs ~ is turned face up, choose 5/1 or 1/5.
+card "Test Clone" {2}{U} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Beast Slayer" {B} Instant: Destroy target Beast.
+card "Test Reveal" {W} Instant: Turn target face-down creature face up. You gain 3 life.
+card "Test Double Reveal" {W} Instant: Turn each face-down creature face up. You gain 3 life.
+
+test "a creature choosing between P/T options as it enters keeps the chosen power and toughness"
+    given seat 1 hand: Test Shape x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shape
+    and all pass
+    and seat 1 chooses the option "3/3"
+    then Test Shape is 3/3
+
+test "entering as a color, subtype, keyword, and P/T choice applies all chosen characteristics"
+    given seat 1 hand: Test Dual Beast x1, Test Beast Slayer x1
+    and seat 1 battlefield: Test Plains x2, Test Swamp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dual Beast
+    and all pass
+    and seat 1 chooses the option "3/3"
+    then Test Dual Beast is 3/3
+    and seat 1 Test Dual Beast is white
+    when seat 1 casts Test Beast Slayer targeting seat 1 "Test Dual Beast"
+    and all pass
+    then seat 1 graveyard has Test Dual Beast x1
+
+test "a creature entering as one of two printed characteristic lines picks the second option"
+    given seat 1 hand: Test Dual Construct x1
+    and seat 1 battlefield: Test Island x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dual Construct
+    and all pass
+    and seat 1 chooses the option "1/4"
+    then Test Dual Construct is 1/4
+    and seat 1 Test Dual Construct is blue
+
+test "turning a morph creature face up asks for its chosen power and toughness"
+    given seat 1 hand: Test Morphling x1
+    and seat 1 battlefield: Test Plains x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morphling (Face down)
+    and all pass
+    then Test Morphling is 2/2
+    when seat 1 turns Test Morphling face up
+    and seat 1 chooses the option "1/5"
+    then Test Morphling is 1/5
+
+test "a clone copies the chosen entering characteristics as copiable values"
+    given seat 1 hand: Test Shape x1, Test Clone x1
+    and seat 1 battlefield: Test Plains x3, Test Island x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shape
+    and all pass
+    and seat 1 chooses the option "3/3"
+    and seat 1 casts Test Clone
+    and all pass
+    and seat 1 copies seat 1 "Test Shape"
+    then seat 1 "Test Shape" is 3/3
+    and seat 1 "Test Clone" is 3/3
+
+test "a player who turns a permanent face up on another turn keeps priority after the choice"
+    given seat 2 hand: Test Morphling x1
+    and seat 2 battlefield: Test Plains x4
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Morphling (Face down)
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 turns Test Morphling face up
+    and seat 2 chooses the option "5/1"
+    then Test Morphling is 5/1
+    and seat 2 is asked to priority
+
+test "a spell that turns a permanent face up waits for the choice and then does the rest"
+    given seat 1 hand: Test Morphling x1, Test Reveal x1
+    and seat 1 battlefield: Test Plains x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morphling (Face down)
+    and all pass
+    and seat 1 casts Test Reveal targeting seat 1 "Test Morphling"
+    and all pass
+    then seat 1 life is 20
+    when seat 1 chooses the option "1/5"
+    then Test Morphling is 1/5
+    and seat 1 life is 23
+    and seat 1 graveyard has Test Reveal x1
+
+test "two permanents turned face up by one spell are asked about one after the other"
+    given seat 1 hand: Test Morphling x2, Test Double Reveal x1
+    and seat 1 battlefield: Test Plains x7
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morphling (Face down)
+    and all pass
+    and seat 1 casts Test Morphling (Face down)
+    and all pass
+    and seat 1 casts Test Double Reveal
+    and all pass
+    and seat 1 chooses the option "1/5"
+    then seat 1 life is 20
+    when seat 1 chooses the option "5/1"
+    then seat 1 life is 23
+    and seat 1 graveyard has Test Double Reveal x1

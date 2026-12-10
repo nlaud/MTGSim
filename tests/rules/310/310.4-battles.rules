@@ -1,0 +1,74 @@
+rule 310.4
+rule 310.4a
+rule 310.9
+rule 310.9a
+rule 310.2
+rule 310.4b
+rule 310.4c
+rule 310.5
+rule 310.6
+rule 310.8
+rule 310.9b
+rule 310.9c
+rule 310.9d
+title A battle resolves onto the battlefield with defense counters, the protector's opponents attack it, damage removes defense counters, and zero defense sends it to the graveyard
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Front" {2}{W} Battle - Siege defense 4
+card "Test Bastion" {2}{W} Battle - Outpost defense 4
+card "Test Zap" {R} Instant: Test Zap deals 4 damage to target battle.
+
+test "a battle spell resolves onto the battlefield with its defense counters"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Front x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Front
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Front x1
+    and Test Front has 4 defense counters
+
+test "a battle can be attacked by a player whose opponent protects it, and damage removes defense counters"
+    given seat 1 battlefield: Test Bear x1, Test Front x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 "Test Front"
+    and all pass
+    then Test Front has 2 defense counters
+
+test "a battle that is not a Siege goes to its owner's graveyard with no defense counters left"
+    given seat 1 battlefield: Test Bastion x1 counters defense: 4
+    and seat 2 battlefield: Test Ogre x2
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Ogre x2 against seat 1 "Test Bastion"
+    and all pass
+    then seat 1 graveyard has Test Bastion x1
+
+test "the protector of a battle blocks the creatures that attack it"
+    given seat 1 battlefield: Test Ogre x1, Test Front x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 "Test Front"
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall
+    and all pass
+    then Test Front has 4 defense counters
+
+test "the protector of a battle cannot attack it"
+    given seat 1 battlefield: Test Front x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 2 declareattackers, seat 2
+    then seat 2 is refused attacking with Test Bear against seat 1 "Test Front"
+
+test "damage from a spell removes defense counters"
+    given seat 2 battlefield: Test Bastion x1 counters defense: 4
+    and seat 1 hand: Test Zap x1
+    and seat 1 battlefield: Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Bastion"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Bastion x1

@@ -1,0 +1,12 @@
+rule 402.2
+rule 514.1
+title A player discards down to seven cards in the cleanup step of their turn
+
+card "Test Filler" {0} Artifact - Token
+
+test "a player with more than seven cards in hand discards the extra ones during cleanup"
+    given seat 1 hand: Test Filler x9
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    then seat 1 is asked to discard

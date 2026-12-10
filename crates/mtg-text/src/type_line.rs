@@ -50,6 +50,12 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
             card_types.push(CardType::Sorcery);
         } else if word_clean.eq_ignore_ascii_case("battle") {
             card_types.push(CardType::Battle);
+        } else if word_clean.eq_ignore_ascii_case("kindred")
+            || word_clean.eq_ignore_ascii_case("tribal")
+        {
+            card_types.push(CardType::Kindred);
+        } else if word_clean.eq_ignore_ascii_case("dungeon") {
+            card_types.push(CardType::Dungeon);
         }
     }
 
@@ -59,14 +65,32 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
         )));
     }
 
+    let is_creature_or_kindred =
+        card_types.contains(&CardType::Creature) || card_types.contains(&CardType::Kindred);
     let mut subtypes = Vec::new();
     if let Some(sub_str) = right {
         for word in sub_str.split_whitespace() {
             let clean = word.trim_matches(|c: char| !c.is_alphanumeric());
-            if !clean.is_empty() {
-                crate::registry::register_subtype(clean);
-                subtypes.push(clean.to_string());
+            if clean.is_empty() {
+                continue;
             }
+            // "Time Lord" is the one creature type of two words (rule 205.3m).
+            if clean.eq_ignore_ascii_case("lord")
+                && subtypes.last().is_some_and(|last| last == "Time")
+            {
+                subtypes.pop();
+                crate::registry::register_subtype("Time Lord");
+                if is_creature_or_kindred {
+                    crate::registry::register_creature_subtype("Time Lord");
+                }
+                subtypes.push("Time Lord".to_string());
+                continue;
+            }
+            crate::registry::register_subtype(clean);
+            if is_creature_or_kindred {
+                crate::registry::register_creature_subtype(clean);
+            }
+            subtypes.push(clean.to_string());
         }
     }
 

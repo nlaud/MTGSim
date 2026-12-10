@@ -22,7 +22,7 @@ pub fn can_transform(def: &CardDef, state: &ObjectState) -> bool {
     if matches!(state.kind, ObjectKind::Token(_)) {
         return false;
     }
-    def.layout == CardLayout::Transform && def.faces.len() >= 2
+    matches!(def.layout, CardLayout::Transform | CardLayout::ModalDfc) && def.faces.len() >= 2
 }
 
 /// Transforms a permanent on the battlefield (Rule 712).
@@ -32,21 +32,41 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
-    let card_id = match &group.state.kind {
-        ObjectKind::Card(id) => id.clone(),
-        _ => return Ok(()),
-    };
-
-    let def = match game.catalog.get(&card_id) {
-        Some(d) => d,
-        None => return Ok(()),
-    };
-
-    if !can_transform(&def, &group.state) {
-        return Ok(());
+    // A merged permanent is not double-faced, but transforming it turns each double-faced
+    // component that can transform over (rule 731.2i).
+    if !group.state.merged.is_empty() {
+        return transform_merged(game, group_id);
     }
 
+    // A double-faced token turns over like a card (rule 707.10g).
+    let double_faced_token = matches!(&group.state.kind, ObjectKind::Token(t) if t.back.is_some());
+    if !double_faced_token {
+        let card_id = match &group.state.kind {
+            ObjectKind::Card(id) => id.clone(),
+            _ => return Ok(()),
+        };
+
+        let def = match game.catalog.get(&card_id) {
+            Some(d) => d,
+            None => return Ok(()),
+        };
+
+        if !can_transform(&def, &group.state) {
+            return Ok(());
+        }
+        // A face-down permanent cannot transform (rule 712.12a).
+        if group.state.face_down {
+            return Ok(());
+        }
+    }
+
+    let group = game
+        .battlefield
+        .find_mut(group_id)
+        .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
     group.state.current_face = if group.state.current_face == 0 { 1 } else { 0 };
+    // A permanent that transforms gets a new timestamp (rule 613.7g).
+    group.state.timestamp = crate::object::Stamp(0);
     game.bump_characteristics_generation();
 
     game.game_events.push(GameEvent {
@@ -54,6 +74,39 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
         qty: Qty::ONE,
     });
 
+    Ok(())
+}
+
+/// Transforms each double-faced component of a merged permanent (rule 731.2i).
+fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
+    let can = |game: &Game, kind: &ObjectKind, state: &ObjectState| matches!(kind, ObjectKind::Card(id) if game.catalog.get(id).is_some_and(|d| can_transform(&d, state)));
+    let Some(group) = game.battlefield.find(group_id) else {
+        return Ok(());
+    };
+    if group.state.face_down {
+        return Ok(());
+    }
+    let state = group.state.clone();
+    let top_turns = can(game, &state.kind, &state);
+    let turning: Vec<usize> = (0..state.merged.len())
+        .filter(|i| can(game, &state.merged[*i].kind, &state))
+        .collect();
+    if !top_turns && turning.is_empty() {
+        return Ok(());
+    }
+    game.modify_battlefield_state(group_id, &Qty::ONE, |s| {
+        if top_turns {
+            s.current_face = usize::from(s.current_face == 0);
+        }
+        for i in &turning {
+            let part = &mut s.merged[*i];
+            part.current_face = usize::from(part.current_face == 0);
+        }
+    });
+    game.game_events.push(GameEvent {
+        kind: GameEventKind::Transforms { object: group_id },
+        qty: Qty::ONE,
+    });
     Ok(())
 }
 
@@ -74,6 +127,28 @@ pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Decision
         .battlefield
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+
+    // A flipped merged permanent uses the flipped characteristics of each flip card in it
+    // (rule 731.2h).
+    if !group.state.merged.is_empty() {
+        let state = group.state.clone();
+        let is_flip = |game: &Game, kind: &ObjectKind, face: usize| matches!(kind, ObjectKind::Card(id) if game.catalog.get(id).is_some_and(|d| d.layout == CardLayout::Flip && face == 0 && d.faces.len() >= 2));
+        let top = is_flip(game, &state.kind, state.current_face);
+        let parts: Vec<usize> = (0..state.merged.len())
+            .filter(|i| is_flip(game, &state.merged[*i].kind, state.merged[*i].current_face))
+            .collect();
+        if top || !parts.is_empty() {
+            game.modify_battlefield_state(group_id, &Qty::ONE, |s| {
+                if top {
+                    s.current_face = 1;
+                }
+                for i in &parts {
+                    s.merged[*i].current_face = 1;
+                }
+            });
+        }
+        return Ok(());
+    }
 
     let card_id = match &group.state.kind {
         ObjectKind::Card(id) => id.clone(),
@@ -114,6 +189,12 @@ pub fn available_face_options(
             is_prototyped: false,
             is_kicked: false,
             is_alternative: false,
+            is_face_down: false,
+            is_mutate: false,
+            is_arrangement: false,
+            is_timestamp_order: false,
+            is_sticker_keeper: false,
+            cost_now: None,
         }];
     }
 
@@ -129,6 +210,12 @@ pub fn available_face_options(
                     is_prototyped: false,
                     is_kicked: false,
                     is_alternative: false,
+                    is_face_down: false,
+                    is_mutate: false,
+                    is_arrangement: false,
+                    is_timestamp_order: false,
+                    is_sticker_keeper: false,
+                    cost_now: None,
                 },
                 FaceOption {
                     face_index: 1,
@@ -139,6 +226,12 @@ pub fn available_face_options(
                     is_prototyped: false,
                     is_kicked: false,
                     is_alternative: false,
+                    is_face_down: false,
+                    is_mutate: false,
+                    is_arrangement: false,
+                    is_timestamp_order: false,
+                    is_sticker_keeper: false,
+                    cost_now: None,
                 },
             ];
 
@@ -163,6 +256,12 @@ pub fn available_face_options(
                     is_prototyped: false,
                     is_kicked: false,
                     is_alternative: false,
+                    is_face_down: false,
+                    is_mutate: false,
+                    is_arrangement: false,
+                    is_timestamp_order: false,
+                    is_sticker_keeper: false,
+                    cost_now: None,
                 });
             }
 
@@ -182,6 +281,12 @@ pub fn available_face_options(
                 is_prototyped: false,
                 is_kicked: false,
                 is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
             })
             .collect(),
         CardLayout::Adventure if def.faces.len() >= 2 => vec![
@@ -194,6 +299,12 @@ pub fn available_face_options(
                 is_prototyped: false,
                 is_kicked: false,
                 is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
             },
             FaceOption {
                 face_index: 1,
@@ -204,6 +315,12 @@ pub fn available_face_options(
                 is_prototyped: false,
                 is_kicked: false,
                 is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
             },
         ],
         CardLayout::Prototype if def.faces.len() >= 2 => vec![
@@ -216,6 +333,12 @@ pub fn available_face_options(
                 is_prototyped: false,
                 is_kicked: false,
                 is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
             },
             FaceOption {
                 face_index: 1,
@@ -226,6 +349,12 @@ pub fn available_face_options(
                 is_prototyped: true,
                 is_kicked: false,
                 is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
             },
         ],
         _ => {
@@ -239,6 +368,12 @@ pub fn available_face_options(
                 is_prototyped: false,
                 is_kicked: false,
                 is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
             }];
 
             for cost in &face.additional_costs {
@@ -256,6 +391,58 @@ pub fn available_face_options(
                         is_prototyped: false,
                         is_kicked: true,
                         is_alternative: false,
+                        is_face_down: false,
+                        is_mutate: false,
+                        is_arrangement: false,
+                        is_timestamp_order: false,
+                        is_sticker_keeper: false,
+                        cost_now: None,
+                    });
+                }
+            }
+
+            // A morph, megamorph or disguise card may be cast face down for {3} (rule 708.4).
+            if face
+                .alternative_costs
+                .iter()
+                .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
+            {
+                opts.push(FaceOption {
+                    face_index: 0,
+                    name: format!("{} (Face down)", face.name),
+                    mana_cost: Some(crate::facedown::face_down_cast_cost()),
+                    is_land: false,
+                    is_fused: false,
+                    is_prototyped: false,
+                    is_kicked: false,
+                    is_alternative: true,
+                    is_face_down: true,
+                    is_mutate: false,
+                    is_arrangement: false,
+                    is_timestamp_order: false,
+                    is_sticker_keeper: false,
+                    cost_now: None,
+                });
+            }
+
+            // A creature card with mutate may be cast for its mutate cost (rule 702.140a).
+            for cost in &face.alternative_costs {
+                if let Cost::Mutate(mc) = cost {
+                    opts.push(FaceOption {
+                        face_index: 0,
+                        name: format!("{} (Mutate)", face.name),
+                        mana_cost: Some(mc.clone()),
+                        is_land: false,
+                        is_fused: false,
+                        is_prototyped: false,
+                        is_kicked: false,
+                        is_alternative: true,
+                        is_face_down: false,
+                        is_mutate: true,
+                        is_arrangement: false,
+                        is_timestamp_order: false,
+                        is_sticker_keeper: false,
+                        cost_now: None,
                     });
                 }
             }
@@ -271,6 +458,12 @@ pub fn available_face_options(
                         is_prototyped: false,
                         is_kicked: false,
                         is_alternative: true,
+                        is_face_down: false,
+                        is_mutate: false,
+                        is_arrangement: false,
+                        is_timestamp_order: false,
+                        is_sticker_keeper: false,
+                        cost_now: None,
                     });
                 }
             }

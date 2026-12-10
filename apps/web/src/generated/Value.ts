@@ -3,9 +3,11 @@ import type { Filter } from "./Filter";
 import type { ObjProperty } from "./ObjProperty";
 import type { ObjRef } from "./ObjRef";
 import type { PlayerRef } from "./PlayerRef";
+import type { PlayerStat } from "./PlayerStat";
 import type { Qty } from "./Qty";
+import type { StickerStat } from "./StickerStat";
 
 /**
  * A value evaluated dynamically during resolution.
  */
-export type Value = { "fixed": Qty } | "x" | "eventAmount" | { "property": { of: ObjRef, prop: ObjProperty, } } | { "count": ObjRef } | "otherSpellsCastThisTurn" | { "countMatching": Filter } | { "sum": [Value, Value] } | { "product": [Value, Value] } | { "difference": [Value, Value] } | { "greatestPower": Filter } | { "cardsDrawnThisTurn": PlayerRef };
+export type Value = { "fixed": Qty } | "x" | "eventAmount" | { "property": { of: ObjRef, prop: ObjProperty, } } | { "count": ObjRef } | "otherSpellsCastThisTurn" | { "countMatching": Filter } | { "sum": [Value, Value] } | { "product": [Value, Value] } | { "difference": [Value, Value] } | { "greatestPower": Filter } | { "cardsDrawnThisTurn": PlayerRef } | "creaturesAttackedThisTurn" | "chosenAmount" | { "linkedExiled": ObjProperty } | { "playerStat": { stat: PlayerStat, player: PlayerRef, } } | "dieResult" | "storedDieSum" | { "commanderProperty": { player: PlayerRef, prop: ObjProperty, } } | { "commanderColorIdentityCount": PlayerRef } | { "colorPairs": Filter } | "excessDamage" | "cardsInHand" | { "stickerStat": StickerStat };

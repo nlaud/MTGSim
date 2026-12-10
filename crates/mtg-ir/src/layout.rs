@@ -14,13 +14,15 @@ pub enum CardLayout {
     Flip,
     Prototype,
     Reversible,
+    /// A preparation card: a creature with a prepare spell (rule 723).
+    Prepare,
     Other,
 }
 
 impl CardLayout {
     pub fn from_scryfall_layout(s: &str) -> Self {
         match s {
-            "normal" | "leveler" | "class" | "saga" | "host" | "augment" => Self::Normal,
+            "normal" | "leveler" | "class" | "saga" | "host" | "augment" | "case" => Self::Normal,
             "split" => Self::Split,
             "transform" | "meld" => Self::Transform,
             "modal_dfc" => Self::ModalDfc,
@@ -28,6 +30,7 @@ impl CardLayout {
             "flip" => Self::Flip,
             "prototype" => Self::Prototype,
             "reversible_card" => Self::Reversible,
+            "prepare" => Self::Prepare,
             _ => Self::Other,
         }
     }

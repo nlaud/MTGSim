@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 export interface GameOverBannerProps {
   /** The winner's name, or null for a draw. */
   winnerName: string | null;
@@ -5,12 +7,33 @@ export interface GameOverBannerProps {
   reason?: string | null | undefined;
   /** Why the game ended, such as the log lines that say who lost. */
   details: string[];
-  /** Leaves the finished game for the new game screen. */
-  onNewGame: () => void;
+  /** Leaves the finished game for the new game screen. A replay has none. */
+  onNewGame?: (() => void) | undefined;
+  /** Hides the banner, so a replay can show its final board. Escape hides it too. */
+  onClose?: (() => void) | undefined;
 }
 
 /** Says who won over the middle of the table. The board stays visible to look at. */
-export function GameOverBanner({ winnerName, reason, details, onNewGame }: GameOverBannerProps) {
+export function GameOverBanner({
+  winnerName,
+  reason,
+  details,
+  onNewGame,
+  onClose,
+}: GameOverBannerProps) {
+  useEffect(() => {
+    if (!onClose) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
   const isLoopDraw =
     winnerName === null &&
     (Boolean(
@@ -38,15 +61,23 @@ export function GameOverBanner({ winnerName, reason, details, onNewGame }: GameO
               {line}
             </span>
           ))}
-        <button
-          type="button"
-          className="btn2 pri game-over-new"
-          data-space-primary=""
-          data-sound="confirm"
-          onClick={onNewGame}
-        >
-          New game
-        </button>
+        {onNewGame && (
+          <button
+            type="button"
+            className="btn2 pri game-over-new"
+            data-space-primary=""
+            data-sound="confirm"
+            onClick={onNewGame}
+          >
+            New game
+          </button>
+        )}
+        {onClose && (
+          <button type="button" className="btn2 game-over-new" onClick={onClose} aria-label="Close">
+            Close
+            <kbd>Esc</kbd>
+          </button>
+        )}
       </div>
     </div>
   );

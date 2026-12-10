@@ -1,0 +1,31 @@
+rule 614.1b
+title An effect that says to skip something replaces it with nothing
+
+card "Test Filler" {0} Artifact - Token
+card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
+card "Test Torpor" {0} Enchantment: Skip your draw step.
+card "Test Still Hour" {0} Artifact: Players skip their upkeep steps.
+
+test "a player whose draw step is replaced with nothing draws no card, and the opponent still draws"
+    given seat 1 battlefield: Test Torpor x1
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 2 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 hand is empty
+    given turn 3 endstep, seat 1
+    when all pass
+    and all pass
+    then seat 2 hand has Test Filler x1
+
+test "no player has an upkeep step, so nothing happens at its beginning"
+    given seat 1 battlefield: Test Still Hour x1, Test Clock x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 2 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty

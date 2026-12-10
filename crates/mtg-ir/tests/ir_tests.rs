@@ -74,6 +74,7 @@ fn test_swords_shape_ir() {
             target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
                 Filter::HasType(CardType::Creature),
             ))),
+            until: None,
         },
         Effect::GainLife {
             amount: Value::Property {
@@ -105,6 +106,8 @@ fn test_beast_within_shape_ir() {
             keywords: vec![],
             abilities: vec![],
             player: PlayerRef::Controller(ObjRef::Target(0)),
+            name: None,
+            supertypes: Vec::new(),
         },
     ];
     assert_eq!(effects.len(), 2);

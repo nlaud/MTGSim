@@ -1,0 +1,26 @@
+rule 301.4
+title Artifacts can be colored, and other card types can be colorless
+
+card "Test Island" Land - Island
+card "Test Blue Gadget" {U} Artifact
+card "Test Colorless Beast" {2} Creature - Construct 2/2
+card "Test Wash" {U} Instant: Destroy target blue permanent.
+card "Test Shatter Void" {U} Instant: Destroy target nonblue nonland permanent.
+
+test "a colored artifact is colored and a colorless creature is colorless"
+    given seat 1 battlefield: Test Island x2, Test Blue Gadget x1, Test Colorless Beast x1
+    and seat 1 hand: Test Wash x1, Test Shatter Void x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wash
+    then the legal targets for target 1 are seat 1 "Test Blue Gadget"
+    and seat 1 is refused targeting seat 1 "Test Colorless Beast"
+    when seat 1 targets seat 1 "Test Blue Gadget"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Wash x1, Test Blue Gadget x1
+    when seat 1 casts Test Shatter Void
+    then the legal targets for target 1 are seat 1 "Test Colorless Beast"
+    when seat 1 targets seat 1 "Test Colorless Beast"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Colorless Beast x1

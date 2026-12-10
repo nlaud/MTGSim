@@ -1,0 +1,25 @@
+rule 107.3b
+title Casting an X spell without paying its mana cost forces X to zero, unlike a cost reduction
+
+card "Test Mountain" Land - Mountain
+card "Test Alt Blaze" {X}{R} Sorcery: You may pay {0} rather than pay ~'s mana cost.\n~ deals X damage to target player.
+card "Test Discounter" {2}{R} Enchantment: Spells you cast cost {3} less to cast.
+card "Test Plain Blaze" {X}{R} Sorcery: ~ deals X damage to target player.
+
+test "paying an alternative cost without X makes zero the only legal choice for X"
+    given seat 1 hand: Test Alt Blaze x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Alt Blaze (Alternative)"
+    then seat 1 is refused choosing X 2
+    when seat 1 chooses X 0
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 20
+
+test "a cost reduction does not force X to zero"
+    given seat 1 battlefield: Test Mountain x1, Test Discounter x1
+    and seat 1 hand: Test Plain Blaze x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Plain Blaze x 3 targeting seat 2
+    and all pass
+    then seat 2 life is 17

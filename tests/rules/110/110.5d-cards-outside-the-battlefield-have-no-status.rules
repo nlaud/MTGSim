@@ -1,0 +1,25 @@
+rule 110.5d
+title A card that left the battlefield has no status, so it enters untapped again
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test Forest" Land - Forest
+card "Test Slay" {B} Instant: Destroy target creature.
+card "Test Regrow" {U} Instant: Return target green creature card from your graveyard to your hand.
+
+test "a tapped creature that died and was cast again enters untapped"
+    given seat 1 battlefield: Test Island x1, Test Swamp x1, Test Forest x2, Test Bear tapped x1
+    and seat 1 hand: Test Slay x1, Test Regrow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Regrow targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Bear x1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is untapped

@@ -1,0 +1,48 @@
+rule 508.1h
+rule 508.1i
+rule 508.1j
+rule 508.1
+title Attackers that cost mana to attack are declared and paid for together, and a declaration whose total cost cannot be paid is illegal
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Toll" {1}{W} Enchantment: Creatures can't attack you unless their controller pays {2} for each of those creatures.
+card "Test Guard Toll" {1}{W} Enchantment: Creatures can't attack you or planeswalkers you control unless their controller pays {1} for each creature they control that's attacking you or a planeswalker you control.
+
+test "the total cost of the declared attackers is paid as they are declared"
+    given seat 1 battlefield: Test Bear x1, Test Ogre x1, Test Mountain x4
+    and seat 2 battlefield: Test Toll x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Ogre against seat 2
+    then seat 1 battlefield has Test Mountain x4
+    and Test Bear is attacking seat 2
+    and Test Ogre is attacking seat 2
+    and Test Mountain is tapped
+
+test "a declaration that costs more mana than the player has is illegal and nothing is declared"
+    given seat 1 battlefield: Test Bear x1, Test Ogre x1, Test Mountain x3
+    and seat 2 battlefield: Test Toll x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bear against seat 2 and Test Ogre against seat 2
+    when seat 1 attacks with Test Bear against seat 2
+    then Test Bear is attacking seat 2
+
+test "a creature that attacks something that has no cost does not pay"
+    given seat 1 battlefield: Test Bear x1, Test Mountain x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3, Test Toll x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 "Test Sage"
+    then Test Bear is attacking seat 2
+    and Test Mountain is untapped
+
+test "a cost to attack planeswalkers applies to them as well"
+    given seat 1 battlefield: Test Bear x1, Test Mountain x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3, Test Guard Toll x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 "Test Sage"
+    then Test Bear is attacking seat 2
+    and Test Mountain is tapped

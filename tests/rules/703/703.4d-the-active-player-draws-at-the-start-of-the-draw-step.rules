@@ -1,0 +1,42 @@
+rule 703.4
+rule 703.1
+rule 703.1a
+rule 703.2
+rule 703.3
+rule 703.4d
+rule 703.4n
+rule 703.4q
+title Turn-based actions happen first, before triggers and priority
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Muse" {1}{U} Creature - Human 1/1: At the beginning of your draw step, you gain 1 life.
+card "Test Pebble" {0} Creature - Golem 1/1
+
+test "the draw happens as the draw step begins, before the trigger of the draw step goes on the stack"
+    given seat 1 battlefield: Test Muse x1
+    and seat 1 library: Test Bear x3
+    and seat 1 life: 10
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 life is 10
+    and the stack has Test Muse
+    when all pass
+    then seat 1 life is 11
+    and seat 1 hand has Test Bear x1
+
+test "mana left in a pool empties as each step ends, without the stack"
+    given seat 1 mana G: 2
+    and seat 1 library: Test Bear x3
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 has 0 green mana
+
+test "damage wears off and extra cards are discarded in the cleanup step"
+    given seat 1 hand: Test Bear x8
+    and seat 1 battlefield: Test Pebble x1
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 is asked to discard
+    when seat 1 discards Test Bear
+    then seat 1 hand has Test Bear x7

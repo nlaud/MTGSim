@@ -85,12 +85,7 @@ impl Game {
         let lki_types = (from_zone == ZoneId::Battlefield).then(|| {
             let chars = self.compute_characteristics(&group);
             lki_state.controller = PlayerId(chars.controller);
-            crate::zone::SnapshotTypes {
-                card_types: chars.card_types,
-                supertypes: chars.supertypes,
-                subtypes: chars.subtypes,
-                colors: chars.colors,
-            }
+            self.snapshot_types(group_id, &group.state, chars)
         });
         self.lki
             .record_with_types(group_id, lki_state, from_zone, lki_types);
@@ -108,6 +103,9 @@ impl Game {
         // A card put in another zone by hand is a new object there too (rule 400.7).
         if from_zone != to_zone && to_zone != ZoneId::Stack {
             group.state.become_new_object();
+            if matches!(to_zone, ZoneId::Hand(_) | ZoneId::Library(_)) {
+                group.state.stickers.clear();
+            }
         }
         let new_gid = self.gen_group_id();
         match to_zone {
@@ -119,6 +117,9 @@ impl Game {
                 let landed = self
                     .battlefield
                     .insert(group.state, qty.clone(), false, new_gid);
+                if from_zone != ZoneId::Battlefield {
+                    self.note_entering_aura(landed);
+                }
                 if is_saga {
                     self.push_first_saga_chapter(landed);
                 }

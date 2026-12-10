@@ -1,0 +1,89 @@
+rule 731.2d
+rule 731.3e
+title A merged permanent is a token only when its topmost component is, and a replacement for cards applies to the card components of a token
+
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Maker" {2}{G} Sorcery: Create a 2/2 green Beast creature token.
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Cull" {B} Instant: Destroy target nontoken creature.
+card "Test Void" {1}{B} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+
+test "a spell merged over a token makes a permanent that is not a token"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Maker x1, Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Cull x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Beast"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Cull targeting seat 1 "Test Mutant"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Mutant x1
+
+test "a spell merged under a token leaves a permanent that is a token"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Maker x1, Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Cull x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Beast"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast Test Cull
+
+test "when a merged token dies its card components are put into the graveyard"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Maker x1, Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Beast"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Beast"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Mutant x1
+
+test "a replacement effect for cards moves the card components of a merged token and not the token"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Maker x1, Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1, Test Void x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Beast"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Beast"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Mutant x1
+    and seat 1 graveyard has Test Mutant x0

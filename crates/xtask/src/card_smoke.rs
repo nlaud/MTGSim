@@ -474,6 +474,17 @@ pub fn run_smoke_test_for_card_def(
         game.battlefield.insert(state, Qty::ONE, false, bf_gid);
     }
 
+    // The first priority request is older than the board that was just laid out. Ask again, so
+    // that the board settles before the checker watches it: an Aura that is attached to nothing
+    // goes to the graveyard here, and its trigger goes on the stack.
+    game.pending_request = None;
+    if let Err(p) = catch_unwind(AssertUnwindSafe(|| game.advance())) {
+        return Err(SmokeFailure::Panic {
+            step: 0,
+            message: downcast_panic(p),
+        });
+    }
+
     // Initialize invariants checker
     let mut checker = InvariantsChecker::new();
     checker.seed_battlefield(&game);

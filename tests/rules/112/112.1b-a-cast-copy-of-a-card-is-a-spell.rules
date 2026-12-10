@@ -1,0 +1,48 @@
+rule 112.1b
+rule 112.2a
+title A copy of a card that is cast is a spell, and it belongs to the player told to make it
+
+card "Test Island" Land - Island
+card "Test Heal" {U}{U}{U} Instant: You gain 3 life.
+card "Test Bear" {3}{G} Creature - Bear 2/2
+card "Test Echo" {U} Sorcery: You may cast a copy of target instant card in your graveyard without paying its mana cost.
+card "Test Raid" {U} Sorcery: Exile target creature. Cast a copy of it without paying its mana cost.
+card "Test Negate" {U} Instant: Counter target spell.
+card "Test Filler" Land - Forest
+
+test "the cast copy can be countered like any spell and then it is gone"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Echo x1
+    and seat 1 graveyard: Test Heal x1
+    and seat 1 life: 10
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Negate x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 1 "Test Heal"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then the stack has Test Heal
+    when seat 1 passes priority
+    and seat 2 casts Test Negate targeting seat 1 "Test Heal"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 10
+    and seat 1 graveyard has Test Heal x1
+    and seat 2 graveyard has Test Heal x0
+
+test "a copy of another player's card belongs to the player who made it"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Raid x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 3 library: Test Filler x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raid targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 exile has Test Bear x1
+    when seat 2 concedes
+    then seat 1 battlefield has Test Bear x1

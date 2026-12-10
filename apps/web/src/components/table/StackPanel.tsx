@@ -4,6 +4,7 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
+import type { StackText } from '../../generated/StackText';
 import { formatQty } from '../cardStackUtils';
 import { getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
@@ -13,6 +14,8 @@ import { castNotes } from './castNotes';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
+  /** The rules text of the abilities on the stack. */
+  texts?: StackText[] | undefined;
   /** The permanents, so an ability shows the art of the permanent it comes from. */
   battlefield?: (GroupView | Group)[] | undefined;
   tokenArt?: Record<string, string | null> | undefined;
@@ -40,6 +43,7 @@ function stackTargetsTitle(
 
 export function StackPanel({
   stack,
+  texts = [],
   battlefield = [],
   tokenArt = {},
   cardCache,
@@ -132,7 +136,6 @@ export function StackPanel({
           )}
           {topFirst.map((group) => {
             const kindObj = group.state.kind;
-            const isAbility = kindObj?.kind === 'ability';
             const abilityData = kindObj?.kind === 'ability' ? kindObj.value : null;
             const kindLabel = abilityData
               ? abilityData.kind === 'activated'
@@ -142,36 +145,46 @@ export function StackPanel({
 
             const sourceCardId = abilityData?.sourceCardId;
             const sourceCard = sourceCardId ? cardCache[sourceCardId] : null;
-            const sourceName = sourceCard ? sourceCard.name : isAbility ? 'Ability' : null;
+            // The engine names the source of every ability, also one that a rule creates.
+            const entryText = texts.find((entry) => entry.groupId === group.id);
+            const sourceName = sourceCard?.name ?? entryText?.sourceName ?? null;
 
             const info = getGroupCardInfo(group, cardCache);
-            const displayName = formatCardText(sourceName ?? info.name);
             const controllerName =
               playerNames[group.state.controller] ??
               `Seat ${(group.state.controller + 1).toString()}`;
 
-            // An ability of a permanent shows that permanent's art, which is the copied art for a copy.
+            // An ability of a permanent shows the name and art that permanent has now, which are the
+            // copied ones for a copy.
             const sourcePermanent = abilityData
               ? battlefield.find((g) => g.id === abilityData.sourceGroupId)
               : undefined;
             const sourceInfo = sourcePermanent
               ? getGroupCardInfo(sourcePermanent, cardCache, tokenArt)
               : null;
+            const displayName = formatCardText(sourceInfo?.name ?? sourceName ?? info.name);
             const printingId =
               sourceInfo?.printingId ?? sourceCard?.defaultPrintingId ?? info.printingId;
             const artFace = sourceInfo?.printingId ? (sourceInfo.faceIndex ?? 0) : 0;
             const artUrl = printingId ? cardImageUrl(printingId, artFace, 'art') : null;
+            // An ability that a rule creates, such as the one of the monarch, has no card to show.
+            const hasCard = !abilityData || sourceCard != null || sourcePermanent !== undefined;
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
             const effectSummary = abilityData
-              ? formatCardText(summarizeEffects(abilityData.effects), displayName)
+              ? formatCardText(
+                  entryText?.text ?? summarizeEffects(abilityData.effects),
+                  displayName,
+                )
               : null;
             const notes = castNotes(group);
 
             return (
               <div
                 key={group.id}
-                className={targetable ? 'stk target-legal' : 'stk'}
+                className={['stk', targetable && 'target-legal', !hasCard && 'stk-no-art']
+                  .filter(Boolean)
+                  .join(' ')}
                 data-stack-group-id={group.id.toString()}
                 data-kind={kindKey(group.state.kind)}
                 role={targetable ? 'button' : undefined}
@@ -201,7 +214,7 @@ export function StackPanel({
                 {artUrl ? (
                   <img src={artUrl} alt={displayName} />
                 ) : (
-                  <div className="stk-ph">{displayName.slice(0, 2)}</div>
+                  hasCard && <div className="stk-ph">{displayName.slice(0, 2)}</div>
                 )}
                 <div className="stk-content">
                   <div className="stk-head-row">
@@ -215,7 +228,11 @@ export function StackPanel({
                       {hasMultiple && <span className="stk-count"> x{formatQty(group.qty)}</span>}
                     </b>
                   </div>
-                  {effectSummary && <div className="stk-effect">{effectSummary}</div>}
+                  {effectSummary && (
+                    <div className="stk-effect" title={effectSummary}>
+                      {effectSummary}
+                    </div>
+                  )}
                   {notes.length > 0 && (
                     <div className="stk-notes">
                       {notes.map((note) => (

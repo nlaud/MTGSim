@@ -1,0 +1,74 @@
+rule 718.2
+rule 718.4
+rule 718.5
+rule 718.6
+rule 718.6a
+title Attractions wait in a separate deck, are visited by a roll and go to the junkyard instead of other zones
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ride" {2} Artifact - Attraction: Visit 1, 2 - You gain 3 life.\nVisit 6 - You gain 10 life.
+card "Test Idol" {2} Artifact - Attraction: Visit - You gain 1 life.
+card "Test Smash" {R} Instant: Destroy target artifact.
+card "Test Mountain" Land - Mountain
+card "Test Banish" {U} Instant: Exile target artifact.
+card "Test Island" Land - Island
+
+test "Attraction cards are not part of the library"
+    given seat 1 attractions: Test Ride x3
+    and seat 1 library: Test Plains x4
+    then seat 1 attractions has Test Ride x3
+    and seat 1 library has Test Ride x0
+    and seat 1 library has Test Plains x4
+
+test "a visit ability triggers only when the roll is one of its lit-up numbers"
+    given seat 1 battlefield: Test Ride x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 2
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 13
+
+test "a roll that lights none of the numbers does nothing"
+    given seat 1 battlefield: Test Ride x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 10
+
+test "another lit-up number gives the other ability"
+    given seat 1 battlefield: Test Ride x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 6
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 20
+
+test "an Attraction that would go to the graveyard goes to the command zone instead"
+    given seat 1 battlefield: Test Ride x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Smash targeting seat 1 "Test Ride"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 command has Test Ride x1
+    and seat 1 graveyard has Test Ride x0
+
+test "an Attraction can still be exiled"
+    given seat 1 battlefield: Test Ride x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Banish x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Banish targeting seat 1 "Test Ride"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Ride x1
+    and seat 1 command has Test Ride x0

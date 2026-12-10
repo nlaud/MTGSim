@@ -1,0 +1,16 @@
+rule 715.3a
+title A token copy of a Saga enters with a lore counter, and its first chapter triggers
+
+card "Test Plains" Land - Plains
+card "Test Tale" {1}{U} Enchantment - Saga: I - You gain 1 life.\nII - You gain 2 life.\nIII - You gain 5 life.
+card "Test Mirror" {W} Sorcery: Create a token that's a copy of target enchantment.
+
+test "the token copy gets a lore counter and chapter I triggers"
+    given seat 1 battlefield: Test Plains x1, Test Tale x1
+    and seat 1 hand: Test Mirror x1
+    and seat 1 life: 10
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Tale"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 11

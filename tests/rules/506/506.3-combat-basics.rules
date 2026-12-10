@@ -1,0 +1,101 @@
+rule 506.2
+rule 506.3
+rule 506.4a
+rule 506.4b
+rule 506.4c
+rule 506.5
+rule 506.6
+rule 508.1c
+rule 508.1d
+rule 508.1f
+rule 508.1m
+rule 508.2
+rule 508.2a
+rule 508.2b
+rule 508.3
+rule 508.3a
+rule 507.2
+title Combat in a two player game: attackers tap, triggers wait for the declaration, restrictions and requirements are checked at declaration, and tapping or removing the defended permanent does not remove an attacker
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Raider" {1}{R} Creature - Human 2/2: Whenever Test Raider attacks, you gain 2 life.
+card "Test Drone" {1} Creature - Insect 1/1: Test Drone can't attack.
+card "Test Berserker" {1}{R} Creature - Human 2/2: Test Berserker attacks each combat if able.
+card "Test Freeze" {R} Instant: Tap target creature.
+card "Test Curse" {R} Instant: Target creature can't attack this turn.
+card "Test Burn" {R} Instant: Test Burn deals 3 damage to target planeswalker.
+
+test "attackers tap when declared and an attack trigger waits until the attackers are declared"
+    given seat 1 battlefield: Test Raider x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 life is 20
+    when seat 1 attacks with Test Raider against seat 2
+    then Test Raider is tapped
+    when all pass
+    then seat 1 life is 22
+
+test "an effect that says a creature cannot attack is checked when attackers are declared"
+    given seat 1 battlefield: Test Drone x1, Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Drone against seat 2
+    and seat 1 is refused attacking with Test Drone and Test Bear against seat 2
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "a creature that attacks each combat if able must attack"
+    given seat 1 battlefield: Test Berserker x1, Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bear against seat 2
+    when seat 1 attacks with Test Berserker against seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "tapping an attacker that is already declared does not remove it from combat or stop its damage"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Freeze x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Freeze targeting seat 1 "Test Ogre"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 17
+
+test "a restriction that comes after the declaration does not remove an attacker from combat"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Curse x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Curse targeting seat 1 "Test Ogre"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 17
+
+test "a creature that attacked a planeswalker keeps attacking when the planeswalker is gone, but deals no damage"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3, Test Mountain x1
+    and seat 2 hand: Test Burn x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 "Test Sage"
+    and seat 1 passes priority
+    and seat 2 casts Test Burn targeting seat 2 "Test Sage"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Sage x1, Test Burn x1
+    and seat 2 life is 20
+    and Test Ogre is tapped

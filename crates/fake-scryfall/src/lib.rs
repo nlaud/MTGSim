@@ -1421,7 +1421,7 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
         }),
         // 33. Trigger ordering source 2: Synthetic Vanguard
         serde_json::json!({
-            "id": "33333333-3333-3333-3333-333333333333",
+            "id": "33333333-3333-3333-3333-000000000033",
             "oracle_id": "00000000-0000-0000-0000-000000000033",
             "name": "Synthetic Vanguard",
             "layout": "normal",
@@ -1441,11 +1441,11 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "image_status": "highres_scan",
             "image_uris": {
-                "grid": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/grid.png?t=1700000000"),
-                "display": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/display.png?t=1700000000"),
-                "normal": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/large.png?t=1700000000"),
-                "art_crop": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/art_crop.png?t=1700000000")
+                "grid": format!("{base_url}/images/33333333-3333-3333-3333-000000000033/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/33333333-3333-3333-3333-000000000033/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/33333333-3333-3333-3333-000000000033/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/33333333-3333-3333-3333-000000000033/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/33333333-3333-3333-3333-000000000033/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 33"
         }),
@@ -1770,4 +1770,29 @@ pub fn build_gzipped_jsonl(items: &[serde_json::Value]) -> Vec<u8> {
         encoder.write_all(b"\n").expect("write newline");
     }
     encoder.finish().expect("finish gzip")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_synthetic_cards;
+    use std::collections::{HashMap, HashSet};
+
+    /// Decks find cards by name and the browser tests find them by id, so two cards that share
+    /// either one hide each other.
+    #[test]
+    fn every_card_has_its_own_id_and_name() {
+        let mut ids = HashSet::new();
+        let mut names: HashMap<String, String> = HashMap::new();
+        for card in build_synthetic_cards("http://localhost") {
+            let text = |field: &str| card[field].as_str().unwrap_or_default().to_string();
+            assert!(ids.insert(text("id")), "{} uses an id twice", text("name"));
+            // Printings of one card share its name and its oracle id. Tokens can share a name.
+            if text("layout").contains("token") {
+                continue;
+            }
+            let oracle = text("oracle_id");
+            let first = names.entry(text("name")).or_insert_with(|| oracle.clone());
+            assert_eq!(*first, oracle, "two cards are named {}", text("name"));
+        }
+    }
 }

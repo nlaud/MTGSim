@@ -1,0 +1,23 @@
+rule 704.5u
+title Creatures get a sector designation while a permanent with space sculptor is in play
+
+card "Test Plains" Land - Plains
+card "Test Surveyor" {2}{W} Creature - Human 2/2: Space sculptor
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+
+test "the player without the ability chooses first, then the other players"
+    given seat 1 battlefield: Test Plains x3, Test Bear x1
+    and seat 2 battlefield: Test Cub x1
+    and seat 1 hand: Test Surveyor x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surveyor
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 is asked to choose sector
+    when seat 2 chooses sectors gamma
+    then seat 1 is asked to choose sector
+    when seat 1 chooses sectors alpha, beta
+    then Test Cub is in the gamma sector
+    and Test Bear is in the alpha sector
+    and Test Surveyor is in the beta sector

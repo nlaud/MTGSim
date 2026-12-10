@@ -1,0 +1,63 @@
+rule 303.2
+rule 303.4
+rule 303.4a
+rule 303.4c
+rule 303.4d
+rule 303.4f
+rule 303.4g
+rule 303.4i
+rule 303.4j
+title Enchantment and Aura spells enter the battlefield, an Aura needs a legal object to enchant, and an Aura enchanting something illegal goes to the graveyard
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Dragon" {1}{G} Artifact Creature - Dragon 2/2
+card "Test Shrine" {1}{W} Enchantment - Shrine: Whenever you cast a spell, you gain 1 life.
+card "Test Mantle" {1}{W} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Cloak" {W} Enchantment - Aura: Enchant artifact\nEnchanted artifact gets +1/+1.
+card "Test Doom" {W} Instant: Destroy target creature.
+card "Test Revive" {1}{W} Sorcery: Return target Aura card from your graveyard to the battlefield.
+
+test "an enchantment spell resolves onto the battlefield"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Shrine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrine
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Shrine x1
+
+test "an aura spell targets what its enchant ability allows and enters attached"
+    given seat 1 battlefield: Test Plains x2, Test Bear x1, Test Dragon x1
+    and seat 1 hand: Test Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak
+    then the legal targets for target 1 are seat 1 "Test Dragon"
+    when seat 1 targets seat 1 "Test Dragon"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Dragon" is 3/3
+    and seat 1 battlefield has Test Cloak x1
+
+test "an aura goes to the graveyard when the permanent it enchants is gone"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1
+    and seat 1 hand: Test Mantle x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mantle targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1, Test Mantle x1, Test Doom x1
+
+test "an aura returned from the graveyard with no legal object to enchant stays in the graveyard"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 graveyard: Test Cloak x1
+    and seat 1 hand: Test Revive x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Cloak"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cloak x1
+    and seat 1 battlefield has Test Plains x2

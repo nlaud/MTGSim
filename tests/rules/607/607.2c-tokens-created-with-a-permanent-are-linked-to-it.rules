@@ -1,0 +1,24 @@
+rule 607.2c
+title An ability that refers to tokens created with the permanent finds only the tokens its own ability made
+
+card "Test Forest" Land - Forest
+card "Test Hive" {1} Enchantment: {0}: Create a 1/1 green Insect creature token.\nWhen this enchantment leaves the battlefield, exile each token created with this enchantment.
+card "Test Nest" {1} Enchantment: {0}: Create a 1/1 green Worm creature token.
+card "Test Smash" {G} Sorcery: Destroy target enchantment.
+
+test "when the hive leaves, only the tokens it made are exiled"
+    given seat 1 battlefield: Test Hive x1, Test Nest x1, Test Forest x1
+    and seat 1 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hive ability 0
+    and all pass
+    and seat 1 activates Test Hive ability 0
+    and all pass
+    and seat 1 activates Test Nest ability 0
+    and all pass
+    then seat 1 battlefield has Test Hive x1, Test Nest x1, Test Forest x1, Insect x2, Worm x1
+    when seat 1 casts Test Smash targeting seat 1 "Test Hive"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Nest x1, Test Forest x1 tapped, Worm x1

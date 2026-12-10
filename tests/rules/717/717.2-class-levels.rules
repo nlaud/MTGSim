@@ -1,0 +1,58 @@
+rule 717.2
+rule 717.2a
+rule 717.2b
+rule 717.2d
+rule 717.3
+rule 717.4
+title A Class gains levels one at a time as a sorcery, and each level adds its abilities
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Banner" {W} Enchantment - Class: Creatures you control get +1/+1.\n{1}{W}: Level 2\nWhen this Class becomes level 2, you gain 3 life.\n{2}{W}: Level 3\nCreatures you control get +2/+2.
+card "Test Mirror" {W} Sorcery: Create a token that's a copy of target enchantment.
+card "Test Mark" {W} Sorcery: Put a level counter on target enchantment.
+
+test "the top ability is always on and a level bar adds its abilities when the level is reached"
+    given seat 1 battlefield: Test Plains x6, Test Banner x1, Test Bear x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    then Test Bear is 3/3
+    when seat 1 activates Test Banner ability 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 13
+    and Test Bear is 3/3
+    when seat 1 activates Test Banner ability 3
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 5/5
+
+test "the level is a designation that a copy does not have"
+    given seat 1 battlefield: Test Plains x8, Test Banner x1, Test Bear x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Banner ability 1
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Banner ability 3
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mirror targeting seat 1 "Test Banner"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 6/6
+
+test "level counters do not interact with class levels"
+    given seat 1 battlefield: Test Plains x6, Test Banner x1, Test Bear x1
+    and seat 1 hand: Test Mark x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mark targeting seat 1 "Test Banner"
+    and seat 1 pays automatically
+    and all pass
+    then Test Banner has 1 level counters
+    and Test Bear is 3/3
+    when seat 1 activates Test Banner ability 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 13

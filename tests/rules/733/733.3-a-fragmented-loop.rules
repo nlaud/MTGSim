@@ -1,0 +1,62 @@
+rule 733.3
+
+card "Test Tapper" Artifact: {0}: Tap target creature.
+card "Test Second Tapper" Artifact: {0}: Tap target creature.
+card "Test Untapper" Artifact: {0}: Untap target creature.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "when independent actions bring the same state back, the first player must choose differently"
+    given seat 1 battlefield: Test Tapper x1, Test Bear x1
+    given seat 2 battlefield: Test Untapper x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Tapper targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 activates Test Untapper targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 activates Test Tapper targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 activates Test Untapper targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then the engine refuses that seat 1 activates Test Tapper targeting seat 1 "Test Bear"
+    and seat 1 battlefield has Test Bear x1 untapped
+
+test "the other player repeats an action in the same state and is allowed to"
+    given seat 1 battlefield: Test Tapper x1, Test Second Tapper x1, Test Bear x1
+    given seat 2 battlefield: Test Untapper x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Tapper targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 activates Test Untapper targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 activates Test Tapper targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 activates Test Untapper targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 activates Test Second Tapper targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 activates Test Untapper targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 activates Test Second Tapper targeting seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 activates Test Untapper targeting seat 1 "Test Bear"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then seat 1 battlefield has Test Bear x1 untapped
+    and the engine refuses that seat 1 activates Test Second Tapper targeting seat 1 "Test Bear"

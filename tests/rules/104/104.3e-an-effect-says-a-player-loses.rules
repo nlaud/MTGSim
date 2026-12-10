@@ -1,0 +1,28 @@
+rule 104.3e
+rule 104.3f
+rule 104.5
+title An effect can make a player lose, and a player who would win and lose at once loses
+
+card "Test Island" Land - Island
+card "Test Doom" {U} Instant: Target player loses the game.
+card "Test Gamble" {U} Instant: You win the game. You lose the game.
+
+test "an effect that says a player loses makes them leave the game"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has lost
+    and the game is over and seat 1 won
+
+test "a player who would both win and lose the game loses"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Gamble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gamble
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has lost
+    and the game is over and seat 2 won

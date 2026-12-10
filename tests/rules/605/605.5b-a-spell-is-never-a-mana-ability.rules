@@ -1,0 +1,25 @@
+rule 605.5b
+rule 605.3c
+title A spell that makes mana is cast and resolves like any spell, and an ability being activated waits for its color choice first
+
+card "Test Forest" Land - Forest
+card "Test Surge" {G} Instant: Add {G}{G}{G}.
+card "Test Prism" {0} Artifact: {T}: Add one mana of any color.
+
+test "a spell that adds mana goes on the stack and can be responded to"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surge
+    and seat 1 pays automatically
+    then the stack has Test Surge
+    and seat 1 has 0 green mana
+    when all pass
+    then seat 1 has 3 green mana
+
+test "a mana ability that asks for a color is not begun again before that choice is made"
+    given seat 1 battlefield: Test Prism x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Prism
+    then seat 1 is asked to choose color
+    and seat 1 cannot activate Test Prism

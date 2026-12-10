@@ -4,7 +4,7 @@ import type { CardDetail } from '../../generated/CardDetail';
 import { BattlefieldTile } from './BattlefieldTile';
 import { PileQuantityDialog } from './PileQuantityDialog';
 import { castNotes } from './castNotes';
-import { makeCardDetail, permanent } from './testGroups';
+import { makeCardDetail, makeGroupView, makeObjectViewState, permanent } from './testGroups';
 
 const cache: Record<string, CardDetail> = {
   host: makeCardDetail('Test Squire', { typeLine: 'Creature - Human' }),
@@ -179,10 +179,46 @@ describe('BattlefieldTile activatable glow', () => {
     expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).toHaveClass('can-activate');
   });
 
+  it('glows on an attachment whose ability can be activated now', () => {
+    const aura = makeGroupView(2, {
+      state: makeObjectViewState({ kind: { kind: 'card', value: 'aura' }, attachedTo: 1 }),
+    });
+    render(
+      <BattlefieldTile
+        group={permanent(1, 'host')}
+        cardCache={cache}
+        isSandbox={false}
+        attachments={[aura]}
+        activatableIds={[2]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /attached to Test Squire/ })).toHaveClass(
+      'can-activate',
+    );
+  });
+
   it('does not glow without an activatable ability', () => {
     render(<BattlefieldTile group={permanent(1, 'host')} cardCache={cache} isSandbox={false} />);
     expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).not.toHaveClass(
       'can-activate',
     );
+  });
+});
+
+describe('BattlefieldTile merged permanents', () => {
+  const merged = makeGroupView(5, {
+    state: makeObjectViewState({
+      kind: { kind: 'card', value: 'host' },
+      merged: [{ kind: 'card', value: 'aura' }],
+    }),
+  });
+
+  it('shows the cards under the top card as strips and a badge', () => {
+    render(<BattlefieldTile group={merged} cardCache={cache} isSandbox={false} />);
+    const tile = screen.getAllByText('Test Squire')[0]?.closest('.bf-tile');
+    expect(tile).toHaveClass('merged');
+    expect(tile).toHaveAttribute('data-merged', '2');
+    expect(screen.getByLabelText('Test Rampart, merged into this permanent')).toBeInTheDocument();
+    expect(screen.getByText('Merged 2')).toBeInTheDocument();
   });
 });

@@ -1,0 +1,58 @@
+rule 406.3
+rule 406.6
+title A card exiled face down shows no name to any seat, and the ability linked to an exiling object finds only the cards that object exiled
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Hider" {1}{W} Creature - Spirit 1/1: When this creature enters, exile target creature an opponent controls face down.\n{T}: Return each card exiled with this creature to its owner's hand.
+card "Test Seeker" {1}{W} Creature - Spirit 1/1: When this creature enters, exile target creature an opponent controls and you gain 1 life.\n{T}: Return each card exiled with this creature to its owner's hand.
+
+test "a card exiled face down is shown to every seat as a face-down card"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Hider x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hider
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 sees exile as a face-down card
+    and seat 2 sees exile as a face-down card
+    and seat 2 battlefield is empty
+
+test "a card exiled face up is shown by name"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Seeker x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seeker
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 sees exile as Test Bear
+
+card "Test Keeper" {1}{W} Creature - Spirit 1/1: When this creature enters, exile target creature an opponent controls and you gain 1 life.\n{T}: Return each card exiled with this creature to its owner's hand.
+card "Test Wolf" {1}{G} Creature - Wolf 2/2
+
+test "the linked ability returns only the cards its own object exiled"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Seeker x1, Test Keeper x1
+    and seat 2 battlefield: Test Bear x1, Test Ogre x1
+    and seat 2 exile: Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seeker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Keeper
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 exile has Test Bear x1, Test Ogre x1, Test Wolf x1
+    given start of turn seat 1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Seeker ability 1
+    and all pass
+    then seat 2 exile has Test Ogre x1, Test Wolf x1
+    and seat 2 hand has Test Bear x1

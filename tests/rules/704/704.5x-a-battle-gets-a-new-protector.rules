@@ -1,0 +1,22 @@
+rule 704.5x
+rule 704.5y
+title A battle whose protector cannot protect it gets a new protector
+
+card "Test Steal" {1}{U} Sorcery: Gain control of target battle.
+card "Test Fort" {2}{R} Battle - Siege defense 5
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Island" Land - Island
+
+test "a Siege taken over by its protector is protected by its old controller"
+    given seat 1 battlefield: Test Fort x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 hand: Test Steal x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Steal targeting seat 1 "Test Fort"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Fort x1
+    given turn 2 declare attackers, seat 2
+    when seat 2 attacks with Test Bear against battle Test Fort
+    then Test Fort has 5 defense counters

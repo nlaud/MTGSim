@@ -1,0 +1,45 @@
+rule 115.7b
+rule 115.7c
+title Changing one target moves exactly one of them, and changing any targets moves any number
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Split Bolt" {R} Instant: ~ deals 1 damage to any target.\n~ deals 2 damage to any target.
+card "Test Nudge" {U} Instant: Change a target of target spell with exactly two targets.
+card "Test Sweep" {U} Instant: Change any targets of target spell with exactly two targets.
+
+test "changing a target moves exactly one of two targets"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Split Bolt x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Nudge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Split Bolt targeting seat 2 and seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Nudge targeting seat 1 "Test Split Bolt"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 is refused targeting seat 1 and seat 1
+    and seat 2 is refused targeting seat 2 and seat 2
+    when seat 2 targets seat 1 and seat 2
+    and all pass
+    then seat 1 life is 19
+    and seat 2 life is 18
+
+test "changing any targets may move both of them"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Split Bolt x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Sweep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Split Bolt targeting seat 2 and seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Sweep targeting seat 1 "Test Split Bolt"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 targets seat 1 and seat 1
+    and all pass
+    then seat 1 life is 17
+    and seat 2 life is 20

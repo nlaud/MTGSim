@@ -1,0 +1,43 @@
+rule 702.7c
+title Gaining or losing first strike between the two combat damage steps changes nothing
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Knight" {1}{W} Creature - Human 2/2: First strike.
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Gift" {W} Instant: Target creature you control gains first strike until end of turn.
+card "Test Curse" {W} Instant: Target creature loses first strike until end of turn.
+
+test "gaining first strike after the first step does not stop regular damage"
+    given seat 1 battlefield: Test Knight x1, Test Ogre x1, Test Plains x2
+    and seat 1 hand: Test Gift x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Knight against seat 2 and Test Ogre against seat 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 18
+    when seat 1 casts Test Gift targeting seat 1 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 15
+
+test "losing first strike after the first step does not allow second damage"
+    given seat 1 battlefield: Test Knight x1, Test Ogre x1, Test Plains x2
+    and seat 1 hand: Test Curse x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Knight against seat 2 and Test Ogre against seat 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 18
+    when seat 1 casts Test Curse targeting seat 1 "Test Knight"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 15

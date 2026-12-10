@@ -1,0 +1,32 @@
+rule 400.7e
+rule 403.3
+title A leaves-the-battlefield trigger finds the new object in the graveyard, an effect on a zone acts on every card in it, and every object on the battlefield is a permanent
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Phoenix" {1}{B} Creature - Bird 2/2: When this creature dies, exile it.
+card "Test Doom" {W} Instant: Destroy target creature.
+card "Test Smite" {W} Instant: Destroy target permanent.
+card "Test Vase" {1} Artifact: {T}: You gain 1 life.
+card "Test Cub" {1} Creature - Bear 1/1
+card "Test Bolt" {R} Instant: Test Bolt deals 1 damage to any target.
+
+test "a dies trigger exiles the card that is now in the graveyard"
+    given seat 1 battlefield: Test Plains x1, Test Phoenix x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Phoenix"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 exile has Test Phoenix x1
+    and seat 1 graveyard has Test Doom x1
+
+test "any permanent on the battlefield can be targeted and destroyed"
+    given seat 1 battlefield: Test Plains x1, Test Vase x1, Test Cub x1
+    and seat 1 hand: Test Smite x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smite targeting seat 1 "Test Vase"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Vase x1

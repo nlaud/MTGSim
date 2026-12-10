@@ -1,0 +1,67 @@
+rule 111.10g
+rule 111.10h
+rule 111.10w
+title Blood, Powerstone and Vibranium tokens come with their own characteristics and abilities
+
+card "Test Swamp" Land - Swamp
+card "Test Ritual" {B} Instant: Create a Blood token.
+card "Test Rock" {B} Instant: Create a Powerstone token.
+card "Test Metal" {B} Instant: Create a Vibranium token.
+card "Test Idol" {1} Artifact
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Spare" {2} Sorcery: You gain 1 life.
+
+test "a Blood token turns a discarded card and a sacrifice into a new card"
+    given seat 1 battlefield: Test Swamp x4
+    and seat 1 hand: Test Ritual x1, Test Spare x1
+    and seat 1 library: Test Swamp x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ritual
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Blood x1
+    when seat 1 activates Blood
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Spare
+    and seat 1 hand has Test Swamp x1
+
+test "a Blood token asks which card to discard when the hand has several"
+    given seat 1 battlefield: Test Swamp x4
+    and seat 1 hand: Test Ritual x1, Test Spare x1, Test Cub x1
+    and seat 1 library: Test Swamp x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ritual
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Blood
+    and seat 1 discards Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cub
+    and seat 1 hand has Test Spare x1, Test Swamp x1
+
+test "a Powerstone token adds colorless mana that pays for artifact spells only"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Rock x1, Test Idol x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rock
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Powerstone x1
+    when seat 1 activates Powerstone
+    then seat 1 has 1 colorless mana
+    and seat 1 can cast Test Idol
+    and seat 1 cannot cast Test Cub
+
+test "a Vibranium token is an indestructible artifact that makes the same limited mana"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Metal x1, Test Idol x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Metal
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Vibranium x1
+    when seat 1 activates Vibranium
+    then seat 1 has 1 colorless mana
+    and seat 1 can cast Test Idol

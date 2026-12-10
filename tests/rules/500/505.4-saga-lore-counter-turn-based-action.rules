@@ -1,0 +1,26 @@
+rule 505.4
+title As the precombat main phase begins the active player puts a lore counter on each Saga they control, without using the stack
+
+card "Test Chronicle" {1} Enchantment - Saga: I - You gain 1 life.\nII - You gain 2 life.\nIII - You gain 4 life.
+card "Test Filler" {0} Artifact - Token
+
+test "the lore counter is added when the precombat main phase begins and the chapter ability uses the stack"
+    given seat 1 battlefield: Test Chronicle x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 draw, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then Test Chronicle has 1 lore counters
+    and seat 1 life is 20
+    and the stack has Test Chronicle
+    when all pass
+    then seat 1 life is 21
+
+test "a Saga controlled by another player gets no counter on this turn"
+    given seat 2 battlefield: Test Chronicle x1
+    and seat 1 library: Test Filler x5
+    given turn 1 draw, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then Test Chronicle has 0 lore counters

@@ -1,0 +1,23 @@
+rule 107.5
+rule 107.7
+title The tap symbol needs an untapped permanent and loyalty symbols change loyalty
+
+card "Test Plains" Land - Plains
+card "Test Scout" {1}{W} Creature - Human Scout 1/1: {T}: You gain 1 life.
+card "Test Sage" {2}{W} Planeswalker - Sage loyalty 3: +1: You gain 1 life.\n-2: Target player loses 2 life.
+
+test "the tap symbol taps the permanent as a cost"
+    given seat 1 battlefield: Test Scout x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Scout
+    and all pass
+    then seat 1 life is 21
+    and Test Scout is tapped
+
+test "a positive loyalty symbol adds loyalty counters"
+    given seat 1 battlefield: Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sage loyalty +1
+    and all pass
+    then seat 1 life is 21
+    and Test Sage has 4 loyalty counters

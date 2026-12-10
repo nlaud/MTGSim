@@ -2,6 +2,7 @@
 import type { Ability } from "./Ability";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { Filter } from "./Filter";
 import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
@@ -15,4 +16,17 @@ import type { SuperType } from "./SuperType";
  * color-changing, ability-granting, counters, and P/T modifications outside copy)
  * are not copiable.
  */
-export type CopiableValues = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, };
+export type CopiableValues = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, 
+/**
+ * What the enchant ability of an Aura allows it to enchant (rule 702.5a).
+ */
+enchant?: Filter, 
+/**
+ * Canonical key shared by cards with interchangeable names (rule 201.3).
+ */
+interchangeableKey?: string, 
+/**
+ * The object that the names in these abilities mean, when one object granted an ability
+ * that names it (rule 201.5a). It is an engine group id.
+ */
+granter?: number, };

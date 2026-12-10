@@ -1,0 +1,49 @@
+rule 800.4d
+rule 800.4e
+rule 800.4f
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Delay" {U} Instant: At the beginning of the next end step, you gain 5 life.
+card "Test Zap" {R} Instant: Test Zap deals 2 damage to any target.
+card "Test Warded Bear" {1}{G} Creature - Bear 2/2: Ward {2}
+
+test "a delayed trigger that the player who left would control is not put on the stack"
+    given seat 2 hand: Test Delay x1
+    and seat 2 battlefield: Test Island x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Delay
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 concedes
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 20
+
+test "combat damage that would be assigned to a player who left is not assigned"
+    given seat 1 battlefield: Test Bear x1
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 2 concedes
+    and all pass
+    then seat 3 life is 20
+    and seat 1 life is 20
+
+test "a cost that a player who left would pay is not paid and the spell is countered"
+    given seat 1 hand: Test Zap x1
+    and seat 1 battlefield: Test Mountain x1
+    and seat 2 battlefield: Test Warded Bear x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Warded Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 concedes
+    then the stack is empty
+    and seat 2 battlefield has Test Warded Bear x1

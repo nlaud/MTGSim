@@ -88,10 +88,34 @@ pub struct ManaCost {
     pub green: u32,
     pub colorless: u32,
     pub hybrid: Vec<(ManaColor, ManaColor)>,
+    /// Phyrexian symbols: each is paid with one mana of its color or with 2 life (rule 107.4f).
+    #[serde(default)]
+    pub phyrexian: Vec<ManaColor>,
+    /// Snow symbols: each is paid with one mana from a snow source (rule 107.4h).
+    #[serde(default)]
+    pub snow: u32,
     pub x: u32,
 }
 
 impl ManaCost {
+    /// The same cost with every colored, colorless and hybrid symbol paid by mana of any type:
+    /// what the player owes when mana can be spent as though it were mana of any type
+    /// (rule 609.4b). The amount of mana stays the same.
+    pub fn payable_with_any_type(&self) -> ManaCost {
+        ManaCost {
+            generic: self.generic
+                + self.white
+                + self.blue
+                + self.black
+                + self.red
+                + self.green
+                + self.colorless
+                + self.hybrid.len() as u32,
+            x: self.x,
+            ..ManaCost::default()
+        }
+    }
+
     pub const EMPTY: Self = Self {
         generic: 0,
         white: 0,
@@ -101,6 +125,8 @@ impl ManaCost {
         green: 0,
         colorless: 0,
         hybrid: Vec::new(),
+        phyrexian: Vec::new(),
+        snow: 0,
         x: 0,
     };
 
@@ -113,6 +139,8 @@ impl ManaCost {
             + self.green
             + self.colorless
             + self.hybrid.len() as u32
+            + self.phyrexian.len() as u32
+            + self.snow
     }
 
     /// Mana value accounting for X (rule 202.3e, on the stack X has its announced value).
@@ -121,6 +149,23 @@ impl ManaCost {
     }
 
     /// Adds another mana cost to this one.
+    /// This cost `n` times over.
+    pub fn times(&self, n: u32) -> ManaCost {
+        ManaCost {
+            generic: self.generic.saturating_mul(n),
+            white: self.white.saturating_mul(n),
+            blue: self.blue.saturating_mul(n),
+            black: self.black.saturating_mul(n),
+            red: self.red.saturating_mul(n),
+            green: self.green.saturating_mul(n),
+            colorless: self.colorless.saturating_mul(n),
+            hybrid: self.hybrid.repeat(n as usize),
+            phyrexian: self.phyrexian.repeat(n as usize),
+            snow: self.snow.saturating_mul(n),
+            x: self.x.saturating_mul(n),
+        }
+    }
+
     pub fn add(&self, other: &ManaCost) -> ManaCost {
         let mut res = self.clone();
         res.generic += other.generic;
@@ -131,6 +176,8 @@ impl ManaCost {
         res.green += other.green;
         res.colorless += other.colorless;
         res.hybrid.extend(other.hybrid.iter().cloned());
+        res.phyrexian.extend(other.phyrexian.iter().cloned());
+        res.snow += other.snow;
         res.x += other.x;
         res
     }
@@ -138,13 +185,22 @@ impl ManaCost {
     /// Reduces this mana cost by another (Rule 601.2f, generic cost not below 0).
     pub fn reduce(&self, reduction: &ManaCost) -> ManaCost {
         let mut res = self.clone();
-        res.generic = res.generic.saturating_sub(reduction.generic);
-        res.white = res.white.saturating_sub(reduction.white);
-        res.blue = res.blue.saturating_sub(reduction.blue);
-        res.black = res.black.saturating_sub(reduction.black);
-        res.red = res.red.saturating_sub(reduction.red);
-        res.green = res.green.saturating_sub(reduction.green);
-        res.colorless = res.colorless.saturating_sub(reduction.colorless);
+        let mut generic = reduction.generic;
+        // A colored reduction beyond the colored part takes generic mana (rules 118.7b, 118.7c).
+        macro_rules! take {
+            ($field:ident) => {
+                let used = res.$field.min(reduction.$field);
+                res.$field -= used;
+                generic += reduction.$field - used;
+            };
+        }
+        take!(white);
+        take!(blue);
+        take!(black);
+        take!(red);
+        take!(green);
+        take!(colorless);
+        res.generic = res.generic.saturating_sub(generic);
         res
     }
 
@@ -180,6 +236,13 @@ impl ManaCost {
         }
         if self.green > 0 {
             cols.push(Color::Green);
+        }
+        for c in &self.phyrexian {
+            if let Some(col) = c.to_color()
+                && !cols.contains(&col)
+            {
+                cols.push(col);
+            }
         }
         for (c1, c2) in &self.hybrid {
             if let Some(col) = c1.to_color()
@@ -222,6 +285,12 @@ impl fmt::Display for ManaCost {
         }
         for _ in 0..self.green {
             write!(f, "{{G}}")?;
+        }
+        for _ in 0..self.snow {
+            write!(f, "{{S}}")?;
+        }
+        for c in &self.phyrexian {
+            write!(f, "{{{}/P}}", &c.to_symbol()[1..2])?;
         }
         Ok(())
     }

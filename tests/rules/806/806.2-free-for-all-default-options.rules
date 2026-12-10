@@ -1,0 +1,44 @@
+rule 806.2
+rule 806.2a
+rule 806.2b
+rule 806.2c
+title Free-for-All defaults: attack multiple players, unlimited range of influence, and individual competition without deploy creatures
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Pulse" {1}{B} Sorcery: Each opponent loses 2 life.
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+
+test "Free-for-All defaults to attacking multiple players without range limits"
+    given seat 1 battlefield: Test Bear x2, Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    and seat 4 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 3
+    and seat 1 pays automatically
+    and all pass
+    then seat 3 life is 17
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Bear against seat 4
+    and all pass
+    then seat 2 life is 18
+    and seat 4 life is 18
+
+test "Free-for-All treats every other player as an individual opponent with no deploy creatures"
+    given seat 1 battlefield: Test Swamp x2, Test Bear x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Bear x1
+    and seat 1 hand: Test Pulse x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pulse
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and seat 2 life is 18
+    and seat 3 life is 18

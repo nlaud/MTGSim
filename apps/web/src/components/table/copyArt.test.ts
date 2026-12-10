@@ -40,6 +40,12 @@ describe('the art of a copy', () => {
     expect(getGroupCardInfo(copyView(undefined), cache).name).toBe('Test Clone');
   });
 
+  it('shows the name the game says a permanent has now', () => {
+    const card = copyView({ kind: 'card', value: { oracleId: 'bear', face: 0 } });
+    card.state.currentName = 'Test Bear the Renamed';
+    expect(getGroupCardInfo(card, cache).name).toBe('Test Bear the Renamed');
+  });
+
   it('shows the art of the latest copied object when the view changes to another copy', () => {
     const second = copyView({ kind: 'card', value: { oracleId: 'wolf', face: 1 } });
     const info = getGroupCardInfo(second, cache);
@@ -125,6 +131,13 @@ function tokenGroup(token: TokenDef, qty = '1') {
 describe('the art of a token copy', () => {
   const bearArt = { kind: 'card', value: { oracleId: 'bear', face: 0 } } as const;
 
+  it('shows the name a token has now when an effect made it a copy', () => {
+    const view = tokenGroup(tokenDef());
+    expect(getGroupCardInfo(view, cache).name).toBe('Test Bear');
+    view.state.currentName = 'Test Wolf';
+    expect(getGroupCardInfo(view, cache).name).toBe('Test Wolf');
+  });
+
   it('shows the copied art when the game sends a null art source for the token', () => {
     // The game says nothing extra for a token copy, which an older server wrote as null.
     const view = tokenGroup(tokenDef({ copyArt: bearArt }));
@@ -174,5 +187,47 @@ describe('the art of a token copy', () => {
       state: makeObjectState({ kind: { kind: 'token', value: tokenDef({ copyArt: bearArt }) } }),
     };
     expect(getGroupCardInfo(group, cache).printingId).toBe('test-bear-printing-id');
+  });
+});
+
+describe('an ability on the stack', () => {
+  function abilityView(artSource?: GroupArt, currentName?: string) {
+    const view = makeGroupView(4, {
+      state: makeObjectViewState({
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 1,
+            sourceCardId: 'clone',
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'activated',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+        ...(artSource ? { artSource } : {}),
+      }),
+    });
+    if (currentName) view.state.currentName = currentName;
+    return view;
+  }
+
+  it('is named after its source card', () => {
+    const info = getGroupCardInfo(abilityView(), cache);
+    expect(info.name).toBe('Test Clone ability');
+    expect(info.printingId).toBe('test-clone-printing-id');
+  });
+
+  it('shows the name and art of what its source copies', () => {
+    const view = abilityView({ kind: 'card', value: { oracleId: 'bear', face: 0 } }, 'Test Bear');
+    const info = getGroupCardInfo(view, cache);
+    expect(info.name).toBe('Test Bear ability');
+    expect(info.printingId).toBe('test-bear-printing-id');
   });
 });

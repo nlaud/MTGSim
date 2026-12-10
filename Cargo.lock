@@ -838,6 +838,7 @@ name = "mtg-core"
 version = "0.1.0"
 dependencies = [
  "mtg-ir",
+ "mtg-text",
  "num-bigint",
  "num-traits",
  "serde",
@@ -876,6 +877,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "mtg-core",
+ "mtg-ir",
  "serde",
  "serde_json",
  "tempfile",
@@ -887,6 +889,7 @@ name = "mtg-scenario"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mtg-cards",
  "mtg-core",
  "mtg-ir",
  "mtg-text",
@@ -904,6 +907,7 @@ dependencies = [
  "http-body-util",
  "mtg-cards",
  "mtg-core",
+ "mtg-ir",
  "mtg-replay",
  "mtg-sim",
  "serde",

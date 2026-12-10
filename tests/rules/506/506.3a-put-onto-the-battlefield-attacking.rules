@@ -1,0 +1,160 @@
+rule 506.3a
+rule 506.3b
+rule 506.3c
+rule 506.3d
+rule 506.3f
+rule 506.3g
+rule 508.3a
+rule 508.4
+rule 508.4a
+rule 508.4c
+rule 508.4d
+title A permanent put onto the battlefield attacking joins combat only when it can be an attacking creature, and it attacks what its controller chooses
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Front" {2}{W} Battle - Village defense 4
+card "Test Ambush" {R} Instant: Create a 2/2 red Goblin creature token that's tapped and attacking.
+card "Test Cart" {R} Instant: Create a 3/3 colorless Wagon artifact token that's tapped and attacking.
+card "Test Betray" {R} Instant: Each opponent creates a 2/2 red Imp creature token that's tapped and attacking.
+card "Test Citadel" {2}{R} Battle Creature - Fort 2/2 defense 3
+card "Test Revive" {R} Instant: Return target creature card from your graveyard to the battlefield tapped and attacking.
+card "Test Siege Order" {R} Instant: Target battle becomes an attacking creature.
+card "Test Drummer" {2}{R} Creature - Human 0/1: Whenever Test Drummer attacks, create a 2/2 red Goblin creature token that's tapped and attacking defending player.
+card "Test Chief" {2}{R} Creature - Human 0/1: Whenever a creature you control attacks, you gain 1 life.
+
+test "a token put onto the battlefield attacking enters tapped and is an attacking creature"
+    given option attack_multiple_players false
+    and seat 1 battlefield: Test Mountain x1, Test Wall x1
+    and seat 1 hand: Test Ambush x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    and seat 1 casts Test Ambush
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Goblin is tapped
+    and Goblin is attacking seat 2
+    when all pass
+    then seat 2 life is 18
+
+test "the controller chooses which planeswalker or player a creature put onto the battlefield attacks"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1
+    and seat 1 hand: Test Ambush x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    and seat 1 casts Test Ambush
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to attack target
+    when seat 1 chooses to attack seat 2 "Test Sage"
+    then Goblin is attacking seat 2
+    when all pass
+    then seat 2 life is 20
+    and seat 2 battlefield has Test Sage x1 counters loyalty: 1
+
+test "a creature put onto the battlefield attacking does not set off an ability of a creature that attacks"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1, Test Chief x1
+    and seat 1 hand: Test Ambush x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 21
+    when seat 1 casts Test Ambush
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 21
+    and Goblin is attacking
+
+test "a permanent that is not a creature is put onto the battlefield but is never an attacking creature"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1
+    and seat 1 hand: Test Cart x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    and seat 1 casts Test Cart
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Wagon x1
+    and Wagon is not attacking
+    when all pass
+    then seat 2 life is 20
+
+test "a creature put onto the battlefield attacking under the control of another player is never attacking"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1
+    and seat 1 hand: Test Betray x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    and seat 1 casts Test Betray
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 battlefield has Imp x1
+    and Imp is not attacking
+    when all pass
+    then seat 1 life is 20
+    and seat 2 life is 20
+
+test "a creature that is also a battle is put onto the battlefield but is never attacking"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1
+    and seat 1 hand: Test Revive x1
+    and seat 1 graveyard: Test Citadel x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    and seat 1 casts Test Revive targeting seat 1 "Test Citadel"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Citadel x1
+    and Test Citadel is tapped
+    and Test Citadel is not attacking
+
+test "an effect that makes a battle an attacking creature does nothing"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1, Test Front x1
+    and seat 1 hand: Test Siege Order x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Wall against seat 2
+    and seat 1 casts Test Siege Order targeting seat 1 "Test Front"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Front is not attacking
+
+test "a creature put onto the battlefield attacking a player who has left the game is never attacking"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Drummer x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drummer against seat 3
+    and seat 3 concedes
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 3 has lost
+    and seat 1 battlefield has Goblin x1
+    and Goblin is not attacking
+
+test "a creature that attacks sets off a trigger and the creature it makes enters attacking the same player"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Drummer x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Drummer against seat 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then Goblin is attacking seat 3

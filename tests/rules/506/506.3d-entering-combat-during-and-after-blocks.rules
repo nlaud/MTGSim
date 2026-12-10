@@ -1,0 +1,167 @@
+rule 506.3d
+rule 506.3e
+rule 508.4b
+rule 508.4c
+rule 508.4d
+rule 508.4e
+title A creature put onto the battlefield attacking after blockers are declared is unblocked, a creature put onto the battlefield blocking must block an attacker that attacks its controller, and named defenders and restrictions follow the entering rules
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Drone" {1} Creature - Insect 1/1: Test Drone can't attack.
+card "Test Larva" {1} Creature - Insect 1/1: Test Larva can't attack.
+card "Test Ambush" {R} Instant: Create a 2/2 red Goblin creature token that's tapped and attacking.
+card "Test Revive" {R} Instant: Return target creature card from your graveyard to the battlefield tapped and attacking.
+card "Test Rescue" {R} Instant: Return target creature card from your graveyard to the battlefield blocking target attacking creature.
+card "Test Order" {R} Instant: Target creature you control becomes an attacking creature defending player.
+card "Test Herald" {2}{R} Creature - Human 0/1: Whenever Test Herald attacks, another target creature you control becomes an attacking creature defending player.
+card "Test Twin" {2}{R} Creature - Human 0/1: Whenever Test Twin attacks, create a 1/1 white Soldier creature token that's tapped and attacking defending player.
+card "Test Pair" {2}{R} Creature - Human 0/1: Whenever Test Pair attacks, create a 2/2 red Goblin creature token that's tapped and attacking defending player.
+
+test "a creature put onto the battlefield attacking after blockers are declared is unblocked"
+    given seat 1 battlefield: Test Mountain x1, Test Ogre x1
+    and seat 1 hand: Test Ambush x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall
+    and seat 1 casts Test Ambush
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Goblin is attacking seat 2
+    and Goblin is unblocked
+    and Test Ogre is blocked
+    when all pass
+    then seat 2 life is 18
+
+test "a creature put onto the battlefield attacking before blockers are declared can be blocked"
+    given seat 1 battlefield: Test Mountain x1, Test Ogre x1
+    and seat 1 hand: Test Ambush x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 casts Test Ambush
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Goblin is attacking seat 2
+    and Goblin is unblocked
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is asked to declareblockers
+    when seat 2 blocks Goblin with Test Wall
+    then Goblin is blocked
+
+test "a creature put onto the battlefield attacking ignores a restriction on attacking"
+    given seat 1 battlefield: Test Mountain x1, Test Ogre x1, Test Drone x1
+    and seat 1 hand: Test Revive x1
+    and seat 1 graveyard: Test Larva x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Drone against seat 2
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 casts Test Revive targeting seat 1 "Test Larva"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Larva is attacking seat 2
+
+test "a creature put onto the battlefield blocking blocks an attacker that attacks its controller"
+    given seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Rescue x1
+    and seat 2 graveyard: Test Wall x1
+    and seat 1 battlefield: Test Ogre x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Rescue targeting seat 2 "Test Wall" and seat 1 "Test Ogre"
+    and seat 2 pays automatically
+    then the stack has Test Rescue
+    when all pass
+    then the stack is empty
+    and Test Wall is blocking
+    and Test Ogre is blocked
+    when all pass
+    then seat 2 life is 20
+
+test "a creature put onto the battlefield blocking an attacker that attacks someone else is never blocking"
+    given option attack_multiple_players true
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Rescue x1
+    and seat 2 graveyard: Test Wall x1
+    and seat 1 battlefield: Test Ogre x1
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 3
+    and seat 1 passes priority
+    and seat 2 casts Test Rescue targeting seat 2 "Test Wall" and seat 1 "Test Ogre"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Wall x1
+    and Test Wall is not blocking
+    and Test Ogre is not blocked
+
+test "an effect that names the defending player puts the creature into combat against that player only"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Herald x1, Test Bear x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Herald against seat 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then Test Bear is attacking seat 3
+
+test "an effect that says a creature is attacking a player who left the game does not make it attack"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Herald x1, Test Bear x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Herald against seat 3
+    and seat 3 concedes
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Bear is not attacking
+
+test "two effects that put creatures onto the battlefield attacking each keep the defender they name"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Twin x1, Test Pair x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin against seat 2 and Test Pair against seat 3
+    and seat 1 orders triggers 0, 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then Soldier is attacking seat 2
+    and Goblin is attacking seat 3
+
+test "the order in which the effects are applied does not change the defenders they name"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Twin x1, Test Pair x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin against seat 2 and Test Pair against seat 3
+    and seat 1 orders triggers 1, 0
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then Soldier is attacking seat 2
+    and Goblin is attacking seat 3

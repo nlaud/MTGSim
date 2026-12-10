@@ -1,0 +1,44 @@
+rule 113.6j
+title An activated ability with a cost that cannot be paid on the battlefield works from the zone where the cost can be paid
+
+card "Test Swamp" Land - Swamp
+card "Test Ghoul" {2}{B} Creature - Zombie 2/2: {1}, Exile ~ from your graveyard: You gain 3 life.
+
+test "the ability can be activated from the graveyard, and the card is exiled as a cost"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Ghoul x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ghoul
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 1 graveyard is empty
+
+test "the ability cannot be activated from the battlefield"
+    given seat 1 battlefield: Test Swamp x1, Test Ghoul x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Ghoul
+
+card "Test Monkey" {1}{B} Creature - Monkey 2/2: Lifelink\n{1}{B}, Exile this card from your graveyard: Put a lifelink counter on target creature. Activate only as a sorcery.
+card "Test Well" Land: {T}, Pay 1 life: Add one mana of any color.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "an ability of a card in the graveyard can have a target"
+    given seat 1 battlefield: Test Swamp x2, Test Bear x1
+    and seat 1 graveyard: Test Monkey x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Monkey ability 1 targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard is empty
+    and seat 1 exile has Test Monkey x1
+    and Test Bear has 1 lifelink counters
+
+test "a player who stops paying keeps the card in the graveyard"
+    given seat 1 battlefield: Test Well x2, Test Bear x1
+    and seat 1 graveyard: Test Monkey x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Monkey ability 1 targeting seat 1 "Test Bear"
+    and seat 1 cancels the cast
+    then seat 1 graveyard has Test Monkey x1
+    and Test Well is untapped

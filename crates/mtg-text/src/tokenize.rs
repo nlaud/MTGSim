@@ -8,6 +8,8 @@ pub enum Token {
     Word(String),
     /// Self-reference token (~).
     SelfRef,
+    /// Reference to the object that granted an ability (~granter, rule 201.5a).
+    GranterRef,
     /// Mana symbol sequence or single symbol, e.g. {B}{B}{B} or {T}.
     Mana(ManaCost),
     /// Tap symbol {T}.
@@ -16,6 +18,14 @@ pub enum Token {
     UntapSymbol,
     /// Power / Toughness modifier or base value, e.g. +3/+3, -1/-1, or 3/3.
     Pt(i32, i32),
+    /// A power and toughness modifier that uses X, such as +X/+X or -X/-0. Each part is its
+    /// sign (or its number) and whether it is X.
+    PtX {
+        power: i32,
+        power_is_x: bool,
+        toughness: i32,
+        toughness_is_x: bool,
+    },
     /// Numeric constant (e.g. 1, 2, 20).
     Number(i64),
     /// Variable identifier (e.g. 'X').
@@ -74,6 +84,7 @@ impl Token {
         match self {
             Token::Word(s) => s.as_str(),
             Token::SelfRef => "~",
+            Token::GranterRef => "~granter",
             Token::TapSymbol => "{T}",
             Token::UntapSymbol => "{Q}",
             Token::Comma => ",",
@@ -116,6 +127,20 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
         // Punctuation
         match b {
             b'~' => {
+                if input[i..].starts_with("~granter")
+                    && !bytes
+                        .get(i + "~granter".len())
+                        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+                {
+                    let end = start + "~granter".len();
+                    tokens.push(SpannedToken {
+                        token: Token::GranterRef,
+                        start,
+                        end,
+                    });
+                    i = end;
+                    continue;
+                }
                 tokens.push(SpannedToken {
                     token: Token::SelfRef,
                     start,
@@ -205,6 +230,16 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
                 i = j;
                 continue;
             }
+        }
+
+        if let Some((tok, consumed)) = try_parse_pt_x(&input[i..]) {
+            tokens.push(SpannedToken {
+                token: tok,
+                start,
+                end: start + consumed,
+            });
+            i += consumed;
+            continue;
         }
 
         // Check for P/T pair: +X/+Y, -X/-Y, or X/Y (e.g. +3/+3, 1/1, -2/-2)
@@ -349,6 +384,63 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
     tokens
 }
 
+/// One signed part of a modifier such as +X/-1: its value and whether it is X.
+fn pt_x_part(slice: &str) -> Option<(i32, bool, usize)> {
+    let bytes = slice.as_bytes();
+    let (sign, used) = match bytes.first() {
+        Some(b'+') => (1, 1),
+        Some(b'-') => (-1, 1),
+        _ => return None,
+    };
+    if bytes.get(used) == Some(&b'X') {
+        return Some((sign, true, used + 1));
+    }
+    let digits = bytes[used..]
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    if digits == 0 {
+        return None;
+    }
+    let value: i32 = slice[used..used + digits].parse().ok()?;
+    Some((sign * value, false, used + digits))
+}
+
+/// Parses a modifier that uses X: +X/+X, -X/-X, +X/+0 and so on.
+fn try_parse_pt_x(slice: &str) -> Option<(Token, usize)> {
+    let (power, power_is_x, used) = pt_x_part(slice)?;
+    if slice.as_bytes().get(used) != Some(&b'/') {
+        return None;
+    }
+    let (toughness, toughness_is_x, used_t) = pt_x_part(&slice[used + 1..])?;
+    if !power_is_x && !toughness_is_x {
+        return None;
+    }
+    let end = used + 1 + used_t;
+    if slice[end..]
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_alphanumeric())
+    {
+        return None;
+    }
+    Some((
+        Token::PtX {
+            power,
+            power_is_x,
+            toughness,
+            toughness_is_x,
+        },
+        end,
+    ))
+}
+
+/// Adds a digit to a number, or gives none when the number gets too big.
+fn push_digit(number: i32, digit: char) -> Option<i32> {
+    let digit = i32::try_from(digit.to_digit(10)?).ok()?;
+    number.checked_mul(10)?.checked_add(digit)
+}
+
 /// Helper to parse P/T patterns like +3/+3, -1/-1, +1/+0, 3/3.
 fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     let mut chars = slice.char_indices().peekable();
@@ -370,7 +462,7 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     while let Some(&(_, ch)) = chars.peek() {
         if ch.is_ascii_digit() {
             has_p_digits = true;
-            power_val = power_val * 10 + (ch as i32 - '0' as i32);
+            power_val = push_digit(power_val, ch)?;
             chars.next();
         } else {
             break;
@@ -403,7 +495,7 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     while let Some((idx, ch)) = chars.peek() {
         if ch.is_ascii_digit() {
             has_t_digits = true;
-            tough_val = tough_val * 10 + (*ch as i32 - '0' as i32);
+            tough_val = push_digit(tough_val, *ch)?;
             end_idx = *idx + ch.len_utf8();
             chars.next();
         } else {

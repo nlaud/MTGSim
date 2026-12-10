@@ -4,20 +4,37 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { CommanderView } from '../../generated/CommanderView';
+import type { DungeonView } from '../../generated/DungeonView';
+import type { CounterKind } from '../../generated/CounterKind';
 import type { Qty } from '../../generated/Qty';
 import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
+import type { DoorAction } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
+import { SeatCounterBadges } from './SeatCounterBadges';
 import { SeatMenu } from './SeatMenu';
+import { SeatDungeon } from './DungeonCard';
+import { dungeonArt } from './dungeonArt';
+import { roomTexts } from './dungeonRooms';
 import { attachmentsByHost, tuckedIds } from './attachments';
+import type { BoardPick } from './boardPick';
 import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
 import { getGroupCardInfo, zoomUrls } from './types';
-import type { CardZoomHandler, PendingPart } from './types';
+import type { CardPinHandler, CardZoomHandler, DungeonZoomHandler, PendingPart } from './types';
+import { DivisionStepper } from './DivisionStepper';
+import type { DivisionControl } from './DivisionStepper';
+
+/** A designation shown in a seat header. */
+export interface SeatTag {
+  kind: 'controlled' | 'monarch' | 'initiative';
+  text: string;
+  title: string;
+}
 
 interface SeatBattlefieldProps {
   seatIndex: number;
@@ -26,10 +43,13 @@ interface SeatBattlefieldProps {
   handCount: Qty;
   revealedHand?: (GroupView | Group)[] | null | undefined;
   manaPool?: ManaPool | undefined;
+  counters?: Partial<Record<CounterKind, Qty>> | undefined;
   isViewer: boolean;
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
   libraryCount: Qty;
+  /** The top card of the library when an effect has its player play with it revealed. */
+  libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
   /** Token art printings, by `tokenArtKey`. */
@@ -49,9 +69,19 @@ interface SeatBattlefieldProps {
   selectedBlockerId?: GroupId | null | undefined;
   /** The permanents picked for a cost on the board, each pile with how many of it. */
   pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
+  /** Which board pick is active. */
+  boardPickKind?: BoardPick['kind'] | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
+  /** The parts of a division among targets, on the tiles of the permanents that are targets. */
+  divisionByGroup?: ReadonlyMap<GroupId, DivisionControl> | undefined;
+  /** The part of a division that this seat takes as a target. */
+  seatDivision?: DivisionControl | undefined;
   /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
+  /** The doors of Rooms that a click on their half picks: see `BattlefieldTile`. */
+  doorPicks?: readonly { groupId: GroupId; door: number }[] | undefined;
+  doorAction?: DoorAction | undefined;
+  onDoorClick?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
@@ -59,18 +89,26 @@ interface SeatBattlefieldProps {
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: CardPinHandler | undefined;
+  onHoverDungeon?: DungeonZoomHandler | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
-  onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
   /** Every commander of the game, for the command zone and the commander damage of this seat. */
   commanders?: readonly CommanderView[] | undefined;
   /** The command zone of the whole table. */
   command?: readonly (GroupView | Group)[] | undefined;
   /** The combat damage from one commander that makes a player lose. */
   commanderDamageLimit?: Qty | null | undefined;
+  /** The dungeon cards of the command zone, of every seat. */
+  dungeons?: readonly DungeonView[] | undefined;
+  /** The room choice that waits for a dungeon, answered by clicking a room on its card. */
+  roomChoice?: { dungeon: number; options: readonly number[] } | null | undefined;
+  onChooseRoom?: ((room: number) => void) | undefined;
   playerNames?: readonly string[] | undefined;
   /** This seat left the game: it lost or conceded. */
   hasLeft?: boolean | undefined;
+  /** Designations of this seat that show in its header, such as being controlled by another
+   *  player (rule 724.1), the monarch (rule 726) or the initiative (rule 727). */
+  seatTags?: readonly SeatTag[] | undefined;
   /** The menu of the seat on view. It is left out for a seat that cannot act. */
   seatMenu?:
     | {
@@ -88,10 +126,12 @@ export function SeatBattlefield({
   handCount,
   revealedHand,
   manaPool,
+  counters,
   isViewer,
   isSandbox,
   battlefield,
   libraryCount,
+  libraryTop,
   graveyard,
   cardCache,
   tokenArt,
@@ -106,8 +146,14 @@ export function SeatBattlefield({
   legalBlockerIds,
   selectedBlockerId,
   pickedQty,
+  divisionByGroup,
+  seatDivision,
+  boardPickKind,
   clickableManaSourceIds,
   activatableIds,
+  doorPicks,
+  doorAction,
+  onDoorClick,
   attackTargetIds,
   onTileClick,
   onPlayerTargetClick,
@@ -115,13 +161,17 @@ export function SeatBattlefield({
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
+  onHoverDungeon,
   onMoveClick,
-  onInspectWhy,
   commanders = [],
   command = [],
   commanderDamageLimit = null,
+  dungeons = [],
+  roomChoice = null,
+  onChooseRoom,
   playerNames = [],
   hasLeft = false,
+  seatTags = [],
   seatMenu,
 }: SeatBattlefieldProps) {
   const [editingLife, setEditingLife] = useState(false);
@@ -268,11 +318,39 @@ export function SeatBattlefield({
       onContextMenuCard={onContextMenuCard}
     />
   );
+  const dungeonCards = dungeons
+    .filter((d) => d.owner === seatIndex)
+    .map((d) => {
+      const card = cardCache[d.cardId];
+      const texts = roomTexts(d, card?.oracleText);
+      const art = dungeonArt(card, d.rooms.length);
+      return (
+        <SeatDungeon
+          key={d.group}
+          dungeon={d}
+          texts={texts}
+          art={art}
+          choice={roomChoice}
+          onChooseRoom={(room) => {
+            onChooseRoom?.(room);
+          }}
+          onHover={(view, rect) => {
+            onHoverDungeon?.({ view, texts, art }, rect);
+          }}
+          onLeave={onLeaveCard}
+        />
+      );
+    });
   const leftBadge = hasLeft && (
     <span className="left-badge" title="This seat left the game">
       Left the game
     </span>
   );
+  const tagBadges = seatTags.map((tag) => (
+    <span key={tag.kind} className={`seat-tag ${tag.kind}`} title={tag.title}>
+      {tag.text}
+    </span>
+  ));
   const seatMenuButton = seatMenu && !hasLeft && (
     <SeatMenu
       seatName={seatName}
@@ -297,12 +375,16 @@ export function SeatBattlefield({
       tabIndex={isTarget ? 0 : undefined}
     >
       <b>{seatName}</b>
+      {seatDivision && <DivisionStepper control={seatDivision} />}
       {lifeDisplay}
+      <SeatCounterBadges seatName={seatName} counters={counters} />
       {manaPoolDisplay}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
       {leftBadge}
+      {tagBadges}
       {commanderDamage}
       {commandZone}
+      {dungeonCards}
       {seatMenuButton}
     </div>
   );
@@ -339,9 +421,12 @@ export function SeatBattlefield({
           {isActivePlayer && <span className="sr-only">Active player</span>}
           {isMustDecide && <span className="sr-only">Must decide</span>}
           {leftBadge}
+          {seatDivision && <DivisionStepper control={seatDivision} />}
+          {tagBadges}
         </div>
         <div className="seat-stats">
           {lifeDisplay}
+          <SeatCounterBadges seatName={seatName} counters={counters} />
           {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
           {manaPoolDisplay}
         </div>
@@ -352,9 +437,11 @@ export function SeatBattlefield({
       {!hasLeft && (
         <div className="seat-header-right">
           {commandZone}
+          {dungeonCards}
           <LibraryGraveyardPiles
             seatName={seatName}
             libraryCount={libraryCount}
+            libraryTop={libraryTop}
             graveyard={graveyard}
             cardCache={cardCache}
             onHoverCard={onHoverCard}
@@ -381,8 +468,16 @@ export function SeatBattlefield({
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
       pickedQty={part === null ? pickedQty?.get(g.id) : undefined}
+      boardPickKind={boardPickKind}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      division={part === null ? divisionByGroup?.get(g.id) : undefined}
       canActivate={activatableIds?.includes(g.id)}
+      activatableIds={activatableIds}
+      pickableDoors={
+        part === null ? doorPicks?.filter((d) => d.groupId === g.id).map((d) => d.door) : undefined
+      }
+      doorAction={doorAction}
+      onDoorClick={onDoorClick}
       isAttackTarget={attackTargetIds?.includes(g.id)}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
       legalTargetIds={legalTargetIds}
@@ -391,7 +486,6 @@ export function SeatBattlefield({
       onLeaveCard={onLeaveCard}
       onContextMenuCard={onContextMenuCard}
       onMoveClick={onMoveClick}
-      onInspectWhy={onInspectWhy}
     />
   );
 
@@ -542,6 +636,7 @@ export function SeatBattlefield({
       <LibraryGraveyardPiles
         seatName={seatName}
         libraryCount={libraryCount}
+        libraryTop={libraryTop}
         graveyard={graveyard}
         cardCache={cardCache}
         onHoverCard={onHoverCard}

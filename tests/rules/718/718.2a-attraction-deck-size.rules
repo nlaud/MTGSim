@@ -1,0 +1,36 @@
+rule 718.2a
+rule 718.2b
+rule 718.3
+title An Attraction deck has a minimum size, constructed decks need different names, and opening takes the top card
+
+card "Test Plains" Land - Plains
+card "Test Ride" {2} Artifact - Attraction: Visit - You gain 1 life.
+card "Test Slide" {2} Artifact - Attraction: Visit - You gain 2 life.
+card "Test Swing" {2} Artifact - Attraction: Visit - You gain 3 life.
+card "Test Gate" {W} Sorcery: Open an Attraction.
+
+test "a constructed Attraction deck needs ten cards with different names"
+    given seat 1 attractions: Test Ride x1, Test Slide x1, Test Swing x1
+    then seat 1 attraction deck is not legal in constructed play
+    and seat 1 attraction deck is legal in limited play
+
+test "a constructed Attraction deck cannot repeat a name"
+    given seat 1 attractions: Test Ride x10
+    then seat 1 attraction deck is not legal in constructed play
+    and seat 1 attraction deck is legal in limited play
+
+test "a limited Attraction deck needs three cards"
+    given seat 1 attractions: Test Ride x2
+    then seat 1 attraction deck is not legal in limited play
+
+test "opening an Attraction puts the top card of the Attraction deck onto the battlefield"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Gate x1
+    and seat 1 attractions: Test Ride x1, Test Slide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gate
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Ride x1
+    and seat 1 attractions has Test Ride x0
+    and seat 1 attractions has Test Slide x1

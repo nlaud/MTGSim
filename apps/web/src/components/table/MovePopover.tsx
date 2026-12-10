@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { MovePopoverState } from './types';
 import type { ZoneId } from '../../generated/ZoneId';
-import { formatQty } from '../cardStackUtils';
+import { checkTypedCount, formatQty } from '../cardStackUtils';
 
 interface MovePopoverProps {
   popoverState: MovePopoverState;
@@ -20,15 +20,33 @@ export function MovePopover({
   onCancel,
 }: MovePopoverProps) {
   const [qtyInput, setQtyInput] = useState('1');
+  const [qtyError, setQtyError] = useState<string | null>(null);
   const [targetZoneKind, setTargetZoneKind] = useState<
     'battlefield' | 'hand' | 'graveyard' | 'library' | 'exile'
   >('graveyard');
   const [targetSeat, setTargetSeat] = useState<number>(popoverState.fromZone.seat ?? 0);
 
+  // Escape closes the form, as it closes every window over the table.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onCancel]);
+
   const handleSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const trimmed = qtyInput.replace(/,/g, '').trim();
-    const cleanQty = trimmed !== '' ? trimmed : '1';
+    // A wrong count keeps the form open and says what is wrong.
+    const { qty: cleanQty, error } = checkTypedCount(qtyInput, popoverState.maxQty);
+    if (cleanQty === null) {
+      setQtyError(error);
+      return;
+    }
 
     let toZone: ZoneId;
     if (targetZoneKind === 'battlefield') {
@@ -102,11 +120,18 @@ export function MovePopover({
               id="move-qty"
               type="text"
               value={qtyInput}
+              aria-invalid={qtyError !== null}
+              aria-describedby={qtyError ? 'move-qty-error' : undefined}
               onChange={(e) => {
                 setQtyInput(e.target.value);
+                setQtyError(null);
               }}
-              required
             />
+            {qtyError && (
+              <p id="move-qty-error" className="form-error" role="alert">
+                {qtyError}
+              </p>
+            )}
           </div>
 
           <div className="form-row">

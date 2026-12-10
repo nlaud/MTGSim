@@ -156,7 +156,7 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
             <tbody>
               {runs.map((run) => (
                 <tr key={run.name} data-run={run.name}>
-                  <td>
+                  <td className="run-name-cell">
                     <Link className="run-link" to={`/replays?run=${encodeURIComponent(run.name)}`}>
                       {run.name}
                     </Link>

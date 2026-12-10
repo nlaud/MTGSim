@@ -1,0 +1,19 @@
+rule 701.28g
+title an ability of a permanent transforms it only if it has not transformed since the ability was put on the stack
+
+card "Test Forest" Land - Forest
+card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+
+test "two activations on the stack transform the permanent once"
+    given seat 1 battlefield: Test Forest x3, Test Daywolf // Test Nightwolf x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Daywolf
+    and seat 1 pays automatically
+    and seat 1 activates Test Daywolf
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+

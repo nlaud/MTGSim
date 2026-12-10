@@ -53,7 +53,7 @@ pub struct ObjectSnapshot {
     /// The types the object had in play, from layer 4 (rule 613.1d). A filter that looks at
     /// the object after it left uses these instead of the printed types. None when the
     /// snapshot was not taken on the battlefield.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub types: Option<SnapshotTypes>,
 }
@@ -67,6 +67,20 @@ pub struct SnapshotTypes {
     pub supertypes: Vec<mtg_ir::card_type::SuperType>,
     pub subtypes: Vec<String>,
     pub colors: Vec<mtg_ir::mana::Color>,
+    /// The power and toughness it had, after every layer (rules 613.4 and 704.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub power: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub toughness: Option<i32>,
+    /// Whether the permanent was modified when it was last on the battlefield (rule 700.9).
+    #[serde(default)]
+    pub modified: bool,
+    /// The Auras, Equipment and Fortifications that were attached to it (rule 603.10a).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub attachments: Vec<GroupId>,
 }
 
 /// Store for last known information keyed by group id.
@@ -109,6 +123,16 @@ impl LkiStore {
 
     pub fn get(&self, id: GroupId) -> Option<&ObjectSnapshot> {
         self.snapshots.get(&id)
+    }
+
+    /// Gives what is known about a pile to the objects that left it as the group `split`.
+    pub fn record_split(&mut self, pile: GroupId, split: GroupId) {
+        if pile != split
+            && let Some(mut snapshot) = self.snapshots.get(&pile).cloned()
+        {
+            snapshot.old_group_id = split;
+            self.snapshots.insert(split, snapshot);
+        }
     }
 
     /// Records that the object known as `old_id` now sits in `group` of `zone`.
@@ -186,6 +210,19 @@ impl UnorderedZone {
         pinned: bool,
         new_id: GroupId,
     ) -> GroupId {
+        self.insert_at(self.groups.len(), state, qty, pinned, new_id)
+    }
+
+    /// Like `insert`, but a new group takes the place `index` in the order of the battlefield,
+    /// so a permanent that was taken out for a moment comes back where it was.
+    pub fn insert_at(
+        &mut self,
+        index: usize,
+        state: ObjectState,
+        qty: Qty,
+        pinned: bool,
+        new_id: GroupId,
+    ) -> GroupId {
         if !pinned
             && let Some(existing) = self
                 .groups
@@ -195,13 +232,33 @@ impl UnorderedZone {
             existing.qty += &qty;
             return existing.id;
         }
-        self.groups.push(Group {
-            id: new_id,
-            state,
-            qty,
-            pinned,
-        });
+        let index = index.min(self.groups.len());
+        self.groups.insert(
+            index,
+            Group {
+                id: new_id,
+                state,
+                qty,
+                pinned,
+            },
+        );
         new_id
+    }
+
+    /// Takes `qty` objects out of a group to change them, with the place they go back to with
+    /// `insert_at`: the place of the whole group, or right after the rest of its pile. The
+    /// table shows the battlefield in this order, so a permanent that taps or attacks stays
+    /// where the player sees it.
+    pub fn split_off_in_place(
+        &mut self,
+        id: GroupId,
+        qty: &Qty,
+        new_id: GroupId,
+    ) -> Option<(Group, usize)> {
+        let idx = self.groups.iter().position(|g| g.id == id)?;
+        let whole = &self.groups[idx].qty == qty;
+        let group = self.split_off(id, qty, new_id)?;
+        Some((group, if whole { idx } else { idx + 1 }))
     }
 
     /// Pins an object in this zone.
@@ -211,9 +268,6 @@ impl UnorderedZone {
     /// and returns the new id in O(1) time.
     pub fn pin(&mut self, id: GroupId, new_id: GroupId) -> Option<GroupId> {
         let idx = self.groups.iter().position(|g| g.id == id)?;
-        if self.groups[idx].pinned {
-            return Some(id);
-        }
         if self.groups[idx].qty == Qty::ONE {
             self.groups[idx].pinned = true;
             return Some(id);
@@ -225,7 +279,8 @@ impl UnorderedZone {
             qty: Qty::ONE,
             pinned: true,
         };
-        self.groups.push(new_group);
+        // The permanent that leaves the pile stays next to it.
+        self.groups.insert(idx + 1, new_group);
         Some(new_id)
     }
 
@@ -293,12 +348,15 @@ impl UnorderedZone {
                 other.qty += qty;
                 Some(other.id)
             } else {
-                self.groups.push(Group {
-                    id: new_id,
-                    state: new_state,
-                    qty: qty.clone(),
-                    pinned: false,
-                });
+                self.groups.insert(
+                    idx + 1,
+                    Group {
+                        id: new_id,
+                        state: new_state,
+                        qty: qty.clone(),
+                        pinned: false,
+                    },
+                );
                 Some(new_id)
             }
         }
@@ -419,5 +477,20 @@ impl OrderedZone {
             count = 0;
         }
         result
+    }
+}
+
+impl crate::game::Game {
+    /// Rule 400.4a: an instant or sorcery card (a kindred one too) can never enter the
+    /// battlefield, so an effect that would put it there leaves it in its previous zone.
+    pub fn card_cannot_enter_battlefield(&self, state: &ObjectState) -> bool {
+        use mtg_ir::card_type::CardType;
+        self.get_card_def(&state.kind).is_some_and(|def| {
+            let types = &def.active_face(state).card_types;
+            (types.contains(&CardType::Instant) || types.contains(&CardType::Sorcery))
+                && types
+                    .iter()
+                    .all(|t| matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred))
+        })
     }
 }

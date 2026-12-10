@@ -1,0 +1,25 @@
+rule 113.6d
+rule 113.6e
+title An object's own ability that sets or changes what it costs to cast works while the card is cast
+
+card "Test Island" Land - Island
+card "Test Cheap Bolt" {2}{U} Instant: This spell costs {2} less to cast.\n~ deals 1 damage to any target.
+card "Test Swift Spell" {3}{U} Instant: You may pay {1} rather than pay this spell's mana cost.\n~ deals 2 damage to any target.
+
+test "an ability that lets the spell be cast for another cost works when it is cast from the hand"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Swift Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swift Spell (Alternative) targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "an ability that makes the spell cost less works when it is cast from the hand"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Cheap Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cheap Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19

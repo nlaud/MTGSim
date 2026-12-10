@@ -5,6 +5,7 @@ use crate::error::ParseError;
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
+use mtg_ir::obj_ref::CounterKind;
 
 pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError> {
     let mut costs = Vec::new();
@@ -85,9 +86,45 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             continue;
         }
 
+        // "{E}{E}" and "{TK}{TK}": one counter per symbol (rules 107.14 and 107.17a).
+        if let Some(Token::Word(w)) = stream.peek_token() {
+            let symbols = w.to_lowercase();
+            let kind = if symbols.starts_with("{tk}") {
+                (CounterKind::Ticket, "{tk}")
+            } else {
+                (CounterKind::Energy, "{e}")
+            };
+            let count = symbols.matches(kind.1).count();
+            if count > 0 && symbols.replace(kind.1, "").is_empty() {
+                stream.next();
+                costs.push(CostAst::PayPlayerCounters(
+                    kind.0,
+                    ValueAst::Fixed(count as i64),
+                ));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
+        // "Exile ~ from your graveyard" (rule 113.6j)
+        let cp_exile = stream.checkpoint();
+        if stream.match_word("exile")
+            && stream.match_exact_token(&Token::SelfRef)
+            && stream.match_word("from")
+            && stream.match_word("your")
+            && stream.match_word("graveyard")
+        {
+            costs.push(CostAst::ExileSelfFromGraveyard);
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+        stream.restore(cp_exile);
+
         if stream.match_word("sacrifice") {
             if stream.match_exact_token(&Token::SelfRef) {
                 costs.push(CostAst::SacrificeSelf);
+            } else if stream.match_exact_token(&Token::GranterRef) {
+                costs.push(CostAst::SacrificeGranter);
             } else {
                 let np = parse_noun_phrase(stream)?;
                 costs.push(CostAst::Sacrifice(np));
@@ -97,6 +134,7 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
         }
 
         if stream.match_word("pay") {
+            let _ = stream.match_word("life");
             let amt = parse_value(stream)?;
             let _ = stream.match_word("life");
             costs.push(CostAst::PayLife(amt));

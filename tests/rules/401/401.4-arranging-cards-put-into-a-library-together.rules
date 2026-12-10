@@ -1,0 +1,34 @@
+rule 401.4
+title The owner arranges cards that an effect puts into a library at the same time
+
+card "Test Island" Land - Island
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Wolf" {1}{G} Creature - Wolf 2/2
+card "Test Stack" {U} Sorcery: Put two target cards from your graveyard on top of your library.
+card "Test Filler" {1} Artifact
+
+test "the owner chooses the order of two cards put on top of the library"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Stack x1
+    and seat 1 graveyard: Test Cub x1, Test Wolf x1
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Stack targeting seat 1 "Test Cub" and seat 1 "Test Wolf"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to order
+    when seat 1 arranges the library as "Test Wolf", "Test Cub"
+    then seat 1 library starts with "Test Wolf", "Test Cub", "Test Filler"
+
+test "the other order is possible too"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Stack x1
+    and seat 1 graveyard: Test Cub x1, Test Wolf x1
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Stack targeting seat 1 "Test Cub" and seat 1 "Test Wolf"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 arranges the library as "Test Cub", "Test Wolf"
+    then seat 1 library starts with "Test Cub", "Test Wolf", "Test Filler"
+    and seat 2 sees seat 1 library as 5 hidden cards

@@ -1,0 +1,66 @@
+rule 123.6c
+title A name sticker keeps its place and its turn among the effects that change a name
+
+card "Test Ash Bear" {0} Creature - Bear 2/2
+card "Test Shifter" {0} Creature - Shapeshifter 1/1: {0}: ~ becomes a copy of target creature until end of turn.
+card "Test Grey Owl" {0} Creature - Bird 1/1
+card "Test Sticker Rite" {0} Sorcery: Put a name sticker on a creature you own.
+card "Test Rename" {0} Sorcery: Target creature becomes named Quiet Citizen until end of turn.
+card "Test Mask" {0} Sorcery: Turn target creature face down.
+
+test "the word stays after the same number of words when the creature becomes a copy"
+    given seat 1 battlefield: Test Shifter x1, Test Grey Owl x1
+    and seat 1 hand: Test Sticker Rite x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Shifter"
+    and seat 1 puts the sticker after word 1
+    then seat 1 has a permanent named "Test Dark Shifter"
+    when seat 1 activates Test Shifter targeting seat 1 "Test Grey Owl"
+    and all pass
+    then seat 1 has a permanent named "Test Dark Grey Owl"
+
+test "a face-down permanent has only the word of the sticker as its name"
+    given seat 1 battlefield: Test Ash Bear x1
+    and seat 1 hand: Test Sticker Rite x1, Test Mask x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Ash Bear"
+    and seat 1 puts the sticker after word 2
+    and seat 1 casts Test Mask targeting seat 1 "Test Ash Bear"
+    and all pass
+    then seat 1 has a permanent named "Dark"
+
+test "a later effect that renames the creature leaves the older word out"
+    given seat 1 battlefield: Test Ash Bear x1
+    and seat 1 hand: Test Sticker Rite x1, Test Rename x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Ash Bear"
+    and seat 1 puts the sticker after word 1
+    and seat 1 casts Test Rename targeting seat 1 "Test Ash Bear"
+    and all pass
+    then seat 1 has a permanent named "Quiet Citizen"
+
+test "a sticker put on after the renaming adds its word to the new name"
+    given seat 1 battlefield: Test Ash Bear x1
+    and seat 1 hand: Test Sticker Rite x1, Test Rename x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rename targeting seat 1 "Test Ash Bear"
+    and all pass
+    and seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Ash Bear"
+    and seat 1 puts the sticker after word 1
+    then seat 1 has a permanent named "Quiet Dark Citizen"

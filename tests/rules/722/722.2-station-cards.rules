@@ -1,0 +1,50 @@
+rule 702.184a
+rule 722.2a
+rule 722.2b
+rule 722.2c
+rule 722.4
+title A station card gains the abilities of each striation once it has enough charge counters, and becomes a creature at the last one
+
+card "Test Ogre" {2}{G} Creature - Ogre 3/3
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Gunship" {2} Artifact - Spacecraft 4/4: Station\n2+ | Other creatures you control get +1/+1.\n5+ | Flying
+card "Test Dock" {2} Artifact - Spacecraft: {T}: You gain 1 life.\nStation\n3+ | {T}: You gain 4 life.
+
+test "tapping a creature puts charge counters equal to its power and the striations switch on"
+    given seat 1 battlefield: Test Gunship x1, Test Cub x1
+    given turn 1 main1, seat 1
+    then Test Cub is 1/1
+    when seat 1 activates Test Gunship
+    and all pass
+    then Test Gunship has 1 charge counters
+    and Test Cub is tapped
+    and Test Cub is 1/1
+
+test "a striation works once the counters reach its number"
+    given seat 1 battlefield: Test Gunship x1 counters charge: 2, Test Cub x1
+    given turn 1 main1, seat 1
+    then Test Cub is 2/2
+
+test "a station card is not a creature below its last striation, so it cannot attack"
+    given seat 1 battlefield: Test Gunship x1 counters charge: 4
+    and seat 2 life: 20
+    given turn 3 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Gunship against seat 2
+
+test "a station card is a creature with its power and toughness at the last striation"
+    given seat 1 battlefield: Test Gunship x1 counters charge: 5
+    and seat 2 life: 20
+    given turn 3 declareattackers, seat 1
+    then seat 1 "Test Gunship" is 4/4
+
+test "the station ability works at any number of counters, and a gated ability needs its counters"
+    given seat 1 battlefield: Test Dock x1, Test Ogre x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock ability 1
+    and all pass
+    then Test Dock has 3 charge counters
+    and seat 1 life is 10
+    when seat 1 activates Test Dock ability 0
+    and all pass
+    then seat 1 life is 11

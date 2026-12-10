@@ -1,0 +1,18 @@
+rule 700.12a
+title Only outlaw permanents count for effects that refer to outlaws
+
+card "Test Plains" Land - Plains
+card "Test Bandit" {1} Creature - Human Rogue 1/1
+card "Test Warlock" {1} Creature - Elf Warlock 1/1
+card "Test Cleric" {1} Creature - Human Cleric 1/1
+card "Test Herald" {W} Sorcery: You gain 1 life for each outlaw creature you control.
+
+test "only outlaw creatures are counted"
+    given seat 1 battlefield: Test Plains x1, Test Bandit x1, Test Warlock x1, Test Cleric x1
+    and seat 1 hand: Test Herald x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12

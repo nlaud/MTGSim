@@ -25,3 +25,6 @@ Thumbs.db
 
 # Simulator run folders
 /runs/
+
+# Verification journeys with real cards name real cards: they stay local.
+/apps/web/verify/real/

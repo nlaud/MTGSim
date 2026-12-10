@@ -47,7 +47,12 @@ pub struct RunInfo {
     pub keep: String,
     #[ts(type = "number")]
     pub kept_games: u64,
+    /// The slug of each deck of the deck table: what the statistics name the decks by.
     pub decks: Vec<String>,
+    /// The name of each deck, in the order of `decks`, to show. Empty in a summary written
+    /// before runs kept the names.
+    #[serde(default)]
+    pub deck_names: Vec<String>,
     pub bots: Vec<String>,
 }
 
@@ -214,6 +219,7 @@ pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) ->
         "engine_error".into(),
         "kept".into(),
         "link".into(),
+        "error_message".into(),
     ]);
     let join = |items: Vec<String>| items.join("|");
     for r in rows {
@@ -234,13 +240,14 @@ pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) ->
             join(r.mulligans.iter().map(u32::to_string).collect()),
             r.capped.to_string(),
             r.bot_loops.to_string(),
-            r.error.to_string(),
+            r.error.is_some().to_string(),
             r.kept.to_string(),
             if r.kept {
                 ctx.link(r.game)
             } else {
                 String::new()
             },
+            r.error.clone().unwrap_or_default(),
         ]));
     }
     out

@@ -1,0 +1,27 @@
+rule 703.4
+rule 703.4c
+rule 703.4f
+title The active player untaps their permanents and adds lore counters as turn-based actions
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Forest" Land - Forest
+card "Test Tale" {1}{U} Enchantment - Saga: I - You gain 1 life.\nII - You gain 2 life.\nIII - You gain 3 life.
+
+test "only the active player untaps"
+    given seat 1 battlefield: Test Forest x2 tapped, Test Bear x1 tapped
+    and seat 2 battlefield: Test Forest x2 tapped
+    and seat 1 library: Test Bear x4
+    given turn 1 cleanup, seat 1
+    when all pass
+    then seat 1 battlefield has Test Forest x2 tapped
+    and seat 2 battlefield has Test Forest x2 untapped
+
+test "the active player puts a lore counter on each Saga as the main phase begins"
+    given seat 1 battlefield: Test Tale x1
+    and seat 1 library: Test Bear x4
+    and seat 1 life: 10
+    given turn 3 draw, seat 1
+    when all pass
+    then Test Tale has 1 lore counters
+    when all pass
+    then seat 1 life is 11

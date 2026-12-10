@@ -1,0 +1,20 @@
+rule 704.7
+title State-based actions with the same result are replaced together
+
+card "Test Mountain" Land - Mountain
+card "Test Sweep" {2}{R} Sorcery: Deals 3 damage to each creature.
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Shroud Keeper" {1}{B} Creature - Wizard 1/4: If a creature would die, exile it instead.
+
+test "two creatures that die together are both exiled"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 battlefield: Test Cub x2
+    and seat 1 battlefield: Test Shroud Keeper x1
+    and seat 1 hand: Test Sweep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Sweep x1
+    and seat 1 exile has Test Cub x2
+    and seat 1 battlefield has Test Shroud Keeper x1

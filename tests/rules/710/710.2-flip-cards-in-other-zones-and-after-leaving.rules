@@ -1,0 +1,35 @@
+rule 710.1
+rule 710.1a
+rule 710.1c
+rule 710.2
+rule 710.4
+rule 710.5
+title A flip card has only its normal characteristics until it flips, flipping is one-way, and a permanent that leaves forgets it
+
+card "Test Acolyte" {1}{R} Creature - Human Monk 1/1: {1}: Flip ~.
+card "Test Zealot" Legendary Creature - Human Monk 3/3
+card "Test Mountain" Land - Mountain
+card "Test Blast" {R} Instant: ~ deals 3 damage to any target.
+card "Test Raise" {B} Sorcery: Return target Monk card from your graveyard to the battlefield.
+card "Test Swamp" Land - Swamp
+multiface flip "Test Acolyte" = "Test Acolyte" + "Test Zealot"
+
+test "an unflipped flip card keeps its normal characteristics and flipping changes it for good"
+    given seat 1 battlefield: Test Mountain x4, Test Acolyte x1
+    given turn 3 main1, seat 1
+    then seat 1 "Test Acolyte" is 1/1
+    when seat 1 activates Test Acolyte
+    and all pass
+    then seat 1 "Test Zealot" is 3/3
+    then seat 1 battlefield has Test Acolyte x0
+
+test "a flipped permanent that dies is a card with only its normal characteristics in the graveyard"
+    given seat 1 battlefield: Test Mountain x4, Test Acolyte x1
+    and seat 1 hand: Test Blast x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Acolyte
+    and all pass
+    and seat 1 casts Test Blast targeting seat 1 "Test Zealot"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Acolyte x1

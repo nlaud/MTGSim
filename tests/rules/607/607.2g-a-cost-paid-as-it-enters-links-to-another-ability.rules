@@ -1,0 +1,47 @@
+rule 607.2g
+rule 607.2h
+title An ability that asks about a cost paid as the permanent entered refers only to that payment
+
+card "Test Plains" Land - Plains
+card "Test Cavern" Land: As this land enters, you may pay 2 life. If you don't, it enters tapped.
+card "Test Spring" Land: As this land enters, you may pay 3 life. When this land enters, if you paid as it entered, you gain 5 life.
+
+test "paying the life as the land enters keeps it untapped"
+    given seat 1 hand: Test Cavern x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Cavern
+    and seat 1 chooses the option pay
+    then seat 1 life is 18
+    and Test Cavern is untapped
+
+test "not paying makes the land enter tapped and costs no life"
+    given seat 1 hand: Test Cavern x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Cavern
+    and seat 1 chooses the option decline
+    then seat 1 life is 20
+    and Test Cavern is tapped
+
+test "the other ability sees the payment and does its part"
+    given seat 1 hand: Test Spring x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Spring
+    and seat 1 chooses the option pay
+    and all pass
+    then seat 1 life is 22
+
+test "the other ability does nothing when the cost was not paid"
+    given seat 1 hand: Test Spring x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Spring
+    and seat 1 chooses the option decline
+    and all pass
+    then seat 1 life is 20
+
+test "a player who cannot pay is not asked and the cost is not paid"
+    given seat 1 life: 1
+    and seat 1 hand: Test Cavern x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Cavern
+    then seat 1 life is 1
+    and Test Cavern is tapped

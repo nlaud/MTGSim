@@ -1,0 +1,20 @@
+rule 614.1d
+rule 614.12
+title A continuous effect that says permanents enter tapped is a replacement effect and never affects its own source
+
+card "Test Orb" {2} Artifact: Permanents enter tapped.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Forest" Land - Forest
+
+test "the orb enters untapped and the next permanent enters tapped"
+    given seat 1 hand: Test Orb x1, Test Bear x1
+    and seat 1 battlefield: Test Forest x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Orb
+    and seat 1 pays automatically
+    and all pass
+    then Test Orb is untapped
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is tapped

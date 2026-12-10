@@ -1,0 +1,40 @@
+rule 123.6d
+rule 123.6e
+title Effects can count the letters and the different vowels on a name sticker
+
+card "Test-Bear" {0} Creature - Bear 2/2
+card "Test Letter Rite" {0} Sorcery: Put a name sticker on a creature you own. You gain life equal to the number of letters on that sticker.
+card "Test Vowel Rite" {0} Sorcery: Put a name sticker on a creature you own. You gain life equal to the number of unique vowels on that sticker.
+
+test "an upper case letter counts as its lower case form and a repeated letter counts once for vowels"
+    given seat 1 battlefield: Test-Bear x1
+    and seat 1 hand: Test Vowel Rite x1
+    and seat 1 stickers: name EERIE
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vowel Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test-Bear"
+    then seat 1 life is 22
+
+test "y is a vowel"
+    given seat 1 battlefield: Test-Bear x1
+    and seat 1 hand: Test Vowel Rite x1
+    and seat 1 stickers: name Sky
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vowel Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test-Bear"
+    then seat 1 life is 21
+
+test "every letter of the sticker is counted"
+    given seat 1 battlefield: Test-Bear x1
+    and seat 1 hand: Test Letter Rite x1
+    and seat 1 stickers: name Eerie
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Letter Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test-Bear"
+    then seat 1 life is 25

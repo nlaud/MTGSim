@@ -1,0 +1,46 @@
+rule 608.2g
+title Mana abilities before paying during resolution, and casting a spell during resolution
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Taxing" {1}{W} Sorcery: You lose 3 life unless you pay {1}.
+card "Test Spark" {R} Instant: ~ deals 3 damage to any target.
+card "Test Oracle" {1}{U} Sorcery: Exile the top card of your library. You may cast it for free. You gain 2 life.
+
+test "a player given an option to pay mana during resolution may activate mana abilities first"
+    given seat 1 battlefield: Test Plains x2, Test Mountain x1
+    and seat 1 hand: Test Taxing x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taxing
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to pay unless cost
+    when seat 1 activates Test Mountain
+    then seat 1 is asked to pay unless cost
+    when seat 1 pays the cost
+    then seat 1 life is 20
+    and seat 1 battlefield has Test Mountain x1 tapped
+    and the stack is empty
+
+test "a spell cast during resolution goes on top of the stack while the resolving spell finishes without priority in between"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Oracle x1
+    and seat 1 library: Test Spark x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Oracle
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose optional
+    when seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    then the stack has Test Spark
+    and seat 1 graveyard has Test Oracle x1
+    and seat 1 life is 22
+    and seat 2 life is 20
+    when all pass
+    then seat 2 life is 17
+    and the stack is empty

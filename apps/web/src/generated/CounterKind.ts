@@ -2,5 +2,8 @@
 
 /**
  * Kinds of counters on objects (rule 122).
+ *
+ * It travels as a text, so it can be the key of a map: "p1P1", "stun" and so on, and
+ * "keyword:flying" for a keyword counter.
  */
-export type CounterKind = "p1P1" | "m1M1" | "loyalty" | "defense" | "lore" | "shield" | "stun";
+export type CounterKind = "p1P1" | "m1M1" | "loyalty" | "defense" | "lore" | "shield" | "stun" | "level" | "charge" | "poison" | "energy" | "experience" | "ticket" | "finality" | "hone" | "rad" | `keyword:${string}`;

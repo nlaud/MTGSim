@@ -2,15 +2,67 @@
 import type { Ability } from "./Ability";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
+import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
 /**
  * The fully computed characteristics of an object after applying the Comprehensive Rules layer system (Rule 613).
  */
-export type ComputedCharacteristics = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, controller: number, keywords: Array<KeywordId>, abilities: Array<Ability>, power: number | null, toughness: number | null, manaValue: number, cantAttack: boolean, cantBlock: boolean, cantBeBlocked: boolean, 
+export type ComputedCharacteristics = { name: string, 
+/**
+ * Canonical key shared by cards with interchangeable names (rule 201.3).
+ */
+interchangeableKey?: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, controller: number, keywords: Array<KeywordId>, abilities: Array<Ability>, 
+/**
+ * For each ability in `abilities` (by index), the object that granted it (rule 201.5a).
+ * Only the methods of this type change either list, so the two stay in step.
+ */
+abilityGranters: Array<GroupId | null>, power: number | null, toughness: number | null, 
+/**
+ * The power and toughness as the setting effects left them, before the modifying effects
+ * and counters (rule 208.4b).
+ */
+basePower: number | null, baseToughness: number | null, manaValue: number, 
+/**
+ * The mana cost the object has, which devotion counts (rule 700.5).
+ */
+manaCost: ManaCost | null, cantAttack: boolean, cantAttackAlone: boolean, cantAttackPlayers: Array<number>, cantBlock: boolean, cantBeBlocked: boolean, 
 /**
  * It can be blocked by at most one creature (rule 509.1b).
  */
-cantBeBlockedByMoreThanOne: boolean, attacksEachCombatIfAble: boolean, trace: Array<LayerTraceStep>, };
+cantBeBlockedByMoreThanOne: boolean, 
+/**
+ * It does not untap during its controller's untap step (rule 502.3).
+ */
+doesntUntap: boolean, 
+/**
+ * How many more lands its controller may play each turn (rule 305.2).
+ */
+extraLandPlays: number, 
+/**
+ * Generic mana each creature must cost to attack its controller (rule 508.1h).
+ */
+attackTaxPlayers: number, 
+/**
+ * Generic mana each creature must cost to attack its controller's planeswalkers.
+ */
+attackTaxWalkers: number, 
+/**
+ * Generic mana each creature must cost to block (rule 509.1d).
+ */
+blockTax: number, 
+/**
+ * It must block if able (rule 509.1c).
+ */
+blocksEachCombatIfAble: boolean, 
+/**
+ * Keyword abilities the object can't have (rule 113.11).
+ */
+cantHave: Array<KeywordId>, attacksEachCombatIfAble: boolean, 
+/**
+ * It has the name of every nonlegendary creature card besides its own (rule 612.7).
+ */
+allCreatureNames: boolean, trace: Array<LayerTraceStep>, };

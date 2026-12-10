@@ -1,0 +1,30 @@
+rule 613.4
+rule 613.4b
+rule 613.4c
+rule 613.5
+rule 613.1g
+title Counters, spells and statics modify power and toughness after a set effect, whatever order they came in
+
+card "Test Forest" Land - Forest
+card "Test Ogre" {2} Creature - Ogre 2/2
+card "Test Bless" {0} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Surge" {0} Instant: Target creature gets +4/+4 and gains vigilance until end of turn.
+card "Test Bulwark" {0} Enchantment: Creatures you control get +0/+2.
+card "Test Shrink" {0} Instant: Target creature has base power and toughness 0/1 until end of turn.
+
+test "a set effect applies first, then everything that modifies, in any timestamp order"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 1 hand: Test Bless x1, Test Surge x1, Test Bulwark x1, Test Shrink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bless targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 "Test Ogre" is 3/3
+    when seat 1 casts Test Surge targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 "Test Ogre" is 7/7
+    when seat 1 casts Test Bulwark
+    and all pass
+    then seat 1 "Test Ogre" is 7/9
+    when seat 1 casts Test Shrink targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 "Test Ogre" is 5/8

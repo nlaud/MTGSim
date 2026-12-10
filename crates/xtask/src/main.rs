@@ -109,6 +109,9 @@ enum Commands {
     RulesTest {
         /// Rule number prefix to run (e.g. "702.19" or "5")
         prefix: Option<String>,
+        /// The folder of test files to run instead of tests/rules
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
 
     /// Evaluates rules coverage against local Comprehensive Rules text and tests/rules/manifest.toml
@@ -216,8 +219,9 @@ fn main() -> anyhow::Result<()> {
         Commands::RulesDiff { old, new } => {
             rules::run_rules_diff(&old, &new)?;
         }
-        Commands::RulesTest { prefix } => {
-            rules::run_rules_test(&repo_root(), prefix.as_deref())?;
+        Commands::RulesTest { prefix, dir } => {
+            let dir = dir.unwrap_or_else(|| repo_root().join("tests/rules"));
+            rules::run_rules_test(&dir, prefix.as_deref())?;
         }
         Commands::RulesCoverage { section, json, fix } => {
             rules_coverage::run_rules_coverage(

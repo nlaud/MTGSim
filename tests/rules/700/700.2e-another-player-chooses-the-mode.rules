@@ -1,0 +1,20 @@
+rule 700.2e
+title An opponent can be the one who chooses the mode of an ability
+
+card "Test Plains" Land - Plains
+card "Test Verdict Lamp" {2} Artifact: When ~ enters, an opponent chooses one -\n• You gain 3 life.\n• Each opponent loses 2 life.
+
+test "the opponent of the controller answers the mode question"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Verdict Lamp x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Verdict Lamp
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 is asked to choose modes
+    when seat 2 chooses modes 0
+    and all pass
+    then seat 1 life is 13
+    and seat 2 life is 10

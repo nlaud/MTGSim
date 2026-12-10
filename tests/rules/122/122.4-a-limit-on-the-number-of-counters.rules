@@ -1,0 +1,13 @@
+rule 122.4
+title A permanent that cannot have more than a number of counters loses the extra ones
+
+card "Test Hoard" {2} Artifact: ~ can't have more than three +1/+1 counters on it.
+card "Test Brew" {0} Sorcery: Put five +1/+1 counters on target artifact.
+
+test "counters over the limit are removed"
+    given seat 1 battlefield: Test Hoard x1
+    and seat 1 hand: Test Brew x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brew targeting seat 1 "Test Hoard"
+    and all pass
+    then Test Hoard has 3 +1/+1 counters

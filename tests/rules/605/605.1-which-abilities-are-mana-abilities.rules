@@ -1,0 +1,66 @@
+rule 605.1
+rule 605.2
+rule 605.5
+title A mana ability keeps being one under a timing restriction or when it makes no mana, and an ability with a target is not one
+
+card "Test Cave" Land: {T}: Add {R}. Activate only as a sorcery.
+card "Test Grove" {1} Artifact: {T}: Add {G} for each creature you control.
+card "Test Cub" {R} Creature - Bear 1/1: Vigilance
+card "Test Hill" Land - Mountain
+card "Test Thorn" {1} Artifact: {T}: Add {R}. You lose 1 life.
+card "Test Lens" {1} Artifact: {T}: Add {C}. ~ deals 1 damage to target player.
+
+test "a timing restriction does not move a mana ability onto the stack"
+    given seat 1 battlefield: Test Cave x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cave
+    then the stack is empty
+    and seat 1 has 1 red mana
+
+test "an ability that makes nothing stays a mana ability"
+    given seat 1 battlefield: Test Grove x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Grove
+    then the stack is empty
+    and Test Grove is tapped
+    and seat 1 has 0 green mana
+
+test "an ability with a target goes on the stack"
+    given seat 1 battlefield: Test Lens x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lens targeting seat 2
+    then the stack has Test Lens
+
+test "paying automatically leaves alone a mana ability that also does something else"
+    given seat 1 battlefield: Test Thorn x1, Test Hill x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then Test Thorn is untapped
+    and Test Hill is tapped
+    and seat 1 life is 20
+
+test "a spell can be cast with only a mana ability that also does something else"
+    given seat 1 battlefield: Test Thorn x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub without paying
+    and seat 1 activates Test Thorn
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cub x1
+    and seat 1 life is 19
+
+card "Test Ford" Land: {T}: Add {C}.\n{T}: Add {R}.
+
+test "paying automatically picks the mana ability that makes the right color"
+    given seat 1 battlefield: Test Ford x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cub
+    and Test Ford is tapped

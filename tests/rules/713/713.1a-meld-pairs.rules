@@ -1,0 +1,213 @@
+rule 713.1a
+rule 713.1b
+rule 713.1c
+rule 713.5
+rule 713.5a
+rule 713.5b
+rule 713.5c
+rule 713.6
+rule 713.7
+rule 713.8
+rule 713.8c
+rule 713.8d
+rule 713.8e
+rule 713.9
+rule 202.3c
+title Two meld cards exile and meld into one permanent with the combined face, and it leaves as two cards
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Hound" {2} Creature - Dog 2/2: {1}: Exile this creature and Test Hunter, then meld them into Test Chimera.
+card "Test Hunter" {3} Creature - Human 3/3
+card "Test Chimera" Creature - Dog Human 6/6: Trample
+card "Test Wrath" {R} Sorcery: Destroy all creatures with mana value 4 or less.
+card "Test Doom" {B} Sorcery: Destroy target creature.
+card "Test Banish" {U} Sorcery: Exile target creature.
+card "Test Swap" {G} Sorcery: Transform target creature.
+card "Test Mask" {U} Sorcery: Turn target creature face down.
+card "Test Mirror" {U} Sorcery: Create a token that's a copy of target creature, except it has haste.
+card "Test Smasher" {R} Sorcery: Destroy all creatures with mana value 0 or less.
+card "Test Mountain" Land - Mountain
+card "Test Blink" {U} Sorcery: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Pyre" {B} Enchantment: If a creature would die, exile it instead.
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Chimera and Test Bear. Create a copy of the card you named. You may cast the copy for free.
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "melding exiles both cards and puts one permanent with the combined face onto the battlefield"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Chimera x1
+    and seat 1 battlefield has Test Hound x0
+    and seat 1 battlefield has Test Hunter x0
+    and Test Chimera is 6/6
+
+test "nothing happens when the other card of the pair is not on the battlefield"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Hound x1
+    and seat 1 battlefield has Test Chimera x0
+
+test "the melded permanent has a mana value that is the sum of its front faces"
+    given seat 1 battlefield: Test Plains x1, Test Mountain x1, Test Hound x1, Test Hunter x1, Test Bear x1
+    and seat 1 hand: Test Wrath x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Wrath
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Chimera x1
+    and seat 1 battlefield has Test Bear x0
+
+test "a melded permanent that is destroyed puts both cards into the graveyard"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Chimera"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Hound x1
+    and seat 1 graveyard has Test Hunter x1
+    and seat 1 graveyard has Test Chimera x0
+    and seat 1 battlefield has Test Chimera x0
+
+test "a melded permanent that is exiled puts both cards into exile"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Banish targeting seat 1 "Test Chimera"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Hound x1
+    and seat 1 exile has Test Hunter x1
+
+test "a meld card in a graveyard has only its front face"
+    given seat 1 graveyard: Test Hound x1
+    then seat 1 graveyard has Test Hound x1
+    and seat 1 graveyard has Test Chimera x0
+
+test "a melded permanent cannot be transformed or turned face down"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1, Test Forest x1, Test Island x1
+    and seat 1 hand: Test Swap x1, Test Mask x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Swap targeting seat 1 "Test Chimera"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mask targeting seat 1 "Test Chimera"
+    and seat 1 pays automatically
+    and all pass
+    then Test Chimera is face up
+    and Test Chimera is 6/6
+
+test "a copy of a melded permanent has mana value 0"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1, Test Island x1
+    and seat 1 hand: Test Mirror x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Smasher x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mirror targeting seat 1 "Test Chimera"
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Smasher
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Chimera x1
+
+test "a replacement effect applied to a melded permanent that would die affects both cards"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1
+    and seat 2 battlefield: Test Swamp x1, Test Pyre x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Chimera"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Hound x1
+    and seat 1 exile has Test Hunter x1
+    and seat 1 graveyard has Test Hound x0
+
+test "a player may choose the name of the combined face of a meld pair"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Chimera x1
+
+test "an effect that finds the new object of a melded permanent finds both cards"
+    given seat 1 battlefield: Test Plains x1, Test Island x1, Test Hound x1, Test Hunter x1
+    and seat 1 hand: Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Chimera"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Hound x1
+    and seat 1 battlefield has Test Hunter x1
+    and seat 1 battlefield has Test Chimera x0
+
+card "Test Rat" {1} Creature - Rat 2/1: At the beginning of your upkeep, if you both own and control this creature and a creature named Test Hunter, exile them, then meld them into Test Chimera.
+card "Test Kennel" Land: {1}, {T}: If you both own and control this land and a creature named Test Hunter, exile them, then meld them into Test Chimera.
+
+test "a meld ability that checks for the pair triggers with both cards and melds them"
+    given seat 1 battlefield: Test Rat x1, Test Hunter x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 battlefield has Test Chimera x1
+    and seat 1 battlefield has Test Rat x0
+    and seat 1 battlefield has Test Hunter x0
+
+test "a meld ability that checks for the pair does not trigger with one card"
+    given seat 1 battlefield: Test Rat x1
+    given turn 1 upkeep, seat 1
+    then the stack is empty
+    and seat 1 battlefield has Test Rat x1
+
+test "a meld ability that checks for the pair does not trigger when an opponent has the other card"
+    given seat 1 battlefield: Test Rat x1
+    and seat 2 battlefield: Test Hunter x1
+    given turn 1 upkeep, seat 1
+    then the stack is empty
+
+test "a land melds with a creature"
+    given seat 1 battlefield: Test Plains x1, Test Kennel x1, Test Hunter x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Kennel
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Chimera x1
+    and seat 1 battlefield has Test Kennel x0

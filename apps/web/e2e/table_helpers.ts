@@ -34,6 +34,7 @@ export const CARD = {
   duet: 47,
   surge: 48,
   flare: 49,
+  splittingFlare: 408,
   altar: 50,
   seizure: 51,
   purge: 52,
@@ -53,12 +54,90 @@ export const CARD = {
   twinflame: 80,
   groundskeeper: 81,
   wanderer: 82,
+  censor: 470,
+  kinship: 471,
+  pathfinder: 472,
+  shapeling: 474,
+  prism: 185,
+  banner: 186,
+  grotto: 400,
+  mass: 401,
+  screen: 402,
+  dye: 403,
+  ghoul: 404,
+  cub: 405,
   spiritcaller: 83,
+  delver: 85,
+  warren: 86,
+  reshelf: 120,
+  ambusher: 122,
+  tollGate: 550,
+  crystal: 121,
+  forkRite: 301,
+  rollCall: 302,
+  cleric: 303,
+  rogue: 304,
+  bard: 305,
+  season: 306,
+  verdictLamp: 307,
+  surveyor: 308,
+  coinCall: 309,
+  dieCast: 310,
+  rollBooster: 311,
+  maskling: 500,
+  rager: 605,
+  room: 606,
+  trainee: 501,
+  pennant: 502,
+  epic: 503,
+  hound: 504,
+  hunter: 505,
+  chimera: 506,
+  casebook: 507,
+  spacecraft: 508,
+  scout: 509,
+  crown: 510,
+  dayfall: 511,
+  nightfall: 512,
+  reset: 513,
+  gnawer: 514,
+  mutant: 515,
+  vanishing: 516,
+  vulture: 600,
+  barrier: 601,
+  clinger: 602,
+  page: 603,
+  leyline: 460,
+  powder: 461,
+  herald: 87,
+  venom: 88,
+  beacon: 89,
+  pledge: 450,
+  wish: 451,
+  mourner: 452,
+  whelp: 453,
+  ogre: 454,
+  seer: 455,
+  study: 456,
+  stamper: 457,
+  mutt: 458,
   mountain: 17,
   forest: 18,
   unsupportedLand: 91,
   notLegal: 92,
+  veil: 560,
+  spyglass: 561,
+  ghast: 562,
+  abstinence: 563,
+  strongbox: 564,
+  recycler: 565,
+  likeness: 566,
 } as const;
+
+/** The printing id of a table card: `CARD.clone` gives ab1e0000-0000-0000-0000-000000000058. */
+export function printingOf(number: number): string {
+  return `ab1e0000-0000-0000-0000-${number.toString().padStart(12, '0')}`;
+}
 
 export async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -101,7 +180,9 @@ export async function syncCards(request: APIRequestContext) {
 }
 
 export async function seedDeck(request: APIRequestContext, name: string, text: string) {
-  await request.post('/api/decks', { data: { name, format: 'freeform', text } });
+  const response = await request.post('/api/decks', { data: { name, format: 'freeform', text } });
+  // A retried test finds its deck from the first try.
+  expect([200, 201, 409], `deck "${name}"`).toContain(response.status());
 }
 
 export async function sendDecision(page: Page, decision: Decision, isSandbox = false) {
@@ -115,6 +196,12 @@ export async function sendDecision(page: Page, decision: Decision, isSandbox = f
 
 export async function currentView(page: Page): Promise<FullView | SeatView | null> {
   return page.evaluate(() => window.__currentView ?? null);
+}
+
+/** The life total of a seat. */
+export async function life(page: Page, seat: number): Promise<string | undefined> {
+  const view = (await currentView(page)) as SeatView | null;
+  return view?.players[seat]?.life;
 }
 
 /**

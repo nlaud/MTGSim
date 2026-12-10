@@ -1,0 +1,84 @@
+rule 115.1
+rule 115.1b
+rule 115.1c
+rule 115.1d
+rule 115.1e
+rule 115.2
+rule 115.3
+rule 115.10
+rule 115.10a
+rule 115.10b
+title Spells and abilities are targeted when they say target, and an object or player they affect without saying target is not a target
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mantle" {1}{W} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {1}
+card "Test Rod" {1} Artifact: {T}: ~ deals 1 damage to target creature.
+card "Test Scout" {1}{R} Creature - Goblin 1/1: When this creature enters, ~ deals 1 damage to target creature.
+card "Test Twin Boost" {R}{R} Sorcery: Target creature gets +4/+1 until end of turn.\nTarget creature gets +0/+5 until end of turn.
+card "Test Quake" {R} Sorcery: ~ deals 1 damage to each creature.
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "an Aura spell is always targeted, so it cannot be cast without a legal target"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Mantle x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Mantle
+
+test "an Aura spell targets a creature, and the permanent it becomes does not target"
+    given seat 1 battlefield: Test Plains x2, Test Bear x1
+    and seat 1 hand: Test Mantle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mantle targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+
+test "an activated ability that says target is targeted"
+    given seat 1 battlefield: Test Rod x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rod targeting seat 2 "Test Wall"
+    and all pass
+    then Test Wall has 1 damage
+
+test "a triggered ability that says target is targeted when it is put on the stack"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Scout x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2 "Test Wall"
+    and all pass
+    then Test Wall has 1 damage
+
+test "a keyword ability such as equip is a targeted ability"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1, Test Blade x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/2
+
+test "one use of the word target cannot choose the same object twice, but two uses can"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Twin Boost x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Boost targeting seat 2 "Test Wall" and seat 2 "Test Wall"
+    and seat 1 pays automatically
+    and all pass
+    then Test Wall is 4/10
+
+test "an object affected without the word target is not a target, so a creature that cannot be targeted is still affected"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Quake x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Quake
+    and seat 1 pays automatically
+    and all pass
+    then Test Wall has 1 damage

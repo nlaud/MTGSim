@@ -1,0 +1,67 @@
+rule 113.3
+rule 113.3a
+rule 113.3b
+rule 113.3c
+rule 113.3d
+rule 113.4
+rule 113.2c
+rule 113.1a
+title Spell, activated, triggered and static abilities work as their kind says
+
+card "Test Island" Land - Island
+card "Test Plains" Land - Plains
+card "Test Mend" {W} Instant: You gain 3 life.
+card "Test Healer" {1}{W} Creature - Cleric 1/1: When this creature enters, you gain 2 life.
+card "Test Lamp" {1} Artifact: {T}: You gain 1 life.
+card "Test Banner" {2} Artifact: Creatures you control get +1/+1.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Rock" {1} Artifact: {T}: Add {C}.
+card "Test Triple" {1}{W} Creature - Human 1/1: {T}: You gain 1 life.\nWhenever this creature attacks, you gain 7 life.
+
+test "a spell ability is followed as the spell resolves, from the stack"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Mend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mend
+    and seat 1 pays automatically
+    then seat 1 life is 20
+    and the stack has Test Mend
+    when all pass
+    then seat 1 life is 23
+
+test "an activated ability has a cost and goes on the stack"
+    given seat 1 battlefield: Test Lamp x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lamp
+    then Test Lamp is tapped
+    and seat 1 life is 20
+    when all pass
+    then seat 1 life is 21
+
+test "a triggered ability happens when its condition occurs"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Healer x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Healer
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 22
+
+test "a static ability is simply true while the permanent is on the battlefield"
+    given seat 1 battlefield: Test Banner x1, Test Bear x1
+    then Test Bear is 3/3
+
+test "a mana ability does not use the stack"
+    given seat 1 battlefield: Test Rock x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rock
+    then seat 1 has 1 colorless mana
+    and the stack is empty
+
+test "each paragraph of a card is its own ability"
+    given seat 1 battlefield: Test Triple x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Triple ability 0
+    and all pass
+    then seat 1 life is 21

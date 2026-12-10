@@ -1,0 +1,22 @@
+rule 615.10
+title A static effect that prevents part of the damage applies separately to each damage event
+
+card "Test Padding" {W} Artifact: If a source would deal damage to you, prevent one of that damage.
+card "Test Raider" {1}{R} Creature - Warrior 3/3
+card "Test Tiny" {R} Creature - Warrior 1/1
+
+test "two creatures that deal damage at the same time are each reduced"
+    given seat 1 battlefield: Test Padding x1
+    and seat 2 battlefield: Test Raider x2
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Raider x2 against seat 1
+    and all pass
+    then seat 1 life is 16
+
+test "damage of 1 is prevented completely and nothing is carried over to other events"
+    given seat 1 battlefield: Test Padding x1
+    and seat 2 battlefield: Test Tiny x1, Test Raider x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Tiny against seat 1 and Test Raider against seat 1
+    and all pass
+    then seat 1 life is 18

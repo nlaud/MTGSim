@@ -1,0 +1,15 @@
+rule 107.3e
+title A spell or ability referring to another object's X uses that object's X
+
+card "Test Mountain" Land - Mountain
+card "Test X Blast" {X}{R} Sorcery: ~ deals X damage to target player.
+card "Test Mirror Watcher" {1}{U} Enchantment: Whenever you cast a spell, you gain X life, where X is that spell's X.
+
+test "a triggered ability uses the X chosen for the spell that triggered it"
+    given seat 1 battlefield: Test Mountain x5, Test Mirror Watcher x1
+    and seat 1 hand: Test X Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test X Blast x 4 targeting seat 2
+    and all pass
+    then seat 1 life is 24
+    and seat 2 life is 16

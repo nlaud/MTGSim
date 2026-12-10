@@ -1,0 +1,65 @@
+rule 609.4
+rule 609.4a
+rule 609.4b
+title An as-though effect changes only the one thing it states, several of them can apply together, and spending mana as another type leaves the cost alone
+
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Hush" {1} Enchantment: Your opponents can't cast instant spells.
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Snap" {G} Sorcery: ~ deals 1 damage to any target.
+card "Test Flasher" {1}{G} Creature - Elf 2/2: You may cast Bear spells as though they had flash.
+card "Test Lens" {2} Artifact: You may spend mana as though it were mana of any type to cast spells.
+card "Test Twin" {G}{G} Creature - Bear 2/2
+
+test "flash granted to one kind of spell leaves the other spells and what the spell is untouched"
+    given seat 1 battlefield: Test Flasher x1, Test Forest x2
+    and seat 1 hand: Test Cub x1, Test Snap x1
+    and seat 2 battlefield: Test Hush x1
+    given turn 2 main1, seat 2
+    then seat 1 cannot cast Test Snap
+    and seat 1 can cast Test Cub
+
+test "a spell cast as though it had flash is still the kind of spell it was"
+    given seat 1 battlefield: Test Flasher x1, Test Forest x2
+    and seat 1 hand: Test Cub x1
+    and seat 2 battlefield: Test Hush x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cub x1
+
+test "mana of one type pays for a cost of another type only while the effect is there"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Cub
+
+test "spending mana as another type pays the cost that was due"
+    given seat 1 battlefield: Test Lens x1, Test Island x2
+    and seat 1 hand: Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Twin x1
+    and seat 1 has 0 blue mana
+
+test "spending mana as another type does not lower the amount of mana due"
+    given seat 1 battlefield: Test Lens x1, Test Island x1
+    and seat 1 hand: Test Twin x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Twin
+
+test "two as-though effects apply together to one spell"
+    given seat 1 battlefield: Test Flasher x1, Test Lens x1, Test Island x1
+    and seat 1 hand: Test Cub x1
+    and seat 2 battlefield: Test Hush x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cub x1

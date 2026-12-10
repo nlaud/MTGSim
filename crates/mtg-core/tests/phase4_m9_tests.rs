@@ -308,7 +308,7 @@ fn test_permanent_gain_control() {
 }
 
 #[test]
-fn test_equipment_unattaches_on_control_change_rule_301_5c() {
+fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
     let bear = CardDef::from_face(
         "test-bear",
         CardFace {
@@ -370,11 +370,12 @@ fn test_equipment_unattaches_on_control_change_rule_301_5c() {
         1
     );
 
-    // SBA check: Rule 301.5c & 704.5n un-attaches the sword!
+    // The creature is still a legal object for the Equipment, so nothing unattaches it
+    // (rules 301.5d and 704.5n).
     game.check_state_based_actions();
 
     let sword_group = game.battlefield.find(sword_id).unwrap();
-    assert_eq!(sword_group.state.attached_to, None);
+    assert_eq!(sword_group.state.attached_to, Some(bear_id));
 }
 
 #[test]

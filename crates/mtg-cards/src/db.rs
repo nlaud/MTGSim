@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The version of the database layout and of how the import fills it. A change rebuilds the
 /// database from the bulk files in the cache.
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
 
 /// A fingerprint of the Oracle text parser and the IR, computed by the build script from their
 /// source. Any change to either one gives a new value, so cached parses are never stale.
@@ -45,9 +45,20 @@ pub struct CardFaceRecord {
     pub oracle_text: String,
     pub power: Option<String>,
     pub toughness: Option<String>,
+    pub loyalty: Option<String>,
+    pub defense: Option<String>,
 }
 
 pub type CardFace = CardFaceRecord;
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CardNameSearchResult {
+    pub name: String,
+    pub oracle_id: String,
+    pub type_line: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -183,10 +194,58 @@ pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
     let mana_cost = parse_cost_str(&f.mana_cost);
     let power = parse_pt_str(f.power.as_deref());
     let toughness = parse_pt_str(f.toughness.as_deref());
+    let loyalty = parse_pt_str(f.loyalty.as_deref());
+    let defense = parse_pt_str(f.defense.as_deref());
     mtg_ir::CardFace::inert_typed(
-        &f.name, mana_cost, card_types, supertypes, subtypes, power, toughness, None, None,
+        &f.name, mana_cost, card_types, supertypes, subtypes, power, toughness, loyalty, defense,
     )
 }
+
+/// What the effects of a card name outside the card itself.
+#[derive(Default)]
+struct RelatedCards {
+    meld_into: std::collections::BTreeSet<String>,
+    /// The dungeon types the card ventures into, or none for a plain venture.
+    dungeon_types: std::collections::BTreeSet<Option<String>>,
+}
+
+impl RelatedCards {
+    /// Walks a serialized card face, so an effect is found however deep it is nested.
+    fn collect(&mut self, value: &serde_json::Value) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, inner) in map {
+                    let text = |field: &str| inner.get(field).and_then(|v| v.as_str());
+                    match key.as_str() {
+                        "meld" => {
+                            self.meld_into.extend(text("into").map(str::to_string));
+                        }
+                        "ventureInto" => {
+                            self.dungeon_types
+                                .extend(text("subtype").map(|s| Some(s.to_string())));
+                        }
+                        "takeInitiative" => {
+                            self.dungeon_types
+                                .insert(Some(mtg_ir::card_type::UNDERCITY.to_string()));
+                        }
+                        _ => {}
+                    }
+                    self.collect(inner);
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|i| self.collect(i)),
+            // `Effect::Venture` has no fields, so it is a plain string.
+            serde_json::Value::String(text) if text == "venture" => {
+                self.dungeon_types.insert(None);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A dungeon card for casual play that is not one of the dungeons a venture normally offers. A
+/// deck can still list it.
+const CASUAL_DUNGEON: &str = "06b9590d-01bf-4fae-9837-352c9e04267a";
 
 #[derive(Clone)]
 pub struct CardDatabase {
@@ -244,6 +303,68 @@ impl CardDatabase {
         };
         db.prime_subtype_registry();
         Ok(db)
+    }
+
+    /// Opens an in-memory SQLite card database with no filesystem state.
+    pub fn open_in_memory() -> Result<Self, rusqlite::Error> {
+        let conn = Connection::open_in_memory()?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        let conn = Arc::new(Mutex::new(conn));
+        Self::create_tables_on(&conn)?;
+        let db = Self {
+            path: PathBuf::from(":memory:"),
+            conn: conn.clone(),
+            reader: conn,
+        };
+        db.prime_subtype_registry();
+        Ok(db)
+    }
+
+    /// Inserts a synthetic [`CardDetail`] (such as from scenario definitions) via `insert_card_json`.
+    pub fn insert_card_detail(&self, detail: &CardDetail) -> Result<(), rusqlite::Error> {
+        let mut obj = serde_json::json!({
+            "id": detail.default_printing_id,
+            "oracle_id": detail.oracle_id,
+            "name": detail.name,
+            "layout": detail.layout,
+            "mana_cost": detail.mana_cost,
+            "cmc": detail.cmc,
+            "type_line": detail.type_line,
+            "oracle_text": detail.oracle_text,
+            "colors": detail.colors,
+            "color_identity": detail.color_identity,
+            "keywords": detail.keywords,
+            "legalities": detail.legalities,
+            "power": detail.power,
+            "toughness": detail.toughness,
+            "loyalty": detail.loyalty,
+            "defense": detail.defense,
+            "set": "scn",
+            "collector_number": detail.oracle_id,
+        });
+        if detail.faces.len() > 1 {
+            let faces: Vec<serde_json::Value> = detail
+                .faces
+                .iter()
+                .map(|f| {
+                    serde_json::json!({
+                        "name": f.name,
+                        "mana_cost": f.mana_cost,
+                        "type_line": f.type_line,
+                        "oracle_text": f.oracle_text,
+                        "power": f.power,
+                        "toughness": f.toughness,
+                        "loyalty": f.loyalty,
+                        "defense": f.defense,
+                    })
+                })
+                .collect();
+            obj.as_object_mut()
+                .unwrap()
+                .insert("card_faces".to_string(), serde_json::Value::Array(faces));
+        }
+        self.insert_card_json(&obj)
     }
 
     /// Teaches the text parser every subtype word that appears on a type line in the database.
@@ -331,6 +452,8 @@ impl CardDatabase {
                 oracle_text TEXT NOT NULL,
                 power TEXT,
                 toughness TEXT,
+                loyalty TEXT,
+                defense TEXT,
                 PRIMARY KEY (oracle_id, face_index)
             );
             CREATE INDEX IF NOT EXISTS idx_faces_oracle_id ON faces(oracle_id);
@@ -390,6 +513,16 @@ impl CardDatabase {
                 PRIMARY KEY (oracle_id, token_printing_id)
             );",
         )?;
+        // A database from before import version 4 has no loyalty and defense of a face. The rows
+        // get their values when the import version makes the app import the cards again.
+        for column in ["loyalty", "defense"] {
+            let exists = conn
+                .prepare("SELECT 1 FROM pragma_table_info('faces') WHERE name = ?1")?
+                .exists(params![column])?;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE faces ADD COLUMN {column} TEXT"), [])?;
+            }
+        }
         // Parses from any other parser build are stale.
         conn.execute(
             "DELETE FROM parse_cache WHERE parser_version != ?1",
@@ -487,6 +620,90 @@ impl CardDatabase {
         }
 
         Ok(results)
+    }
+
+    /// Searches choosable card/face names from the local card database for autocomplete
+    /// (rules 201.4, 201.4b-201.4f). Excludes ignored layouts (tokens, emblems, etc.) and
+    /// returns individual face names rather than combined `"A // B"` names. With a filter, only
+    /// the names that a choice limited by it would accept are returned (rule 201.4a).
+    pub fn search_card_names(
+        &self,
+        query: &str,
+        filter: Option<&mtg_ir::Filter>,
+        limit: usize,
+    ) -> Result<Vec<CardNameSearchResult>, rusqlite::Error> {
+        // With a filter every candidate has to be read, so the number of them is bounded.
+        const FILTERED_CANDIDATES: usize = 4000;
+        let fetch = if filter.is_some() {
+            FILTERED_CANDIDATES
+        } else {
+            limit.max(1) * 3
+        };
+        let mut results: Vec<CardNameSearchResult> = Vec::new();
+        for item in self.card_name_candidates(query, fetch)? {
+            if results
+                .iter()
+                .any(|existing| existing.name.eq_ignore_ascii_case(&item.name))
+            {
+                continue;
+            }
+            if let Some(filter) = filter {
+                let (def, _) = self.get_or_parse_card_def(&item.oracle_id)?;
+                if !mtg_core::catalog::choosable_names_of_def(&def, Some(filter))
+                    .iter()
+                    .any(|m| m.canonical_name.eq_ignore_ascii_case(&item.name))
+                {
+                    continue;
+                }
+            }
+            results.push(item);
+            if results.len() >= limit {
+                break;
+            }
+        }
+        Ok(results)
+    }
+
+    /// The face names that contain `query`, those that start with it first.
+    fn card_name_candidates(
+        &self,
+        query: &str,
+        fetch: usize,
+    ) -> Result<Vec<CardNameSearchResult>, rusqlite::Error> {
+        let trimmed = query.trim();
+        let conn = self.reader.lock().unwrap();
+        let pattern_contains = format!("%{}%", trimmed.to_lowercase());
+        let pattern_prefix = format!("{}%", trimmed.to_lowercase());
+        // The layouts are constants of this program, so they can be part of the statement text.
+        let ignored = crate::names::IGNORED_LAYOUTS
+            .iter()
+            .map(|layout| format!("'{layout}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut stmt = conn.prepare(&format!(
+            "SELECT f.name, f.oracle_id, f.type_line
+             FROM faces f
+             JOIN cards c ON c.oracle_id = f.oracle_id
+             WHERE c.layout NOT IN ({ignored})
+               AND NOT (c.type_line = 'Card // Card' AND trim(c.oracle_text) = '')
+               AND (?1 = '' OR lower(f.name) LIKE ?2)
+             ORDER BY
+               CASE WHEN lower(f.name) LIKE ?3 THEN 0 ELSE 1 END,
+               length(f.name),
+               f.name
+             LIMIT ?4"
+        ))?;
+        let rows = stmt.query_map(
+            params![trimmed, pattern_contains, pattern_prefix, fetch as i64],
+            |row| {
+                Ok(CardNameSearchResult {
+                    name: row.get(0)?,
+                    oracle_id: row.get(1)?,
+                    type_line: row.get(2)?,
+                })
+            },
+        )?;
+        rows.collect()
     }
 
     /// Looks up a card and its printing by set code and collector number.
@@ -599,7 +816,8 @@ impl CardDatabase {
 
         // Query faces
         let mut faces_stmt = conn.prepare(
-            "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness
+            "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness,
+                    loyalty, defense
              FROM faces WHERE oracle_id = ?1 ORDER BY face_index ASC",
         )?;
         let faces_iter = faces_stmt.query_map(params![oracle_id], |row| {
@@ -611,6 +829,8 @@ impl CardDatabase {
                 oracle_text: row.get(4)?,
                 power: row.get(5)?,
                 toughness: row.get(6)?,
+                loyalty: row.get(7)?,
+                defense: row.get(8)?,
             })
         })?;
 
@@ -860,6 +1080,75 @@ impl CardDatabase {
         Ok((face, status))
     }
 
+    /// Finds the oracle ids of the dungeon cards with the dungeon type, or of those without any
+    /// dungeon type (rule 205.3p).
+    pub fn find_dungeons(&self, subtype: Option<&str>) -> Result<Vec<String>, rusqlite::Error> {
+        let conn = self.reader.lock().unwrap();
+        let pattern = match subtype {
+            Some(subtype) => format!("Dungeon _ {}%", subtype.trim()),
+            None => "Dungeon".to_string(),
+        };
+        let mut stmt = conn.prepare(
+            "SELECT oracle_id FROM cards WHERE type_line LIKE ?1 AND oracle_id <> ?2 ORDER BY oracle_id",
+        )?;
+        let rows = stmt.query_map(params![pattern, CASUAL_DUNGEON], |row| row.get(0))?;
+        rows.collect()
+    }
+
+    /// The catalog of a game with these cards: the cards, the cards they refer to, and the
+    /// database behind them for a card name that no deck holds (rule 201.4). Live games, runs
+    /// and replays all use it, because a replay must offer and accept the same names.
+    pub fn game_catalog(
+        &self,
+        card_ids: &std::collections::BTreeSet<String>,
+    ) -> Result<DbCatalog, String> {
+        let mut catalog = mtg_core::SimpleCatalog::new();
+        let card_ids = self
+            .with_related_cards(card_ids)
+            .map_err(|e| format!("Card lookup failed: {e}"))?;
+        for id in &card_ids {
+            let (def, _status) = self
+                .get_or_parse_card_def(id)
+                .map_err(|e| format!("Card lookup failed for {id}: {e}"))?;
+            catalog.add(def);
+        }
+        Ok(DbCatalog::new(catalog, self.clone()))
+    }
+
+    /// The cards a game needs besides the ones in the decks: the combined card that a meld
+    /// card melds into (rule 713.1a) and the dungeons that a card ventures into, with or without
+    /// a dungeon type (rules 701.49a, 701.49d and 727.2). The result holds the given ids and
+    /// those cards.
+    pub fn with_related_cards(
+        &self,
+        card_ids: &std::collections::BTreeSet<String>,
+    ) -> Result<std::collections::BTreeSet<String>, rusqlite::Error> {
+        let mut all = card_ids.clone();
+        let mut pending: Vec<String> = card_ids.iter().cloned().collect();
+        while let Some(id) = pending.pop() {
+            let (def, _) = self.get_or_parse_card_def(&id)?;
+            let mut related = RelatedCards::default();
+            for face in std::iter::once(&def.face).chain(def.faces.iter()) {
+                if let Ok(value) = serde_json::to_value(face) {
+                    related.collect(&value);
+                }
+            }
+            let mut found = Vec::new();
+            for name in &related.meld_into {
+                found.extend(self.find_by_name(name)?);
+            }
+            for subtype in &related.dungeon_types {
+                found.extend(self.find_dungeons(subtype.as_deref())?);
+            }
+            for related_id in found {
+                if all.insert(related_id.clone()) {
+                    pending.push(related_id);
+                }
+            }
+        }
+        Ok(all)
+    }
+
     /// Looks up a card and returns its full engine `CardDef` with all parsed faces and layout.
     pub fn get_or_parse_card_def(
         &self,
@@ -959,8 +1248,8 @@ impl CardDatabase {
                     },
                     f.power.as_deref(),
                     f.toughness.as_deref(),
-                    None,
-                    None,
+                    f.loyalty.as_deref(),
+                    f.defense.as_deref(),
                 ) {
                     Ok(parsed) => parsed_faces.push(parsed),
                     Err(e) => {
@@ -1429,8 +1718,9 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
 
     let mut insert_face = conn.prepare_cached(
         "INSERT INTO faces (
-            oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness,
+            loyalty, defense
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;
     match faces {
         Some(faces) if faces.len() > 1 => {
@@ -1444,6 +1734,8 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                     str_field(f, "oracle_text").unwrap_or(""),
                     str_field(f, "power"),
                     str_field(f, "toughness"),
+                    str_field(f, "loyalty"),
+                    str_field(f, "defense"),
                 ])?;
             }
         }
@@ -1457,6 +1749,8 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                 oracle_text,
                 field("power"),
                 field("toughness"),
+                field("loyalty"),
+                field("defense"),
             ])?;
         }
     }
@@ -1536,4 +1830,110 @@ pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<()
     ])?;
 
     Ok(())
+}
+
+/// Card catalog backed by an in-memory `SimpleCatalog` for deck cards and `CardDatabase` for
+/// the full Oracle card reference (rule 201.4) and creature subtypes (rule 205.3e).
+pub struct DbCatalog {
+    inner: mtg_core::SimpleCatalog,
+    db: CardDatabase,
+}
+
+impl DbCatalog {
+    pub fn new(inner: mtg_core::SimpleCatalog, db: CardDatabase) -> Self {
+        Self { inner, db }
+    }
+}
+
+impl mtg_core::CardCatalog for DbCatalog {
+    fn dungeons(&self, subtype: Option<&str>) -> Vec<String> {
+        self.inner.dungeons(subtype)
+    }
+
+    fn peek(&self, card_id: &str) -> Option<&mtg_core::CardDef> {
+        self.inner.peek(card_id)
+    }
+
+    fn get_by_name(&self, name: &str) -> Option<mtg_core::CardDef> {
+        if let Some(def) = self.inner.get_by_name(name) {
+            return Some(def);
+        }
+        let ids = self.db.find_by_name(name).ok()?;
+        for id in ids {
+            if let Ok((def, _)) = self.db.get_or_parse_card_def(&id) {
+                return Some(def);
+            }
+        }
+        None
+    }
+
+    fn validate_card_name(
+        &self,
+        name: &str,
+        filter: Option<&mtg_ir::Filter>,
+    ) -> Result<mtg_core::catalog::CardNameMatch, String> {
+        if let Ok(m) = self.inner.validate_card_name(name, filter) {
+            return Ok(m);
+        }
+        let trimmed = name.trim();
+        let ids = self
+            .db
+            .find_by_name(trimmed)
+            .map_err(|e| format!("Card lookup failed: {e}"))?;
+        let mut last_err: Option<String> = None;
+        for id in ids {
+            if let Ok((def, _)) = self.db.get_or_parse_card_def(&id) {
+                match mtg_core::catalog::validate_card_def_name(&def, trimmed, filter) {
+                    Ok(m) => return Ok(m),
+                    Err(e) => last_err = Some(e),
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| format!("'{trimmed}' is not a recognized card name")))
+    }
+
+    fn sample_card_names(
+        &self,
+        filter: Option<&mtg_ir::Filter>,
+        limit: usize,
+    ) -> Vec<mtg_core::catalog::CardNameMatch> {
+        let mut out = self.inner.sample_card_names(filter, limit);
+        if out.len() >= limit {
+            return out;
+        }
+        for item in self
+            .db
+            .search_card_names("", filter, limit)
+            .unwrap_or_default()
+        {
+            if out.len() >= limit {
+                break;
+            }
+            let Ok((def, _)) = self.db.get_or_parse_card_def(&item.oracle_id) else {
+                continue;
+            };
+            let found = mtg_core::catalog::choosable_names_of_def(&def, filter)
+                .into_iter()
+                .find(|m| m.canonical_name.eq_ignore_ascii_case(&item.name));
+            if let Some(found) = found
+                && !out
+                    .iter()
+                    .any(|e| e.canonical_name.eq_ignore_ascii_case(&found.canonical_name))
+            {
+                out.push(found);
+            }
+        }
+        out
+    }
+
+    fn catalog_creature_subtypes(&self) -> Vec<String> {
+        let mut out = mtg_text::registry::all_creature_subtypes();
+        for st in self.inner.catalog_creature_subtypes() {
+            if !out.iter().any(|s| s.eq_ignore_ascii_case(&st)) {
+                out.push(st);
+            }
+        }
+        out.sort();
+        out
+    }
 }

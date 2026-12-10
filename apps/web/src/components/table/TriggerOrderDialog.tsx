@@ -127,7 +127,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                 <div className="trigger-order-buttons">
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="btn2"
                     disabled={isTop}
                     onClick={() => {
                       moveUp(pos);
@@ -138,7 +138,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                   </button>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="btn2"
                     disabled={isBottom}
                     onClick={() => {
                       moveDown(pos);

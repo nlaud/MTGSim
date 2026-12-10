@@ -1,0 +1,17 @@
+rule 406.2
+title Exiling an object puts it into the exile zone
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Banish" {W} Instant: Exile target creature.
+
+test "exiling a creature moves it from the battlefield to the exile zone"
+    given seat 1 battlefield: Test Plains x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banish targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield is empty
+    and seat 2 exile has Test Bear x1

@@ -147,7 +147,9 @@ impl ExternalBot {
             }
         };
         match serde_json::from_str::<ClientMessage>(&line) {
-            Ok(ClientMessage::Decision { decision }) if !is_sandbox(&decision) => Some(decision),
+            Ok(ClientMessage::Decision { decision, .. }) if !is_sandbox(&decision) => {
+                Some(decision)
+            }
             _ => None,
         }
     }

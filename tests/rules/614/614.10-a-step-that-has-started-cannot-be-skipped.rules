@@ -1,0 +1,27 @@
+rule 614.10
+title A skip waits for the next occurrence when the step has already started
+
+card "Test Filler" {0} Artifact - Token
+card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
+card "Test Late Nap" {0} Instant: Skip your next upkeep step.
+
+test "an upkeep already under way goes on, and the following one is skipped"
+    given seat 1 battlefield: Test Clock x1
+    and seat 1 hand: Test Late Nap x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x8
+    and seat 2 library: Test Filler x8
+    given turn 2 endstep, seat 2
+    when all pass
+    and seat 1 casts Test Late Nap
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    given turn 4 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 23
+    given turn 6 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 26

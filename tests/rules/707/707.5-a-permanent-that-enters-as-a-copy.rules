@@ -1,0 +1,42 @@
+rule 707.5
+rule 707.6
+rule 707.10
+title A permanent that enters as a copy triggers the enter abilities of what it copies, and a copy of a spell is not cast
+
+card "Test Island" Land - Island
+card "Test Seer" {2}{G} Creature - Elf Druid 1/1: When ~ enters, you gain 3 life.
+card "Test Clone" {1}{U} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Witness" {U} Creature - Human 1/1: Whenever you cast an instant or sorcery spell, you gain 5 life.
+card "Test Twin" {U}{U} Instant: Copy target spell. You may choose new targets for the copy.
+card "Test Zap" {U} Instant: ~ deals 2 damage to any target.
+card "Test Counter Charm" {U}{U} Instant: Copy target spell.
+
+test "a permanent that enters as a copy of a creature with an enter ability triggers that ability"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Clone x1
+    and seat 2 battlefield: Test Seer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clone
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Seer"
+    and all pass
+    then seat 1 "Test Clone" is 1/1
+    and seat 1 life is 13
+
+test "a copy of a spell is not cast, so cast triggers do not see it"
+    given seat 1 battlefield: Test Island x5, Test Witness x1
+    and seat 1 hand: Test Zap x1, Test Twin x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 life is 20

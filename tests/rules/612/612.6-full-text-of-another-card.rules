@@ -1,0 +1,21 @@
+rule 612.6
+title An object with the full text of a card takes its name, colors, size and rules text
+
+card "Test Island" Land - Island
+card "Test Shifter" {2} Artifact Creature - Shapeshifter 0/1: This creature has the full text of the creature card on top of your graveyard.
+card "Test Elf" {G} Creature - Elf 3/2: Trample
+card "Test Wisp" {U} Instant: Target player mills 0 cards.
+
+test "the shifter becomes the creature card on top of the graveyard"
+    given seat 1 battlefield: Test Shifter x1
+    and seat 1 graveyard: Test Elf x1
+    given turn 1 main1, seat 1
+    then seat 1 has 1 pile of Test Elf
+    and seat 1 "Test Shifter" is 3/2
+
+test "with a non-creature card on top it stays as it is"
+    given seat 1 battlefield: Test Shifter x1
+    and seat 1 graveyard: Test Wisp x1
+    given turn 1 main1, seat 1
+    then seat 1 has 0 piles of Test Elf
+    and seat 1 "Test Shifter" is 0/1

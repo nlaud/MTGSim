@@ -1,0 +1,22 @@
+rule 704.5d
+rule 704.5e
+title A token outside the battlefield ceases to exist
+
+card "Test Maker" {1} Sorcery: Create a 1/1 green Insect creature token.
+card "Test Banish" {U} Instant: Exile target creature.
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a token exiled is gone and does not appear in exile"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Maker x1, Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Insect x1
+    when seat 1 casts Test Banish targeting seat 1 "Insect"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile is empty
+    and seat 1 battlefield has Insect x0

@@ -1,0 +1,18 @@
+rule 105.5
+title A color pair is any two of the five colors
+
+card "Test Mountain" Land - Mountain
+card "Test Red Green" {R}{G} Creature - Elf 2/2
+card "Test Green Red" {G}{R} Creature - Wolf 2/2
+card "Test White Blue" {W}{U} Creature - Bird 2/2
+card "Test Mono" {G} Creature - Bear 2/2
+card "Test Trio" {W}{U}{B} Creature - Sphinx 3/3
+card "Test Pair Bolt" {R} Sorcery: ~ deals X damage to target player, where X is the number of different color pairs among creatures you control.
+
+test "color pairs count each distinct two-color combination once"
+    given seat 1 battlefield: Test Mountain x1, Test Red Green x1, Test Green Red x1, Test White Blue x1, Test Mono x1, Test Trio x1
+    and seat 1 hand: Test Pair Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pair Bolt targeting seat 2
+    and all pass
+    then seat 2 life is 18

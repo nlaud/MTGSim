@@ -1,0 +1,13 @@
+rule 114.1
+title the player a spell targets gets the emblem
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Gift" {0} Sorcery: Target player gets an emblem with "Creatures you control get +1/+1."
+
+test "the targeted player gets the emblem"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Gift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 2
+    and all pass
+    then Test Bear is 3/3

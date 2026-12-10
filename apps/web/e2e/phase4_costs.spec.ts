@@ -4,7 +4,7 @@ import {
   CARD,
   clickHandCard,
   countCard,
-  currentView,
+  life,
   makeTokens,
   moveCard,
   passButton,
@@ -18,7 +18,6 @@ import {
   takeSeat,
   tile,
 } from './table_helpers';
-import type { SeatView } from '../src/generated/SeatView';
 import { openHand } from './hand';
 
 const MODES_DECK = 'UI2 Modes Deck';
@@ -37,11 +36,6 @@ async function sitDown(page: Page, seat: number) {
     timeout: 10000,
   });
   await takeSeat(page, seat);
-}
-
-async function life(page: Page, seat: number): Promise<string | undefined> {
-  const view = (await currentView(page)) as SeatView | null;
-  return view?.players[seat]?.life;
 }
 
 test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets', () => {
@@ -202,13 +196,13 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
 
     // The spell is in the graveyard, and the second hand next to the hand shows it. One
     // Mountain is not the flashback cost, so a click says why it cannot be cast yet.
-    const secondHand = page.getByRole('list', { name: 'Cards you can cast from other zones' });
+    const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
     const flare = secondHand.getByRole('button', { name: /^Synthetic Flare, in Graveyard/ });
     await expect(flare).toBeVisible();
     await expect(flare).not.toHaveClass(/castable/);
     await openHand(page, 'second');
     await flare.click();
-    await expect(page.locator('.outside-hand .hand-note')).toHaveText('Not enough mana');
+    await expect(page.locator('.table-notice')).toHaveText('Not enough mana');
     await takeScreenshot(page, 'phase4-flashback-second-hand-blocked.png');
 
     // With a third Mountain it can be cast from there.
@@ -376,7 +370,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       await page.waitForTimeout(150);
     }
     await expect(copyTargets).toContainText(
-      'Choose a new target for the copy (2/2): an enchantment card in your graveyard',
+      'Choose a new target for Synthetic Recall (2/2): an enchantment card in your graveyard',
     );
     await expect(copyTargets.getByRole('radio')).toHaveCount(2);
     await expect(copyTargets.getByRole('radio', { name: /current target/ })).toHaveCount(1);

@@ -1,0 +1,31 @@
+rule 614.10a
+title Two skips take two occurrences, and what waits for the next step waits for one that happens
+
+card "Test Filler" {0} Artifact - Token
+card "Test Nap" {0} Sorcery: Skip your next upkeep step.
+card "Test Promise" {0} Sorcery: At the beginning of your next upkeep, you gain 5 life.
+
+test "the delayed ability waits until both skipped upkeeps are over"
+    given seat 1 hand: Test Nap x2, Test Promise x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x8
+    and seat 2 library: Test Filler x8
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nap
+    and all pass
+    and seat 1 casts Test Nap
+    and all pass
+    and seat 1 casts Test Promise
+    and all pass
+    given turn 2 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 20
+    given turn 4 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 20
+    given turn 6 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 25

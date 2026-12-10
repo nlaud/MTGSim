@@ -217,7 +217,7 @@ Every game gets its own seed, derived from the run seed and the game number, so 
 
 ```sh
 cargo run --release -p mtg-sim -- run \
-  --deck phase-4-red phase-4-green phase-4-blue \
+  --deck phase-7-red phase-7-green phase-7-blue \
   --bot heuristic --players 2 --games 10000 --seed 1 \
   --keep sample:200 --out runs/demo
 ```
@@ -259,7 +259,7 @@ Options of `run`:
   In 2 seat games this is the head to head result.
   In larger games it counts which of the two placed higher.
   A matrix of the pairs is in `summary.json` and the table output for 3 or more decks.
-- `games.csv`: one row per game, with its replay link when the game was kept.
+- `games.csv`: one row per game, with its replay link when the game was kept and the error message when the engine failed.
   The `bot_loops` column counts how often the runner passed for a seat that looped.
 - `replays.mtgpack`: the kept games, each as a deflated list of decisions.
   The header names the decks, so the replay viewer lists them by slug.

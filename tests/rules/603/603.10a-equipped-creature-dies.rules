@@ -1,0 +1,53 @@
+rule 603.10a
+title an Equipment looks back at the creature it was attached to when that creature left
+
+card "Test Forest" Land - Forest
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Zap" {0} Instant: ~ deals 5 damage to target creature.
+card "Test Sweep" {0} Sorcery: Destroy all creatures.
+card "Test Wipe" {0} Sorcery: Destroy all permanents.
+card "Test Clasp" {1} Artifact - Equipment: Equipped creature gets +1/+0.\nWhenever equipped creature dies, you gain 4 life.\nEquip {0}
+card "Test Needle" {1} Artifact - Equipment: Equipped creature gets +1/-2.\nWhenever equipped creature dies, you draw a card.\nEquip {0}
+
+test "the ability triggers though the Equipment stays"
+    given seat 1 battlefield: Test Cub x1, Test Clasp x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Clasp ability 2 targeting seat 1 "Test Cub"
+    and all pass
+    then Test Cub is 3/2
+    when seat 1 casts Test Zap targeting seat 1 "Test Cub"
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 battlefield has Test Clasp x1
+    and seat 1 life is 24
+
+test "the Equipment itself kills the creature"
+    given seat 1 battlefield: Test Cub x1, Test Needle x1
+    and seat 1 library: Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Needle ability 2 targeting seat 1 "Test Cub"
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 hand has Test Forest x1
+
+test "only the equipped creature of a pile counts"
+    given seat 1 battlefield: Test Cub x3, Test Clasp x1
+    and seat 1 hand: Test Sweep x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Clasp ability 2 targeting seat 1 "Test Cub"
+    and all pass
+    when seat 1 casts Test Sweep
+    and all pass
+    then seat 1 graveyard has Test Cub x3
+    and seat 1 life is 24
+
+test "a creature that the Equipment left before is no longer equipped"
+    given seat 1 battlefield: Test Cub x1, Test Clasp x1
+    and seat 2 battlefield: Test Cub x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Cub"
+    and all pass
+    then seat 2 graveyard has Test Cub x1
+    and seat 1 life is 20

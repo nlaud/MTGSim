@@ -1,0 +1,86 @@
+rule 601.3
+rule 601.3b
+rule 601.3c
+rule 601.3d
+rule 601.6a
+rule 601.2e
+title Effects that forbid casting a spell, and effects that let a spell be cast as though it had flash
+
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Hush" {1} Enchantment: Your opponents can't cast instant spells.
+card "Test Quiet" {1} Enchantment: Players can't cast spells.
+card "Test Zap" {U} Instant: ~ deals 2 damage to any target.
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Snap" {G} Sorcery: ~ deals 1 damage to any target.
+card "Test Flasher" {1}{G} Creature - Elf 2/2: You may cast Bear spells as though they had flash.
+card "Test Cond Dart" {G} Sorcery: You may cast ~ as though it had flash if you control an untapped Forest.\n~ deals 1 damage to any target.
+card "Test Dart" {G} Sorcery: You may cast ~ as though it had flash.\n~ deals 1 damage to any target.
+
+test "an effect that forbids casting stops only the spells and players it names"
+    given seat 1 battlefield: Test Hush x1
+    and seat 2 battlefield: Test Island x1, Test Forest x1
+    and seat 2 hand: Test Zap x1, Test Cub x1
+    given turn 1 main1, seat 1
+    then seat 2 cannot cast Test Zap
+    and seat 2 cannot cast Test Cub
+
+test "a forbidding effect leaves the creature spells it does not name castable"
+    given seat 1 battlefield: Test Hush x1
+    and seat 2 battlefield: Test Island x1, Test Forest x1
+    and seat 2 hand: Test Zap x1, Test Cub x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast Test Zap
+    and seat 2 can cast Test Cub
+
+test "a forbidding effect on every player also stops its controller"
+    given seat 1 battlefield: Test Quiet x1, Test Island x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Zap
+    and seat 2 cannot cast Test Zap
+
+test "an effect that grants flash lets a creature spell be cast on the opponent's turn"
+    given seat 1 battlefield: Test Flasher x1, Test Forest x2
+    and seat 1 hand: Test Cub x1, Test Snap x1
+    given turn 2 main1, seat 2
+    then seat 1 can cast Test Cub
+    and seat 1 cannot cast Test Snap
+
+test "a spell that says it may be cast as though it had flash can be cast at instant speed"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Dart x1, Test Snap x1
+    given turn 2 main1, seat 2
+    then seat 1 can cast Test Dart
+    and seat 1 cannot cast Test Snap
+
+test "a spell with a condition for flash can be cast at instant speed only while the condition holds"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Cond Dart x1
+    given turn 2 main1, seat 2
+    then seat 1 can cast Test Cond Dart
+
+test "a spell with a condition for flash cannot be cast at instant speed once the condition fails"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Cond Dart x1
+    given turn 2 main1, seat 2
+    then seat 1 cannot cast Test Cond Dart
+
+test "a spell begun with flash from a condition is still cast after paying taps the land that made the condition true"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Cond Dart x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Zap x1
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Cond Dart targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19
+    and seat 1 battlefield has Test Forest x1 tapped
+    and seat 1 graveyard has Test Cond Dart x1

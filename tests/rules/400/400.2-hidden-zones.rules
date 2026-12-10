@@ -1,0 +1,37 @@
+rule 400.2
+rule 401.2
+rule 401.3
+rule 402.3
+rule 403.2
+title A seat sees its own hand and only the size of other hands and libraries, and an effect on the battlefield leaves other zones alone
+
+card "Test Island" Land - Island
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Quake" {W} Sorcery: Destroy all creatures.
+card "Test Filler" {0} Artifact - Token
+
+test "a seat sees the cards of its own hand but only how many cards the other hands and the libraries hold"
+    given seat 1 hand: Test Bear x1, Test Wall x1
+    and seat 2 hand: Test Bear x1, Test Island x2
+    and seat 1 library: Test Filler x4
+    and seat 2 library: Test Filler x6
+    given turn 1 main1, seat 1
+    then seat 1 sees seat 1 hand as Test Bear, Test Wall
+    and seat 1 sees seat 2 hand as 3 hidden cards
+    and seat 2 sees seat 1 hand as 2 hidden cards
+    and seat 2 sees seat 2 hand as Test Bear, Test Island, Test Island
+    and seat 1 sees seat 1 library as 4 hidden cards
+    and seat 1 sees seat 2 library as 6 hidden cards
+
+test "an effect that destroys all creatures does not touch creature cards in other zones"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1
+    and seat 1 hand: Test Quake x1, Test Wall x1
+    and seat 1 graveyard: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Quake
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x2, Test Quake x1
+    and seat 1 hand has Test Wall x1

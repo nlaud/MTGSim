@@ -1,0 +1,31 @@
+rule 108.3b
+title A card taken from outside the game belongs to the player who started the game with it in their sideboard
+
+card "Test Mountain" Land - Mountain
+card "Test Wish" {1}{R} Sorcery: Reveal a creature card you own from outside the game and put it into your hand.
+card "Test Sweep" {R} Sorcery: ~ deals 1 damage to any target.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 3/3
+
+test "the player takes a matching card from their sideboard into their hand"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Wish x1
+    and seat 1 sideboard: Test Bear x1, Test Sweep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wish
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 hand has Test Bear x1
+
+test "with several matching cards the player chooses which one"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Wish x1
+    and seat 1 sideboard: Test Bear x1, Test Ogre x1, Test Sweep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wish
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 chooses the outside card Test Ogre
+    then seat 1 hand has Test Ogre x1
+    and seat 1 hand has Test Bear x0

@@ -1,0 +1,28 @@
+rule 123.8a
+title An effect that reads a power and toughness sticker uses its printed values only
+
+card "Test-Bear" {0} Creature - Bear 2/2
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+card "Test Tally" {0} Sorcery: You gain life equal to the total power of all power and toughness stickers on permanents you control.
+card "Test Tally Two" {0} Sorcery: You gain life equal to the total toughness of all power and toughness stickers on permanents you control.
+
+test "the total uses the printed numbers even when a later sticker sets other values"
+    given seat 1 battlefield: Test-Bear x1
+    and seat 1 hand: Test Power Rite x2, Test Tally x1, Test Tally Two x1
+    and seat 1 stickers: pt 5/6, pt 1/7
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test-Bear"
+    and seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 2
+    and seat 1 puts the sticker on "Test-Bear"
+    then Test-Bear is 1/7
+    when seat 1 casts Test Tally
+    and all pass
+    then seat 1 life is 26
+    when seat 1 casts Test Tally Two
+    and all pass
+    then seat 1 life is 39

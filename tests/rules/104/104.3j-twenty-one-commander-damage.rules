@@ -1,0 +1,27 @@
+rule 104.3j
+title A player dealt 21 or more combat damage by the same commander loses
+
+card "Test Captain" {4}{G} Creature - Giant 21/21
+card "Test Colossus" {4}{G} Creature - Giant 21/21
+
+test "combat damage from a commander adds up to 21 and the player loses"
+    given seat 1 commander: Test Captain
+    and option starting_life 40
+    and seat 1 battlefield: Test Captain x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2
+    and all pass
+    and all pass
+    then seat 2 has lost
+    and the game is over and seat 1 won
+
+test "the same damage from a card that is not a commander does not make a player lose"
+    given seat 1 commander: Test Captain
+    and option starting_life 40
+    and seat 1 battlefield: Test Colossus x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Colossus against seat 2
+    and all pass
+    and all pass
+    then seat 2 life is 19
+    and the game is not over

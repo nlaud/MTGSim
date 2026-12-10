@@ -1,0 +1,37 @@
+rule 118.2
+rule 118.4
+title Paying a mana cost lets mana abilities be activated first, and X is announced
+
+card "Test Mountain" Land - Mountain
+card "Test Bolt" {R} Instant: ~ deals 2 damage to any target.
+card "Test X Burn" {X}{R} Sorcery: ~ deals X damage to target player.
+
+test "mana made by an earlier mana ability pays the cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mountain
+    then seat 1 has 1 red mana
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 has 0 red mana
+
+test "paying automatically activates mana abilities of lands"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    then seat 1 battlefield has Test Mountain x1 tapped
+
+test "an X cost includes the announced value of X"
+    given seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test X Burn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test X Burn x 3 targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+    and seat 1 battlefield has Test Mountain x4 tapped

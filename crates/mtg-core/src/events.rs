@@ -54,12 +54,26 @@ pub enum GameEventKind {
         source: GroupId,
         target: TargetChoice,
         amount: Qty,
+        /// The part of the damage that was more than lethal (rule 120.10).
+        excess: Qty,
     },
     LifeChange {
         player: usize,
         delta: i64,
     },
+    /// A prevention effect prevented damage that would have been dealt (rule 615.13).
+    DamagePrevented {
+        source: GroupId,
+        target: TargetChoice,
+        amount: Qty,
+    },
     Counters {
+        object: GroupId,
+        counter: CounterKind,
+        count: Qty,
+    },
+    /// Counters were removed from a permanent (rule 122.1).
+    CountersRemoved {
         object: GroupId,
         counter: CounterKind,
         count: Qty,
@@ -73,6 +87,13 @@ pub enum GameEventKind {
         object: GroupId,
     },
     CombatDamage(CombatDamageEvent),
+    /// A permanent was dealt combat damage, by however many sources at once.
+    TookCombatDamage {
+        object: GroupId,
+        amount: Qty,
+        /// The part of the damage that was more than lethal (rule 120.10).
+        excess: Qty,
+    },
     SpellCast {
         spell: GroupId,
         card_id: Option<String>,
@@ -98,6 +119,11 @@ pub enum GameEventKind {
     BecomesTapped {
         object: GroupId,
     },
+    /// A permanent was tapped for mana by this player (rule 106.12a).
+    TappedForMana {
+        object: GroupId,
+        player: usize,
+    },
     BecomesUntapped {
         object: GroupId,
     },
@@ -122,6 +148,21 @@ pub enum GameEventKind {
     Unblocked {
         attacker: GroupId,
     },
+    /// A player declared attackers. `defender` is the player they attack, and `None` for the
+    /// declaration as a whole (rules 508.3b to 508.3e).
+    AttackDeclared {
+        attacking_player: usize,
+        defender: Option<usize>,
+    },
+    /// An attacker becomes blocked by a blocker. `first` is set for the first block of that
+    /// attacker, so an ability that does not name the blocker triggers once (rule 509.3c).
+    BecomesBlocked {
+        attacker: GroupId,
+        blocker: GroupId,
+        first: bool,
+        /// How many creatures block the attacker in the declaration (rule 509.3e).
+        blockers: u32,
+    },
     CounterSpell {
         spell: GroupId,
     },
@@ -140,12 +181,38 @@ pub enum GameEventKind {
     TurnedFaceUp {
         object: GroupId,
     },
+    /// A Class became a level (rule 717.2).
+    ClassLevelUp {
+        object: GroupId,
+        level: u32,
+    },
+    /// A half of a Room got its unlocked designation (rules 709.5c and 709.5h).
+    DoorUnlocked {
+        object: GroupId,
+        door: usize,
+    },
+    /// A mutating creature spell merged with a creature (rule 702.140d).
+    Mutated {
+        object: GroupId,
+    },
+    /// A Room became fully unlocked (rule 709.5i).
+    FullyUnlocked {
+        object: GroupId,
+    },
     Attached {
         attachment: GroupId,
         target: Option<GroupId>,
     },
+    /// An attachment is no longer attached to `from` (rule 701.3d).
     Unattached {
         attachment: GroupId,
+        from: GroupId,
+    },
+    /// A permanent changed controller from `from` to `to` (rule 603.10d).
+    ControlLost {
+        object: GroupId,
+        from: usize,
+        to: usize,
     },
     SagaChapter {
         saga: GroupId,
@@ -178,6 +245,43 @@ pub enum GameEventKind {
     },
     Proliferate {
         player: usize,
+    },
+    /// A spell finished resolving (rule 608.2p).
+    SpellResolved {
+        spell: GroupId,
+        card_id: Option<String>,
+        controller: usize,
+    },
+    CommitsCrime {
+        player: usize,
+    },
+    Expends {
+        player: usize,
+        before: u64,
+        after: u64,
+    },
+    FacesDilemma {
+        player: usize,
+    },
+    RollsToVisit {
+        player: usize,
+        result: u32,
+    },
+    FlipsCoin {
+        player: usize,
+        result: mtg_ir::CoinSide,
+        won: Option<bool>,
+    },
+    RollsDie {
+        player: usize,
+        sides: u32,
+        natural: u32,
+        result: u32,
+    },
+    /// A player revealed a card of their hand as they drew it (rule 121.9).
+    Reveal {
+        player: usize,
+        card: GroupId,
     },
 }
 

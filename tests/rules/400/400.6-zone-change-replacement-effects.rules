@@ -1,0 +1,28 @@
+rule 400.6
+title Replacement effects from the moving object or elsewhere apply to a zone change event
+
+card "Test Plains" Land - Plains
+card "Test Shade" {1}{W} Creature - Spirit 2/2: If ~ would die, exile it instead.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {W} Instant: Destroy target creature.
+card "Test Wardstone" {2} Artifact: If a card would be put into a graveyard from anywhere, exile it instead.
+
+test "a self-replacement on a dying permanent exiles it instead of putting it into the graveyard"
+    given seat 1 battlefield: Test Plains x1, Test Shade x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Shade"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Shade x1
+    and seat 1 graveyard has Test Doom x1
+
+test "a replacement effect on another permanent exiles cards that would go to a graveyard"
+    given seat 1 battlefield: Test Plains x1, Test Wardstone x1, Test Bear x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Bear x1
+    and seat 1 graveyard has Test Doom x1

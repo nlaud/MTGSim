@@ -1,0 +1,76 @@
+rule 712.1
+rule 712.2
+rule 712.6
+rule 712.6a
+rule 712.6b
+rule 712.6c
+rule 712.6d
+rule 712.6e
+rule 712.8
+rule 712.8b
+rule 712.8c
+rule 712.10
+rule 712.11
+rule 712.15
+title Each face has its own characteristics, only the front face exists outside the battlefield and stack, and transforming keeps the same object
+
+card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Tutor" {B} Sorcery: Return target card with mana value 2 from your graveyard to the battlefield.
+card "Test Burn" {R} Sorcery: ~ deals 3 damage to any target.
+card "Test Shrine" Land - Mountain
+card "Test Mountain" Land - Mountain
+card "Test Grow" {G} Sorcery: Put a +1/+1 counter on target creature.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+multiface modal_dfc "Test Burn // Test Shrine" = "Test Burn" + "Test Shrine"
+
+test "a transformed permanent counts the mana value of its front face, and a card put onto the battlefield enters front face up"
+    given seat 1 battlefield: Test Swamp x2, Test Forest x1
+    and seat 1 graveyard: Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Tutor x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor targeting seat 1 "Test Daywolf // Test Nightwolf"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Daywolf" is 2/2
+
+test "transforming keeps counters because it is the same object"
+    given seat 1 battlefield: Test Forest x3, Test Daywolf // Test Nightwolf x1 counters +1/+1: 1
+    and seat 1 hand: Test Grow x1
+    given turn 3 main1, seat 1
+    then seat 1 "Test Daywolf" is 3/3
+    when seat 1 activates Test Daywolf
+    and all pass
+    then seat 1 "Test Nightwolf" is 5/5
+    and Test Nightwolf has 1 +1/+1 counters
+
+test "a double-faced card in the hand has only its front face"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Daywolf // Test Nightwolf x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Daywolf
+    when seat 1 casts Test Daywolf
+    and seat 1 pays automatically
+    then the stack has Test Daywolf
+    when all pass
+    then seat 1 "Test Daywolf" is 2/2
+
+test "a modal double-faced card is cast as either face and only that face is on the stack"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Burn // Test Shrine x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Burn
+    when seat 1 casts Test Burn targeting seat 2
+    and seat 1 pays automatically
+    then the stack has Test Burn
+    when all pass
+    then seat 2 life is 17
+
+test "a modal double-faced card is played as its land face and enters with that face up"
+    given seat 1 hand: Test Burn // Test Shrine x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Shrine
+    then seat 1 battlefield has Test Shrine x1

@@ -1,0 +1,66 @@
+rule 106.5
+rule 106.7
+title Mana of a type that permanents could produce, and no mana when no type is defined
+
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Gem Lens" {2} Artifact: {T}, Pay 2 life: Add one mana of any color that a land an opponent controls could produce.
+card "Test Pool Shard" Land: {T}, Pay 3 life: Add one mana of any type that a land you control could produce.
+card "Test Waste" Land: {T}: Add {C}.
+card "Test Orchard" Land: {T}, Pay 2 life: Add one mana of any color that a land an opponent controls could produce.
+
+test "the mana is of a color that a land of an opponent could produce"
+    given seat 1 battlefield: Test Gem Lens x1
+    and seat 2 battlefield: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Gem Lens
+    then seat 1 has 1 green mana
+
+test "without any land of an opponent no mana is produced"
+    given seat 1 battlefield: Test Gem Lens x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Gem Lens
+    then Test Gem Lens is tapped
+    and seat 1 has 0 green mana
+
+test "several possible colors let the player choose one of them"
+    given seat 1 battlefield: Test Gem Lens x1
+    and seat 2 battlefield: Test Forest x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Gem Lens
+    then seat 1 is asked to color
+    and seat 1 is refused choosing the color white
+    when seat 1 chooses the color red
+    then seat 1 has 1 red mana
+
+test "two of the same permanent that look at each other still see the lands the player has"
+    given seat 1 battlefield: Test Pool Shard x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pool Shard
+    then seat 1 has 1 green mana
+
+test "a type can be colorless when the ability says any type"
+    given seat 1 battlefield: Test Pool Shard x1, Test Waste x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pool Shard
+    then seat 1 has 1 colorless mana
+
+test "an ability that has no land to look at produces no mana"
+    given seat 1 battlefield: Test Pool Shard x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pool Shard
+    then seat 1 has 0 colorless mana
+
+test "two permanents that look at each other each could produce what the other side has"
+    given seat 1 battlefield: Test Orchard x1, Test Forest x1
+    and seat 2 battlefield: Test Orchard x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Orchard
+    then seat 1 has 1 green mana
+
+test "two permanents that only look at each other produce nothing"
+    given seat 1 battlefield: Test Orchard x1
+    and seat 2 battlefield: Test Orchard x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Orchard
+    then seat 1 has 0 green mana

@@ -65,6 +65,8 @@ fn token_effect() -> Effect {
         keywords: vec![],
         abilities: vec![],
         player: PlayerRef::You,
+        name: None,
+        supertypes: Vec::new(),
     }
 }
 
@@ -212,7 +214,12 @@ fn fingerprint(game: &Game) -> String {
     let zone = |groups: &[Group]| {
         let mut v: Vec<String> = groups
             .iter()
-            .map(|g| format!("{:?} x{}", g.state, g.qty))
+            .map(|g| {
+                // Group ids differ between the two builds, so only the fact of a link counts.
+                let mut state = g.state.clone();
+                state.put_with = state.put_with.map(|_| mtg_core::object::GroupId(0));
+                format!("{:?} x{}", state, g.qty)
+            })
             .collect();
         v.sort();
         v.join(";")

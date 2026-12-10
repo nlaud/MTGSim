@@ -1,0 +1,77 @@
+rule 712.3
+rule 712.7
+rule 712.12
+rule 712.12a
+rule 712.13
+rule 712.16
+title Only double-faced permanents transform, a face-down one cannot, and a double-faced permanent cannot be turned face down
+
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Swap" {G} Sorcery: Transform target creature.
+card "Test Mask" {U} Sorcery: Turn target creature face down.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Daywolf" {1}{G} Creature - Human 2/2: Morph {1}
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Pilot" {1}{G} Creature - Human 1/1
+card "Test Rover" {1}{G} Creature - Human 3/3
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Nightwolf and Test Rover. Create a copy of the card you named. You may cast the copy for free.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+multiface modal_dfc "Test Pilot // Test Rover" = "Test Pilot" + "Test Rover"
+
+test "a creature that is not double-faced ignores a transform instruction"
+    given seat 1 battlefield: Test Forest x1, Test Bear x1
+    and seat 1 hand: Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 2/2
+
+test "a modal double-faced permanent can transform"
+    given seat 1 battlefield: Test Forest x1, Test Pilot // Test Rover x1
+    and seat 1 hand: Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Pilot"
+    and seat 1 pays automatically
+    and all pass
+    then Test Rover is 3/3
+
+test "a double-faced permanent cannot be turned face down"
+    given seat 1 battlefield: Test Island x1, Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Mask x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Daywolf"
+    and seat 1 pays automatically
+    and all pass
+    then Test Daywolf is face up
+    and Test Daywolf is 2/2
+
+test "a double-faced card cast face down cannot transform and turns up with its front face"
+    given seat 1 battlefield: Test Forest x5
+    and seat 1 hand: Test Daywolf // Test Nightwolf x1, Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Daywolf (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Swap targeting seat 1 "Test Daywolf"
+    and seat 1 pays automatically
+    and all pass
+    then Test Daywolf is face down
+    and Test Daywolf is 2/2
+    when seat 1 turns Test Daywolf face up
+    then Test Daywolf is face up
+
+test "naming the back face of a double-faced card names the card"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face Test Daywolf
+    and all pass
+    and all pass
+    then Test Daywolf is 2/2

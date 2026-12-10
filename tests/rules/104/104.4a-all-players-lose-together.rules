@@ -1,0 +1,25 @@
+rule 104.4a
+rule 104.4c
+title When every remaining player loses at once the game is a draw
+
+card "Test Island" Land - Island
+card "Test Wipeout" {U} Instant: Each player loses the game.
+card "Test Stalemate" {U} Instant: The game is a draw.
+
+test "all remaining players losing at once draws the game"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Wipeout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wipeout
+    and seat 1 pays automatically
+    and all pass
+    then the game is a draw
+
+test "an effect can state that the game is a draw"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Stalemate x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Stalemate
+    and seat 1 pays automatically
+    and all pass
+    then the game is a draw

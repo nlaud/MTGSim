@@ -27,54 +27,20 @@ impl Game {
                 let cards = cards.clone();
                 self.validate_hand_picks(seat, &card_ids, &cards, count)?;
 
-                let mut card_identifiers = Vec::new();
-                for &gid in &card_ids {
-                    let g = self.players[seat]
-                        .hand
-                        .find(gid)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-                    let cid = match &g.state.kind {
-                        ObjectKind::Card(id) => id.clone(),
-                        ObjectKind::Token(t) => t.name.clone(),
-                        ObjectKind::Ability(ab) => ab
-                            .source_card_id
-                            .clone()
-                            .unwrap_or_else(|| "Ability".to_string()),
-                    };
-                    card_identifiers.push(cid);
+                // Discarding to pay an activation's cost goes on with the activation.
+                if let Some((activation, prior_request)) = self.pending_activation.take() {
+                    self.activation_discard = Some(card_ids.clone());
+                    self.pending_request = Some(prior_request);
+                    let result = self.submit(activation);
+                    if result.is_err() {
+                        self.activation_discard = None;
+                        return result;
+                    }
+                    self.decision_log.push(Decision::Discard { card_ids });
+                    return Ok(());
                 }
-
-                for &gid in &card_ids {
-                    let new_split_id = self.gen_group_id();
-                    let split_group = self.players[seat]
-                        .hand
-                        .split_off(gid, &Qty::ONE, new_split_id)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-
-                    self.lki
-                        .record(gid, split_group.state.clone(), ZoneId::Hand(seat));
-                    let new_gid = self.gen_group_id();
-                    self.players[seat].graveyard.push_top(Group::new(
-                        new_gid,
-                        Qty::ONE,
-                        split_group.state,
-                    ));
-                }
-
-                for &gid in &card_ids {
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::Discard {
-                            player: seat,
-                            card: Some(gid),
-                        },
-                        qty: Qty::ONE,
-                    });
-                }
+                self.discard_hand_cards(seat, &card_ids)?;
                 self.decision_log.push(Decision::Discard { card_ids });
-                self.log_events.push(LogEvent::Discard {
-                    seat,
-                    card_ids: card_identifiers,
-                });
                 if self.pending_resolution.is_some() {
                     // The spell or ability that made the player discard goes on.
                     self.pending_request = None;
@@ -95,11 +61,22 @@ impl Game {
 impl Game {
     pub(crate) fn step_untap(&mut self) -> Option<DecisionRequest> {
         let active = self.active_player;
+        // Rule 703.4b: after the phasing action, the day or night designation may change.
+        self.check_day_night_change();
         let matching_ids: Vec<GroupId> = self
             .battlefield
             .groups
             .iter()
             .filter(|g| self.effective_controller(g) == active)
+            .map(|g| g.id)
+            .collect();
+        let doesnt_untap: Vec<GroupId> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| {
+                matching_ids.contains(&g.id) && self.compute_characteristics(g).doesnt_untap
+            })
             .map(|g| g.id)
             .collect();
         for group in &mut self.battlefield.groups {
@@ -125,16 +102,20 @@ impl Game {
                                 .insert(mtg_ir::obj_ref::CounterKind::Stun, next);
                         }
                     }
+                    // Rule 502.3: an effect can keep a permanent from untapping.
+                    _ if doesnt_untap.contains(&group.id) => {}
                     _ => group.state.tapped = false,
                 }
                 group.state.summoning_sick = false;
             }
         }
         self.battlefield.merge_equal_unpinned();
-        self.step = Step::Upkeep;
-        self.phase = Phase::Beginning;
-        self.check_step_triggers(Step::Upkeep);
-        self.priority_player = Some(self.active_player);
+        // The upkeep step is skipped when an effect says so (rule 500.11).
+        let next = self.next_step_after(Step::Untap).unwrap_or(Step::Upkeep);
+        self.step = next;
+        self.phase = next.phase();
+        self.check_step_triggers(next);
+        self.priority_player = next.receives_priority().then_some(self.active_player);
         self.consecutive_passes = 0;
         None
     }
@@ -156,10 +137,7 @@ impl Game {
         }
 
         if let Some(go) = self.check_state_based_actions() {
-            self.stage = GameStage::Over(go.clone());
-            let req = DecisionRequest::GameOver(go);
-            self.pending_request = Some(req.clone());
-            return Some(req);
+            return Some(self.end_game(go));
         }
         if let Some(ref req) = self.pending_request {
             return Some(req.clone());
@@ -178,9 +156,13 @@ impl Game {
         self.declared_attackers_this_step = false;
         self.declared_blockers_this_step = false;
         self.blockers_declared_by.clear();
+        self.combat_defenders_by_attacker.clear();
         self.first_strike_damage_done = false;
         self.regular_damage_done = false;
         self.damage_assignments = None;
+        for group in &mut self.battlefield.groups {
+            group.state.struck_first = false;
+        }
         let seat = self.priority_player.unwrap_or(self.active_player);
         Some(self.priority_request_or_triggers(seat))
     }
@@ -242,10 +224,35 @@ impl Game {
                 }
             }
 
+            let attack_costs: Vec<(crate::combat::AttackTarget, u32)> = defenders
+                .iter()
+                .map(|d| (*d, self.attack_tax(*d)))
+                .filter(|(_, tax)| *tax > 0)
+                .collect();
+            legal_attackers.retain(|&gid| {
+                self.battlefield.find(gid).is_some_and(|g| {
+                    let chars = self.compute_characteristics(g);
+                    defenders.iter().any(|&t| match t {
+                        crate::combat::AttackTarget::Player(def_seat) => {
+                            !chars.cant_attack_players.contains(&def_seat)
+                        }
+                        _ => true,
+                    })
+                })
+            });
+
+            if legal_attackers.is_empty() {
+                self.declared_attackers_this_step = true;
+                self.step = Step::EndOfCombat;
+                self.priority_player = None;
+                return None;
+            }
+
             let req = DecisionRequest::DeclareAttackers {
                 seat: self.active_player,
                 legal_attackers,
                 defenders,
+                attack_costs,
             };
             self.pending_request = Some(req.clone());
             return Some(req);
@@ -264,6 +271,7 @@ impl Game {
                 return Some(req);
             }
             self.declared_blockers_this_step = true;
+            self.emit_unblocked_attackers();
             self.priority_player = Some(self.active_player);
             return None;
         }
@@ -272,8 +280,28 @@ impl Game {
         Some(self.priority_request_or_triggers(seat))
     }
 
+    /// Notes which creatures have first strike or double strike as the first-strike combat
+    /// damage step begins: the second step leaves them out unless they have double strike
+    /// (rule 510.4).
+    fn note_first_strikers(&mut self) {
+        let strikers: Vec<bool> = self
+            .battlefield
+            .groups
+            .iter()
+            .map(|g| {
+                self.with_characteristics(g, |c| {
+                    crate::keywords::has_first_strike_damage(&c.keywords)
+                })
+            })
+            .collect();
+        for (group, struck) in self.battlefield.groups.iter_mut().zip(strikers) {
+            group.state.struck_first = struck;
+        }
+    }
+
     pub(crate) fn step_first_strike_combat_damage(&mut self) -> Option<DecisionRequest> {
         if !self.first_strike_damage_done {
+            self.note_first_strikers();
             if let Some(req) = self.damage_assignment_request(true) {
                 self.pending_request = Some(req.clone());
                 return Some(req);
@@ -281,10 +309,7 @@ impl Game {
             self.perform_combat_damage(true);
             self.first_strike_damage_done = true;
             if let Some(go) = self.check_state_based_actions() {
-                self.stage = GameStage::Over(go.clone());
-                let req = DecisionRequest::GameOver(go);
-                self.pending_request = Some(req.clone());
-                return Some(req);
+                return Some(self.end_game(go));
             }
             if let Some(ref req) = self.pending_request {
                 return Some(req.clone());
@@ -303,10 +328,7 @@ impl Game {
             self.perform_combat_damage(false);
             self.regular_damage_done = true;
             if let Some(go) = self.check_state_based_actions() {
-                self.stage = GameStage::Over(go.clone());
-                let req = DecisionRequest::GameOver(go);
-                self.pending_request = Some(req.clone());
-                return Some(req);
+                return Some(self.end_game(go));
             }
             if let Some(ref req) = self.pending_request {
                 return Some(req.clone());
@@ -322,6 +344,14 @@ impl Game {
     }
 
     pub(crate) fn step_cleanup(&mut self) -> Option<DecisionRequest> {
+        // Rule 514.3a: players hold priority in this cleanup step only when something happened
+        // in it, and another cleanup step begins once they all pass with an empty stack.
+        if self.cleanup_priority
+            && let Some(seat) = self.priority_player
+        {
+            return Some(self.priority_request_or_triggers(seat));
+        }
+        self.cleanup_priority = false;
         let hand_count = if self.players[self.active_player].lost {
             0
         } else {
@@ -408,26 +438,56 @@ impl Game {
                 .applied_effects
                 .retain(|id| !expired_ids.contains(id));
             g.state.attacking = None;
+            g.state.last_defender = None;
+            g.state.had_to_attack = false;
             g.state.blocking = None;
             g.state.triggers_this_turn.clear();
         }
+        self.next_spell_effects.clear();
+        self.ignored_statics.clear();
         self.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
         self.granted_triggers.retain(|gt| !gt.until_end_of_turn);
         self.battlefield.merge_equal_unpinned();
         self.attacks.clear();
+        self.combat_defenders_by_attacker.clear();
         self.blocks.clear();
         self.blocked_attackers.clear();
+
+        // Rule 514.3a: state-based actions are checked and triggered abilities are put on the
+        // stack. If any happened, the active player gets priority and another cleanup step
+        // begins afterwards.
+        let carried_events = self.game_events.len();
+        if let Some(go) = self.check_state_based_actions() {
+            return Some(self.end_game(go));
+        }
+        if let Some(req) = self.pending_request.clone() {
+            return Some(req);
+        }
+        let performed = self.game_events.len() > carried_events;
+        self.collect_triggers();
+        if performed || !self.pending_triggers.is_empty() {
+            self.has_discarded_in_cleanup = false;
+            self.cleanup_priority = true;
+            let seat = self.first_priority_player();
+            self.priority_player = Some(seat);
+            return Some(self.priority_request_or_triggers(seat));
+        }
+        // The spells the turn's active player cast decide the next day or night check
+        // (rule 732.2).
+        self.last_turn_spells = self.players[self.active_player].spells_cast_this_turn;
 
         // Empty all mana pools and reset per-turn counters
         for p in &mut self.players {
             p.mana_pool.empty();
             p.spells_cast_this_turn = 0;
             p.cards_drawn_this_turn = 0;
+            p.tally = crate::player_stats::TurnTally::default();
+            p.revealed_draw_cards.clear();
         }
 
         // Turn transition
         let old_active = self.active_player;
-        let new_active = self.next_alive(old_active);
+        let new_active = self.seat_of_next_turn(old_active);
         self.active_player = new_active;
 
         // Rule 800.4m: Expire UntilYourNextTurn effects for skipped players who left, and for the new active player
@@ -464,9 +524,12 @@ impl Game {
         }
         // Every turn has its own number (rule 500.1), not every round.
         self.turn_number += 1;
+        self.begin_player_control();
         self.step = Step::Untap;
         self.phase = Phase::Beginning;
         self.lands_played_this_turn = 0;
+        self.attacked_this_turn.clear();
+        self.combat_progress = Default::default();
         self.lands_arrived_this_turn.clear();
         self.has_drawn_this_turn = false;
         self.has_discarded_in_cleanup = false;
@@ -482,5 +545,61 @@ impl Game {
             active_player: self.active_player,
         });
         None
+    }
+}
+
+impl Game {
+    /// Moves the chosen cards from a hand to the graveyard as a discard (rule 701.9).
+    pub(crate) fn discard_hand_cards(
+        &mut self,
+        seat: usize,
+        card_ids: &[crate::object::GroupId],
+    ) -> Result<(), DecisionError> {
+        let mut card_identifiers = Vec::new();
+        for &gid in card_ids {
+            let g = self.players[seat]
+                .hand
+                .find(gid)
+                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+            let cid = match &g.state.kind {
+                ObjectKind::Card(id) => id.clone(),
+                ObjectKind::Token(t) => t.name.clone(),
+                ObjectKind::Ability(ab) => ab
+                    .source_card_id
+                    .clone()
+                    .unwrap_or_else(|| "Ability".to_string()),
+            };
+            card_identifiers.push(cid);
+        }
+
+        for &gid in card_ids {
+            let new_split_id = self.gen_group_id();
+            let split_group = self.players[seat]
+                .hand
+                .split_off(gid, &Qty::ONE, new_split_id)
+                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+
+            self.lki
+                .record(gid, split_group.state.clone(), ZoneId::Hand(seat));
+            let new_gid = self.gen_group_id();
+            self.players[seat]
+                .graveyard
+                .push_top(Group::new(new_gid, Qty::ONE, split_group.state));
+        }
+
+        for &gid in card_ids {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::Discard {
+                    player: seat,
+                    card: Some(gid),
+                },
+                qty: Qty::ONE,
+            });
+        }
+        self.log_events.push(LogEvent::Discard {
+            seat,
+            card_ids: card_identifiers,
+        });
+        Ok(())
     }
 }

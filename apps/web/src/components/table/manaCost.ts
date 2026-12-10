@@ -16,6 +16,8 @@ export function formatManaCost(cost: ManaCost): string {
   parts.push('{X}'.repeat(cost.x));
   if (cost.generic > 0) parts.push(`{${cost.generic.toString()}}`);
   for (const [a, b] of cost.hybrid) parts.push(`{${LETTER[a]}/${LETTER[b]}}`);
+  parts.push('{S}'.repeat(cost.snow));
+  for (const c of cost.phyrexian) parts.push(`{${LETTER[c]}/P}`);
   parts.push('{W}'.repeat(cost.white));
   parts.push('{U}'.repeat(cost.blue));
   parts.push('{B}'.repeat(cost.black));

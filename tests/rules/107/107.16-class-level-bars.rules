@@ -1,0 +1,42 @@
+rule 107.16
+rule 107.16a
+title A level bar is bought one step at a time as a sorcery and its abilities stay from that level up
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Guild" {W} Enchantment - Class: Creatures you control get +1/+0.\n{1}{W}: Level 2\nCreatures you control get +0/+1.\n{2}{W}: Level 3\nCreatures you control get +2/+2.
+card "Test Blessing" {W} Instant: You gain 2 life.
+
+test "the next level is reached by its ability and the earlier abilities stay"
+    given seat 1 battlefield: Test Plains x6, Test Guild x1, Test Bear x1
+    given turn 1 main1, seat 1
+    then Test Bear is 3/2
+    when seat 1 activates Test Guild ability 1
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 activates Test Guild ability 3
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 5/5
+
+test "a level cannot be skipped"
+    given seat 1 battlefield: Test Plains x6, Test Guild x1, Test Bear x1
+    given turn 1 main1, seat 1
+    then the engine refuses that seat 1 activates Test Guild ability 3
+
+test "a level already reached cannot be bought again"
+    given seat 1 battlefield: Test Plains x6, Test Guild x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guild ability 1
+    and seat 1 pays automatically
+    and all pass
+    then the engine refuses that seat 1 activates Test Guild ability 1
+
+test "a level is bought only when a sorcery could be cast"
+    given seat 1 battlefield: Test Plains x6, Test Guild x1
+    and seat 1 hand: Test Blessing x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blessing
+    and seat 1 pays automatically
+    then the engine refuses that seat 1 activates Test Guild ability 1

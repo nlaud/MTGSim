@@ -16,12 +16,12 @@ pub struct CreateGameRequest {
     pub config: Option<FormatConfig>,
     /// The format to play. Without a config, the server builds the game rules from the format
     /// (or from the decks, when they all share a format) and the number of seats.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub format: Option<FormatKey>,
     /// One entry per seat: `null` for a human or outside client, or a built-in bot name
     /// (`random`, `heuristic`, `search`) that the server plays itself.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub bots: Option<Vec<Option<String>>>,
 }
@@ -34,7 +34,7 @@ pub struct CreateGameResponse {
     /// The format whose rules the game uses.
     pub format: FormatKey,
     /// Why the game uses these rules, when the choice was not obvious.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub note: Option<String>,
 }

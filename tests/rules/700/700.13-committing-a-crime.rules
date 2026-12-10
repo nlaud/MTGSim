@@ -1,0 +1,54 @@
+rule 700.13
+title A player commits a crime when a spell or ability they put on the stack targets an opponent or something an opponent controls
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bolt" {R} Instant: ~ deals 2 damage to any target.
+card "Test Counter" {1}{U} Instant: Counter target spell.
+card "Test Sleuth" {1}{U} Creature - Human Rogue 1/2: Whenever you commit a crime, you gain 2 life.
+card "Test Report" {U} Sorcery: You gain life equal to the number of crimes you've committed this turn.
+card "Test Dusk" {U} Creature - Human 1/1: At the beginning of your end step, if you committed a crime this turn, you gain 3 life.
+
+test "targeting an opponent or their creature commits a crime, targeting your own does not"
+    given seat 1 battlefield: Test Island x1, Test Mountain x2, Test Sleuth x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Bolt x2, Test Report x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 12
+    when seat 1 casts Test Bolt targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and seat 1 life is 14
+    when seat 1 casts Test Report
+    and all pass
+    then seat 1 life is 16
+
+test "targeting your own creature is not a crime"
+    given seat 1 battlefield: Test Mountain x1, Test Island x1, Test Bear x1, Test Sleuth x1, Test Dusk x1
+    and seat 1 hand: Test Bolt x1
+    and seat 1 life: 10
+    given turn 1 main2, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 10
+
+test "targeting a spell an opponent controls commits a crime"
+    given seat 1 battlefield: Test Island x2, Test Sleuth x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 hand: Test Counter x1
+    and seat 2 hand: Test Bolt x1
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bolt targeting seat 1
+    and seat 2 passes priority
+    when seat 1 casts Test Counter targeting seat 2 "Test Bolt"
+    and all pass
+    then seat 1 life is 12

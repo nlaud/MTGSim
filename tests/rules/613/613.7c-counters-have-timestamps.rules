@@ -1,0 +1,29 @@
+rule 613.7c
+title A keyword counter applies at its timestamp, and another of its kind gives them all a new one
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wings" {0} Sorcery: Put a flying counter on target creature.
+card "Test Anchor" {0} Instant: Target creature you control loses flying until end of turn.
+
+test "a counter put on after the effect that removes the keyword is newer"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Anchor x1, Test Wings x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Anchor targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Wings targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" has the keyword flying
+
+test "an older counter loses to the effect, until another counter of the kind arrives"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Anchor x1, Test Wings x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wings targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Anchor targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" does not have the keyword flying
+    when seat 1 casts Test Wings targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" has the keyword flying

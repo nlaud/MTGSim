@@ -5,14 +5,14 @@
 //! run at once is only allowed when every effect is in an order-independent
 //! class and no trigger or replacement effect could see the difference
 //! between one batch and K single steps. Otherwise the engine splits one
-//! object off the run and resolves it alone (see `Game::resolve_top_of_stack`).
+//! object off the run and resolves it alone (see `Game::prepare_top_of_stack`).
 
 use crate::game::Game;
 use crate::object::{Group, ObjectKind, TargetChoice};
 use mtg_ir::Ability;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana_production::ManaProduction;
-use mtg_ir::obj_ref::{CounterKind, Value};
+use mtg_ir::obj_ref::{CounterKind, ObjRef, Value};
 use mtg_ir::trigger::{EventPattern, Trigger, TriggeredAbility};
 
 /// Effect classes that are order-independent and safe for batch resolution.
@@ -23,6 +23,7 @@ pub enum BatchClass {
     DealDamage,
     CreateToken,
     PutCounters,
+    Pump,
     DrawCards,
     AddMana,
 }
@@ -62,15 +63,25 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         }
         // Minus counters could kill the target between two copies.
         Effect::PutCounters {
-            target: Affected::Target(_),
+            target: Affected::Target(_) | Affected::Ref(ObjRef::Source | ObjRef::Triggering),
             counter,
             count,
         } if value_is_static(count) && *counter != CounterKind::M1M1 => {
             Some(BatchClass::PutCounters)
         }
+        // Less toughness could kill the creature between two copies.
+        Effect::ContinuousMod {
+            affected: Affected::Ref(ObjRef::Source | ObjRef::Triggering),
+            toughness_mod: 0..,
+            ..
+        } => Some(BatchClass::Pump),
         Effect::Draw { count, .. } if value_is_static(count) => Some(BatchClass::DrawCards),
         Effect::AddMana {
             mana: ManaProduction::Fixed(_),
+            ..
+        }
+        | Effect::AddMana {
+            mana: ManaProduction::CommanderColorIdentity { .. },
             ..
         } => Some(BatchClass::AddMana),
         _ => None,
@@ -92,7 +103,7 @@ fn pattern_watches(pattern: &EventPattern, class: BatchClass) -> bool {
         ),
         BatchClass::PutCounters => matches!(pattern, EventPattern::CounterAdded { .. }),
         BatchClass::DrawCards => matches!(pattern, EventPattern::DrawCard { .. }),
-        BatchClass::AddMana => false,
+        BatchClass::AddMana | BatchClass::Pump => false,
     }
 }
 
@@ -141,9 +152,11 @@ fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
 /// make, a trigger with a limit, an intervening "if" or a state condition, a delayed or
 /// granted trigger of any such kind, or any replacement or prevention effect.
 pub fn can_batch_resolve(game: &Game, group: &Group) -> bool {
-    if group.qty <= crate::qty::Qty::ONE {
-        return true;
-    }
+    group.qty <= crate::qty::Qty::ONE || can_batch_effects(game, group)
+}
+
+/// Whether the effects of a run of identical objects are the same in one step as one by one.
+pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
     // Each "you may" ability asks its controller on its own.
     if let ObjectKind::Ability(ab) = &group.state.kind
         && matches!(&ab.ability, Some(Ability::Triggered(ta)) if ta.optional)

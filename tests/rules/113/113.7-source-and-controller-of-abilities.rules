@@ -1,0 +1,51 @@
+rule 113.7
+rule 113.7a
+rule 113.8
+rule 113.9
+rule 113.5
+title An ability on the stack exists apart from its source, is controlled by who activated it, and is not a spell
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Negate" {U} Instant: Counter target spell.
+card "Test Smash" {R} Instant: Destroy target artifact.
+card "Test Pinger" {1} Artifact: {T}: ~ deals 1 damage to any target.
+card "Test Thief" {U} Sorcery: Gain control of target artifact.
+card "Test Lamp" {1} Artifact: {T}: You gain 1 life.
+card "Test Sage" {2}{W} Planeswalker - Sage loyalty 3: +1: You gain 1 life.\n-2: Target player loses 2 life.
+
+test "an activated ability still resolves after its source is destroyed"
+    given seat 1 battlefield: Test Pinger x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pinger targeting seat 2
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Smash targeting seat 1 "Test Pinger"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Pinger
+    and seat 2 life is 19
+
+test "the controller of an ability is the player who activated it"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Thief x1
+    and seat 2 battlefield: Test Lamp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Thief targeting seat 2 "Test Lamp"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Lamp
+    and all pass
+    then seat 1 life is 21
+    and seat 2 life is 20
+
+test "a spell that counters spells cannot answer an ability on the stack"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Negate x1
+    and seat 2 battlefield: Test Mountain x1, Test Pinger x1
+    given turn 1 main1, seat 2
+    when seat 2 activates Test Pinger targeting seat 1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Negate"

@@ -1,0 +1,30 @@
+rule 405.4
+title A spell on the stack keeps the card's characteristics, while an ability has only its text, and each has its controller
+
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Drake" {1}{U} Creature - Drake 2/2: {T}: You gain 1 life.
+card "Test Heron" {1}{U} Creature - Bird 2/2
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Deny Blue" {U} Instant: Counter target blue spell.
+card "Test Deny" {U} Instant: Counter target spell.
+
+test "a spell on the stack has its card colors and types, while an activated ability is not a spell"
+    given seat 1 battlefield: Test Island x5, Test Forest x2, Test Drake x1
+    and seat 1 hand: Test Deny Blue x1, Test Deny x1, Test Bear x1, Test Heron x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Drake
+    then seat 1 is refused targeting the top of the stack with Test Deny
+    when all pass
+    then seat 1 life is 21
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    then seat 1 is refused targeting seat 1 "Test Bear" with Test Deny Blue
+    when all pass
+    then seat 1 battlefield has Test Bear x1
+    when seat 1 casts Test Heron
+    and seat 1 pays automatically
+    and seat 1 casts Test Deny Blue targeting seat 1 "Test Heron"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Heron x1, Test Deny Blue x1

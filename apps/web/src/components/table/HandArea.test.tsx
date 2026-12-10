@@ -48,6 +48,7 @@ function renderHand(overrides: Partial<Props>) {
     onCastSpell: vi.fn(),
     onConfirmBottom: vi.fn(),
     onConfirmDiscard: vi.fn(),
+    onNotice: vi.fn(),
     ...overrides,
   };
   render(<HandArea {...props} />);
@@ -85,6 +86,32 @@ describe('HandArea', () => {
     expect(props.onPlayLand).toHaveBeenCalledWith(101, '101:1');
   });
 
+  it('asks what to do with a card that can also be discarded as a special action', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      onSpecialAction: vi.fn(),
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [
+          { kind: 'playLand', groupId: 101 },
+          { kind: 'special', groupId: 101, action: { kind: 'useAbility', abilityIndex: 0 } },
+        ],
+        blocked: [],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play it' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard it' }));
+    expect(props.onSpecialAction).toHaveBeenCalledWith(101, {
+      kind: 'useAbility',
+      abilityIndex: 0,
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('says why a card that cannot be cast cannot, and sends nothing', () => {
     const props = renderHand({
       hand: [forestGroup(101, '1')],
@@ -98,7 +125,7 @@ describe('HandArea', () => {
     });
     const card = screen.getByRole('button', { name: /Test Forest/ });
     fireEvent.click(card);
-    expect(screen.getByRole('status')).toHaveTextContent('You already played a land this turn');
+    expect(props.onNotice).toHaveBeenLastCalledWith('You already played a land this turn');
     expect(props.onCastSpell).not.toHaveBeenCalled();
     expect(props.onPlayLand).not.toHaveBeenCalled();
     expect(props.onCardsLeaving).not.toHaveBeenCalled();
@@ -117,27 +144,27 @@ describe('HandArea', () => {
     });
     const card = screen.getByRole('button', { name: /Test Forest/ });
     fireEvent.keyDown(card, { key: 'Enter' });
-    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(props.onNotice).toHaveBeenLastCalledWith('Not enough mana');
     fireEvent.keyDown(card, { key: ' ' });
-    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(props.onNotice).toHaveBeenLastCalledWith('Not enough mana');
     expect(props.onCastSpell).not.toHaveBeenCalled();
     expect(props.onPlayLand).not.toHaveBeenCalled();
   });
 
   it('says the seat has no priority when it cannot act', () => {
-    renderHand({ hand: [forestGroup(101, '1')], order: ['101:0'], canAct: false });
+    const props = renderHand({ hand: [forestGroup(101, '1')], order: ['101:0'], canAct: false });
     fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
-    expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
+    expect(props.onNotice).toHaveBeenLastCalledWith('You do not have priority');
   });
 
   it('gives no reason when the engine gave none', () => {
-    renderHand({
+    const props = renderHand({
       hand: [forestGroup(101, '1')],
       order: ['101:0'],
       decisionRequest: { kind: 'priority', seat: 0, actions: [], blocked: [] },
     });
     fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
-    expect(screen.getByRole('status')).toHaveTextContent('This card cannot be cast right now');
+    expect(props.onNotice).toHaveBeenLastCalledWith('This card cannot be cast right now');
   });
 
   it('discards the exact cards picked, confirmed from the pass control', () => {
@@ -167,6 +194,36 @@ describe('HandArea', () => {
     expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5]);
   });
 
+  it('picks cards from a hand too big to show card by card', () => {
+    let pick: HandPick | null = null;
+    const props = renderHand({
+      hand: [forestGroup(5, '150'), forestGroup(6, '2')],
+      order: null,
+      decisionRequest: { kind: 'discardToHandSize', seat: 0, count: 3, cards: [5, 6] },
+      onPickChange: (next) => {
+        pick = next;
+      },
+    });
+    const many = screen.getByRole('button', { name: /^150 Test Forest/ });
+    const few = screen.getByRole('button', { name: /^2 Test Forest/ });
+    fireEvent.click(many);
+    fireEvent.click(many);
+    expect(many).toHaveAccessibleName('150 Test Forest (2 selected)');
+    expect(many).toHaveTextContent('✓2');
+    fireEvent.click(few);
+    // All three are picked, so a click on a tile puts its cards back.
+    fireEvent.click(few);
+    expect(few).toHaveAccessibleName('2 Test Forest');
+    fireEvent.click(few);
+    const ready = pick as HandPick | null;
+    expect(ready?.ready).toBe(true);
+    act(() => {
+      ready?.confirm();
+    });
+    expect(props.onCardsLeaving).toHaveBeenCalledWith([]);
+    expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5, 6]);
+  });
+
   it('moves a focused card with Alt and the arrow keys', () => {
     const props = renderHand({
       hand: [forestGroup(1, '1'), forestGroup(2, '1')],
@@ -189,6 +246,65 @@ describe('HandArea', () => {
     renderHand({ decisionRequest: { kind: 'mulligan', seat: 0, mulliganCount: 1 } });
     expect(screen.getByText(/Keep opening hand\?/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /keep/i })).toBeNull();
+  });
+
+  it('highlights and clicks opening-hand swap cards during mulligan and action cards after mulligans', () => {
+    const onMulliganExileAndDraw = vi.fn();
+    const onOpeningHandAction = vi.fn();
+    const { rerender } = render(
+      <HandArea
+        hand={[forestGroup(51, '1')]}
+        order={['51:0']}
+        onReorder={vi.fn()}
+        onCardsLeaving={vi.fn()}
+        cardCache={cardCache}
+        decisionRequest={{
+          kind: 'mulligan',
+          seat: 0,
+          mulliganCount: 0,
+          exileAndDrawCards: [51],
+        }}
+        canAct={true}
+        onPlayLand={vi.fn()}
+        onMulliganExileAndDraw={onMulliganExileAndDraw}
+        onOpeningHandAction={onOpeningHandAction}
+        onConfirmBottom={vi.fn()}
+        onConfirmDiscard={vi.fn()}
+      />,
+    );
+    const swapCard = screen.getByRole('button', {
+      name: /Test Forest.*exile hand and draw/,
+    });
+    expect(swapCard).toHaveClass('opening-action');
+    fireEvent.click(swapCard);
+    expect(onMulliganExileAndDraw).toHaveBeenCalledWith(51);
+
+    rerender(
+      <HandArea
+        hand={[forestGroup(52, '1')]}
+        order={['52:0']}
+        onReorder={vi.fn()}
+        onCardsLeaving={vi.fn()}
+        cardCache={cardCache}
+        decisionRequest={{
+          kind: 'openingHandActions',
+          seat: 0,
+          cards: [52],
+        }}
+        canAct={true}
+        onPlayLand={vi.fn()}
+        onMulliganExileAndDraw={onMulliganExileAndDraw}
+        onOpeningHandAction={onOpeningHandAction}
+        onConfirmBottom={vi.fn()}
+        onConfirmDiscard={vi.fn()}
+      />,
+    );
+    const openingCard = screen.getByRole('button', {
+      name: /Test Forest.*opening-hand action/,
+    });
+    expect(openingCard).toHaveClass('opening-action');
+    fireEvent.click(openingCard);
+    expect(onOpeningHandAction).toHaveBeenCalledWith(52);
   });
 
   it('calls onCastSpell when an MDFC with both playLand and castSpell is clicked or activated by keyboard', () => {
@@ -223,5 +339,32 @@ describe('HandArea', () => {
     // Space key also triggers onCastSpell
     fireEvent.keyDown(card, { key: ' ' });
     expect(onCastSpell).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes the zoom away when the card under the pointer leaves the hand', () => {
+    const onHoverCard = vi.fn();
+    const onLeaveCard = vi.fn();
+    const props: Props = {
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      onReorder: vi.fn(),
+      onCardsLeaving: vi.fn(),
+      cardCache,
+      decisionRequest: null,
+      canAct: true,
+      onPlayLand: vi.fn(),
+      onCastSpell: vi.fn(),
+      onConfirmBottom: vi.fn(),
+      onConfirmDiscard: vi.fn(),
+      onHoverCard,
+      onLeaveCard,
+    };
+    const { rerender } = render(<HandArea {...props} />);
+    fireEvent.mouseEnter(screen.getByLabelText(/Test Forest/));
+    expect(onHoverCard).toHaveBeenCalled();
+    expect(onLeaveCard).not.toHaveBeenCalled();
+    // The card is gone, and no mouseleave comes for it.
+    rerender(<HandArea {...props} hand={[]} order={[]} />);
+    expect(onLeaveCard).toHaveBeenCalledOnce();
   });
 });

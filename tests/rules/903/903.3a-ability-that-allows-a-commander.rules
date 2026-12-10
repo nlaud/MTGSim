@@ -1,0 +1,16 @@
+rule 903.3a
+title An ability allowing a card to be your commander modifies deck construction before the game
+
+card "Test Plains" Basic Land - Plains
+card "Test Sage" {2}{W} Legendary Planeswalker - Sage loyalty 3: Test Sage can be your commander.\n+1: You gain 1 life.
+card "Test Mystic" {2}{W} Legendary Planeswalker - Mystic loyalty 3: +1: You gain 1 life.
+
+test "a planeswalker whose ability allows it may be designated as a commander"
+    given seat 1 commander: Test Sage
+    and seat 1 deck: Test Plains x99
+    then seat 1 commander deck is legal
+
+test "a planeswalker without that ability cannot be designated as a Commander deck's commander"
+    given seat 1 commander: Test Mystic
+    and seat 1 deck: Test Plains x99
+    then seat 1 commander deck is not legal

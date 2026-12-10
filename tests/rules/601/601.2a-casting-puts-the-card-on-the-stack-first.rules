@@ -1,0 +1,33 @@
+rule 601.2
+rule 601.2a
+rule 601.2i
+title A spell goes to the stack when casting begins and abilities that watch casting trigger once it is cast
+
+card "Test Mountain" Land - Mountain
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Watcher" {1} Creature - Spirit 1/1: Whenever you cast a spell, you gain 1 life.
+
+test "the card is on the stack before it is paid for"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    then the stack has Test Spark
+    and seat 1 hand is empty
+    when seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "a cast trigger waits until the spell is fully cast"
+    given seat 1 battlefield: Test Mountain x1, Test Watcher x1
+    and seat 1 hand: Test Spark x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    then seat 1 life is 20
+    when seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and seat 2 life is 18

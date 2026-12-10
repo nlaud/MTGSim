@@ -1,0 +1,80 @@
+rule 903.5
+rule 903.5a
+rule 903.5b
+rule 903.5c
+rule 903.5d
+rule 903.5e
+rule 903.5f
+title Commander decks contain 100 singleton cards matching the commander's color identity with no sideboard
+
+card "Test Plains" Basic Land - Plains
+card "Test Sanctuary" Land - Plains Island
+card "Test Warden" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Ally" {2}{W} Legendary Creature - Elf Scout 2/2: Partner
+card "Test Companion" {2}{U} Legendary Creature - Human Wizard 2/2: Partner
+card "Test Marshal" {2}{W}{U} Legendary Creature - Knight 3/4
+card "Test Squire" {1}{W} Creature - Soldier 2/1
+card "Test Hybrid" {W}{G} Creature - Elf Soldier 2/2
+card "Test Relic" {3} Artifact
+card "Test Crawler" {1}{W} Creature - Rat 2/1: A deck can have any number of cards named Test Crawler.
+card "Test Breaker" {2}{W} Legendary Creature - Angel Warrior 3/3: While Test Breaker is your commander, your deck may include Angel cards of any color identity.
+card "Test Angel" {3}{R} Creature - Angel 4/4: Flying
+card "Test Goblin" {1}{R} Creature - Goblin 2/2
+
+test "a Commander deck must contain exactly 100 cards including its commanders"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Plains x99
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Warden
+    and seat 2 deck: Test Plains x98
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Warden
+    and seat 3 deck: Test Plains x100
+    then seat 3 commander deck is not legal
+    given seat 4 commander: Test Ally, Test Companion
+    and seat 4 deck: Test Plains x98
+    then seat 4 commander deck is legal
+
+test "nonbasic cards are limited to one copy including the commander"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Squire x2, Test Plains x97
+    then seat 1 commander deck is not legal
+    given seat 2 commander: Test Warden
+    and seat 2 deck: Test Warden x1, Test Plains x98
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Warden
+    and seat 3 deck: Test Crawler x10, Test Plains x89
+    then seat 3 commander deck is legal
+
+test "every color in a card's identity must be in the commander's color identity"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Hybrid x1, Test Plains x98
+    then seat 1 commander deck is not legal
+    given seat 2 commander: Test Warden
+    and seat 2 deck: Test Relic x1, Test Plains x98
+    then seat 2 commander deck is legal
+
+test "a card with a basic land type must match the commander's color identity"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Sanctuary x1, Test Plains x98
+    then seat 1 commander deck is not legal
+    given seat 2 commander: Test Marshal
+    and seat 2 deck: Test Sanctuary x1, Test Plains x98
+    then seat 2 commander deck is legal
+
+test "a commander ability modifying deck construction works only while it is the commander"
+    given seat 1 commander: Test Breaker
+    and seat 1 deck: Test Angel x1, Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Warden
+    and seat 2 deck: Test Breaker x1, Test Angel x1, Test Plains x97
+    then seat 2 commander deck is not legal
+    given seat 3 commander: Test Breaker
+    and seat 3 deck: Test Goblin x1, Test Plains x98
+    then seat 3 commander deck is not legal
+
+test "Commander decks do not use sideboards"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Plains x99
+    and seat 1 sideboard: Test Squire x1
+    then seat 1 commander deck is not legal

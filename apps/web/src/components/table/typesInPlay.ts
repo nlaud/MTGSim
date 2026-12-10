@@ -53,6 +53,10 @@ export function withCharacteristicsInPlay(view: FullView): FullView {
         effectiveKeywords: inPlay.effectiveKeywords,
         abilities: inPlay.abilities,
         trace: inPlay.trace,
+        endEffectCost: inPlay.endEffectCost,
+        currentName: inPlay.currentName,
+        chosenText: inPlay.chosenText,
+        notedCardName: inPlay.notedCardName,
         typesInPlay: true,
       };
       return { ...group, state };

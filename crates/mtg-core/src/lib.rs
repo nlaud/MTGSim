@@ -2,34 +2,83 @@
 
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
+mod ability_piles;
 pub mod ability_text;
 pub mod actions;
 pub mod activation;
 pub mod attachments;
+pub mod attractions;
+pub mod aura_attach;
+pub mod cast_permissions;
 pub mod casting;
+pub mod casting_division;
 pub mod catalog;
+pub mod circled;
+mod class;
+pub mod coin;
 pub mod combat;
+pub mod combat_damage;
 pub mod combat_decisions;
+pub mod combat_entry;
+pub mod combat_requirements;
+pub mod combat_timing;
 pub mod commander;
 pub mod continuous;
+mod control;
 pub mod copy;
+pub mod counter_restrictions;
+pub mod day_night;
 pub mod decision;
 pub mod determinize;
+pub mod die;
 pub mod direct;
 pub mod draw;
+pub mod dungeon;
+pub mod emblem;
 pub mod events;
+pub mod facedown;
 pub mod game;
+pub mod game_end;
+pub mod granter;
+pub mod initiative;
 pub mod invariants;
 pub mod keywords;
 pub mod land;
 pub mod layers;
+mod library_order;
+mod library_put;
+pub mod linked;
+mod linked_exile;
+pub mod mana_by_hand;
+pub mod mana_could_produce;
 pub mod mana_payment;
 pub mod mana_pool;
+pub mod mana_restriction;
+mod meld;
+pub mod modal;
+pub mod monarch;
 pub mod mulligan;
 pub mod multiface;
+pub mod mutate;
 pub mod object;
+pub mod outside_game;
+pub mod party;
+pub mod piles;
+pub mod player_abilities;
+pub mod player_counters;
+pub mod player_stats;
+mod prepared;
 pub mod priority;
+mod protector;
 pub mod protocol;
+pub mod queued_choices;
+mod read_ahead;
+pub mod restart;
+pub mod sectors;
+pub mod special_actions;
+pub mod speed;
+pub mod stickers;
+mod turn_extra;
 pub mod qty {
     pub use mtg_ir::Qty;
 }
@@ -38,15 +87,22 @@ pub mod loops;
 pub mod replacement;
 pub mod replay;
 pub mod resolution;
+pub mod reveal_draw;
 pub mod rng;
+pub mod room;
 pub mod sba;
 pub mod support;
+pub mod target_choice;
 pub mod targeting;
+pub mod trigger_extra;
 pub mod triggers;
 pub mod turn;
 pub mod turn_steps;
 pub mod view;
 pub mod zone;
+pub mod zone_abilities;
+pub mod zone_activation;
+mod zone_continuity;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{
@@ -55,8 +111,8 @@ pub use combat::{
 pub use commander::CommanderView;
 pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
-    BlockAssignment, BlockedCard, CastBlock, Decision, DecisionError, DecisionRequest, GameOver,
-    PriorityAction,
+    AbilityBlock, BlockAssignment, BlockedAbility, BlockedCard, CastBlock, Decision, DecisionError,
+    DecisionRequest, GameOver, PriorityAction,
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};

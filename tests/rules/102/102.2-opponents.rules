@@ -1,0 +1,30 @@
+rule 102.1
+rule 102.2
+rule 102.3
+rule 102.4
+title In a two player game the opponent is the other player, and each opponent means every other player
+
+card "Test Mountain" Land - Mountain
+card "Test Scorch" {1}{R} Sorcery: ~ deals 2 damage to each opponent.
+
+test "each opponent is the one other player in a two player game"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Scorch x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scorch
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 20
+
+test "each opponent is every other player in a multiplayer game"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Scorch x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scorch
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 3 life is 18
+    and seat 1 life is 20

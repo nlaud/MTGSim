@@ -1,0 +1,72 @@
+rule 802.3
+rule 802.3a
+title Attacking creatures choose defenders and restrictions and requirements follow scope
+
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Partner" {1}{W} Creature - Soldier 2/2: This creature can't attack alone.
+card "Test Charger" {1}{R} Creature - Beast 2/2: This creature attacks each combat if able.
+card "Test Haven" {2}{W} Enchantment: Creatures can't attack you.
+card "Test Sage" {2}{W} Legendary Planeswalker - Sage loyalty 4
+card "Test Fort" {2}{R} Battle - Siege defense 5
+card "Test Steal" {1}{U} Sorcery: Gain control of target battle.
+card "Test Island" Land - Island
+
+test "one combat can attack a player, a planeswalker, and a battle protected by another opponent"
+    given seat 1 battlefield: Test Fort x1
+    and seat 3 battlefield: Test Island x2, Test Ogre x1, Test Squire x1, Test Partner x1
+    and seat 3 hand: Test Steal x1
+    and seat 1 battlefield: Test Sage x1
+    and seat 2 life: 20
+    given turn 3 main1, seat 3
+    when seat 3 casts Test Steal targeting seat 1 "Test Fort"
+    and seat 3 pays automatically
+    and all pass
+    given turn 3 declareattackers, seat 3
+    when seat 3 attacks with Test Ogre against seat 2 and Test Squire against planeswalker Test Sage and Test Partner against battle Test Fort
+    and all pass
+    then seat 2 life is 17
+    and Test Sage has 2 loyalty counters
+    and Test Fort has 3 defense counters
+
+test "a restriction that applies to attacking one player does not stop attacks on others"
+    given seat 1 battlefield: Test Ogre x1, Test Squire x1
+    and seat 2 battlefield: Test Haven x1
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Ogre against seat 2
+    when seat 1 attacks with Test Ogre against seat 3 and Test Squire against seat 3
+    and all pass
+    then seat 3 life is 15
+
+test "a whole-group restriction counts attackers across all defending players"
+    given seat 1 battlefield: Test Partner x1, Test Squire x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Partner against seat 2
+    when seat 1 attacks with Test Partner against seat 2 and Test Squire against seat 3
+    and all pass
+    then seat 2 life is 18
+    and seat 3 life is 18
+
+test "a requirement forces attacking another opponent when one player cannot be attacked"
+    given seat 1 battlefield: Test Charger x1
+    and seat 2 battlefield: Test Haven x1
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Charger x0 against seat 3
+    when seat 1 attacks with Test Charger against seat 3
+    and all pass
+    then seat 3 life is 18
+
+test "no attack is required when every opponent has a restriction against being attacked"
+    given seat 1 battlefield: Test Charger x1
+    and seat 2 battlefield: Test Haven x1
+    and seat 3 battlefield: Test Haven x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when all pass
+    then seat 2 life is 20
+    and seat 3 life is 20

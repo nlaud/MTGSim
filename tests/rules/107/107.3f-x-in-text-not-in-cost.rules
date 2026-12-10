@@ -1,0 +1,13 @@
+rule 107.3f
+title Undefined X in text not in a cost is chosen by the controller
+
+card "Test Mountain" Land - Mountain
+card "Test Free Choice Blast" {1}{R} Sorcery: ~ deals X damage to target player, where X is a number you choose.
+
+test "controller chooses X when X is in text and not in a cost"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Free Choice Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Free Choice Blast x 5 targeting seat 2
+    and all pass
+    then seat 2 life is 15

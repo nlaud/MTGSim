@@ -62,6 +62,15 @@ async fn send(socket: &mut Socket, decision: Value) {
         .unwrap();
 }
 
+/// Sends a decision made on the view with this decision index.
+async fn send_answering(socket: &mut Socket, decision: Value, index: &Value) {
+    let message = json!({"type": "decision", "decision": decision, "answers": index});
+    socket
+        .send(Message::Text(message.to_string().into()))
+        .await
+        .unwrap();
+}
+
 /// Picks a simple legal decision for a pending request.
 fn choose(request: &Value) -> Value {
     match request["kind"].as_str().unwrap() {
@@ -225,8 +234,25 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
             assert_eq!(error["type"], "error");
         }
 
+        // Each decision names the view it was made on.
+        let index = latest_full["view"]["decisionIndex"].clone();
+
+        // A sandbox command before the answer leaves the request as it was, so the answer made
+        // on the view before the command still counts.
+        if decisions == 2 {
+            send(
+                &mut full,
+                json!({"action": "setLife", "seat": 0, "life": "20"}),
+            )
+            .await;
+            for socket in [&mut full, &mut seat0, &mut seat1] {
+                let (_, view) = next_message(socket).await;
+                assert_ne!(view["type"], "error");
+            }
+        }
+
         let acting = if seat == 0 { &mut seat0 } else { &mut seat1 };
-        send(acting, decision).await;
+        send_answering(acting, decision.clone(), &index).await;
         decisions += 1;
 
         let (_, new_full) = next_message(&mut full).await;
@@ -265,6 +291,14 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         }
         latest_full = new_full;
         assert!(decisions < 500, "game did not progress");
+
+        // The same decision again on the view before, as a second press of a key sends it: the
+        // request it answers is gone, so the server drops it. No error and no view follow, so
+        // the next messages on every socket are the views of the next decision.
+        if decisions == 1 {
+            let again = if seat == 0 { &mut seat0 } else { &mut seat1 };
+            send_answering(again, decision, &index).await;
+        }
     }
     assert!(seen_request);
 

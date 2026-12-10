@@ -1,0 +1,63 @@
+rule 615.1a
+rule 615.3
+rule 615.4
+rule 615.7
+title A prevention shield for an amount counts down, lasts until it is used up, and cannot go back in time
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Ward" {W} Instant: Prevent the next 2 damage that would be dealt to you this turn.
+
+test "each point prevented lowers the shield, and a used up shield prevents nothing more"
+    given seat 1 hand: Test Ward x1, Test Red Bolt x2
+    and seat 1 battlefield: Test Plains x1, Test Mountain x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 19
+    when seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 16
+
+test "a shield that is created after the damage was dealt changes nothing"
+    given seat 1 hand: Test Ward x1, Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 17
+    when seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 17
+
+test "a shield created in response is in place before the damage"
+    given seat 1 hand: Test Ward x1, Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 19
+
+test "a shield that is not used up ends with the turn"
+    given seat 1 hand: Test Ward x1, Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 1
+    when seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 17

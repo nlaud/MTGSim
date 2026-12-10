@@ -1,0 +1,27 @@
+rule 802.4b
+title Determining whether a defending player's blocks are legal ignores other players' combat participants
+
+card "Test Menace" {2}{R} Creature - Minotaur 3/2: Menace
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 2/1
+
+test "a defending player's menace and block legality ignore attackers and blockers of other players"
+    given seat 1 battlefield: Test Menace x1, Test Ogre x1
+    and seat 2 battlefield: Test Squire x2
+    and seat 3 battlefield: Test Squire x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Menace against seat 2 and Test Ogre against seat 3
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Menace with Test Squire x1
+    and seat 2 is refused blocking Test Ogre with Test Squire x1
+    when seat 2 blocks Test Menace with Test Squire x2
+    and seat 3 blocks Test Ogre with Test Squire x1
+    and all pass
+    then seat 2 life is 20
+    and seat 3 life is 20
+    and seat 1 battlefield has Test Ogre x1
+    and seat 1 graveyard has Test Menace x1
+    and seat 2 graveyard has Test Squire x2
+    and seat 3 graveyard has Test Squire x1

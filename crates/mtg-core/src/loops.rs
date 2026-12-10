@@ -19,6 +19,30 @@ use std::hash::{Hash, Hasher};
 /// The most iterations the slow path runs one by one before it gives up.
 pub const SLOW_PATH_LIMIT: u64 = 1_000_000;
 
+/// A shortcut proposal that waits for the other players (rule 733.2).
+#[derive(Clone, Debug)]
+pub struct PendingShortcut {
+    pub proposer: usize,
+    pub times: Qty,
+    /// The players who have not answered yet, in turn order.
+    pub responders: Vec<usize>,
+    pub shortened: bool,
+    /// Where the proposal started in the decision log.
+    pub log_start: usize,
+    /// The question that comes back when the shortcut is dropped.
+    pub resume: Option<DecisionRequest>,
+}
+
+/// An action taken in a state, for fragmented loops (rule 733.3).
+#[derive(Clone, Debug)]
+pub struct TrailEntry {
+    pub turn: u32,
+    /// The state, measured only once the same player repeats the same action.
+    pub state: Option<u64>,
+    pub seat: usize,
+    pub decision: Decision,
+}
+
 /// The state of the decision recorder (rule 733).
 #[derive(Clone, Debug, Default)]
 pub struct LoopRecorder {
@@ -106,6 +130,10 @@ fn remap_decision(
         Decision::TakeCompanion { group_id } => Decision::TakeCompanion {
             group_id: id(group_id),
         },
+        Decision::Special { group_id, special } => Decision::Special {
+            group_id: id(group_id),
+            special: *special,
+        },
         Decision::ActivateAbility {
             group_id,
             ability_index,
@@ -127,8 +155,46 @@ fn remap_decision(
             choice: choice.as_ref().map(id),
         },
         Decision::ChooseLegend { keep } => Decision::ChooseLegend { keep: id(keep) },
+        Decision::ChooseAttachment { target } => Decision::ChooseAttachment {
+            target: target.as_ref().map(id),
+        },
+        Decision::ChooseAttackTarget { target } => Decision::ChooseAttackTarget {
+            target: match target {
+                crate::combat::AttackTarget::Player(seat) => {
+                    crate::combat::AttackTarget::Player(*seat)
+                }
+                crate::combat::AttackTarget::Planeswalker(g) => {
+                    crate::combat::AttackTarget::Planeswalker(id(g))
+                }
+                crate::combat::AttackTarget::Battle(g) => {
+                    crate::combat::AttackTarget::Battle(id(g))
+                }
+            },
+        },
+        Decision::OrderLibraryCards { order } => Decision::OrderLibraryCards {
+            order: order.iter().map(&id).collect(),
+        },
+        Decision::ChooseDungeon { card_id } => Decision::ChooseDungeon {
+            card_id: card_id.clone(),
+        },
+        Decision::ChooseRoom { room } => Decision::ChooseRoom { room: *room },
+        Decision::ChooseDamageSource { source } => {
+            Decision::ChooseDamageSource { source: id(source) }
+        }
+        Decision::ChooseGraveyardCards { choices } => Decision::ChooseGraveyardCards {
+            choices: choices.iter().map(id).collect(),
+        },
+        Decision::ChooseStickerTarget { target } => {
+            Decision::ChooseStickerTarget { target: id(target) }
+        }
         Decision::Discard { card_ids } => Decision::Discard {
             card_ids: card_ids.iter().map(id).collect(),
+        },
+        Decision::MulliganExileAndDraw { card_id } => Decision::MulliganExileAndDraw {
+            card_id: id(card_id),
+        },
+        Decision::OpeningHandAction { card_id } => Decision::OpeningHandAction {
+            card_id: card_id.as_ref().map(id),
         },
         other => other.clone(),
     }
@@ -603,9 +669,264 @@ impl Game {
         Ok(())
     }
 
-    /// `Decision::RepeatRecorded`.
+    /// `Decision::RepeatRecorded`: proposes the shortcut to the other players (rule 733.2a).
     pub(crate) fn repeat_recorded(&mut self, times: Qty) -> Result<(), DecisionError> {
-        self.repeat_recorded_with(times, true)
+        if self.loop_recorder.recording {
+            return Err(DecisionError::InvalidDecision(
+                "Stop recording before repeating".to_string(),
+            ));
+        }
+        if self.loop_recorder.recorded.is_empty() {
+            return Err(DecisionError::InvalidDecision(
+                "Nothing is recorded".to_string(),
+            ));
+        }
+        if !times.is_positive() {
+            return Err(DecisionError::InvalidDecision(
+                "Repeat at least once".to_string(),
+            ));
+        }
+        if self.pending_shortcut.is_some() {
+            return Err(DecisionError::InvalidDecision(
+                "A shortcut is already proposed".to_string(),
+            ));
+        }
+        let proposer = self
+            .pending_request
+            .as_ref()
+            .and_then(|r| r.seat())
+            .or(self.priority_player)
+            .unwrap_or(self.active_player);
+        let n = self.players.len();
+        // The proposer gets the error right away when the sequence is not legal (rule 733.2a).
+        {
+            let mut dry = self.clone();
+            dry.pending_shortcut = None;
+            let probe = if times > Qty::from(2) {
+                Qty::from(2)
+            } else {
+                times.clone()
+            };
+            let log_len = dry.decision_log.len();
+            dry.run_repeat(probe, true, log_len, None)?;
+        }
+        let responders: Vec<usize> = (1..n)
+            .map(|k| (proposer + k) % n)
+            .filter(|s| !self.players[*s].lost)
+            .collect();
+        if responders.is_empty() {
+            return self.repeat_recorded_with(times, true);
+        }
+        let log_start = self.decision_log.len();
+        self.decision_log.push(Decision::RepeatRecorded {
+            times: times.clone(),
+        });
+        let first = responders[0];
+        let resume = self.pending_request.clone();
+        self.pending_request = Some(DecisionRequest::ShortcutProposal {
+            seat: first,
+            proposer,
+            times: times.clone(),
+            shortened: false,
+        });
+        self.pending_shortcut = Some(PendingShortcut {
+            proposer,
+            times,
+            responders,
+            shortened: false,
+            log_start,
+            resume,
+        });
+        Ok(())
+    }
+
+    /// `Decision::AcceptShortcut` and `Decision::ShortenShortcut` (rule 733.2b).
+    pub(crate) fn answer_shortcut(&mut self, shorten: Option<Qty>) -> Result<(), DecisionError> {
+        let Some(mut pending) = self.pending_shortcut.take() else {
+            return Err(DecisionError::InvalidDecision(
+                "No shortcut is proposed".to_string(),
+            ));
+        };
+        if let Some(t) = &shorten {
+            if t.is_negative() || *t >= pending.times {
+                self.pending_shortcut = Some(pending);
+                return Err(DecisionError::InvalidDecision(
+                    "A shortened shortcut must repeat fewer times".to_string(),
+                ));
+            }
+            pending.times = t.clone();
+            pending.shortened = true;
+            self.decision_log
+                .push(Decision::ShortenShortcut { times: t.clone() });
+        } else {
+            self.decision_log.push(Decision::AcceptShortcut);
+        }
+        pending.responders.remove(0);
+        self.continue_shortcut(pending)
+    }
+
+    /// Asks the next player, or takes the shortcut once everyone answered (rule 733.2c).
+    fn continue_shortcut(&mut self, pending: PendingShortcut) -> Result<(), DecisionError> {
+        if let Some(&next) = pending.responders.first() {
+            self.pending_request = Some(DecisionRequest::ShortcutProposal {
+                seat: next,
+                proposer: pending.proposer,
+                times: pending.times.clone(),
+                shortened: pending.shortened,
+            });
+            self.pending_shortcut = Some(pending);
+            return Ok(());
+        }
+        self.pending_request = None;
+        if pending.times.is_positive() {
+            let log_len = self.decision_log.len();
+            if let Err(e) = self.run_repeat(pending.times.clone(), true, log_len, None) {
+                // The shortcut is not legal after all: it is dropped as if never proposed.
+                self.decision_log.truncate(pending.log_start);
+                self.pending_request = pending.resume;
+                return Err(e);
+            }
+        }
+        self.shortcut_barred = pending.shortened;
+        Ok(())
+    }
+
+    /// Plays a decision of a saved replay. A replay saved before shortcuts were proposed has
+    /// a repeat with no answer after it: every other player accepts it.
+    pub fn submit_replayed(&mut self, decision: Decision) -> Result<(), DecisionError> {
+        while self.pending_shortcut.is_some()
+            && !matches!(
+                decision,
+                Decision::AcceptShortcut
+                    | Decision::ShortenShortcut { .. }
+                    | Decision::Concede { .. }
+            )
+        {
+            self.submit(Decision::AcceptShortcut)?;
+            self.advance();
+        }
+        self.submit(decision)
+    }
+
+    /// A player who conceded no longer answers; a conceding proposer drops the proposal.
+    pub(crate) fn shortcut_after_concede(&mut self, seat: usize) {
+        let Some(mut pending) = self.pending_shortcut.take() else {
+            return;
+        };
+        if matches!(self.stage, GameStage::Over(_)) {
+            return;
+        }
+        if pending.proposer == seat {
+            self.pending_request = None;
+            return;
+        }
+        if pending.responders.contains(&seat) {
+            pending.responders.retain(|s| *s != seat);
+            // The table changed, so the recording may no longer fit: the shortcut is dropped.
+            if self.continue_shortcut(pending).is_err() {
+                self.pending_request = None;
+            }
+        } else {
+            self.pending_shortcut = Some(pending);
+        }
+    }
+
+    /// Rules that limit what may be decided now (rules 733.2c and 733.3).
+    pub(crate) fn check_shortcut_rules(
+        &self,
+        decision: &Decision,
+        trail: Option<&TrailEntry>,
+    ) -> Result<(), DecisionError> {
+        if self.pending_shortcut.is_some()
+            && !matches!(
+                decision,
+                Decision::AcceptShortcut
+                    | Decision::ShortenShortcut { .. }
+                    | Decision::Concede { .. }
+            )
+        {
+            return Err(DecisionError::InvalidDecision(
+                "Answer the proposed shortcut first".to_string(),
+            ));
+        }
+        if self.shortcut_barred && matches!(decision, Decision::RepeatRecorded { .. }) {
+            return Err(DecisionError::InvalidDecision(
+                "The shortcut was shortened: make a different choice".to_string(),
+            ));
+        }
+        if let Some(entry) = trail
+            && self.repeats_fragmented_loop(entry)
+        {
+            return Err(DecisionError::InvalidDecision(
+                "That choice would repeat a loop of independent actions: choose differently"
+                    .to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The trail entry of an action that can be part of a fragmented loop.
+    pub(crate) fn trail_entry_for(&self, decision: &Decision) -> Option<TrailEntry> {
+        if self.players.len() < 2
+            || !matches!(
+                decision,
+                Decision::ActivateAbility { .. } | Decision::CastSpell { .. }
+            )
+        {
+            return None;
+        }
+        let seat = self.pending_request.as_ref().and_then(|r| r.seat())?;
+        // The state is measured only when this player already took this action this turn.
+        let seen = self
+            .choice_trail
+            .iter()
+            .any(|e| e.turn == self.turn_number && e.seat == seat && e.decision == *decision);
+        Some(TrailEntry {
+            turn: self.turn_number,
+            state: seen.then(|| state_hash(self)),
+            seat,
+            decision: decision.clone(),
+        })
+    }
+
+    /// Whether the same action in the same state was already taken by this player, with
+    /// another player acting in between, and this player is the one who must choose
+    /// differently (rule 733.3).
+    fn repeats_fragmented_loop(&self, entry: &TrailEntry) -> bool {
+        if entry.state.is_none() {
+            return false;
+        }
+        let Some(i) = self.choice_trail.iter().rposition(|e| {
+            e.turn == entry.turn
+                && e.state == entry.state
+                && e.seat == entry.seat
+                && e.decision == entry.decision
+        }) else {
+            return false;
+        };
+        let involved: Vec<usize> = self.choice_trail[i..].iter().map(|e| e.seat).collect();
+        if involved.iter().all(|s| *s == entry.seat) {
+            return false;
+        }
+        let n = self.players.len();
+        (0..n)
+            .map(|k| (self.active_player + k) % n)
+            .find(|s| involved.contains(s))
+            == Some(entry.seat)
+    }
+
+    pub(crate) fn push_trail(&mut self, entry: TrailEntry) {
+        if self
+            .choice_trail
+            .first()
+            .is_some_and(|e| e.turn != entry.turn)
+        {
+            self.choice_trail.clear();
+        }
+        if self.choice_trail.len() >= 256 {
+            self.choice_trail.remove(0);
+        }
+        self.choice_trail.push(entry);
     }
 
     /// Repeats the recording, with or without the fast path (tests compare both).
@@ -629,8 +950,20 @@ impl Game {
                 "Repeat at least once".to_string(),
             ));
         }
-        let seq = self.loop_recorder.recorded.clone();
         let log_len = self.decision_log.len();
+        self.run_repeat(times.clone(), allow_fast_path, log_len, Some(times))
+    }
+
+    /// Runs the recorded sequence. `log_entry` is logged afterwards (none when the proposal
+    /// was already logged).
+    fn run_repeat(
+        &mut self,
+        times: Qty,
+        allow_fast_path: bool,
+        log_len: usize,
+        log_entry: Option<Qty>,
+    ) -> Result<(), DecisionError> {
+        let seq = self.loop_recorder.recorded.clone();
         let events_len = self.log_events.len();
         let mut result = repeat_recorded(
             self,
@@ -641,7 +974,11 @@ impl Game {
         )
         .map_err(|e| DecisionError::InvalidDecision(e.to_string()))?;
         result.decision_log.truncate(log_len);
-        result.decision_log.push(Decision::RepeatRecorded { times });
+        if let Some(t) = log_entry {
+            result
+                .decision_log
+                .push(Decision::RepeatRecorded { times: t });
+        }
         result.log_events.truncate(events_len);
         result.loop_recorder = self.loop_recorder.clone();
         result.loop_detector.reset();
@@ -793,8 +1130,7 @@ impl Game {
             winner: None,
             reason: "Game drawn: a mandatory loop repeated a game state (rule 104.4b).".to_string(),
         };
-        self.stage = GameStage::Over(go.clone());
-        self.pending_request = Some(DecisionRequest::GameOver(go));
+        self.end_game(go);
         true
     }
 }

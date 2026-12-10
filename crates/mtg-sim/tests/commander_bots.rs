@@ -27,16 +27,27 @@ fn take_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> S
     deck.remove(position)
 }
 
+/// Removes and returns all copies of the `skip`-th non-land card from `deck` so it obeys 903.11a.
+fn take_unique_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> String {
+    let id = take_spell(deck, game_catalog, skip);
+    deck.retain(|card| card != &id);
+    id
+}
+
 fn four_seat_game(workload: &Workload, seed: u64) -> Game {
     let mut decks = Vec::new();
     for seat in 0..4 {
         let mut main = workload.deck.clone();
-        let commander = take_spell(&mut main, workload, 0);
-        let companion = (seat % 2 == 1).then(|| take_spell(&mut main, workload, 0));
+        let commander = take_unique_spell(&mut main, workload, 0);
+        let companion = (seat % 2 == 1).then(|| take_unique_spell(&mut main, workload, 0));
         decks.push(SeatDeck {
             main,
             commanders: vec![commander],
+            commander_colors: Vec::new(),
             companion,
+            sideboard: Vec::new(),
+            stickers: Vec::new(),
+            circled: Vec::new(),
         });
     }
     Game::new(

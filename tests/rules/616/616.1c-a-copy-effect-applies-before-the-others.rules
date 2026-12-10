@@ -1,0 +1,15 @@
+rule 616.1c
+title An effect that makes a permanent a copy applies before the other effects, which then see the copy
+
+card "Test Ogre" {2} Creature - Ogre 2/2
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 2 or less.
+card "Test Cold Snap" {W} Enchantment: Ogre creatures enter tapped.
+
+test "the other effects apply to what the permanent copies"
+    given seat 1 battlefield: Test Ogre x1, Test Cold Snap x1
+    and seat 1 hand: Test Mimic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 1 "Test Ogre"
+    then seat 1 battlefield has Test Ogre x1, Test Mimic x1 tapped, Test Cold Snap x1

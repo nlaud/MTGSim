@@ -1,0 +1,18 @@
+rule 707.2
+title An ability of a copy is named after what the copy copies
+
+card "Test Plains" Land - Plains
+card "Test Healer" {1}{W} Creature - Cleric 2/2: {W}: You gain 1 life.
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 2 or less.
+
+test "the stack entry of the copy's ability shows the copied name"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Mimic x1
+    and seat 2 battlefield: Test Healer x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Mimic
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Healer"
+    when seat 1 activates Test Mimic
+    then the stack entry from "Test Healer" says: {W}: You gain 1 life.

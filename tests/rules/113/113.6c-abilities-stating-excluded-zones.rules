@@ -1,0 +1,29 @@
+rule 113.6c
+title Abilities that state they work in any zone other than specified zones function outside those zones
+
+card "Test Commander" {2}{W} Legendary Creature - Knight 3/3: At the beginning of your upkeep, if ~ is in any zone other than the command zone, you gain 2 life.
+card "Test Watcher" {2}{U} Creature - Sphinx 2/2: At the beginning of your upkeep, if ~ is in any zone other than the battlefield or graveyard, you gain 2 life.
+
+test "an ability excluding the command zone does not trigger while the card is in the command zone"
+    given seat 1 commander: Test Commander
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 life is 20
+
+test "the same ability functions in the graveyard, hand, and exile"
+    given seat 1 graveyard: Test Commander x1
+    and seat 1 hand: Test Commander x1
+    and seat 1 exile: Test Commander x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and all pass
+    and all pass
+    then seat 1 life is 26
+
+test "an ability excluding the battlefield and graveyard works in hand but not in those zones"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 1 graveyard: Test Watcher x1
+    and seat 1 hand: Test Watcher x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 life is 22

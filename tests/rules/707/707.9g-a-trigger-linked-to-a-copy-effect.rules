@@ -1,0 +1,48 @@
+rule 707.9g
+title A triggered ability linked to a copy effect does not trigger if another copy effect applies after it
+
+card "Test Island" Land - Island
+card "Test Giant" {3}{G}{G} Creature - Giant 4/4
+card "Test Clone" {1}{U} Creature - Shapeshifter 1/1: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Joy" {1}{U} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield. When you do, you gain 3 life.
+
+test "the linked ability triggers when the copy is made"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Joy x1
+    and seat 2 battlefield: Test Giant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Joy
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Giant"
+    and all pass
+    then seat 1 life is 13
+
+test "it does not trigger when the permanent it copies makes another copy effect apply"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Joy x1
+    and seat 2 battlefield: Test Giant x1, Test Clone x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Joy
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Clone"
+    and seat 1 copies seat 2 "Test Giant"
+    and all pass
+    then seat 1 life is 10
+
+test "declining the second copy effect keeps the first linked ability"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Joy x1
+    and seat 2 battlefield: Test Clone x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Joy
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Clone"
+    and seat 1 declines to copy
+    and all pass
+    then seat 1 life is 13

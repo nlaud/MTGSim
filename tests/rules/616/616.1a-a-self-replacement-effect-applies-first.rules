@@ -1,0 +1,28 @@
+rule 614.15
+rule 616.1a
+title The replacement effect of a spell on its own effect is applied before the effects of other sources
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Scorch" {R} Instant: ~ deals 2 damage to target player. If you control a creature, ~ deals 4 damage to that player instead.
+card "Test Amplifier" {W} Artifact: If a source would deal damage to you, it deals double that damage instead.
+
+test "without a creature the spell deals its own damage and the other effect doubles it"
+    given seat 1 battlefield: Test Amplifier x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 16
+
+test "with a creature the spell deals the replaced damage and the other effect doubles that"
+    given seat 1 battlefield: Test Amplifier x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1, Test Bear x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 12

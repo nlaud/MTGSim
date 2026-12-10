@@ -6,6 +6,7 @@ describe('askerText', () => {
     expect(
       askerText({
         kind: 'chooseOptional',
+        skipsStep: false,
         seat: 0,
         ability: 1,
         sourceName: 'Synthetic Spiritcaller',
@@ -19,7 +20,14 @@ describe('askerText', () => {
 
   it('gives nothing when the text is unknown or the question shows none', () => {
     expect(
-      askerText({ kind: 'chooseOptional', seat: 0, ability: 1, sourceName: 'X', text: '' }),
+      askerText({
+        kind: 'chooseOptional',
+        skipsStep: false,
+        seat: 0,
+        ability: 1,
+        sourceName: 'X',
+        text: '',
+      }),
     ).toBeUndefined();
     expect(askerText({ kind: 'mulligan', seat: 0, mulliganCount: 0 })).toBeUndefined();
     expect(askerText(null)).toBeUndefined();

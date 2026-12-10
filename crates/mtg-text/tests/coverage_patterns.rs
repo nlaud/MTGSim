@@ -455,7 +455,7 @@ fn an_effect_that_happens_unless_its_controller_pays_life() {
             .expect("parse");
     match &face.abilities[0] {
         Ability::Triggered(t) => match &t.effects[0] {
-            Effect::UnlessPays { cost, effect } => {
+            Effect::UnlessPays { cost, effect, .. } => {
                 assert_eq!(cost.len(), 1);
                 assert!(matches!(**effect, Effect::Sacrifice { .. }));
             }
@@ -545,8 +545,84 @@ fn a_targeted_opponent_discards_cards() {
 }
 
 #[test]
-fn every_player_discarding_is_not_read() {
-    assert!(sorcery("Each player discards a card.").is_err());
+fn every_player_discarding_is_read_as_one_discard_for_all() {
+    // The players choose in turn order and discard together (rule 608.2e).
+    let face = sorcery("Each player discards a card.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::Discard { player, .. } => {
+                assert!(matches!(player, mtg_ir::PlayerRef::Each(_)));
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn every_player_sacrificing_a_creature_is_read() {
+    let face = sorcery("Each player sacrifices a creature.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::SacrificeChoice { player, filter, .. } => {
+                assert_eq!(*player, PlayerRef::Each(Filter::And(vec![])));
+                assert_eq!(*filter, Filter::HasType(CardType::Creature));
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn opening_hand_actions_parse() {
+    let f1 = mtg_text::parse_single_face(
+        "Test Powder",
+        Some("{3}"),
+        "Artifact",
+        Some("Any time you could mulligan, you may exile your hand and draw that many cards."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse 103.5b");
+    assert!(matches!(
+        f1.abilities[0],
+        Ability::OpeningHand(mtg_ir::OpeningHandAbility::MulliganExileAndDraw)
+    ));
+
+    let f2 = mtg_text::parse_single_face(
+        "Test Leyline",
+        Some("{2}{G}{G}"),
+        "Enchantment",
+        Some("If ~ is in your opening hand, you may begin the game with it on the battlefield."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse 103.6a");
+    assert!(matches!(
+        f2.abilities[0],
+        Ability::OpeningHand(mtg_ir::OpeningHandAbility::BeginOnBattlefield)
+    ));
+
+    let f3 = mtg_text::parse_single_face(
+        "Test Chancellor",
+        Some("{4}{W}{W}"),
+        "Creature - Angel",
+        Some("You may reveal ~ from your opening hand. If you do, at the beginning of the first upkeep, you gain 5 life."),
+        Some("5"),
+        Some("5"),
+        None,
+        None,
+    )
+    .expect("parse 103.6b");
+    assert!(matches!(
+        f3.abilities[0],
+        Ability::OpeningHand(mtg_ir::OpeningHandAbility::Reveal { .. })
+    ));
 }
 
 #[test]
@@ -555,7 +631,7 @@ fn a_creature_card_returns_from_the_graveyard() {
         .expect("parse");
     match &face.abilities[0] {
         Ability::Spell(effs) => match &effs[0] {
-            Effect::ReturnCard { target, to } => {
+            Effect::ReturnCard { target, to, .. } => {
                 assert!(matches!(
                     target.filter,
                     TargetFilter::CardInYourGraveyard(_)
@@ -694,7 +770,7 @@ fn unparsed_clause_not_truncated_to_six_words() {
         Err(ParseError::Unparsed(span)) => {
             assert_eq!(
                 span,
-                "InventedWord - Whenever a synthetic artifact enters the battlefield under your control,"
+                "a synthetic artifact enters the battlefield under your control,"
             );
         }
         other => panic!("expected unparsed trigger clause, got {other:?}"),
@@ -792,4 +868,124 @@ fn duration_prefixed_sentence_reports_clause_after_duration() {
         }
         other => panic!("expected clause after duration, got {other:?}"),
     }
+}
+
+#[test]
+fn an_additional_land_play_is_a_static_ability_of_the_permanent() {
+    let face = parse(
+        "Test Field",
+        Some("{1}{G}"),
+        "Enchantment",
+        "You may play an additional land each turn.",
+        None,
+    )
+    .expect("parse");
+    assert!(matches!(
+        static_of(&face, 0).modifications.as_slice(),
+        [ContinuousModification::AdditionalLandPlays(1)]
+    ));
+}
+
+#[test]
+fn setting_a_land_type_until_end_of_turn_parses_as_set_subtype() {
+    let face = parse(
+        "Test Shift",
+        Some("{U}"),
+        "Instant",
+        "Target land becomes an Island until end of turn.",
+        None,
+    )
+    .expect("parse");
+    assert!(matches!(
+        &face.abilities[0],
+        Ability::Spell(effs) if matches!(
+            effs.as_slice(),
+            [Effect::Continuous {
+                modifications,
+                duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                ..
+            }] if matches!(modifications.as_slice(), [ContinuousModification::SetSubtype(st)] if st == "Island")
+        )
+    ));
+}
+
+#[test]
+fn return_attached_and_token_copy_attached_emit_attach_entering() {
+    let _ = parse("Test Gear", Some("{1}"), "Artifact - Equipment", "", None).expect("equipment");
+    let ret = sorcery(
+        "Return target Equipment card from your graveyard to the battlefield attached to target permanent.",
+    )
+    .expect("parse return attached");
+    assert!(matches!(
+        &ret.abilities[0],
+        Ability::Spell(effs) if matches!(
+            effs.as_slice(),
+            [
+                Effect::ReturnCard { .. },
+                Effect::AttachEntering {
+                    object: mtg_ir::obj_ref::ObjRef::Result(0),
+                    ..
+                }
+            ]
+        )
+    ));
+
+    let copy =
+        sorcery("Create a token that's a copy of target Equipment, attached to target permanent.")
+            .expect("parse copy attached");
+    assert!(matches!(
+        &copy.abilities[0],
+        Ability::Spell(effs) if matches!(
+            effs.as_slice(),
+            [
+                Effect::CreateTokenCopy { .. },
+                Effect::AttachEntering {
+                    object: mtg_ir::obj_ref::ObjRef::Result(0),
+                    ..
+                }
+            ]
+        )
+    ));
+}
+
+#[test]
+fn venture_into_the_dungeon_parses_as_an_effect() {
+    let face = sorcery("Venture into the dungeon.").expect("parse venture");
+    assert!(matches!(
+        &face.abilities[0],
+        Ability::Spell(effs) if matches!(effs.as_slice(), [Effect::Venture])
+    ));
+}
+
+#[test]
+fn a_dungeon_card_parses_its_rooms_and_arrows() {
+    let face = parse(
+        "Test Crypt",
+        None,
+        "Dungeon",
+        "Test Top -> Test Left, Test Right: You gain 1 life.\nTest Left: You gain 2 life.\nTest Right: You gain 3 life.",
+        None,
+    )
+    .expect("parse dungeon");
+    assert_eq!(face.rooms.len(), 3);
+    assert_eq!(face.rooms[0].exits, vec![1, 2]);
+    assert!(face.rooms[2].exits.is_empty());
+    assert_eq!(face.rooms[1].effects.len(), 1);
+}
+
+#[test]
+fn dungeon_arrows_can_follow_the_effect_and_an_unread_room_keeps_its_place() {
+    let face = parse(
+        "Test Depths",
+        None,
+        "Dungeon - Undercity",
+        "You can't enter this dungeon unless you \"venture into Undercity.\"\nTest Top \u{2014} You gain 1 life. (Leads to: Test Odd, Test End)\nTest Odd \u{2014} Wobble the sprockets. (Leads to: Test End)\nTest End \u{2014} You gain 3 life.",
+        None,
+    )
+    .expect("parse dungeon");
+    assert_eq!(face.rooms.len(), 3);
+    assert_eq!(face.rooms[0].exits, vec![1, 2]);
+    assert_eq!(face.rooms[1].exits, vec![2]);
+    assert!(face.rooms[1].effects.is_empty());
+    assert_eq!(face.rooms[2].effects.len(), 1);
 }

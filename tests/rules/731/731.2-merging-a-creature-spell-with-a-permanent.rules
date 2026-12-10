@@ -1,0 +1,113 @@
+rule 731.2
+rule 731.2a
+rule 731.2b
+rule 731.2c
+rule 731.2d
+title A mutating creature spell merges with a creature, over or under, into one permanent
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Trample\nMutate {2}{G}\nWhenever ~ mutates, you gain 2 life.
+card "Test Squire" {W} Creature - Human Soldier 1/1
+card "Test Hexer" {U} Instant: Target creature gains hexproof until end of turn.
+card "Test Pump" {G} Instant: Target Bear creature gets +2/+2 until end of turn.
+card "Test Zap" {R} Instant: Test Zap deals 3 damage to target creature.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Grow" {G} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Observer" {1}{W} Creature - Spirit 1/1: Whenever another creature enters, you gain 5 life.
+
+test "a mutating creature spell merges over the creature and the permanent uses the top card"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    then seat 1 battlefield has Test Mutant x1
+    and seat 1 battlefield has Test Bear x0
+    and Test Mutant is 5/5
+    and seat 1 life is 12
+    and the stack is empty
+
+test "a mutating creature spell merges under the creature and the permanent keeps the top card"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 battlefield has Test Mutant x0
+    and Test Bear is 2/2
+
+test "the permanent has the abilities of every component"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    then seat 1 life is 12
+
+test "a creature that is not a Human is the only target of a mutating spell"
+    given seat 1 battlefield: Test Forest x3, Test Squire x1, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate)
+    then the legal targets for target 1 are seat 1 "Test Bear"
+    and seat 1 is refused targeting seat 1 "Test Squire"
+
+test "a mutating creature spell whose target is gone resolves as a creature spell"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Mutant x1
+    and seat 1 graveyard has Test Bear
+    and Test Mutant is 5/5
+
+test "merging is not entering the battlefield"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1, Test Observer x1
+    and seat 1 hand: Test Mutant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    and all pass
+    then seat 1 life is 12
+    and seat 1 battlefield has Test Mutant x1
+    and seat 1 battlefield has Test Observer x1
+
+test "merging keeps the counters and the continuous effects on the permanent"
+    given seat 1 battlefield: Test Forest x4, Test Bear x1
+    and seat 1 hand: Test Mutant x1, Test Grow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grow targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    then Test Bear is 3/3
+    and Test Bear has 1 +1/+1 counters

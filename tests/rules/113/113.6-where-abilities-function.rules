@@ -1,0 +1,17 @@
+rule 113.6
+rule 113.6h
+title Abilities function in the zones that fit them: defining abilities everywhere, entering rules while entering, graveyard costs from the graveyard
+
+card "Test Plains" Land - Plains
+card "Test Sleeper" {1}{W} Creature - Human 2/2: This creature enters tapped.
+card "Test Watcher" {1} Enchantment: Whenever a creature becomes tapped, you gain 1 life.
+
+test "an effect that makes a permanent enter tapped works as it enters, so it does not become tapped"
+    given seat 1 battlefield: Test Watcher x1, Test Plains x2
+    and seat 1 hand: Test Sleeper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sleeper
+    and seat 1 pays automatically
+    and all pass
+    then Test Sleeper is tapped
+    and seat 1 life is 20

@@ -1,3 +1,4 @@
+import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Filter } from '../../generated/Filter';
 import type { GroupId } from '../../generated/GroupId';
 import type { TargetChoice } from '../../generated/TargetChoice';
@@ -7,27 +8,50 @@ import type { TargetSpec } from '../../generated/TargetSpec';
 const seatLabel = (seat: number, names: readonly string[]) =>
   names[seat] ?? `Seat ${(seat + 1).toString()}`;
 
+const withArticle = (text: string) => (/^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`);
+
+const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
+
 interface FilterParts {
   nouns: string[];
   adjectives: string[];
   suffixes: string[];
 }
 
+type WordFilter = Extract<Filter, string>;
+
+/** The words for each filter without a value, and where they go around the noun. */
+const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
+  selfRef: ['suffixes', 'this permanent'],
+  attachedToSelf: ['suffixes', 'attached to this'],
+  tapped: ['adjectives', 'tapped'],
+  attacking: ['adjectives', 'attacking'],
+  chosenColor: ['suffixes', 'of the chosen color'],
+  chosenName: ['suffixes', 'with the chosen name'],
+  chosenType: ['suffixes', 'of the chosen type'],
+  createdWithSource: ['suffixes', 'created with this'],
+  dealtDamageThisTurn: ['suffixes', 'that was dealt damage this turn'],
+  activatedThisTurn: ['suffixes', 'whose activated ability was activated this turn'],
+  triggeredAbility: ['adjectives', 'triggered'],
+  activatedAbility: ['adjectives', 'activated'],
+  stickered: ['adjectives', 'stickered'],
+  modified: ['adjectives', 'modified'],
+  historic: ['adjectives', 'historic'],
+  worthy: ['adjectives', 'worthy'],
+  faceDown: ['adjectives', 'face-down'],
+  token: ['nouns', 'token'],
+  commander: ['nouns', 'commander'],
+  hasAdventure: ['suffixes', 'with an Adventure'],
+  hasOmen: ['suffixes', 'with an Omen'],
+  hasPrepareSpell: ['suffixes', 'with a prepare spell'],
+  sameNameAsSelf: ['suffixes', 'with the same name as this'],
+  differentNameThanSelf: ['suffixes', 'with a different name than this'],
+};
+
 function collect(filter: Filter, names: readonly string[], parts: FilterParts): void {
-  if (filter === 'selfRef') {
-    parts.suffixes.push('this permanent');
-  } else if (filter === 'attachedToSelf') {
-    parts.suffixes.push('attached to this');
-  } else if (filter === 'tapped') {
-    parts.adjectives.push('tapped');
-  } else if (filter === 'attacking') {
-    parts.adjectives.push('attacking');
-  } else if (filter === 'dealtDamageThisTurn') {
-    parts.suffixes.push('that was dealt damage this turn');
-  } else if (filter === 'triggeredAbility') {
-    parts.adjectives.push('triggered');
-  } else if (filter === 'activatedAbility') {
-    parts.adjectives.push('activated');
+  if (typeof filter === 'string') {
+    const [place, words] = FILTER_WORDS[filter];
+    parts[place].push(words);
   } else if ('hasType' in filter) {
     parts.nouns.push(filter.hasType);
   } else if ('hasSupertype' in filter) {
@@ -48,6 +72,21 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.adjectives.push(`non-${describeFilter(filter.not, names)}`);
   } else if ('propertyCompare' in filter) {
     parts.suffixes.push('with a matching value');
+  } else if ('subtypeBatch' in filter) {
+    parts.nouns.push(filter.subtypeBatch);
+  } else if ('ownedByPlayer' in filter) {
+    parts.suffixes.push(`owned by ${seatLabel(filter.ownedByPlayer, names)}`);
+  } else if ('spellCast' in filter) {
+    collect(filter.spellCast, names, parts);
+  } else if ('targetCount' in filter) {
+    const count = filter.targetCount;
+    parts.suffixes.push(count === 1 ? 'with one target' : `with ${count.toString()} targets`);
+  } else if ('targetsOnly' in filter) {
+    parts.suffixes.push(
+      `that targets only ${withArticle(describeFilter(filter.targetsOnly, names))}`,
+    );
+  } else {
+    parts.suffixes.push(`that targets ${withArticle(describeFilter(filter.targets, names))}`);
   }
 }
 
@@ -55,7 +94,10 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
 export function describeFilter(filter: Filter, names: readonly string[] = []): string {
   const parts: FilterParts = { nouns: [], adjectives: [], suffixes: [] };
   collect(filter, names, parts);
-  const noun = parts.nouns.length > 0 ? parts.nouns.join(' ') : 'permanent';
+  // "Creature token", not "token creature".
+  const last = (noun: string) => (noun === 'token' || noun === 'commander' ? 1 : 0);
+  const nouns = [...parts.nouns].sort((a, b) => last(a) - last(b));
+  const noun = nouns.length > 0 ? nouns.join(' ') : 'permanent';
   // A named player says more than "an opponent", so the second leaves.
   const named = parts.suffixes.some((s) => s.startsWith('controlled by '));
   const suffixes = named
@@ -63,8 +105,6 @@ export function describeFilter(filter: Filter, names: readonly string[] = []): s
     : parts.suffixes;
   return [...parts.adjectives, noun, ...suffixes].join(' ');
 }
-
-const withArticle = (text: string) => (/^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`);
 
 /** Says what one target slot of a spell or ability can be. */
 export function describeTargetFilter(filter: TargetFilter, names: readonly string[] = []): string {
@@ -77,25 +117,54 @@ export function describeTargetFilter(filter: TargetFilter, names: readonly strin
   }
   if ('spell' in filter) return `${withArticle(describeFilter(filter.spell, names))} spell`;
   if ('ability' in filter) return 'an ability';
+  if ('cardInAnyGraveyard' in filter) {
+    return `${withArticle(describeFilter(filter.cardInAnyGraveyard, names))} card in a graveyard`;
+  }
   return `each opponent: ${describeTargetFilter(filter.perOpponent, names)}`;
 }
 
-/**
- * The text that asks for target number `index` (counting from 0) of a list of target slots.
- * With `copy` set, the targets are the new targets of a copy, and the current one may stay.
- */
+export interface TargetPromptOptions {
+  /**
+   * The name of the spell or ability that gets new targets, when the question is not about its
+   * first ones (rules 115.7 and 707.10c).
+   */
+  retargets?: string | null;
+  /** Whether the target this slot has now may stay. */
+  keepable?: boolean;
+  /** The player whose spell or ability an opponent picks targets for (rules 601.7 and 602.3). */
+  askedFor?: string | null;
+}
+
+/** The text that asks for target number `index` (counting from 0) of a list of target slots. */
 export function targetPromptText(
   specs: readonly TargetSpec[],
   index: number,
   names: readonly string[] = [],
-  copy = false,
+  { retargets = null, keepable = false, askedFor = null }: TargetPromptOptions = {},
 ): string {
   const spec = specs[index];
   const place = specs.length > 1 ? ` (${(index + 1).toString()}/${specs.length.toString()})` : '';
-  const verb = copy ? 'Choose a new target for the copy' : 'Choose target';
+  const base = retargets === null ? 'Choose target' : `Choose a new target for ${retargets}`;
+  const verb = askedFor ? `${base} for ${askedFor}` : base;
   if (!spec) return `${verb}${place}`;
   const text = `${verb}${place}: ${describeTargetFilter(spec.filter, names)}`;
-  return copy ? `${text}. Choose the current target to keep it` : text;
+  return keepable ? `${text}. Choose the current target to keep it` : text;
+}
+
+/** The text that asks for the next target of a request, after `chosen` targets. */
+export function targetRequestText(
+  request: Extract<DecisionRequest, { kind: 'chooseTargets' }>,
+  chosen: number,
+  names: readonly string[],
+): string {
+  const current = request.current[chosen];
+  return targetPromptText(request.targets, chosen, names, {
+    retargets: request.current.length > 0 ? request.sourceName || 'the copy' : null,
+    keepable:
+      current !== undefined &&
+      (request.legalChoices[chosen]?.some((c) => sameChoice(c, current)) ?? false),
+    askedFor: request.askedFor === null ? null : seatLabel(request.askedFor, names),
+  });
 }
 
 /**
@@ -115,8 +184,6 @@ export function targetSlotGroups(specs: readonly TargetSpec[]): number[] {
   }
   return groups;
 }
-
-const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
 
 /** How many objects a pile holds. A pile the table does not know counts as one object. */
 export type PileSize = (id: GroupId) => number;

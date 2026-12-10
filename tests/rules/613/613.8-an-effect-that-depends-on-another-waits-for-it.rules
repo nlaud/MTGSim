@@ -1,0 +1,18 @@
+rule 613.8
+rule 613.8a
+rule 613.8b
+rule 613.8c
+rule 613.9
+title A dependent effect waits for the effect it depends on, even when its timestamp is earlier
+
+card "Test Forest" Land - Forest
+card "Test Archer" {G} Creature - Elf 1/1
+card "Test Elf Banner" {0} Enchantment: Creatures you control are Elf creatures in addition to their other types.
+card "Test Awakening" {0} Enchantment: Lands you control are creatures in addition to their other types.
+card "Test Stone" {0} Enchantment: Lands you control have base power and toughness 2/2.
+card "Test Elf Honor" {0} Enchantment: Elf creatures you control get +1/+1.
+
+test "the older effect that makes creatures Elves waits until the lands are creatures"
+    given seat 1 battlefield: Test Elf Banner x1, Test Awakening x1, Test Stone x1, Test Elf Honor x1, Test Forest x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Forest" is 3/3

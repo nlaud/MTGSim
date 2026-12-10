@@ -1,0 +1,28 @@
+rule 607.2e
+title An ability that refers to noted information refers only to what the other ability noted
+
+card "Test Plains" Land - Plains
+card "Test Imp" {R} Creature - Imp 1/1: Flying
+card "Test Scribe" {1} Creature - Scribe 1/1: When this creature enters, note the number of creatures you control.\n{1}: You gain X life, where X is the noted number.
+card "Test Blank" {1} Creature - Scribe 1/1: Vigilance\n{1}: You gain X life, where X is the noted number.
+
+test "the second ability uses the number the first one noted"
+    given seat 1 hand: Test Scribe x1
+    and seat 1 battlefield: Test Plains x2
+    and seat 1 battlefield: Test Imp, Test Imp
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scribe
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and seat 1 activates Test Scribe ability 1
+    and all pass
+    then seat 1 life is 23
+
+test "an object that noted nothing gains no life"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 battlefield: Test Blank
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blank ability 1
+    and all pass
+    then seat 1 life is 20

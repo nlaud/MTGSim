@@ -1,0 +1,37 @@
+rule 614.3
+rule 614.4
+title A replacement effect only changes events that happen after it exists
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Scorch" {R} Instant: ~ deals 2 damage to target player.
+card "Test Mirror" {W} Instant: If a source would deal damage to you this turn, it deals double that damage instead.
+
+test "cast in response the effect exists before the damage and doubles it"
+    given seat 1 hand: Test Mirror x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Mirror
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 16
+
+test "cast after the damage was dealt the effect cannot go back in time"
+    given seat 2 hand: Test Mirror x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 1 hand: Test Scorch x1
+    and seat 1 battlefield: Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scorch targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Mirror
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 18

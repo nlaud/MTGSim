@@ -7,6 +7,7 @@ import {
   keepSingleChoices,
   slotChoices,
   targetPromptText,
+  targetRequestText,
   targetSlotGroups,
 } from './targetPrompt';
 
@@ -40,6 +41,29 @@ describe('describeFilter', () => {
     );
     expect(describeFilter({ controller: 'opponent' })).toBe('permanent an opponent controls');
   });
+
+  it('has its own words for each filter without a value', () => {
+    expect(describeFilter({ and: ['token', { hasType: 'creature' }] })).toBe('creature token');
+    expect(describeFilter({ and: ['faceDown', { hasType: 'creature' }] })).toBe(
+      'face-down creature',
+    );
+    expect(describeFilter('commander')).toBe('commander');
+    expect(describeFilter({ and: [{ hasType: 'creature' }, 'hasAdventure'] })).toBe(
+      'creature with an Adventure',
+    );
+    expect(describeFilter('activatedThisTurn')).toBe(
+      'permanent whose activated ability was activated this turn',
+    );
+  });
+
+  it('says what a spell targets', () => {
+    expect(describeFilter({ and: [{ hasType: 'instant' }, { targetCount: 1 }] })).toBe(
+      'instant with one target',
+    );
+    expect(describeFilter({ and: [{ hasType: 'instant' }, { targets: 'attacking' }] })).toBe(
+      'instant that targets an attacking permanent',
+    );
+  });
 });
 
 describe('describeTargetFilter', () => {
@@ -56,10 +80,12 @@ describe('targetPromptText', () => {
     {
       filter: { permanent: { and: [{ hasType: 'creature' }, { controlledByPlayer: 1 }] } },
       count: 1,
+      chooser: 'controller',
     },
     {
       filter: { permanent: { and: [{ hasType: 'creature' }, { controlledByPlayer: 2 }] } },
       count: 1,
+      chooser: 'controller',
     },
   ];
 
@@ -73,20 +99,55 @@ describe('targetPromptText', () => {
   });
 
   it('leaves out the count for a single target', () => {
-    expect(targetPromptText([{ filter: 'anyTarget', count: 1 }], 0)).toBe(
+    expect(targetPromptText([{ filter: 'anyTarget', count: 1, chooser: 'controller' }], 0)).toBe(
       'Choose target: any target',
     );
   });
 });
 
-describe('targetPromptText for a copy', () => {
-  it('says the targets are new ones for the copy and that the current one may stay', () => {
+describe('targetPromptText for an opponent who picks', () => {
+  it('says whose spell or ability the target is for', () => {
     const specs: TargetSpec[] = [
-      { filter: 'anyTarget', count: 1 },
-      { filter: 'player', count: 1 },
+      {
+        filter: { permanent: { hasType: 'creature' } },
+        count: 1,
+        chooser: 'opponent',
+      },
     ];
-    expect(targetPromptText(specs, 1, [], true)).toBe(
-      'Choose a new target for the copy (2/2): a player. Choose the current target to keep it',
+    expect(targetPromptText(specs, 0, [], { askedFor: 'Seat 1' })).toBe(
+      'Choose target for Seat 1: a creature',
+    );
+  });
+});
+
+describe('targetRequestText for new targets', () => {
+  it('names the spell that gets new targets and says when the current one may stay', () => {
+    const specs: TargetSpec[] = [
+      { filter: 'anyTarget', count: 1, chooser: 'controller' },
+      { filter: 'player', count: 1, chooser: 'controller' },
+    ];
+    const request = {
+      kind: 'chooseTargets' as const,
+      seat: 0,
+      spellGroupId: 3,
+      targets: specs,
+      legalChoices: [[], [{ kind: 'player' as const, value: 1 }]],
+      current: [
+        { kind: 'player' as const, value: 0 },
+        { kind: 'player' as const, value: 1 },
+      ],
+      cancellable: false,
+      sourceName: 'Synthetic Bolt',
+      text: '',
+      askedFor: null,
+    };
+    expect(targetRequestText(request, 1, [])).toBe(
+      'Choose a new target for Synthetic Bolt (2/2): a player. Choose the current target to keep it',
+    );
+    // A target that must change cannot stay (rule 115.7a).
+    const mustChange = { ...request, legalChoices: [[], [{ kind: 'player' as const, value: 0 }]] };
+    expect(targetRequestText(mustChange, 1, [])).toBe(
+      'Choose a new target for Synthetic Bolt (2/2): a player',
     );
   });
 });
@@ -95,8 +156,9 @@ describe('target slot groups', () => {
   const creature: TargetSpec = {
     filter: { permanent: { hasType: 'creature' } },
     count: 2,
+    chooser: 'controller',
   };
-  const player: TargetSpec = { filter: 'player', count: 1 };
+  const player: TargetSpec = { filter: 'player', count: 1, chooser: 'controller' };
   const bear: TargetChoice = { kind: 'object', value: 4 };
   const ogre: TargetChoice = { kind: 'object', value: 5 };
 
@@ -117,7 +179,7 @@ describe('target slot groups', () => {
   });
 
   it('offers a pile again while it holds an object no slot of the group has taken', () => {
-    const three: TargetSpec = { ...creature, count: 3 };
+    const three: TargetSpec = { ...creature, count: 3, chooser: 'controller' };
     const specs = [three, three, three];
     const legal = [
       [bear, ogre],
@@ -133,8 +195,8 @@ describe('target slot groups', () => {
 
   it('offers the same creature again to a different use of the word target', () => {
     const specs: TargetSpec[] = [
-      { filter: { permanent: { hasType: 'creature' } }, count: 1 },
-      { filter: { permanent: { hasType: 'creature' } }, count: 1 },
+      { filter: { permanent: { hasType: 'creature' } }, count: 1, chooser: 'controller' },
+      { filter: { permanent: { hasType: 'creature' } }, count: 1, chooser: 'controller' },
     ];
     const legal = [
       [bear, ogre],
@@ -148,6 +210,7 @@ describe('keepSingleChoices', () => {
   const spec: TargetSpec = {
     filter: { cardInYourGraveyard: { hasType: 'enchantment' } },
     count: 1,
+    chooser: 'controller',
   };
   const old: TargetChoice = { kind: 'object', value: 4 };
   const fresh: TargetChoice = { kind: 'object', value: 8 };

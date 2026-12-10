@@ -1,0 +1,32 @@
+rule 400.8
+rule 406.7
+title An object in exile whose move to another zone is replaced by exiling it becomes a new object
+
+card "Test Plains" Land - Plains
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Hider" {1}{W} Creature - Spirit 1/1: When this creature enters, exile target creature an opponent controls and you gain 1 life.\n{T}: Return each card exiled with this creature to its owner's hand.
+card "Test Binder" {1}{W} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Processor" {2}{C} Creature - Eldrazi 3/3: When this creature enters, put a card an opponent owns from exile into that player's graveyard.
+
+test "an exiled card whose move to a graveyard is replaced with exile becomes a new object"
+    given seat 1 battlefield: Test Plains x4, Test Wastes x1, Test Binder x1
+    and seat 1 hand: Test Hider x1, Test Processor x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hider
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 exile has Test Bear
+    and seat 2 battlefield is empty
+    when seat 1 casts Test Processor
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 exile has Test Bear
+    and seat 2 graveyard is empty
+    given start of turn seat 1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Hider ability 1
+    and all pass
+    then seat 2 exile has Test Bear
+    and seat 2 hand is empty

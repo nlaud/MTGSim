@@ -56,6 +56,16 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
   const { run, stats } = report;
   const deckIndex = (slug: string) => run.decks.indexOf(slug);
   const deckOfLabel = new Map(stats.decks.map((d) => [d.label, d.deck]));
+  // The statistics name a deck by its slug. The run keeps the name to show, such as the name
+  // of a saved deck. A subject label is the slug, with the bot after it when the bots differ.
+  const deckName = (slug: string) => run.deck_names[deckIndex(slug)] ?? slug;
+  const subjectName = (label: string) => {
+    const slug = deckOfLabel.get(label) ?? label;
+    return label.startsWith(slug) ? deckName(slug) + label.slice(slug.length) : label;
+  };
+  // In a game where a deck sits more than once, each pair of seats counts, so the results of a
+  // matchup can be more than its games.
+  const pairsPassGames = stats.matchups.some((m) => m.a_wins + m.b_wins + m.ties > m.games);
   const places = Math.max(stats.players, ...stats.decks.map((d) => d.placement_counts.length));
   const showBot = new Set(stats.decks.map((d) => d.bot)).size > 1;
   const showGames = (deck: string, vs?: string) => {
@@ -135,7 +145,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
           <tbody>
             {stats.decks.map((d) => (
               <tr key={d.label} data-deck={d.deck}>
-                <td className="stats-name">{d.deck}</td>
+                <td className="stats-name">{deckName(d.deck)}</td>
                 {showBot && <td className="muted">{d.bot}</td>}
                 <td className="num">{formatCount(d.games)}</td>
                 <RateCell rate={d.win_rate} low={d.win_ci_low} high={d.win_ci_high} />
@@ -155,7 +165,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                     onClick={() => {
                       showGames(d.deck);
                     }}
-                    aria-label={`Games of ${d.label}`}
+                    aria-label={`Games of ${subjectName(d.label)}`}
                   >
                     Games
                   </button>
@@ -194,11 +204,11 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                 return (
                   <tr key={`${m.a}|${m.b}`} data-matchup={`${m.a}|${m.b}`}>
                     <td className="stats-name">
-                      {m.a}
+                      {subjectName(m.a)}
                       {self && <span className="side-note">plays first</span>}
                     </td>
                     <td className="stats-name">
-                      {m.b}
+                      {subjectName(m.b)}
                       {self && <span className="side-note">plays later</span>}
                       {m.mirror && (
                         <span className="side-note" title="Both sides play this deck.">
@@ -229,7 +239,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                         onClick={() => {
                           showGames(deckOfLabel.get(m.a) ?? m.a, deckOfLabel.get(m.b) ?? m.b);
                         }}
-                        aria-label={`Games of ${m.a} against ${m.b}`}
+                        aria-label={`Games of ${subjectName(m.a)} against ${subjectName(m.b)}`}
                       >
                         Games
                       </button>
@@ -249,6 +259,8 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
             <p className="stats-note">
               With more than 2 seats, a matchup counts every pair of seats in a game: the better
               placement wins the pair.
+              {pairsPassGames &&
+                ' A game where a deck sits more than once has more than one pair, so the wins, losses and ties can add up to more than the games.'}
             </p>
           )}
         </section>

@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
+import { DivisionStepper } from './DivisionStepper';
+import type { DivisionControl } from './DivisionStepper';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
@@ -6,7 +9,70 @@ import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
 
+/** A shortcut that another player proposed: this player accepts it or shortens it (rule 733.2b). */
+export interface ShortcutPrompt {
+  proposerName: string;
+  /** How many times the recorded choices repeat as proposed so far. */
+  times: string;
+  /** True when an earlier player already shortened the proposal. */
+  shortened: boolean;
+  onAccept: () => void;
+  onShorten: (times: string) => void;
+}
+
+function ShortcutAnswer({ shortcut }: { shortcut: ShortcutPrompt }) {
+  const [text, setText] = useState('');
+  const digits = text.replace(/^0+(?=\d)/, '');
+  let valid = false;
+  try {
+    valid = digits !== '' && BigInt(digits) < BigInt(shortcut.times);
+  } catch {
+    valid = false;
+  }
+  return (
+    <div className="pass-choice shortcut-answer" role="group" aria-label="Proposed shortcut">
+      <button
+        {...{ [SPACE_PRIMARY]: '' }}
+        type="button"
+        className="pass-btn"
+        data-sound="confirm"
+        onClick={shortcut.onAccept}
+        aria-label="Accept the shortcut"
+      >
+        Accept
+        <kbd>Space</kbd>
+      </button>
+      <div className="shortcut-shorten-row">
+        <input
+          type="text"
+          inputMode="numeric"
+          className="loop-times-input shortcut-times-input"
+          value={text}
+          placeholder="Repeats"
+          aria-label="Shorten to this many repeats"
+          onChange={(e) => {
+            setText(e.target.value.replace(/[^0-9]/g, ''));
+          }}
+        />
+        <button
+          type="button"
+          className="btn2 pass-alt"
+          disabled={!valid}
+          onClick={() => {
+            shortcut.onShorten(digits);
+          }}
+          aria-label="Shorten the shortcut"
+        >
+          Shorten
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface PassPriorityControlProps {
+  /** A proposed shortcut this player answers; it takes the place of Pass priority. */
+  shortcut?: ShortcutPrompt | undefined;
   priorityPlayerName: string | null;
   canPass: boolean;
   onPass: () => void;
@@ -35,15 +101,23 @@ interface PassPriorityControlProps {
   confirmPick?: { ready: boolean; confirm: () => void } | undefined;
   /** The opening hand choice: Keep and Mulligan take the place of Pass priority. */
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
+  /** Opening-hand actions after mulligans: Done finishes them (rule 103.6). */
+  openingHand?: { count: number; onDone: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
+  /** The generic mana the declared attackers cost in all, paid as they are declared. */
+  attackCost?: number | undefined;
   /** How many creatures are declared to attack, as an exact count. */
   attackCount?: string | undefined;
   onConfirmAttackers?: (() => void) | undefined;
   isDeclareBlockers?: boolean | undefined;
   /** How many creatures are declared to block, as an exact count. */
   blockCount?: string | undefined;
+  /** Total generic mana to pay for the blockers declared so far. */
+  blockCost?: number | undefined;
   onConfirmBlockers?: (() => void) | undefined;
   isTargeting?: boolean | undefined;
+  /** Ends the choice of targets early, for "up to" targets (rule 115.6). */
+  onDoneTargets?: (() => void) | undefined;
   targetCount?: number | undefined;
   totalTargets?: number | undefined;
   /** What the target to choose can be, such as "a creature controlled by Seat 2". */
@@ -60,11 +134,14 @@ interface PassPriorityControlProps {
         ability?: AskerText | undefined;
         confirm?: { label: string; ready: boolean; onConfirm: () => void };
         decline?: { label: string; onDecline: () => void };
+        /** The parts of a division whose target has no tile on the table, shown here. */
+        extraParts?: DivisionControl[] | undefined;
       }
     | undefined;
 }
 
 export function PassPriorityControl({
+  shortcut,
   priorityPlayerName,
   canPass,
   onPass,
@@ -82,13 +159,17 @@ export function PassPriorityControl({
   onCancelCast,
   confirmPick,
   mulligan,
+  openingHand,
   isDeclareAttackers = false,
+  attackCost = 0,
   attackCount = '0',
   onConfirmAttackers,
   isDeclareBlockers = false,
   blockCount = '0',
+  blockCost = 0,
   onConfirmBlockers,
   isTargeting = false,
+  onDoneTargets,
   targetCount = 0,
   totalTargets = 1,
   targetText,
@@ -96,18 +177,25 @@ export function PassPriorityControl({
   boardPick,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
+  const cancelCast = (isPayMana || isTargeting || boardPick) && onCancelCast ? onCancelCast : null;
+  useEscapeCancels(cancelCast);
 
   let status: string;
   if (gameOver) {
     status = 'Game over';
+  } else if (shortcut) {
+    status = `${shortcut.proposerName} repeats the loop ${formatQty(shortcut.times)} times${
+      shortcut.shortened ? ' (shortened)' : ''
+    }`;
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
   } else if (isPayMana) {
-    status = 'Pay mana cost';
+    status = canAutoPay ? 'Pay mana cost' : 'Click mana sources to pay';
   } else if (isDeclareAttackers) {
-    status = 'Declare attackers';
+    status =
+      attackCost > 0 ? `Declare attackers (pay ${attackCost.toString()})` : 'Declare attackers';
   } else if (isDeclareBlockers) {
-    status = 'Declare blockers';
+    status = blockCost > 0 ? `Declare blockers (pay ${blockCost.toString()})` : 'Declare blockers';
   } else if (boardPick) {
     status = boardPick.status;
   } else if (isTargeting) {
@@ -145,6 +233,12 @@ export function PassPriorityControl({
       </span>
       {isTargeting && targetAbility && <AbilityTextBlock asker={targetAbility} />}
       {boardPick?.ability && <AbilityTextBlock asker={boardPick.ability} />}
+      {boardPick?.extraParts?.map((part, index) => (
+        <span key={index} className="division-extra">
+          {part.name}
+          <DivisionStepper control={part} />
+        </span>
+      ))}
 
       {isPayMana && (
         <div className="pay-panel-group">
@@ -168,9 +262,28 @@ export function PassPriorityControl({
         </div>
       )}
 
-      {(isPayMana || isTargeting || boardPick) && onCancelCast && (
-        <button type="button" className="btn2 cancel-cast-btn" onClick={onCancelCast}>
+      {cancelCast && (
+        <button
+          type="button"
+          className="btn2 cancel-cast-btn"
+          onClick={cancelCast}
+          aria-label="Cancel"
+        >
           Cancel
+          <kbd>Esc</kbd>
+        </button>
+      )}
+
+      {isTargeting && onDoneTargets && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          data-sound="confirm"
+          onClick={onDoneTargets}
+        >
+          {targetCount === 0 ? 'No target' : 'Done'}
+          <kbd>Space</kbd>
         </button>
       )}
 
@@ -181,9 +294,15 @@ export function PassPriorityControl({
           className="pass-btn combat-btn"
           data-sound="confirm"
           onClick={onConfirmAttackers}
-          aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+          aria-label={
+            attackCount !== '0'
+              ? `Attack (${formatQty(attackCount)})${attackCost > 0 ? ` and pay ${attackCost.toString()}` : ''}`
+              : 'No attackers'
+          }
         >
-          {attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+          {attackCount !== '0'
+            ? `Attack (${formatQty(attackCount)})${attackCost > 0 ? ` - pay ${attackCost.toString()}` : ''}`
+            : 'No attackers'}
           <kbd>Space</kbd>
         </button>
       )}
@@ -195,9 +314,15 @@ export function PassPriorityControl({
           className="pass-btn combat-btn"
           data-sound="confirm"
           onClick={onConfirmBlockers}
-          aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+          aria-label={
+            blockCount !== '0'
+              ? `Block (${formatQty(blockCount)})${blockCost > 0 ? ` and pay ${blockCost.toString()}` : ''}`
+              : 'No blockers'
+          }
         >
-          {blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+          {blockCount !== '0'
+            ? `Block (${formatQty(blockCount)})${blockCost > 0 ? ` - pay ${blockCost.toString()}` : ''}`
+            : 'No blockers'}
           <kbd>Space</kbd>
         </button>
       )}
@@ -219,6 +344,20 @@ export function PassPriorityControl({
             Mulligan
           </button>
         </div>
+      )}
+
+      {openingHand && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          data-sound="confirm"
+          onClick={openingHand.onDone}
+          aria-label="Done opening-hand actions"
+        >
+          Done
+          <kbd>Space</kbd>
+        </button>
       )}
 
       {confirmPick && (
@@ -257,7 +396,11 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {!mulligan &&
+      {shortcut && <ShortcutAnswer key={shortcut.times} shortcut={shortcut} />}
+
+      {!shortcut &&
+        !mulligan &&
+        !openingHand &&
         !confirmPick &&
         !boardPick &&
         !isPayMana &&
@@ -278,4 +421,24 @@ export function PassPriorityControl({
         )}
     </div>
   );
+}
+
+/**
+ * Escape cancels the spell or ability that is being cast, like the Cancel button, while no
+ * window is open over the table: a window closes on Escape itself.
+ */
+function useEscapeCancels(cancel: (() => void) | null): void {
+  useEffect(() => {
+    if (!cancel) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      cancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [cancel]);
 }

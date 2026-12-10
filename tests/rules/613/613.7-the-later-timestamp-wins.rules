@@ -1,0 +1,36 @@
+rule 613.7
+rule 613.7a
+rule 613.7b
+rule 613.7d
+title Of two effects in the same layer, the one with the later timestamp is applied last, whether it comes from a permanent or a spell
+
+card "Test Island" Land - Island
+card "Test Honor" {1} Enchantment: Black creatures you control get +1/+1.
+card "Test Bat" {1} Creature - Bat 2/2
+card "Test Whiten" {1} Enchantment - Aura: Enchant creature\nEnchanted creature is black.
+card "Test Redden" {1} Enchantment - Aura: Enchant creature\nEnchanted creature is red.
+card "Test Dye" {0} Instant: Target creature becomes black until end of turn.
+
+test "the aura that entered last decides the color"
+    given seat 1 battlefield: Test Island x4, Test Honor x1, Test Bat x1
+    and seat 1 hand: Test Whiten x1, Test Redden x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Redden targeting seat 1 "Test Bat"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Whiten targeting seat 1 "Test Bat"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bat" is 3/3
+
+test "a spell effect gets its timestamp when it resolves, so it beats an older aura"
+    given seat 1 battlefield: Test Island x4, Test Honor x1, Test Bat x1
+    and seat 1 hand: Test Redden x1, Test Dye x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Redden targeting seat 1 "Test Bat"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bat" is 2/2
+    when seat 1 casts Test Dye targeting seat 1 "Test Bat"
+    and all pass
+    then seat 1 "Test Bat" is 3/3

@@ -1,0 +1,22 @@
+rule 607.1b
+title Abilities printed on either face of a double-faced card are linked whichever face is up
+
+card "Test Forest" Land - Forest
+card "Test Dawnstone" {2} Artifact: As this artifact enters, choose a color.\n{1}: Transform ~.
+card "Test Duskstone" Artifact: {T}: Add one mana of the chosen color.
+multiface transform "Test Dawnstone // Test Duskstone" = "Test Dawnstone" + "Test Duskstone"
+
+test "a choice made on the front face is the one the back face refers to"
+    given seat 1 hand: Test Dawnstone // Test Duskstone x1
+    and seat 1 battlefield: Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dawnstone
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option blue
+    then seat 1 battlefield has Test Dawnstone x1
+    when seat 1 activates Test Dawnstone ability 1
+    and all pass
+    then seat 1 battlefield has Test Duskstone x1
+    when seat 1 activates Test Duskstone ability 0
+    then seat 1 has 1 blue mana

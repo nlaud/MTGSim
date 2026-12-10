@@ -1,0 +1,17 @@
+rule 613.7n
+title The permanent's own static effect gets an earlier timestamp than the effect of the spell that returned it
+
+card "Test Swamp" Land - Swamp
+card "Test Honor" {1} Enchantment: White creatures you control get +1/+1.
+card "Test Husk" {B} Creature - Zombie 1/1: Test Husk is red.
+card "Test Raise" {B} Sorcery: Return target Zombie card from your graveyard to the battlefield. It is a white Zombie in addition to its other types.
+
+test "the white added by the spell is applied after the card's own red, so the creature is red and white"
+    given seat 1 battlefield: Test Swamp x1, Test Honor x1
+    and seat 1 hand: Test Raise x1
+    and seat 1 graveyard: Test Husk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Husk"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Husk" is 2/2

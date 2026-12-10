@@ -1,0 +1,85 @@
+rule 123.3
+rule 123.2c
+rule 123.3a
+rule 123.3b
+rule 123.3c
+title A player chooses a sticker they have access to and puts it on a permanent they own
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Sticker Rite" {0} Sorcery: Put a name sticker on a creature you own.
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+
+test "the player picks one of their stickers and then the creature"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Sticker Rite x1
+    and seat 1 stickers: name Dark, name Dark, pt 4/4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    then seat 1 is asked to choose a sticker
+    when seat 1 chooses sticker 1
+    then seat 1 is asked to choose the permanent for the sticker
+    when seat 1 puts the sticker on "Test Bear"
+    and seat 1 puts the sticker after word 0
+    then seat 1 has a permanent named "Dark Test Bear"
+    and seat 1 "Test Bear" has 1 stickers
+
+test "a sticker that is already on an object is not offered again, but an identical one is"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Sticker Rite x2
+    and seat 1 stickers: name Dark, name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 puts the sticker after word 0
+    and seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 2
+    and seat 1 puts the sticker on "Dark Test Bear"
+    and seat 1 puts the sticker after word 0
+    then seat 1 has a permanent named "Dark Dark Test Bear"
+
+test "only the stickers the player has access to can be chosen, and none means nothing happens"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    then seat 1 "Test Bear" has 0 stickers
+    and the stack is empty
+
+test "a player can't put a sticker on an object they don't own"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Sticker Rite x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    then seat 2 "Test Bear" has 0 stickers
+    and the stack is empty
+
+test "a sticker with a ticket cost needs the tickets"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1
+    and seat 1 stickers: pt 4/4 tk2
+    and seat 1 ticket counters: 1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    then seat 1 "Test Bear" has 0 stickers
+
+test "the ticket cost is paid as the sticker goes on"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1
+    and seat 1 stickers: pt 4/4 tk2
+    and seat 1 ticket counters: 3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    then seat 1 has 1 ticket counters
+    and Test Bear is 4/4

@@ -1,0 +1,24 @@
+rule 703.4g
+title The active player rolls to visit their Attractions after lore counters are placed
+
+card "Test Plains" Land - Plains
+card "Test Funfair Ride" {2} Artifact - Attraction: Whenever you roll to visit your Attractions, you gain 3 life.
+card "Test Plain Idol" {2} Artifact: Indestructible
+
+test "an active player with an Attraction rolls at the start of the precombat main phase"
+    given seat 1 battlefield: Test Funfair Ride x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 13
+
+test "a player without an Attraction does not roll"
+    given seat 1 battlefield: Test Plain Idol x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 10

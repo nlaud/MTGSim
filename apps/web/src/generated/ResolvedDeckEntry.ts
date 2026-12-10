@@ -2,4 +2,12 @@
 import type { DeckSection } from "./DeckSection";
 import type { SupportStatus } from "./SupportStatus";
 
-export type ResolvedDeckEntry = { lineNumber: number, section: DeckSection, quantity: number, typedName: string, resolvedName: string | null, oracleId: string | null, printingId: string | null, faceCount: number, flags: Array<string>, supportStatus: SupportStatus, note: string | null, };
+export type ResolvedDeckEntry = { lineNumber: number, section: DeckSection, quantity: number, typedName: string, resolvedName: string | null, oracleId: string | null, printingId: string | null, faceCount: number, flags: Array<string>, supportStatus: SupportStatus, note: string | null, 
+/**
+ * The colors circled for the card, as letters (rule 207.5).
+ */
+circled?: string, 
+/**
+ * The card belongs to the Attraction deck and not to the main deck (rule 718.2).
+ */
+attraction?: boolean, };

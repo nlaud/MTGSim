@@ -93,4 +93,31 @@ describe('SeatBattlefield', () => {
     }
     expect(onPlayerTargetClick).toHaveBeenCalledWith(1);
   });
+
+  it('renders poison, energy and experience counter badges in seat headers', () => {
+    const counters = { poison: '4', energy: '2', experience: '1' } as const;
+    const { rerender } = render(
+      <SeatBattlefield {...defaultProps} playerCount={2} counters={counters} />,
+    );
+    expect(
+      screen.getByRole('status', { name: 'Seat 2 has 4 poison counters' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Seat 2 has 2 energy counters' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Seat 2 has 1 experience counter' }),
+    ).toBeInTheDocument();
+
+    rerender(<SeatBattlefield {...defaultProps} playerCount={4} counters={counters} />);
+    expect(
+      screen.getByRole('status', { name: 'Seat 2 has 4 poison counters' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Seat 2 has 2 energy counters' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Seat 2 has 1 experience counter' }),
+    ).toBeInTheDocument();
+  });
 });

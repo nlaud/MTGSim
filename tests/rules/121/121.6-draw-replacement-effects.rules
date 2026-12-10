@@ -1,0 +1,42 @@
+rule 121.6
+rule 121.6a
+rule 121.6b
+rule 121.7
+title Effects that replace card draws
+
+card "Test Island" Land - Island
+card "Test Filler" {0} Artifact - Token
+card "Test Study" {U} Instant: Draw three cards.
+card "Test Sieve" {1} Enchantment: If you would draw a card, exile the top card of your library instead.
+card "Test Numb" {1} Enchantment: If you would draw a card, skip that draw instead.
+
+test "a replaced draw happens even when the library is empty"
+    given seat 1 battlefield: Test Island x2, Test Numb x1
+    and seat 1 hand: Test Study x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then the game is not over
+
+test "without the replacement an empty library loses"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Study x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has lost
+    and the game is over and seat 2 won
+
+test "every draw of a sequence is replaced one at a time"
+    given seat 1 battlefield: Test Island x1, Test Sieve x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Filler x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x0
+    and seat 1 exile has Test Filler x2
+    and the game is not over

@@ -1,0 +1,39 @@
+rule 701.3d
+rule 603.10c
+title An Equipment becomes unattached when it moves to another creature or leaves the battlefield, and its ability knows which creature it was on
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Barbs" {3} Artifact - Equipment: Equipped creature gets +3/+2.\nWhenever ~ becomes unattached from a permanent, sacrifice that permanent.\nEquip {0}
+card "Test Smash" {0} Instant: Destroy target artifact.
+
+test "an equipment that moves becomes unattached from the first creature"
+    given seat 1 battlefield: Test Bear x1, Test Cub x1, Test Barbs x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Barbs ability 2 targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 5/4
+    when seat 1 activates Test Barbs ability 2 targeting seat 1 "Test Cub"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and Test Cub is 4/3
+
+test "an equipment that leaves the battlefield becomes unattached"
+    given seat 1 battlefield: Test Bear x2, Test Barbs x1
+    and seat 1 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Barbs ability 2 targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Smash targeting seat 1 "Test Barbs"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 battlefield has Test Bear x1
+
+test "equipping the same creature again does not unattach the equipment"
+    given seat 1 battlefield: Test Bear x1, Test Barbs x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Barbs ability 2 targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Barbs ability 2 targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 5/4

@@ -1,0 +1,44 @@
+rule 202.3e
+rule 202.4
+title X in a mana cost is the chosen number only while the object is on the stack
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Stack Fireball" {X}{R} Sorcery: ~ deals X damage to any target.
+card "Test Hush" {U} Instant: Counter target spell with mana value 3.
+card "Test Costly Rite" {1} Sorcery: As an additional cost to cast this spell, pay 2 life.\nYou gain 1 life.
+card "Test Hush One" {U} Instant: Counter target spell with mana value 1.
+
+test "a spell with X chosen as 2 has mana value 3 on the stack"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Stack Fireball x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Hush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Stack Fireball x 2 targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 can cast Test Hush
+
+test "the same spell with X chosen as 0 has mana value 1 so it is not a target for mana value 3"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Stack Fireball x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Hush x1, Test Hush One x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Stack Fireball x 0 targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Hush
+
+test "an additional cost is not part of the mana cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Costly Rite x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Hush One x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Costly Rite
+    and seat 1 pays automatically
+    then seat 1 life is 18
+    when seat 1 passes priority
+    then seat 2 can cast Test Hush One

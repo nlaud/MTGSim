@@ -1,0 +1,27 @@
+rule 601.3e
+title The characteristics of the half of a split card being cast decide whether a prohibition applies
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Hush" {1} Enchantment: Your opponents can't cast instant spells.
+card "Test Flare" {R} Instant: ~ deals 1 damage to any target.
+card "Test Rite" {1}{W} Sorcery: You gain 3 life.
+multiface split "Test Flare // Test Rite" = "Test Flare" + "Test Rite"
+
+test "a prohibition on instants stops the instant half, so a card with only that half affordable cannot be cast"
+    given seat 1 battlefield: Test Hush x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Flare // Test Rite x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast Test Flare
+
+test "the sorcery half of the same card is still cast when it can be paid for"
+    given seat 1 battlefield: Test Hush x1
+    and seat 2 battlefield: Test Mountain x1, Test Plains x2
+    and seat 2 hand: Test Flare // Test Rite x1
+    and seat 2 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Rite
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 13

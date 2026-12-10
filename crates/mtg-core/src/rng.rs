@@ -26,6 +26,10 @@ impl SplitMix64 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rng {
     s: [u64; 4],
+    /// Results that scenario tests fix for the next coin flips and die rolls, oldest first.
+    /// A coin is 1 for heads and 2 for tails; a die shows its face number. Empty in real games.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    script: Vec<u32>,
 }
 
 impl Rng {
@@ -38,7 +42,10 @@ impl Rng {
         if s == [0, 0, 0, 0] {
             s[0] = 1;
         }
-        Self { s }
+        Self {
+            s,
+            script: Vec::new(),
+        }
     }
 
     pub fn next_u64(&mut self) -> u64 {
@@ -54,6 +61,21 @@ impl Rng {
         self.s[3] = self.s[3].rotate_left(45);
 
         result
+    }
+
+    /// Fixes the results of the next coin flips and die rolls (for scenario tests).
+    pub fn script_rolls(&mut self, results: Vec<u32>) {
+        self.script = results;
+    }
+
+    /// The outcome of a coin flip or die roll in `0..n`: a scripted result when a test fixed
+    /// one, otherwise a uniform random integer.
+    pub fn next_roll(&mut self, n: u64) -> u64 {
+        if self.script.is_empty() {
+            return self.next_bounded(n);
+        }
+        let result = u64::from(self.script.remove(0));
+        result.saturating_sub(1).min(n.saturating_sub(1))
     }
 
     /// Uniform random integer in the half-open interval `0..n`.

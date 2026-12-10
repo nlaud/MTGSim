@@ -5,7 +5,7 @@ import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import type { Qty } from '../../generated/Qty';
 import { formatQty } from '../cardStackUtils';
-import { commanderSlots, damageChips, taxOf } from './commanderStatus';
+import { commanderSlots, damageChips, seatEmblems, taxOf } from './commanderStatus';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { CardZoomHandler } from './types';
 
@@ -89,12 +89,50 @@ export function SeatCommandZone({
   onContextMenuCard,
 }: SeatCommandZoneProps) {
   const slots = commanderSlots(commanders, command, seatIndex);
+  const emblems = seatEmblems(command, seatIndex);
 
   return (
     <div
       className="seat-command-zone"
-      aria-label={slots.length > 0 ? `${seatName}'s command zone` : undefined}
+      aria-label={slots.length + emblems.length > 0 ? `${seatName}'s command zone` : undefined}
     >
+      {emblems.map((emblem) => {
+        const abilityCount =
+          emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.abilities.length : 0;
+        // The zoom shows the card that made the emblem, whose text says what the emblem does.
+        const sourceId =
+          emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.source : null;
+        const source = sourceId ? cardCache[sourceId] : undefined;
+        const zoomSrcs = source ? [cardImageUrl(source.defaultPrintingId, 0, 'display')] : [];
+        const label = `Emblem with ${abilityCount.toString()} ${abilityCount === 1 ? 'ability' : 'abilities'}${source ? `, from ${source.name}` : ''}`;
+        const notes = [source ? `Emblem from ${source.name}` : label];
+        const zoom = (e: { currentTarget: HTMLElement }) => {
+          onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes);
+        };
+        return (
+          <div key={emblem.id} className="command-pile">
+            <div
+              className="command-emblem"
+              tabIndex={0}
+              role="img"
+              aria-label={label}
+              onMouseEnter={zoom}
+              onFocus={zoom}
+              onBlur={onLeaveCard}
+              onMouseLeave={onLeaveCard}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (zoomSrcs.length > 0) {
+                  onContextMenuCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+                }
+              }}
+            >
+              <span className="command-emblem-mark">&#9670;</span>
+            </div>
+            <span className="command-caption">Emblem</span>
+          </div>
+        );
+      })}
       {slots.map(({ commander, group }) => {
         const tax = taxOf(commander);
         const info = group ? getGroupCardInfo(group, cardCache) : null;

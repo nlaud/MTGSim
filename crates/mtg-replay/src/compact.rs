@@ -116,6 +116,14 @@ pub struct CompactReplayFile {
     pub commanders: Vec<Vec<String>>,
     #[serde(default)]
     pub companions: Vec<Option<String>>,
+    #[serde(default)]
+    pub sideboards: Vec<Vec<String>>,
+    #[serde(default)]
+    pub stickers: Vec<Vec<String>>,
+    #[serde(default)]
+    pub circles: Vec<Vec<(String, String)>>,
+    #[serde(default)]
+    pub commander_colors: Vec<Vec<Option<mtg_ir::mana::Color>>>,
     pub seed: u64,
     pub decisions: Vec<CompactDecision>,
 }
@@ -129,6 +137,10 @@ impl CompactReplayFile {
             decks: file.decks.clone(),
             commanders: file.commanders.clone(),
             companions: file.companions.clone(),
+            sideboards: file.sideboards.clone(),
+            stickers: file.stickers.clone(),
+            circles: file.circles.clone(),
+            commander_colors: file.commander_colors.clone(),
             seed: file.seed,
             decisions: compress_decisions(&file.decisions),
         }
@@ -142,6 +154,10 @@ impl CompactReplayFile {
             decks: self.decks.clone(),
             commanders: self.commanders.clone(),
             companions: self.companions.clone(),
+            sideboards: self.sideboards.clone(),
+            stickers: self.stickers.clone(),
+            circles: self.circles.clone(),
+            commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             decisions: expand_decisions(&self.decisions),
         }
@@ -151,6 +167,25 @@ impl CompactReplayFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcut_answers_keep_their_place_in_the_compact_form() {
+        let decisions = vec![
+            Decision::PassPriority,
+            Decision::RepeatRecorded {
+                times: "1000000".parse().unwrap(),
+            },
+            Decision::AcceptShortcut,
+            Decision::ShortenShortcut { times: 3u64.into() },
+            Decision::PassPriority,
+        ];
+        let compact = compress_decisions(&decisions);
+        assert_eq!(compact.len(), 5);
+        assert_eq!(expand_decisions(&compact), decisions);
+        let json = serde_json::to_string(&compact).unwrap();
+        let back: Vec<CompactDecision> = serde_json::from_str(&json).unwrap();
+        assert_eq!(expand_decisions(&back), decisions);
+    }
 
     #[test]
     fn test_compact_decision_json_representations() {

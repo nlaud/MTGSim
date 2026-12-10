@@ -8,8 +8,6 @@ export interface LoopControlsProps {
   onStartRecording?: (() => void) | undefined;
   onStopRecording?: (() => void) | undefined;
   onRepeatRecorded?: ((times: string) => void) | undefined;
-  errorMessage?: string | null | undefined;
-  onClearError?: (() => void) | undefined;
   disabled?: boolean | undefined;
 }
 
@@ -23,8 +21,6 @@ export function LoopControls({
   onStartRecording,
   onStopRecording,
   onRepeatRecorded,
-  errorMessage = null,
-  onClearError,
   disabled = false,
 }: LoopControlsProps) {
   const [times, setTimes] = useState('1000000');
@@ -38,13 +34,11 @@ export function LoopControls({
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^0-9]/g, '');
     setTimes(raw);
-    onClearError?.();
   };
 
   const handleRepeatSubmit = (e?: SyntheticEvent) => {
     e?.preventDefault();
     if (canRepeat && onRepeatRecorded) {
-      onClearError?.();
       onRepeatRecorded(times.trim().replace(/^0+/, ''));
     }
   };
@@ -97,7 +91,6 @@ export function LoopControls({
             className="btn2 loop-record-btn"
             disabled={isRecording || disabled}
             onClick={() => {
-              onClearError?.();
               onStartRecording?.();
             }}
             aria-label="Record"
@@ -109,7 +102,6 @@ export function LoopControls({
             className="btn2 loop-stop-btn"
             disabled={!isRecording || disabled}
             onClick={() => {
-              onClearError?.();
               onStopRecording?.();
             }}
             aria-label="Stop"
@@ -157,12 +149,6 @@ export function LoopControls({
             Repeat
           </button>
         </form>
-
-        {errorMessage && (
-          <div className="loop-error" role="alert" aria-live="assertive">
-            {errorMessage}
-          </div>
-        )}
       </div>
     </div>
   );

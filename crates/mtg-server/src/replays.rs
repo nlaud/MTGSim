@@ -1,18 +1,17 @@
 //! Replay viewer session registry and API handlers.
 
+use crate::games::{shown_full_view, shown_seat_view};
 use crate::{AppState, error_response};
 use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use mtg_cards::CardDatabase;
 use mtg_core::{
-    CardCatalog, Decision, DecisionRequest, FullView, Game, Phase, ReplayFile, SeatView,
-    SimpleCatalog, Step,
+    CardCatalog, Decision, DecisionRequest, FullView, Game, Phase, ReplayFile, SeatView, Step,
 };
 use mtg_replay::PackReader;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -99,6 +98,22 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::TakeCompanion { group_id } => {
             format!("Take companion {}", game.group_name(*group_id))
         }
+        Decision::Special { group_id, special } => match special {
+            mtg_core::decision::SpecialActionKind::UnlockDoor { .. } => {
+                format!("Unlock a door of {}", game.group_name(*group_id))
+            }
+            mtg_core::decision::SpecialActionKind::TurnFaceUp => {
+                format!("Turn {} face up", game.group_name(*group_id))
+            }
+            mtg_core::decision::SpecialActionKind::UseAbility { .. } => {
+                format!("Special action of {}", game.group_name(*group_id))
+            }
+            mtg_core::decision::SpecialActionKind::EndEffect => {
+                format!("End the effect of {}", game.group_name(*group_id))
+            }
+        },
+        Decision::ChooseDoor { .. } => "Choose a door".to_string(),
+        Decision::ChooseOutsideGameCard { .. } => "Choose a card from outside the game".to_string(),
         Decision::ActivateAbility { group_id, .. } => {
             format!("Activate {}", game.group_name(*group_id))
         }
@@ -136,9 +151,35 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::OrderTriggers { .. } => "Order triggers".to_string(),
         Decision::ChooseReplacement { .. } => "Choose replacement".to_string(),
         Decision::ChooseModes { .. } => "Choose modes".to_string(),
+        Decision::SeparatePiles { .. } => "Separate piles".to_string(),
+        Decision::ChoosePile { .. } => "Choose a pile".to_string(),
+        Decision::ChooseParty { .. } => "Choose a party".to_string(),
+        Decision::ChooseSector { .. } => "Choose sectors".to_string(),
+        Decision::CallCoinFlip { side } => format!("Call coin flip: {side:?}"),
+        Decision::ModifyDieRoll { option_index, .. } => match option_index {
+            Some(i) => format!("Modify die roll (option {i})"),
+            None => "Keep die roll".to_string(),
+        },
+        Decision::IgnoreDieRoll { die_index } => format!("Ignore die roll {die_index}"),
+        Decision::ChooseStoredDieRolls { indices } => {
+            format!("Reroll {} stored dice", indices.len())
+        }
         Decision::ChooseX { x_value } => format!("Choose X = {x_value}"),
+        Decision::ChooseDivision { .. } => "Divide among targets".to_string(),
         Decision::ChooseSacrifice { .. } => "Sacrifice permanents".to_string(),
         Decision::ChooseCrew { .. } => "Crew vehicle".to_string(),
+        Decision::ChooseSticker { .. } => "Choose a sticker".to_string(),
+        Decision::ChooseStickerTarget { .. } => "Put the sticker on a permanent".to_string(),
+        Decision::ChooseStickerPosition { .. } => {
+            "Choose the position of the sticker word".to_string()
+        }
+        Decision::RevealDrawnCard { reveal } => {
+            if *reveal {
+                "Reveal the drawn card".to_string()
+            } else {
+                "Keep the drawn card hidden".to_string()
+            }
+        }
         Decision::ChooseOptional { accept } => {
             if *accept {
                 "Accept trigger".to_string()
@@ -161,6 +202,11 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             }
         }
         Decision::ChooseLegend { .. } => "Legend rule choice".to_string(),
+        Decision::ChooseAttachment { .. } => "Aura attachment choice".to_string(),
+        Decision::ChooseAttackTarget { .. } => "Attack target choice".to_string(),
+        Decision::OrderLibraryCards { .. } => "Library order".to_string(),
+        Decision::ChooseDungeon { .. } => "Dungeon choice".to_string(),
+        Decision::ChooseRoom { .. } => "Dungeon room choice".to_string(),
         Decision::ChooseCommandZone { move_it } => if *move_it {
             "Commander to the command zone"
         } else {
@@ -168,9 +214,21 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         }
         .to_string(),
         Decision::ChooseCopy { .. } => "Choose copy".to_string(),
+        Decision::ChooseDamageSource { .. } => "Choose a source of damage".to_string(),
+        Decision::ChooseNamed { .. } => "Choose an option".to_string(),
+        Decision::ChooseGraveyardCards { .. } => "Choose cards from the graveyard".to_string(),
         Decision::StartRecording => "Start recording".to_string(),
         Decision::StopRecording => "Stop recording".to_string(),
         Decision::RepeatRecorded { times } => format!("Repeat {times} times"),
+        Decision::AcceptShortcut => "Accept the shortcut".to_string(),
+        Decision::ShortenShortcut { times } => format!("Shorten the shortcut to {times}"),
+        Decision::MulliganExileAndDraw { card_id } => {
+            format!("Exile hand and draw ({})", game.group_name(*card_id))
+        }
+        Decision::OpeningHandAction { card_id } => match card_id {
+            Some(gid) => format!("Opening hand: {}", game.group_name(*gid)),
+            None => "Done opening-hand actions".to_string(),
+        },
     }
 }
 
@@ -219,7 +277,7 @@ impl ReplaySession {
                 label,
             });
 
-            game.submit(decision.clone())
+            game.submit_replayed(decision.clone())
                 .map_err(|e| format!("Invalid decision at step {k}: {e}"))?;
             game.advance();
 
@@ -261,7 +319,7 @@ impl ReplaySession {
         drop(checkpoints);
 
         for i in checkpoint_step..at {
-            game.submit(self.replay.decisions[i].clone())
+            game.submit_replayed(self.replay.decisions[i].clone())
                 .map_err(|e| format!("Decision error at step {i}: {e}"))?;
             game.advance();
         }
@@ -336,21 +394,6 @@ fn now_nanos() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0)
-}
-
-/// Builds a catalog of the card ids from the card database.
-pub fn build_catalog(
-    db: &CardDatabase,
-    card_ids: &BTreeSet<String>,
-) -> Result<SimpleCatalog, String> {
-    let mut catalog = SimpleCatalog::new();
-    for id in card_ids {
-        let (def, _status) = db
-            .get_or_parse_card_def(id)
-            .map_err(|e| format!("Card lookup failed: {e}"))?;
-        catalog.add(def);
-    }
-    Ok(catalog)
 }
 
 /// Handles `POST /api/replays`. The body is a JSON `ReplayFile`, an `.mtgr` file or an `.mtgpack`
@@ -447,7 +490,7 @@ pub async fn handle_replay_frame(
 
     let (view, decision_request) = match viewer {
         ReplayViewer::Full => (
-            ReplayFrameView::Full(game.full_view()),
+            ReplayFrameView::Full(shown_full_view(&game)),
             game.pending_request.clone(),
         ),
         ReplayViewer::Seat(seat) => {
@@ -456,7 +499,7 @@ pub async fn handle_replay_frame(
             } else {
                 None
             };
-            (ReplayFrameView::Seat(game.seat_view(seat)), req)
+            (ReplayFrameView::Seat(shown_seat_view(&game, seat)), req)
         }
     };
 

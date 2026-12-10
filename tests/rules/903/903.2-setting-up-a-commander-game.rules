@@ -1,0 +1,60 @@
+rule 903.2
+rule 903.6
+rule 903.7
+title A Commander game of two or more players starts with the commanders in the command zone, 40 life and seven cards
+
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Warden" {2}{G} Legendary Creature - Elf 2/2
+card "Test Bear" {1}{R} Creature - Bear 2/2
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+
+test "each commander starts face up in the command zone and is not part of the library or the opening hand"
+    given option format commander
+    and option deck_of Test Forest
+    and seat 1 commander: Test General
+    and seat 2 commander: Test Warden
+    when all players keep their hands
+    then seat 1 command has Test General x1
+    and seat 2 command has Test Warden x1
+    and seat 1 hand has Test Forest x7
+    and seat 2 hand has Test Forest x7
+    and seat 1 hand has Test General x0
+    and seat 1 library has Test General x0
+    and seat 2 can see the card of Test General
+
+test "each player starts at 40 life with seven cards"
+    given option format commander
+    and option deck_of Test Forest
+    when all players keep their hands
+    then seat 1 life is 40
+    and seat 2 life is 40
+    and seat 1 hand has Test Forest x7
+
+test "a two-player Commander game is allowed"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 37
+
+test "a multiplayer Commander game lets one player attack several others and reach any of them"
+    given option format commander
+    and seat 1 battlefield: Test Bear x2, Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 4 life: 40
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 3
+    and seat 1 pays automatically
+    and all pass
+    then seat 3 life is 37
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Bear against seat 4
+    and all pass
+    then seat 2 life is 38
+    and seat 4 life is 38

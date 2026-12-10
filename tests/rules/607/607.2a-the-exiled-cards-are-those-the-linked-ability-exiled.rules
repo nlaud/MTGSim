@@ -1,0 +1,40 @@
+rule 607.2a
+title An ability that speaks of the exiled card finds only what the linked ability of the same object exiled
+
+card "Test Forest" Land - Forest
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Coffer" {1} Artifact: {0}: Exile the top card of your library.\n{0}: Return the exiled card to its owner's hand.
+card "Test Discard Pit" {0} Sorcery: Exile the top card of your library.
+
+test "a card that something else exiled is not the exiled card"
+    given seat 1 battlefield: Test Coffer x1
+    and seat 1 hand: Test Discard Pit x1
+    and seat 1 library: Test Forest x3, Test Ogre x1, Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Coffer ability 0
+    and all pass
+    and seat 1 casts Test Discard Pit
+    and all pass
+    then seat 1 exile has Test Spark x1, Test Ogre x1
+    when seat 1 activates Test Coffer ability 1
+    and all pass
+    then seat 1 hand has Test Spark x1
+    and seat 1 exile has Test Ogre x1
+
+card "Test Casket" {1} Artifact: {0}: Exile the top card of your library.\n{0}: Return the exiled card to its owner's hand.
+
+test "another object with the same abilities does not find the card"
+    given seat 1 battlefield: Test Coffer x1, Test Casket x1
+    and seat 1 library: Test Forest x3, Test Ogre x1, Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Coffer ability 0
+    and all pass
+    and seat 1 activates Test Casket ability 1
+    and all pass
+    then seat 1 hand is empty
+    and seat 1 exile has Test Spark x1
+    when seat 1 activates Test Coffer ability 1
+    and all pass
+    then seat 1 hand has Test Spark x1
+    and seat 1 exile is empty

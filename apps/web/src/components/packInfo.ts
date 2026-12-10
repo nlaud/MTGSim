@@ -9,11 +9,15 @@ export function packFacts(info: PackInfo): string {
   return `${formatCount(info.gameCount)} kept games, ${info.playerCount.toString()} seats, ${decks.toString()} ${decks === 1 ? 'deck' : 'decks'}, bots ${info.botNames.join(', ')}`;
 }
 
-/** Loads the header of a run or uploaded pack. */
-export function usePackInfo(source: GameSource, reload = 0) {
+/**
+ * Loads the header of a run or uploaded pack. A run that still plays has no pack to read yet,
+ * so the caller waits with `enabled` until it has.
+ */
+export function usePackInfo(source: GameSource, reload = 0, enabled = true) {
   const [info, setInfo] = useState<PackInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (!enabled) return undefined;
     let cancelled = false;
     fetchPackInfo(source).then(
       (loaded) => {
@@ -29,6 +33,6 @@ export function usePackInfo(source: GameSource, reload = 0) {
     return () => {
       cancelled = true;
     };
-  }, [source, reload]);
+  }, [source, reload, enabled]);
   return { info, error };
 }

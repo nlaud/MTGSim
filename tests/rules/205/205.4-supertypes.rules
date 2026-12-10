@@ -1,0 +1,101 @@
+rule 205.4a
+rule 205.4b
+rule 205.4c
+rule 205.4d
+rule 205.4e
+rule 205.4g
+title Supertypes are separate from types and a few of them have rules of their own
+
+card "Test Swamp" Land - Swamp
+card "Test Basic Isle" Basic Land - Island
+card "Test Odd Isle" Land - Island
+card "Test King" {0} Legendary Creature - Noble 2/2
+card "Test Mold" {0} Sorcery: Target creature becomes an artifact until end of turn.
+card "Test Slay Legend" {B} Instant: Destroy target legendary permanent.
+card "Test Slay Nonbasic" {B} Instant: Destroy target nonbasic land.
+card "Test Slay Basic" {B} Instant: Destroy target basic land.
+card "Test Slay Snow" {B} Instant: Destroy target snow permanent.
+card "Test Slay Nonsnow" {B} Instant: Destroy target nonsnow permanent.
+card "Test Frost Wall" {1} Snow Artifact Creature - Wall 0/3
+card "Test Rune" {1} Artifact
+card "Test Grand Rite" {0} Legendary Sorcery: You gain 5 life.
+card "Test Grand Flash" {0} Legendary Instant: You gain 5 life.
+card "Test Plain Rite" {0} Sorcery: You gain 1 life.
+card "Test Queen" {1} Legendary Creature - Noble 2/2
+
+test "a legendary permanent is found by effects that name the supertype"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Legend x1
+    and seat 2 battlefield: Test King x1, Test Rune x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Legend
+    then the legal targets for target 1 are seat 2 "Test King"
+
+test "changing the card types does not change the supertypes"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Mold x1, Test Slay Legend x1
+    and seat 2 battlefield: Test King x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mold targeting seat 2 "Test King"
+    and all pass
+    and seat 1 casts Test Slay Legend
+    then the legal targets for target 1 are seat 2 "Test King"
+
+test "a land with the basic supertype is basic and any other land is nonbasic"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Nonbasic x1
+    and seat 2 battlefield: Test Basic Isle x1, Test Odd Isle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Nonbasic
+    then the legal targets for target 1 are seat 1 "Test Swamp", seat 2 "Test Odd Isle"
+
+test "only the land with the supertype is a basic land even with a basic land type"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Basic x1
+    and seat 2 battlefield: Test Basic Isle x1, Test Odd Isle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Basic
+    then the legal targets for target 1 are seat 2 "Test Basic Isle"
+
+test "two legendary permanents with the same name make the controller keep one"
+    given seat 1 battlefield: Test King x1
+    and seat 1 hand: Test King x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test King
+    and all pass
+    and seat 1 keeps legend 1
+    then seat 1 battlefield has Test King x1
+    and seat 1 graveyard has Test King x1
+
+test "a permanent with the snow supertype is a snow permanent"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Snow x1
+    and seat 2 battlefield: Test Frost Wall x1, Test Rune x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Snow
+    then the legal targets for target 1 are seat 2 "Test Frost Wall"
+
+test "any other permanent is nonsnow whatever its name"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Nonsnow x1
+    and seat 2 battlefield: Test Frost Wall x1, Test Rune x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Nonsnow
+    then the legal targets for target 1 are seat 1 "Test Swamp", seat 2 "Test Rune"
+
+test "a legendary sorcery cannot be cast without a legendary creature"
+    given seat 1 hand: Test Grand Rite x1, Test Plain Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Grand Rite
+    and seat 1 can cast Test Plain Rite
+
+test "a legendary sorcery can be cast when a legendary creature is controlled"
+    given seat 1 battlefield: Test King x1
+    and seat 1 hand: Test Grand Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Grand Rite
+
+test "a legendary instant needs a legendary creature or planeswalker too"
+    given seat 1 hand: Test Grand Flash x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Grand Flash

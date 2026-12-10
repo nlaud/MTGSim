@@ -75,9 +75,6 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     const blade = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Blade' });
     await expect(blade).toBeVisible({ timeout: 10000 });
     await blade.click();
-    const equip = page.locator('.ability-menu .ability-item.legal');
-    await expect(equip.locator('.ability-badge')).toHaveText('Equip');
-    await equip.click();
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature you control/);
     await expect(page.getByLabel('Rules text')).toContainText('Equip {0}');
     await takeScreenshot(page, 'target-text-equip.png');
@@ -128,10 +125,6 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await expect(tile(page, 'viewer', 'Synthetic Squire')).not.toHaveClass(/can-activate/);
     await takeScreenshot(page, 'phase4-vehicle-glows.png');
     await skiff.click();
-    const crew = page.locator('.ability-menu .ability-item.legal');
-    await expect(crew.locator('.ability-badge')).toHaveText('Crew');
-    await expect(crew.locator('.ability-cost')).toHaveText('Crew 1');
-    await crew.click();
     // The player clicks the creatures to tap on the table: one of the pile.
     await expect(page.locator('.pass-status')).toHaveText(
       'Crew 1: tap creatures with power 1 or more (0 chosen)',
@@ -202,11 +195,20 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await clickHandCard(page, 'Synthetic Bastion');
     await passOnce(page);
 
+    // With two opponents, the controller of a Siege chooses which one protects it.
+    const protector = page.locator('.named-choice-dialog');
+    await expect(protector).toBeVisible({ timeout: 10000 });
+    await expect(protector).toContainText('Choose a protector');
+    await expect(protector.locator('.color-pick')).toHaveCount(2);
+    await takeScreenshot(page, 'battle-protector-choice.png');
+    await protector.getByRole('button', { name: `Seat ${(opp + 1).toString()}` }).click();
+    await expect(protector).toBeHidden();
+
     const sage = tile(page, 'viewer', 'Synthetic Sage');
     await expect(sage.locator('.badge-loyalty')).toHaveText('Loyalty 3', { timeout: 10000 });
     const bastion = tile(page, 'viewer', 'Synthetic Bastion');
     await expect(bastion.locator('.badge-defense')).toHaveText('Defense 4');
-    // The seat after the caster protects the battle.
+    // The chosen opponent protects the battle.
     await expect(bastion.locator('.badge-protector')).toHaveText(
       `Prot Seat ${(opp + 1).toString()}`,
     );

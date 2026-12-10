@@ -1,0 +1,95 @@
+rule 106.12a
+rule 106.12b
+rule 106.6a
+title A permanent tapped for mana can trigger abilities and have its mana replaced, and limits carry over
+
+card "Test Forest" Land - Forest
+card "Test Stone" Artifact: {T}: Add {C}.
+card "Test Spring" Artifact: {T}: Add {G}{G}. Spend this mana only to cast Bear spells.
+card "Test Kindler" {2}{G} Enchantment: Whenever you tap a land for mana, add {G}.
+card "Test Doubler" {2}{G} Enchantment: If you tap a permanent for mana, it produces twice as much mana instead.
+card "Test Amplifier" {3}{G} Enchantment: If you tap a permanent for mana, it produces twice as much mana instead.
+card "Test Crossing" Land: {T}: Add {R} or {G}.
+card "Test Cub" {G}{G} Creature - Bear 2/2
+card "Test Tonic" {1}{G} Sorcery: You gain 3 life.
+
+test "an ability that looks for a land tapped for mana triggers when it makes mana"
+    given seat 1 battlefield: Test Kindler x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then seat 1 has 2 green mana
+
+test "the ability does not trigger for a permanent that is not a land"
+    given seat 1 battlefield: Test Kindler x1, Test Stone x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Stone
+    then seat 1 has 1 colorless mana
+    and seat 1 has 0 green mana
+
+test "a replacement effect changes the mana while the mana ability resolves"
+    given seat 1 battlefield: Test Doubler x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then seat 1 has 2 green mana
+
+test "the replacement of a permanent that is not a land also changes its mana"
+    given seat 1 battlefield: Test Doubler x1, Test Stone x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Stone
+    then seat 1 has 2 colorless mana
+
+test "a limit on the mana applies to all of the mana that a replacement adds"
+    given seat 1 battlefield: Test Doubler x1, Test Spring x1
+    and seat 1 hand: Test Cub x1, Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spring
+    then seat 1 has 4 green mana
+    and seat 1 cannot cast Test Tonic
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 2 green mana
+    and seat 1 cannot cast Test Tonic
+
+test "a trigger of mana made with a limit adds mana without a limit"
+    given seat 1 battlefield: Test Kindler x1, Test Forest x1
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then seat 1 has 2 green mana
+    and seat 1 can cast Test Tonic
+
+test "lands of one pile tapped at once trigger the ability once for each land"
+    given seat 1 battlefield: Test Kindler x1, Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest x3
+    then seat 1 has 6 green mana
+
+test "two replacement effects that double the mana make four times as much"
+    given seat 1 battlefield: Test Doubler x1, Test Amplifier x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then seat 1 has 4 green mana
+
+test "two copies of one card that double the mana make four times as much"
+    given seat 1 battlefield: Test Doubler x2, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then seat 1 has 4 green mana
+
+test "mana from lands tapped to pay for a spell is doubled too"
+    given seat 1 battlefield: Test Doubler x1, Test Amplifier x1, Test Forest x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    and seat 1 casts Test Cub
+    and seat 1 pays automatically
+    then seat 1 has 2 green mana
+
+test "mana of a chosen color is doubled and triggers abilities"
+    given seat 1 battlefield: Test Doubler x1, Test Kindler x1, Test Crossing x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Crossing
+    and seat 1 chooses the color red
+    then seat 1 has 2 red mana
+    and seat 1 has 1 green mana

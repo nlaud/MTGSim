@@ -1,0 +1,15 @@
+rule 205.3q
+title A battle has the battle type Siege
+
+card "Test Swamp" Land - Swamp
+card "Test Siege Front" {2}{R} Battle - Siege defense 4: When ~ enters, you gain 2 life.
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Slay Siege" {B} Instant: Exile target Siege.
+
+test "a battle with the Siege subtype is found by effects that name the subtype"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Siege x1
+    and seat 2 battlefield: Test Siege Front x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Siege
+    then the legal targets for target 1 are seat 2 "Test Siege Front"

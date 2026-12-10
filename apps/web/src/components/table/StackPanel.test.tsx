@@ -88,7 +88,7 @@ describe('StackPanel', () => {
     expect(container.querySelector('.stack-links')).toBeNull();
   });
 
-  it('shows an ability with the art of the permanent it comes from, a copy included', () => {
+  it('shows an ability with its text and the name and art of its permanent, a copy included', () => {
     const copy = permanent(7, 'clone', {
       artSource: { kind: 'card', value: { oracleId: 'bear', face: 0 } },
     });
@@ -123,6 +123,7 @@ describe('StackPanel', () => {
     const { container } = render(
       <StackPanel
         stack={[ability]}
+        texts={[{ groupId: 9, sourceName: 'Test Clone', text: '{T}: ~ does a thing.' }]}
         battlefield={[copy]}
         cardCache={cache}
         playerNames={['A', 'B']}
@@ -130,5 +131,54 @@ describe('StackPanel', () => {
     );
     const img = container.querySelector('img');
     expect(img?.getAttribute('src')).toContain('/api/images/test-bear-printing-id/0/art');
+    expect(container.querySelector('.stk b')).toHaveTextContent('Test Bear');
+    expect(container.querySelector('.stk-effect')).toHaveTextContent(
+      '{T}: Test Bear does a thing.',
+    );
+  });
+
+  it('shows no art in front of an ability that a rule creates', () => {
+    const ability: Group = {
+      id: 4,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 999,
+            sourceCardId: null,
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'triggered',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+      }),
+    };
+    const { container } = render(
+      <StackPanel
+        stack={[ability]}
+        texts={[
+          {
+            groupId: 4,
+            sourceName: 'The monarch',
+            text: 'The monarch draws a card as their end step begins.',
+          },
+        ]}
+        cardCache={{}}
+        playerNames={['A', 'B']}
+      />,
+    );
+    const entry = container.querySelector('.stk');
+    expect(entry).toHaveClass('stk-no-art');
+    expect(entry?.querySelector('img, .stk-ph')).toBeNull();
+    expect(entry?.querySelector('b')).toHaveTextContent('The monarch');
   });
 });

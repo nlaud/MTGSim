@@ -1,0 +1,30 @@
+rule 615.11
+title A shield for the next damage to each of several creatures is a separate shield for each creature that is there when it resolves
+
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Late Bear" {G} Creature - Bear 2/2
+card "Test Group Ward" {W} Instant: Prevent the next 1 damage that would be dealt to each creature you control this turn.
+card "Test Sweep" {R} Instant: ~ deals 1 damage to each creature.
+
+test "each creature has its own shield and a creature that arrives later has none"
+    given seat 1 hand: Test Group Ward x1, Test Sweep x2, Test Late Bear x1
+    and seat 1 battlefield: Test Plains x1, Test Mountain x2, Test Forest x1, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Group Ward
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Late Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" has 0 damage
+    and seat 1 "Test Late Bear" has 1 damage
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" has 1 damage

@@ -1,0 +1,35 @@
+rule 705.3
+title An effect can override a coin flip result or make a player win a flip
+
+card "Test Island" Land - Island
+card "Test Coin Call" {1}{U} Sorcery: Flip a coin. If you win the flip, draw a card. If you lose the flip, you lose 2 life.
+card "Test Coin Face" {1}{U} Sorcery: Flip a coin. If it comes up heads, you gain 2 life. If it comes up tails, you lose 2 life.
+card "Test Coin Watcher" {2} Artifact: Whenever you win a coin flip, you gain 5 life.
+card "Test Heads Charm" {2} Artifact: If you would flip a coin, it comes up heads instead.
+card "Test Victory Charm" {2} Artifact: If you would flip a coin, you win that flip instead.
+
+test "an effect forcing the coin to come up heads overrides the flip result"
+    given next random results: 2
+    and seat 1 battlefield: Test Island x2, Test Heads Charm x1
+    and seat 1 hand: Test Coin Call x1
+    and seat 1 library: Test Island x3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Coin Call
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 calls heads
+    and all pass
+    then seat 1 hand has Test Island x1
+    and seat 1 life is 20
+
+test "an effect granting a win lets a player win even a heads-or-tails flip"
+    given next random results: 1
+    and seat 1 battlefield: Test Island x2, Test Victory Charm x1, Test Coin Watcher x1
+    and seat 1 hand: Test Coin Face x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Coin Face
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 27

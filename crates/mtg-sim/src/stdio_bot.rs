@@ -77,8 +77,11 @@ pub fn serve(
             continue;
         }
         let decision = wire_decision(&request, args.bot, &mut rng);
-        let reply = serde_json::to_string(&ClientMessage::Decision { decision })
-            .map_err(std::io::Error::other)?;
+        let reply = serde_json::to_string(&ClientMessage::Decision {
+            decision,
+            answers: Some(view.decision_index),
+        })
+        .map_err(std::io::Error::other)?;
         writeln!(output, "{reply}")?;
         output.flush()?;
     }
@@ -97,6 +100,9 @@ fn cycle(cards: &[GroupId], count: usize) -> Vec<GroupId> {
 pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> Decision {
     match request {
         DecisionRequest::Mulligan { .. } => Decision::Keep,
+        DecisionRequest::OpeningHandActions { cards, .. } => Decision::OpeningHandAction {
+            card_id: cards.first().copied(),
+        },
         DecisionRequest::LondonMulliganBottom { count, cards, .. } => {
             Decision::LondonMulliganBottom {
                 card_ids: cycle(cards, *count),
@@ -147,6 +153,10 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
                 },
                 Some(PriorityAction::TakeCompanion { group_id }) => Decision::TakeCompanion {
                     group_id: *group_id,
+                },
+                Some(PriorityAction::Special { group_id, action }) => Decision::Special {
+                    group_id: *group_id,
+                    special: *action,
                 },
                 Some(PriorityAction::ActivateAbility {
                     group_id,
@@ -224,14 +234,105 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseX { min, .. } => Decision::ChooseX {
             x_value: min.clone(),
         },
+        DecisionRequest::ChooseDivision { total, targets, .. } => Decision::ChooseDivision {
+            parts: mtg_core::casting_division::even_division(*total, targets.len())
+                .unwrap_or_default(),
+        },
         DecisionRequest::ChooseOptional { .. } => Decision::ChooseOptional { accept: false },
+        DecisionRequest::RevealDrawnCard { .. } => Decision::RevealDrawnCard { reveal: false },
+        DecisionRequest::ChooseSticker { options, .. } => Decision::ChooseSticker {
+            sticker: options
+                .iter()
+                .find(|o| o.affordable)
+                .map_or(0, |o| o.sticker.id),
+        },
+        DecisionRequest::ChooseStickerTarget { candidates, .. } => match candidates.first() {
+            Some(target) => Decision::ChooseStickerTarget { target: *target },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ChooseStickerPosition { .. } => {
+            Decision::ChooseStickerPosition { position: 0 }
+        }
         DecisionRequest::ChooseFace { options, .. } => Decision::ChooseFace {
             choice_index: options.first().map_or(0, |o| o.face_index),
         },
+        DecisionRequest::ChooseOutsideGameCard { .. } => {
+            Decision::ChooseOutsideGameCard { choice_index: 0 }
+        }
         DecisionRequest::PayWard { .. } => Decision::PayWard { pay: false },
         DecisionRequest::PayUnless { .. } => Decision::PayUnless { pay: false },
-        DecisionRequest::ChooseCopy { .. } => Decision::ChooseCopy { choice: None },
+        DecisionRequest::ChooseCopy {
+            candidates,
+            optional,
+            ..
+        } => Decision::ChooseCopy {
+            choice: if *optional {
+                None
+            } else {
+                candidates.first().copied()
+            },
+        },
+        DecisionRequest::ChooseDamageSource { options, .. } => Decision::ChooseDamageSource {
+            source: options.first().copied().unwrap_or(GroupId(0)),
+        },
+        DecisionRequest::ChooseNamed { .. } => Decision::ChooseNamed {
+            choice: 0,
+            name: None,
+        },
+        DecisionRequest::ChooseGraveyardCards { .. } => Decision::ChooseGraveyardCards {
+            choices: Vec::new(),
+        },
         DecisionRequest::ChooseCommandZone { .. } => Decision::ChooseCommandZone { move_it: true },
+        DecisionRequest::ChooseDungeon { options, .. } => match options.first() {
+            Some(card_id) => Decision::ChooseDungeon {
+                card_id: card_id.clone(),
+            },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ChooseRoom { options, .. } => match options.first() {
+            Some(&room) => Decision::ChooseRoom { room },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::OrderLibraryCards { cards, .. } => Decision::OrderLibraryCards {
+            order: cards.clone(),
+        },
+        DecisionRequest::ChooseAttachment { options, .. } => match options.first() {
+            Some(target) => Decision::ChooseAttachment {
+                target: Some(*target),
+            },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ChooseAttackTarget { options, .. } => match options.first() {
+            Some(target) => Decision::ChooseAttackTarget { target: *target },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ShortcutProposal { .. } => Decision::AcceptShortcut,
+        DecisionRequest::SeparatePiles { cards, .. } => Decision::SeparatePiles {
+            first_pile: (0..cards.len() / 2).collect(),
+        },
+        DecisionRequest::ChooseSector { creatures, .. } => Decision::ChooseSector {
+            sectors: creatures.iter().map(|(g, n)| (*g, vec![0; *n])).collect(),
+        },
+        DecisionRequest::ChooseParty { .. } => Decision::ChooseParty {
+            creatures: Vec::new(),
+        },
+        DecisionRequest::ChoosePile { .. } => Decision::ChoosePile { pile: 0 },
+        DecisionRequest::ChooseDoor { doors, .. } => Decision::ChooseDoor {
+            door: doors.first().copied().unwrap_or(0),
+        },
+        DecisionRequest::CallCoinFlip { .. } => Decision::CallCoinFlip {
+            side: mtg_ir::CoinSide::Heads,
+        },
+        DecisionRequest::ModifyDieRoll { .. } => Decision::ModifyDieRoll {
+            option_index: None,
+            die_index: 0,
+        },
+        DecisionRequest::IgnoreDieRoll { tied_indices, .. } => Decision::IgnoreDieRoll {
+            die_index: tied_indices.first().copied().unwrap_or(0),
+        },
+        DecisionRequest::ChooseStoredDieRolls { .. } => Decision::ChooseStoredDieRolls {
+            indices: Vec::new(),
+        },
         DecisionRequest::ChooseLegend { options, .. } => match options.first() {
             Some(keep) => Decision::ChooseLegend { keep: *keep },
             None => Decision::PassPriority,

@@ -1,0 +1,46 @@
+rule 708.12
+title Revealing a face-down permanent to turn it face up checks printed characteristics ignoring continuous effects
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Relic" {2} Artifact
+card "Test Artisan" {1}{G} Creature - Elf 2/2: Morph {2}\nWhen ~ enters, manifest the top card of your library.
+card "Test Reveals" {1}{G} Sorcery: Reveal target face-down creature. If it's an artifact card, turn it face up.
+card "Test Toymaker" {2}{G} Enchantment: Permanents are artifacts in addition to their other types.
+card "Test Disenchant" {1}{G} Instant: Destroy target artifact.
+
+test "revealing a manifested artifact card checks its printed type and turns it face up"
+    given seat 1 battlefield: Test Forest x6
+    and seat 1 hand: Test Artisan x1, Test Reveals x1, Test Disenchant x1
+    and seat 1 library: Test Relic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Artisan
+    and seat 1 pays automatically
+    and all pass
+    then Test Relic is face down
+    when seat 1 casts Test Reveals targeting seat 1 "Test Relic"
+    and seat 1 pays automatically
+    and all pass
+    then Test Relic is face up
+    when seat 1 casts Test Disenchant targeting seat 1 "Test Relic"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Disenchant x1, Test Relic x1
+
+test "continuous effects granting a type on the battlefield do not satisfy the reveal check"
+    given seat 1 battlefield: Test Forest x6, Test Toymaker x1
+    and seat 1 hand: Test Artisan x1, Test Reveals x1, Test Disenchant x1
+    and seat 1 library: Test Island x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Artisan
+    and seat 1 pays automatically
+    and all pass
+    then Test Island is face down
+    when seat 1 casts Test Reveals targeting seat 1 "Test Island"
+    and seat 1 pays automatically
+    and all pass
+    then Test Island is face down
+    when seat 1 casts Test Disenchant targeting seat 1 "Test Island"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Disenchant x1, Test Island x1

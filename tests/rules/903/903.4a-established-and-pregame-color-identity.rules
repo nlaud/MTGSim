@@ -1,0 +1,84 @@
+rule 903.4a
+rule 903.4b
+rule 903.4f
+title Color identity is established before the game, includes pre-game color choices and is undefined without a commander
+
+card "Test Plains" Basic Land - Plains
+card "Test Island" Basic Land - Island
+card "Test Mountain" Basic Land - Mountain
+card "Test Forest" Basic Land - Forest
+card "Test Gruul" {R}{G} Legendary Creature - Warrior 3/3: {1}: ~ becomes a copy of target creature until end of turn.
+card "Test Null" {3} Legendary Artifact Creature - Construct 3/3
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Piper" {5} Legendary Creature - Shapeshifter 3/3: Before the game begins, choose a color for Test Piper.
+card "Test Banner" {0} Artifact: {T}, Pay 0 life: Add one mana of any color in your commander's color identity.
+card "Test Scale" {0} Artifact: {T}: You gain life equal to the number of colors in your commander's color identity.
+card "Test Shrine" {0} Artifact: Pay life equal to the number of colors in your commander's color identity, {T}: You gain 3 life.
+card "Test Humble" {1}{U} Enchantment - Aura: Enchant creature\nEnchanted creature loses all abilities and is a blue Newt creature with base power and toughness 1/1.
+
+test "color identity is established before the game begins even if the commander copies another creature or loses its abilities"
+    given seat 1 commander: Test Gruul
+    and seat 1 battlefield: Test Banner x1, Test Mountain x1, Test Forest x1, Test Plains x2
+    and seat 2 battlefield: Test Bear x1, Test Plains x1, Test Island x1
+    and seat 2 hand: Test Humble x1
+    and seat 2 library: Test Island x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gruul
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Gruul targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Humble targeting seat 1 "Test Gruul"
+    and seat 2 pays automatically
+    and all pass
+    given turn 3 main1, seat 1
+    then seat 1 Test Gruul is blue
+    when seat 1 activates Test Banner choosing the color red
+    then seat 1 mana red is 1
+
+test "a pre-game static color choice updates deck construction, persists across zones and enters the log"
+    given seat 1 commander: Test Piper
+    and option commander_color 1 = red
+    and seat 1 deck: Test Mountain x99
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Piper
+    and option commander_color 2 = red
+    and seat 2 deck: Test Forest x99
+    then seat 2 commander deck is not legal
+    given seat 1 battlefield: Test Banner x1, Test Mountain x5
+    given turn 1 main1, seat 1
+    then seat 1 log says: Seat 1 reveals red as the chosen color for Test Piper.
+    and seat 1 Test Piper is red
+    when seat 1 activates Test Banner
+    then seat 1 mana red is 1
+    when seat 1 casts Test Piper
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 Test Piper is red
+
+test "abilities and costs referring to commander color identity are undefined without a commander"
+    given seat 1 battlefield: Test Banner x1, Test Scale x1, Test Shrine x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Banner
+    then seat 1 mana white is 0
+    and seat 1 mana blue is 0
+    and seat 1 mana black is 0
+    and seat 1 mana red is 0
+    and seat 1 mana green is 0
+    when seat 1 activates Test Scale
+    and all pass
+    then seat 1 life is 20
+    then the engine refuses that seat 1 activates Test Shrine
+
+test "a colorless commander defines zero colors so a zero cost is payable"
+    given seat 1 commander: Test Null
+    and seat 1 battlefield: Test Shrine x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shrine
+    and all pass
+    then seat 1 life is 23

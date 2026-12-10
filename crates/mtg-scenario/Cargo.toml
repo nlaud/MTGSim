@@ -12,5 +12,6 @@ workspace = true
 mtg-ir.workspace = true
 mtg-text.workspace = true
 mtg-core.workspace = true
+mtg-cards.workspace = true
 anyhow.workspace = true
 regex.workspace = true

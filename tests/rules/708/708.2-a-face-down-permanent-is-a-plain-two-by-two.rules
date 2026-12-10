@@ -1,0 +1,43 @@
+rule 708.2
+rule 708.2a
+rule 708.3
+rule 708.4
+rule 708.7
+rule 708.8
+title A card cast face down is a plain 2/2 creature, and turning it face up restores it without enter triggers
+
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Morpher" {2}{G}{G} Creature - Beast 4/4: When ~ enters, you gain 3 life.\nMorph {1}{G}
+card "Test Grow" {G} Sorcery: Put a +1/+1 counter on target creature.
+
+test "a card cast face down costs three, has no name and is a 2/2 creature"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Morpher x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 controls 1 face-down permanents
+    and Test Morpher is face down
+    and Test Morpher is 2/2
+    and seat 1 life is 10
+
+test "turning it face up is a special action that restores its characteristics but does not trigger enters abilities"
+    given seat 1 battlefield: Test Forest x7
+    and seat 1 hand: Test Morpher x1, Test Grow x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Grow targeting seat 1 "Test Morpher"
+    and seat 1 pays automatically
+    and all pass
+    then Test Morpher is 3/3
+    when seat 1 turns Test Morpher face up
+    then Test Morpher is face up
+    and Test Morpher is 5/5
+    and the stack is empty
+    and seat 1 life is 10

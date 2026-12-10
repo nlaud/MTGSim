@@ -1,0 +1,29 @@
+rule 104.3b
+rule 104.3c
+title A player at zero life or drawing from an empty library loses
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
+card "Test Study" {U} Instant: Draw two cards.
+
+test "a player with zero or less life loses"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 life: 3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has lost
+
+test "a player who must draw more cards than the library holds loses"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Island x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has lost
+    and seat 1 hand has Test Island x1

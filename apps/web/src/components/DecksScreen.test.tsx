@@ -198,11 +198,14 @@ describe('DecksScreen', () => {
     );
   });
 
-  /** Renders the screen on one deck whose report is empty, with the given save mock. */
-  const renderDeck = async (text = '4 Synthetic Bear') => {
-    const emptyReport: ValidationReport = {
+  /** Renders the screen on one deck whose report has only these entries, with a save mock. */
+  const renderDeck = async (
+    text = '4 Synthetic Bear',
+    entries: ValidationReport['entries'] = [],
+  ) => {
+    const report: ValidationReport = {
       format: 'modern',
-      entries: [],
+      entries,
       problems: [],
       totals: {
         deckCount: 0,
@@ -232,7 +235,7 @@ describe('DecksScreen', () => {
       format: 'modern',
       text,
     });
-    vi.spyOn(api, 'validateDeck').mockResolvedValue(emptyReport);
+    vi.spyOn(api, 'validateDeck').mockResolvedValue(report);
     const save = vi.spyOn(api, 'saveDeck').mockImplementation((slug, request) =>
       Promise.resolve({
         slug,
@@ -252,6 +255,30 @@ describe('DecksScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
     return save;
   };
+
+  it('shows the Attraction deck apart from the main deck', async () => {
+    const entry = (lineNumber: number, name: string, quantity: number, attraction: boolean) => ({
+      lineNumber,
+      section: 'deck' as const,
+      quantity,
+      typedName: name,
+      resolvedName: name,
+      oracleId: null,
+      printingId: null,
+      faceCount: 1,
+      flags: [],
+      supportStatus: { status: 'implemented' as const },
+      note: null,
+      attraction,
+    });
+    await renderDeck('4 Synthetic Bear', [
+      entry(1, 'Synthetic Bear', 4, false),
+      entry(2, 'Synthetic Ride', 1, true),
+      entry(3, 'Synthetic Slide', 1, true),
+    ]);
+    expect(await screen.findByText(/^Deck - 4 cards/)).toBeInTheDocument();
+    expect(screen.getByText(/^Attraction deck - 2 cards/)).toBeInTheDocument();
+  });
 
   it('shows a spinner on the running action and locks the other deck actions', async () => {
     await renderDeck();
@@ -446,5 +473,166 @@ describe('DecksScreen', () => {
       'Zeta Commander',
     ]);
     expect(namesIn(within(rail).getByRole('region', { name: 'Freeform' }))).toEqual(['Scratch']);
+  });
+
+  it('tells the player about circled colors [WB] and preserves the suffix when editing, saving and exporting', async () => {
+    const initialText = '1 Synthetic Spires [WB]\n59 Synthetic Plains';
+    const editedText = '1 Synthetic Spires [UB]\n59 Synthetic Plains';
+
+    vi.spyOn(api, 'listDecks').mockResolvedValue([
+      {
+        slug: 'circled-deck',
+        name: 'Circled Deck',
+        format: 'commander',
+        cardCount: 60,
+        problemCount: 0,
+        isLegal: true,
+      },
+    ]);
+    vi.spyOn(api, 'getDeck').mockResolvedValue({
+      slug: 'circled-deck',
+      name: 'Circled Deck',
+      format: 'commander',
+      text: initialText,
+    });
+    vi.spyOn(api, 'validateDeck').mockImplementation((req) => {
+      const suffix = req.text.includes('[UB]') ? 'UB' : 'WB';
+      return Promise.resolve({
+        format: req.format,
+        problems: [],
+        totals: {
+          deckCount: 60,
+          sideboardCount: 0,
+          commanderCount: 0,
+          unknownCount: 0,
+          illegalCount: 0,
+          notImplementedDistinct: 0,
+          notPlannedDistinct: 0,
+          totalDistinctCards: 2,
+          problemsCount: 0,
+        },
+        entries: [
+          {
+            lineNumber: 1,
+            section: 'deck',
+            quantity: 1,
+            typedName: 'Synthetic Spires',
+            resolvedName: 'Synthetic Spires',
+            oracleId: 'spires-oracle-id',
+            printingId: 'spires-printing-id',
+            faceCount: 1,
+            flags: [],
+            supportStatus: { status: 'implemented' },
+            note: null,
+            circled: suffix,
+          },
+          {
+            lineNumber: 2,
+            section: 'deck',
+            quantity: 59,
+            typedName: 'Synthetic Plains',
+            resolvedName: 'Synthetic Plains',
+            oracleId: 'plains-oracle-id',
+            printingId: 'plains-printing-id',
+            faceCount: 1,
+            flags: [],
+            supportStatus: { status: 'implemented' },
+            note: null,
+          },
+        ],
+      });
+    });
+    vi.spyOn(api, 'fetchCardDetail').mockResolvedValue({
+      oracleId: 'spires-oracle-id',
+      name: 'Synthetic Spires',
+      layout: 'normal',
+      manaCost: '',
+      cmc: 0,
+      typeLine: 'Land',
+      oracleText: '{T}: Add one mana of either circled color.',
+      colors: [],
+      colorIdentity: [],
+      keywords: [],
+      legalities: { commander: 'legal' },
+      power: null,
+      toughness: null,
+      loyalty: null,
+      defense: null,
+      defaultPrintingId: 'spires-printing-id',
+      faces: [],
+      rulings: [],
+    });
+    const save = vi.spyOn(api, 'saveDeck').mockImplementation((slug, request) =>
+      Promise.resolve({
+        slug,
+        name: request.name ?? 'Circled Deck',
+        format: request.format,
+        text: request.text,
+      }),
+    );
+
+    const exportedBlobs: Blob[] = [];
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockImplementation((obj: Blob | MediaSource) => {
+        if (obj instanceof Blob) {
+          exportedBlobs.push(obj);
+        }
+        return 'blob:test-export';
+      });
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    render(
+      <MemoryRouter initialEntries={['/decks/circled-deck']}>
+        <Routes>
+          <Route path="/decks/:slug" element={<DecksScreen cardData={dummyCardData} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    // Decks screen tells the player about circled colors in the notice, tile flag, and CardViewer.
+    const notice = await screen.findByRole('note', { name: 'Circled colors notice' });
+    expect(notice).toHaveTextContent('Synthetic Spires [WB]');
+    expect(notice).toHaveTextContent('Commander color identity');
+
+    const spiresTile = screen.getByRole('button', { name: '1 copy of Synthetic Spires' });
+    expect(within(spiresTile).getByText('[WB]')).toBeInTheDocument();
+
+    const viewer = screen.getByRole('complementary', { name: 'Details for Synthetic Spires' });
+    expect(viewer).toHaveTextContent('Circled colors');
+    expect(viewer).toHaveTextContent('[WB]');
+
+    // Editing and saving preserves the suffix.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit decklist' }));
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Decklist input' });
+    expect(textarea.value).toBe(initialText);
+    fireEvent.change(textarea, { target: { value: editedText } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith('circled-deck', {
+        name: 'Circled Deck',
+        format: 'commander',
+        text: editedText,
+      });
+    });
+
+    // Notice and tile update after editing.
+    await waitFor(() => {
+      expect(screen.getByRole('note', { name: 'Circled colors notice' })).toHaveTextContent(
+        'Synthetic Spires [UB]',
+      );
+    });
+
+    // Exporting preserves the [UB] suffix in the exported file.
+    fireEvent.click(screen.getByRole('button', { name: 'Export decklist' }));
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:test-export');
+    const exportedText = await exportedBlobs[0]?.text();
+    expect(exportedText).toBe(editedText);
   });
 });

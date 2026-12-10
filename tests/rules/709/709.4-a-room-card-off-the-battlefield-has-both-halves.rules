@@ -1,0 +1,26 @@
+rule 709.4
+title a Room card off the battlefield has the combined mana value of both halves
+
+card "Test Swamp" Land - Swamp
+card "Test Hall" {2}{W} Enchantment - Room: Creatures you control get +1/+1.
+card "Test Cellar" {1}{B} Enchantment - Room: When you unlock this door, you gain 2 life.
+multiface split "Test Hall // Test Cellar" = "Test Hall" + "Test Cellar"
+card "Test Raise Five" {B} Sorcery: Return target card with mana value 5 from your graveyard to your hand.
+card "Test Raise Zero" {B} Sorcery: Return target card with mana value 0 from your graveyard to your hand.
+
+test "a Room in the graveyard has mana value 5"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 graveyard: Test Hall // Test Cellar x1
+    and seat 1 hand: Test Raise Five x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise Five targeting seat 1 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Hall // Test Cellar x1
+
+test "a Room in the graveyard does not have mana value 0"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 graveyard: Test Hall // Test Cellar x1
+    and seat 1 hand: Test Raise Zero x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Raise Zero

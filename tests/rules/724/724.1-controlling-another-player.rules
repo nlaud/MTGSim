@@ -1,0 +1,109 @@
+rule 724.1
+rule 724.1a
+rule 724.1b
+rule 724.3
+rule 724.4
+rule 724.5
+rule 724.5a
+rule 724.6
+rule 724.8
+rule 724.9
+title A player controlled for a turn has their choices made by the controlling player, who uses only the controlled player's resources
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Reins" {W} Sorcery: You control target opponent during that player's next turn.
+card "Test Other Reins" {U} Sorcery: You control target opponent during that player's next turn.
+card "Test Self Reins" {W} Sorcery: You control target player during that player's next turn
+card "Test Spark" {W} Instant: ~ deals 2 damage to any target.
+card "Test Bear" {1}{W} Creature - Bear 2/2
+
+test "the controlling player answers the controlled player's decisions during that player's next turn"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Reins x1
+    and seat 2 battlefield: Test Plains x2
+    and seat 2 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reins targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    then seat 1 decides for seat 2
+    and seat 1 sees the hand of seat 2
+    and seat 2 does not see the hand of seat 1
+    when seat 2 casts Test Bear
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 1 hand has Test Bear x0
+    given turn 3 main1, seat 1
+    then seat 1 decides for seat 1
+
+test "the controlling player keeps making their own decisions, and in their own hand"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Reins x1, Test Spark x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reins targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 1
+    then seat 1 decides for seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "a newer control effect replaces an older one"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Reins x1
+    and seat 3 battlefield: Test Island x1
+    and seat 3 hand: Test Other Reins x1
+    and seat 2 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reins targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 main1, seat 3
+    when seat 3 casts Test Other Reins targeting seat 2
+    and seat 3 pays automatically
+    and all pass
+    given turn 5 main1, seat 2
+    then seat 3 decides for seat 2
+
+test "a control effect waits for the turn the affected player actually takes"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Reins x1
+    and seat 2 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reins targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 main1, seat 1
+    then seat 1 decides for seat 1
+    given turn 4 main1, seat 2
+    then seat 1 decides for seat 2
+
+test "an effect can give a player control of themselves"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Self Reins x1
+    and seat 2 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Self Reins targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 main1, seat 1
+    then seat 1 decides for seat 1
+
+test "the controlling player cannot make the controlled player concede, but the player still can"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Reins x1
+    and seat 2 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reins targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 concedes
+    then seat 2 has lost

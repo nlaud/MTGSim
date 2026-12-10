@@ -1,0 +1,61 @@
+rule 802.2
+rule 802.2a
+title All opponents are defending players and defending player refers to the player a creature attacks
+
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Biter" {1}{R} Creature - Gremlin 2/2: Whenever this creature attacks, defending player loses 3 life.
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Sage" {2}{W} Legendary Planeswalker - Sage loyalty 4
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Snipe" {1}{B} Instant: Destroy target attacking creature. Defending player loses 2 life.
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+
+test "all opponents are defending players and each creature chooses the one it attacks"
+    given seat 1 battlefield: Test Ogre x1, Test Squire x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 and Test Squire against seat 3
+    and all pass
+    then seat 2 life is 17
+    and seat 3 life is 18
+
+test "a defending player in a trigger is the player that creature attacks"
+    given seat 1 battlefield: Test Biter x2
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Biter against seat 2 and Test Biter against seat 3
+    and all pass
+    then seat 2 life is 15
+    and seat 3 life is 15
+
+test "defending player for a creature attacking a planeswalker is that planeswalker's controller"
+    given seat 1 battlefield: Test Biter x1
+    and seat 2 battlefield: Test Sage x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Biter against planeswalker Test Sage
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then seat 2 life is 17
+    and seat 3 life is 20
+    when all pass
+    then Test Sage has 2 loyalty counters
+
+test "defending player still refers to that player after the attacking creature leaves combat"
+    given seat 1 battlefield: Test Ogre x1, Test Squire x1
+    and seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Snipe x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 and Test Squire against seat 3
+    and seat 1 casts Test Snipe targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 graveyard has Test Ogre x1
+    and seat 2 life is 18
+    and seat 3 life is 18

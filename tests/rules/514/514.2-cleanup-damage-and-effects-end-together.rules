@@ -1,0 +1,54 @@
+rule 514.2
+rule 514.3
+rule 514.3a
+title Damage and until end of turn effects end together in the cleanup step, no player gets priority unless something happens, and a trigger in cleanup gives priority and begins another cleanup step
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Boost" {U} Instant: Target creature gets +2/+3 until end of turn.
+card "Test Zap" {R} Instant: Test Zap deals 4 damage to target creature.
+card "Test Filler" {0} Artifact - Token
+card "Test Penny" {1} Artifact: Whenever you discard a card, you gain 2 life.
+
+test "damage and the until end of turn effect that kept a creature alive end at the same time"
+    given seat 1 battlefield: Test Island x1, Test Mountain x1, Test Bear x1
+    and seat 1 hand: Test Boost x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Zap targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    given turn 1 endstep, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 "Test Bear" is 2/2
+
+test "no player gets priority in the cleanup step, so the next turn begins after the end step"
+    given seat 1 battlefield: Test Penny x1
+    and seat 1 life: 20
+    given turn 1 endstep, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 20
+    and the step is upkeep
+
+test "a trigger caused by the discard in the cleanup step gives the active player priority before the turn ends"
+    given seat 1 battlefield: Test Penny x1
+    and seat 1 hand: Test Filler x9
+    and seat 1 life: 20
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    then seat 1 is asked to discard
+    when seat 1 discards Test Filler, Test Filler
+    then the stack has Test Penny
+    when all pass
+    then seat 1 life is 24
+    and the step is cleanup
+    when all pass
+    then the step is upkeep

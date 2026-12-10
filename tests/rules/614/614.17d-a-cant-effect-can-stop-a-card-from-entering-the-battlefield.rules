@@ -1,0 +1,27 @@
+rule 614.17d
+title An effect that says cards cannot enter the battlefield keeps them where they are
+
+card "Test Gear" {1} Enchantment: You gain 1 life.
+card "Test Raise" {B} Sorcery: Return target enchantment card from your graveyard to the battlefield.
+card "Test Cage" {1} Artifact: Enchantment cards in graveyards can't enter the battlefield.
+card "Test Swamp" Land - Swamp
+
+test "without the cage the creature card returns"
+    given seat 1 hand: Test Raise x1
+    and seat 1 graveyard: Test Gear x1
+    and seat 1 battlefield: Test Swamp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Gear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Gear x1, Test Swamp x1 tapped
+
+test "with the cage the creature card stays in the graveyard"
+    given seat 1 hand: Test Raise x1
+    and seat 1 graveyard: Test Gear x1
+    and seat 1 battlefield: Test Swamp x1, Test Cage x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Gear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Gear x1

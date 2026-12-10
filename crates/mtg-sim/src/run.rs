@@ -126,7 +126,7 @@ pub fn execute(
                 bots.clone(),
             )
             .with_commanders(spec.commander_table.clone(), spec.companion_table.clone())
-            .with_deck_names(plan.deck_slugs.clone());
+            .with_deck_names(plan.deck_names.clone());
             Some(
                 PackSink::spawn(&dir.join(PACK_FILE), header)
                     .map_err(|e| format!("cannot write replays: {e}"))?,
@@ -176,6 +176,7 @@ pub fn execute(
             keep: keep_text,
             kept_games,
             decks: plan.deck_slugs.clone(),
+            deck_names: plan.deck_names.clone(),
             bots,
         },
         timing: Timing {

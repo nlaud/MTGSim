@@ -33,7 +33,7 @@ function sampleGroup(): GroupView {
           sourceGroup: 2,
           sourceName: 'Synthetic Anthem',
           timestamp: 20n,
-          characteristic: 'Pt7cModify',
+          characteristic: 'Power and toughness',
           valueAfter: '3/3',
           duration: 'whileSourceOnBattlefield',
           grantedKeywords: [],
@@ -44,7 +44,7 @@ function sampleGroup(): GroupView {
           sourceGroup: 2,
           sourceName: 'Synthetic Anthem',
           timestamp: 20n,
-          characteristic: 'Ability',
+          characteristic: 'Abilities',
           valueAfter: '["trample"]',
           duration: 'whileSourceOnBattlefield',
           grantedKeywords: ['trample'],
@@ -83,6 +83,26 @@ describe('WhyInspectorDialog', () => {
     fireEvent.click(screen.getByRole('tab', { name: /abilities/i }));
     expect(screen.getByText('Layer 6 (Ability)')).toBeInTheDocument();
     expect(screen.queryByText('Layer 7c (Modify P/T)')).not.toBeInTheDocument();
+  });
+
+  it('moves between the tabs with the arrow keys, Home and End', () => {
+    render(
+      <WhyInspectorDialog group={sampleGroup()} cardName="Synthetic Bear" onClose={vi.fn()} />,
+    );
+    const all = screen.getByRole('tab', { name: 'All' });
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    const pt = screen.getByRole('tab', { name: 'Power & Toughness' });
+    expect(pt).toHaveAttribute('aria-selected', 'true');
+    expect(pt).toHaveFocus();
+    fireEvent.keyDown(pt, { key: 'ArrowLeft' });
+    expect(all).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(all, { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Controller' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.keyDown(all, { key: 'Home' });
+    expect(all).toHaveAttribute('aria-selected', 'true');
   });
 
   it('closes on Space key', () => {

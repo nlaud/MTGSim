@@ -1,0 +1,27 @@
+rule 614.7
+rule 614.7a
+title A replacement effect that has no event to replace does nothing, and zero damage is no damage event
+
+card "Test Plains" Land - Plains
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Booster" {W} Artifact: If a source would deal damage to you, it deals that much damage plus 2 instead.
+card "Test Scorch" {R} Instant: ~ deals 1 damage to target player.
+card "Test Mountain" Land - Mountain
+
+test "a zero power attacker deals no damage so the booster adds nothing"
+    given seat 1 battlefield: Test Booster x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Wall against seat 1
+    and all pass
+    then seat 1 life is 20
+
+test "one damage becomes three"
+    given seat 1 battlefield: Test Booster x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 17

@@ -9,8 +9,53 @@ use crate::qty::Qty;
 use crate::replay::FreeMulligan;
 use crate::turn::{Phase, Step};
 use crate::zone::ZoneId;
+use mtg_ir::{Ability, OpeningHandAbility};
 
 impl Game {
+    fn opening_hand_ability_of(&self, state: &ObjectState) -> Option<OpeningHandAbility> {
+        let ObjectKind::Card(card_id) = &state.kind else {
+            return None;
+        };
+        let def = self.catalog.get(card_id)?;
+        def.face.abilities.iter().find_map(|ab| match ab {
+            Ability::OpeningHand(oh) => Some(oh.clone()),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn opening_hand_exile_and_draw_cards(&self, seat: usize) -> Vec<GroupId> {
+        self.players[seat]
+            .hand
+            .groups
+            .iter()
+            .filter(|g| {
+                matches!(
+                    self.opening_hand_ability_of(&g.state),
+                    Some(OpeningHandAbility::MulliganExileAndDraw)
+                )
+            })
+            .map(|g| g.id)
+            .collect()
+    }
+
+    pub(crate) fn opening_hand_action_cards(&self, seat: usize) -> Vec<GroupId> {
+        self.players[seat]
+            .hand
+            .groups
+            .iter()
+            .filter(|g| {
+                !self.players[seat].revealed_opening_cards.contains(&g.id)
+                    && matches!(
+                        self.opening_hand_ability_of(&g.state),
+                        Some(
+                            OpeningHandAbility::BeginOnBattlefield
+                                | OpeningHandAbility::Reveal { .. }
+                        )
+                    )
+            })
+            .map(|g| g.id)
+            .collect()
+    }
     pub(crate) fn redraw_opening_hand(&mut self, seat: usize) {
         let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
         let library_runs = std::mem::take(&mut self.players[seat].library.runs);
@@ -37,18 +82,22 @@ impl Game {
         self.draw_cards(seat, self.config.starting_hand_size);
     }
 
-    pub(crate) fn mulligans_owed(&self, seat: usize) -> usize {
+    fn effective_mulligans(&self, seat: usize) -> usize {
         let taken = self.players[seat].mulligan_count as usize;
         let is_first_free = match self.config.free_mulligan {
             FreeMulligan::Never => false,
             FreeMulligan::Multiplayer => self.players.len() > 2,
             FreeMulligan::Always => true,
         };
-        let owed = if is_first_free {
+        if is_first_free {
             taken.saturating_sub(1)
         } else {
             taken
-        };
+        }
+    }
+
+    pub(crate) fn mulligans_owed(&self, seat: usize) -> usize {
+        let owed = self.effective_mulligans(seat);
         let hand = self.players[seat]
             .hand
             .total_count()
@@ -119,7 +168,7 @@ impl Game {
         match req {
             DecisionRequest::Mulligan { seat, .. } => {
                 let seat = *seat;
-                if self.players[seat].mulligan_count as usize >= self.config.starting_hand_size {
+                if self.effective_mulligans(seat) >= self.config.starting_hand_size {
                     return Err(DecisionError::InvalidDecision(
                         "No cards left to mulligan".to_string(),
                     ));
@@ -204,6 +253,167 @@ impl Game {
             )),
         }
     }
+
+    /// Exiles the opening hand and draws that many cards any time a mulligan could be taken
+    /// (rule 103.5b). Does not count as taking a mulligan; the seat still decides Keep/Mulligan.
+    pub(crate) fn apply_mulligan_exile_and_draw(
+        &mut self,
+        card_id: GroupId,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let DecisionRequest::Mulligan { seat, .. } = req else {
+            return Err(DecisionError::InvalidDecision(
+                "MulliganExileAndDraw is only valid during mulligan declaration".to_string(),
+            ));
+        };
+        let seat = *seat;
+        let allowed = self.opening_hand_exile_and_draw_cards(seat);
+        if !allowed.contains(&card_id) {
+            return Err(DecisionError::ObjectNotFound(card_id.0));
+        }
+
+        let count = self.players[seat]
+            .hand
+            .total_count()
+            .to_usize()
+            .unwrap_or(0);
+        let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
+        for g in hand_groups {
+            self.lki.record(g.id, g.state.clone(), ZoneId::Hand(seat));
+            let new_gid = self.gen_group_id();
+            self.exile.insert(g.state, g.qty, false, new_gid);
+        }
+
+        self.draw_cards(seat, count);
+        self.decision_log
+            .push(Decision::MulliganExileAndDraw { card_id });
+        self.log_events.push(LogEvent::Note(format!(
+            "Seat {} exiles their opening hand and draws {count} card{}",
+            seat + 1,
+            if count == 1 { "" } else { "s" }
+        )));
+        Ok(())
+    }
+
+    /// Performs an opening-hand action after mulligans complete, or finishes them when `None`
+    /// (rules 103.6, 103.6a, 103.6b).
+    pub(crate) fn apply_opening_hand_action(
+        &mut self,
+        card_id: Option<GroupId>,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let DecisionRequest::OpeningHandActions { seat, .. } = req else {
+            return Err(DecisionError::InvalidDecision(
+                "OpeningHandAction is only valid during opening-hand actions".to_string(),
+            ));
+        };
+        let seat = *seat;
+
+        let Some(gid) = card_id else {
+            self.players[seat].opening_hand_done = true;
+            self.decision_log
+                .push(Decision::OpeningHandAction { card_id: None });
+            return Ok(());
+        };
+
+        if !self.opening_hand_action_cards(seat).contains(&gid) {
+            return Err(DecisionError::ObjectNotFound(gid.0));
+        }
+        let group = self.players[seat]
+            .hand
+            .find(gid)
+            .ok_or(DecisionError::ObjectNotFound(gid.0))?
+            .clone();
+        let Some(oh) = self.opening_hand_ability_of(&group.state) else {
+            return Err(DecisionError::InvalidDecision(
+                "Card has no opening-hand action".to_string(),
+            ));
+        };
+        let name = self.object_name(&group.state);
+
+        match oh {
+            OpeningHandAbility::BeginOnBattlefield => {
+                let new_split_id = self.gen_group_id();
+                let mut split = self.players[seat]
+                    .hand
+                    .split_off(gid, &Qty::ONE, new_split_id)
+                    .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+                self.lki
+                    .record(gid, split.state.clone(), ZoneId::Hand(seat));
+                split.state.summoning_sick = true;
+                split.state.timestamp = crate::object::Stamp(self.gen_timestamp());
+                let bf_gid = self.gen_group_id();
+                self.battlefield
+                    .insert(split.state, Qty::ONE, false, bf_gid);
+                self.bump_characteristics_generation();
+                self.log_events.push(LogEvent::Note(format!(
+                    "Seat {} begins the game with {name} on the battlefield",
+                    seat + 1
+                )));
+            }
+            OpeningHandAbility::Reveal { effects } => {
+                let revealed_gid = if group.qty > Qty::ONE {
+                    let new_split_id = self.gen_group_id();
+                    let split = self.players[seat]
+                        .hand
+                        .split_off(gid, &Qty::ONE, new_split_id)
+                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+                    let pin_gid = self.gen_group_id();
+                    self.players[seat]
+                        .hand
+                        .insert(split.state, Qty::ONE, true, pin_gid);
+                    pin_gid
+                } else {
+                    gid
+                };
+                self.players[seat].revealed_opening_cards.push(revealed_gid);
+                if !effects.is_empty() {
+                    let id = self.next_effect_id;
+                    self.next_effect_id += 1;
+                    self.delayed_triggers.push(crate::triggers::DelayedTrigger {
+                        id,
+                        source: revealed_gid,
+                        controller: seat,
+                        ability: mtg_ir::TriggeredAbility {
+                            trigger: mtg_ir::trigger::Trigger::Phase {
+                                step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
+                                whose: mtg_ir::trigger::PlayerFilter::Any,
+                            },
+                            effects,
+                            optional: false,
+                            intervening_if: None,
+                            limit: None,
+                        },
+                        one_shot: true,
+                        until_end_of_turn: false,
+                        object: None,
+                        x_value: None,
+                        granter: None,
+                    });
+                }
+                self.log_events.push(LogEvent::Note(format!(
+                    "Seat {} reveals {name} from their opening hand",
+                    seat + 1
+                )));
+            }
+            OpeningHandAbility::MulliganExileAndDraw => {
+                return Err(DecisionError::InvalidDecision(
+                    "MulliganExileAndDraw is not an opening-hand action after mulligans"
+                        .to_string(),
+                ));
+            }
+        }
+
+        self.decision_log
+            .push(Decision::OpeningHandAction { card_id: Some(gid) });
+        Ok(())
+    }
 }
 
 impl Game {
@@ -214,9 +424,11 @@ impl Game {
                 let seat = (self.starting_player + i) % player_count;
                 let player = &self.players[seat];
                 if !player.lost && !player.declared_keep && !player.mulligan_pending {
+                    let exile_cards = self.opening_hand_exile_and_draw_cards(seat);
                     let req = DecisionRequest::Mulligan {
                         seat,
                         mulligan_count: player.mulligan_count,
+                        exile_and_draw_cards: (!exile_cards.is_empty()).then_some(exile_cards),
                     };
                     self.pending_request = Some(req.clone());
                     return Some(req);
@@ -257,7 +469,30 @@ impl Game {
             }
         }
 
+        // Opening-hand actions after mulligans complete, starting with the starting player
+        // (rules 101.4e, 103.6).
+        for i in 0..player_count {
+            let seat = (self.starting_player + i) % player_count;
+            if !self.players[seat].lost && !self.players[seat].opening_hand_done {
+                let cards = self.opening_hand_action_cards(seat);
+                if cards.is_empty() {
+                    self.players[seat].opening_hand_done = true;
+                } else {
+                    let req = DecisionRequest::OpeningHandActions { seat, cards };
+                    self.pending_request = Some(req.clone());
+                    return Some(req);
+                }
+            }
+        }
+
+        // Revealed opening-hand cards remain revealed only until the first turn begins (103.6b).
+        for p in &mut self.players {
+            p.revealed_opening_cards.clear();
+        }
         self.stage = GameStage::Play;
+        // Just before the first untap step, a restart puts its cards onto the battlefield
+        // (rule 728.4).
+        self.put_restart_cards_onto_battlefield();
         self.turn_number = 1;
         self.active_player = self.starting_player;
         self.step = Step::Untap;

@@ -1,0 +1,24 @@
+rule 305.2a
+title An effect that raises the number of lands a player can play lets them play more lands
+
+card "Test Forest" Basic Land - Forest
+card "Test Mountain" Basic Land - Mountain
+card "Test Field" {1}{G} Enchantment: You may play an additional land each turn.
+
+test "an effect that raises the number of lands a player can play lets them play more lands"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Field x1, Test Mountain x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Field
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 plays the land Test Mountain
+    and seat 1 plays the land Test Mountain
+    then seat 1 battlefield has Test Mountain x2
+    and seat 1 is refused playing the land Test Mountain
+
+test "without the effect a player plays one land"
+    given seat 1 hand: Test Mountain x2
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Mountain
+    then seat 1 is refused playing the land Test Mountain

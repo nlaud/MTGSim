@@ -1,0 +1,41 @@
+rule 607.2g
+title An ability that refers to the amount paid as the permanent entered refers only to that payment
+
+card "Test Mass" {1} Creature - Golem 0/0: As Test Mass enters, pay any amount of life. ~'s power and toughness are each equal to the life paid as it entered.
+card "Test Engine" {1} Artifact: As Test Engine enters, pay any amount of life.\n{T}: You gain X life, where X is the life paid as Test Engine entered.
+card "Test Plains" Land - Plains
+
+test "the creature is as large as the life its controller paid as it entered"
+    given seat 1 hand: Test Mass x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mass
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option 7
+    then seat 1 life is 13
+    and Test Mass is 7/7
+
+test "paying nothing is allowed and the creature is 0/0"
+    given seat 1 hand: Test Mass x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mass
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option 0
+    then seat 1 life is 20
+    and seat 1 graveyard has Test Mass x1
+
+test "a second ability of the object reads the same payment"
+    given seat 1 hand: Test Engine x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Engine
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option 4
+    then seat 1 life is 16
+    when seat 1 activates Test Engine ability 1
+    and all pass
+    then seat 1 life is 20

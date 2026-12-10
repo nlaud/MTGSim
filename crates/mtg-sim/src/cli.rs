@@ -297,6 +297,8 @@ Companion
 pub struct RunPlan {
     pub spec: BatchSpec,
     pub deck_slugs: Vec<String>,
+    /// The name of each deck, in the order of `deck_slugs`, such as the name of a saved deck.
+    pub deck_names: Vec<String>,
     pub entrant_labels: Vec<String>,
     pub format: FormatKey,
 }
@@ -419,6 +421,7 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
     };
     Ok(RunPlan {
         spec,
+        deck_names: loaded.iter().map(|d| d.name.clone()).collect(),
         deck_slugs: slugs,
         entrant_labels: labels,
         format,

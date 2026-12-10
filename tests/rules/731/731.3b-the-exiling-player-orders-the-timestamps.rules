@@ -1,0 +1,62 @@
+rule 731.3b
+title The player who exiles a merged permanent decides the timestamp order of its cards
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Reddener" {1}{G} Creature - Bear 2/2: Creatures you control are red.
+card "Test Bluer" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}\nCreatures you control are blue.
+card "Test Witness" {1}{G} Creature - Elf 2/2
+card "Test Blink" {U} Instant: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Banish" {U} Instant: Exile target creature.
+
+test "the card ordered last has the later timestamp when both return"
+    given seat 1 battlefield: Test Forest x3, Test Island x1, Test Reddener x1, Test Witness x1
+    and seat 1 hand: Test Bluer x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bluer (Mutate) targeting seat 1 "Test Reddener"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Reddener"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face Test Reddener
+    then seat 1 Test Witness is blue
+
+test "the other order gives the other result"
+    given seat 1 battlefield: Test Forest x3, Test Island x1, Test Reddener x1, Test Witness x1
+    and seat 1 hand: Test Bluer x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bluer (Mutate) targeting seat 1 "Test Reddener"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Reddener"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Test Bluer
+    then seat 1 Test Witness is red
+
+test "the player who exiles it decides, not the owner"
+    given seat 1 battlefield: Test Forest x3, Test Reddener x1
+    and seat 1 hand: Test Bluer x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bluer (Mutate) targeting seat 1 "Test Reddener"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Banish targeting seat 1 "Test Reddener"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 is asked to choose a face
+    when seat 2 chooses the face Test Bluer
+    then seat 1 exile has Test Bluer x1
+    and seat 1 exile has Test Reddener x1
+    and the stack is empty

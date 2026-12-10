@@ -1,0 +1,111 @@
+rule 732.1
+rule 732.1a
+rule 732.2
+rule 732.2a
+rule 732.2b
+rule 732.2c
+title The game becomes day or night, and the designation is checked at the start of each turn
+
+card "Test Plains" Land - Plains
+card "Test Sunrise" {W} Sorcery: It becomes day.
+card "Test Nightfall" {W} Sorcery: It becomes night.
+card "Test Sundown" {W} Sorcery: Day becomes night.
+card "Test Sunup" {W} Sorcery: Night becomes day.
+card "Test Spark" {W} Instant: You gain 1 life.
+
+test "the game starts with neither designation and keeps exactly one once it has one"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Sunrise x1, Test Nightfall x1
+    given turn 1 main1, seat 1
+    then the designation is neither
+    when seat 1 casts Test Sunrise
+    and seat 1 pays automatically
+    and all pass
+    then the designation is day
+    when seat 1 casts Test Nightfall
+    and seat 1 pays automatically
+    and all pass
+    then the designation is night
+
+test "day becomes night only when it is day"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Sundown x1
+    and the designation: day
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sundown
+    and seat 1 pays automatically
+    and all pass
+    then the designation is night
+
+test "day becomes night does nothing at night"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Sundown x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sundown
+    and seat 1 pays automatically
+    and all pass
+    then the designation is night
+
+test "night becomes day does nothing with neither designation"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Sunup x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sunup
+    and seat 1 pays automatically
+    and all pass
+    then the designation is neither
+
+test "night becomes day when it is night"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Sunup x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sunup
+    and seat 1 pays automatically
+    and all pass
+    then the designation is day
+
+test "day stays day when the last active player cast a spell"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Spark x1
+    and the designation: day
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is day
+
+test "spells of the other players do not keep it from becoming night"
+    given seat 1 battlefield: Test Plains x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Spark x1
+    and the designation: day
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Spark
+    and seat 2 pays automatically
+    and all pass
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is night
+
+test "night stays night when the last active player cast only one spell"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Spark x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is night
+
+test "with neither designation the check does nothing"
+    given seat 1 battlefield: Test Plains x1
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is neither

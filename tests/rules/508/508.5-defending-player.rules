@@ -1,0 +1,84 @@
+rule 508.5
+rule 508.5a
+rule 508.6
+rule 506.7
+title A defending player named by an attacking creature is the player it attacks, also after it leaves combat, and each attacker has its own; an attacked this turn check counts declared attackers only, and an ability can check that a creature had to attack
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Scourge" {1}{R} Creature - Human 0/2: Whenever Test Scourge attacks, defending player loses 2 life.
+card "Test Martyr" {1}{R} Creature - Human 0/1: When Test Martyr dies, defending player loses 3 life.
+card "Test Berserker" {1}{R} Creature - Human 2/2: Test Berserker attacks each combat if able.\nWhenever Test Berserker attacks, if it had to attack, you gain 2 life.
+card "Test Volunteer" {1}{R} Creature - Human 2/2: Whenever Test Volunteer attacks, if it had to attack, you gain 2 life.
+card "Test Zap" {R} Instant: Test Zap deals 3 damage to target creature.
+card "Test Watcher" {2}{R} Creature - Human 0/3: At the beginning of your end step, if you attacked this turn, you gain 3 life.
+
+test "each attacker has its own defending player in a game with several defenders"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Scourge x2
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Scourge against seat 2 and Test Scourge against seat 3
+    and seat 1 orders triggers 0, 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then seat 2 life is 18
+    and seat 3 life is 18
+
+test "the defending player of a creature that died is the player it was attacking"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Martyr x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Martyr against seat 3
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Martyr"
+    and seat 2 pays automatically
+    and all pass
+    then seat 3 life is 17
+    and seat 2 life is 20
+
+test "a creature that must attack had to attack and one that was free to stay home did not"
+    given seat 1 battlefield: Test Berserker x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Berserker against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 22
+
+test "a creature that was free to stay home did not have to attack"
+    given seat 1 battlefield: Test Volunteer x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Volunteer against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 20
+
+test "a player has attacked only when attackers were declared"
+    given seat 1 battlefield: Test Watcher x1, Test Bear x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 life is 23
+
+test "a player who declared no attackers has not attacked"
+    given seat 1 battlefield: Test Watcher x1, Test Bear x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 declares no attackers
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 life is 20

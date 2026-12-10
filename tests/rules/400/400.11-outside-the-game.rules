@@ -1,0 +1,30 @@
+rule 400.11
+rule 400.11a
+rule 400.11b
+rule 400.11c
+title Cards in a sideboard are outside the game, unaffected by spells until brought in, and stay in the game once brought in
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Delve" {W} Instant: Venture into the dungeon.
+card "Test Sweep" {2}{W} Sorcery: Destroy all creatures.
+card "Test Crypt" Dungeon: Test Entry -> Test Core: You gain 1 life.\nTest Core: You gain 2 life.
+
+test "cards outside the game are unaffected by spells until brought into the game, then remain in the game"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1
+    and seat 1 hand: Test Sweep x1, Test Delve x1
+    and seat 1 dungeons: Test Crypt
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has no dungeon
+    and seat 1 graveyard has Test Bear x1, Test Sweep x1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 dungeon is Test Crypt in room Test Entry
+    and seat 1 life is 21
+    given turn 2 main1, seat 2
+    then seat 1 dungeon is Test Crypt in room Test Entry

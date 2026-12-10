@@ -27,8 +27,35 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     // 2. Replace self references: card name and "this <type>"
     let mut result = normalized;
 
-    // Self tokens to replace
-    let mut self_phrases = vec![
+    let mut card_phrases = Vec::new();
+    let trimmed_name = card_name.trim();
+    if !trimmed_name.is_empty() {
+        card_phrases.push(trimmed_name.to_string());
+        // Legendary cards often refer to themselves by the shortened name before a comma
+        // (rule 201.5c), e.g. "Test Vora, the Bold" -> "Test Vora".
+        if let Some((first, _)) = trimmed_name.split_once(',') {
+            let first_trimmed = first.trim();
+            if first_trimmed.len() >= 3
+                && !matches!(
+                    first_trimmed.to_ascii_lowercase().as_str(),
+                    "the" | "and" | "for" | "you" | "all" | "any" | "one" | "two" | "its"
+                )
+            {
+                card_phrases.push(first_trimmed.to_string());
+            }
+        }
+    }
+    card_phrases.sort_by_key(|b| std::cmp::Reverse(b.len()));
+
+    // Inside a quoted granted ability, the granting card's name means the granter itself
+    // (rule 201.5a), while "this <type>" or "~" means the object that received the ability
+    // (rule 201.5b).
+    for phrase in card_phrases {
+        let shortened = phrase != trimmed_name;
+        result = replace_case_insensitive_quoted(&result, &phrase, "~", "~granter", shortened);
+    }
+
+    let mut this_phrases = vec![
         "this spell".to_string(),
         "this permanent".to_string(),
         "this creature".to_string(),
@@ -42,36 +69,48 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         "this equipment".to_string(),
         "this vehicle".to_string(),
         "this battle".to_string(),
+        "this class".to_string(),
+        "this saga".to_string(),
+        "this siege".to_string(),
+        "this spacecraft".to_string(),
+        "this mount".to_string(),
+        "this case".to_string(),
+        "this attraction".to_string(),
+        "this planet".to_string(),
+        "this room".to_string(),
     ];
+    this_phrases.sort_by_key(|b| std::cmp::Reverse(b.len()));
 
-    let trimmed_name = card_name.trim();
-    if !trimmed_name.is_empty() {
-        self_phrases.push(trimmed_name.to_string());
-        // For legendary cards, e.g. "Thalia, Guardian of Thraben", card text often refers to "Thalia"
-        if let Some((first, _)) = trimmed_name.split_once(',') {
-            let first_trimmed = first.trim();
-            if first_trimmed.len() >= 3 && !first_trimmed.contains(' ') {
-                self_phrases.push(first_trimmed.to_string());
-            }
-        }
-    }
-
-    // Sort by length descending so longer phrases match first
-    self_phrases.sort_by_key(|b| std::cmp::Reverse(b.len()));
-
-    for phrase in self_phrases {
-        result = replace_case_insensitive_word(&result, &phrase, "~");
+    for phrase in this_phrases {
+        result = replace_case_insensitive_quoted(&result, &phrase, "~", "~", false);
     }
 
     result
 }
 
-/// Case-insensitive whole-phrase replacement.
-fn replace_case_insensitive_word(text: &str, pattern: &str, replacement: &str) -> String {
+/// Case-insensitive whole-phrase replacement with distinct replacements outside and inside quotes.
+fn replace_case_insensitive_quoted(
+    text: &str,
+    pattern: &str,
+    outside_replacement: &str,
+    inside_replacement: &str,
+    shortened_name: bool,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut start = 0;
     let text_lower = text.to_lowercase();
     let pat_lower = pattern.to_lowercase();
+    let mut in_quotes = false;
+
+    let advance_quotes = |slice: &str, state: &mut bool| {
+        for ch in slice.chars() {
+            if ch == '"' {
+                *state = !*state;
+            } else if ch == '\n' {
+                *state = false;
+            }
+        }
+    };
 
     while let Some(idx) = text_lower[start..].find(&pat_lower) {
         let abs_idx = start + idx;
@@ -92,12 +131,29 @@ fn replace_case_insensitive_word(text: &str, pattern: &str, replacement: &str) -
             !next.is_alphanumeric()
         };
 
-        if left_ok && right_ok {
+        // A shortened name after "each" or an article names a type that the card shares, such
+        // as a planeswalker type, and not the card (rule 201.5c).
+        let names_a_type = shortened_name
+            && ["each ", "a ", "an ", "another "].iter().any(|word| {
+                text_lower[..abs_idx]
+                    .strip_suffix(word)
+                    .is_some_and(|before| !before.ends_with(char::is_alphanumeric))
+            });
+
+        advance_quotes(&text[start..abs_idx], &mut in_quotes);
+        if left_ok && right_ok && !names_a_type {
             out.push_str(&text[start..abs_idx]);
-            out.push_str(replacement);
+            // "named <name>" is about the name itself (rule 201.2), not about one object.
+            out.push_str(if in_quotes && !text_lower[..abs_idx].ends_with("named ") {
+                inside_replacement
+            } else {
+                outside_replacement
+            });
+            advance_quotes(&text[abs_idx..end_idx], &mut in_quotes);
             start = end_idx;
         } else {
             out.push_str(&text[start..end_idx]);
+            advance_quotes(&text[abs_idx..end_idx], &mut in_quotes);
             start = end_idx;
         }
     }
@@ -123,5 +179,42 @@ mod tests {
         let text = "When Synthetic Petal enters, sacrifice Synthetic Petal.";
         let norm = normalize_oracle_text(text, "Synthetic Petal");
         assert_eq!(norm, "When ~ enters, sacrifice ~.");
+    }
+
+    #[test]
+    fn test_normalize_shortened_legend_name() {
+        let text = "When Test Vora enters, put a +1/+1 counter on Test Vora.";
+        let norm = normalize_oracle_text(text, "Test Vora, the Bold");
+        assert_eq!(norm, "When ~ enters, put a +1/+1 counter on ~.");
+    }
+
+    #[test]
+    fn test_normalize_name_after_named_stays_a_name() {
+        let text = "Creatures have \"{T}: Count the permanents named Test Relic.\"";
+        let norm = normalize_oracle_text(text, "Test Relic");
+        assert_eq!(
+            norm,
+            "Creatures have \"{T}: Count the permanents named ~.\""
+        );
+    }
+
+    #[test]
+    fn test_normalize_shortened_name_used_as_a_type() {
+        let text = "Test Vora enters. Put a counter on each Test Vora you control.";
+        let norm = normalize_oracle_text(text, "Test Vora, the Bold");
+        assert_eq!(
+            norm,
+            "~ enters. Put a counter on each Test Vora you control."
+        );
+    }
+
+    #[test]
+    fn test_normalize_granter_name_inside_quotes() {
+        let text = "Equipped creature has \"{T}: Put a +1/+1 counter on this creature and a +1/+1 counter on Test Relic.\"";
+        let norm = normalize_oracle_text(text, "Test Relic");
+        assert_eq!(
+            norm,
+            "Equipped creature has \"{T}: Put a +1/+1 counter on ~ and a +1/+1 counter on ~granter.\""
+        );
     }
 }

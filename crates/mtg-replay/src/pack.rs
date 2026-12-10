@@ -52,6 +52,17 @@ pub struct PackHeader {
     /// packs without companions.
     #[serde(default)]
     pub companion_table: Vec<Option<String>>,
+    /// The sideboard of every deck of `deck_table` (rule 108.3b). Empty for packs without
+    /// sideboards.
+    #[serde(default)]
+    pub sideboard_table: Vec<Vec<String>>,
+    /// The stickers of every deck of `deck_table` (rule 123.2c). Empty for packs without them.
+    #[serde(default)]
+    pub sticker_table: Vec<Vec<String>>,
+    /// The colors circled for every deck of `deck_table` (rule 207.5). Empty for packs without
+    /// them.
+    #[serde(default)]
+    pub circle_table: Vec<Vec<(String, String)>>,
 }
 
 impl PackHeader {
@@ -69,6 +80,9 @@ impl PackHeader {
             deck_names: Vec::new(),
             commander_table: Vec::new(),
             companion_table: Vec::new(),
+            sideboard_table: Vec::new(),
+            sticker_table: Vec::new(),
+            circle_table: Vec::new(),
         }
     }
 
@@ -89,6 +103,17 @@ impl PackHeader {
         self.deck_names = deck_names;
         self
     }
+}
+
+/// The row of a deck table for each seat, or nothing when the pack has no such table.
+fn seat_rows<T: Clone + Default>(table: &[T], decks: &[u32]) -> Vec<T> {
+    if table.is_empty() {
+        return Vec::new();
+    }
+    decks
+        .iter()
+        .map(|&deck| table.get(deck as usize).cloned().unwrap_or_default())
+        .collect()
 }
 
 /// Index entry linking a game's metadata to its byte offset in the pack.
@@ -490,34 +515,11 @@ impl PackReader {
             )?;
             decks.push(deck.clone());
         }
-        let commanders = if self.header.commander_table.is_empty() {
-            Vec::new()
-        } else {
-            meta.decks
-                .iter()
-                .map(|&i| {
-                    self.header
-                        .commander_table
-                        .get(i as usize)
-                        .cloned()
-                        .unwrap_or_default()
-                })
-                .collect()
-        };
-        let companions = if self.header.companion_table.is_empty() {
-            Vec::new()
-        } else {
-            meta.decks
-                .iter()
-                .map(|&i| {
-                    self.header
-                        .companion_table
-                        .get(i as usize)
-                        .cloned()
-                        .flatten()
-                })
-                .collect()
-        };
+        let commanders = seat_rows(&self.header.commander_table, &meta.decks);
+        let companions = seat_rows(&self.header.companion_table, &meta.decks);
+        let sideboards = seat_rows(&self.header.sideboard_table, &meta.decks);
+        let stickers = seat_rows(&self.header.sticker_table, &meta.decks);
+        let circles = seat_rows(&self.header.circle_table, &meta.decks);
 
         let mut config = self.header.format_config.clone();
         if !meta.decks.is_empty() {
@@ -531,6 +533,11 @@ impl PackReader {
             decks,
             commanders,
             companions,
+            sideboards,
+            stickers,
+            circles,
+            // Runs choose no colors for their commanders.
+            commander_colors: Vec::new(),
             seed: meta.seed,
             decisions,
         })

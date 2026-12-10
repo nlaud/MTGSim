@@ -23,6 +23,11 @@ pub struct DecklistEntry {
     pub name: String,
     pub set: Option<String>,
     pub collector_number: Option<String>,
+    /// The colors circled for the card, as letters such as "WB", written as `[WB]` after the
+    /// name (rule 207.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub circled: Option<String>,
     pub raw_line: String,
 }
 
@@ -112,6 +117,7 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
         };
 
         // 6. Parse card line: [qty[x]] <card name> [(SET) NUM]
+        let (card_line_text, circled) = split_circled(card_line_text);
         match parse_card_line(card_line_text) {
             Some((quantity, name, set, collector_number)) => {
                 entries.push(DecklistEntry {
@@ -121,6 +127,7 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
                     name,
                     set,
                     collector_number,
+                    circled,
                     raw_line: line.to_string(),
                 });
             }
@@ -139,6 +146,23 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
         entries,
         errors,
     }
+}
+
+/// Splits a trailing `[WB]` token, the colors circled for the card, off a card line.
+fn split_circled(text: &str) -> (&str, Option<String>) {
+    let Some(open) = text.rfind('[') else {
+        return (text, None);
+    };
+    let tail = &text[open..];
+    let letters = tail.trim_start_matches('[').trim_end_matches(']');
+    let valid = tail.ends_with(']')
+        && !letters.is_empty()
+        && letters.len() <= 5
+        && letters.chars().all(|c| "WUBRGwubrg".contains(c));
+    if !valid {
+        return (text, None);
+    }
+    (text[..open].trim_end(), Some(letters.to_ascii_uppercase()))
 }
 
 fn parse_card_line(text: &str) -> Option<(u32, String, Option<String>, Option<String>)> {
@@ -240,5 +264,17 @@ mod tests {
         assert_eq!(parsed.suggested_name.as_deref(), Some("Synthetic Aggro"));
         assert_eq!(parsed.entries.len(), 1);
         assert_eq!(parsed.entries[0].name, "Synthetic Bear");
+    }
+
+    #[test]
+    fn test_circled_colors_suffix() {
+        let parsed = parse_decklist(
+            "1 Test Spires [wb]
+2 Test Bear [Q]
+",
+        );
+        assert_eq!(parsed.entries[0].name, "Test Spires");
+        assert_eq!(parsed.entries[0].circled.as_deref(), Some("WB"));
+        assert_eq!(parsed.entries[1].circled, None);
     }
 }

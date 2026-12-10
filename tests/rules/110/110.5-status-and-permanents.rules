@@ -1,0 +1,25 @@
+rule 110.1
+rule 110.3
+rule 110.5b
+rule 110.5c
+title A permanent enters untapped with the characteristics of its card and keeps its status
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a permanent enters untapped with the printed power and toughness"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is untapped
+    and Test Bear is 2/2
+
+test "a permanent keeps its status until something changes it"
+    given seat 1 battlefield: Test Bear tapped x1
+    given turn 1 main1, seat 1
+    then Test Bear is tapped
+    given turn 1 end, seat 1
+    then Test Bear is tapped

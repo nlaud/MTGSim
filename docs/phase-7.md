@@ -33,12 +33,16 @@ Wave 0 creates the baseline for parallel streams in later waves.
 
 ### Wave 1: Core Rules
 
+Wave 1 is done.
 Four parallel streams implement and test core rules sections.
 Stream R1 covers rules 100-123 and 200-213.
 Stream R2 covers rules 300-310, 400-406, 408, and 500-514.
 Stream R3 covers rules 600-616.
 Stream R4 covers rules 700, 703-729, 731-734, 800-802, 806, and 903.
 Each stream works in dedicated engine and test modules to avoid merge conflicts.
+Two more streams, F1 and F2, built the rules that needed work across sections.
+Outside rules 701 and 702, 33 rule numbers in scope are still untested, and all of them wait for a mechanic of Wave 2.
+`cargo xtask rules-coverage` lists them.
 
 ### Wave 2: Keywords
 
@@ -47,6 +51,11 @@ Stream K1 covers rule 701 (keyword actions).
 Stream K2 covers rules 702.1-702.98.
 Stream K3 covers rules 702.99 onwards.
 Each keyword receives subrule tests, IR representations, dedicated engine logic, Oracle grammar, and table UI support.
+Wave 2 also adds an exile pile for each player to the table, because many keywords use exile (suspend, foretell, plot).
+Abilities that are activated from the hand become possible.
+The four rooms of the Undercity that do nothing yet get their effects.
+Wave 2 also adds the actions that look into a library: searching a library, looking at or revealing the top cards of a library, and choosing among those cards.
+Many keywords and dungeon rooms use them, and the table gets a dialog for each of them.
 Keyword logic lives in `crates/mtg-core/src/keywords/<name>.rs` and `crates/mtg-core/src/actions/<name>.rs`.
 
 ### Wave 3: Card Coverage
