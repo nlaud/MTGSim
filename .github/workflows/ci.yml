@@ -15,12 +15,22 @@ concurrency:
 permissions:
   contents: read
 
+# sccache stores the output of rustc calls in the GitHub Actions cache, so a crate that a PR did not change is not compiled again.
+# It runs beside Swatinem/rust-cache, which restores the dependencies: with both, clippy takes about half as long as with sccache alone.
+# sccache cannot cache test binaries or incremental builds, so incremental builds are off.
+# A job that compiles Rust needs the sccache step, because RUSTC_WRAPPER names a program that the step installs.
+env:
+  CARGO_INCREMENTAL: 0
+  RUSTC_WRAPPER: sccache
+  SCCACHE_GHA_ENABLED: 'true'
+
 jobs:
   content:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - run: cargo xtask content-check
 
   rust:
@@ -31,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: taiki-e/install-action@nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -50,6 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -83,6 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -142,6 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: taiki-e/install-action@nextest
       - uses: actions/cache@v6
         with:
@@ -162,4 +176,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - run: cargo run --release -p mtg-sim -- bench-check
