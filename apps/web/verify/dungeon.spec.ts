@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from '../e2e/fixtures';
 import type { SeatView } from '../src/generated/SeatView';
 import {
   CARD,

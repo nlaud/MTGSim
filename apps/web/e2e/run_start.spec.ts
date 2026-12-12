@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { seedDeck, syncCards } from './table_helpers';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { povSelect, seedDeck, syncCards } from './table_helpers';
 
 const DECK = 'Follow Decision Deck';

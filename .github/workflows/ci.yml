@@ -74,7 +74,9 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  e2e:
+  # The servers and the web app are built once. Each e2e shard downloads them, so a shard needs
+  # no Rust toolchain and no build.
+  e2e-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -85,10 +87,51 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter web exec playwright install --with-deps chromium
-      # Compile both fake-scryfall and mtg-server first, so that the Playwright readiness wait only covers start-up.
       - run: cargo build --profile e2e -p fake-scryfall -p mtg-server
-      - run: pnpm e2e
+      - run: pnpm build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-build
+          path: |
+            target/e2e/mtg-server
+            target/e2e/fake-scryfall
+            apps/web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  e2e-shard:
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      E2E_PREBUILT: '1'
+      E2E_WORKERS: '4'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web exec playwright install --with-deps chromium
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-build
+      # An artifact does not keep the execute bit.
+      - run: chmod +x target/e2e/mtg-server target/e2e/fake-scryfall
+      - run: pnpm --filter web exec playwright test --shard=${{ matrix.shard }}/6
+
+  # The one check that branch rules name: it passes when every shard passes.
+  e2e:
+    if: always()
+    needs: e2e-shard
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.e2e-shard.result }}" = success
 
   real-data:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

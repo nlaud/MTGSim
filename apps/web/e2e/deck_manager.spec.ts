@@ -1,5 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { takeScreenshot } from './table_helpers';
+
+// The first test downloads the card data, so this file's server starts with none, and the
+// tests that follow use what it downloaded.
+test.use({ cardData: 'none' });
+test.describe.configure({ mode: 'serial' });
 
 /** Creates a deck, which opens the decklist editor, and returns the editor's text box. */
 async function newDeckEditor(page: Page) {

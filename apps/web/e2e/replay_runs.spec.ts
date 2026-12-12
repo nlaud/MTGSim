@@ -1,13 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { binary } from './servers';
 import { seedDeck, syncCards } from './table_helpers';
 
-const SERVER_PORT = process.env.E2E_SERVER_PORT ?? '7898';
-const ROOT = path.resolve(import.meta.dirname, '../../..');
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
-const RUNS_DIR = path.join(ROOT, 'target', 'e2e-runs');
 const RUN_NAME = 'e2e-run';
 const DECK_NAME = 'Run Replay Deck';
 const SEAT_COUNTS = [2, 3, 4];
@@ -17,6 +16,8 @@ const GAMES = SEAT_COUNTS.length * REPEAT;
 
 /** Plays a game on the server with passes only and returns its replay as a JSON file. */
 async function playReplay(
+  serverUrl: string,
+  serverDir: string,
   request: APIRequestContext,
   seats: number,
   decisions: number,
@@ -34,7 +35,7 @@ async function playReplay(
   expect(res.ok()).toBeTruthy();
   const { gameId } = (await res.json()) as { gameId: string };
   const ws = new WebSocket(
-    `ws://127.0.0.1:${SERVER_PORT}/api/games/${encodeURIComponent(gameId)}/ws?view=full`,
+    `ws://${new URL(serverUrl).host}/api/games/${encodeURIComponent(gameId)}/ws?view=full`,
   );
   await new Promise<void>((resolve, reject) => {
     let count = 0;
@@ -67,8 +68,7 @@ async function playReplay(
   await new Promise((r) => setTimeout(r, 300));
   const replay = await request.get(`/api/games/${encodeURIComponent(gameId)}/replay`);
   expect(replay.ok()).toBeTruthy();
-  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  const file = path.join(SCREENSHOT_DIR, `run-replay-${seats.toString()}seat.json`);
+  const file = path.join(serverDir, `run-replay-${seats.toString()}seat.json`);
   fs.writeFileSync(file, await replay.text(), 'utf-8');
   return file;
 }
@@ -80,37 +80,27 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
 test.describe('Runs and packs in the replay viewer', () => {
   let packPath: string;
 
-  test.beforeAll(async ({ request }) => {
+  test.beforeAll(async ({ request, serverUrl, serverDir }) => {
     test.setTimeout(240_000);
     await syncCards(request);
     await seedDeck(request, DECK_NAME, ['20 Synthetic Plains', '20 Synthetic Bear'].join('\n'));
     const files = [];
-    for (const seats of SEAT_COUNTS) files.push(await playReplay(request, seats, 30));
+    for (const seats of SEAT_COUNTS)
+      files.push(await playReplay(serverUrl, serverDir, request, seats, 30));
 
     // The fixture tool packs the games: a run folder in the server's runs folder, and one
     // pack file to upload. The folder has no summary, like a run that ended before it wrote one.
-    const runDir = path.join(RUNS_DIR, RUN_NAME);
+    const runDir = path.join(serverDir, 'runs', RUN_NAME);
     fs.rmSync(runDir, { recursive: true, force: true });
     fs.mkdirSync(runDir, { recursive: true });
-    const cargo = ['run', '--quiet', '--profile', 'e2e', '-p', 'mtg-server'];
-    const tool = ['--example', 'pack_replays', '--'];
+    const pack = binary('pack_replays');
     execFileSync(
-      'cargo',
-      [
-        ...cargo,
-        ...tool,
-        path.join(runDir, 'replays.mtgpack'),
-        '--repeat',
-        REPEAT.toString(),
-        ...files,
-      ],
-      { cwd: ROOT, stdio: 'inherit' },
+      pack,
+      [path.join(runDir, 'replays.mtgpack'), '--repeat', REPEAT.toString(), ...files],
+      { stdio: 'inherit' },
     );
-    packPath = path.join(SCREENSHOT_DIR, 'upload.mtgpack');
-    execFileSync('cargo', [...cargo, ...tool, packPath, '--repeat', '2', ...files], {
-      cwd: ROOT,
-      stdio: 'inherit',
-    });
+    packPath = path.join(serverDir, 'upload.mtgpack');
+    execFileSync(pack, [packPath, '--repeat', '2', ...files], { stdio: 'inherit' });
   });
 
   test('the Replays screen lists the runs of the server', async ({ page }) => {
@@ -268,11 +258,11 @@ test.describe('Runs and packs in the replay viewer', () => {
     await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
   });
 
-  test('a .json file still opens', async ({ page }) => {
+  test('a .json file still opens', async ({ page, serverDir }) => {
     await page.goto('/replays');
     await page
       .locator('input[type="file"]')
-      .setInputFiles(path.join(SCREENSHOT_DIR, 'run-replay-2seat.json'));
+      .setInputFiles(path.join(serverDir, 'run-replay-2seat.json'));
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.table-screen[data-seats="2"]')).toBeVisible();
     await page.getByRole('button', { name: 'Back to the file picker' }).click();

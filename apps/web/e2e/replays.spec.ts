@@ -1,15 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { seedDeck, syncCards } from './table_helpers';
 
-const SERVER_PORT = process.env.E2E_SERVER_PORT ?? '7898';
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
 const DECK_NAME = 'Replay Test Deck';
 
 async function createPlayedReplay(
-  serverPort: string,
+  serverUrl: string,
+  serverDir: string,
   request: APIRequestContext,
   seats: 2 | 4,
   targetDecisions: number,
@@ -29,7 +30,7 @@ async function createPlayedReplay(
   const { gameId } = (await res.json()) as { gameId: string };
 
   const ws = new WebSocket(
-    `ws://127.0.0.1:${serverPort}/api/games/${encodeURIComponent(gameId)}/ws?view=full`,
+    `ws://${new URL(serverUrl).host}/api/games/${encodeURIComponent(gameId)}/ws?view=full`,
   );
 
   await new Promise<void>((resolve, reject) => {
@@ -90,7 +91,7 @@ async function createPlayedReplay(
   const replayData = await replayRes.text();
 
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  const filePath = path.join(SCREENSHOT_DIR, `replay-${seats.toString()}seat.json`);
+  const filePath = path.join(serverDir, `replay-${seats.toString()}seat.json`);
   fs.writeFileSync(filePath, replayData, 'utf-8');
   return filePath;
 }
@@ -99,12 +100,12 @@ test.describe('Replay Viewer', () => {
   let replay2SeatPath: string;
   let replay4SeatPath: string;
 
-  test.beforeAll(async ({ request }) => {
+  test.beforeAll(async ({ request, serverUrl, serverDir }) => {
     test.setTimeout(120_000);
     await syncCards(request);
     await seedDeck(request, DECK_NAME, ['20 Synthetic Plains', '20 Synthetic Bear'].join('\n'));
-    replay2SeatPath = await createPlayedReplay(SERVER_PORT, request, 2, 24);
-    replay4SeatPath = await createPlayedReplay(SERVER_PORT, request, 4, 16);
+    replay2SeatPath = await createPlayedReplay(serverUrl, serverDir, request, 2, 24);
+    replay4SeatPath = await createPlayedReplay(serverUrl, serverDir, request, 4, 16);
   });
 
   test('nav link in TopBar opens replay screen and shows file upload area', async ({ page }) => {

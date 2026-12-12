@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../e2e/fixtures';
 import { openHand } from '../e2e/hand';
 import { povSelect, seedDeck, syncCards } from '../e2e/table_helpers';
 import { hoverShot, shot } from './evidence';
