@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { openHand } from './hand';
 
@@ -180,11 +180,17 @@ function povSelect(page: Page): Locator {
   return page.getByRole('combobox', { name: /point of view/i });
 }
 
+const DECK_NAMES = ['Alpha Deck', 'Beta Deck', 'Gamma Deck', 'Delta Deck'];
+
 async function startGame(page: Page, seats: 2 | 3 | 4) {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
   if (seats > 2) {
     await page.getByRole('button', { name: `${seats.toString()} seats` }).click();
+  }
+  // The seats take the decks of this file, whatever other decks the server holds.
+  for (const [s, name] of DECK_NAMES.slice(0, seats).entries()) {
+    await page.locator(`#seat-deck-${s.toString()}`).selectOption({ label: `${name} (40 cards)` });
   }
   // A fixed seed keeps the deal and the decision order the same on every run.
   await page.getByLabel('Seed (optional)').fill('42');
@@ -275,7 +281,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
         }
       }
     }
-    for (const name of ['Alpha Deck', 'Beta Deck', 'Gamma Deck', 'Delta Deck']) {
+    for (const name of DECK_NAMES) {
       await request.post('/api/decks', {
         data: { name, format: 'freeform', text: '20 Synthetic Plains\n20 Synthetic Bear' },
       });

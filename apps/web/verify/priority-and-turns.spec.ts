@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../e2e/fixtures';
 import { passButton, seedDeck, startSandboxGame, switchPov, syncCards } from '../e2e/table_helpers';
 import { clip, hoverShot, shot } from './evidence';
 

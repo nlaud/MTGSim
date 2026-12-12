@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { seedDeck, startSandboxGame, syncCards, takeScreenshot, takeSeat } from './table_helpers';
 
 const DECK = 'F1 Refusal Deck';

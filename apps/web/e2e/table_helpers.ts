@@ -223,6 +223,15 @@ export async function keepEveryHand(page: Page) {
   throw new Error('The hands were never kept');
 }
 
+/**
+ * Waits until the table has followed the seat that decides first, after the hands are kept. The
+ * table moves there a moment after the last hand is kept, so a change of point of view made
+ * before that is undone by it.
+ */
+export async function seeDecidingSeat(page: Page) {
+  await expect(page.locator('.viewer-seat-area .seat-header.must-decide')).toHaveCount(1);
+}
+
 /** A card that an opening hand must hold: its number, or its number and the least copies. */
 export type Need = number | [number, number];
 

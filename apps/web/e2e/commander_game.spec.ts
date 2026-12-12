@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import type { FullView } from '../src/generated/FullView';
 import { openHand } from './hand';
 import {
@@ -7,6 +8,7 @@ import {
   keepEveryHand,
   opponentSeats,
   seatHeader,
+  seeDecidingSeat,
   sendDecision,
   switchPov,
   takeTargetScreenshot,
@@ -250,6 +252,7 @@ test.describe('4-seat Commander game full flow', () => {
 
       // 2. Mulligans: keep every hand (switches POV per priority pass)
       await keepEveryHand(page);
+      await seeDecidingSeat(page);
       await switchPov(page, '0');
       await enableFullControl(page, 0);
       await expect

@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, test } from '../e2e/fixtures';
 import { seedDeck, syncCards } from '../e2e/table_helpers';
 import { hoverShot, shot } from './evidence';
 

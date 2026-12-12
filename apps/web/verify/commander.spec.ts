@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../e2e/fixtures';
 import type { FullView } from '../src/generated/FullView';
 import { openHand } from '../e2e/hand';
 import {

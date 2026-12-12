@@ -5,7 +5,7 @@ Read the file of each feature a change touches before you write or run its journ
 
 ## Baseline preconditions
 
-- The journeys run against the built web app, served by mtg-server on port 7888 (see Launch in [../SKILL.md](../SKILL.md)).
+- The journeys run against the built web app, served by an mtg-server for each worker, from port 7800 (see Launch in [../SKILL.md](../SKILL.md)).
 - The cards are the invented cards of the fake Scryfall server, which most cost {0}, so a journey casts them without lands.
 - Each journey seeds its own decks with `seedDeck` and starts its own game or run, so journey files do not depend on each other.
 - The window is 1600x900 unless the journey sets another size.

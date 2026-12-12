@@ -1,8 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import {
   createTokens,
   currentView,
   keepEveryHand,
+  seeDecidingSeat,
   passButton,
   opponentSeats,
   povSelect,
@@ -84,6 +85,7 @@ test.describe('3-seat and 4-seat multiplayer table layout', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await startSeatsGame(page, 3, DECK);
       await keepEveryHand(page);
+      await seeDecidingSeat(page);
       await switchPov(page, '0');
 
       // Verify no horizontal or vertical page scroll
@@ -134,6 +136,7 @@ test.describe('3-seat and 4-seat multiplayer table layout', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await startSeatsGame(page, 4, DECK);
       await keepEveryHand(page);
+      await seeDecidingSeat(page);
       await switchPov(page, '0');
 
       // 4 seats: 3 in top row, 1 in viewer area

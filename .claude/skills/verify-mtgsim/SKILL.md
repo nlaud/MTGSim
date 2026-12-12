@@ -26,18 +26,22 @@ FFMPEG=/path/to/ffmpeg VERIFY_RUN=my-change pnpm verify   # name the evidence fo
 `pnpm verify` builds the web app first, because the server serves the built files.
 After a change to the web app, run `pnpm build` again before any run that skips `pnpm verify`.
 
-The run starts its own servers and never touches a dev server or an e2e run:
+The run starts its own servers and never touches a dev server or an e2e run.
+Journey files run in parallel, one file at a time on each worker, and each worker has its own mtg-server (`apps/web/e2e/fixtures.ts`):
 
-| Server        | Port | Data                                                              |
-| ------------- | ---- | ----------------------------------------------------------------- |
-| mtg-server    | 7888 | `target/verify-cache`, `target/verify-data`, `target/verify-runs` |
-| fake Scryfall | 7889 | invented cards only                                               |
+| Server        | Port                  | Data                                                                |
+| ------------- | --------------------- | ------------------------------------------------------------------- |
+| mtg-server    | 7800 + the worker (N) | `target/verify-servers/wN/` (`cache`, `data`, `runs`, `server.log`) |
+| fake Scryfall | 7889                  | invented cards only                                                 |
+
+`VERIFY_SERVER_PORT` and `VERIFY_FAKE_SCRYFALL_PORT` change the ports, and `E2E_WORKERS` changes the number of workers (half the cores, at most 6, by default).
+Each server starts with the fake cards loaded.
 
 The cards come from the fake Scryfall server (`crates/fake-scryfall`), so every card in the evidence is invented and safe to publish.
 The browser shows its scroll bars, as a player sees them: Playwright hides them in headless Chromium by default, and the verify config turns that off.
 
 To see a bug with real cards, put a journey in `apps/web/verify/real/` (that folder is gitignored) and run it with `VERIFY_REAL_CARDS=1`.
-It uses the real card data in `.cache` and port 7886.
+It uses the real card data in `.cache`, which every worker reads, and the ports from 7840.
 That evidence goes to a folder that ends in `-local-real-cards`.
 It shows cards that belong to Wizards of the Coast: look at it on this computer only, never commit it, never publish it, and never paste it into a pull request.
 
@@ -47,8 +51,8 @@ Check these when a run fails before the first journey starts:
 
 - `ffmpeg -version` works, or `FFMPEG` names the program. Without it, a journey with a clip fails and leaves its frames in a `-frames` folder.
 - Chromium for Playwright is installed: `pnpm --filter web exec playwright install chromium`.
-- Ports 7886, 7888 and 7889 are free. A server left from an interrupted run holds the port: find it with `netstat -ano | grep :7888` and stop only a process that a verification run started.
-- `cargo run --profile e2e -p mtg-server` builds. The first build takes minutes, so the web server timeout is 10 minutes.
+- The ports 7800 up (one for each worker), 7840 up (real cards) and 7889 are free. A server left from an interrupted run holds its port: find it with `netstat -ano | grep :7800` and stop only a process that a verification run started.
+- `cargo build --profile e2e -p mtg-server -p fake-scryfall --bins --examples` builds. The run does it first, and the first build takes minutes.
 - For `VERIFY_REAL_CARDS=1`, `.cache/cards.sqlite` exists (`cargo xtask cards-update`).
 
 ## Drive
@@ -63,7 +67,7 @@ Reuse the helpers of the e2e suite in `apps/web/e2e/table_helpers.ts` to set up 
 - `sendDecision(page, { action: 'createTokens', ... }, true)` and `moveObjects` set up a board without playing it out.
 - `passUntil(page, reached)` passes until a state, and goes to the seat that must answer. Its seat switching shows in a clip, so do not record it.
 - `clickHandCard(page, name)` opens the hand and clicks a card.
-- `syncCards(request)` downloads the card data from the fake Scryfall, which the Decks and Replays screens need.
+- `syncCards(request)` downloads the card data again from the fake Scryfall. A worker's server already has it loaded, so a journey needs this call only after it changed the data.
 
 A journey of the Decks or Replays screen starts from its address (`/decks`, `/replays`) and uses the forms as a player does.
 
@@ -112,8 +116,8 @@ Put the Markdown under a `### Screenshots` heading in the Verification section o
 
 ## Cleanup
 
-Each run deletes `target/verify-cache`, `target/verify-data` and `target/verify-runs` as it starts.
-It never deletes `target/verify-evidence`, so the evidence of a run survives the next run.
+Each worker deletes its own folder in `target/verify-servers` when it starts.
+No run deletes `target/verify-evidence`, so the evidence of a run survives the next run.
 When the pull request has its evidence, delete the run folders you no longer need, and `target/verify-output` (the Playwright results of failed journeys).
 Stop any server a run left behind (see Doctor), and only one a run started.
 

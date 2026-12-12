@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { openHand } from './hand';
 import { enableFullControl, takeScreenshot } from './table_helpers';
 import type { Decision } from '../src/generated/Decision';
