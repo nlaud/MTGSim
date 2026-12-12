@@ -5,7 +5,7 @@ The protocol has no language of its own.
 The same messages go over two transports: stdio, where `mtg-sim` runs your program, and WebSocket, where a server runs the game and your program connects to it.
 The browser UI speaks the same messages.
 
-The types live in `crates/mtg-core/src/protocol.rs`, and `cargo test` writes their TypeScript form to `apps/web/src/generated`.
+The types live in `crates/mtg-core/src/protocol.rs`, and the Rust tests write their TypeScript form to `apps/web/src/generated`.
 
 ## Messages
 

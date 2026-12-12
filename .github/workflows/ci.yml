@@ -31,9 +31,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo nextest run --workspace --profile ci
+      - run: cargo test --workspace --doc
+      - name: Check the generated TypeScript types
+        if: runner.os == 'Linux'
+        run: |
+          if [ -n "$(git status --porcelain apps/web/src/generated)" ]; then
+            echo "Generated TypeScript types drift detected:"
+            git status --porcelain apps/web/src/generated
+            exit 1
+          fi
 
   python:
     runs-on: ubuntu-latest
@@ -54,14 +64,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: |
-          cargo test -p mtg-cards -p mtg-server
-          if [ -n "$(git status --porcelain apps/web/src/generated)" ]; then
-            echo "Generated TypeScript types drift detected:"
-            git status --porcelain apps/web/src/generated
-            exit 1
-          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -96,6 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
       - uses: actions/cache@v6
         with:
           path: .cache
@@ -108,7 +111,7 @@ jobs:
       - run: cargo xtask card-smoke --seed 42
       - run: cargo xtask card-smoke --seed 7
       - run: cargo xtask ir-snapshot
-      - run: cargo test --workspace -- --ignored
+      - run: cargo nextest run --workspace --profile ci --run-ignored only
 
   bench:
     runs-on: ubuntu-latest

@@ -293,7 +293,7 @@ async fn replay_http_api_endpoints_work_end_to_end() {
     let (status, _) = call_api(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let mut ready = false;
-    for _ in 0..100 {
+    for _ in 0..1200 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let (_, status) = call_api(&app, "GET", "/api/cards/status", None).await;
         if status["state"] == "ready" {

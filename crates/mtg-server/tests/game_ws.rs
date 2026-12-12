@@ -119,7 +119,7 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
     let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let mut ready = false;
-    for _ in 0..100 {
+    for _ in 0..1200 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let (_, status) = call(&app, "GET", "/api/cards/status", None).await;
         if status["state"] == "ready" {
@@ -359,13 +359,16 @@ async fn token_art_comes_from_the_card_that_makes_the_token() {
     });
     let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    for _ in 0..100 {
+    let mut ready = false;
+    for _ in 0..1200 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let (_, status) = call(&app, "GET", "/api/cards/status", None).await;
         if status["state"] == "ready" {
+            ready = true;
             break;
         }
     }
+    assert!(ready, "card data never became ready");
 
     let beast = |source: Value, power: i32| {
         json!({

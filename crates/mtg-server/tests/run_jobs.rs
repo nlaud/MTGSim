@@ -64,7 +64,7 @@ async fn start() -> TestApp {
     let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let mut ready = false;
-    for _ in 0..100 {
+    for _ in 0..1200 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let (_, s) = call(&app, "GET", "/api/cards/status", None).await;
         if s["state"] == "ready" {

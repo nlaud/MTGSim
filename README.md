@@ -17,6 +17,7 @@ The plan is in [docs/plan.md](docs/plan.md), and the tasks for the next phases a
 
 - Rust through [rustup](https://rustup.rs).
   The toolchain version is pinned in `rust-toolchain.toml`, and rustup installs it on the first build.
+- [cargo-nextest](https://nexte.st), which runs the Rust tests: `cargo install cargo-nextest --locked`.
 - Node.js 22 or newer.
 - pnpm 11.
 
@@ -97,7 +98,7 @@ Each game is reachable by id, and all messages are JSON.
   A refused decision returns `{"type": "error", "message": "..."}` on that socket only.
 - `GET /api/games/{id}/replay` returns the replay file, and `POST /api/games/replay` with `{"replay": ..., "upto": 12}` starts a new game from it.
 
-The TypeScript types for these messages are generated into `apps/web/src/generated` by `cargo test`.
+The TypeScript types for these messages are generated into `apps/web/src/generated` by the Rust tests.
 
 ## Table UI
 
@@ -353,7 +354,8 @@ CI runs these commands, and all of them must pass with zero warnings:
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo nextest run --workspace
+cargo test --workspace --doc
 pnpm lint
 pnpm format:check
 pnpm typecheck
