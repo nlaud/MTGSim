@@ -8,6 +8,7 @@ import {
   keepEveryHand,
   opponentSeats,
   seatHeader,
+  seeDecidingSeat,
   sendDecision,
   switchPov,
   takeTargetScreenshot,
@@ -251,6 +252,7 @@ test.describe('4-seat Commander game full flow', () => {
 
       // 2. Mulligans: keep every hand (switches POV per priority pass)
       await keepEveryHand(page);
+      await seeDecidingSeat(page);
       await switchPov(page, '0');
       await enableFullControl(page, 0);
       await expect

@@ -366,9 +366,17 @@ cargo xtask rules-coverage
 
 `cargo xtask rules-coverage` validates test coverage against `tests/rules/manifest.toml` and the local Comprehensive Rules text in `docs/rules/` (skipped with a clear message when the rules text file is not present locally).
 
-`pnpm e2e` builds the web app, starts the server and runs the browser test.
+`pnpm e2e` builds the web app, builds the servers and runs the browser tests in parallel.
 Install the test browser once with `pnpm --filter web exec playwright install chromium`.
 It builds the servers with the `e2e` Cargo profile into `target/e2e`, apart from the dev builds in `target/debug`.
+
+Each Playwright worker starts its own `mtg-server` (see `apps/web/e2e/fixtures.ts`), so workers share no card data, decks or runs.
+The server of worker N listens on port 7900 + N, and keeps its files in `target/e2e-servers/wN`.
+One fake Scryfall on port 7899 serves every worker.
+`E2E_SERVER_PORT` and `E2E_FAKE_SCRYFALL_PORT` change the ports, and `E2E_WORKERS` changes the number of workers (half the cores, at most 6, by default).
+Every spec imports `test` and `expect` from `e2e/fixtures.ts`, and a fresh server has the fake cards loaded.
+A spec that needs a server with no card data calls `test.use({ cardData: 'none' })`.
+In CI, `e2e-build` builds the servers and the web app once, and six `e2e-shard` jobs run `playwright test --shard=i/6` on the build (`E2E_PREBUILT=1` skips the Cargo build).
 
 ### Disk space
 

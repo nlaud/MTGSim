@@ -25,11 +25,14 @@ export function binary(name: 'mtg-server' | 'fake-scryfall' | 'pack_replays'): s
   return path.join(ROOT, 'target', 'e2e', ...(name === 'pack_replays' ? ['examples'] : []), file);
 }
 
-/** How many workers a run starts: half the cores, because each worker has a browser and a server. */
+/**
+ * How many workers a run starts. Each worker is a browser and a server, so a worker costs about
+ * a core and a gigabyte: half the cores, and at most 6.
+ */
 export function defaultWorkers(): number {
   const fromEnv = Number(process.env.E2E_WORKERS);
   if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv;
-  return Math.max(1, Math.floor(os.availableParallelism() / 2));
+  return Math.min(6, Math.max(1, Math.floor(os.availableParallelism() / 2)));
 }
 
 /**
