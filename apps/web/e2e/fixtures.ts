@@ -46,8 +46,12 @@ async function syncCards(url: string): Promise<void> {
   throw new Error('The card data never became ready');
 }
 
+function hasEnded(server: ChildProcess): boolean {
+  return server.exitCode !== null || server.signalCode !== null;
+}
+
 async function stop(server: ChildProcess): Promise<void> {
-  if (server.exitCode !== null || server.pid === undefined) return;
+  if (hasEnded(server) || server.pid === undefined) return;
   const exited = new Promise<void>((resolve) => server.once('exit', resolve));
   try {
     if (process.platform === 'win32') {
@@ -58,7 +62,7 @@ async function stop(server: ChildProcess): Promise<void> {
     }
   } catch (error) {
     // The server ended on its own between the check and the kill.
-    if (server.exitCode === null && server.signalCode === null) throw error;
+    if (!hasEnded(server)) throw error;
     return;
   }
   await exited;
