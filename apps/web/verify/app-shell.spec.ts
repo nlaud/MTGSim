@@ -4,13 +4,13 @@ import { hoverShot, shot } from './evidence';
 const FEATURE = 'app-shell';
 
 /*
- * The first journey of a run: the server starts with no card data, so the notice that asks for
- * it shows. The other journeys download the card data in their beforeAll.
+ * This file's server starts with no card data, so the notice that asks for it shows. The other
+ * journeys use servers that have the cards already.
  */
-test('the top bar, the footer, and the card data download', async ({ page, request }) => {
+test.use({ cardData: 'none' });
+
+test('the top bar, the footer, and the card data download', async ({ page }) => {
   test.setTimeout(90_000);
-  const status = (await (await request.get('/api/cards/status')).json()) as { state: string };
-  test.skip(status.state === 'ready', 'The card data is there already: run this journey first.');
 
   await page.goto('/decks');
   const banner = page.getByRole('region', { name: 'Card data required notice' });

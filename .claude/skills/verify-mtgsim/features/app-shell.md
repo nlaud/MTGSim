@@ -17,7 +17,7 @@ What every screen shares: the top bar, the footer, the card data notice, and sou
 
 ## Driving it with Playwright
 
-- Journey: `apps/web/verify/app-shell.spec.ts`. It must run before any journey that downloads the card data, so it skips itself when the data is there. A full run plays it first, since the files run in name order.
+- Journey: `apps/web/verify/app-shell.spec.ts`. Its server starts with no card data (`test.use({ cardData: 'none' })`), so the notice shows whatever ran before it.
 - Notice: `getByRole('region', { name: 'Card data required notice' })`. Footer: `footer.footer`. Navigation: `getByRole('navigation', { name: 'Main navigation' })`. Sound: `getByRole('button', { name: /mute sounds/i })`.
 - The e2e checks: `e2e/shell.spec.ts`, `e2e/deck_manager.spec.ts` (first run), `e2e/sounds.spec.ts`.
 
