@@ -1,0 +1,9 @@
+mod activation_cost_change;
+mod cast_permissions;
+mod commander_wording;
+mod coverage_patterns;
+mod modal_targets;
+mod no_silent_drops;
+mod parser_snapshots;
+mod rules_614_grammar;
+mod rules_6xx_grammar;

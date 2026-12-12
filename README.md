@@ -368,6 +368,10 @@ cargo xtask rules-coverage
 
 `cargo xtask rules-coverage` validates test coverage against `tests/rules/manifest.toml` and the local Comprehensive Rules text in `docs/rules/` (skipped with a clear message when the rules text file is not present locally).
 
+Each crate builds its integration tests as one binary, `crates/<crate>/tests/it/main.rs`, with one `mod` per test file.
+A new test file in `crates/<crate>/tests/it/` runs only after `main.rs` declares it with `mod`.
+Run one file with `cargo nextest run -p <crate> --test it <file>::`.
+
 `pnpm e2e` builds the web app, builds the servers and runs the browser tests in parallel.
 Install the test browser once with `pnpm --filter web exec playwright install chromium`.
 It builds the servers with the `e2e` Cargo profile into `target/e2e`, apart from the dev builds in `target/debug`.

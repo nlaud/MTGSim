@@ -1,7 +1,7 @@
 //! The catalog of a simulated or replayed game accepts the card names of the whole card
 //! database, as the one of a live game does (rule 201.4).
 
-mod common;
+use crate::common;
 
 use common::{catalog_for, setup_test_environment, write_green_and_red_decks};
 

@@ -1,6 +1,6 @@
 //! Heuristic bot strength against random bot in mirror matches.
 
-mod common;
+use crate::common;
 
 use common::{balanced_deck, catalog_for, mirror_match, setup_test_environment};
 use mtg_sim::bot::{HeuristicBot, RandomBot};

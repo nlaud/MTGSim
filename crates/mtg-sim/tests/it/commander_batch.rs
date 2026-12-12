@@ -1,7 +1,7 @@
 //! A four seat Commander batch: the format preset, commanders in the deck files, and bots that
 //! play every request without a refused decision or an engine error (rule 903).
 
-mod common;
+use crate::common;
 
 use common::{TestContext, setup_test_environment};
 use mtg_replay::PackReader;

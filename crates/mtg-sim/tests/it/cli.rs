@@ -1,6 +1,6 @@
 //! End to end tests of the `mtg-sim` binary against a fake-scryfall database and invented decks.
 
-mod common;
+use crate::common;
 
 use common::{TestContext, balanced_deck, setup_test_environment};
 use mtg_replay::PackReader;

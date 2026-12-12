@@ -1,6 +1,6 @@
 //! Stdio bots: an outside process plays seats through the line protocol.
 
-mod common;
+use crate::common;
 
 use common::{balanced_deck, catalog_for, setup_test_environment};
 use mtg_core::FormatConfig;
