@@ -376,7 +376,7 @@ One fake Scryfall on port 7899 serves every worker.
 `E2E_SERVER_PORT` and `E2E_FAKE_SCRYFALL_PORT` change the ports, and `E2E_WORKERS` changes the number of workers (half the cores, at most 6, by default).
 Every spec imports `test` and `expect` from `e2e/fixtures.ts`, and a fresh server has the fake cards loaded.
 A spec that needs a server with no card data calls `test.use({ cardData: 'none' })`.
-In CI, `e2e-build` builds the servers and the web app once, and six `e2e-shard` jobs run `playwright test --shard=i/6` on the build (`E2E_PREBUILT=1` skips the Cargo build).
+In CI, `e2e-build` builds the servers and the web app once, and eight `e2e-shard` jobs run `playwright test --shard=i/8` on the build (`E2E_PREBUILT=1` skips the Cargo build).
 
 ### Disk space
 
