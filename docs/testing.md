@@ -215,7 +215,7 @@ Rules for pending tests:
 ### Run all rules tests
 
 ```sh
-cargo test -p mtg-scenario --test rules_suite
+cargo nextest run -p mtg-scenario --test rules_suite
 ```
 
 Or via xtask:
