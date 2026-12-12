@@ -17,6 +17,8 @@ The plan is in [docs/plan.md](docs/plan.md), and the tasks for the next phases a
 
 - Rust through [rustup](https://rustup.rs).
   The toolchain version is pinned in `rust-toolchain.toml`, and rustup installs it on the first build.
+  On Windows, the build links with `rust-lld`, which ships with the toolchain (see `.cargo/config.toml`).
+  It still needs the Visual Studio Build Tools, for the C libraries and for the C code of `rusqlite`.
 - [cargo-nextest](https://nexte.st), which runs the Rust tests: `cargo install cargo-nextest --locked`.
 - Node.js 22 or newer.
 - pnpm 11.
