@@ -49,11 +49,17 @@ async function syncCards(url: string): Promise<void> {
 async function stop(server: ChildProcess): Promise<void> {
   if (server.exitCode !== null || server.pid === undefined) return;
   const exited = new Promise<void>((resolve) => server.once('exit', resolve));
-  if (process.platform === 'win32') {
-    // Kills the process tree: the server starts programs of its own.
-    execFileSync('taskkill', ['/pid', server.pid.toString(), '/t', '/f'], { stdio: 'ignore' });
-  } else {
-    process.kill(-server.pid, 'SIGTERM');
+  try {
+    if (process.platform === 'win32') {
+      // Kills the process tree: the server starts programs of its own.
+      execFileSync('taskkill', ['/pid', server.pid.toString(), '/t', '/f'], { stdio: 'ignore' });
+    } else {
+      process.kill(-server.pid, 'SIGTERM');
+    }
+  } catch (error) {
+    // The server ended on its own between the check and the kill.
+    if (server.exitCode === null && server.signalCode === null) throw error;
+    return;
   }
   await exited;
 }
