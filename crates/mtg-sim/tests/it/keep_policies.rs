@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{TestContext, balanced_deck, catalog_for, setup_test_environment};
 use mtg_core::FormatConfig;

@@ -1,0 +1,14 @@
+mod batch_runner;
+mod bench_check;
+mod bot_api;
+mod candidate_legality;
+mod cli;
+mod commander_batch;
+mod commander_bots;
+mod common;
+mod game_catalog;
+mod heuristic_bot;
+mod keep_policies;
+mod search_bot;
+mod stdio_bots;
+mod x_spells;

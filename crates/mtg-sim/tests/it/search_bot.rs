@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::{
     TestContext, balanced_deck, catalog_for, setup_test_environment, write_green_and_red_decks,

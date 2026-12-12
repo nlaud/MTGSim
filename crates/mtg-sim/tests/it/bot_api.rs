@@ -1,6 +1,6 @@
 //! Bot API, random bot, single game runner, deck loading, and fake-scryfall fixtures.
 
-mod common;
+use crate::common;
 
 use common::{TestContext, setup_test_environment};
 use mtg_cards::format::FormatKey;
