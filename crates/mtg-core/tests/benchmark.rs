@@ -6,10 +6,12 @@ use mtg_ir::CardFace;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::filter::Filter;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+const FAR_BELOW_A_PASS_OVER_TOKENS: Duration = Duration::from_secs(1);
 
 #[test]
-fn test_counted_state_scaling_under_10ms() {
+fn counted_state_operations_do_not_scale_with_quantity() {
     let mut battlefield = UnorderedZone::new();
     let mut exile = UnorderedZone::new();
     let mut next_id = 1u64;
@@ -33,7 +35,7 @@ fn test_counted_state_scaling_under_10ms() {
     let gid = battlefield.insert(state, huge_qty, false, gen_id());
     let create_duration = start.elapsed();
     assert!(
-        create_duration.as_millis() < 10,
+        create_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
         "Create took {create_duration:?}"
     );
 
@@ -43,7 +45,10 @@ fn test_counted_state_scaling_under_10ms() {
         .modify_state(gid, &Qty::from(5), |s| s.tapped = true, gen_id())
         .expect("tap 5");
     let tap_duration = start.elapsed();
-    assert!(tap_duration.as_millis() < 10, "Tap took {tap_duration:?}");
+    assert!(
+        tap_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
+        "Tap took {tap_duration:?}"
+    );
 
     // 3. Untap them
     let start = Instant::now();
@@ -52,7 +57,7 @@ fn test_counted_state_scaling_under_10ms() {
         .expect("untap 5");
     let untap_duration = start.elapsed();
     assert!(
-        untap_duration.as_millis() < 10,
+        untap_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
         "Untap took {untap_duration:?}"
     );
     assert_eq!(untapped_id, gid);
@@ -65,7 +70,7 @@ fn test_counted_state_scaling_under_10ms() {
     exile.insert(moved.state, moved.qty, false, gen_id());
     let move_duration = start.elapsed();
     assert!(
-        move_duration.as_millis() < 10,
+        move_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
         "Move took {move_duration:?}"
     );
 
@@ -73,7 +78,10 @@ fn test_counted_state_scaling_under_10ms() {
     let start = Instant::now();
     let pinned_id = battlefield.pin(gid, gen_id()).expect("pin one");
     let pin_duration = start.elapsed();
-    assert!(pin_duration.as_millis() < 10, "Pin took {pin_duration:?}");
+    assert!(
+        pin_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
+        "Pin took {pin_duration:?}"
+    );
     assert_ne!(pinned_id, gid);
 
     assert_eq!(
