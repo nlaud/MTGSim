@@ -611,14 +611,16 @@ impl Game {
                 x,
                 source_chosen,
             ),
-            other => other.matches_static(
-                &face.card_types,
-                &face.supertypes,
-                &face.subtypes,
-                colors,
-                false,
-                caster_controls,
-            ),
+            other => other
+                .matches_static(
+                    &face.card_types,
+                    &face.supertypes,
+                    &face.subtypes,
+                    colors,
+                    false,
+                    caster_controls,
+                )
+                .unwrap_or(true),
         }
     }
 }

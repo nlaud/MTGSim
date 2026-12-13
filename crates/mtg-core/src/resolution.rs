@@ -1252,27 +1252,22 @@ impl Game {
                     context.stop = true;
                 }
             }
-            Effect::IfElse {
+            Effect::SelfReplacement {
                 condition,
-                effects,
-                otherwise,
+                replacement,
+                replaced,
             } => {
                 let tc = context.trigger_context.clone().unwrap_or_default();
-                let branch = if self.evaluate_condition_from(
-                    condition,
-                    controller,
-                    Some(context.source),
-                    &tc,
-                ) {
-                    effects
-                } else {
-                    otherwise
-                };
                 let after = context.target_cursor;
                 let start = after.saturating_sub(effect_target_slots(eff, self.players.len()));
-                for sub in branch {
+                if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
+                    for sub in replacement {
+                        context.target_cursor = start;
+                        self.execute_effect(sub, controller, context);
+                    }
+                } else {
                     context.target_cursor = start;
-                    self.execute_effect(sub, controller, context);
+                    self.execute_effect(replaced, controller, context);
                 }
                 context.target_cursor = after;
             }
@@ -1548,7 +1543,7 @@ impl Game {
                                 self.color_choice_restriction = restriction.cloned();
                                 self.pending_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat: p,
-                                    options: options.clone(),
+                                    options: options.iter().copied().collect(),
                                     amount: amt,
                                     mode: *mode,
                                 });

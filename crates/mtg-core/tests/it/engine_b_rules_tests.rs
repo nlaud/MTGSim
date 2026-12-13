@@ -279,9 +279,8 @@ fn modal_catalog() -> SimpleCatalog {
                     Mode {
                         description: "Destroy target creature.".into(),
                         effects: vec![Effect::Destroy {
-                            target: Affected::Target(creature_spec.clone()),
+                            target: Affected::Target(creature_spec),
                         }],
-                        targets: vec![creature_spec],
                         costs: Vec::new(),
                         pawprints: 0,
                     },
@@ -291,7 +290,6 @@ fn modal_catalog() -> SimpleCatalog {
                             amount: Value::Fixed(Qty::from(3)),
                             player: PlayerRef::You,
                         }],
-                        targets: vec![],
                         costs: Vec::new(),
                         pawprints: 0,
                     },
@@ -311,7 +309,6 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             amount: Value::Fixed(Qty::from(life)),
             player: PlayerRef::You,
         }],
-        targets: vec![],
         costs: Vec::new(),
         pawprints: 0,
     };
@@ -414,7 +411,7 @@ fn rule_115_two_target_spec_makes_two_slots() {
         TargetSpec::single(TargetFilter::Player),
     ]);
     assert_eq!(slots.len(), 3);
-    assert_eq!(TargetSpec::slot_groups(&slots), vec![0, 0, 1]);
+    assert_eq!(TargetSpec::slot_groups(&slots), vec![0..2, 2..3]);
 }
 
 #[test]

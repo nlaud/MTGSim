@@ -169,7 +169,9 @@ impl Game {
                             mode,
                         } => {
                             let total = &self.eval_context_value(amount, &context) * &qty;
-                            validate_color_choices(choices, options, &total, *mode)?;
+                            let options: Vec<mtg_ir::mana::ManaColor> =
+                                options.iter().copied().collect();
+                            validate_color_choices(choices, &options, &total, *mode)?;
                         }
                         ManaProduction::CommanderColorIdentity { amount, mode } => {
                             let options = self.commander_mana_options(seat);
@@ -431,7 +433,7 @@ impl Game {
                                         .mana_pool
                                         .add_limited(*col, q, restriction);
                                 }
-                            } else if let [only] = options.as_slice() {
+                            } else if let (1, Some(only)) = (options.len(), options.first()) {
                                 self.players[seat].mana_pool.add_limited(
                                     *only,
                                     &total,
@@ -440,7 +442,7 @@ impl Game {
                             } else if !options.is_empty() {
                                 color_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat,
-                                    options: options.clone(),
+                                    options: options.iter().copied().collect(),
                                     amount: total,
                                     mode: *mode,
                                 });

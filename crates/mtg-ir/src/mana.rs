@@ -174,21 +174,18 @@ impl ManaCost {
 
     pub fn reduce(&self, reduction: &ManaCost) -> ManaCost {
         let mut res = self.clone();
-        let mut generic = reduction.generic;
-        macro_rules! take {
-            ($field:ident) => {
-                let used = res.$field.min(reduction.$field);
-                res.$field -= used;
-                generic += reduction.$field - used;
-            };
+        let mut generic_reduction = reduction.generic;
+        for (symbols, cut) in [
+            (&mut res.white, reduction.white),
+            (&mut res.blue, reduction.blue),
+            (&mut res.black, reduction.black),
+            (&mut res.red, reduction.red),
+            (&mut res.green, reduction.green),
+            (&mut res.colorless, reduction.colorless),
+        ] {
+            generic_reduction += cut_symbols_and_spill_excess(symbols, cut);
         }
-        take!(white);
-        take!(blue);
-        take!(black);
-        take!(red);
-        take!(green);
-        take!(colorless);
-        res.generic = res.generic.saturating_sub(generic);
+        res.generic = res.generic.saturating_sub(generic_reduction);
         res
     }
 
@@ -245,6 +242,12 @@ impl ManaCost {
         }
         cols
     }
+}
+
+fn cut_symbols_and_spill_excess(symbols: &mut u32, cut: u32) -> u32 {
+    let cut_here = (*symbols).min(cut);
+    *symbols -= cut_here;
+    cut - cut_here
 }
 
 impl fmt::Display for ManaCost {

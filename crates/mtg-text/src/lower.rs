@@ -1412,10 +1412,10 @@ pub fn lower_verb(
                         }
                     }
                 }
-                return Ok(Effect::IfElse {
+                return Ok(Effect::SelfReplacement {
                     condition: cond,
-                    effects: sub_ctx.steps,
-                    otherwise: vec![previous],
+                    replacement: sub_ctx.steps,
+                    replaced: Box::new(previous),
                 });
             }
             Ok(Effect::Conditional {

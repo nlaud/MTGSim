@@ -98,7 +98,6 @@ fn parse_name_choice_line(line: &str) -> Option<(Option<String>, Effect)> {
                 name,
                 without_paying,
             }],
-            targets: Vec::new(),
             costs: Vec::new(),
             pawprints: 0,
         })
@@ -538,18 +537,10 @@ fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
         return Err(ParseError::Unparsed(text.to_string()));
     }
     let mut effects = Vec::new();
-    let mut targets = Vec::new();
     for a in ast.flatten() {
         let mut dummy_costs = Vec::new();
         match lower::lower_ability(&a, &mut dummy_costs)? {
-            Ability::Spell(effs) => {
-                for eff in effs {
-                    if let Some(spec) = eff.target_spec() {
-                        targets.push(spec.clone());
-                    }
-                    effects.push(eff);
-                }
-            }
+            Ability::Spell(effs) => effects.extend(effs),
             _ => return Err(ParseError::Unparsed(text.to_string())),
         }
     }
@@ -559,7 +550,6 @@ fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
     Ok(mtg_ir::mode::Mode {
         description: text.to_string(),
         effects,
-        targets,
         costs,
         pawprints,
     })

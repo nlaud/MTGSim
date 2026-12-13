@@ -2862,14 +2862,16 @@ impl Game {
             }
             Filter::Modified => snapshot.types.as_ref().is_some_and(|t| t.modified),
             leaf => match &snapshot.types {
-                Some(types) => leaf.matches_static(
-                    &types.card_types,
-                    &types.supertypes,
-                    &types.subtypes,
-                    &types.colors,
-                    snapshot.state.tapped,
-                    snapshot.state.controller.0 == source_controller,
-                ),
+                Some(types) => leaf
+                    .matches_static(
+                        &types.card_types,
+                        &types.supertypes,
+                        &types.subtypes,
+                        &types.colors,
+                        snapshot.state.tapped,
+                        snapshot.state.controller.0 == source_controller,
+                    )
+                    .unwrap_or(true),
                 None => self.state_matches_filter(&snapshot.state, filter, source_controller),
             },
         }

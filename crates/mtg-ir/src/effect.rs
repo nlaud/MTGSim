@@ -209,13 +209,11 @@ pub enum Effect {
         condition: crate::trigger::Condition,
         effects: Vec<Effect>,
     },
-    /// Executes `effects` if `condition` holds when this effect resolves, `otherwise` if not.
-    /// The effects of a self-replacement effect: "If <condition>, <effect> instead"
-    /// replaces the effect before it (rule 614.15).
-    IfElse {
+    /// "<replaced>. If <condition>, <replacement> instead": a self-replacement effect (rule 614.15).
+    SelfReplacement {
         condition: crate::trigger::Condition,
-        effects: Vec<Effect>,
-        otherwise: Vec<Effect>,
+        replacement: Vec<Effect>,
+        replaced: Box<Effect>,
     },
     CreateReplacement {
         replacement: Box<ReplacementEffect>,
@@ -915,7 +913,7 @@ impl Effect {
             | Self::NoteCardName { card: target }
             | Self::CastCopy { cards: target, .. }
             | Self::GrantTrigger { target, .. } => target.target_spec(),
-            Self::IfElse { otherwise, .. } => otherwise.iter().find_map(Effect::target_spec),
+            Self::SelfReplacement { replaced, .. } => replaced.target_spec(),
             Self::RemoveCounters { target, .. } => target.target_spec(),
             Self::MoveAllCounters { to, .. } => to.target_spec(),
             Self::MoveCounters { from, to, .. } => from.target_spec().or_else(|| to.target_spec()),
@@ -1003,9 +1001,7 @@ impl Effect {
             | Self::NoteCardName { card: target }
             | Self::CastCopy { cards: target, .. }
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
-            Self::IfElse { otherwise, .. } => {
-                otherwise.iter_mut().find_map(Effect::target_spec_mut)
-            }
+            Self::SelfReplacement { replaced, .. } => replaced.target_spec_mut(),
             Self::RemoveCounters { target, .. } => target.target_spec_mut(),
             Self::MoveAllCounters { to, .. } => to.target_spec_mut(),
             Self::MoveCounters { from, to, .. } => {
@@ -1037,6 +1033,13 @@ impl Effect {
                 _ => None,
             },
             _ => None,
+        }
+    }
+
+    pub fn targets_for_modes<'a>(&'a self, chosen_modes: &[usize]) -> Vec<&'a TargetSpec> {
+        match self {
+            Self::Modal(modes) => modes.targets_of_chosen(chosen_modes).collect(),
+            other => other.target_spec().into_iter().collect(),
         }
     }
 

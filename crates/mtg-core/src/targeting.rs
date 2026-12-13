@@ -166,6 +166,7 @@ impl Game {
                     state.tapped,
                     state.controller.0 == viewer,
                 )
+                .unwrap_or(true)
             }
         }
     }

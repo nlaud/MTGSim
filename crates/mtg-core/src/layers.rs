@@ -1512,14 +1512,16 @@ pub fn chars_match_filter(
             cmp.compare_i64(actual, wanted)
         }
         Filter::SpellCast(_) => false,
-        other => other.matches_static(
-            &chars.card_types,
-            &chars.supertypes,
-            &chars.subtypes,
-            &chars.colors,
-            group.state.tapped,
-            chars.controller == viewer,
-        ),
+        other => other
+            .matches_static(
+                &chars.card_types,
+                &chars.supertypes,
+                &chars.subtypes,
+                &chars.colors,
+                group.state.tapped,
+                chars.controller == viewer,
+            )
+            .unwrap_or(true),
     }
 }
 

@@ -344,30 +344,12 @@ impl CardFace {
     }
 
     pub fn targets_for_modes(&self, chosen_modes: &[usize]) -> Vec<TargetSpec> {
-        let mut targets = Vec::new();
-        for eff in self.spell_effects() {
-            match eff {
-                Effect::Modal(modes) => {
-                    for &idx in chosen_modes {
-                        if let Some(mode) = modes.modes.get(idx) {
-                            targets.extend(mode.targets.iter().cloned());
-                            for mode_eff in &mode.effects {
-                                if let Some(spec) = mode_eff.target_spec()
-                                    && !mode.targets.contains(spec)
-                                {
-                                    targets.push(spec.clone());
-                                }
-                            }
-                        }
-                    }
-                }
-                other => {
-                    if let Some(spec) = other.target_spec() {
-                        targets.push(spec.clone());
-                    }
-                }
-            }
-        }
+        let mut targets: Vec<TargetSpec> = self
+            .spell_effects()
+            .into_iter()
+            .flat_map(|eff| eff.targets_for_modes(chosen_modes))
+            .cloned()
+            .collect();
         if let Some(filter) = &self.enchant_filter {
             targets.push(TargetSpec::single(crate::target::TargetFilter::Permanent(
                 filter.clone(),

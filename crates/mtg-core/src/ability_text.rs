@@ -426,7 +426,6 @@ mod tests {
         Mode {
             description: description.to_string(),
             effects: Vec::new(),
-            targets: Vec::new(),
             costs: Vec::new(),
             pawprints: 0,
         }

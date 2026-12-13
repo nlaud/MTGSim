@@ -999,14 +999,14 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
                 check_effect(e)?;
             }
         }
-        Effect::IfElse {
+        Effect::SelfReplacement {
             condition,
-            effects,
-            otherwise,
+            replacement,
+            replaced,
         } => {
-            check_variant("Effect::IfElse")?;
+            check_variant("Effect::SelfReplacement")?;
             check_condition(condition)?;
-            for e in effects.iter().chain(otherwise) {
+            for e in replacement.iter().chain(std::iter::once(&**replaced)) {
                 check_effect(e)?;
             }
         }
@@ -1194,9 +1194,6 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             for m in &modes.modes {
                 for c in &m.costs {
                     check_cost(c)?;
-                }
-                for target in &m.targets {
-                    check_target_spec(target)?;
                 }
                 for e in &m.effects {
                     check_effect(e)?;

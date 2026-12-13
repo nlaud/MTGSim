@@ -33,12 +33,7 @@ impl Game {
             .iter()
             .enumerate()
             .filter(|(_, mode)| {
-                let mut specs: Vec<TargetSpec> = mode.targets.clone();
-                for spec in mode.effects.iter().filter_map(|e| e.target_spec()) {
-                    if !specs.contains(spec) {
-                        specs.push(spec.clone());
-                    }
-                }
+                let specs: Vec<TargetSpec> = mode.targets().cloned().collect();
                 self.targets_choosable(seat, None, &specs)
             })
             .map(|(i, _)| i)
@@ -84,12 +79,12 @@ impl Game {
             .cloned()
             .collect();
         let slots = self.expand_target_slots(seat, asked);
-        let groups = TargetSpec::slot_groups(&slots);
-        for (index, slot) in slots.iter().enumerate() {
-            if slot.up_to || (index > 0 && groups[index - 1] == groups[index]) {
+        for group in TargetSpec::slot_groups(&slots) {
+            let slot = &slots[group.start];
+            if slot.up_to {
                 continue;
             }
-            let needed = groups.iter().filter(|g| **g == groups[index]).count();
+            let needed = group.len();
             let choices = self.get_legal_target_choices_from(seat, &slot.filter, source);
             if self.distinct_targets_available(&choices, needed) < needed {
                 return false;
@@ -1191,7 +1186,7 @@ impl Game {
                 amount,
                 options,
                 mode,
-            } => (amount_of(amount)?, options.clone(), *mode),
+            } => (amount_of(amount)?, options.iter().copied().collect(), *mode),
             ManaProduction::CommanderColorIdentity { amount, mode } => {
                 (amount_of(amount)?, self.commander_mana_options(seat), *mode)
             }
@@ -1514,14 +1509,17 @@ impl Game {
                 };
                 for m in &sa.modifications {
                     if let ContinuousModification::SpellsCastGainKeyword(k) = m
-                        && sa.filter.matches_static(
-                            &face.card_types,
-                            &face.supertypes,
-                            &face.subtypes,
-                            &face.colors(),
-                            false,
-                            true,
-                        )
+                        && sa
+                            .filter
+                            .matches_static(
+                                &face.card_types,
+                                &face.supertypes,
+                                &face.subtypes,
+                                &face.colors(),
+                                false,
+                                true,
+                            )
+                            .unwrap_or(true)
                     {
                         gained.push((g.id, *k));
                     }
@@ -2376,19 +2374,20 @@ impl Game {
                 ));
             }
         }
-        let groups = mtg_ir::target::TargetSpec::slot_groups(specs);
-        for (index, target) in targets.iter().enumerate() {
-            let times = (0..targets.len())
-                .filter(|&other| groups[other] == groups[index] && targets[other] == *target)
-                .count();
-            let allowed = match target {
-                TargetChoice::Player(_) => 1,
-                TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
-            };
-            if times > allowed {
-                return Err(DecisionError::InvalidDecision(
-                    "The same target cannot be chosen twice for one target".to_string(),
-                ));
+        for group in mtg_ir::target::TargetSpec::slot_groups(specs) {
+            let chosen: Vec<&TargetChoice> =
+                targets.iter().skip(group.start).take(group.len()).collect();
+            for target in &chosen {
+                let times = chosen.iter().filter(|other| *other == target).count();
+                let allowed = match target {
+                    TargetChoice::Player(_) => 1,
+                    TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
+                };
+                if times > allowed {
+                    return Err(DecisionError::InvalidDecision(
+                        "The same target cannot be chosen twice for one target".to_string(),
+                    ));
+                }
             }
         }
 

@@ -36,8 +36,6 @@ pub enum ModeChooser {
 pub struct Mode {
     pub description: String,
     pub effects: Vec<Effect>,
-    #[serde(default)]
-    pub targets: Vec<TargetSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<Cost>,
     /// Number of pawprint symbols {P} this mode costs (rule 700.2i).
@@ -59,7 +57,23 @@ pub struct Modes {
     pub modes: Vec<Mode>,
 }
 
+impl Mode {
+    pub fn targets(&self) -> impl Iterator<Item = &TargetSpec> {
+        self.effects.iter().filter_map(Effect::target_spec)
+    }
+}
+
 impl Modes {
+    pub fn targets_of_chosen<'a>(
+        &'a self,
+        chosen_modes: &[usize],
+    ) -> impl Iterator<Item = &'a TargetSpec> {
+        chosen_modes
+            .iter()
+            .filter_map(|&index| self.modes.get(index))
+            .flat_map(Mode::targets)
+    }
+
     pub fn min_max(&self) -> (usize, usize) {
         self.min_max_for(false)
     }

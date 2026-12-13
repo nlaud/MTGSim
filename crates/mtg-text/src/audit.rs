@@ -953,16 +953,16 @@ pub fn render_effect(e: &Effect) -> String {
                 render_effects(effects)
             )
         }
-        Effect::IfElse {
+        Effect::SelfReplacement {
             condition,
-            effects,
-            otherwise,
+            replacement,
+            replaced,
         } => {
             format!(
                 "{}. if {}, {} instead",
-                render_effects(otherwise),
+                render_effect(replaced),
                 render_condition(condition),
-                render_effects(effects)
+                render_effects(replacement)
             )
         }
         Effect::CreateReplacement {

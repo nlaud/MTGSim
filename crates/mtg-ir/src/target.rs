@@ -85,14 +85,13 @@ impl TargetSpec {
             .collect()
     }
 
-    pub fn slot_groups(slots: &[TargetSpec]) -> Vec<usize> {
-        let mut groups = Vec::with_capacity(slots.len());
-        let (mut group, mut index) = (0, 0);
-        while index < slots.len() {
-            let size = (slots[index].count.max(1) as usize).min(slots.len() - index);
-            groups.extend(std::iter::repeat_n(group, size));
-            index += size;
-            group += 1;
+    pub fn slot_groups(slots: &[TargetSpec]) -> Vec<std::ops::Range<usize>> {
+        let mut groups = Vec::new();
+        let mut start = 0;
+        while start < slots.len() {
+            let end = (start + slots[start].count.max(1) as usize).min(slots.len());
+            groups.push(start..end);
+            start = end;
         }
         groups
     }

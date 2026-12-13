@@ -17,23 +17,59 @@ fn test_filter_outlaw_and_non_outlaw() {
         Filter::Not(Box::new(Filter::SubtypeBatch(SubtypeBatchKind::Outlaw))),
     ]);
 
-    assert!(non_outlaw_creature_filter.matches_static(
-        &[CardType::Creature],
-        &[],
-        &["Bear".to_string()],
-        &[Color::Green],
-        false,
-        true
-    ));
+    assert_eq!(
+        non_outlaw_creature_filter.matches_static(
+            &[CardType::Creature],
+            &[],
+            &["Bear".to_string()],
+            &[Color::Green],
+            false,
+            true
+        ),
+        Some(true)
+    );
 
-    assert!(!non_outlaw_creature_filter.matches_static(
-        &[CardType::Creature],
-        &[],
-        &["Rogue".to_string()],
-        &[Color::Black],
-        false,
-        true
-    ));
+    assert_eq!(
+        non_outlaw_creature_filter.matches_static(
+            &[CardType::Creature],
+            &[],
+            &["Rogue".to_string()],
+            &[Color::Black],
+            false,
+            true
+        ),
+        Some(false)
+    );
+}
+
+#[test]
+fn test_filter_the_engine_must_judge_stays_unknown_under_not() {
+    let judge =
+        |filter: Filter| filter.matches_static(&[CardType::Creature], &[], &[], &[], false, true);
+    let attacking = || Box::new(Filter::Attacking);
+
+    assert_eq!(judge(Filter::Not(attacking())), None);
+    assert_eq!(
+        judge(Filter::And(vec![
+            Filter::HasType(CardType::Creature),
+            Filter::Not(attacking()),
+        ])),
+        None
+    );
+    assert_eq!(
+        judge(Filter::And(vec![
+            Filter::HasType(CardType::Land),
+            Filter::Not(attacking()),
+        ])),
+        Some(false)
+    );
+    assert_eq!(
+        judge(Filter::Or(vec![
+            Filter::HasType(CardType::Creature),
+            Filter::Not(attacking()),
+        ])),
+        Some(true)
+    );
 }
 
 #[test]

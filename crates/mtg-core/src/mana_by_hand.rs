@@ -724,7 +724,7 @@ impl Game {
                 amount,
                 options,
                 mode,
-            } => (amount_of(amount), options.clone(), *mode),
+            } => (amount_of(amount), options.iter().copied().collect(), *mode),
             ManaProduction::CommanderColorIdentity { amount, mode } => {
                 (amount_of(amount), self.commander_mana_options(seat), *mode)
             }

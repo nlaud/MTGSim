@@ -3,6 +3,7 @@ use crate::mana::{ManaColor, ManaCost};
 use crate::obj_ref::Value;
 use crate::replacement::ChosenValue;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -28,7 +29,7 @@ pub enum ManaProduction {
     /// mana is chosen on its own or all must match.
     Flexible {
         amount: Value,
-        options: Vec<ManaColor>,
+        options: BTreeSet<ManaColor>,
         mode: ChoiceMode,
     },
     CommanderColorIdentity {
@@ -47,21 +48,23 @@ pub enum ManaProduction {
 }
 
 impl ManaProduction {
-    pub fn flexible(amount: Value, mut options: Vec<ManaColor>, mode: ChoiceMode) -> Self {
-        options.sort();
-        options.dedup();
+    pub fn flexible(
+        amount: Value,
+        options: impl IntoIterator<Item = ManaColor>,
+        mode: ChoiceMode,
+    ) -> Self {
         Self::Flexible {
             amount,
-            options,
+            options: options.into_iter().collect(),
             mode,
         }
     }
 
-    pub fn any_combination(amount: Value, options: Vec<ManaColor>) -> Self {
+    pub fn any_combination(amount: Value, options: impl IntoIterator<Item = ManaColor>) -> Self {
         Self::flexible(amount, options, ChoiceMode::AnyCombination)
     }
 
-    pub fn same_color(amount: Value, options: Vec<ManaColor>) -> Self {
+    pub fn same_color(amount: Value, options: impl IntoIterator<Item = ManaColor>) -> Self {
         Self::flexible(amount, options, ChoiceMode::Same)
     }
 }

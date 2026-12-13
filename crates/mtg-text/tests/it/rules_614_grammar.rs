@@ -77,5 +77,5 @@ fn a_spell_can_replace_part_of_its_own_effect() {
     .unwrap();
     let effects = face.spell_effects();
     assert_eq!(effects.len(), 1);
-    assert!(matches!(effects[0], Effect::IfElse { .. }));
+    assert!(matches!(effects[0], Effect::SelfReplacement { .. }));
 }
