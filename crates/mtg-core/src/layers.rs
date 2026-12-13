@@ -25,6 +25,209 @@ const ALL_LAYERS: [Layer; 11] = [
     Layer::Rules,
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RecordOrigin {
+    Registered,
+    StaticAbility,
+    GraveyardText,
+    KeywordCounter,
+    Sticker,
+}
+
+impl RecordOrigin {
+    fn is_mark(self) -> bool {
+        matches!(self, Self::KeywordCounter | Self::Sticker)
+    }
+}
+
+#[derive(Clone, Debug)]
+struct LayerRecord {
+    rec: ContinuousEffectRecord,
+    origin: RecordOrigin,
+}
+
+impl LayerRecord {
+    fn unregistered(
+        origin: RecordOrigin,
+        timestamp: u64,
+        source: GroupId,
+        controller: usize,
+        modification: ContinuousModification,
+        filter: Filter,
+        condition: Option<Condition>,
+    ) -> Self {
+        Self {
+            rec: ContinuousEffectRecord {
+                id: EffectId(0),
+                timestamp,
+                source,
+                controller,
+                duration: EffectDuration::WhileSourceOnBattlefield,
+                modification,
+                filter: Some(filter),
+                condition,
+            },
+            origin,
+        }
+    }
+
+    fn layer(&self) -> Layer {
+        self.rec.modification.layer()
+    }
+}
+
+struct LayerInputs<'a> {
+    battlefield: &'a [Group],
+    continuous_effects: &'a [ContinuousEffectRecord],
+    life: &'a [i64],
+    graveyard_tops: &'a [Option<ComputedCharacteristics>],
+    monarch: Option<usize>,
+    initiative: Option<usize>,
+}
+
+impl LayerInputs<'_> {
+    fn condition_holds(
+        &self,
+        cond: &Condition,
+        controller: usize,
+        source: GroupId,
+        current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    ) -> bool {
+        eval_condition(
+            cond,
+            controller,
+            source,
+            self.life,
+            self.monarch,
+            self.initiative,
+            self.battlefield,
+            current_chars,
+        )
+    }
+
+    fn registered_records(
+        &self,
+        layer: Layer,
+        current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    ) -> Vec<LayerRecord> {
+        self.continuous_effects
+            .iter()
+            .filter(|rec| rec.modification.layer() == layer)
+            .filter(|rec| {
+                rec.condition.as_ref().is_none_or(|cond| {
+                    self.condition_holds(cond, rec.controller, rec.source, current_chars)
+                })
+            })
+            .map(|rec| LayerRecord {
+                rec: rec.clone(),
+                origin: RecordOrigin::Registered,
+            })
+            .collect()
+    }
+
+    fn static_ability_records(
+        &self,
+        layer: Layer,
+        current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+        records: &mut Vec<LayerRecord>,
+        deferred: &mut Vec<LayerRecord>,
+    ) {
+        for src in self.battlefield {
+            let Some(src_chars) = current_chars.get(&src.id) else {
+                continue;
+            };
+            let src_ctrl = src_chars.controller;
+            for (ability_index, ab) in src_chars.abilities.iter().enumerate() {
+                let Ability::Static(sa) = ab else {
+                    continue;
+                };
+                if let Some(ref cond) = sa.condition
+                    && !self.condition_holds(cond, src_ctrl, src.id, current_chars)
+                {
+                    continue;
+                }
+                // A granted ability has the timestamp of the effect that granted it when that
+                // is later than the object's own (rule 613.7a).
+                let ability_stamp = src.state.timestamp.0.max(
+                    src_chars
+                        .ability_stamps
+                        .get(ability_index)
+                        .copied()
+                        .unwrap_or(0),
+                );
+                if layer == Layer::Text
+                    && sa.modifications.iter().any(|m| {
+                        matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature)
+                    })
+                    && let Some(Some(top)) = self.graveyard_tops.get(src_ctrl)
+                    && top.card_types.contains(&CardType::Creature)
+                {
+                    let text = |modification| {
+                        LayerRecord::unregistered(
+                            RecordOrigin::GraveyardText,
+                            ability_stamp,
+                            src.id,
+                            src_ctrl,
+                            modification,
+                            sa.filter.clone(),
+                            None,
+                        )
+                    };
+                    push_graveyard_text(top, text, records, deferred);
+                }
+                for m in &sa.modifications {
+                    if matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature) {
+                        continue;
+                    }
+                    if m.layer() != layer {
+                        continue;
+                    }
+                    let modification = match m {
+                        ContinuousModification::ChangeController(_) => {
+                            ContinuousModification::ChangeController(src_ctrl)
+                        }
+                        ContinuousModification::CopyChosenObject => {
+                            let Some(ref copy) = src.state.chosen_copy else {
+                                continue;
+                            };
+                            copy.modification()
+                        }
+                        other => other.clone(),
+                    };
+                    records.push(LayerRecord::unregistered(
+                        RecordOrigin::StaticAbility,
+                        ability_stamp,
+                        src.id,
+                        src_ctrl,
+                        modification,
+                        sa.filter.clone(),
+                        sa.condition.clone(),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn push_graveyard_text(
+    top: &ComputedCharacteristics,
+    text: impl Fn(ContinuousModification) -> LayerRecord,
+    records: &mut Vec<LayerRecord>,
+    deferred: &mut Vec<LayerRecord>,
+) {
+    records.push(text(ContinuousModification::SetName(top.name.clone())));
+    records.push(text(ContinuousModification::ReplaceRulesText(
+        top.abilities.clone(),
+    )));
+    deferred.push(text(ContinuousModification::SetColors(top.colors.clone())));
+    if let (Some(p), Some(t)) = (top.power, top.toughness) {
+        deferred.push(text(ContinuousModification::SetPt {
+            power: Value::Fixed(mtg_ir::Qty::from(i64::from(p))),
+            toughness: Value::Fixed(mtg_ir::Qty::from(i64::from(t))),
+        }));
+    }
+}
+
 pub fn compute_battlefield_characteristics(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
@@ -32,7 +235,7 @@ pub fn compute_battlefield_characteristics(
     life: &[i64],
     monarch: Option<usize>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
-    compute_battlefield_characteristics_with(
+    compute_battlefield_characteristics_seeing_graveyard_tops(
         battlefield,
         continuous_effects,
         catalog,
@@ -43,7 +246,7 @@ pub fn compute_battlefield_characteristics(
     )
 }
 
-pub fn compute_battlefield_characteristics_with(
+pub fn compute_battlefield_characteristics_seeing_graveyard_tops(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
@@ -52,11 +255,35 @@ pub fn compute_battlefield_characteristics_with(
     monarch: Option<usize>,
     initiative: Option<usize>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
-    let mut current_chars = HashMap::new();
-    // Records that came from a static ability that is replaced in an early layer, but whose
-    // effect on later layers stays (rule 612.6).
-    let mut deferred: Vec<ContinuousEffectRecord> = Vec::new();
+    let inputs = LayerInputs {
+        battlefield,
+        continuous_effects,
+        life,
+        graveyard_tops,
+        monarch,
+        initiative,
+    };
+    let mut current_chars = base_characteristics(battlefield, catalog);
+    let mut deferred: Vec<LayerRecord> = Vec::new();
+    for layer in ALL_LAYERS {
+        let mut records = Vec::new();
+        for g in battlefield {
+            mark_records(g, layer, &current_chars, &mut records);
+        }
+        records.extend(inputs.registered_records(layer, &current_chars));
+        inputs.static_ability_records(layer, &current_chars, &mut records, &mut deferred);
+        records.extend(deferred.iter().filter(|r| r.layer() == layer).cloned());
+        apply_in_dependency_order(records, &mut current_chars, battlefield);
+        finish_layer(layer, battlefield, &mut current_chars);
+    }
+    current_chars
+}
 
+fn base_characteristics(
+    battlefield: &[Group],
+    catalog: &dyn CardCatalog,
+) -> HashMap<GroupId, ComputedCharacteristics> {
+    let mut current_chars = HashMap::new();
     for g in battlefield {
         let mut chars = ComputedCharacteristics::from_base(&g.state, catalog);
         let base_summary = if let (Some(p), Some(t)) = (chars.power, chars.toughness) {
@@ -77,266 +304,136 @@ pub fn compute_battlefield_characteristics_with(
         });
         current_chars.insert(g.id, chars);
     }
+    current_chars
+}
 
-    for layer in ALL_LAYERS {
-        let mut layer_records = Vec::new();
-
-        for g in battlefield {
-            mark_records(g, layer, &current_chars, &mut layer_records);
+fn apply_in_dependency_order(
+    records: Vec<LayerRecord>,
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) {
+    let (defining, others): (Vec<_>, Vec<_>) =
+        records.into_iter().partition(is_characteristic_defining);
+    for mut remaining in [defining, others] {
+        if remaining.len() == 1 {
+            apply_layer_record(&remaining[0], current_chars, battlefield);
+            continue;
         }
+        while !remaining.is_empty() {
+            let independent: Vec<usize> = (0..remaining.len())
+                .filter(|&i| {
+                    !remaining.iter().enumerate().any(|(j, a)| {
+                        i != j && effect_depends_on(&remaining[i], a, current_chars, battlefield)
+                    })
+                })
+                .collect();
 
-        for rec in continuous_effects {
-            if rec.modification.layer() == layer {
-                if let Some(ref cond) = rec.condition {
-                    if !eval_condition(
-                        cond,
-                        rec.controller,
-                        rec.source,
-                        life,
-                        monarch,
-                        initiative,
-                        battlefield,
-                        &current_chars,
-                    ) {
-                        continue;
-                    }
+            if independent.len() == remaining.len() {
+                remaining.sort_by_key(|r| r.rec.timestamp);
+                for record in remaining {
+                    apply_layer_record(&record, current_chars, battlefield);
                 }
-                layer_records.push(rec.clone());
+                break;
             }
-        }
 
-        for src in battlefield {
-            if let Some(src_chars) = current_chars.get(&src.id) {
-                let src_ctrl = src_chars.controller;
-                for (ability_index, ab) in src_chars.abilities.iter().enumerate() {
-                    // A granted ability has the timestamp of the effect that granted it when that
-                    // is later than the object's own (rule 613.7a).
-                    let ability_stamp = src.state.timestamp.0.max(
-                        src_chars
-                            .ability_stamps
-                            .get(ability_index)
-                            .copied()
-                            .unwrap_or(0),
-                    );
-                    if let Ability::Static(sa) = ab {
-                        if let Some(ref cond) = sa.condition {
-                            if !eval_condition(
-                                cond,
-                                src_ctrl,
-                                src.id,
-                                life,
-                                monarch,
-                                initiative,
-                                battlefield,
-                                &current_chars,
-                            ) {
-                                continue;
-                            }
-                        }
-                        let mut mods: Vec<ContinuousModification> = Vec::new();
-                        for m in &sa.modifications {
-                            if matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature) {
-                                if layer == Layer::Text
-                                    && let Some(Some(top)) = graveyard_tops.get(src_ctrl)
-                                    && top.card_types.contains(&CardType::Creature)
-                                {
-                                    let ts = ability_stamp;
-                                    let mk = |modification| ContinuousEffectRecord {
-                                        id: EffectId(u64::MAX),
-                                        timestamp: ts,
-                                        source: src.id,
-                                        controller: src_ctrl,
-                                        duration: EffectDuration::WhileSourceOnBattlefield,
-                                        modification,
-                                        filter: Some(sa.filter.clone()),
-                                        condition: None,
-                                    };
-                                    layer_records.push(mk(ContinuousModification::SetName(
-                                        top.name.clone(),
-                                    )));
-                                    layer_records.push(mk(
-                                        ContinuousModification::ReplaceRulesText(
-                                            top.abilities.clone(),
-                                        ),
-                                    ));
-                                    deferred.push(mk(ContinuousModification::SetColors(
-                                        top.colors.clone(),
-                                    )));
-                                    if let (Some(p), Some(t)) = (top.power, top.toughness) {
-                                        deferred.push(mk(ContinuousModification::SetPt {
-                                            power: Value::Fixed(mtg_ir::Qty::from(i64::from(p))),
-                                            toughness: Value::Fixed(mtg_ir::Qty::from(i64::from(
-                                                t,
-                                            ))),
-                                        }));
-                                    }
-                                }
-                            } else {
-                                mods.push(m.clone());
-                            }
-                        }
-                        for m in &mods {
-                            if m.layer() == layer {
-                                let modification = match m {
-                                    ContinuousModification::ChangeController(_) => {
-                                        ContinuousModification::ChangeController(src_ctrl)
-                                    }
-                                    ContinuousModification::CopyChosenObject => {
-                                        let Some(ref copy) = src.state.chosen_copy else {
-                                            continue;
-                                        };
-                                        copy.modification()
-                                    }
-                                    other => other.clone(),
-                                };
-                                layer_records.push(ContinuousEffectRecord {
-                                    id: EffectId(0),
-                                    timestamp: ability_stamp,
-                                    source: src.id,
-                                    controller: src_ctrl,
-                                    duration: EffectDuration::WhileSourceOnBattlefield,
-                                    modification,
-                                    filter: Some(sa.filter.clone()),
-                                    condition: sa.condition.clone(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        for rec in &deferred {
-            if rec.modification.layer() == layer {
-                layer_records.push(rec.clone());
-            }
-        }
-
-        let (defining, others): (Vec<_>, Vec<_>) = layer_records
-            .into_iter()
-            .partition(is_characteristic_defining);
-        for mut remaining in [defining, others] {
-            if remaining.is_empty() {
-                continue;
-            }
-            if remaining.len() == 1 {
-                apply_layer_record(&remaining[0], &mut current_chars, battlefield);
+            let candidates: Vec<usize> = if independent.is_empty() {
+                // Dependency loop: break with earliest timestamp (Rule 613.8b)
+                (0..remaining.len()).collect()
             } else {
-                while !remaining.is_empty() {
-                    let mut independent = Vec::new();
-                    for (i, b) in remaining.iter().enumerate() {
-                        let mut depends = false;
-                        for (j, a) in remaining.iter().enumerate() {
-                            if i != j
-                                && effect_depends_on(b, a, &current_chars, battlefield, catalog)
-                            {
-                                depends = true;
-                                break;
-                            }
-                        }
-                        if !depends {
-                            independent.push(i);
-                        }
-                    }
-
-                    if independent.len() == remaining.len() {
-                        remaining.sort_by_key(|rec| rec.timestamp);
-                        for rec in remaining {
-                            apply_layer_record(&rec, &mut current_chars, battlefield);
-                        }
-                        break;
-                    }
-
-                    let chosen_idx = if !independent.is_empty() {
-                        *independent
-                            .iter()
-                            .min_by_key(|&&idx| remaining[idx].timestamp)
-                            .unwrap()
-                    } else {
-                        // Dependency loop: break with earliest timestamp (Rule 613.8b)
-                        (0..remaining.len())
-                            .min_by_key(|&idx| remaining[idx].timestamp)
-                            .unwrap()
-                    };
-
-                    let chosen_rec = remaining.remove(chosen_idx);
-                    apply_layer_record(&chosen_rec, &mut current_chars, battlefield);
-                }
-            }
-        }
-
-        if matches!(layer, Layer::Control | Layer::Type) {
-            update_modified_by_attachment(battlefield, &mut current_chars);
-        }
-        // The values the setting effects left are the base values (rule 208.4b).
-        if layer == Layer::Pt7bSet {
-            for chars in current_chars.values_mut() {
-                chars.base_power = chars.power;
-                chars.base_toughness = chars.toughness;
-            }
-        }
-
-        if layer == Layer::Pt7cModify {
-            for g in battlefield {
-                let Some(target) = g.state.attached_to else {
-                    continue;
-                };
-                let hone = g
-                    .state
-                    .counters
-                    .get(&CounterKind::Hone)
-                    .and_then(|q| q.to_i64())
-                    .unwrap_or(0) as i32;
-                let hone = hone.saturating_mul(g.copies());
-                if hone > 0
-                    && let Some(chars) = current_chars.get_mut(&target)
-                    && let Some(p) = &mut chars.power
-                {
-                    *p += hone;
-                }
-            }
-        }
-
-        if layer == Layer::Pt7cModify {
-            for g in battlefield {
-                let p1 = g
-                    .state
-                    .counters
-                    .get(&CounterKind::P1P1)
-                    .and_then(|q| q.to_i64())
-                    .unwrap_or(0) as i32;
-                let m1 = g
-                    .state
-                    .counters
-                    .get(&CounterKind::M1M1)
-                    .and_then(|q| q.to_i64())
-                    .unwrap_or(0) as i32;
-                let net = p1 - m1;
-                if net != 0 {
-                    if let Some(chars) = current_chars.get_mut(&g.id) {
-                        if let (Some(p), Some(t)) = (&mut chars.power, &mut chars.toughness) {
-                            *p += net;
-                            *t += net;
-                            let after_str = format!("{p}/{t}");
-                            chars.trace.push(LayerTraceStep {
-                                layer: Layer::Pt7cModify,
-                                effect_id: None,
-                                source_group: Some(g.id),
-                                source_name: Some("Counters".to_string()),
-                                timestamp: g.state.timestamp.0,
-                                characteristic: "Counters (+1/+1 / -1/-1)".to_string(),
-                                value_after: after_str,
-                                duration: None,
-                                granted_keywords: Vec::new(),
-                            });
-                        }
-                    }
-                }
-            }
+                independent
+            };
+            let Some(chosen_idx) = candidates
+                .into_iter()
+                .min_by_key(|&idx| remaining[idx].rec.timestamp)
+            else {
+                break;
+            };
+            let chosen = remaining.remove(chosen_idx);
+            apply_layer_record(&chosen, current_chars, battlefield);
         }
     }
+}
 
-    current_chars
+fn finish_layer(
+    layer: Layer,
+    battlefield: &[Group],
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+) {
+    if matches!(layer, Layer::Control | Layer::Type) {
+        update_modified_by_attachment(battlefield, current_chars);
+    }
+    // The values the setting effects left are the base values (rule 208.4b).
+    if layer == Layer::Pt7bSet {
+        for chars in current_chars.values_mut() {
+            chars.base_power = chars.power;
+            chars.base_toughness = chars.toughness;
+        }
+    }
+    if layer == Layer::Pt7cModify {
+        apply_hone_counters(battlefield, current_chars);
+        apply_pt_counters(battlefield, current_chars);
+    }
+}
+
+fn apply_hone_counters(
+    battlefield: &[Group],
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+) {
+    for g in battlefield {
+        let Some(target) = g.state.attached_to else {
+            continue;
+        };
+        let hone = g
+            .state
+            .counters
+            .get(&CounterKind::Hone)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0) as i32;
+        let hone = hone.saturating_mul(g.copies());
+        if hone > 0
+            && let Some(chars) = current_chars.get_mut(&target)
+            && let Some(p) = &mut chars.power
+        {
+            *p += hone;
+        }
+    }
+}
+
+fn apply_pt_counters(
+    battlefield: &[Group],
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+) {
+    for g in battlefield {
+        let count = |kind| {
+            g.state
+                .counters
+                .get(&kind)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0) as i32
+        };
+        let net = count(CounterKind::P1P1) - count(CounterKind::M1M1);
+        if net == 0 {
+            continue;
+        }
+        if let Some(chars) = current_chars.get_mut(&g.id)
+            && let (Some(p), Some(t)) = (&mut chars.power, &mut chars.toughness)
+        {
+            *p += net;
+            *t += net;
+            let after_str = format!("{p}/{t}");
+            chars.trace.push(LayerTraceStep {
+                layer: Layer::Pt7cModify,
+                effect_id: None,
+                source_group: Some(g.id),
+                source_name: Some("Counters".to_string()),
+                timestamp: g.state.timestamp.0,
+                characteristic: "Counters (+1/+1 / -1/-1)".to_string(),
+                value_after: after_str,
+                duration: None,
+                granted_keywords: Vec::new(),
+            });
+        }
+    }
 }
 
 fn update_modified_by_attachment(
@@ -382,7 +479,7 @@ pub fn compute_characteristics(
     initiative: Option<usize>,
 ) -> ComputedCharacteristics {
     if battlefield.iter().any(|g| g.id == group.id) {
-        let all = compute_battlefield_characteristics_with(
+        let all = compute_battlefield_characteristics_seeing_graveyard_tops(
             battlefield,
             continuous_effects,
             catalog,
@@ -436,23 +533,20 @@ pub fn compute_characteristics(
     }
 }
 
-fn is_characteristic_defining(rec: &ContinuousEffectRecord) -> bool {
-    rec.id.0 == 0
-        && matches!(rec.filter, Some(Filter::SelfRef))
+fn is_characteristic_defining(record: &LayerRecord) -> bool {
+    record.origin == RecordOrigin::StaticAbility
+        && matches!(record.rec.filter, Some(Filter::SelfRef))
         && matches!(
-            rec.modification,
+            record.rec.modification,
             ContinuousModification::AddAllCreatureTypes | ContinuousModification::SetColors(_)
         )
 }
-
-const COUNTER_EFFECT: EffectId = EffectId(u64::MAX);
-const STICKER_EFFECT: EffectId = EffectId(u64::MAX - 1);
 
 fn mark_records(
     g: &Group,
     layer: Layer,
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
-    records: &mut Vec<ContinuousEffectRecord>,
+    records: &mut Vec<LayerRecord>,
 ) {
     if g.state.stickers.is_empty() && g.state.counters.is_empty() {
         return;
@@ -460,15 +554,16 @@ fn mark_records(
     let Some(chars) = current_chars.get(&g.id) else {
         return;
     };
-    let record = |id, stamp: Option<u64>, modification| ContinuousEffectRecord {
-        id,
-        timestamp: stamp.filter(|s| *s != 0).unwrap_or(g.state.timestamp.0),
-        source: g.id,
-        controller: chars.controller,
-        duration: EffectDuration::WhileSourceOnBattlefield,
-        modification,
-        filter: Some(Filter::SelfRef),
-        condition: None,
+    let record = |origin, stamp: Option<u64>, modification| {
+        LayerRecord::unregistered(
+            origin,
+            stamp.filter(|s| *s != 0).unwrap_or(g.state.timestamp.0),
+            g.id,
+            chars.controller,
+            modification,
+            Filter::SelfRef,
+            None,
+        )
     };
     if layer == Layer::Ability {
         for (kind, count) in &g.state.counters {
@@ -477,7 +572,7 @@ fn mark_records(
             {
                 let stamp = g.state.counter_stamps.get(*kw).map(|(_, stamp)| stamp);
                 records.push(record(
-                    COUNTER_EFFECT,
+                    RecordOrigin::KeywordCounter,
                     stamp,
                     ContinuousModification::AddKeyword(*kw),
                 ));
@@ -501,17 +596,22 @@ fn mark_records(
             _ => continue,
         };
         if modification.layer() == layer {
-            records.push(record(STICKER_EFFECT, Some(placed.stamp.0), modification));
+            records.push(record(
+                RecordOrigin::Sticker,
+                Some(placed.stamp.0),
+                modification,
+            ));
         }
     }
 }
 
 fn apply_layer_record(
-    chosen_rec: &ContinuousEffectRecord,
+    record: &LayerRecord,
     current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
 ) {
-    let still_exists = if chosen_rec.id.0 == 0 {
+    let chosen_rec = &record.rec;
+    let still_exists = if record.origin == RecordOrigin::StaticAbility {
         if let Some(src_chars) = current_chars.get(&chosen_rec.source) {
             src_chars.abilities.iter().any(|ab| {
                 if let Ability::Static(sa) = ab {
@@ -554,46 +654,17 @@ fn apply_layer_record(
             {
                 continue;
             }
-            let copies = record_copies_on(chosen_rec, source_pile, g, current_chars, battlefield);
+            let copies = record_copies_on(record, source_pile, g, current_chars, battlefield);
             if copies > 0 {
-                let src_name = match chosen_rec.id {
-                    COUNTER_EFFECT => Some("Counters".to_string()),
-                    STICKER_EFFECT => Some("Sticker".to_string()),
+                let src_name = match record.origin {
+                    RecordOrigin::KeywordCounter => Some("Counters".to_string()),
+                    RecordOrigin::Sticker => Some("Sticker".to_string()),
                     _ => current_chars
                         .get(&chosen_rec.source)
                         .map(|c| c.name.clone()),
                 };
-                let from_mark = matches!(chosen_rec.id, COUNTER_EFFECT | STICKER_EFFECT);
-                let eval_p = match &chosen_rec.modification {
-                    ContinuousModification::SetPtCda { power, .. }
-                    | ContinuousModification::SetPt { power, .. }
-                    | ContinuousModification::ModifyPtValue { power, .. } => {
-                        let ctrl = value_viewer(chosen_rec.source, g.id, current_chars);
-                        Some(eval_val(
-                            power,
-                            ctrl,
-                            chosen_rec.source,
-                            battlefield,
-                            current_chars,
-                        ))
-                    }
-                    _ => None,
-                };
-                let eval_t = match &chosen_rec.modification {
-                    ContinuousModification::SetPtCda { toughness, .. }
-                    | ContinuousModification::SetPt { toughness, .. }
-                    | ContinuousModification::ModifyPtValue { toughness, .. } => {
-                        let ctrl = value_viewer(chosen_rec.source, g.id, current_chars);
-                        Some(eval_val(
-                            toughness,
-                            ctrl,
-                            chosen_rec.source,
-                            battlefield,
-                            current_chars,
-                        ))
-                    }
-                    _ => None,
-                };
+                let from_mark = record.origin.is_mark();
+                let (eval_p, eval_t) = evaluated_pt(chosen_rec, g.id, current_chars, battlefield);
                 let chars = current_chars.get_mut(&g.id).unwrap();
                 let keywords_before = chars.keywords.clone();
                 let (modification, times) = stacked(&chosen_rec.modification, copies);
@@ -602,10 +673,10 @@ fn apply_layer_record(
                 };
                 let copy_link =
                     matches!(&*modification, ContinuousModification::Copy { .. }).then(|| {
-                        if chosen_rec.id.0 != 0 {
-                            chosen_rec.id.0
-                        } else {
+                        if record.origin == RecordOrigin::StaticAbility {
                             chosen_rec.source.0 | (1u64 << 63)
+                        } else {
+                            chosen_rec.id.0
                         }
                     });
                 for _ in 0..times {
@@ -653,11 +724,7 @@ fn apply_layer_record(
                 let after_summary = char_summary(chars, chosen_rec.modification.layer());
                 chars.trace.push(LayerTraceStep {
                     layer: chosen_rec.modification.layer(),
-                    effect_id: if chosen_rec.id.0 != 0 && !from_mark {
-                        Some(chosen_rec.id)
-                    } else {
-                        None
-                    },
+                    effect_id: (record.origin == RecordOrigin::Registered).then_some(chosen_rec.id),
                     source_group: Some(chosen_rec.source),
                     source_name: src_name,
                     timestamp: chosen_rec.timestamp,
@@ -731,109 +798,130 @@ fn filter_inspects_controller(filter: &Filter) -> bool {
     }
 }
 
-pub fn effect_depends_on(
-    b: &ContinuousEffectRecord,
-    a: &ContinuousEffectRecord,
+fn effect_depends_on(
+    b: &LayerRecord,
+    a: &LayerRecord,
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
-    _catalog: &dyn CardCatalog,
 ) -> bool {
-    if b.modification.layer() != a.modification.layer() {
-        return false;
-    }
+    in_same_layer(b, a)
+        && !either_defines_pt(b, a)
+        && (removes_static_ability_of(a, b, current_chars, battlefield)
+            || changes_what_it_applies_to(a, b, current_chars, battlefield))
+}
 
-    if matches!(b.modification, ContinuousModification::SetPtCda { .. })
-        || matches!(a.modification, ContinuousModification::SetPtCda { .. })
-    {
-        return false;
-    }
+fn in_same_layer(b: &LayerRecord, a: &LayerRecord) -> bool {
+    b.layer() == a.layer()
+}
 
-    if b.id.0 == 0 && matches!(a.modification, ContinuousModification::LoseAllAbilities) {
-        if let Some(src_group) = battlefield.iter().find(|g| g.id == b.source) {
-            if matches_record_filter(a, src_group, current_chars, battlefield) {
-                return true;
-            }
+fn either_defines_pt(b: &LayerRecord, a: &LayerRecord) -> bool {
+    [b, a]
+        .iter()
+        .any(|r| matches!(r.rec.modification, ContinuousModification::SetPtCda { .. }))
+}
+
+fn removes_static_ability_of(
+    a: &LayerRecord,
+    b: &LayerRecord,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) -> bool {
+    b.origin == RecordOrigin::StaticAbility
+        && matches!(a.rec.modification, ContinuousModification::LoseAllAbilities)
+        && battlefield
+            .iter()
+            .find(|g| g.id == b.rec.source)
+            .is_some_and(|src| matches_record_filter(&a.rec, src, current_chars, battlefield))
+}
+
+fn could_change_filter_match(a: &ContinuousModification, b_filter: &Filter) -> bool {
+    match a {
+        ContinuousModification::ModifyPt { .. }
+        | ContinuousModification::ModifyPtValue { .. }
+        | ContinuousModification::SetPt { .. }
+        | ContinuousModification::SetPtCda { .. }
+        | ContinuousModification::SwitchPt => filter_inspects_property(b_filter, |p| {
+            matches!(p, ObjProperty::Power | ObjProperty::Toughness)
+        }),
+        ContinuousModification::AddType(_) | ContinuousModification::SetType(_) => {
+            filter_inspects_types(b_filter)
         }
+        ContinuousModification::AddColor(_) | ContinuousModification::SetColors(_) => {
+            filter_inspects_colors(b_filter)
+        }
+        ContinuousModification::ChangeController(_) => filter_inspects_controller(b_filter),
+        _ => true,
     }
+}
 
-    if let Some(ref b_filter) = b.filter {
-        let can_affect_filter = match &a.modification {
-            ContinuousModification::ModifyPt { .. }
-            | ContinuousModification::ModifyPtValue { .. }
-            | ContinuousModification::SetPt { .. }
-            | ContinuousModification::SetPtCda { .. }
-            | ContinuousModification::SwitchPt => filter_inspects_property(b_filter, |p| {
-                matches!(p, ObjProperty::Power | ObjProperty::Toughness)
-            }),
-            ContinuousModification::AddType(_) | ContinuousModification::SetType(_) => {
-                filter_inspects_types(b_filter)
-            }
-            ContinuousModification::AddColor(_) | ContinuousModification::SetColors(_) => {
-                filter_inspects_colors(b_filter)
-            }
-            ContinuousModification::ChangeController(_) => filter_inspects_controller(b_filter),
-            ContinuousModification::AddKeyword(_)
-            | ContinuousModification::RemoveKeyword(_)
-            | ContinuousModification::LoseAllAbilities => true,
-            _ => true,
+fn changes_what_it_applies_to(
+    a: &LayerRecord,
+    b: &LayerRecord,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) -> bool {
+    let (a, b) = (&a.rec, &b.rec);
+    let Some(ref b_filter) = b.filter else {
+        return false;
+    };
+    if !could_change_filter_match(&a.modification, b_filter) {
+        return false;
+    }
+    let src_key = current_chars.get(&b.source).and_then(|s| s.name_key());
+    battlefield.iter().any(|g| {
+        if !matches_record_filter(a, g, current_chars, battlefield) {
+            return false;
+        }
+        let Some(before) = current_chars.get(&g.id) else {
+            return false;
         };
+        let matched_before = matches_record_filter(b, g, current_chars, battlefield);
+        let mut after = before.clone();
+        let (eval_p, eval_t) = evaluated_pt(a, g.id, current_chars, battlefield);
+        apply_continuous_modification(
+            &mut after,
+            &a.modification,
+            eval_p,
+            eval_t,
+            Some(a.source),
+            Some(a.controller),
+        );
+        let matched_after = chars_match_filter(
+            &after,
+            g,
+            b_filter,
+            b.source,
+            src_key.as_deref(),
+            b.controller,
+            battlefield,
+        );
+        matched_before != matched_after
+    })
+}
 
-        if can_affect_filter {
-            for g in battlefield {
-                if matches_record_filter(a, g, current_chars, battlefield) {
-                    let matched_before = matches_record_filter(b, g, current_chars, battlefield);
-                    let mut sim_c = current_chars.get(&g.id).unwrap().clone();
-                    let eval_p = match &a.modification {
-                        ContinuousModification::SetPtCda { power, .. }
-                        | ContinuousModification::SetPt { power, .. }
-                        | ContinuousModification::ModifyPtValue { power, .. } => {
-                            let ctrl = value_viewer(a.source, g.id, current_chars);
-                            Some(eval_val(power, ctrl, a.source, battlefield, current_chars))
-                        }
-                        _ => None,
-                    };
-                    let eval_t = match &a.modification {
-                        ContinuousModification::SetPtCda { toughness, .. }
-                        | ContinuousModification::SetPt { toughness, .. }
-                        | ContinuousModification::ModifyPtValue { toughness, .. } => {
-                            let ctrl = value_viewer(a.source, g.id, current_chars);
-                            Some(eval_val(
-                                toughness,
-                                ctrl,
-                                a.source,
-                                battlefield,
-                                current_chars,
-                            ))
-                        }
-                        _ => None,
-                    };
-                    apply_continuous_modification(
-                        &mut sim_c,
-                        &a.modification,
-                        eval_p,
-                        eval_t,
-                        Some(a.source),
-                        Some(a.controller),
-                    );
-                    let src_key = current_chars.get(&b.source).and_then(|s| s.name_key());
-                    let matched_after = chars_match_filter(
-                        &sim_c,
-                        g,
-                        b_filter,
-                        b.source,
-                        src_key.as_deref(),
-                        b.controller,
-                        battlefield,
-                    );
-                    if matched_before != matched_after {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
-    false
+fn evaluated_pt(
+    rec: &ContinuousEffectRecord,
+    affected: GroupId,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) -> (Option<i32>, Option<i32>) {
+    let (power, toughness) = match &rec.modification {
+        ContinuousModification::SetPtCda { power, toughness }
+        | ContinuousModification::SetPt { power, toughness }
+        | ContinuousModification::ModifyPtValue { power, toughness } => (power, toughness),
+        _ => return (None, None),
+    };
+    let viewer = value_viewer(rec.source, affected, current_chars);
+    let eval = |value| {
+        Some(eval_val(
+            value,
+            viewer,
+            rec.source,
+            battlefield,
+            current_chars,
+        ))
+    };
+    (eval(power), eval(toughness))
 }
 
 /// Applies one exception of a copy effect. A set power and toughness is a fixed value here,
@@ -1315,14 +1403,15 @@ pub fn matches_record_filter(
 /// of that same pile the others are other permanents: two creatures with "other creatures you
 /// control get +1/+1" give each other the bonus (rule 611.3a).
 fn record_copies_on(
-    rec: &ContinuousEffectRecord,
+    record: &LayerRecord,
     source_pile: i32,
     group: &Group,
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
 ) -> i32 {
+    let rec = &record.rec;
     let matches = matches_record_filter(rec, group, current_chars, battlefield);
-    if rec.id.0 != 0 || source_pile <= 1 {
+    if record.origin != RecordOrigin::StaticAbility || source_pile <= 1 {
         return i32::from(matches);
     }
     if group.id != rec.source {

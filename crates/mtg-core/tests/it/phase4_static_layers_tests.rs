@@ -818,3 +818,55 @@ fn test_rule_613_layer_trace_order() {
     assert_eq!(trace[2].value_after, "4/3");
     assert_eq!(trace[2].effect_id, Some(eff_sw));
 }
+
+#[test]
+fn full_text_of_a_graveyard_card_is_traced_to_its_source_not_to_counters() {
+    let (mut game, catalog) = make_test_game();
+    let mut catalog = (*catalog).clone();
+    catalog.add(CardDef::from_face(
+        "test-shifter",
+        CardFace {
+            name: "Test Shifter".to_string(),
+            card_types: vec![CardType::Artifact, CardType::Creature],
+            power: Some(0),
+            toughness: Some(1),
+            abilities: vec![Ability::Static(StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: vec![ContinuousModification::FullTextOfTopGraveyardCreature],
+                condition: None,
+                replacement: None,
+            })],
+            ..Default::default()
+        },
+    ));
+    game.catalog = Arc::new(catalog);
+    let shifter = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-shifter", PlayerId(0)),
+        Qty::ONE,
+        false,
+        shifter,
+    );
+    let bear = game.gen_group_id();
+    game.players[0].graveyard.push_top(mtg_core::Group::new(
+        bear,
+        Qty::ONE,
+        ObjectState::new_card("test-bear", PlayerId(0)),
+    ));
+
+    let group = game.battlefield.find(shifter).unwrap().clone();
+    let chars = game.compute_characteristics(&group);
+    assert_eq!(chars.name, "Test Bear");
+    let text_steps: Vec<_> = chars
+        .trace
+        .iter()
+        .filter(|step| step.layer == mtg_ir::continuous::Layer::Text)
+        .collect();
+    assert!(!text_steps.is_empty());
+    assert!(
+        text_steps
+            .iter()
+            .all(|step| step.source_name.as_deref() != Some("Counters")),
+        "{text_steps:?}"
+    );
+}

@@ -990,7 +990,7 @@ impl Game {
                     })
                 })
                 .collect();
-            let all = crate::layers::compute_battlefield_characteristics_with(
+            let all = crate::layers::compute_battlefield_characteristics_seeing_graveyard_tops(
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
