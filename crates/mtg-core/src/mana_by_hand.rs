@@ -10,11 +10,11 @@ use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 
-const SEARCH_LIMIT: usize = 600;
+const MOST_COMBINATIONS_TRIED: usize = 600;
 
-const REPEATS: usize = 4;
+const MOST_USES_OF_A_FREE_UNTAPPED_ABILITY: usize = 4;
 
-const MOST_PAID: usize = 16;
+const MOST_USES_OF_A_TAKING_UNTAPPED_ABILITY: usize = 16;
 
 #[derive(Clone, Debug)]
 struct Made {
@@ -120,17 +120,30 @@ struct Source {
     ways: Vec<Way>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Stage(usize);
+
+impl Stage {
+    const BEFORE_ANY_CHOSEN_ABILITY: Stage = Stage(0);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DueFor {
+    Cost,
+    AbilityAt(Stage),
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Due {
     pip: Pip,
-    before: Option<usize>,
+    due_for: DueFor,
 }
 
 #[derive(Clone, Debug)]
 struct Unit {
     made: Made,
     snow: bool,
-    stage: usize,
+    made_at: Stage,
     from: Option<usize>,
 }
 
@@ -162,21 +175,24 @@ impl Search<'_> {
         let mut units = self.pool.clone();
         let mut due = Vec::new();
         for (index, &used) in self.used.iter().enumerate() {
-            let stage = (index + 1).saturating_sub(self.free);
+            let stage = Stage((index + 1).saturating_sub(self.free));
             let way = self.way(used);
             due.extend(way.input.iter().map(|&pip| Due {
                 pip,
-                before: Some(stage),
+                due_for: DueFor::AbilityAt(stage),
             }));
             units.extend(way.made.iter().map(|made| Unit {
                 made: made.clone(),
                 snow: self.sources[used.0].snow,
-                stage,
+                made_at: stage,
                 from: Some(index),
             }));
         }
         if with_cost {
-            due.extend(self.cost.iter().map(|&pip| Due { pip, before: None }));
+            due.extend(self.cost.iter().map(|&pip| Due {
+                pip,
+                due_for: DueFor::Cost,
+            }));
         }
         (due, units)
     }
@@ -272,9 +288,9 @@ impl Search<'_> {
 
 fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
     fn fits(due: Due, unit: &Unit) -> bool {
-        let usable = match due.before {
-            Some(stage) => unit.stage < stage && unit.made.pays_ability,
-            None => unit.made.pays_cost,
+        let usable = match due.due_for {
+            DueFor::AbilityAt(stage) => unit.made_at < stage && unit.made.pays_ability,
+            DueFor::Cost => unit.made.pays_cost,
         };
         usable
             && (unit.snow || !matches!(due.pip, Pip::Snow))
@@ -429,7 +445,7 @@ impl Game {
                 free: used.len(),
                 used,
                 left,
-                tries: SEARCH_LIMIT,
+                tries: MOST_COMBINATIONS_TRIED,
             };
             if search.run((0, 0), false) {
                 return Some(found(&search));
@@ -463,7 +479,7 @@ impl Game {
                         pays_ability: index < ability,
                     },
                     snow: snow > 0,
-                    stage: 0,
+                    made_at: Stage::BEFORE_ANY_CHOSEN_ABILITY,
                     from: None,
                 });
                 snow = snow.saturating_sub(1);
@@ -610,7 +626,11 @@ impl Game {
                 } else if !new.is_empty() && uses > 0 {
                     sources.push(Source {
                         group: group.id,
-                        uses: if wants.is_empty() { REPEATS } else { MOST_PAID },
+                        uses: if wants.is_empty() {
+                            MOST_USES_OF_A_FREE_UNTAPPED_ABILITY
+                        } else {
+                            MOST_USES_OF_A_TAKING_UNTAPPED_ABILITY
+                        },
                         snow: self.is_snow_permanent(group),
                         ways: new,
                     });
