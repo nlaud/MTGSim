@@ -472,7 +472,7 @@ function ActiveGameScreen({
   const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
-  const [sentFor, setSentFor] = useState<number | null>(null);
+  const [inFlightDecisionIndex, setInFlightDecisionIndex] = useState<number | null>(null);
   const nextBlockId = useRef(0);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -850,7 +850,7 @@ function ActiveGameScreen({
         notify(message);
       }
       setDamageSentAt(null);
-      setSentFor(null);
+      setInFlightDecisionIndex(null);
     };
 
     const fullWs = openGameSocket(gameId, 'full');
@@ -968,7 +968,7 @@ function ActiveGameScreen({
       const socket = seatWs?.readyState === WebSocket.OPEN ? seatWs : socketsRef.current.full;
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(message);
-        setSentFor(index ?? null);
+        setInFlightDecisionIndex(index ?? null);
       }
     },
     [activeRequest, currentView, readOnly],
@@ -1731,7 +1731,8 @@ function ActiveGameScreen({
   const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
   const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
   const shownDecider = autoPassing ? heldStatus.decider : activeDeciderSeat;
-  const decisionInFlight = sentFor !== null && sentFor === currentView.decisionIndex;
+  const decisionInFlight =
+    inFlightDecisionIndex !== null && inFlightDecisionIndex === currentView.decisionIndex;
   const canPassPriority =
     activeRequest?.kind === 'priority' && canViewerAct && !autoPassing && !decisionInFlight;
   const askedText = choiceText(activeRequest, playerNames, currentView.step === 'cleanup');

@@ -8,7 +8,13 @@ import type { GroupView } from '../../generated/GroupView';
 import type { PriorityAction } from '../../generated/PriorityAction';
 import type { SpecialAction } from '../../generated/SpecialAction';
 import type { SpecialActionKind } from '../../generated/SpecialActionKind';
-import { abilityKindLabel, formatCardText, formatCosts, summarizeEffects } from './abilitySummary';
+import {
+  activatedAbilityLabel,
+  formatCardText,
+  formatCosts,
+  summarizeEffects,
+  type ActivatedAbility,
+} from './abilitySummary';
 import { classLevelBars } from './classLevel';
 import { formatManaCost } from './manaCost';
 
@@ -77,7 +83,7 @@ export function splitAbilityText(text: string): { cost: string | null; effect: s
 export function activatedAbilityWords(
   groupId: GroupId,
   abilityIndex: number,
-  ability: Extract<Ability, { activated: unknown }> | null,
+  ability: ActivatedAbility | null,
   cardName: string,
   texts: readonly AbilityText[] = [],
 ): { cost: string; effect: string } {
@@ -88,7 +94,7 @@ export function activatedAbilityWords(
     return { cost: costs, effect: formatCardText(effect, cardName) };
   }
   const split = splitAbilityText(formatCardText(text, cardName));
-  const isLoyalty = ability !== null && abilityKindLabel(ability) === 'Loyalty';
+  const isLoyalty = ability !== null && activatedAbilityLabel(ability) === 'Loyalty';
   return { cost: isLoyalty ? costs : (split.cost ?? costs), effect: split.effect };
 }
 
@@ -170,7 +176,7 @@ export function permanentActions(
     }
     if (!('activated' in ability) || otherBars.has(abilityIndex)) return;
     const { costs, restrictions } = ability.activated;
-    const label = abilityKindLabel(ability);
+    const label = activatedAbilityLabel(ability);
     const isLegal = legalActions.some(
       (a) =>
         a.kind === 'activateAbility' && a.groupId === group.id && a.abilityIndex === abilityIndex,

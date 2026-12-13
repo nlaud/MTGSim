@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupId } from '../../generated/GroupId';
 import { center, edgePoint } from './arrowGeometry';
 import type { Point } from './arrowGeometry';
@@ -56,18 +56,11 @@ function aimEnd(from: DOMRect, pointer: Point, role: CombatLink['role']): Point 
   return inside ? null : pointer;
 }
 
-interface CombatArrowsProps {
-  links: CombatLink[];
-  aimFrom?: GroupId | null | undefined;
-  aimRole?: CombatLink['role'] | undefined;
-}
-
-export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: CombatArrowsProps) {
-  const [arrows, setArrows] = useState<DrawnArrow[]>([]);
+function useImperativeLineEnds() {
   const ends = useRef(new Map<string, Ends>());
   const lines = useRef(new Map<string, SVGLineElement>());
 
-  const place = () => {
+  const place = useCallback(() => {
     for (const [key, line] of lines.current) {
       const at = ends.current.get(key);
       if (!at) continue;
@@ -76,9 +69,38 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
       line.setAttribute('x2', at.to.x.toString());
       line.setAttribute('y2', at.to.y.toString());
     }
-  };
+  }, []);
 
   useLayoutEffect(place);
+
+  const setEnds = useCallback(
+    (next: Map<string, Ends>) => {
+      ends.current = next;
+      place();
+    },
+    [place],
+  );
+
+  const lineRef = useCallback(
+    (key: string) => (line: SVGLineElement | null) => {
+      if (line) lines.current.set(key, line);
+      else lines.current.delete(key);
+    },
+    [],
+  );
+
+  return { setEnds, lineRef };
+}
+
+interface CombatArrowsProps {
+  links: CombatLink[];
+  aimFrom?: GroupId | null | undefined;
+  aimRole?: CombatLink['role'] | undefined;
+}
+
+export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: CombatArrowsProps) {
+  const [arrows, setArrows] = useState<DrawnArrow[]>([]);
+  const { setEnds, lineRef } = useImperativeLineEnds();
 
   useEffect(() => {
     if (links.length === 0 && aimFrom === null) {
@@ -112,8 +134,7 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
           at.set('aim', { from: edgePoint(a, end, 2), to: end });
         }
       }
-      ends.current = at;
-      place();
+      setEnds(at);
       setArrows((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       frame = requestAnimationFrame(measure);
     };
@@ -122,7 +143,7 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
       cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onMove);
     };
-  }, [links, aimFrom, aimRole]);
+  }, [links, aimFrom, aimRole, setEnds]);
 
   if ((links.length === 0 && aimFrom === null) || arrows.length === 0) {
     return null;
@@ -155,10 +176,7 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
       {arrows.map((a) => (
         <line
           key={a.key}
-          ref={(line) => {
-            if (line) lines.current.set(a.key, line);
-            else lines.current.delete(a.key);
-          }}
+          ref={lineRef(a.key)}
           className={`combat-arrow ${a.role}`}
           strokeDasharray={a.pending ? '6 5' : undefined}
           markerEnd={`url(#combat-head-${a.role})`}

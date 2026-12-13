@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  abilityKindLabel,
+  activatedAbilityLabel,
   formatCost,
   formatCosts,
   formatValue,
@@ -105,9 +105,9 @@ describe('abilitySummary', () => {
     expect(put('shield', '1')).toBe('Put 1 shield counter');
   });
 
-  it('labels ability kinds', () => {
+  it('labels activated abilities by kind', () => {
     expect(
-      abilityKindLabel({
+      activatedAbilityLabel({
         activated: {
           costs: [{ loyalty: 1n }],
           effects: [],
@@ -117,22 +117,22 @@ describe('abilitySummary', () => {
       }),
     ).toBe('Loyalty');
     expect(
-      abilityKindLabel({
+      activatedAbilityLabel({
         activated: { costs: ['tap'], effects: [], is_mana_ability: true, restrictions: [] },
       }),
     ).toBe('Mana');
     expect(
-      abilityKindLabel({
+      activatedAbilityLabel({
         activated: { costs: ['tap'], effects: [], is_mana_ability: false, restrictions: [] },
       }),
     ).toBe('Activated');
     expect(
-      abilityKindLabel({
+      activatedAbilityLabel({
         activated: { costs: [{ crew: 2 }], effects: [], is_mana_ability: false, restrictions: [] },
       }),
     ).toBe('Crew');
     expect(
-      abilityKindLabel({
+      activatedAbilityLabel({
         activated: {
           costs: [{ mana: { generic: 1 } as never }],
           effects: [{ attach: { target: {} as never } }],
