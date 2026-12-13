@@ -170,6 +170,12 @@ impl ResolutionContext {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpellExit {
+    Resolved,
+    DidNotResolve,
+}
+
 impl Game {
     pub fn resolve_top_of_stack(&mut self) {
         let whole_pile = self.ready_top_of_stack();
@@ -179,83 +185,8 @@ impl Game {
         self.stack_just_resolved = true;
         self.priority_player = Some(self.active_player);
 
-        if let ObjectKind::Ability(ref ab) = spell_group.state.kind {
-            let targets = spell_group.state.targets.clone();
-
-            let illegal_targets = self.illegal_target_flags(&spell_group);
-            if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
-                self.stack.pop_top_group();
-                return;
-            }
-
-            let controller = spell_group.state.controller.0;
-
-            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability {
-                if let Some(ref cond) = ta.intervening_if {
-                    let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
-                    if !self.evaluate_condition_from(
-                        cond,
-                        controller,
-                        Some(ab.source_group_id),
-                        &ctx_ref,
-                    ) {
-                        self.stack.pop_top_group();
-                        return;
-                    }
-                }
-            }
-
-            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
-                && ta.optional
-                && self.draw_choice_blocked(controller, &ab.effects)
-            {
-                self.stack.pop_top_group();
-                return;
-            }
-
-            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
-                && ta.optional
-                && self.optional_accepted.take() != Some(spell_group.id)
-            {
-                let asker = self.stack_object_asker(&spell_group.state);
-                self.pending_optional = Some(spell_group.id);
-                self.pending_request = Some(DecisionRequest::ChooseOptional {
-                    skips_step: false,
-                    seat: controller,
-                    ability: spell_group.id,
-                    source_name: asker.source_name,
-                    text: asker.text,
-                });
-                return;
-            }
-
-            if self.ability_resolutions_this_turn.0 != self.turn_number {
-                self.ability_resolutions_this_turn.0 = self.turn_number;
-                self.ability_resolutions_this_turn.1.clear();
-            }
-            let key = (ab.source_group_id, ab.ability_index.unwrap_or(0));
-            *self.ability_resolutions_this_turn.1.entry(key).or_insert(0) += 1;
-
-            let mut context = ResolutionContext::new(spell_group.id, targets);
-            context.illegal_targets = illegal_targets;
-            context.source_snapshot = ab.source_snapshot.as_deref().cloned();
-            context.trigger_context = ab.trigger_context.clone();
-            context.x_value = ab.x_value.clone();
-            context.chosen_modes = ab.chosen_modes.clone();
-            context.batch_qty = spell_group.qty.clone();
-            context.whole_pile = whole_pile;
-            context.granter = ab.granter;
-            context.copy_link = ab.copy_link;
-            let effects = ab.effects.clone();
-            self.pending_resolution = Some(PendingResolution {
-                spell: spell_group.id,
-                card_id: ab.source_card_id.clone().unwrap_or_default(),
-                controller,
-                next: 0,
-                context,
-                effects,
-            });
-            self.continue_resolution();
+        if matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
+            self.resolve_ability(spell_group, whole_pile);
             return;
         }
 
@@ -293,147 +224,216 @@ impl Game {
 
         let face = def.active_face(&spell_group.state).clone();
         if spell_group.state.face_down || face.is_permanent() {
-            let controller = self.compute_characteristics(&spell_group).controller;
-            let is_aura = !spell_group.state.face_down
-                && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
-                    || face.enchant_filter.is_some());
-
-            if is_aura {
-                let target = spell_group.state.targets.first().cloned();
-                let mut legal_target = None;
-                if let Some(TargetChoice::Object(target_gid)) = target {
-                    if let Some(target_group) = self.battlefield.find(target_gid) {
-                        let ok = if let Some(ref filter) = face.enchant_filter {
-                            self.matches_filter_static(target_group, filter, controller)
-                        } else {
-                            true
-                        };
-                        let still_targetable = !self
-                            .illegal_target_flags(&spell_group)
-                            .first()
-                            .copied()
-                            .unwrap_or(false);
-                        if ok && still_targetable {
-                            legal_target = Some(target_gid);
-                        }
-                    }
-                }
-                if legal_target.is_none() {
-                    self.stack.pop_top_group();
-                    let owner = spell_group.state.owner.0;
-                    let new_gid = self.gen_group_id();
-                    let mut state = spell_group.state;
-                    state.become_new_object();
-                    self.note_graveyard_entry(owner, &state, &spell_group.qty);
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                    return;
-                }
-            }
-
-            if self.cant_enter_battlefield(&spell_group, spell_group.state.controller.0) {
-                self.stack.pop_top_group();
-                if !spell_group.state.is_copy {
-                    let owner = spell_group.state.owner.0;
-                    let new_gid = self.gen_group_id();
-                    let mut state = spell_group.state;
-                    state.become_new_object();
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                }
-                return;
-            }
-
-            self.stack.pop_top_group();
-            let mut state = spell_group.state;
-            state.controller = PlayerId(controller);
-            let aura_target = if is_aura {
-                state.targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => {
-                        Some(self.pin(ZoneId::Battlefield, *gid).unwrap_or(*gid))
-                    }
-                    _ => None,
-                })
-            } else {
-                None
-            };
-            state.targets.clear();
-            state.summoning_sick = true;
-            if state.is_copy
-                && let Some(token) = self.token_from_spell_copy(&state)
-            {
-                state = token;
-            }
-            state.attached_to = aura_target;
-            let is_saga = self.prepare_entering_state(&mut state, controller);
-            let new_gid = self.gen_group_id();
-            let watched = self.shield_watches(spell_group.id);
-            let actual_gid =
-                self.battlefield
-                    .insert(state, spell_group.qty.clone(), watched, new_gid);
-            self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
-            self.follow_exile_link(spell_group.id, actual_gid);
-            self.bump_characteristics_generation();
-            self.apply_enters_battlefield_replacements(actual_gid, controller);
-            self.push_room_entry_events(actual_gid);
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::ZoneChange {
-                    object: actual_gid,
-                    from: ZoneId::Stack,
-                    to: ZoneId::Battlefield,
-                },
-                qty: spell_group.qty,
-            });
-            if is_saga {
-                self.push_first_saga_chapter(actual_gid);
-            }
-            if aura_target.is_some() {
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::Attached {
-                        attachment: actual_gid,
-                        target: aura_target,
-                    },
-                    qty: Qty::ONE,
-                });
-            }
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::SpellResolved {
-                    spell: actual_gid,
-                    card_id: Some(card_id),
-                    controller,
-                },
-                qty: Qty::ONE,
-            });
-            return;
+            self.resolve_permanent_spell(spell_group, &face, card_id);
+        } else {
+            self.resolve_instant_or_sorcery(spell_group, &def, card_id);
         }
+    }
 
+    fn resolve_ability(
+        &mut self,
+        spell_group: Group,
+        whole_pile: Option<crate::ability_piles::WholePile>,
+    ) {
+        let ObjectKind::Ability(ref ab) = spell_group.state.kind else {
+            return;
+        };
         let targets = spell_group.state.targets.clone();
 
         let illegal_targets = self.illegal_target_flags(&spell_group);
         if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
             self.stack.pop_top_group();
-            if !spell_group.state.is_copy {
-                let owner = spell_group.state.owner.0;
-                let new_gid = self.gen_group_id();
-                let mut state = spell_group.state;
-                let flashback = state.cast_with_flashback;
-                state.become_new_object();
-                if flashback {
-                    self.exile.insert(state, spell_group.qty, false, new_gid);
-                } else {
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
+            return;
+        }
+
+        let controller = spell_group.state.controller.0;
+
+        if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability {
+            if let Some(ref cond) = ta.intervening_if {
+                let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
+                if !self.evaluate_condition_from(
+                    cond,
+                    controller,
+                    Some(ab.source_group_id),
+                    &ctx_ref,
+                ) {
+                    self.stack.pop_top_group();
+                    return;
                 }
             }
+        }
+
+        if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+            && ta.optional
+            && self.draw_choice_blocked(controller, &ab.effects)
+        {
+            self.stack.pop_top_group();
+            return;
+        }
+
+        if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+            && ta.optional
+            && self.optional_accepted.take() != Some(spell_group.id)
+        {
+            let asker = self.stack_object_asker(&spell_group.state);
+            self.pending_optional = Some(spell_group.id);
+            self.pending_request = Some(DecisionRequest::ChooseOptional {
+                skips_step: false,
+                seat: controller,
+                ability: spell_group.id,
+                source_name: asker.source_name,
+                text: asker.text,
+            });
+            return;
+        }
+
+        if self.ability_resolutions_this_turn.0 != self.turn_number {
+            self.ability_resolutions_this_turn.0 = self.turn_number;
+            self.ability_resolutions_this_turn.1.clear();
+        }
+        let key = (ab.source_group_id, ab.ability_index.unwrap_or(0));
+        *self.ability_resolutions_this_turn.1.entry(key).or_insert(0) += 1;
+
+        let mut context = ResolutionContext::new(spell_group.id, targets);
+        context.illegal_targets = illegal_targets;
+        context.source_snapshot = ab.source_snapshot.as_deref().cloned();
+        context.trigger_context = ab.trigger_context.clone();
+        context.x_value = ab.x_value.clone();
+        context.chosen_modes = ab.chosen_modes.clone();
+        context.batch_qty = spell_group.qty.clone();
+        context.whole_pile = whole_pile;
+        context.granter = ab.granter;
+        context.copy_link = ab.copy_link;
+        let effects = ab.effects.clone();
+        self.pending_resolution = Some(PendingResolution {
+            spell: spell_group.id,
+            card_id: ab.source_card_id.clone().unwrap_or_default(),
+            controller,
+            next: 0,
+            context,
+            effects,
+        });
+        self.continue_resolution();
+    }
+
+    fn resolve_permanent_spell(
+        &mut self,
+        spell_group: Group,
+        face: &mtg_ir::CardFace,
+        card_id: String,
+    ) {
+        let controller = self.compute_characteristics(&spell_group).controller;
+        let is_aura = !spell_group.state.face_down
+            && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
+                || face.enchant_filter.is_some());
+
+        if is_aura {
+            let target = spell_group.state.targets.first().cloned();
+            let mut legal_target = None;
+            if let Some(TargetChoice::Object(target_gid)) = target {
+                if let Some(target_group) = self.battlefield.find(target_gid) {
+                    let ok = if let Some(ref filter) = face.enchant_filter {
+                        self.matches_filter_static(target_group, filter, controller)
+                    } else {
+                        true
+                    };
+                    let still_targetable = !self
+                        .illegal_target_flags(&spell_group)
+                        .first()
+                        .copied()
+                        .unwrap_or(false);
+                    if ok && still_targetable {
+                        legal_target = Some(target_gid);
+                    }
+                }
+            }
+            if legal_target.is_none() {
+                self.stack.pop_top_group();
+                self.put_away_spell(spell_group, SpellExit::DidNotResolve);
+                return;
+            }
+        }
+
+        if self.cant_enter_battlefield(&spell_group, spell_group.state.controller.0) {
+            self.stack.pop_top_group();
+            self.put_away_spell(spell_group, SpellExit::DidNotResolve);
+            return;
+        }
+
+        self.stack.pop_top_group();
+        let mut state = spell_group.state;
+        state.controller = PlayerId(controller);
+        let aura_target = if is_aura {
+            state.targets.first().and_then(|t| match t {
+                TargetChoice::Object(gid) => {
+                    Some(self.pin(ZoneId::Battlefield, *gid).unwrap_or(*gid))
+                }
+                _ => None,
+            })
+        } else {
+            None
+        };
+        state.targets.clear();
+        state.summoning_sick = true;
+        if state.is_copy
+            && let Some(token) = self.token_from_spell_copy(&state)
+        {
+            state = token;
+        }
+        state.attached_to = aura_target;
+        let is_saga = self.prepare_entering_state(&mut state, controller);
+        let new_gid = self.gen_group_id();
+        let watched = self.shield_watches(spell_group.id);
+        let actual_gid = self
+            .battlefield
+            .insert(state, spell_group.qty.clone(), watched, new_gid);
+        self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
+        self.follow_exile_link(spell_group.id, actual_gid);
+        self.bump_characteristics_generation();
+        self.apply_enters_battlefield_replacements(actual_gid, controller);
+        self.push_room_entry_events(actual_gid);
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::ZoneChange {
+                object: actual_gid,
+                from: ZoneId::Stack,
+                to: ZoneId::Battlefield,
+            },
+            qty: spell_group.qty,
+        });
+        if is_saga {
+            self.push_first_saga_chapter(actual_gid);
+        }
+        if aura_target.is_some() {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::Attached {
+                    attachment: actual_gid,
+                    target: aura_target,
+                },
+                qty: Qty::ONE,
+            });
+        }
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::SpellResolved {
+                spell: actual_gid,
+                card_id: Some(card_id),
+                controller,
+            },
+            qty: Qty::ONE,
+        });
+    }
+
+    fn resolve_instant_or_sorcery(
+        &mut self,
+        spell_group: Group,
+        def: &crate::CardDef,
+        card_id: String,
+    ) {
+        let targets = spell_group.state.targets.clone();
+
+        let illegal_targets = self.illegal_target_flags(&spell_group);
+        if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
+            self.stack.pop_top_group();
+            self.put_away_spell(spell_group, SpellExit::DidNotResolve);
             return;
         }
 
@@ -541,38 +541,8 @@ impl Game {
         let is_spell_card = !res.card_id.is_empty();
         if let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) {
             let spell_group = self.stack.runs.remove(pos);
-            let removed_is_copy = spell_group.state.is_copy;
             let removed_is_ability = matches!(spell_group.state.kind, ObjectKind::Ability(_));
-            if !removed_is_copy && !removed_is_ability {
-                let owner = spell_group.state.owner.0;
-                let new_gid = self.gen_group_id();
-                let adventure = spell_group.state.cast_as_adventure;
-                let mut state = spell_group.state;
-                let flashback = state.cast_with_flashback;
-                state.become_new_object();
-                let omen =
-                    adventure && self.get_card_def(&state.kind).is_some_and(|d| d.has_omen());
-                if flashback {
-                    self.exile.insert(state, spell_group.qty, false, new_gid);
-                } else if omen {
-                    state.stickers.clear();
-                    self.players[owner].library.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                    self.shuffle_library(owner);
-                } else if adventure {
-                    state.on_an_adventure = true;
-                    self.exile.insert(state, spell_group.qty, false, new_gid);
-                } else {
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                }
-            }
+            self.put_away_spell(spell_group, SpellExit::Resolved);
             if !removed_is_ability {
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::SpellResolved {
@@ -2108,22 +2078,37 @@ impl Game {
             kind: crate::events::GameEventKind::CounterSpell { spell: gid },
             qty: Qty::ONE,
         });
-        if object.state.is_copy {
+        self.put_away_spell(object, SpellExit::DidNotResolve);
+    }
+
+    fn put_away_spell(&mut self, spell: Group, exit: SpellExit) {
+        if spell.state.is_copy || matches!(spell.state.kind, ObjectKind::Ability(_)) {
             return;
         }
-        let owner = object.state.owner.0;
+        let owner = spell.state.owner.0;
         let new_gid = self.gen_group_id();
-        let mut state = object.state;
+        let mut state = spell.state;
         self.reveal_if_face_down(&state);
         let flashback = state.cast_with_flashback;
+        let adventure = exit == SpellExit::Resolved && state.cast_as_adventure;
         state.become_new_object();
+        let omen = adventure && self.get_card_def(&state.kind).is_some_and(|d| d.has_omen());
         if flashback {
-            self.exile.insert(state, object.qty, false, new_gid);
+            self.exile.insert(state, spell.qty, false, new_gid);
+        } else if omen {
+            state.stickers.clear();
+            self.players[owner]
+                .library
+                .push_top(Group::new(new_gid, spell.qty, state));
+            self.shuffle_library(owner);
+        } else if adventure {
+            state.on_an_adventure = true;
+            self.exile.insert(state, spell.qty, false, new_gid);
         } else {
-            self.note_graveyard_entry(owner, &state, &object.qty);
+            self.note_graveyard_entry(owner, &state, &spell.qty);
             self.players[owner]
                 .graveyard
-                .push_top(Group::new(new_gid, object.qty, state));
+                .push_top(Group::new(new_gid, spell.qty, state));
         }
     }
 

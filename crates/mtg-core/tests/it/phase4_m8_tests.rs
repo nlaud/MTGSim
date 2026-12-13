@@ -655,3 +655,62 @@ fn test_alternative_cost_cast_choice_and_cost() {
 
     assert_eq!(game.stack.runs.len(), 1);
 }
+
+fn aura_with_flashback() -> CardDef {
+    CardDef::from_face(
+        "test-charm",
+        CardFace {
+            name: "Test Charm".to_string(),
+            mana_cost: Some(ManaCost {
+                white: 1,
+                ..Default::default()
+            }),
+            additional_costs: Vec::new(),
+            alternative_costs: vec![Cost::Flashback(ManaCost {
+                generic: 2,
+                white: 1,
+                ..Default::default()
+            })],
+            card_types: vec![CardType::Enchantment],
+            supertypes: Vec::new(),
+            subtypes: vec!["Aura".to_string()],
+            power: None,
+            toughness: None,
+            loyalty: None,
+            defense: None,
+            enchant_filter: None,
+            keywords: Vec::new(),
+            abilities: Vec::new(),
+            ability_texts: Vec::new(),
+            rooms: Vec::new(),
+        },
+    )
+}
+
+fn resolve_aura_whose_target_is_gone(prepare: impl Fn(&mut ObjectState)) -> Game {
+    let mut game = make_test_game(vec![aura_with_flashback()]);
+    let gid = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-charm", PlayerId(0));
+    state.targets = vec![TargetChoice::Object(GroupId(999))];
+    prepare(&mut state);
+    game.stack
+        .push_top(mtg_core::object::Group::new(gid, Qty::ONE, state));
+    game.resolve_top_of_stack();
+    game
+}
+
+#[test]
+fn a_flashback_aura_whose_target_is_gone_is_exiled() {
+    let game = resolve_aura_whose_target_is_gone(|state| state.cast_with_flashback = true);
+    assert!(game.stack.runs.is_empty());
+    assert!(game.players[0].graveyard.runs.is_empty());
+    assert_eq!(game.exile.groups.len(), 1);
+}
+
+#[test]
+fn a_copy_of_an_aura_whose_target_is_gone_ceases_to_exist() {
+    let game = resolve_aura_whose_target_is_gone(|state| state.is_copy = true);
+    assert!(game.stack.runs.is_empty());
+    assert!(game.players[0].graveyard.runs.is_empty());
+    assert!(game.exile.groups.is_empty());
+}
