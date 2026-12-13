@@ -2388,12 +2388,11 @@ impl Game {
             return false;
         }
         if def.is_room() {
-            state.unlocked = crate::object::ROOM_PERMANENT
-                | if state.half_chosen && state.current_face < 2 {
-                    1 << state.current_face
-                } else {
-                    0
-                };
+            let cast_half = state
+                .half_chosen
+                .then(|| crate::room::Door::try_from(state.current_face).ok())
+                .flatten();
+            state.room = crate::room::RoomDoors::entering(cast_half);
             state.half_chosen = false;
         }
         if def.layout == mtg_ir::CardLayout::Prepare

@@ -662,7 +662,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     } else if let Some(list) = with_text("chooses sectors ") {
         ScenarioCmd::ChooseSectorStep(
             list.split(',')
-                .map(crate::parser::Sector::parse)
+                .map(crate::parser::parse_sector)
                 .collect::<Result<_>>()?,
         )
     } else if let Some(list) = with_text("chooses party ") {
@@ -673,7 +673,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
                 .collect(),
         )
     } else if let Some(side) = with_text("chooses the door ") {
-        ScenarioCmd::ChooseDoorStep(crate::parser::DoorSide::parse(side)?)
+        ScenarioCmd::ChooseDoorStep(crate::parser::parse_door(side)?)
     } else if let Some(body) = with_text("turns ").filter(|b| b.ends_with(" face up")) {
         ScenarioCmd::SpecialStep {
             name: bare_name(body.trim_end_matches(" face up")),
@@ -685,7 +685,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             .ok_or_else(|| anyhow::anyhow!("Expected 'unlocks the left door of NAME'"))?;
         ScenarioCmd::SpecialStep {
             name: bare_name(name),
-            door: Some(crate::parser::DoorSide::parse(side)?),
+            door: Some(crate::parser::parse_door(side)?),
         }
     } else if let Some(name) = with_text("chooses the face ") {
         ScenarioCmd::ChooseFaceStep(bare_name(name))
@@ -932,7 +932,7 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(caps) = RE_DOOR_STATE.captures(rest) {
         return Ok(Some(ScenarioCmd::ExpectDoor {
             name: bare_name(&caps[1]),
-            door: crate::parser::DoorSide::parse(&caps[2])?,
+            door: crate::parser::parse_door(&caps[2])?,
             unlocked: &caps[3] == "unlocked",
         }));
     }
@@ -1170,7 +1170,7 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             }
             if let Some(list) = rest.strip_prefix("next random results:") {
                 return Ok(ScenarioCmd::Option {
-                    name: "scripted_rolls".to_string(),
+                    name: "scripted_results".to_string(),
                     value: list.trim().to_string(),
                 });
             }
@@ -1273,7 +1273,7 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             {
                 return Ok(ScenarioCmd::ExpectSector {
                     name: bare_name(name.trim()),
-                    sector: crate::parser::Sector::parse(sector)?,
+                    sector: crate::parser::parse_sector(sector)?,
                 });
             }
             if let Some(r) = rest.strip_suffix(" stored die rolls")

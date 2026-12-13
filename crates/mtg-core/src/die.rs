@@ -93,7 +93,7 @@ impl Game {
             .iter()
             .map(|&sides| {
                 let s = sides.max(1);
-                let natural = self.rng.next_roll(s as u64) as u32 + 1;
+                let natural = self.rng.roll_die(s);
                 DieRollEntry {
                     sides: s,
                     natural,
@@ -172,7 +172,7 @@ impl Game {
                 let idx = reroll_indices[0];
                 state.modifiers[idx].used = true;
                 let s = state.rolls[0].sides;
-                state.rolls[0].natural = self.rng.next_roll(s as u64) as u32 + 1;
+                state.rolls[0].natural = self.rng.roll_die(s);
             }
             state.phase = DieRollPhase::AddSub;
         }
@@ -374,7 +374,7 @@ impl Game {
             match state.modifiers[mod_idx].modifier {
                 DieRollModifier::Reroll => {
                     let s = state.rolls[die_index].sides;
-                    state.rolls[die_index].natural = self.rng.next_roll(s as u64) as u32 + 1;
+                    state.rolls[die_index].natural = self.rng.roll_die(s);
                 }
                 DieRollModifier::Add(delta) => {
                     state.rolls[die_index].add_mod += delta;

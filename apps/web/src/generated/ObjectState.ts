@@ -22,11 +22,7 @@ artSource?: ArtSource, counters: { [key in CounterKind]?: Qty },
 /**
  * The stickers on this object, in the order they were put on (rule 123).
  */
-stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
-/**
- * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
- */
-sector: number | null, 
+stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
 /**
  * A Siege battle whose defeat has been announced and that waits for its triggered
  * abilities to leave the stack (rule 704.5v).
@@ -36,13 +32,7 @@ defeated: boolean, activationsThisTurn: { [key in number]: number }, loyaltyActi
  * How a spell's divided amount is split among its targets, one part per target
  * (rule 601.2d).
  */
-division: Array<number>, castWithFlashback: boolean, kickerPaid: boolean, 
-/**
- * For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
- * for the right (rule 709.5c). Bit 2 (`ROOM_PERMANENT`) marks a Room card that is a
- * permanent, which has only its unlocked halves.
- */
-unlocked: number, 
+division: Array<number>, castWithFlashback: boolean, kickerPaid: boolean, unlocked: number, 
 /**
  * The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
  * level counts as level 1 (rule 717.2d).

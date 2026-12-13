@@ -104,7 +104,7 @@ impl Game {
         if !has_attraction || self.players[active].lost {
             return;
         }
-        let result = self.rng.next_roll(6) as u32 + 1;
+        let result = self.rng.roll_die(6);
         self.game_events.push(GameEvent {
             kind: GameEventKind::RollsToVisit {
                 player: active,

@@ -832,7 +832,7 @@ impl Game {
             && matches!(pattern, EventPattern::UnlocksDoor { fully: false })
         {
             let on_half = self.get_card_def(&source_state.kind).is_some_and(|def| {
-                def.faces.get(*door).is_some_and(|f| {
+                def.faces.get(door.face()).is_some_and(|f| {
                     f.abilities
                         .iter()
                         .any(|a| matches!(a, mtg_ir::Ability::Triggered(t) if t == ta))

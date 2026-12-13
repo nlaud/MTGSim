@@ -22,11 +22,7 @@ export type ObjectViewState = { kind: ObjectKind | null, owner: number, controll
  * The name the object has now, when it is not the printed one: a copy has the name it
  * copied (rule 707.2), and stickers and other effects change names (rule 613.1c).
  */
-currentName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
-/**
- * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
- */
-sector: number | null, 
+currentName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
 /**
  * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
  */

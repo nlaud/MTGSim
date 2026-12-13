@@ -190,8 +190,6 @@ impl Stamp {
     }
 }
 
-pub const ROOM_PERMANENT: u8 = 4;
-
 /// The full state that decides whether two objects are identical.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -252,9 +250,9 @@ pub struct ObjectState {
     pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub protector: Option<usize>,
-    /// The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
     #[serde(default)]
-    pub sector: Option<u8>,
+    #[ts(as = "Option<u8>")]
+    pub sector: Option<crate::sectors::Sector>,
     /// A Siege battle whose defeat has been announced and that waits for its triggered
     /// abilities to leave the stack (rule 704.5v).
     #[serde(default)]
@@ -298,11 +296,9 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub half_chosen: bool,
-    /// For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
-    /// for the right (rule 709.5c). Bit 2 (`ROOM_PERMANENT`) marks a Room card that is a
-    /// permanent, which has only its unlocked halves.
-    #[serde(default)]
-    pub unlocked: u8,
+    #[serde(default, rename = "unlocked")]
+    #[ts(rename = "unlocked", as = "u8")]
+    pub room: crate::room::RoomDoors,
     /// The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
     /// level counts as level 1 (rule 717.2d).
     #[serde(default)]
@@ -468,7 +464,7 @@ impl ObjectState {
         self.cast_as_adventure = false;
         self.is_fused = false;
         self.half_chosen = false;
-        self.unlocked = 0;
+        self.room = crate::room::RoomDoors::default();
         self.on_an_adventure = false;
     }
 
@@ -528,7 +524,7 @@ impl ObjectState {
             chosen_copy: None,
             put_with: None,
             held_by: None,
-            unlocked: 0,
+            room: crate::room::RoomDoors::default(),
             class_level: 0,
             solved: false,
             prepared: false,
@@ -597,7 +593,7 @@ impl ObjectState {
             chosen_copy: None,
             put_with: None,
             held_by: None,
-            unlocked: 0,
+            room: crate::room::RoomDoors::default(),
             class_level: 0,
             solved: false,
             prepared: false,
@@ -666,7 +662,7 @@ impl ObjectState {
             chosen_copy: None,
             put_with: None,
             held_by: None,
-            unlocked: 0,
+            room: crate::room::RoomDoors::default(),
             class_level: 0,
             solved: false,
             prepared: false,

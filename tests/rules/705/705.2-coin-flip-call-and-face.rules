@@ -7,7 +7,7 @@ card "Test Coin Face" {1}{U} Sorcery: Flip a coin. If it comes up heads, you gai
 card "Test Coin Watcher" {2} Artifact: Whenever you win a coin flip, you gain 5 life.
 
 test "calling the matching face wins the flip and triggers win effects"
-    given next random results: 2
+    given next random results: tails
     and seat 1 battlefield: Test Island x2, Test Coin Watcher x1
     and seat 1 hand: Test Coin Call x1
     and seat 1 library: Test Island x3
@@ -23,7 +23,7 @@ test "calling the matching face wins the flip and triggers win effects"
     and seat 1 life is 25
 
 test "calling the opposite face loses the flip"
-    given next random results: 2
+    given next random results: tails
     and seat 1 battlefield: Test Island x2, Test Coin Watcher x1
     and seat 1 hand: Test Coin Call x1
     and seat 1 library: Test Island x3
@@ -38,7 +38,7 @@ test "calling the opposite face loses the flip"
     and seat 1 life is 18
 
 test "a heads-or-tails coin flip has no winner or loser"
-    given next random results: 1
+    given next random results: heads
     and seat 1 battlefield: Test Island x2, Test Coin Watcher x1
     and seat 1 hand: Test Coin Face x1
     and seat 1 life: 20

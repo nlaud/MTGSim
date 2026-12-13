@@ -753,7 +753,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             }
         }
         DecisionRequest::ChooseSector { creatures, .. } => {
-            for sector in 0..3u8 {
+            for sector in mtg_core::sectors::Sector::ALL {
                 raw.push(Decision::ChooseSector {
                     sectors: creatures
                         .iter()
@@ -1483,14 +1483,16 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .into_iter()
                 .map(|first_pile| Decision::SeparatePiles { first_pile }),
         ),
-        DecisionRequest::ChooseSector { creatures, .. } => Box::new((0..3u8).map(move |sector| {
-            Decision::ChooseSector {
-                sectors: creatures
-                    .iter()
-                    .map(|(g, n)| (*g, vec![sector; *n]))
-                    .collect(),
-            }
-        })),
+        DecisionRequest::ChooseSector { creatures, .. } => Box::new(
+            mtg_core::sectors::Sector::ALL
+                .into_iter()
+                .map(move |sector| Decision::ChooseSector {
+                    sectors: creatures
+                        .iter()
+                        .map(|(g, n)| (*g, vec![sector; *n]))
+                        .collect(),
+                }),
+        ),
         DecisionRequest::ChooseParty { options, .. } => Box::new(
             std::iter::once(Decision::ChooseParty {
                 creatures: Vec::new(),

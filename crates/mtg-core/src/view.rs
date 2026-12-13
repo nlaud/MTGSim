@@ -46,9 +46,9 @@ pub struct ObjectViewState {
     pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub protector: Option<usize>,
-    /// The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
     #[serde(default)]
-    pub sector: Option<u8>,
+    #[ts(as = "Option<u8>")]
+    pub sector: Option<crate::sectors::Sector>,
     /// Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
     #[serde(default)]
     pub stored_die_rolls: Vec<(u32, u32)>,
@@ -204,7 +204,7 @@ impl GroupView {
                 kicker_paid: g.state.kicker_paid,
                 cast_with_flashback: g.state.cast_with_flashback,
                 commander: g.state.commander_id(),
-                unlocked: g.state.unlocked & 3,
+                unlocked: g.state.room.unlocked_bits(),
                 class_level: chars
                     .filter(|c| c.subtypes.iter().any(|t| t.eq_ignore_ascii_case("Class")))
                     .map_or(0, |_| g.state.class_level.max(1)),
@@ -638,11 +638,10 @@ impl Game {
             view.state.doors = def
                 .faces
                 .iter()
-                .take(2)
-                .enumerate()
-                .map(|(i, f)| DoorView {
+                .zip(crate::room::Door::BOTH)
+                .map(|(f, door)| DoorView {
                     name: f.name.clone(),
-                    unlocked: g.state.unlocked & (1 << i) != 0,
+                    unlocked: g.state.room.is_unlocked(door),
                     cost: f.mana_cost.clone(),
                 })
                 .collect();

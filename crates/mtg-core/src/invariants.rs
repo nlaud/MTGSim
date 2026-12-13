@@ -1484,7 +1484,14 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
         DecisionRequest::ChooseSector { creatures, .. } => Some(Decision::ChooseSector {
             sectors: creatures
                 .iter()
-                .map(|(g, n)| (*g, (0..*n).map(|_| rng.next_bounded(3) as u8).collect()))
+                .map(|(g, n)| {
+                    (
+                        *g,
+                        (0..*n)
+                            .map(|_| crate::sectors::Sector::ALL[rng.next_bounded(3) as usize])
+                            .collect(),
+                    )
+                })
                 .collect(),
         }),
         DecisionRequest::ChooseParty { .. } => Some(Decision::ChooseParty {

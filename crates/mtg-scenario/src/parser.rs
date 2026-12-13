@@ -131,68 +131,22 @@ pub struct DungeonRoom {
     pub room: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DoorSide {
-    Left,
-    Right,
+pub use mtg_core::room::Door;
+
+pub fn parse_door(text: &str) -> Result<Door> {
+    Door::BOTH
+        .into_iter()
+        .find(|door| door.name() == text.trim())
+        .ok_or_else(|| anyhow!("Unknown door '{}'", text.trim()))
 }
 
-impl DoorSide {
-    pub fn parse(text: &str) -> Result<Self> {
-        match text.trim() {
-            "left" => Ok(Self::Left),
-            "right" => Ok(Self::Right),
-            other => Err(anyhow!("Unknown door '{other}'")),
-        }
-    }
+pub use mtg_core::sectors::Sector;
 
-    pub fn index(self) -> usize {
-        match self {
-            Self::Left => 0,
-            Self::Right => 1,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Left => "left",
-            Self::Right => "right",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sector {
-    Alpha,
-    Beta,
-    Gamma,
-}
-
-impl Sector {
-    pub fn parse(text: &str) -> Result<Self> {
-        match text.trim() {
-            "alpha" => Ok(Self::Alpha),
-            "beta" => Ok(Self::Beta),
-            "gamma" => Ok(Self::Gamma),
-            other => Err(anyhow!("Unknown sector '{other}'")),
-        }
-    }
-
-    pub fn index(self) -> u8 {
-        match self {
-            Self::Alpha => 0,
-            Self::Beta => 1,
-            Self::Gamma => 2,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Alpha => "alpha",
-            Self::Beta => "beta",
-            Self::Gamma => "gamma",
-        }
-    }
+pub fn parse_sector(text: &str) -> Result<Sector> {
+    Sector::ALL
+        .into_iter()
+        .find(|sector| sector.name() == text.trim())
+        .ok_or_else(|| anyhow!("Unknown sector '{}'", text.trim()))
 }
 
 pub fn parse_one_based(text: &str) -> Result<usize> {
@@ -487,9 +441,9 @@ pub enum ScenarioCmd {
     ChooseFaceStep(String),
     SpecialStep {
         name: String,
-        door: Option<DoorSide>,
+        door: Option<Door>,
     },
-    ChooseDoorStep(DoorSide),
+    ChooseDoorStep(Door),
     ExpectFaceDown {
         name: String,
         face_down: bool,
@@ -520,7 +474,7 @@ pub enum ScenarioCmd {
     },
     ExpectDoor {
         name: String,
-        door: DoorSide,
+        door: Door,
         unlocked: bool,
     },
     ChooseSectorStep(Vec<Sector>),

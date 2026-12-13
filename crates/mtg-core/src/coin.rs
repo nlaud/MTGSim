@@ -100,11 +100,7 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
-        let mut result = if self.rng.next_roll(2) == 0 {
-            CoinSide::Heads
-        } else {
-            CoinSide::Tails
-        };
+        let mut result = self.rng.flip_coin();
         let mut forced_win = false;
 
         let active = collect_active_replacement_effects(self, None);

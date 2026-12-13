@@ -1757,8 +1757,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let mut rest = sectors.into_iter();
             let mut answer = Vec::new();
             for (gid, n) in creatures {
-                let picks: Vec<u8> = (0..n)
-                    .map(|_| rest.next().unwrap_or(crate::parser::Sector::Alpha).index())
+                let picks: Vec<_> = (0..n)
+                    .map(|_| rest.next().unwrap_or(crate::parser::Sector::Alpha))
                     .collect();
                 answer.push((gid, picks));
             }
@@ -1769,7 +1769,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         ScenarioCmd::ExpectSector { name, sector } => {
             let found = game.battlefield.groups.iter().any(|g| {
                 game.object_name(&g.state).eq_ignore_ascii_case(&name)
-                    && g.state.sector == Some(sector.index())
+                    && g.state.sector == Some(sector)
             });
             if !found {
                 return Err(anyhow!("No '{name}' is in the {} sector", sector.name()));
@@ -1828,9 +1828,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })
                 .ok_or_else(|| anyhow!("Seat {} controls no '{name}'", seat + 1))?;
             let special = match door {
-                Some(door) => {
-                    mtg_core::decision::SpecialActionKind::UnlockDoor { door: door.index() }
-                }
+                Some(door) => mtg_core::decision::SpecialActionKind::UnlockDoor { door },
                 None => mtg_core::decision::SpecialActionKind::TurnFaceUp,
             };
             game.submit(Decision::Special {
@@ -1844,7 +1842,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::ChooseDoorStep(door) => {
-            game.submit(Decision::ChooseDoor { door: door.index() })
+            game.submit(Decision::ChooseDoor { door })
                 .map_err(|e| anyhow::Error::new(e).context("Failed to choose a door"))?;
             let _ = game.advance();
         }
@@ -1980,7 +1978,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .iter()
                 .find(|g| group_has_name(game, g, &name))
                 .ok_or_else(|| anyhow!("No '{name}' on the battlefield"))?;
-            let is_unlocked = group.state.unlocked & (1 << door.index()) != 0;
+            let is_unlocked = group.state.room.is_unlocked(door);
             if is_unlocked != unlocked {
                 return Err(anyhow!(
                     "The {} door of '{name}' is {}, expected {}",

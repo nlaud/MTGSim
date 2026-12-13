@@ -2,9 +2,11 @@ use crate::deck_check::check_format_deck;
 use crate::parser::{CardDefLine, ScenarioAttackTarget, ScenarioCmd};
 use crate::runner::execute_step;
 use anyhow::{Result, anyhow};
+use mtg_core::rng::ScriptedResult;
 use mtg_core::{
     CardCatalog, CardDef, FormatConfig, FreeMulligan, Game, GameStage, Qty, SimpleCatalog,
 };
+use mtg_ir::CoinSide;
 use mtg_ir::mana::Color;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -61,6 +63,16 @@ fn parse_color(word: &str) -> Option<Color> {
         "red" | "r" => Some(Color::Red),
         "green" | "g" => Some(Color::Green),
         _ => None,
+    }
+}
+
+fn parse_scripted_result(word: &str) -> Result<ScriptedResult> {
+    match word.to_ascii_lowercase().as_str() {
+        "heads" => Ok(ScriptedResult::Coin(CoinSide::Heads)),
+        "tails" => Ok(ScriptedResult::Coin(CoinSide::Tails)),
+        face => Ok(ScriptedResult::Face(face.parse().map_err(|_| {
+            anyhow!("A random result is heads, tails or a die face, not {word:?}")
+        })?)),
     }
 }
 
@@ -190,7 +202,7 @@ fn build_game<'a>(
     let mut commander_damage_opt: Option<i64> = None;
     let mut commander_tax_opt: Option<i64> = None;
     let mut brawl_opt = false;
-    let mut scripted_rolls: Vec<u32> = Vec::new();
+    let mut scripted_results: Vec<ScriptedResult> = Vec::new();
 
     for cmd in steps.clone() {
         match cmd {
@@ -297,11 +309,11 @@ fn build_game<'a>(
                 "seed" => {
                     seed = value.parse::<u64>()?;
                 }
-                "scripted_rolls" => {
-                    scripted_rolls = value
+                "scripted_results" => {
+                    scripted_results = value
                         .split(',')
-                        .map(|v| v.trim().parse::<u32>())
-                        .collect::<Result<Vec<_>, _>>()?;
+                        .map(|v| parse_scripted_result(v.trim()))
+                        .collect::<Result<Vec<_>>>()?;
                 }
                 "color_indicator" | "commander_color" | "not_legal_in" => {}
                 _ => return Err(anyhow!("Unknown option: {name}")),
@@ -360,7 +372,7 @@ fn build_game<'a>(
     let mut game = Game::new(config, seat_decks, seed, Arc::new(catalog))
         .map_err(|e| anyhow!("Failed to create game: {e}"))?;
 
-    game.rng.script_rolls(scripted_rolls);
+    game.rng.script_results(scripted_results);
 
     if deck_of.is_none() {
         for p in &mut game.players {

@@ -176,10 +176,10 @@ impl CardDef {
             CardLayout::Split
                 if self.is_room()
                     && !state.half_chosen
-                    && (state.unlocked & crate::object::ROOM_PERMANENT != 0
+                    && (state.room.is_permanent()
                         || matches!(state.kind, crate::object::ObjectKind::Token(_))) =>
             {
-                &self.room_faces[usize::from(state.unlocked & 3)]
+                &self.room_faces[state.room.room_face()]
             }
             CardLayout::Split => {
                 if state.is_fused || !state.half_chosen {

@@ -9,7 +9,7 @@ card "Test Heads Charm" {2} Artifact: If you would flip a coin, it comes up head
 card "Test Victory Charm" {2} Artifact: If you would flip a coin, you win that flip instead.
 
 test "an effect forcing the coin to come up heads overrides the flip result"
-    given next random results: 2
+    given next random results: tails
     and seat 1 battlefield: Test Island x2, Test Heads Charm x1
     and seat 1 hand: Test Coin Call x1
     and seat 1 library: Test Island x3
@@ -24,7 +24,7 @@ test "an effect forcing the coin to come up heads overrides the flip result"
     and seat 1 life is 20
 
 test "an effect granting a win lets a player win even a heads-or-tails flip"
-    given next random results: 1
+    given next random results: heads
     and seat 1 battlefield: Test Island x2, Test Victory Charm x1, Test Coin Watcher x1
     and seat 1 hand: Test Coin Face x1
     and seat 1 life: 20

@@ -4,6 +4,45 @@ use crate::object::GroupId;
 use crate::qty::Qty;
 use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
+use serde::{Deserialize, Serialize};
+
+/// The sector designation of a creature (rule 702.158b). The protocol sends it as its index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "u8", try_from = "u8")]
+pub enum Sector {
+    Alpha,
+    Beta,
+    Gamma,
+}
+
+impl Sector {
+    pub const ALL: [Sector; 3] = [Sector::Alpha, Sector::Beta, Sector::Gamma];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Sector::Alpha => "alpha",
+            Sector::Beta => "beta",
+            Sector::Gamma => "gamma",
+        }
+    }
+}
+
+impl From<Sector> for u8 {
+    fn from(sector: Sector) -> u8 {
+        sector as u8
+    }
+}
+
+impl TryFrom<u8> for Sector {
+    type Error = String;
+
+    fn try_from(index: u8) -> Result<Self, Self::Error> {
+        Sector::ALL
+            .get(usize::from(index))
+            .copied()
+            .ok_or_else(|| format!("Each creature gets alpha, beta or gamma, not sector {index}"))
+    }
+}
 
 impl Game {
     fn space_sculptor_in_play(&self) -> bool {
@@ -71,7 +110,7 @@ impl Game {
 
     pub(crate) fn apply_choose_sector(
         &mut self,
-        sectors: Vec<(GroupId, Vec<u8>)>,
+        sectors: Vec<(GroupId, Vec<Sector>)>,
     ) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseSector { creatures, .. }) = self.pending_request.clone()
         else {
@@ -85,9 +124,9 @@ impl Game {
                     "Every creature needs a sector".to_string(),
                 ));
             };
-            if picks.len() != *n || picks.iter().any(|s| *s > 2) {
+            if picks.len() != *n {
                 return Err(DecisionError::InvalidDecision(
-                    "Each creature gets alpha, beta or gamma".to_string(),
+                    "Each creature gets one sector".to_string(),
                 ));
             }
         }
@@ -96,7 +135,7 @@ impl Game {
         });
         self.pending_request = None;
         for (gid, picks) in sectors {
-            for sector in 0..3u8 {
+            for sector in Sector::ALL {
                 let count = picks.iter().filter(|s| **s == sector).count();
                 if count == 0 {
                     continue;

@@ -175,7 +175,7 @@ impl Game {
         let idx = if candidates.len() == 1 {
             0
         } else {
-            self.rng.next_roll(candidates.len() as u64) as usize
+            self.rng.next_bounded(candidates.len() as u64) as usize
         };
         let (object, owner) = candidates[idx];
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {

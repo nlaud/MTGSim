@@ -298,14 +298,17 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             first_pile: (0..cards.len() / 2).collect(),
         },
         DecisionRequest::ChooseSector { creatures, .. } => Decision::ChooseSector {
-            sectors: creatures.iter().map(|(g, n)| (*g, vec![0; *n])).collect(),
+            sectors: creatures
+                .iter()
+                .map(|(g, n)| (*g, vec![mtg_core::sectors::Sector::Alpha; *n]))
+                .collect(),
         },
         DecisionRequest::ChooseParty { .. } => Decision::ChooseParty {
             creatures: Vec::new(),
         },
         DecisionRequest::ChoosePile { .. } => Decision::ChoosePile { pile: 0 },
         DecisionRequest::ChooseDoor { doors, .. } => Decision::ChooseDoor {
-            door: doors.first().copied().unwrap_or(0),
+            door: doors.first().copied().unwrap_or(mtg_core::room::Door::Left),
         },
         DecisionRequest::CallCoinFlip { .. } => Decision::CallCoinFlip {
             side: mtg_ir::CoinSide::Heads,

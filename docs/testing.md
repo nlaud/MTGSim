@@ -78,7 +78,7 @@ Steps use BDD-style keywords:
 - `given seat 1 hand: Test Bolt`
 - `given seat 2 battlefield: Test Wall`
 - `given turn 3 declare attackers, seat 1`
-- `given next random results: 1, 6, 2` (fixes the next coin flips and die rolls, in order; a coin is 1 for heads and 2 for tails, a die shows its face number)
+- `given next random results: heads, 6, tails` (fixes the next coin flips and die rolls, in order; a coin flip takes the next `heads` or `tails`, a die roll takes the next face number)
 - `given seat 1 battlefield: "Test Vora, the Bold" x1, Test Bear x2`
   A name that holds a comma goes in double quotes, because a comma separates the items of a zone.
 - `interchangeable "Test Alpha" "Test Beta"` (as a line of its own, before the tests)
