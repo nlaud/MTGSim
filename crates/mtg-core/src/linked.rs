@@ -298,43 +298,14 @@ impl Game {
                 "Not choosing a value".to_string(),
             ));
         };
-        let (value, recorded_name) = if let Some(text) = name {
-            match choice_kind {
-                Some(mtg_ir::NamedChoiceKind::CardName { filter }) => {
-                    let matched = self
-                        .catalog
-                        .validate_card_name(&text, filter.as_ref())
-                        .map_err(DecisionError::InvalidDecision)?;
-                    (
-                        ChosenValue::CardName {
-                            name: matched.canonical_name.clone(),
-                            interchangeable_key: matched.interchangeable_key,
-                        },
-                        Some(matched.canonical_name),
-                    )
-                }
-                Some(mtg_ir::NamedChoiceKind::CreatureType) => {
-                    let creature_type = self.validate_creature_type(&text)?;
-                    (
-                        ChosenValue::CreatureType {
-                            creature_type: creature_type.clone(),
-                        },
-                        Some(creature_type),
-                    )
-                }
-                Some(mtg_ir::NamedChoiceKind::Protector) | None => {
-                    return Err(DecisionError::InvalidDecision(
-                        "This choice must pick one of the listed options".to_string(),
-                    ));
-                }
+        let (value, recorded_name) = match name {
+            Some(text) => self.named_value(&text, choice_kind)?,
+            None => {
+                let value = options.get(choice).cloned().ok_or_else(|| {
+                    DecisionError::InvalidDecision("That is not one of the options".to_string())
+                })?;
+                (value, None)
             }
-        } else {
-            let Some(value) = options.get(choice).cloned() else {
-                return Err(DecisionError::InvalidDecision(
-                    "That is not one of the options".to_string(),
-                ));
-            };
-            (value, None)
         };
         if let Some(battle) = self.pending_protector.take()
             && let ChosenValue::Player { seat } = value
@@ -342,83 +313,129 @@ impl Game {
             self.apply_choose_protector(battle, seat, choice);
             return Ok(());
         }
-        let chosen_word = match &value {
-            ChosenValue::Word { index } => words.get(*index).cloned(),
-            _ => None,
+        let answer = Decision::ChooseNamed {
+            choice,
+            name: recorded_name,
         };
         if self.pending_enter_copy.is_none()
             && self.turn_up_choices.is_empty()
-            && let Some(word) = chosen_word
-            && let Some(mut res) = self.pending_resolution.take()
-            && res.next > 0
+            && let Some(res) = self.pending_resolution.take()
         {
-            let mut all: Vec<mtg_ir::Effect> = if res.effects.is_empty() {
-                self.catalog
-                    .get(&res.card_id)
-                    .map(|def| def.face.spell_effects().into_iter().cloned().collect())
-                    .unwrap_or_default()
-            } else {
-                res.effects.clone()
+            let chosen_word = match &value {
+                ChosenValue::Word { index } => words.get(*index).cloned(),
+                _ => None,
             };
-            if let Some(mtg_ir::Effect::ChangeText { from, to, .. }) = all.get_mut(res.next - 1) {
-                if from.is_none() {
-                    *from = Some(word);
-                } else {
-                    *to = Some(word);
-                }
-                res.next -= 1;
+            match chosen_word {
+                Some(word) if res.next > 0 => self.answer_changed_word(res, word, answer),
+                _ => self.answer_resolution_choice(res, value, answer),
             }
-            res.effects = all;
-            self.pending_request = None;
-            self.decision_log.push(Decision::ChooseNamed {
-                choice,
-                name: recorded_name,
-            });
-            self.pending_resolution = Some(res);
-            self.continue_resolution();
-            self.release_pins();
-            if self.pending_request.is_none() {
-                self.priority_player = Some(self.active_player);
-                self.consecutive_passes = 0;
-            }
-            return Ok(());
-        }
-        if self.pending_enter_copy.is_none()
-            && self.turn_up_choices.is_empty()
-            && let Some(mut res) = self.pending_resolution.take()
-        {
-            if let ChosenValue::Color { color } = value {
-                let mut all: Vec<mtg_ir::Effect> = if res.effects.is_empty() {
-                    self.catalog
-                        .get(&res.card_id)
-                        .map(|def| def.face.spell_effects().into_iter().cloned().collect())
-                        .unwrap_or_default()
-                } else {
-                    res.effects.clone()
-                };
-                for effect in all.iter_mut().skip(res.next) {
-                    bake_chosen_color(effect, color);
-                }
-                res.effects = all;
-            }
-            self.pending_request = None;
-            self.decision_log.push(Decision::ChooseNamed {
-                choice,
-                name: recorded_name,
-            });
-            self.pending_resolution = Some(res);
-            self.continue_resolution();
-            self.release_pins();
             return Ok(());
         }
         if !self.turn_up_choices.is_empty() {
-            self.decision_log.push(Decision::ChooseNamed {
-                choice,
-                name: recorded_name,
-            });
+            self.decision_log.push(answer);
             self.answer_turn_up_choice(value);
             return Ok(());
         }
+        self.answer_enter_choice(value, answer)
+    }
+
+    fn named_value(
+        &self,
+        text: &str,
+        choice_kind: Option<mtg_ir::NamedChoiceKind>,
+    ) -> Result<(ChosenValue, Option<String>), DecisionError> {
+        match choice_kind {
+            Some(mtg_ir::NamedChoiceKind::CardName { filter }) => {
+                let matched = self
+                    .catalog
+                    .validate_card_name(text, filter.as_ref())
+                    .map_err(DecisionError::InvalidDecision)?;
+                Ok((
+                    ChosenValue::CardName {
+                        name: matched.canonical_name.clone(),
+                        interchangeable_key: matched.interchangeable_key,
+                    },
+                    Some(matched.canonical_name),
+                ))
+            }
+            Some(mtg_ir::NamedChoiceKind::CreatureType) => {
+                let creature_type = self.validate_creature_type(text)?;
+                Ok((
+                    ChosenValue::CreatureType {
+                        creature_type: creature_type.clone(),
+                    },
+                    Some(creature_type),
+                ))
+            }
+            Some(mtg_ir::NamedChoiceKind::Protector) | None => Err(DecisionError::InvalidDecision(
+                "This choice must pick one of the listed options".to_string(),
+            )),
+        }
+    }
+
+    fn resolution_effects(&self, res: &crate::game::PendingResolution) -> Vec<mtg_ir::Effect> {
+        if res.effects.is_empty() {
+            self.catalog
+                .get(&res.card_id)
+                .map(|def| def.face.spell_effects().into_iter().cloned().collect())
+                .unwrap_or_default()
+        } else {
+            res.effects.clone()
+        }
+    }
+
+    fn answer_changed_word(
+        &mut self,
+        mut res: crate::game::PendingResolution,
+        word: String,
+        answer: Decision,
+    ) {
+        let mut all = self.resolution_effects(&res);
+        if let Some(mtg_ir::Effect::ChangeText { from, to, .. }) = all.get_mut(res.next - 1) {
+            if from.is_none() {
+                *from = Some(word);
+            } else {
+                *to = Some(word);
+            }
+            res.next -= 1;
+        }
+        res.effects = all;
+        self.pending_request = None;
+        self.decision_log.push(answer);
+        self.pending_resolution = Some(res);
+        self.continue_resolution();
+        self.release_pins();
+        if self.pending_request.is_none() {
+            self.priority_player = Some(self.active_player);
+            self.consecutive_passes = 0;
+        }
+    }
+
+    fn answer_resolution_choice(
+        &mut self,
+        mut res: crate::game::PendingResolution,
+        value: ChosenValue,
+        answer: Decision,
+    ) {
+        if let ChosenValue::Color { color } = value {
+            let mut all = self.resolution_effects(&res);
+            for effect in all.iter_mut().skip(res.next) {
+                bake_chosen_color(effect, color);
+            }
+            res.effects = all;
+        }
+        self.pending_request = None;
+        self.decision_log.push(answer);
+        self.pending_resolution = Some(res);
+        self.continue_resolution();
+        self.release_pins();
+    }
+
+    fn answer_enter_choice(
+        &mut self,
+        value: ChosenValue,
+        answer: Decision,
+    ) -> Result<(), DecisionError> {
         let pending = self
             .pending_enter_copy
             .take()
@@ -428,10 +445,7 @@ impl Game {
         self.execute_final_event(ev);
         self.pending_request = None;
         self.after_enter_answer();
-        self.decision_log.push(Decision::ChooseNamed {
-            choice,
-            name: recorded_name,
-        });
+        self.decision_log.push(answer);
         self.priority_player = Some(self.active_player);
         self.consecutive_passes = 0;
         Ok(())
@@ -439,31 +453,35 @@ impl Game {
 }
 
 fn bake_chosen_color(effect: &mut mtg_ir::Effect, color: Color) {
-    fn walk(value: &mut serde_json::Value, replacement: &serde_json::Value) {
+    fn walk(value: &mut serde_json::Value, chosen: &serde_json::Value, color: &serde_json::Value) {
+        if value == chosen {
+            *value = color.clone();
+            return;
+        }
         match value {
-            serde_json::Value::String(name) if name == "chosenColor" => {
-                *value = replacement.clone();
-            }
             serde_json::Value::Object(map) => {
                 for v in map.values_mut() {
-                    walk(v, replacement);
+                    walk(v, chosen, color);
                 }
             }
             serde_json::Value::Array(items) => {
                 for v in items {
-                    walk(v, replacement);
+                    walk(v, chosen, color);
                 }
             }
             _ => {}
         }
     }
-    let Ok(replacement) = serde_json::to_value(mtg_ir::Filter::Color(color)) else {
+    let (Ok(chosen), Ok(replacement)) = (
+        serde_json::to_value(mtg_ir::Filter::ChosenColor),
+        serde_json::to_value(mtg_ir::Filter::Color(color)),
+    ) else {
         return;
     };
     let Ok(mut json) = serde_json::to_value(&*effect) else {
         return;
     };
-    walk(&mut json, &replacement);
+    walk(&mut json, &chosen, &replacement);
     if let Ok(baked) = serde_json::from_value(json) {
         *effect = baked;
     }

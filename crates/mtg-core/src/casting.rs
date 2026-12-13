@@ -1177,12 +1177,12 @@ impl Game {
                     abilities.push((mana, restriction));
                 }
             }
-            if let Some((mana, limits)) = combine_mana_abilities(abilities) {
+            if let Some(one_tap) = combine_mana_abilities(abilities) {
                 sources.push(ManaSource {
                     group: g.id,
                     qty: g.qty.clone(),
-                    mana,
-                    limits,
+                    mana: one_tap.mana,
+                    limits: one_tap.limited_colors,
                     keep_untapped: targeted.contains(&TargetChoice::Object(g.id)),
                     snow: self.is_snow_permanent(g),
                 });
