@@ -164,9 +164,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     state.controller = PlayerId(s);
                 }
 
-                for (kind_str, count) in &item.counters {
-                    let kind = counter_kind(kind_str)?;
-                    state.counters.insert(kind, Qty::from(*count));
+                for counters in &item.counters {
+                    let kind = counter_kind(&counters.kind)?;
+                    state.counters.insert(kind, Qty::from(counters.count));
                 }
 
                 let gid = game.gen_group_id();
@@ -666,14 +666,20 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
             let seat = game.active_player;
             let mut attacks = Vec::with_capacity(wanted.len());
-            for (name, qty, defender_seat, defender_object) in &wanted {
+            for crate::parser::ScenarioAttack {
+                attacker: name,
+                qty,
+                defender_seat,
+                attacked_permanent,
+            } in &wanted
+            {
                 let gid = find_card_on_battlefield(game, seat, name).ok_or_else(|| {
                     anyhow!(
                         "Attacker '{name}' not found on seat {} battlefield",
                         seat + 1
                     )
                 })?;
-                let target = match defender_object {
+                let target = match attacked_permanent {
                     None => mtg_core::AttackTarget::Player(defender_seat - 1),
                     Some(object) => {
                         let object_gid = find_card_on_battlefield(game, defender_seat - 1, object)
@@ -806,10 +812,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let found = choices.iter().position(|c| {
                     group_name(game, c.attacker)
                         .is_some_and(|n| n.eq_ignore_ascii_case(&division.attacker))
-                        && division.blockers.iter().all(|(name, _)| {
+                        && division.blockers.iter().all(|wanted| {
                             c.blockers.iter().any(|b| {
                                 group_name(game, b.blocker)
-                                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                                    .is_some_and(|n| n.eq_ignore_ascii_case(&wanted.blocker))
                             })
                         })
                 });
@@ -821,16 +827,17 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .blockers
                     .iter()
                     .map(|share| {
-                        let named = division.blockers.iter().find(|(name, _)| {
+                        let named = division.blockers.iter().find(|wanted| {
                             group_name(game, share.blocker)
-                                .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                                .is_some_and(|n| n.eq_ignore_ascii_case(&wanted.blocker))
                         });
                         let split = match named {
-                            Some((_, split)) => split
+                            Some(wanted) => wanted
+                                .split
                                 .iter()
-                                .map(|&(copies, each)| CopyDamage {
-                                    copies: Qty::from(copies),
-                                    each,
+                                .map(|part| CopyDamage {
+                                    copies: Qty::from(part.copies),
+                                    each: part.each,
                                 })
                                 .collect(),
                             None => vec![CopyDamage {
@@ -1333,14 +1340,14 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 guard += 1;
             }
         }
-        ScenarioCmd::KeepLegend(index) => {
+        ScenarioCmd::KeepLegend { option } => {
             let Some(DecisionRequest::ChooseLegend { options, .. }) = game.pending_request.clone()
             else {
                 return Err(anyhow!("No legend rule question is pending"));
             };
             let keep = *options
-                .get(index.saturating_sub(1))
-                .ok_or_else(|| anyhow!("The legend rule question has no pile {index}"))?;
+                .get(option)
+                .ok_or_else(|| anyhow!("The legend rule question has no pile {}", option + 1))?;
             game.submit(Decision::ChooseLegend { keep }).map_err(|e| {
                 anyhow::Error::new(e).context("Failed to keep a legendary permanent")
             })?;
@@ -1447,7 +1454,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     return None;
                 }
                 let def = game.get_card_def(&g.state.kind)?;
-                Some((def.name.clone(), def.face.rooms.get(room)?.name.clone()))
+                Some(crate::parser::DungeonRoom {
+                    dungeon: def.name.clone(),
+                    room: def.face.rooms.get(room)?.name.clone(),
+                })
             });
             if found != dungeon {
                 return Err(anyhow!(
@@ -1747,7 +1757,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let mut rest = sectors.into_iter();
             let mut answer = Vec::new();
             for (gid, n) in creatures {
-                let picks: Vec<u8> = (0..n).map(|_| rest.next().unwrap_or(0)).collect();
+                let picks: Vec<u8> = (0..n)
+                    .map(|_| rest.next().unwrap_or(crate::parser::Sector::Alpha).index())
+                    .collect();
                 answer.push((gid, picks));
             }
             game.submit(Decision::ChooseSector { sectors: answer })
@@ -1755,17 +1767,12 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::ExpectSector { name, sector } => {
-            let want = match sector.as_str() {
-                "alpha" => Some(0u8),
-                "beta" => Some(1),
-                "gamma" => Some(2),
-                _ => None,
-            };
             let found = game.battlefield.groups.iter().any(|g| {
-                game.object_name(&g.state).eq_ignore_ascii_case(&name) && g.state.sector == want
+                game.object_name(&g.state).eq_ignore_ascii_case(&name)
+                    && g.state.sector == Some(sector.index())
             });
             if !found {
-                return Err(anyhow!("No '{name}' is in the {sector} sector"));
+                return Err(anyhow!("No '{name}' is in the {} sector", sector.name()));
             }
         }
         ScenarioCmd::ChoosePartyStep(names) => {
@@ -1821,7 +1828,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })
                 .ok_or_else(|| anyhow!("Seat {} controls no '{name}'", seat + 1))?;
             let special = match door {
-                Some(door) => mtg_core::decision::SpecialActionKind::UnlockDoor { door },
+                Some(door) => {
+                    mtg_core::decision::SpecialActionKind::UnlockDoor { door: door.index() }
+                }
                 None => mtg_core::decision::SpecialActionKind::TurnFaceUp,
             };
             game.submit(Decision::Special {
@@ -1835,7 +1844,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::ChooseDoorStep(door) => {
-            game.submit(Decision::ChooseDoor { door })
+            game.submit(Decision::ChooseDoor { door: door.index() })
                 .map_err(|e| anyhow::Error::new(e).context("Failed to choose a door"))?;
             let _ = game.advance();
         }
@@ -1971,11 +1980,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .iter()
                 .find(|g| group_has_name(game, g, &name))
                 .ok_or_else(|| anyhow!("No '{name}' on the battlefield"))?;
-            let is_unlocked = group.state.unlocked & (1 << door) != 0;
+            let is_unlocked = group.state.unlocked & (1 << door.index()) != 0;
             if is_unlocked != unlocked {
                 return Err(anyhow!(
                     "The {} door of '{name}' is {}, expected {}",
-                    if door == 0 { "left" } else { "right" },
+                    door.name(),
                     if is_unlocked { "unlocked" } else { "locked" },
                     if unlocked { "unlocked" } else { "locked" }
                 ));

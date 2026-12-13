@@ -455,7 +455,12 @@ fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<Scena
         } else {
             (p, 1i64)
         };
-        attacks.push((bare_name(name_part), qty, defender, defender_object));
+        attacks.push(crate::parser::ScenarioAttack {
+            attacker: bare_name(name_part),
+            qty,
+            defender_seat: defender,
+            attacked_permanent: defender_object,
+        });
     }
     Ok(as_seat(seat, ScenarioCmd::Attack { attacks, refused }))
 }
@@ -655,16 +660,11 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         }
         ScenarioCmd::SeparatePilesStep(first)
     } else if let Some(list) = with_text("chooses sectors ") {
-        let mut sectors = Vec::new();
-        for part in list.split(',') {
-            sectors.push(match part.trim() {
-                "alpha" => 0,
-                "beta" => 1,
-                "gamma" => 2,
-                other => return Err(anyhow::anyhow!("Unknown sector '{other}'")),
-            });
-        }
-        ScenarioCmd::ChooseSectorStep(sectors)
+        ScenarioCmd::ChooseSectorStep(
+            list.split(',')
+                .map(crate::parser::Sector::parse)
+                .collect::<Result<_>>()?,
+        )
     } else if let Some(list) = with_text("chooses party ") {
         ScenarioCmd::ChoosePartyStep(
             list.split(',')
@@ -673,7 +673,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
                 .collect(),
         )
     } else if let Some(side) = with_text("chooses the door ") {
-        ScenarioCmd::ChooseDoorStep(usize::from(side == "right"))
+        ScenarioCmd::ChooseDoorStep(crate::parser::DoorSide::parse(side)?)
     } else if let Some(body) = with_text("turns ").filter(|b| b.ends_with(" face up")) {
         ScenarioCmd::SpecialStep {
             name: bare_name(body.trim_end_matches(" face up")),
@@ -685,7 +685,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             .ok_or_else(|| anyhow::anyhow!("Expected 'unlocks the left door of NAME'"))?;
         ScenarioCmd::SpecialStep {
             name: bare_name(name),
-            door: Some(usize::from(side == "right")),
+            door: Some(crate::parser::DoorSide::parse(side)?),
         }
     } else if let Some(name) = with_text("chooses the face ") {
         ScenarioCmd::ChooseFaceStep(bare_name(name))
@@ -804,7 +804,9 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     } else if let Some(name) = with_text("chooses the room ") {
         ScenarioCmd::ChooseRoom(bare_name(name))
     } else if let Some(n) = with_text("keeps legend ") {
-        ScenarioCmd::KeepLegend(n.parse::<usize>()?)
+        ScenarioCmd::KeepLegend {
+            option: crate::parser::parse_one_based(n)?,
+        }
     } else if let Some(names) = with_text("sacrifices ") {
         ScenarioCmd::SacrificeChoice(
             names
@@ -930,7 +932,7 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(caps) = RE_DOOR_STATE.captures(rest) {
         return Ok(Some(ScenarioCmd::ExpectDoor {
             name: bare_name(&caps[1]),
-            door: usize::from(&caps[2] == "right"),
+            door: crate::parser::DoorSide::parse(&caps[2])?,
             unlocked: &caps[3] == "unlocked",
         }));
     }
@@ -1271,7 +1273,7 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             {
                 return Ok(ScenarioCmd::ExpectSector {
                     name: bare_name(name.trim()),
-                    sector: sector.trim().to_string(),
+                    sector: crate::parser::Sector::parse(sector)?,
                 });
             }
             if let Some(r) = rest.strip_suffix(" stored die rolls")
@@ -1369,7 +1371,10 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             if let Some(caps) = RE_DUNGEON_IS.captures(rest) {
                 return Ok(ScenarioCmd::ExpectDungeon {
                     seat: caps[1].parse::<usize>()?,
-                    dungeon: Some((bare_name(&caps[2]), bare_name(&caps[3]))),
+                    dungeon: Some(crate::parser::DungeonRoom {
+                        dungeon: bare_name(&caps[2]),
+                        room: bare_name(&caps[3]),
+                    }),
                 });
             }
             if let Some(caps) = RE_NO_DUNGEON.captures(rest) {

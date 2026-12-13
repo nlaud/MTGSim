@@ -96,7 +96,110 @@ pub struct ZoneItem {
     pub sick: bool,
     pub face_down: bool,
     pub owner: Option<usize>,
-    pub counters: Vec<(String, i64)>,
+    pub counters: Vec<ItemCounters>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemCounters {
+    pub kind: String,
+    pub count: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioAttack {
+    pub attacker: String,
+    pub qty: i64,
+    pub defender_seat: usize,
+    pub attacked_permanent: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioBlockerDamage {
+    pub blocker: String,
+    pub split: Vec<ScenarioCopyDamage>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScenarioCopyDamage {
+    pub copies: i64,
+    pub each: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DungeonRoom {
+    pub dungeon: String,
+    pub room: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoorSide {
+    Left,
+    Right,
+}
+
+impl DoorSide {
+    pub fn parse(text: &str) -> Result<Self> {
+        match text.trim() {
+            "left" => Ok(Self::Left),
+            "right" => Ok(Self::Right),
+            other => Err(anyhow!("Unknown door '{other}'")),
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Left => 0,
+            Self::Right => 1,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sector {
+    Alpha,
+    Beta,
+    Gamma,
+}
+
+impl Sector {
+    pub fn parse(text: &str) -> Result<Self> {
+        match text.trim() {
+            "alpha" => Ok(Self::Alpha),
+            "beta" => Ok(Self::Beta),
+            "gamma" => Ok(Self::Gamma),
+            other => Err(anyhow!("Unknown sector '{other}'")),
+        }
+    }
+
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Alpha => 0,
+            Self::Beta => 1,
+            Self::Gamma => 2,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Alpha => "alpha",
+            Self::Beta => "beta",
+            Self::Gamma => "gamma",
+        }
+    }
+}
+
+pub fn parse_one_based(text: &str) -> Result<usize> {
+    text.trim()
+        .parse::<usize>()?
+        .checked_sub(1)
+        .ok_or_else(|| anyhow!("'{text}' counts from 1"))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,7 +218,7 @@ pub enum TargetArg {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScenarioDamage {
     pub attacker: String,
-    pub blockers: Vec<(String, Vec<(i64, i32)>)>,
+    pub blockers: Vec<ScenarioBlockerDamage>,
     pub player: i32,
 }
 
@@ -194,7 +297,7 @@ pub enum ScenarioCmd {
         refused: bool,
     },
     Attack {
-        attacks: Vec<(String, i64, usize, Option<String>)>,
+        attacks: Vec<ScenarioAttack>,
         refused: bool,
     },
     AttackTargets {
@@ -264,7 +367,9 @@ pub enum ScenarioCmd {
     ChooseGraveyardCards(Vec<String>),
     ChooseReplacement(String),
     ChooseDamageSource(usize, String),
-    KeepLegend(usize),
+    KeepLegend {
+        option: usize,
+    },
     ChooseAttachment(Option<(usize, String)>),
     ChooseAttackTarget(usize, Option<String>),
     ExpectCombatState {
@@ -291,7 +396,7 @@ pub enum ScenarioCmd {
     ChooseRoom(String),
     ExpectDungeon {
         seat: usize,
-        dungeon: Option<(String, String)>,
+        dungeon: Option<DungeonRoom>,
     },
     ExpectDungeonsCompleted {
         seat: usize,
@@ -382,9 +487,9 @@ pub enum ScenarioCmd {
     ChooseFaceStep(String),
     SpecialStep {
         name: String,
-        door: Option<usize>,
+        door: Option<DoorSide>,
     },
-    ChooseDoorStep(usize),
+    ChooseDoorStep(DoorSide),
     ExpectFaceDown {
         name: String,
         face_down: bool,
@@ -415,13 +520,13 @@ pub enum ScenarioCmd {
     },
     ExpectDoor {
         name: String,
-        door: usize,
+        door: DoorSide,
         unlocked: bool,
     },
-    ChooseSectorStep(Vec<u8>),
+    ChooseSectorStep(Vec<Sector>),
     ExpectSector {
         name: String,
-        sector: String,
+        sector: Sector,
     },
     ChoosePartyStep(Vec<String>),
     ChooseModesStep(Vec<usize>),
@@ -724,7 +829,12 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                     .map(|m| m.as_str().parse::<usize>())
                     .transpose()?
                     .unwrap_or(2);
-                attacks.push((name, qty, defender_seat, None));
+                attacks.push(ScenarioAttack {
+                    attacker: name,
+                    qty,
+                    defender_seat,
+                    attacked_permanent: None,
+                });
             }
             cmds.push(ScenarioCmd::Attack { attacks, refused });
             continue;
@@ -758,11 +868,15 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                             let (copies, each) = pair
                                 .split_once('*')
                                 .ok_or_else(|| anyhow!("Line {line_num}: Bad damage '{pair}'"))?;
-                            split.push((copies.parse()?, each.parse()?));
+                            split.push(ScenarioCopyDamage {
+                                copies: copies.parse()?,
+                                each: each.parse()?,
+                            });
                         }
-                        division
-                            .blockers
-                            .push((b.get(1).unwrap().as_str().to_string(), split));
+                        division.blockers.push(ScenarioBlockerDamage {
+                            blocker: b.get(1).unwrap().as_str().to_string(),
+                            split,
+                        });
                     } else {
                         return Err(anyhow!("Line {line_num}: Bad damage '{item}'"));
                     }
@@ -912,7 +1026,9 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         }
 
         if let Some(rest) = line.strip_prefix("keep legend ") {
-            cmds.push(ScenarioCmd::KeepLegend(rest.trim().parse::<usize>()?));
+            cmds.push(ScenarioCmd::KeepLegend {
+                option: parse_one_based(rest)?,
+            });
             continue;
         }
 
@@ -1178,7 +1294,7 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
                     "1"
                 };
                 let count = count_str.parse::<i64>().unwrap_or(1);
-                counters.push((kind, count));
+                counters.push(ItemCounters { kind, count });
                 tokens.drain(i..=(i + 2).min(tokens.len() - 1));
                 continue;
             }
