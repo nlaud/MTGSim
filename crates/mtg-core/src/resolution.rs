@@ -1290,7 +1290,7 @@ impl Game {
                 }
             }
             Effect::MoveAllCounters { from, to } => {
-                let counters = self.counters_of_ref(from, context);
+                let counters = self.take_counters_of_ref(from, context);
                 let destinations = self.get_affected_groups(to, controller, context);
                 if let [(to_gid, to_qty, _)] = destinations.as_slice() {
                     for (kind, count) in counters {

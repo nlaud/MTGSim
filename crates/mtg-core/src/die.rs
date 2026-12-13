@@ -62,6 +62,14 @@ impl PendingDieRoll {
     }
 }
 
+fn applies_without_asking(modifier: &AvailableDieModifier) -> bool {
+    !modifier.optional && modifier.cost.is_empty()
+}
+
+fn needs_die_question(state: &PendingDieRoll, indices: &[usize]) -> bool {
+    !matches!(indices, [only] if applies_without_asking(&state.modifiers[*only]))
+}
+
 impl Game {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn begin_die_roll(
@@ -156,7 +164,8 @@ impl Game {
                 .map(|(i, _)| i)
                 .collect();
             if !reroll_indices.is_empty() {
-                if self.prompt_die_modifiers(&state, &reroll_indices, context.source) {
+                if needs_die_question(&state, &reroll_indices) {
+                    self.ask_die_modifiers(&state, &reroll_indices, context.source);
                     context.pending_die_roll = Some(state);
                     return;
                 }
@@ -171,8 +180,7 @@ impl Game {
         if state.phase == DieRollPhase::AddSub {
             for m in &mut state.modifiers {
                 if !m.used
-                    && !m.optional
-                    && m.cost.is_empty()
+                    && applies_without_asking(m)
                     && let DieRollModifier::Add(delta) = m.modifier
                 {
                     m.used = true;
@@ -188,9 +196,8 @@ impl Game {
                 .filter(|(_, m)| !m.used && matches!(m.modifier, DieRollModifier::Add(_)))
                 .map(|(i, _)| i)
                 .collect();
-            if !add_indices.is_empty()
-                && self.prompt_die_modifiers(&state, &add_indices, context.source)
-            {
+            if !add_indices.is_empty() && needs_die_question(&state, &add_indices) {
+                self.ask_die_modifiers(&state, &add_indices, context.source);
                 context.pending_die_roll = Some(state);
                 return;
             }
@@ -240,12 +247,12 @@ impl Game {
         self.finalize_die_roll(state, controller, context);
     }
 
-    fn prompt_die_modifiers(
+    fn ask_die_modifiers(
         &mut self,
         state: &PendingDieRoll,
         indices: &[usize],
         source: crate::object::GroupId,
-    ) -> bool {
+    ) {
         let mut options = Vec::new();
         for &idx in indices {
             let m = &state.modifiers[idx];
@@ -257,10 +264,6 @@ impl Game {
                 cost: m.cost.clone(),
                 can_pay,
             });
-        }
-        if options.len() == 1 && !state.modifiers[indices[0]].optional && options[0].cost.is_empty()
-        {
-            return false;
         }
         let rolls: Vec<(u32, i32)> = state
             .rolls
@@ -276,7 +279,6 @@ impl Game {
             source_name: asker.source_name,
             text: asker.text,
         });
-        true
     }
 
     pub(crate) fn resume_die_roll_after_mana(&mut self) {
@@ -302,7 +304,7 @@ impl Game {
             .collect();
         let state_clone = state.clone();
         let source = res.context.source;
-        self.prompt_die_modifiers(&state_clone, &indices, source);
+        self.ask_die_modifiers(&state_clone, &indices, source);
     }
 
     pub(crate) fn apply_modify_die_roll(

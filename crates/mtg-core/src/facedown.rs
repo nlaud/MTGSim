@@ -20,6 +20,11 @@ pub(crate) struct TurnUpCost {
     pub adds_p1p1_counter: bool,
 }
 
+struct AttachAsTurnedUp {
+    filter: Option<mtg_ir::Filter>,
+    optional: bool,
+}
+
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down card";
 
 pub fn face_down_cast_cost() -> ManaCost {
@@ -245,8 +250,8 @@ impl Game {
             kind: GameEventKind::TurnedFaceUp { object: new_gid },
             qty: qty.clone(),
         });
-        if let Some((extra_filter, optional)) = attach_effect {
-            self.attach_turned_up_aura(new_gid, extra_filter.as_ref(), optional);
+        if let Some(attach) = attach_effect {
+            self.attach_turned_up_aura(new_gid, attach.filter.as_ref(), attach.optional);
         }
     }
 
@@ -317,7 +322,7 @@ impl Game {
         found
     }
 
-    fn as_turned_face_up_attach(&self, gid: GroupId) -> Option<(Option<mtg_ir::Filter>, bool)> {
+    fn as_turned_face_up_attach(&self, gid: GroupId) -> Option<AttachAsTurnedUp> {
         let group = self.battlefield.find(gid)?;
         let def = self.get_card_def(&group.state.kind)?;
         for ability in def.faces.iter().flat_map(|f| f.abilities.iter()) {
@@ -328,7 +333,10 @@ impl Game {
                     optional,
                 } = &rep.kind
             {
-                return Some((filter.clone(), *optional));
+                return Some(AttachAsTurnedUp {
+                    filter: filter.clone(),
+                    optional: *optional,
+                });
             }
         }
         None

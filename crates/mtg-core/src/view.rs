@@ -556,7 +556,7 @@ impl Game {
                     let chars = self.compute_characteristics(g);
                     let mut view = GroupView::from_group_with_characteristics(g, Some(&chars));
                     view.state.current_name = self.changed_name(g, &chars.name);
-                    view.state.art_source = self.displayed_copy_art(g);
+                    view.state.art_source = self.copied_art(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
                     self.show_doors(g, &mut view);
                     view.state.end_effect_cost = self.end_effect_cost(g);
@@ -689,7 +689,7 @@ impl Game {
                 .map(|g| {
                     let mut shown = g.clone();
                     shown.state.controller = PlayerId(self.effective_controller(g));
-                    shown.state.art_source = self.displayed_copy_art(g);
+                    shown.state.art_source = self.copied_art(g);
                     shown
                 })
                 .collect(),

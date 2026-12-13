@@ -6,7 +6,18 @@ use crate::replacement::PendingEvent;
 use crate::turn::Step;
 use crate::zone::ZoneId;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InterruptedDraw {
+    commander_card: String,
+    cards_left: usize,
+}
+
 impl Game {
+    pub(crate) fn finish_interrupted_draw(&mut self, seat: usize, draw: InterruptedDraw) {
+        self.note_drawn(seat, vec![draw.commander_card]);
+        self.raw_draw_cards(seat, draw.cards_left);
+    }
+
     pub fn draw_cards(&mut self, seat: usize, count: usize) {
         let step_pattern = match self.step {
             Step::Upkeep => Some(mtg_ir::trigger::StepPattern::BeginningOfUpkeep),
@@ -30,13 +41,13 @@ impl Game {
         }
         let mut remaining = count;
         while remaining > 0 {
-            let Some((above, commander)) = self.commander_in_top_of_library(seat, remaining) else {
+            let Some(found) = self.commander_in_top_of_library(seat, remaining) else {
                 break;
             };
-            self.draw_plain(seat, above);
-            remaining -= above;
+            self.draw_plain(seat, found.cards_above);
+            remaining -= found.cards_above;
             let event = PendingEvent::ZoneChange {
-                object: commander,
+                object: found.group,
                 from: ZoneId::Library(seat),
                 to: ZoneId::Hand(seat),
                 qty: Qty::ONE,
@@ -45,7 +56,10 @@ impl Game {
                 self.draw_plain(seat, 1);
             } else {
                 if let Some(pending) = self.last_command_zone_question_mut() {
-                    pending.draw_remaining = Some(remaining - 1);
+                    pending.interrupted_draw = Some(InterruptedDraw {
+                        commander_card: found.card_id,
+                        cards_left: remaining - 1,
+                    });
                 }
                 return;
             }
@@ -82,7 +96,8 @@ impl Game {
                 group.state.face_down = true;
             }
             if let ObjectKind::Card(ref cid) = group.state.kind {
-                card_ids.push(cid.clone());
+                let copies = group.qty.to_usize().unwrap_or(1);
+                card_ids.extend(std::iter::repeat_n(cid.clone(), copies));
             }
             let inserted = self.players[seat]
                 .hand
@@ -93,12 +108,12 @@ impl Game {
             self.note_first_draw(seat, group);
         }
 
-        let total = total_drawn.to_usize().unwrap_or(card_ids.len());
-        self.note_drawn(seat, card_ids, total);
+        self.note_drawn(seat, card_ids);
         self.offer_pending_reveal();
     }
 
-    pub(crate) fn note_drawn(&mut self, seat: usize, card_ids: Vec<String>, total: usize) {
+    pub(crate) fn note_drawn(&mut self, seat: usize, card_ids: Vec<String>) {
+        let total = card_ids.len();
         if total > 0 {
             self.players[seat].cards_drawn_this_turn += total;
             self.log_events.push(LogEvent::Draw {

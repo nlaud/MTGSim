@@ -659,8 +659,7 @@ impl Game {
                 }
             }
 
-            if !changed && let Some(request) = self.commander_zone_request() {
-                self.pending_request = Some(request);
+            if !changed && self.ask_command_zone_for_moved_commander() {
                 return None;
             }
 

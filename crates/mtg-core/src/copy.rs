@@ -77,23 +77,17 @@ impl Game {
         if group.state.face_down {
             return None;
         }
-        if let Some(copied) = self.copy_effect_art(group_id) {
-            return Some(copied);
-        }
-        match &group.state.kind {
+        self.copied_art(group).or_else(|| match &group.state.kind {
             ObjectKind::Card(oracle_id) => Some(ArtSource::Card {
                 oracle_id: oracle_id.clone(),
                 face: group.state.current_face,
             }),
-            ObjectKind::Token(token) => Some(match &token.copy_art {
-                Some(art) => (**art).clone(),
-                None => ArtSource::Token(Box::new(token.clone())),
-            }),
+            ObjectKind::Token(token) => Some(ArtSource::Token(Box::new(token.clone()))),
             ObjectKind::Ability(_) => None,
-        }
+        })
     }
 
-    pub fn displayed_copy_art(&self, group: &crate::object::Group) -> Option<ArtSource> {
+    pub fn copied_art(&self, group: &crate::object::Group) -> Option<ArtSource> {
         if group.state.face_down {
             return None;
         }

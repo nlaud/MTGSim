@@ -194,7 +194,7 @@ impl Game {
 }
 
 impl Game {
-    pub(crate) fn counters_of_ref(
+    pub(crate) fn take_counters_of_ref(
         &mut self,
         obj: &mtg_ir::obj_ref::ObjRef,
         context: &crate::resolution::ResolutionContext,

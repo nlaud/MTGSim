@@ -14,7 +14,18 @@ pub struct PendingCommandZone {
     pub seat: usize,
     pub object: GroupId,
     pub event: Option<PendingEvent>,
-    pub draw_remaining: Option<usize>,
+    pub interrupted_draw: Option<crate::draw::InterruptedDraw>,
+}
+
+struct CommanderLeaving {
+    owner: usize,
+    commander: usize,
+}
+
+pub(crate) struct CommanderInLibrary {
+    pub cards_above: usize,
+    pub group: GroupId,
+    pub card_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -396,7 +407,7 @@ impl Game {
         losers
     }
 
-    pub(crate) fn commander_zone_request(&mut self) -> Option<DecisionRequest> {
+    pub(crate) fn ask_command_zone_for_moved_commander(&mut self) -> bool {
         let player_count = self.players.len();
         self.commander_declined.retain(|gid| {
             self.exile.find(*gid).is_some()
@@ -432,17 +443,18 @@ impl Game {
                     seat,
                     object,
                     event: None,
-                    draw_remaining: None,
+                    interrupted_draw: None,
                 });
-                return Some(DecisionRequest::ChooseCommandZone {
+                self.pending_request = Some(DecisionRequest::ChooseCommandZone {
                     seat,
                     object,
                     commander,
                     zone,
                 });
+                return true;
             }
         }
-        None
+        false
     }
 
     fn commander_going_to_hand_or_library(
@@ -450,7 +462,7 @@ impl Game {
         object: GroupId,
         from: ZoneId,
         to: ZoneId,
-    ) -> Option<(usize, usize)> {
+    ) -> Option<CommanderLeaving> {
         let (ZoneId::Hand(owner) | ZoneId::Library(owner)) = to else {
             return None;
         };
@@ -465,7 +477,7 @@ impl Game {
         }?;
         let commander = state.commander_id()?;
         let is_card = !state.merged.is_empty() || !matches!(state.kind, ObjectKind::Token(_));
-        (state.owner.0 == owner && is_card).then_some((owner, commander))
+        (state.owner.0 == owner && is_card).then_some(CommanderLeaving { owner, commander })
     }
 
     pub(crate) fn intercept_commander_zone_change(
@@ -479,7 +491,9 @@ impl Game {
             return Some(event);
         };
         let (object, from, to) = (*object, *from, *to);
-        let Some((seat, _)) = self.commander_going_to_hand_or_library(object, from, to) else {
+        let Some(CommanderLeaving { owner: seat, .. }) =
+            self.commander_going_to_hand_or_library(object, from, to)
+        else {
             return Some(event);
         };
         if self.players[seat].lost {
@@ -489,7 +503,7 @@ impl Game {
             seat,
             object,
             event: Some(event),
-            draw_remaining: None,
+            interrupted_draw: None,
         };
         if self.pending_command_zone.is_some() {
             self.queued_command_zone.push(question);
@@ -506,7 +520,10 @@ impl Game {
         else {
             return;
         };
-        let Some((seat, commander)) = self.commander_going_to_hand_or_library(object, from, to)
+        let Some(CommanderLeaving {
+            owner: seat,
+            commander,
+        }) = self.commander_going_to_hand_or_library(object, from, to)
         else {
             return;
         };
@@ -612,9 +629,8 @@ impl Game {
                 }
             }
         }
-        if let Some(remaining) = pending.draw_remaining {
-            self.note_drawn(pending.seat, Vec::new(), 1);
-            self.raw_draw_cards(pending.seat, remaining);
+        if let Some(draw) = pending.interrupted_draw {
+            self.finish_interrupted_draw(pending.seat, draw);
         }
         self.resume_after_command_zone();
         Ok(())
@@ -708,7 +724,7 @@ impl Game {
         &self,
         seat: usize,
         count: usize,
-    ) -> Option<(usize, GroupId)> {
+    ) -> Option<CommanderInLibrary> {
         self.config.commander.as_ref()?;
         let mut above = 0usize;
         for run in &self.players[seat].library.runs {
@@ -717,9 +733,13 @@ impl Game {
             }
             if run.state.commander.is_some()
                 && run.state.owner.0 == seat
-                && !matches!(run.state.kind, ObjectKind::Token(_))
+                && let ObjectKind::Card(card_id) = &run.state.kind
             {
-                return Some((above, run.id));
+                return Some(CommanderInLibrary {
+                    cards_above: above,
+                    group: run.id,
+                    card_id: card_id.clone(),
+                });
             }
             above = above.saturating_add(run.qty.to_usize().unwrap_or(usize::MAX));
         }
@@ -764,31 +784,32 @@ impl Game {
             .chain(zones.hand.groups.iter())
             .chain(zones.graveyard.runs.iter())
             .chain(zones.library.runs.iter());
-        self.battlefield
+        let on_battlefield = self
+            .battlefield
             .groups
             .iter()
-            .map(|g| (g, true))
-            .chain(elsewhere.map(|g| (g, false)))
-            .filter(|(g, _)| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
-            .map(|(g, on_battlefield)| {
-                self.commander_group_property(g, on_battlefield, prop.clone())
-            })
+            .filter(|g| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
+            .map(|g| self.commander_property_of(g, prop.clone()));
+        let off_battlefield = elsewhere
+            .filter(|g| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
+            .map(|g| self.commander_property_off_battlefield(g, prop.clone()));
+        on_battlefield
+            .chain(off_battlefield)
             .max()
             .map_or(Qty::ZERO, Qty::from)
     }
 
-    fn commander_group_property(
+    fn commander_property_off_battlefield(
         &self,
         group: &crate::object::Group,
-        on_battlefield: bool,
         prop: mtg_ir::obj_ref::ObjProperty,
     ) -> i64 {
         use mtg_ir::obj_ref::ObjProperty;
-        let chars = self.compute_characteristics(group);
-        let defined = if on_battlefield {
-            None
-        } else {
-            chars.abilities.iter().find_map(|ability| match ability {
+        let defined_pt = self
+            .compute_characteristics(group)
+            .abilities
+            .iter()
+            .find_map(|ability| match ability {
                 mtg_ir::ability::Ability::Static(sa) => {
                     sa.modifications.iter().find_map(|m| match m {
                         mtg_ir::continuous::ContinuousModification::SetPtCda {
@@ -799,18 +820,29 @@ impl Game {
                     })
                 }
                 _ => None,
-            })
-        };
+            });
         let owner = group.state.owner.0;
+        match (prop, defined_pt) {
+            (ObjProperty::Power, Some((power, _))) => {
+                self.eval_board_value(&power, owner, group.id)
+            }
+            (ObjProperty::Toughness, Some((_, toughness))) => {
+                self.eval_board_value(&toughness, owner, group.id)
+            }
+            (prop, _) => self.commander_property_of(group, prop),
+        }
+    }
+
+    fn commander_property_of(
+        &self,
+        group: &crate::object::Group,
+        prop: mtg_ir::obj_ref::ObjProperty,
+    ) -> i64 {
+        use mtg_ir::obj_ref::ObjProperty;
+        let chars = self.compute_characteristics(group);
         match prop {
-            ObjProperty::Power => match defined {
-                Some((power, _)) => self.eval_board_value(&power, owner, group.id),
-                None => i64::from(chars.power.unwrap_or(0)),
-            },
-            ObjProperty::Toughness => match defined {
-                Some((_, toughness)) => self.eval_board_value(&toughness, owner, group.id),
-                None => i64::from(chars.toughness.unwrap_or(0)),
-            },
+            ObjProperty::Power => i64::from(chars.power.unwrap_or(0)),
+            ObjProperty::Toughness => i64::from(chars.toughness.unwrap_or(0)),
             ObjProperty::ManaValue => i64::from(chars.mana_value),
             other => self.get_object_property(&group.state, other),
         }
