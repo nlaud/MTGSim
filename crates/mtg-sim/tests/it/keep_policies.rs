@@ -69,14 +69,14 @@ fn write_pack(
         spec.deck_table.clone(),
         vec!["random".to_string()],
     );
-    let sink = PackSink::spawn(&path, header).expect("spawn sink");
+    let sink = PackSink::spawn(&path, header, keeper.clone()).expect("spawn sink");
     let mut expected = Vec::new();
     for r in records.iter().rev() {
         let keep = keeper.keeps(r);
         if keep {
             expected.push(r.game);
         }
-        sink.offer(r, keep);
+        assert_eq!(sink.add_game(r), keep);
     }
     expected.sort_unstable();
     let written = sink.finish().expect("finish");
@@ -90,7 +90,7 @@ fn check_pack(reader: &PackReader, records: &[GameRecord], expected: &[u64]) {
     for meta in reader.index() {
         let record = &records[meta.game as usize];
         assert_eq!(*meta, meta_from_record(record));
-        let replay = reader.game(meta.game).expect("decode");
+        let replay = reader.game_by_id(meta.game).expect("decode");
         assert_eq!(replay.decisions, record.decision_list);
         assert_eq!(replay.seed, record.seed);
         assert_eq!(replay.config.player_count, record.seats.len());

@@ -154,7 +154,7 @@ async fn run_format_commander_plays_four_seats_and_keeps_the_commanders_in_repla
     assert!(pack.header().format_config.commander.is_some());
     assert_eq!(pack.header().commander_table.len(), 4);
     assert_eq!(pack.header().commander_table[1].len(), 2);
-    let file = pack.game(0).expect("replay of game 0");
+    let file = pack.game_by_id(0).expect("replay of game 0");
     assert_eq!(file.commanders.len(), 4);
 }
 

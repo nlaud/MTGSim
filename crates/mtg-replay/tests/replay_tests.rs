@@ -214,7 +214,7 @@ fn test_pack_round_trip_2_3_4_seats() {
 
     for (game, original_file, meta) in &games {
         assert_eq!(&index[meta.game as usize], meta);
-        let decoded_file = reader.game(meta.game).expect("get game from pack");
+        let decoded_file = reader.game_by_id(meta.game).expect("get game from pack");
 
         assert_eq!(
             &decoded_file.decisions, &original_file.decisions,
@@ -274,13 +274,13 @@ fn test_index_lists_all_games_without_decoding_records() {
     assert_eq!(index[1].game, 7);
     assert_eq!(index[2].game, 99);
 
-    let g7 = reader.game(7).expect("find game 7");
+    let g7 = reader.game_by_id(7).expect("find game 7");
     assert_eq!(g7.seed, 700);
 
-    let g42 = reader.game(42).expect("find game 42");
+    let g42 = reader.game_by_id(42).expect("find game 42");
     assert_eq!(g42.seed, 4200);
 
-    let g99 = reader.game(99).expect("find game 99");
+    let g99 = reader.game_by_id(99).expect("find game 99");
     assert_eq!(g99.seed, 9900);
 }
 
@@ -388,7 +388,9 @@ fn test_truncated_pack_read_up_to_last_whole_record() {
     );
 
     for i in 0..5 {
-        let game = reader.game(i).expect("retrieve game from recovered pack");
+        let game = reader
+            .game_by_index(i as usize)
+            .expect("retrieve game from recovered pack");
         assert_eq!(game.decisions.len(), 3);
         assert_eq!(game.seed, i * 50);
     }
@@ -405,7 +407,9 @@ fn test_truncated_pack_read_up_to_last_whole_record() {
     );
 
     for i in 0..4 {
-        let game = partial_reader.game(i).expect("retrieve whole game");
+        let game = partial_reader
+            .game_by_index(i as usize)
+            .expect("retrieve whole game");
         assert_eq!(game.seed, i * 50);
     }
 }
@@ -454,7 +458,7 @@ fn test_pack_handles_100k_games_metadata() {
     assert!(!reader.is_truncated());
 
     for test_id in [0, 1, 42, 1337, 50_000, 99_999] {
-        let game = reader.game(test_id).expect("retrieve game by id");
+        let game = reader.game_by_id(test_id).expect("retrieve game by id");
         assert_eq!(game.seed, test_id);
         assert_eq!(game.decisions.len(), 2);
     }
@@ -516,7 +520,7 @@ fn test_pack_carries_commanders_and_companions_per_deck() {
     writer.finish().expect("finish");
 
     let reader = PackReader::open(&pack_path).expect("open reader");
-    let file = reader.game(0).expect("game");
+    let file = reader.game_by_id(0).expect("game");
     assert_eq!(
         file.commanders,
         vec![vec!["commander-a".to_string()], Vec::<String>::new()]
