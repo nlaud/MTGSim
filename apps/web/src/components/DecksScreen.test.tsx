@@ -2,10 +2,32 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
+import type { CardDetail } from '../generated/CardDetail';
 import type { DeckDetail } from '../generated/DeckDetail';
 import type { DeckSummary } from '../generated/DeckSummary';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { DecksScreen } from './DecksScreen';
+
+const syntheticBearDetail: CardDetail = {
+  oracleId: 'bear-oracle-id',
+  name: 'Synthetic Bear',
+  layout: 'normal',
+  manaCost: '{1}{G}',
+  cmc: 2,
+  typeLine: 'Creature - Synthetic Bear',
+  oracleText: 'When Synthetic Bear enters the battlefield, target player smiles.',
+  colors: ['G'],
+  colorIdentity: ['G'],
+  keywords: [],
+  legalities: { modern: 'legal' },
+  power: '2',
+  toughness: '2',
+  loyalty: null,
+  defense: null,
+  defaultPrintingId: 'bear-printing-id',
+  faces: [],
+  rulings: [],
+};
 
 describe('DecksScreen', () => {
   const dummyCardData = {
@@ -139,26 +161,7 @@ describe('DecksScreen', () => {
     ]);
     vi.spyOn(api, 'getDeck').mockResolvedValue(mockDeck);
     vi.spyOn(api, 'validateDeck').mockResolvedValue(mockReport);
-    vi.spyOn(api, 'fetchCardDetail').mockResolvedValue({
-      oracleId: 'bear-oracle-id',
-      name: 'Synthetic Bear',
-      layout: 'normal',
-      manaCost: '{1}{G}',
-      cmc: 2,
-      typeLine: 'Creature - Synthetic Bear',
-      oracleText: 'When Synthetic Bear enters the battlefield, target player smiles.',
-      colors: ['G'],
-      colorIdentity: ['G'],
-      keywords: [],
-      legalities: { modern: 'legal' },
-      power: '2',
-      toughness: '2',
-      loyalty: null,
-      defense: null,
-      defaultPrintingId: 'bear-printing-id',
-      faces: [],
-      rulings: [],
-    });
+    vi.spyOn(api, 'fetchCardDetail').mockResolvedValue(syntheticBearDetail);
 
     render(
       <MemoryRouter initialEntries={['/decks/test-deck']}>
@@ -197,6 +200,7 @@ describe('DecksScreen', () => {
   const renderDeck = async (
     text = '4 Synthetic Bear',
     entries: ValidationReport['entries'] = [],
+    reportFor: (report: ValidationReport) => ValidationReport = (report) => report,
   ) => {
     const report: ValidationReport = {
       format: 'modern',
@@ -230,7 +234,7 @@ describe('DecksScreen', () => {
       format: 'modern',
       text,
     });
-    vi.spyOn(api, 'validateDeck').mockResolvedValue(report);
+    vi.spyOn(api, 'validateDeck').mockImplementation(() => Promise.resolve(reportFor(report)));
     const save = vi.spyOn(api, 'saveDeck').mockImplementation((slug, request) =>
       Promise.resolve({
         slug,
@@ -341,6 +345,50 @@ describe('DecksScreen', () => {
     expect(within(list).getByText('Renamed Deck')).toBeInTheDocument();
     expect(within(list).queryByText('Test Deck')).toBeNull();
     expect(api.listDecks).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the saved deck with the validation from a Scryfall lookup', async () => {
+    let lookedUp = false;
+    vi.spyOn(api, 'lookupCard').mockImplementation(() => {
+      lookedUp = true;
+      return Promise.resolve(syntheticBearDetail);
+    });
+    await renderDeck('4 Synthetic Bear', [], (report) =>
+      lookedUp
+        ? report
+        : {
+            ...report,
+            problems: [
+              {
+                target: 'Line 1',
+                lineNumber: 1,
+                message: '"Synthetic Bear" is not in the card data.',
+                isUnknown: true,
+                unknownName: 'Synthetic Bear',
+                candidates: null,
+              },
+            ],
+          },
+    );
+    const problems = await screen.findByRole('list', { name: 'Deck problems' });
+
+    fireEvent.click(within(problems).getByRole('button', { name: 'Look up on Scryfall' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('list', { name: 'Deck problems' })).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test Deck' }));
+    const input = screen.getByRole('textbox', { name: 'Deck name' });
+    fireEvent.change(input, { target: { value: 'Renamed Deck' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
+
+    const list = screen.getByRole('navigation', { name: 'Deck collection' });
+    const item = within(list).getByText('Renamed Deck').closest('[role="listitem"]');
+    expect(item).toHaveTextContent('legal');
+    expect(item).not.toHaveTextContent('problem');
   });
 
   it('saves the decklist when the editor closes, by Save, Escape or a click outside', async () => {
