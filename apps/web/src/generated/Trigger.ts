@@ -4,7 +4,4 @@ import type { EventPattern } from "./EventPattern";
 import type { PlayerFilter } from "./PlayerFilter";
 import type { StepPattern } from "./StepPattern";
 
-/**
- * The triggering condition (rule 603.1).
- */
 export type Trigger = { "event": { event: EventPattern, one_or_more: boolean, } } | { "phase": { step: StepPattern, whose: PlayerFilter, } } | { "state": Condition };

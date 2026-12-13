@@ -3,15 +3,4 @@ import type { Mode } from "./Mode";
 import type { ModeChooser } from "./ModeChooser";
 import type { ModeSelection } from "./ModeSelection";
 
-/**
- * Modal configuration for an ability or spell.
- */
-export type Modes = { selection: ModeSelection, kickedSelection?: ModeSelection | null, 
-/**
- * Whether the same mode may be chosen more than once (rule 700.2d).
- */
-allowRepeat: boolean, 
-/**
- * Who chooses the modes (rule 700.2e).
- */
-chooser: ModeChooser, modes: Array<Mode>, };
+export type Modes = { selection: ModeSelection, kickedSelection?: ModeSelection | null, allowRepeat: boolean, chooser: ModeChooser, modes: Array<Mode>, };

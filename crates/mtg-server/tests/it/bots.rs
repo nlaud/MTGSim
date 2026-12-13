@@ -1,5 +1,3 @@
-//! An outside client plays seats against bot seats that the server plays itself.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -115,7 +113,6 @@ async fn next_message(socket: &mut Socket) -> Value {
     }
 }
 
-/// Plays seat 0 with the stdio policy until `gameOver`, and returns that message.
 async fn play_seat_zero(server: &Server, game_id: &str, player_count: u64) -> Value {
     let url = format!("ws://{}/api/games/{game_id}/ws?view=0", server.addr);
     let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
@@ -176,7 +173,6 @@ async fn a_websocket_client_plays_against_a_heuristic_bot_to_game_over() {
     assert!(placements.iter().any(|p| p == 1));
     assert!(!over["reason"].as_str().unwrap().is_empty());
 
-    // The bot seat belongs to the server.
     let url = format!("ws://{}/api/games/{game_id}/ws?view=1", server.addr);
     let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
     let _hello = next_message(&mut socket).await;
@@ -212,8 +208,6 @@ async fn three_seats_with_two_bots_play_to_game_over() {
     assert_eq!(status, StatusCode::CREATED);
     let game_id = created["gameId"].as_str().unwrap().to_string();
     let over = play_seat_zero(&server, &game_id, 3).await;
-    // Seats that left at different times place by the order they left: one winner, then second
-    // and third place, not a shared second place.
     let mut placements: Vec<u64> = over["placements"]
         .as_array()
         .unwrap()

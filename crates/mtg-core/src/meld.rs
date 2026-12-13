@@ -1,5 +1,3 @@
-//! Meld cards and melded permanents (rule 713).
-
 use crate::game::Game;
 use crate::object::{GroupId, MeldInfo, ObjectKind, ObjectState};
 use crate::qty::Qty;
@@ -9,7 +7,6 @@ use crate::zone::ZoneId;
 use mtg_ir::effect::Effect;
 
 impl Game {
-    /// The permanent of a card name that a seat both owns and controls, other than `except`.
     fn owned_and_controlled_named(
         &self,
         seat: usize,
@@ -32,8 +29,6 @@ impl Game {
             .map(|g| g.id)
     }
 
-    /// The counterpart that a meld card can meld with now: the seat both owns and controls the
-    /// two cards (rule 701.42b).
     pub(crate) fn meld_partner(
         &self,
         seat: usize,
@@ -50,10 +45,6 @@ impl Game {
         self.owned_and_controlled_named(seat, partner, source)
     }
 
-    /// Exiles this permanent and its counterpart, then melds them: the two cards enter the
-    /// battlefield as one permanent with their back faces up and combined (rules 701.42,
-    /// 713.1a and 713.6). Nothing happens when its controller does not both own and control
-    /// both cards.
     pub(crate) fn action_meld(
         &mut self,
         eff: &Effect,
@@ -107,8 +98,6 @@ impl Game {
         ) else {
             return;
         };
-        // The second card is part of the one permanent, not an object of its own. Its stickers
-        // go with it (rule 123.5a).
         let other_stickers = self
             .exile
             .find(back)
@@ -137,8 +126,6 @@ impl Game {
         });
     }
 
-    /// The second card of a melded permanent that leaves the battlefield: it is put into the
-    /// same zone as the first (rule 713.8).
     pub(crate) fn place_meld_partner(&mut self, info: &MeldInfo, owner: usize, to: ZoneId) {
         let mut state = ObjectState::new_card(info.other.clone(), crate::object::PlayerId(owner));
         state.commander = info.other_commander;

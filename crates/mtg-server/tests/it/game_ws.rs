@@ -1,5 +1,3 @@
-//! Drives a real server over WebSockets: two seat sockets and a full-information socket.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -62,7 +60,6 @@ async fn send(socket: &mut Socket, decision: Value) {
         .unwrap();
 }
 
-/// Sends a decision made on the view with this decision index.
 async fn send_answering(socket: &mut Socket, decision: Value, index: &Value) {
     let message = json!({"type": "decision", "decision": decision, "answers": index});
     socket
@@ -71,7 +68,6 @@ async fn send_answering(socket: &mut Socket, decision: Value, index: &Value) {
         .unwrap();
 }
 
-/// Picks a simple legal decision for a pending request.
 fn choose(request: &Value) -> Value {
     match request["kind"].as_str().unwrap() {
         "mulligan" => json!({"action": "keep"}),
@@ -115,7 +111,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         ..Default::default()
     });
 
-    // Card data, then two single-card-type decks so each seat has distinct hidden ids.
     let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let mut ready = false;
@@ -142,7 +137,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         assert_eq!(status, StatusCode::CREATED);
     }
 
-    // A game with a missing deck is refused.
     let (status, _) = call(
         &app,
         "POST",
@@ -177,14 +171,12 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
     let mut seat1 = connect("1").await;
     let mut full = connect("full").await;
 
-    // A bad seat is refused before the upgrade.
     assert!(
         tokio_tungstenite::connect_async(format!("ws://{addr}/api/games/{game_id}/ws?view=7"))
             .await
             .is_err()
     );
 
-    // Every connection starts with a hello that names its seat.
     for (socket, seat) in [
         (&mut seat0, json!(0)),
         (&mut seat1, json!(1)),
@@ -203,7 +195,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
     assert_eq!(first_full["type"], "fullView");
     assert_eq!(first0["type"], "seatView");
 
-    // Card ids that each seat must never see of the other's hidden zones.
     let plains_id = first_full["view"]["players"][0]["hand"][0]["state"]["kind"]["value"]
         .as_str()
         .unwrap()
@@ -226,7 +217,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         let seat = request["seat"].as_u64().unwrap() as usize;
         let decision = choose(&request);
 
-        // The seat that is not deciding is refused, and only that socket hears about it.
         if decisions == 0 {
             let other = if seat == 0 { &mut seat1 } else { &mut seat0 };
             send(other, json!({"action": "keep"})).await;
@@ -234,11 +224,8 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
             assert_eq!(error["type"], "error");
         }
 
-        // Each decision names the view it was made on.
         let index = latest_full["view"]["decisionIndex"].clone();
 
-        // A sandbox command before the answer leaves the request as it was, so the answer made
-        // on the view before the command still counts.
         if decisions == 2 {
             send(
                 &mut full,
@@ -261,8 +248,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         assert_eq!(view0["type"], "seatView");
         assert_eq!(view1["type"], "seatView");
 
-        // Hidden information: no opponent card id on either seat socket.
-        // Graveyards and the battlefield are public, so only hidden zones are checked.
         let hidden_text = |mut view: Value| {
             for player in view["view"]["players"].as_array_mut().unwrap() {
                 player["graveyard"] = Value::Null;
@@ -281,7 +266,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         assert!(view0["view"]["players"][1]["hand"].is_null());
         assert!(view1["view"]["players"][0]["hand"].is_null());
         assert!(!text0.is_empty() && !text1.is_empty());
-        // A seat only receives the request when it is its own decision.
         for (idx, view) in [(0u64, &view0), (1u64, &view1)] {
             let req = &view["decisionRequest"];
             if !req.is_null() && req["kind"] != "gameOver" {
@@ -292,9 +276,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         latest_full = new_full;
         assert!(decisions < 500, "game did not progress");
 
-        // The same decision again on the view before, as a second press of a key sends it: the
-        // request it answers is gone, so the server drops it. No error and no view follow, so
-        // the next messages on every socket are the views of the next decision.
         if decisions == 1 {
             let again = if seat == 0 { &mut seat0 } else { &mut seat1 };
             send_answering(again, decision, &index).await;
@@ -302,7 +283,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
     }
     assert!(seen_request);
 
-    // The replay file reproduces the same full view exactly.
     let (status, replay_file) =
         call(&app, "GET", &format!("/api/games/{game_id}/replay"), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -329,7 +309,6 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         serde_json::to_string(&latest_full["view"]).unwrap()
     );
 
-    // Rewinding to an earlier point gives an earlier state.
     let (status, rewound) = call(
         &app,
         "POST",
@@ -393,7 +372,6 @@ async fn token_art_comes_from_the_card_that_makes_the_token() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found["printingId"], "25252525-2525-2525-2525-252525252525");
 
-    // Without a source, the same characteristics still find it. A different token finds nothing.
     let (_, found) = call(&app, "POST", "/api/tokens/art", Some(beast(Value::Null, 4))).await;
     assert_eq!(found["printingId"], "25252525-2525-2525-2525-252525252525");
     let (_, found) = call(&app, "POST", "/api/tokens/art", Some(beast(Value::Null, 9))).await;

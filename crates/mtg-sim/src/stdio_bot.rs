@@ -1,10 +1,3 @@
-//! The hidden `mtg-sim stdio-bot` subcommand and the built-in bot lookup by name.
-//!
-//! `stdio-bot` plays one seat over the stdio protocol (see `docs/bot-protocol.md`).
-//! A stdio bot only sees a seat view and a decision request, so it has no game to search.
-//! It answers from the request alone with a simple policy, and the engine replaces any answer it
-//! refuses with a legal one, as it does for every outside bot.
-
 use crate::bot::{Bot, RandomBot};
 use crate::bots::{HeuristicBot, SearchBot};
 use clap::{Parser, ValueEnum};
@@ -15,10 +8,8 @@ use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
 use std::io::{BufRead, Write};
 
-/// Names of the bots the server and the CLI can build without any outside process.
 pub const BUILTIN_BOTS: [&str; 3] = ["random", "heuristic", "search"];
 
-/// Builds a built-in bot by name.
 pub fn builtin_bot(name: &str) -> Option<Box<dyn Bot>> {
     match name {
         "random" => Some(Box::new(RandomBot::new())),
@@ -44,14 +35,12 @@ pub struct StdioBotArgs {
     pub seed: u64,
 }
 
-/// Runs the stdio bot on the process stdin and stdout until stdin closes.
 pub fn run(args: &StdioBotArgs) -> std::io::Result<()> {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     serve(args, stdin.lock(), stdout.lock())
 }
 
-/// Plays one seat: reads one JSON message a line and answers each decision request.
 pub fn serve(
     args: &StdioBotArgs,
     input: impl BufRead,
@@ -95,8 +84,6 @@ fn cycle(cards: &[GroupId], count: usize) -> Vec<GroupId> {
     (0..count).map(|i| cards[i % cards.len()]).collect()
 }
 
-/// A decision from the request alone.
-/// Requests the policy cannot answer get a pass, which the engine refuses and replaces.
 pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> Decision {
     match request {
         DecisionRequest::Mulligan { .. } => Decision::Keep,
@@ -353,8 +340,6 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
     }
 }
 
-/// Runs the hidden `stdio-bot` subcommand when it is the first argument.
-/// Returns whether it ran, so `main` can skip its own parsing.
 pub fn dispatch() -> bool {
     let mut args = std::env::args_os();
     if args.nth(1).is_none_or(|a| a != "stdio-bot") {

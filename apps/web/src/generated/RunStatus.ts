@@ -2,19 +2,4 @@
 import type { RunProgress } from "./RunProgress";
 import type { RunReport } from "./RunReport";
 
-/**
- * The state of one run: its summary when it finished, or its progress while it plays.
- */
-export type RunStatus = { 
-/**
- * The `summary.json` of a finished or stopped run.
- */
-report: RunReport | null, 
-/**
- * Set while the server plays the run.
- */
-progress: RunProgress | null, 
-/**
- * Why the run failed when the server played it, or why its summary is not readable.
- */
-error: string | null, };
+export type RunStatus = { report: RunReport | null, progress: RunProgress | null, error: string | null, };

@@ -1,9 +1,3 @@
-//! Dealing combat damage (rules 510.2 and 120.3), and what lifelink and deathtouch add to any
-//! damage (rules 702.2 and 702.15).
-//!
-//! All combat damage of a step is dealt at once. Each object that deals it triggers abilities for
-//! itself, while an object or a player that is dealt damage by several sources notices it once.
-
 use crate::combat::{CombatDamage, CombatDamageEvent, CombatDamageTarget, assign_combat_damage};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
@@ -14,11 +8,8 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::obj_ref::CounterKind;
 
-/// The most objects whose damage is handled one at a time. The objects of a bigger pile share one
-/// event, or a pile of millions would never finish.
 const MOST_SINGLE_HITS: usize = 64;
 
-/// How much damage one hit deals, and how many such hits there are.
 type Dealt = Vec<(Qty, Qty)>;
 
 fn add_dealt(dealt: &mut Dealt, each: Qty, count: Qty) {
@@ -31,7 +22,6 @@ fn add_dealt(dealt: &mut Dealt, each: Qty, count: Qty) {
     }
 }
 
-/// Damage that objects of a pile were dealt.
 struct Taken {
     object: GroupId,
     count: Qty,
@@ -41,7 +31,6 @@ struct Taken {
 
 impl Game {
     pub fn perform_combat_damage(&mut self, is_first_strike: bool) {
-        // Each attacker divides its damage as its controller chose, if it had a choice.
         let chosen = self.damage_assignments.take().unwrap_or_default();
         let mut attackers = self.combat_attackers();
         for attacker in &mut attackers {
@@ -53,10 +42,8 @@ impl Game {
         let damage = assign_combat_damage(&attackers, is_first_strike);
         let shielded = self.spend_shields_in_combat(&damage);
 
-        // Replacement and prevention effects apply to each combat damage event (rules 614, 615).
         let mut events: Vec<(CombatDamageEvent, Dealt)> = Vec::new();
         for event in &damage.events {
-            // No damage is assigned to a player who left or to their permanents (rule 800.4e).
             let gone = match event.target {
                 CombatDamageTarget::Player(seat) => self.players[seat].lost,
                 CombatDamageTarget::Group(id) => self
@@ -141,8 +128,6 @@ impl Game {
         self.combat_damage_events.extend(events);
     }
 
-    /// A shield counter on a permanent prevents all damage it would be dealt at once
-    /// (rule 122.1c). Returns the groups whose objects used one.
     fn spend_shields_in_combat(&mut self, damage: &CombatDamage) -> Vec<GroupId> {
         let mut shielded = Vec::new();
         for event in &damage.events {
@@ -165,9 +150,6 @@ impl Game {
         shielded
     }
 
-    /// What the hits of one event deal after replacement and prevention effects. Every object of a
-    /// pile is a source of its own, so the effects apply to one object at a time (rules 614.5 and
-    /// 615.10).
     fn combat_damage_after_effects(
         &mut self,
         damage: &CombatDamage,
@@ -185,8 +167,6 @@ impl Game {
                 is_combat: true,
                 qty: Qty::ONE,
             };
-            // Combat damage is dealt at once, so the effects that apply to it are put in order
-            // without a question.
             match crate::replacement::apply_replacement_chain_in_order(self, pending) {
                 PendingEvent::Damage { amount, .. } => amount,
                 _ => Qty::ZERO,
@@ -213,7 +193,6 @@ impl Game {
         dealt
     }
 
-    /// Marks damage object by object: a pile whose objects take different damage splits.
     fn mark_combat_damage(
         &mut self,
         damage: &CombatDamage,
@@ -282,8 +261,6 @@ impl Game {
         )));
     }
 
-    /// Damage removes loyalty counters from a planeswalker and defense counters from a battle
-    /// (rules 120.3c and 120.3h). Returns whether the permanent is one of those.
     fn remove_defense_counters(&mut self, id: GroupId, amount: &Qty) -> bool {
         let Some(group) = self.battlefield.find(id) else {
             return false;
@@ -309,7 +286,6 @@ impl Game {
         true
     }
 
-    /// Damage to a player makes that player lose life (rule 120.3a).
     pub(crate) fn push_life_lost(&mut self, player: usize, amount: &Qty) {
         self.game_events.push(GameEvent {
             kind: GameEventKind::LifeChange {
@@ -320,8 +296,6 @@ impl Game {
         });
     }
 
-    /// The controller of a source of damage, if the source has the keyword now or had it as it
-    /// left (rules 702.2e and 702.15c).
     fn controller_of_source_with(&self, source: GroupId, keyword: KeywordId) -> Option<usize> {
         if let Some(group) = self.battlefield.find(source) {
             return self.with_characteristics(group, |c| {
@@ -346,7 +320,6 @@ impl Game {
             .is_some()
     }
 
-    /// The controller of a source with lifelink gains life for the damage (rule 702.15b).
     pub(crate) fn gain_life_from_lifelink(&mut self, source: GroupId, amount: Qty) {
         if let Some(player) = self.controller_of_source_with(source, KeywordId::Lifelink)
             && amount.is_positive()
@@ -358,7 +331,6 @@ impl Game {
         }
     }
 
-    /// Each source with lifelink is a life gain of its own (rule 702.15e).
     fn gain_life_from_combat(&mut self, events: &[CombatDamageEvent]) {
         let mut sources: Vec<(GroupId, Qty)> = Vec::new();
         for event in events {
@@ -384,7 +356,6 @@ impl Game {
     }
 }
 
-/// All the damage that one player or the objects of one group were dealt.
 fn dealt_to(events: &[(CombatDamageEvent, Dealt)], target: CombatDamageTarget) -> Qty {
     events
         .iter()

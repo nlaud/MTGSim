@@ -11,14 +11,11 @@ import { TableDialog } from './TableDialog';
 interface AbilityMenuDialogProps {
   group: GroupView | Group;
   cardName: string;
-  /** What the permanent can do, from `permanentActions`. */
   actions: readonly CardAction[];
-  /** Does the action, with `qty` permanents of a pile. */
   onChoose: (action: CardAction, qty: Qty) => void;
   onClose: () => void;
 }
 
-/** Asks which of its actions a clicked permanent takes, and how many of a pile take it. */
 export function AbilityMenuDialog({
   group,
   cardName,
@@ -35,7 +32,6 @@ export function AbilityMenuDialog({
       setQty('');
       return;
     }
-    // A pile can hold more than a number can count exactly, so the limit is checked as a BigInt.
     const max = BigInt(group.qty);
     const n = BigInt(raw);
     setQty((n < 1n ? 1n : n > max ? max : n).toString());
@@ -62,8 +58,6 @@ export function AbilityMenuDialog({
               pattern="[0-9]*"
               value={qty}
               onChange={handleQtyChange}
-              // A field left empty goes back to 1, so the number used is the one shown. A click
-              // on an action blurs the field before it acts.
               onBlur={() => {
                 if (qty === '') setQty('1');
               }}

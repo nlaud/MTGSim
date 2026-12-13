@@ -1,6 +1,3 @@
-//! A four-seat Commander soak test: random legal decisions with partners, companions and
-//! players leaving, checking the invariants after every decision. Every card here is invented.
-
 use mtg_core::{
     CardDef, CommanderRules, Decision, DecisionRequest, FormatConfig, Game, GameStage, Qty, Rng,
     SeatDeck, SimpleCatalog, check_game_invariants, generate_legal_decision,
@@ -100,7 +97,6 @@ fn play(seed: u64) -> (Game, u32, usize) {
         if matches!(request, DecisionRequest::GameOver(_)) {
             break;
         }
-        // Seats leave the game now and then.
         if step == 500 && !game.players[2].lost {
             game.submit(Decision::Concede { seat: 2 }).expect("concede");
             check_game_invariants(&game).unwrap();

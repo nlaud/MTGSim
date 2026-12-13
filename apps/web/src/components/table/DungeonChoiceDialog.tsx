@@ -8,16 +8,10 @@ export interface DungeonOption {
 }
 
 interface DungeonChoiceDialogProps {
-  /** The dungeon cards the player can bring into the game. */
   options: readonly DungeonOption[];
   onAnswer: (cardId: string) => void;
 }
 
-/**
- * Asks which dungeon card to bring into the command zone (rule 309.2a). The cards are outside
- * the game, so they have no tile on the table: the dialog shows the cards themselves, and a
- * click on one enters it.
- */
 export function DungeonChoiceDialog({ options, onAnswer }: DungeonChoiceDialogProps) {
   return (
     <TableDialog

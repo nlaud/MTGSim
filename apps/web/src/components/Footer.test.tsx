@@ -8,11 +8,9 @@ describe('Footer', () => {
     expect(formatCheckTime(null)).toBeNull();
     expect(formatCheckTime('20:10')).toBe('checked 20:10');
 
-    // Earlier date (e.g. 2026-11-12)
     const earlierDate = '2026-11-12T14:30:00Z';
     expect(formatCheckTime(earlierDate)).toBe('checked 2026-11-12');
 
-    // Today's date
     const today = new Date();
     const isoToday = today.toISOString();
     const hours = today.getHours().toString().padStart(2, '0');

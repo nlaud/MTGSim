@@ -1,5 +1,3 @@
-//! Command line automation for downloading and updating Scryfall card data.
-
 use mtg_cards::{BulkImporter, CardDatabase, DownloadProgress, ScryfallClient, UpdatePhase};
 use std::io::Write;
 use std::path::Path;

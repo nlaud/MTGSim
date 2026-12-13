@@ -1,6 +1,3 @@
-//! Speed (rule 702.179): a number a player has once a permanent with start your engines!
-//! gives it to them, which an inherent triggered ability raises up to 4.
-
 use crate::events::{GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
 use crate::monarch::SPEED_SOURCE;
@@ -9,13 +6,9 @@ use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::trigger::{EventPattern, PlayerFilter, Trigger};
 
-/// The speed of a player who has max speed (rule 702.179e).
 pub const MAX_SPEED: u32 = 4;
 
 impl Game {
-    /// The inherent triggered ability of speed: when opponents of the active player lose life,
-    /// that player's speed goes up by 1 if it is below 4, at most once each turn. The ability
-    /// has no source, and the player with the speed controls it (rule 702.179d).
     pub(crate) fn collect_speed_trigger(&mut self, event: &GameEvent) {
         let GameEventKind::LifeChange {
             player: loser,
@@ -55,8 +48,6 @@ impl Game {
         );
     }
 
-    /// The player's speed increases by 1, up to 4. A player with no speed gets speed 1 (rule
-    /// 702.179c), and one whose speed reached 4 meanwhile keeps it (rule 702.179d).
     pub(crate) fn action_increase_speed(
         &mut self,
         eff: &Effect,

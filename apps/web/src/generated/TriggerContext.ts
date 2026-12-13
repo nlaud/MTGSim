@@ -2,7 +2,4 @@
 import type { ObjectSnapshot } from "./ObjectSnapshot";
 import type { Qty } from "./Qty";
 
-/**
- * Context data carried with a triggered ability when it fires.
- */
 export type TriggerContext = { triggeringObject: ObjectSnapshot | null, triggeringPlayer: number | null, amount: Qty | null, damagedObject: ObjectSnapshot | null, };

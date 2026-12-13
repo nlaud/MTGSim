@@ -1,5 +1,3 @@
-//! A bot that runs as another process and talks the stdio protocol (see `docs/bot-protocol.md`).
-
 use crate::bot::{Bot, BotContext};
 use mtg_core::decision::Decision;
 use mtg_core::protocol::{ClientMessage, ServerMessage};
@@ -8,16 +6,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::Duration;
 
-/// How long a bot may take to answer one decision.
 pub const DEFAULT_DECISION_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// A bot played by a child process.
-///
-/// The process gets one `hello` line, then one `seatView` line for every decision, and answers each
-/// with one `decision` line.
-/// When the game ends, the bot sees the end of its input.
-/// A crash, a timeout or a bad line makes every later decision refused, and the engine plays a
-/// legal decision for the seat instead.
 pub struct ExternalBot {
     command: String,
     child: Child,
@@ -28,14 +18,12 @@ pub struct ExternalBot {
     dead: bool,
 }
 
-/// A decision that the engine always refuses, so the runner replaces it with a legal one.
 fn refused_decision() -> Decision {
     Decision::ChooseFace {
         choice_index: usize::MAX,
     }
 }
 
-/// Decisions that edit the table instead of playing the game.
 fn is_sandbox(decision: &Decision) -> bool {
     matches!(
         decision,
@@ -48,7 +36,6 @@ fn is_sandbox(decision: &Decision) -> bool {
     )
 }
 
-/// A command line run by the system shell.
 fn shell_command(command: &str) -> Command {
     #[cfg(windows)]
     {
@@ -67,7 +54,6 @@ fn shell_command(command: &str) -> Command {
 }
 
 impl ExternalBot {
-    /// Starts `command` through the system shell.
     pub fn spawn(command: &str) -> std::io::Result<Self> {
         let mut process = shell_command(command);
         let mut child = process
@@ -100,7 +86,6 @@ impl ExternalBot {
         })
     }
 
-    /// Sets how long the process may take to answer one decision.
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -167,7 +152,6 @@ impl Bot for ExternalBot {
         match self.ask(ctx) {
             Some(decision) => decision,
             None => {
-                // A bad line leaves the line protocol out of step, so the process is done for.
                 self.kill();
                 refused_decision()
             }
@@ -177,7 +161,6 @@ impl Bot for ExternalBot {
 
 impl Drop for ExternalBot {
     fn drop(&mut self) {
-        // Closing the input tells a well behaved bot that the game is over.
         self.stdin = None;
         let deadline = std::time::Instant::now() + Duration::from_millis(500);
         while std::time::Instant::now() < deadline {

@@ -1,6 +1,3 @@
-//! The initiative (rule 727): a designation of one player, with three inherent triggered
-//! abilities that have no source.
-
 use crate::events::{CombatDamageTarget, GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
 use crate::monarch::INITIATIVE_SOURCE;
@@ -12,7 +9,6 @@ use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::trigger::{DamageTargetFilter, EventPattern, PlayerFilter, StepPattern, Trigger};
 
-/// What the first and the third inherent ability do (rule 727.2).
 fn venture_into_undercity() -> Vec<Effect> {
     vec![Effect::VentureInto {
         subtype: UNDERCITY.to_string(),
@@ -20,7 +16,6 @@ fn venture_into_undercity() -> Vec<Effect> {
 }
 
 impl Game {
-    /// The player who has the initiative, if any (rule 727.1).
     pub fn initiative_seat(&self) -> Option<usize> {
         self.initiative
     }
@@ -50,7 +45,6 @@ impl Game {
         );
     }
 
-    /// "You take the initiative" (rule 727.1).
     pub(crate) fn action_take_initiative(
         &mut self,
         eff: &Effect,
@@ -84,8 +78,6 @@ impl Game {
         }
     }
 
-    /// The first inherent ability: the player with the initiative ventures into the Undercity
-    /// at the beginning of their upkeep (rule 727.2).
     pub(crate) fn check_initiative_step_triggers(&mut self, step: Step) {
         let active = self.active_player;
         if step != Step::Upkeep || self.initiative != Some(active) {

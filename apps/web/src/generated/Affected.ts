@@ -4,7 +4,4 @@ import type { ObjRef } from "./ObjRef";
 import type { PlayerRef } from "./PlayerRef";
 import type { TargetSpec } from "./TargetSpec";
 
-/**
- * The set of objects affected by an effect (rule 611.2c).
- */
 export type Affected = { "target": TargetSpec } | { "filtered": Filter } | { "ref": ObjRef } | { "players": PlayerRef };

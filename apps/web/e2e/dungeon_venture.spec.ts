@@ -13,7 +13,6 @@ import {
   takeSeat,
 } from './table_helpers';
 
-/** Passes priority until the locator shows, so the spell and its room ability both resolve. */
 async function passUntilShown(page: Page, target: Locator) {
   for (let i = 0; i < 6; i++) {
     if (await target.isVisible()) return;
@@ -22,7 +21,6 @@ async function passUntilShown(page: Page, target: Locator) {
   }
 }
 
-/** Passes priority while something waits on the stack, so the room ability resolves. */
 async function resolveStack(page: Page) {
   for (let i = 0; i < 6; i++) {
     const view = (await currentView(page)) as SeatView | null;
@@ -33,12 +31,10 @@ async function resolveStack(page: Page) {
 }
 
 const DECK = 'UI5 Dungeon Deck';
-/** Ventures without any dungeon card in its list, as a normal deck does. */
 const PLAIN_DECK = 'UI5 Venture Deck';
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
-  // The dungeon card waits in the sideboard, which is outside the game.
   await seedDeck(
     request,
     DECK,
@@ -85,7 +81,6 @@ test('venturing brings the dungeon to the command zone and the next room is a cl
   });
   await takeSeat(page, me);
 
-  // The first venture brings the only dungeon card in, with the marker on its top room.
   await clickHandCard(page, 'Synthetic Delver');
   const badge = page.locator('.viewer-seat-area .dungeon-badge');
   await passUntilShown(page, badge);
@@ -97,7 +92,6 @@ test('venturing brings the dungeon to the command zone and the next room is a cl
   await expect(badge.locator('.dungeon-room.current .dungeon-marker')).toHaveCount(1);
   await resolveStack(page);
 
-  // The pointer on the small copy shows the large card where any card zoom shows.
   await badge.hover();
   const zoom = page.locator('.zoom-wrap .dungeon-face');
   await expect(zoom).toBeVisible();
@@ -111,7 +105,6 @@ test('venturing brings the dungeon to the command zone and the next room is a cl
   await page.mouse.move(0, 0);
   await expect(zoom).toHaveCount(0);
 
-  // The second venture has two rooms to go to: the player clicks one on the dungeon card.
   await clickHandCard(page, 'Synthetic Delver');
   const status = page.locator('.pass-status');
   await passUntilShown(page, status.filter({ hasText: 'Choose the next room' }));

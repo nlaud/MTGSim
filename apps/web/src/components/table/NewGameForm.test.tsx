@@ -51,7 +51,6 @@ describe('NewGameForm', () => {
     fireEvent.change(formatSelect, { target: { value: 'commander' } });
     expect(formatSelect).toHaveValue('commander');
 
-    // 4 seats should now be active
     const seat4Btn = screen.getByRole('button', { name: /4 seats/i });
     expect(seat4Btn).toHaveClass('active');
 

@@ -1,5 +1,3 @@
-//! Shared test helpers: fake Scryfall database, a balanced invented deck and a mirror match harness.
-
 #![allow(dead_code)]
 
 use fake_scryfall::FakeScryfallServer;
@@ -58,7 +56,6 @@ fn card(name: &str, quantity: u32) -> ResolvedCardRef {
     }
 }
 
-/// Writes a balanced two color invented deck (lands, creatures and burn) and returns its cards.
 pub fn balanced_deck(ctx: &TestContext) -> Vec<String> {
     let deck = DeckMetadata {
         name: "Synthetic Balanced".to_string(),
@@ -91,7 +88,6 @@ pub fn catalog_for(ctx: &TestContext, deck_names: &[&str]) -> Arc<dyn CardCatalo
     build_catalog_for_decks(&ctx.db, &decks).expect("catalog")
 }
 
-/// Wins of the tested bot in a mirror match, overall and per seat.
 #[derive(Debug, Default)]
 pub struct MirrorResult {
     pub games: [u32; 2],
@@ -127,8 +123,6 @@ impl MirrorResult {
     }
 }
 
-/// Plays `games` two seat mirror games: both seats use the same deck, and the tested bot rotates
-/// evenly over both seats through the batch runner's entrant schedule.
 pub fn mirror_match(
     catalog: Arc<dyn CardCatalog>,
     deck: Vec<String>,
@@ -188,8 +182,6 @@ pub fn mirror_match(
     result
 }
 
-/// The release-only slow tests run only when `MTGSIM_SLOW_TESTS=1`, so `cargo test -- --ignored`
-/// in a debug build (the scheduled real-data CI job) does not hang on them.
 pub fn slow_tests_enabled(name: &str) -> bool {
     let enabled = std::env::var("MTGSIM_SLOW_TESTS").is_ok_and(|v| v == "1");
     if !enabled {
@@ -198,8 +190,6 @@ pub fn slow_tests_enabled(name: &str) -> bool {
     enabled
 }
 
-/// Writes `synthetic-green` (lands and tramplers, as text) and `synthetic-red` (lands, goblins and
-/// bolts, as JSON) into the deck folder of `ctx`.
 pub fn write_green_and_red_decks(ctx: &TestContext) {
     let green_txt = "Deck\n20 Synthetic Forest\n20 Synthetic Trampler\n";
     std::fs::write(

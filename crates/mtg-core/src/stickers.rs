@@ -1,6 +1,3 @@
-//! Stickers (rule 123): choosing a sticker, the permanent it goes on and, for a name sticker,
-//! where its word goes in the name.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption, StickerOption};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlacedSticker};
@@ -14,8 +11,6 @@ use mtg_ir::sticker::{
     StickerClass, StickerDef, StickerKind, StickerStat, letter_count, unique_vowels,
 };
 
-/// A sticker choice that is half way: the sticker is chosen and the permanent is not, or the
-/// permanent is chosen and a name sticker waits for its position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingSticker {
     pub seat: usize,
@@ -24,21 +19,16 @@ pub struct PendingSticker {
     pub object: Option<GroupId>,
 }
 
-/// The stickers of a melded or merged permanent that left the battlefield, which wait for its
-/// owner to say which of its cards keeps them (rule 123.5c).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StickerKeeper {
     pub owner: usize,
     pub zone: ZoneId,
-    /// The cards the permanent became.
     pub cards: Vec<String>,
     pub stickers: Vec<PlacedSticker>,
     pub asking: bool,
 }
 
 impl Game {
-    /// Holds the stickers of a permanent that became several cards. Cards of one name need no
-    /// question.
     pub(crate) fn hold_stickers(&mut self, keeper: StickerKeeper) {
         let Some(first) = keeper.cards.first() else {
             return;
@@ -50,7 +40,6 @@ impl Game {
         }
     }
 
-    /// The question for the oldest stickers that wait for a card.
     pub(crate) fn ask_sticker_keeper(&mut self) -> Option<DecisionRequest> {
         let keeper = self.pending_sticker_keepers.first()?;
         let mut options: Vec<FaceOption> = Vec::new();
@@ -88,7 +77,6 @@ impl Game {
         })
     }
 
-    /// The owner's choice of the card that keeps the stickers.
     pub(crate) fn apply_sticker_keeper_choice(
         &mut self,
         choice_index: usize,
@@ -116,8 +104,6 @@ impl Game {
         Ok(())
     }
 
-    /// Puts the held stickers on the card that just arrived in the zone, or that still waits to
-    /// be arranged there.
     fn give_stickers(&mut self, zone: ZoneId, card: &str, stickers: Vec<PlacedSticker>) {
         let is_card =
             |state: &ObjectState| matches!(&state.kind, ObjectKind::Card(id) if id == card);
@@ -138,7 +124,6 @@ impl Game {
                 let Some(at) = runs.iter().position(|run| is_card(&run.state)) else {
                     return;
                 };
-                // One card of a run of equal cards takes them.
                 if runs[at].qty > Qty::ONE {
                     runs[at].qty -= &Qty::ONE;
                     let one = Group::new(spare, Qty::ONE, runs[at].state.clone());
@@ -168,9 +153,6 @@ impl Game {
         }
     }
 
-    /// A number read from stickers (rules 123.6d, 123.6e and 123.8a). The word counts belong
-    /// to the sticker the ability just put on a permanent; the totals cover the power and
-    /// toughness stickers on the permanents the controller controls.
     pub(crate) fn sticker_stat(&self, stat: StickerStat, context: &ResolutionContext) -> Qty {
         let word = |s: &Option<StickerDef>| match s.as_ref().map(|s| &s.kind) {
             Some(StickerKind::Name(w)) => w.clone(),
@@ -201,7 +183,6 @@ impl Game {
         }
     }
 
-    /// Whether a sticker is on any object its player owns (rule 123.3).
     fn sticker_in_use(&self, seat: usize, id: u32) -> bool {
         let has = |g: &crate::object::Group| {
             g.state.owner.0 == seat && g.state.stickers.iter().any(|p| p.sticker.id == id)
@@ -222,7 +203,6 @@ impl Game {
             .unwrap_or(Qty::ZERO)
     }
 
-    /// The stickers of the player that fit and are not on an object yet.
     fn sticker_options(&self, seat: usize, class: StickerClass) -> Vec<StickerOption> {
         let tickets = self.tickets_of(seat);
         self.players[seat]
@@ -236,7 +216,6 @@ impl Game {
             .collect()
     }
 
-    /// The permanents the player owns that match the filter (rule 123.3b).
     fn sticker_candidates(&self, seat: usize, filter: &Filter) -> Vec<GroupId> {
         self.battlefield
             .groups
@@ -268,7 +247,6 @@ impl Game {
         self.run_queued_choices(context);
     }
 
-    /// Asks the player which sticker to use, when one can be put on a permanent.
     pub(crate) fn sticker_choice(&mut self, seat: usize, class: StickerClass, filter: &Filter) {
         let options = self.sticker_options(seat, class);
         if !options.iter().any(|o| o.affordable) || self.sticker_candidates(seat, filter).is_empty()
@@ -332,14 +310,12 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseStickerTarget { target });
-        // The owner pays the ticket cost as the sticker goes on (rule 123.3c).
         if sticker.ticket_cost > 0 {
             let left = &self.tickets_of(seat) - &Qty::from(i64::from(sticker.ticket_cost));
             self.players[seat]
                 .counters
                 .insert(CounterKind::Ticket, left);
         }
-        // A name sticker asks where its word goes when the name has several words.
         if let StickerKind::Name(word) = &sticker.kind {
             let name = self
                 .battlefield
@@ -409,14 +385,12 @@ impl Game {
             state.stickers.push(PlacedSticker {
                 sticker,
                 position,
-                // It gets its timestamp as the characteristics change (rule 613.7k).
                 stamp: crate::object::Stamp::default(),
             });
         });
         self.bump_characteristics_generation();
     }
 
-    /// The sticker is on its permanent: the spell or ability that asked goes on.
     fn finish_sticker_choice(&mut self) {
         self.pending_sticker = None;
         self.pending_request = None;
@@ -434,22 +408,18 @@ impl Game {
     }
 }
 
-/// Adds the word of a name sticker to a name, at the position its owner chose (rule 612.9).
-/// Other stickers leave the name as it is.
 pub(crate) fn add_name_sticker(name: &mut String, placed: &PlacedSticker) {
     if let StickerKind::Name(word) = &placed.sticker.kind {
         add_name_word(name, word, placed.position);
     }
 }
 
-/// Adds a word to a name after `position` of its words, or at the end.
 pub(crate) fn add_name_word(name: &mut String, word: &str, position: usize) {
     let mut words: Vec<&str> = name.split(' ').filter(|w| !w.is_empty()).collect();
     words.insert(position.min(words.len()), word);
     *name = words.join(" ");
 }
 
-/// The sticker sheet the table gives every player of a game started from decks.
 pub fn default_sticker_sheet() -> Vec<String> {
     mtg_ir::sticker::DEFAULT_STICKER_SHEET
         .iter()

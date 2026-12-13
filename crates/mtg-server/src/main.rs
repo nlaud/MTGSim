@@ -1,5 +1,3 @@
-//! MTGSim server binary.
-
 use clap::Parser;
 use mtg_server::ServerOptions;
 use std::net::SocketAddr;

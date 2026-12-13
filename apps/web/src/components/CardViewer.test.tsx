@@ -64,7 +64,6 @@ describe('CardViewer', () => {
     expect(screen.getByText(/Why:/i)).toBeInTheDocument();
     expect(screen.getByText('The rules engine does not exist yet.')).toBeInTheDocument();
 
-    // Rulings collapsible
     const rulingsBtn = screen.getByRole('button', { name: 'Toggle rulings' });
     fireEvent.click(rulingsBtn);
     expect(screen.getByText(/Synthetic ruling for testing purposes only/)).toBeInTheDocument();

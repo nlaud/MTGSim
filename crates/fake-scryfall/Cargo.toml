@@ -10,7 +10,6 @@ workspace = true
 
 [features]
 default = ["server"]
-# The HTTP server and its binary. Without it the crate only builds the invented card data.
 server = ["dep:axum", "dep:clap", "dep:futures-core", "dep:tokio"]
 
 [dependencies]

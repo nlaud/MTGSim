@@ -1,9 +1,3 @@
-//! Attaching permanents (rule 701.3), and an Aura that enters the battlefield without being cast as an Aura spell (rule 303.4f).
-//!
-//! The player who controls it chooses what it enchants as it enters, among the objects its
-//! enchant ability allows. With one legal choice there is nothing to choose, and with none
-//! the Aura is put into its owner's graveyard by the state-based action check.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -13,13 +7,10 @@ use crate::zone::ZoneId;
 use mtg_ir::Filter;
 
 impl Game {
-    /// The enchant ability a permanent has now. A face-down permanent has none (rule 708.2a).
     pub(crate) fn enchant_filter_of(&self, group: &Group) -> Option<Filter> {
         self.with_characteristics(group, |c| c.enchant.as_deref().cloned())
     }
 
-    /// Attaches `qty` permanents of a pile to one permanent, or unattaches them (rule 701.3).
-    /// Attaching to what they are already attached to does nothing (rule 701.3b).
     pub(crate) fn set_attachment(&mut self, attachment: GroupId, qty: &Qty, to: Option<GroupId>) {
         let to = to.map(|to| self.pin(ZoneId::Battlefield, to).unwrap_or(to));
         let Some(from) = self
@@ -36,7 +27,6 @@ impl Game {
             state.attached_to = to;
             state.awaiting_attachment = false;
             if to.is_some() {
-                // It gets a new place in the timestamp order (rule 613.7e).
                 state.timestamp = crate::object::Stamp(0);
             }
         }) else {
@@ -55,8 +45,6 @@ impl Game {
         }
     }
 
-    /// Notes a permanent that entered as an Aura attached to nothing, so that its controller
-    /// is asked what it enchants (rule 303.4f).
     pub(crate) fn note_entering_aura(&mut self, gid: GroupId) {
         let unattached_aura = self
             .battlefield
@@ -67,7 +55,6 @@ impl Game {
         }
     }
 
-    /// The permanents `aura` could enchant under its enchant ability.
     fn enchant_options(&self, aura: GroupId, filter: &Filter) -> Vec<GroupId> {
         let Some(group) = self.battlefield.find(aura) else {
             return Vec::new();
@@ -82,9 +69,6 @@ impl Game {
             .collect()
     }
 
-    /// Attaches an Aura that entered unattached: asks its controller what it enchants when
-    /// there is a choice. Returns true when something changed or a request is pending. With
-    /// nothing to enchant, the state-based action check puts it into its owner's graveyard.
     pub(crate) fn settle_unattached_aura(&mut self) -> bool {
         while let Some(aura) = self
             .battlefield
@@ -163,9 +147,6 @@ impl Game {
         Ok(())
     }
 
-    /// Attempts to attach a permanent that just entered the battlefield via an effect to `target_gid`
-    /// (rules 301.5e, 303.4h). If the permanent is not an Aura, Equipment, or Fortification, or
-    /// cannot legally attach to that target, it remains on the battlefield unattached.
     pub(crate) fn try_attach_entering_permanent(&mut self, perm_gid: GroupId, target_gid: GroupId) {
         let Some(perm_group) = self.battlefield.find(perm_gid) else {
             return;

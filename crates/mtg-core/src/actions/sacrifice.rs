@@ -1,5 +1,3 @@
-//! Sacrifice (rule 701.21).
-
 use crate::game::Game;
 use crate::resolution::{ResolutionContext, StepResult};
 use crate::zone::ZoneId;

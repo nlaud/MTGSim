@@ -17,7 +17,6 @@ use std::sync::Arc;
 fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
     let mut catalog = SimpleCatalog::new();
 
-    // 1. Bear creature: 2/2
     catalog.add(CardDef::from_face(
         "test-bear",
         CardFace {
@@ -29,7 +28,6 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
-    // 2. Aura: Enchant creature, gives enchanted creature +2/+2
     catalog.add(CardDef::from_face(
         "test-aura",
         CardFace {
@@ -50,7 +48,6 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
-    // 3. Equipment: Equip {1}, equipped creature gets +1/+1
     catalog.add(CardDef::from_face(
         "test-equipment",
         CardFace {
@@ -86,7 +83,6 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
-    // 4. Vehicle: 4/4 Artifact, Crew 2
     catalog.add(CardDef::from_face(
         "test-vehicle",
         CardFace {
@@ -109,7 +105,6 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
-    // 5. Planeswalker with starting loyalty 3
     catalog.add(CardDef::from_face(
         "test-walker",
         CardFace {
@@ -120,7 +115,6 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
-    // 6. Battle with defense 4
     catalog.add(CardDef::from_face(
         "test-battle",
         CardFace {
@@ -147,7 +141,6 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
-    // 7. Saga with 3 chapters
     catalog.add(CardDef::from_face(
         "test-saga",
         CardFace {
@@ -236,33 +229,27 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
 fn test_aura_attachment_and_sba_cleanup() {
     let (mut game, _) = make_m7_test_game();
 
-    // 1. Put a bear onto the battlefield
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
 
-    // 2. Put aura onto battlefield attached to bear
     let aura_id = game.gen_group_id();
     let mut aura_state = ObjectState::new_card("test-aura", PlayerId(0));
     aura_state.attached_to = Some(bear_id);
     game.battlefield
         .insert(aura_state, Qty::ONE, false, aura_id);
 
-    // Pin bear because it has an attachment
     game.battlefield.pin(bear_id, bear_id);
 
-    // 3. Verify bear gets +2/+2 pump from aura
     let bear_group = game.battlefield.find(bear_id).unwrap().clone();
     let chars = game.compute_characteristics(&bear_group);
     assert_eq!(chars.power, Some(4));
     assert_eq!(chars.toughness, Some(4));
 
-    // 4. Destroy the bear (remove from battlefield)
     game.battlefield.groups.retain(|g| g.id != bear_id);
     assert!(game.battlefield.find(bear_id).is_none());
 
-    // 5. Run SBAs: SBA 704.5m puts unattached Aura into owner's graveyard
     game.check_state_based_actions();
     assert!(game.battlefield.find(aura_id).is_none());
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
@@ -272,7 +259,6 @@ fn test_aura_attachment_and_sba_cleanup() {
 fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
     let (mut game, _) = make_m7_test_game();
 
-    // 1. Put bear and equipment on battlefield
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
@@ -284,22 +270,18 @@ fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
     game.battlefield
         .insert(equip_state, Qty::ONE, false, equip_id);
 
-    // 2. Verify pumped to 3/3
     let bear_group = game.battlefield.find(bear_id).unwrap().clone();
     let chars = game.compute_characteristics(&bear_group);
     assert_eq!(chars.power, Some(3));
     assert_eq!(chars.toughness, Some(3));
 
-    // 3. Remove bear from battlefield
     game.battlefield.groups.retain(|g| g.id != bear_id);
 
-    // 4. SBA 704.5n: Equipment is unattached, stays on battlefield
     game.check_state_based_actions();
     let equip_group = game.battlefield.find(equip_id).unwrap();
     assert_eq!(equip_group.state.attached_to, None);
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ZERO);
 
-    // 5. Re-attach to a new bear
     let bear2_id = game.gen_group_id();
     let bear2_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
@@ -311,7 +293,6 @@ fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
         .state
         .attached_to = Some(bear2_id);
 
-    // 6. Change control of bear2 to player 1: the Equipment stays (rule 301.5d)
     game.battlefield
         .find_mut(bear2_id)
         .unwrap()
@@ -332,7 +313,6 @@ fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
 fn test_vehicle_crew_and_combat() {
     let (mut game, _) = make_m7_test_game();
 
-    // 1. Put Vehicle and Bear on battlefield
     let v_id = game.gen_group_id();
     let v_state = ObjectState::new_card("test-vehicle", PlayerId(0));
     game.battlefield.insert(v_state, Qty::ONE, false, v_id);
@@ -342,12 +322,10 @@ fn test_vehicle_crew_and_combat() {
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
 
-    // Initial check: vehicle is not a creature
     let v_group = game.battlefield.find(v_id).unwrap().clone();
     let chars = game.compute_characteristics(&v_group);
     assert!(!chars.card_types.contains(&CardType::Creature));
 
-    // 2. Add Layer 4 modification
     let rec = ContinuousEffectRecord {
         id: game.gen_effect_id(),
         timestamp: game.gen_timestamp(),
@@ -360,7 +338,6 @@ fn test_vehicle_crew_and_combat() {
     };
     game.continuous_effects.push(rec);
 
-    // 3. Recompute characteristics of vehicle
     let v_crewed = game.battlefield.find(v_id).unwrap().clone();
     let chars_crewed = game.compute_characteristics(&v_crewed);
     assert!(chars_crewed.card_types.contains(&CardType::Creature));
@@ -372,19 +349,16 @@ fn test_vehicle_crew_and_combat() {
 fn test_planeswalker_combat_damage_and_death() {
     let (mut game, _) = make_m7_test_game();
 
-    // 1. Put planeswalker on battlefield with 3 loyalty
     let pw_id = game.gen_group_id();
     let mut pw_state = ObjectState::new_card("test-walker", PlayerId(1));
     pw_state.counters.insert(CounterKind::Loyalty, Qty::from(3));
     game.battlefield.insert(pw_state, Qty::ONE, false, pw_id);
 
-    // 2. Bear attacks planeswalker
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
 
-    // Declare attack targeting planeswalker
     game.attacks = vec![AttackDeclaration {
         attacker_group: bear_id,
         qty: Qty::ONE,
@@ -392,10 +366,8 @@ fn test_planeswalker_combat_damage_and_death() {
         defender_seat: 1,
     }];
 
-    // Deal 2 combat damage to planeswalker
     game.perform_combat_damage(false);
 
-    // 3. Loyalty should be 3 - 2 = 1
     let pw_group = game.battlefield.find(pw_id).unwrap();
     assert_eq!(
         pw_group
@@ -407,7 +379,6 @@ fn test_planeswalker_combat_damage_and_death() {
         Qty::ONE
     );
 
-    // 4. Deal another 2 damage to planeswalker
     game.apply_and_execute_event(PendingEvent::Damage {
         source: bear_id,
         target: TargetChoice::Object(pw_id),
@@ -416,7 +387,6 @@ fn test_planeswalker_combat_damage_and_death() {
         qty: mtg_core::Qty::ONE,
     });
 
-    // Loyalty is now 0 -> SBA 704.5i puts planeswalker into graveyard
     game.check_state_based_actions();
     assert!(game.battlefield.find(pw_id).is_none());
     assert_eq!(game.players[1].graveyard.total_count(), Qty::ONE);
@@ -426,7 +396,6 @@ fn test_planeswalker_combat_damage_and_death() {
 fn test_battle_siege_defense_and_defeated() {
     let (mut game, _) = make_m7_test_game();
 
-    // 1. Put Battle on battlefield with 4 defense counters and protector player 1
     let battle_id = game.gen_group_id();
     let mut battle_state = ObjectState::new_card("test-battle", PlayerId(0));
     battle_state
@@ -436,7 +405,6 @@ fn test_battle_siege_defense_and_defeated() {
     game.battlefield
         .insert(battle_state, Qty::ONE, false, battle_id);
 
-    // 2. Bear attacks battle
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
@@ -449,10 +417,8 @@ fn test_battle_siege_defense_and_defeated() {
         defender_seat: 1,
     }];
 
-    // 3. Assign combat damage (2 damage to battle)
     game.perform_combat_damage(false);
 
-    // Defense is now 4 - 2 = 2
     let b_group = game.battlefield.find(battle_id).unwrap();
     assert_eq!(
         b_group
@@ -464,7 +430,6 @@ fn test_battle_siege_defense_and_defeated() {
         Qty::from(2)
     );
 
-    // 4. Deal 2 more damage directly
     game.apply_and_execute_event(PendingEvent::Damage {
         source: bear_id,
         target: TargetChoice::Object(battle_id),
@@ -473,7 +438,6 @@ fn test_battle_siege_defense_and_defeated() {
         qty: mtg_core::Qty::ONE,
     });
 
-    // 5. Run SBAs: SBA 704.5v announces BattleDefeated; Siege stays until its trigger leaves the stack
     game.check_state_based_actions();
     assert!(
         game.battlefield.find(battle_id).is_some(),
@@ -484,7 +448,6 @@ fn test_battle_siege_defense_and_defeated() {
             mtg_core::DecisionRequest::Priority { .. } => {
                 game.submit(mtg_core::Decision::PassPriority).unwrap();
             }
-            // The card's own trigger and the one every Siege has (rule 310.12b).
             mtg_core::DecisionRequest::OrderTriggers { groups, .. } => {
                 game.submit(mtg_core::Decision::OrderTriggers {
                     order: (0..groups.len()).collect(),
@@ -506,14 +469,12 @@ fn test_battle_siege_defense_and_defeated() {
 fn test_saga_lore_counters_and_chapters_and_sba() {
     let (mut game, _) = make_m7_test_game();
 
-    // 1. Put Saga on battlefield
     let saga_id = game.gen_group_id();
     let mut saga_state = ObjectState::new_card("test-saga", PlayerId(0));
     saga_state.counters.insert(CounterKind::Lore, Qty::ONE);
     game.battlefield
         .insert(saga_state, Qty::ONE, false, saga_id);
 
-    // Verify 1 lore counter
     let saga_g = game.battlefield.find(saga_id).unwrap();
     assert_eq!(
         saga_g
@@ -525,7 +486,6 @@ fn test_saga_lore_counters_and_chapters_and_sba() {
         Qty::ONE
     );
 
-    // 2. Advance saga at beginning of precombat main phase
     game.phase = Phase::PreCombatMain;
     game.step = Step::PreCombatMain;
     game.active_player = 0;
@@ -542,7 +502,6 @@ fn test_saga_lore_counters_and_chapters_and_sba() {
         Qty::from(2)
     );
 
-    // 3. Advance again to chapter 3 (max chapter)
     game.advance_sagas();
     let saga_g3 = game.battlefield.find(saga_id).unwrap();
     assert_eq!(
@@ -555,7 +514,6 @@ fn test_saga_lore_counters_and_chapters_and_sba() {
         Qty::from(3)
     );
 
-    // 4. SBA 714.4: the Saga stays while the chapter III ability has not left the stack
     game.check_state_based_actions();
     assert!(
         game.battlefield.find(saga_id).is_some(),

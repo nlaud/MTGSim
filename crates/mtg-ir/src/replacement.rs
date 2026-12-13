@@ -33,13 +33,11 @@ pub enum NamedChoiceKind {
         #[serde(default)]
         filter: Option<Filter>,
     },
-    /// Choosing a creature subtype (rule 205.3e).
     CreatureType,
     /// Choosing the player who protects a battle (rule 310.11).
     Protector,
 }
 
-/// What kind of choice is made as a permanent enters the battlefield (rule 614.1c).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
@@ -51,7 +49,6 @@ pub enum AsEntersChoice {
     Color,
     Opponent,
     CardType,
-    /// Choosing a creature subtype (rule 205.3e).
     CreatureType,
     /// Choosing a card name (rule 201.4), optionally restricted by characteristics (rule 201.4a).
     CardName {
@@ -105,7 +102,6 @@ pub enum ChosenValue {
     CardType {
         card_type: crate::card_type::CardType,
     },
-    /// A chosen creature subtype (rule 205.3e).
     CreatureType {
         creature_type: String,
     },
@@ -120,7 +116,6 @@ pub enum ChosenValue {
         index: usize,
         option: EnterCharacteristicOption,
     },
-    /// A seat.
     Player {
         seat: usize,
     },
@@ -144,8 +139,6 @@ pub enum ChosenValue {
 }
 
 impl ChosenValue {
-    /// The name that objects must share to have the chosen name: names that are
-    /// interchangeable count as one (rules 201.4g and 607.2d).
     pub fn name_key(&self) -> Option<String> {
         let Self::CardName {
             name,
@@ -162,7 +155,6 @@ impl ChosenValue {
         )
     }
 
-    /// Whether an object with these types is of the chosen type (rules 205.3e and 607.2d).
     pub fn is_type_of(
         &self,
         card_types: &[crate::card_type::CardType],
@@ -178,7 +170,6 @@ impl ChosenValue {
     }
 }
 
-/// What happens instead of drawing a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -189,7 +180,6 @@ pub enum DrawReplacementAction {
     OneMoreCard,
 }
 
-/// Modification or prevention applied to damage (rules 614, 615).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -210,7 +200,6 @@ pub enum DamageModification {
     Reduce(Value),
 }
 
-/// Modification applied to life gain.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -221,7 +210,6 @@ pub enum LifeGainModification {
     DrawThatMany,
 }
 
-/// How a replacement effect changes the number of counters put on a permanent (rule 614.16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -245,7 +233,6 @@ pub enum ProhibitedEvent {
     },
 }
 
-/// Category of replacement or prevention effect (rules 614-616).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -263,7 +250,9 @@ pub enum ReplacementKind {
         then: Vec<crate::effect::Effect>,
     },
     /// Permanent enters tapped (self or other matching filter)
-    EntersTapped { filter: Option<Filter> },
+    EntersTapped {
+        filter: Option<Filter>,
+    },
     /// Permanent enters with counters (self or other matching filter)
     EntersWithCounters {
         filter: Option<Filter>,
@@ -272,15 +261,19 @@ pub enum ReplacementKind {
     },
     /// "As ~ is turned face up, put N counters on it": applied while it is turned face up,
     /// not afterward (rule 708.11).
-    AsTurnedFaceUp { counter: CounterKind, count: Value },
+    AsTurnedFaceUp {
+        counter: CounterKind,
+        count: Value,
+    },
     /// "As this Aura is turned face up, [you may] attach it to <filter>" (rules 303.4k, 614.1e).
     AsTurnedFaceUpAttach {
         filter: Option<Filter>,
         #[serde(default)]
         optional: bool,
     },
-    /// "As ~ enters, choose ..."
-    AsEntersChoose { choice: AsEntersChoice },
+    AsEntersChoose {
+        choice: AsEntersChoice,
+    },
     /// "You may have ~ enter the battlefield as a copy of [filter] [with exceptions]"
     EntersAsCopy {
         filter: Option<Filter>,
@@ -299,20 +292,17 @@ pub enum ReplacementKind {
         #[serde(default)]
         delayed: Option<Box<crate::trigger::TriggeredAbility>>,
     },
-    /// Draw replacement (e.g. skip draw, or exile top card instead)
     Draw {
         player: PlayerFilter,
         step: Option<StepPattern>,
         action: DrawReplacementAction,
     },
-    /// Damage replacement / modification / prevention (e.g. double damage, prevent all combat damage, prevent next N damage)
     Damage {
         source_filter: Option<Filter>,
         target_filter: Option<DamageTargetFilter>,
         is_combat: Option<bool>,
         modification: DamageModification,
     },
-    /// "Damage can't be prevented" (rule 615.12)
     DamageCantBePrevented,
     /// "If a creature would enter under an opponent's control, it enters under your control
     /// instead": changes under whose control a permanent enters (rule 616.1b).
@@ -322,12 +312,10 @@ pub enum ReplacementKind {
         /// controller of the effect.
         from: PlayerFilter,
     },
-    /// Token creation replacement (e.g. "twice that many tokens instead")
     TokenCreation {
         player: PlayerFilter,
         multiplier: u32,
     },
-    /// Life gain replacement (e.g. "gain that much plus 1 instead")
     LifeGain {
         player: PlayerFilter,
         modification: LifeGainModification,
@@ -347,11 +335,12 @@ pub enum ReplacementKind {
     },
     /// "If you would pay life while your library has at least that many cards in it, exile that
     /// many cards from the top of your library instead": the life is not paid.
-    PayLifeExileTop { player: PlayerFilter },
+    PayLifeExileTop {
+        player: PlayerFilter,
+    },
     /// "You gain life rather than lose life from radiation": the life the rad counters would
     /// make the controller lose is gained instead (rule 729.1a).
     RadiationGain,
-    /// Coin flip override (rule 705.3).
     CoinFlip {
         player: PlayerFilter,
         #[serde(default)]
@@ -359,7 +348,6 @@ pub enum ReplacementKind {
         #[serde(default)]
         win: bool,
     },
-    /// Die roll modifier offered by a permanent or effect (rule 706.2, 706.2a, 706.2b).
     DieRoll {
         player: PlayerFilter,
         modifier: crate::effect::DieRollModifier,
@@ -376,16 +364,13 @@ pub enum ReplacementKind {
     },
 }
 
-/// A replacement or prevention effect (rules 614-616).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ReplacementEffect {
     /// Rule 614.15: whether this is a self-replacement effect (always applied first).
     pub is_self: bool,
-    /// Optional condition required for the replacement to apply.
     #[serde(default)]
     pub condition: Option<Condition>,
-    /// The specific replacement effect kind.
     pub kind: ReplacementKind,
 }

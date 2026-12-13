@@ -13,7 +13,6 @@ import {
   takeSeat,
 } from './table_helpers';
 
-// Every card is the same, so the card on top of the library is known.
 const DECK = 'F2 Spyglass Deck';
 
 test.beforeAll(async ({ request }) => {
@@ -38,7 +37,6 @@ test('a card exiled face down is cast from the second hand by the player who loo
   await expect(tiles).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.outside-hand')).toHaveCount(0);
 
-  // Its ability exiles the top card face down.
   await tiles.click();
   await expect(page.locator('.stack-panel .stk')).toBeVisible({ timeout: 10000 });
   await passOnce(page);
@@ -51,7 +49,6 @@ test('a card exiled face down is cast from the second hand by the player who loo
   await openHand(page, 'second');
   await takeScreenshot(page, 'face-down-exile-second-hand.png');
 
-  // The other player is told neither the card nor that it can be cast.
   await takeSeat(page, other);
   await expect(page.locator('.outside-hand')).toHaveCount(0);
   await expect
@@ -69,7 +66,6 @@ test('a card exiled face down is cast from the second hand by the player who loo
   await openHand(page, 'second');
   await hidden.click();
   await passOnce(page);
-  // The other seat took full control when it was visited, so it passes too.
   await expect(page.getByText(`Seat ${(other + 1).toString()} has priority`)).toBeVisible({
     timeout: 10000,
   });

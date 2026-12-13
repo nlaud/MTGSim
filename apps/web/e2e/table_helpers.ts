@@ -17,7 +17,6 @@ declare global {
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
-/** The card numbers of the invented table UI cards in the fake Scryfall data. */
 export const CARD = {
   sage: 27,
   raider: 32,
@@ -134,14 +133,12 @@ export const CARD = {
   likeness: 566,
 } as const;
 
-/** The printing id of a table card: `CARD.clone` gives ab1e0000-0000-0000-0000-000000000058. */
 export function printingOf(number: number): string {
   return `ab1e0000-0000-0000-0000-${number.toString().padStart(12, '0')}`;
 }
 
 export async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  // Dialogs and cards fade in: let them settle before the picture.
   await page.waitForTimeout(450);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
 }
@@ -150,17 +147,12 @@ export function povSelect(page: Page) {
   return page.getByRole('combobox', { name: /point of view/i });
 }
 
-/** Changes the point of view and waits for the view transition to end. */
 export async function switchPov(page: Page, value: string) {
   await povSelect(page).selectOption(value);
   await expect(povSelect(page)).toHaveValue(value);
   await page.waitForFunction(() => !document.documentElement.classList.contains('vt-pov'));
 }
 
-/**
- * Turns full control on for a seat. The button belongs to the seat on view, so this waits until
- * it names that seat: a click during a change of point of view would toggle the seat before.
- */
 export async function enableFullControl(page: Page, seat: number) {
   const button = page.locator('.pass-mode');
   await expect(button).toContainText(`Seat ${(seat + 1).toString()}:`);
@@ -168,7 +160,6 @@ export async function enableFullControl(page: Page, seat: number) {
   await expect(button).toContainText(`Seat ${(seat + 1).toString()}: Full control`);
 }
 
-/** Loads the fake Scryfall cards into the card database and waits until it is ready. */
 export async function syncCards(request: APIRequestContext) {
   await request.post('/api/cards/update');
   for (let i = 0; i < 100; i++) {
@@ -181,7 +172,6 @@ export async function syncCards(request: APIRequestContext) {
 
 export async function seedDeck(request: APIRequestContext, name: string, text: string) {
   const response = await request.post('/api/decks', { data: { name, format: 'freeform', text } });
-  // A retried test finds its deck from the first try.
   expect([200, 201, 409], `deck "${name}"`).toContain(response.status());
 }
 
@@ -198,16 +188,11 @@ export async function currentView(page: Page): Promise<FullView | SeatView | nul
   return page.evaluate(() => window.__currentView ?? null);
 }
 
-/** The life total of a seat. */
 export async function life(page: Page, seat: number): Promise<string | undefined> {
   const view = (await currentView(page)) as SeatView | null;
   return view?.players[seat]?.life;
 }
 
-/**
- * Every seat keeps its hand. The table asks one seat at a time and follows the seat that must
- * decide, so the loop presses Keep where it shows and goes to the waiting seat otherwise.
- */
 export async function keepEveryHand(page: Page) {
   for (let i = 0; i < 80; i++) {
     if (((await currentView(page))?.turnNumber ?? 0) >= 1) return;
@@ -223,29 +208,12 @@ export async function keepEveryHand(page: Page) {
   throw new Error('The hands were never kept');
 }
 
-/**
- * Waits until the table has followed the seat that decides first, after the hands are kept. The
- * table moves there a moment after the last hand is kept, so a change of point of view made
- * before that is undone by it.
- */
 export async function seeDecidingSeat(page: Page) {
   await expect(page.locator('.viewer-seat-area .seat-header.must-decide')).toHaveCount(1);
 }
 
-/** A card that an opening hand must hold: its number, or its number and the least copies. */
 export type Need = number | [number, number];
 
-/**
- * Starts a game and keeps every hand. The table ends on the Sandbox point of view, which
- * shows every zone and can move cards and make tokens.
- *
- * `needs` lists cards that must be in the opening hand of the player who takes the first turn,
- * and `otherNeeds` cards for the next seat. The Sandbox can move cards out of a hand but not
- * out of a library, so the game restarts with the next seed until the hands hold them.
- * `thirdNeeds` is the same for the seat after that. A need is a card number, or a card number
- * with the least copies of it. It returns the seat that takes the first turn (`me`) and the
- * seats after it (`opp`, `third`).
- */
 export async function startSandboxGame(
   page: Page,
   decks: string[],
@@ -289,13 +257,11 @@ export async function startSandboxGame(
   throw new Error('No seed gave opening hands with the cards the test needs');
 }
 
-/** The oracle id suffix of an invented card, which tells its groups apart in a view. */
 function isCard(group: Group | { state: { kind: Group['state']['kind'] | null } }, number: number) {
   const kind = group.state.kind;
   return kind?.kind === 'card' && kind.value.endsWith(number.toString().padStart(12, '0'));
 }
 
-/** The id of the first group of a card in a zone of the Sandbox view. */
 export async function findGroup(
   page: Page,
   zone: 'library' | 'hand' | 'graveyard' | 'battlefield',
@@ -318,7 +284,6 @@ function zoneId(zone: 'library' | 'hand' | 'graveyard' | 'battlefield', seat: nu
   return zone === 'battlefield' ? { kind: 'battlefield' } : { kind: zone, seat };
 }
 
-/** How many copies of a card a zone holds in the Sandbox view. */
 export async function countCard(
   page: Page,
   zone: 'library' | 'hand' | 'graveyard' | 'battlefield',
@@ -346,7 +311,6 @@ export async function countCard(
   );
 }
 
-/** Moves cards with the Sandbox tools. Use it while the Sandbox point of view is up. */
 export async function moveCard(
   page: Page,
   number: number,
@@ -368,11 +332,9 @@ export async function moveCard(
     },
     true,
   );
-  // The sandbox answers on its own socket: wait for the view that shows the move.
   await expect.poll(() => countCard(page, to, seat, number)).toBe(before + Number(qty));
 }
 
-/** Switches to a seat and gives it every priority. */
 export async function takeSeat(page: Page, seat: number) {
   await switchPov(page, seat.toString());
   const mode = page.locator('.pass-mode');
@@ -380,7 +342,6 @@ export async function takeSeat(page: Page, seat: number) {
   await expect(mode).toHaveAttribute('aria-pressed', 'true');
 }
 
-/** Clicks a card of the open hand. */
 export async function clickHandCard(page: Page, name: string) {
   await openHand(page);
   await page.locator(`.hand .hand-card[aria-label^="${name}"]`).first().click();
@@ -390,7 +351,6 @@ export function passButton(page: Page) {
   return page.getByRole('button', { name: /pass priority/i });
 }
 
-/** Passes priority once and waits until the pass button works again or the table changes. */
 export async function passOnce(page: Page) {
   await expect(passButton(page)).toBeEnabled({ timeout: 10000 });
   await passButton(page).click();
@@ -401,7 +361,6 @@ export function tile(page: Page, seat: 'viewer' | 'other', name: string) {
   return page.locator(`${area} .bf-tile`, { hasText: name }).first();
 }
 
-/** Makes a pile of creature tokens with the Sandbox tools. */
 export async function makeTokens(
   page: Page,
   name: string,
@@ -420,7 +379,6 @@ export async function makeTokens(
   await page.getByRole('button', { name: /create tokens/i }).click();
 }
 
-/** A seat with too many cards discards one, then the point of view goes back. */
 async function discardOne(page: Page, seat: number) {
   const before = await povSelect(page).inputValue();
   await switchPov(page, seat.toString());
@@ -431,7 +389,6 @@ async function discardOne(page: Page, seat: number) {
   await switchPov(page, before);
 }
 
-/** True when the table already asks for attackers or blockers and the caller wants that step. */
 async function reachedByRequest(
   page: Page,
   view: SeatView | FullView,
@@ -446,17 +403,10 @@ async function reachedByRequest(
   return false;
 }
 
-/**
- * Passes priority until the table reaches a state, for the seat on view. Another seat's turn
- * passes by itself, but a seat on full control stops at every step.
- */
 export async function passUntil(page: Page, reached: (view: SeatView | FullView) => boolean) {
   for (let i = 0; i < 150; i++) {
     const view = await currentView(page);
     if (view && reached(view)) return;
-    // The table can already ask for attackers or blockers while the view still shows the step
-    // before. That request is the state the caller wants: answering it here would declare
-    // nothing for the caller.
     if (view && (await reachedByRequest(page, view, reached))) return;
     const status = await page.locator('.pass-status').innerText();
     const discarding = /^Seat (\d) discards to hand size/.exec(status);
@@ -464,17 +414,14 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
       await discardOne(page, Number(discarding[1]) - 1);
       continue;
     }
-    // The table waits for another seat: go there, since only that seat can answer.
     const viewSeat = page.locator('.pass-switch');
     if ((await viewSeat.count()) > 0) {
       await viewSeat.click({ timeout: 2000 }).catch(() => undefined);
       await page.waitForTimeout(300);
       continue;
     }
-    // Nobody attacks or blocks on the way to the state.
     const combat = page.locator('.pass-btn.combat-btn');
     if (!reached(view as SeatView) && (await combat.count()) > 0) {
-      // The request can arrive after the check above. Look again before answering it for the caller.
       const fresh = await currentView(page);
       if (fresh && (await reachedByRequest(page, fresh, reached))) return;
       await combat.click({ timeout: 2000 }).catch(() => undefined);
@@ -496,7 +443,6 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
 
 const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../../target/screenshots');
 
-/** Takes a screenshot and saves it directly to target/screenshots. */
 export async function takeTargetScreenshot(page: Page, filename: string) {
   fs.mkdirSync(TARGET_SCREENSHOT_DIR, { recursive: true });
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -505,24 +451,20 @@ export async function takeTargetScreenshot(page: Page, filename: string) {
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
 }
 
-/** The seat header locator for a given seat index. */
 export function seatHeader(page: Page, seat: number) {
   return page.locator(
     `.seat[data-seat="${seat.toString()}"] .seat-header, .seat[data-seat="${seat.toString()}"] .who`,
   );
 }
 
-/** The opponent seats in the top row. */
 export function opponentSeats(page: Page) {
   return page.locator('.other-seats .seat');
 }
 
-/** The viewer seat at the bottom. */
 export function viewerSeat(page: Page) {
   return page.locator('.viewer-seat-area .seat');
 }
 
-/** Creates tokens on the battlefield via the sandbox panel. */
 export async function createTokens(
   page: Page,
   opts: {
@@ -546,7 +488,6 @@ export async function createTokens(
   await page.getByRole('button', { name: 'Create tokens' }).click();
 }
 
-/** Starts a game with the requested seat count. */
 export async function startSeatsGame(
   page: Page,
   seats: 2 | 3 | 4,

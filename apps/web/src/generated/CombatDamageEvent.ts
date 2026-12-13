@@ -3,7 +3,4 @@ import type { CombatDamageTarget } from "./CombatDamageTarget";
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-/**
- * A combat damage assignment event in assignment order (rule 510).
- */
 export type CombatDamageEvent = { source: GroupId, target: CombatDamageTarget, amount: Qty, };

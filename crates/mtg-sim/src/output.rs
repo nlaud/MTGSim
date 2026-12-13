@@ -1,12 +1,9 @@
-//! Rendering of run results: JSON, CSV and table output and the run folder files.
-
 use crate::stats::{GameRow, Stats, StatsContext};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::str::FromStr;
 
-/// The format of the summary printed on stdout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputFormat {
     Json,
@@ -27,17 +24,14 @@ impl FromStr for OutputFormat {
     }
 }
 
-/// Facts about the run that the summary repeats.
 #[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct RunInfo {
     pub engine_version: String,
     pub format: String,
     pub players: usize,
-    /// Games the run was asked to play.
     #[ts(type = "number")]
     pub games: u64,
-    /// The run was stopped before it played all its games. The statistics count the games played.
     #[serde(default)]
     pub stopped: bool,
     #[ts(type = "number")]
@@ -47,16 +41,12 @@ pub struct RunInfo {
     pub keep: String,
     #[ts(type = "number")]
     pub kept_games: u64,
-    /// The slug of each deck of the deck table: what the statistics name the decks by.
     pub decks: Vec<String>,
-    /// The name of each deck, in the order of `decks`, to show. Empty in a summary written
-    /// before runs kept the names.
     #[serde(default)]
     pub deck_names: Vec<String>,
     pub bots: Vec<String>,
 }
 
-/// Wall clock facts, kept apart so the rest of the summary is the same on every run.
 #[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Timing {
@@ -65,7 +55,6 @@ pub struct Timing {
     pub threads: usize,
 }
 
-/// The summary of a finished run: the `summary.json` file of its folder.
 #[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct RunReport {
@@ -74,18 +63,15 @@ pub struct RunReport {
     pub stats: Stats,
 }
 
-/// The file name of the summary inside a run folder.
 pub const SUMMARY_FILE: &str = "summary.json";
 
 impl RunReport {
-    /// Reads the `summary.json` file of a run folder.
     pub fn read(dir: &Path) -> std::io::Result<Self> {
         let bytes = std::fs::read(dir.join(SUMMARY_FILE))?;
         serde_json::from_slice(&bytes).map_err(std::io::Error::other)
     }
 }
 
-/// Quotes a CSV field when needed.
 pub fn csv_field(value: &str) -> String {
     if value.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", value.replace('"', "\"\""))
@@ -112,7 +98,6 @@ fn opt(value: Option<String>) -> String {
     value.unwrap_or_default()
 }
 
-/// `decks.csv`: one row per deck (and bot).
 pub fn decks_csv(stats: &Stats) -> String {
     let mut out = csv_row(&[
         "deck".into(),
@@ -159,7 +144,6 @@ pub fn decks_csv(stats: &Stats) -> String {
     out
 }
 
-/// `matchups.csv`: one row per pair of subjects.
 pub fn matchups_csv(stats: &Stats) -> String {
     let mut out = csv_row(&[
         "a".into(),
@@ -202,7 +186,6 @@ pub fn matchups_csv(stats: &Stats) -> String {
     out
 }
 
-/// `games.csv`: one row per game with its viewer link when a replay was kept.
 pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) -> String {
     let mut out = csv_row(&[
         "game".into(),
@@ -257,7 +240,6 @@ fn pct(value: f64) -> String {
     format!("{:.1}%", value * 100.0)
 }
 
-/// A readable table of the run summary.
 pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
     let mut out = String::new();
     let _ = writeln!(
@@ -402,10 +384,6 @@ mirrors"
     out
 }
 
-/// Writes `summary.json`, `decks.csv`, `matchups.csv` and `games.csv` into the run folder.
-///
-/// `summary.json` is written last, under a temporary name first: a folder with a summary always
-/// holds the complete run.
 pub fn write_run_files(
     dir: &Path,
     report: &RunReport,

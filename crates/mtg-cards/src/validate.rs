@@ -1,5 +1,3 @@
-//! Deck validation against format rules and card database.
-
 use crate::commander_deck::{EntryDetail, check_commander_rules, check_companion_rules};
 use crate::db::CardDatabase;
 use crate::decklist::{DeckSection, ParsedDecklist};
@@ -30,9 +28,7 @@ pub struct ValidationTotals {
     pub commander_count: u32,
     pub unknown_count: u32,
     pub illegal_count: u32,
-    /// Distinct cards that the engine does not support yet.
     pub not_implemented_distinct: u32,
-    /// Distinct cards that stay out on purpose.
     pub not_planned_distinct: u32,
     pub total_distinct_cards: u32,
     pub problems_count: u32,
@@ -53,11 +49,9 @@ pub struct ResolvedDeckEntry {
     pub flags: Vec<String>,
     pub support_status: SupportStatus,
     pub note: Option<String>,
-    /// The colors circled for the card, as letters (rule 207.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub circled: Option<String>,
-    /// The card belongs to the Attraction deck and not to the main deck (rule 718.2).
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub attraction: bool,
@@ -81,16 +75,12 @@ pub fn validate_deck(
     validate_deck_with(parsed, format, db, &DeckChecks::default())
 }
 
-/// Facts about a deck that the decklist itself does not carry.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DeckChecks<'a> {
-    /// The colors chosen for commanders that let their owner choose one (rule 903.4b).
     pub commander_colors: &'a [&'a str],
-    /// Pairs of oracle ids with interchangeable names (rule 201.3b).
     pub interchangeable: &'a [(&'a str, &'a str)],
 }
 
-/// Validates a decklist together with the choices and facts in `checks`.
 pub fn validate_deck_with(
     parsed: &ParsedDecklist,
     format: FormatKey,
@@ -108,7 +98,6 @@ pub fn validate_deck_with(
     let mut resolved_entries = Vec::new();
     let mut problems = Vec::new();
 
-    // 1. Line errors from parser
     for err in &parsed.errors {
         problems.push(ValidationProblem {
             target: format!("Line {}", err.line_number),
@@ -124,8 +113,6 @@ pub fn validate_deck_with(
     let mut sideboard_count = 0u32;
     let mut commander_count = 0u32;
 
-    // Track card totals across deck + sideboard by key (oracle_id or folded name)
-    // Key -> (total_qty, first_line_number, card_name, type_line, oracle_text, is_restricted)
     struct CardStats {
         total_qty: u32,
         first_line: usize,
@@ -139,8 +126,6 @@ pub fn validate_deck_with(
     let mut distinct_oracle_ids = HashSet::new();
     let mut distinct_unknown_names = HashSet::new();
     let mut entry_details: Vec<EntryDetail> = Vec::new();
-    // Attraction cards form a deck of their own that does not count toward the deck size
-    // (rule 718.2).
     let mut attraction_names: Vec<String> = Vec::new();
 
     for entry in &parsed.entries {
@@ -160,7 +145,6 @@ pub fn validate_deck_with(
         let mut face_count = 1u32;
         let mut card_detail_opt = None;
 
-        // Section allowance check
         if !deck_rules.allows_section(entry.section) {
             problems.push(ValidationProblem {
                 target: format!("Line {}", entry.line_number),
@@ -177,7 +161,6 @@ pub fn validate_deck_with(
         }
 
         if let Some(database) = db {
-            // Attempt lookup by specific set and collector number first if provided
             let mut found_printing = None;
             if let (Some(set), Some(num)) = (&entry.set, &entry.collector_number) {
                 if let Ok(Some((oid, pid))) = database.find_by_set_number(set, num) {
@@ -198,7 +181,6 @@ pub fn validate_deck_with(
                 match database.find_by_name(&entry.name) {
                     Ok(ids) if ids.len() == 1 => Some(ids[0].clone()),
                     Ok(ids) if ids.len() > 1 => {
-                        // Ambiguous name
                         flags.push("Unknown".to_string());
                         let mut candidates = Vec::new();
                         for cid in &ids {
@@ -220,7 +202,6 @@ pub fn validate_deck_with(
                         None
                     }
                     _ => {
-                        // Not in card data
                         flags.push("Unknown".to_string());
                         problems.push(ValidationProblem {
                             target: format!("Line {}", entry.line_number),
@@ -246,7 +227,6 @@ pub fn validate_deck_with(
 
                     distinct_oracle_ids.insert(oid.clone());
 
-                    // Legality check (including interchangeable-name partners under rule 201.3b)
                     let mut is_restricted = false;
                     let group_key = canonical_oid(&oid);
                     if let Some(scryfall_key) = deck_rules.legality_key {
@@ -312,8 +292,6 @@ pub fn validate_deck_with(
                         }
                     }
 
-                    // Track for copy limit across deck and sideboard
-                    // Cards with interchangeable names have the same name here (rule 201.3b).
                     let stats = card_stats.entry(group_key).or_insert_with(|| CardStats {
                         total_qty: 0,
                         first_line: entry.line_number,
@@ -343,7 +321,6 @@ pub fn validate_deck_with(
                 distinct_unknown_names.insert(fold_name(&entry.name));
             }
         } else {
-            // Without database: every card is unknown
             flags.push("Unknown".to_string());
             distinct_unknown_names.insert(fold_name(&entry.name));
             problems.push(ValidationProblem {
@@ -356,7 +333,6 @@ pub fn validate_deck_with(
             });
         }
 
-        // Support status
         let support = match &resolved_oracle_id {
             Some(oid) => evaluate_support_status(oid, db),
             None => SupportStatus::Unimplemented("The card is unknown.".to_string()),
@@ -395,7 +371,6 @@ pub fn validate_deck_with(
         });
     }
 
-    // 2. Check copy limits across deck and sideboard
     let mut over_limit_oracle_ids = HashSet::new();
     for (oid, stats) in &card_stats {
         if let Some(limit) = card_copy_limit(
@@ -408,7 +383,6 @@ pub fn validate_deck_with(
         {
             over_limit_oracle_ids.insert(oid.clone());
             let message = if deck_rules.commander.is_some() {
-                // The target already names the line.
                 format!(
                     "{} copies of {}. The limit is {} (rule 903.5b).",
                     stats.total_qty, stats.name, limit
@@ -430,7 +404,6 @@ pub fn validate_deck_with(
         }
     }
 
-    // Mark entries that exceeded copy limits as Illegal
     for entry in &mut resolved_entries {
         if let Some(oid) = &entry.oracle_id
             && over_limit_oracle_ids.contains(&canonical_oid(oid))
@@ -440,7 +413,6 @@ pub fn validate_deck_with(
         }
     }
 
-    // 3. Deck and sideboard size limits
     if let Some(cmd_rules) = &deck_rules.commander {
         let total = if cmd_rules.count_includes_commander {
             deck_count + commander_count
@@ -514,7 +486,6 @@ pub fn validate_deck_with(
         }
     }
 
-    // The Attraction deck of a constructed deck (rule 718.2a). Freeform has no deck limits.
     if format != FormatKey::Freeform
         && !attraction_names.is_empty()
         && let Some(message) =
@@ -530,7 +501,6 @@ pub fn validate_deck_with(
         });
     }
 
-    // 4. Commander rules (eligibility, count, pair validation, color identity, basic land types)
     let mut illegal_lines = HashSet::new();
     if let Some(cmd_rules) = &deck_rules.commander {
         check_commander_rules(
@@ -544,7 +514,6 @@ pub fn validate_deck_with(
         );
     }
 
-    // 5. Companion rules (rule 702.139)
     check_companion_rules(
         deck_rules,
         &entry_details,
@@ -599,7 +568,6 @@ pub fn validate_deck_with(
     }
 }
 
-/// A number of cards with its noun, such as "1 card" or "11 cards".
 fn card_count(count: impl std::fmt::Display) -> String {
     let count = count.to_string();
     if count == "1" {
@@ -780,8 +748,8 @@ mod tests {
             .get_card("00000000-0000-0000-0000-000000000004")
             .unwrap()
             .unwrap();
-        assert!(!is_eligible_commander(&card, false)); // Ineligible in regular Commander
-        assert!(is_eligible_commander(&card, true)); // Eligible in Brawl
+        assert!(!is_eligible_commander(&card, false));
+        assert!(is_eligible_commander(&card, true));
 
         let walker_commander = make_test_card(
             "00000000-0000-0000-0000-000000000005",
@@ -797,7 +765,7 @@ mod tests {
             .get_card("00000000-0000-0000-0000-000000000005")
             .unwrap()
             .unwrap();
-        assert!(is_eligible_commander(&card, false)); // Eligible because of text (rule 903.3a)
+        assert!(is_eligible_commander(&card, false));
     }
 
     #[test]
@@ -862,7 +830,6 @@ mod tests {
         let tmp = tempdir().expect("tempdir");
         let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
 
-        // Insert test cards
         db.insert_card_json(&make_test_card(
             "00000000-0000-0000-0000-000000000101",
             "White Commander",
@@ -951,7 +918,6 @@ mod tests {
         ))
         .unwrap();
 
-        // 1. Rule 903.5a: Commander deck must have exactly 100 cards
         let deck_99 = "Commander\n1 White Commander\nDeck\n98 Synthetic Plains";
         let parsed = parse_decklist(deck_99);
         let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
@@ -962,7 +928,6 @@ mod tests {
                 .any(|p| p.message.contains("99 cards") && p.message.contains("rule 903.5a"))
         );
 
-        // 100 cards exact is legal for size
         let deck_100 = "Commander\n1 White Commander\nDeck\n99 Synthetic Plains";
         let parsed = parse_decklist(deck_100);
         let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
@@ -973,7 +938,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 903.5a"))
         );
 
-        // 2. Rule 903.5b: Singleton non-basic cards
         let deck_duplicate =
             "Commander\n1 White Commander\nDeck\n2 White Knight\n97 Synthetic Plains";
         let parsed = parse_decklist(deck_duplicate);
@@ -985,7 +949,6 @@ mod tests {
                 .any(|p| p.message.contains("White Knight") && p.message.contains("rule 903.5b"))
         );
 
-        // 3. Rule 903.3 / 903.12c: Commander eligibility
         let deck_bad_cmd = "Commander\n1 White Knight\nDeck\n99 Synthetic Plains";
         let parsed = parse_decklist(deck_bad_cmd);
         let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
@@ -997,7 +960,6 @@ mod tests {
                     && p.message.contains("rule 903.3"))
         );
 
-        // Planeswalker in regular Commander fails 903.3
         let deck_pw_cmd = "Commander\n1 Plain Walker\nDeck\n99 Synthetic Plains";
         let parsed = parse_decklist(deck_pw_cmd);
         let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
@@ -1008,7 +970,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 903.3"))
         );
 
-        // Planeswalker in Brawl is legal (rule 903.12c) and Brawl size is 60 (rule 903.12d)
         let deck_brawl = "Commander\n1 Plain Walker\nDeck\n59 Synthetic Plains";
         let parsed = parse_decklist(deck_brawl);
         let report = validate_deck(&parsed, FormatKey::Brawl, Some(&db));
@@ -1025,7 +986,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 903.12d"))
         );
 
-        // 4. Rule 903.5c: Color identity check
         let deck_off_color = "Commander\n1 White Commander\nDeck\n1 Blue Mage\n98 Synthetic Plains";
         let parsed = parse_decklist(deck_off_color);
         let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
@@ -1036,7 +996,6 @@ mod tests {
                 .any(|p| p.message.contains("Blue Mage") && p.message.contains("rule 903.5c"))
         );
 
-        // 5. Rule 903.5d: Basic land type producing outside color
         let deck_bad_land =
             "Commander\n1 White Commander\nDeck\n1 Synthetic Mountain\n98 Synthetic Plains";
         let parsed = parse_decklist(deck_bad_land);
@@ -1049,7 +1008,6 @@ mod tests {
                     && p.message.contains("rule 903.5d"))
         );
 
-        // In regular Commander, colorless commander cannot have Plains (rule 903.5d)
         let deck_colorless_cmd = "Commander\n1 Colorless Golem\nDeck\n99 Synthetic Plains";
         let parsed = parse_decklist(deck_colorless_cmd);
         let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
@@ -1060,8 +1018,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 903.5d"))
         );
 
-        // 6. Rule 903.12e: Brawl colorless commander basics
-        // In Brawl, colorless commander with all Plains is legal
         let brawl_colorless_legal = "Commander\n1 Colorless Golem\nDeck\n59 Synthetic Plains";
         let parsed = parse_decklist(brawl_colorless_legal);
         let report = validate_deck(&parsed, FormatKey::Brawl, Some(&db));
@@ -1072,7 +1028,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 903.12e") || p.message.contains("rule 903.5d"))
         );
 
-        // In Brawl, colorless commander with Plains AND Islands violates rule 903.12e
         let brawl_colorless_illegal =
             "Commander\n1 Colorless Golem\nDeck\n30 Synthetic Plains\n29 Synthetic Island";
         let parsed = parse_decklist(brawl_colorless_illegal);
@@ -1084,7 +1039,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 903.12e"))
         );
 
-        // 7. Rule 903.5f: Sideboard not allowed in Commander
         let deck_sideboard =
             "Commander\n1 White Commander\nDeck\n99 Synthetic Plains\nSideboard\n1 White Knight";
         let parsed = parse_decklist(deck_sideboard);
@@ -1328,39 +1282,28 @@ mod tests {
         let c_doctor = db.get_card("p-12").unwrap().unwrap();
         let c_normal = db.get_card("p-13").unwrap().unwrap();
 
-        // Plain partner pair is valid (rule 702.124a)
         assert!(validate_commander_pair(&c_alpha, &c_beta).is_ok());
 
-        // Partner with reciprocal pair is valid (rule 702.124f)
         assert!(validate_commander_pair(&c_sol, &c_luna).is_ok());
 
-        // Partner with non-reciprocal fails (rule 702.124f)
         assert!(validate_commander_pair(&c_sol, &c_wrong).is_err());
 
-        // Friends forever pair is valid (rule 702.124g)
         assert!(validate_commander_pair(&c_ff1, &c_ff2).is_ok());
 
-        // Different partner variants fail (rule 702.124)
         assert!(validate_commander_pair(&c_ff1, &c_cs1).is_err());
 
-        // Mixed partner abilities fail (rule 702.124)
         assert!(validate_commander_pair(&c_alpha, &c_ff1).is_err());
 
-        // Choose a Background + Background enchantment is valid (rule 702.124h)
         assert!(validate_commander_pair(&c_folk, &c_bg).is_ok());
         assert!(validate_commander_pair(&c_bg, &c_folk).is_ok());
 
-        // Choose a Background + normal creature fails (rule 702.124h)
         assert!(validate_commander_pair(&c_folk, &c_normal).is_err());
 
-        // Doctor's companion + Time Lord Doctor is valid (rule 702.124m)
         assert!(validate_commander_pair(&c_doc_comp, &c_doctor).is_ok());
         assert!(validate_commander_pair(&c_doctor, &c_doc_comp).is_ok());
 
-        // Doctor's companion + normal creature fails (rule 702.124m)
         assert!(validate_commander_pair(&c_doc_comp, &c_normal).is_err());
 
-        // Two normal commanders fail (rule 702.124)
         assert!(validate_commander_pair(&c_normal, &c_normal).is_err());
     }
 
@@ -1452,7 +1395,6 @@ mod tests {
             db.insert_card_json(c).expect("insert");
         }
 
-        // 1. Deck obeying Lantern Warden condition in Modern (all permanents cmc <= 1)
         let legal_modern =
             "Companion\n1 Synthetic Lantern Warden\nDeck\n4 Synthetic Bear\n56 Synthetic Plains";
         let parsed = parse_decklist(legal_modern);
@@ -1464,7 +1406,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 702.139"))
         );
 
-        // 2. Deck violating Lantern Warden condition in Modern (permanent cmc 3 in deck)
         let illegal_modern = "Companion\n1 Synthetic Lantern Warden\nDeck\n1 Synthetic Elephant\n3 Synthetic Bear\n56 Synthetic Plains";
         let parsed = parse_decklist(illegal_modern);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
@@ -1476,7 +1417,6 @@ mod tests {
                     && p.message.contains("rule 702.139"))
         );
 
-        // 3. Unknown companion condition emits warning without marking illegal
         let unknown_modern = "Companion\n1 Synthetic Nostalgic\nDeck\n60 Synthetic Plains";
         let parsed = parse_decklist(unknown_modern);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
@@ -1487,7 +1427,6 @@ mod tests {
         }));
         assert_eq!(report.totals.illegal_count, 0);
 
-        // 4. Multiple companions violation (rule 702.139a)
         let multi_comp = "Companion\n1 Synthetic Lantern Warden\n1 Synthetic Nostalgic\nDeck\n60 Synthetic Plains";
         let parsed = parse_decklist(multi_comp);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
@@ -1498,7 +1437,6 @@ mod tests {
                 .any(|p| p.message.contains("rule 702.139a"))
         );
 
-        // 5. Card without companion in companion section (rule 702.139)
         let not_comp = "Companion\n1 Synthetic Bear\nDeck\n60 Synthetic Plains";
         let parsed = parse_decklist(not_comp);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
@@ -1679,7 +1617,6 @@ mod tests {
             ..Default::default()
         };
 
-        // 1. Copy limit (4-of in Modern): 3 + 2 exceeds 4; 2 + 2 passes, and Beta inherits Modern legality from Alpha.
         let over_four = parse_decklist("3 Test Hero Alpha\n2 Test Hero Beta\n55 Test Plains");
         let rep = validate_deck_with(&over_four, FormatKey::Modern, Some(&db), &checks);
         assert!(
@@ -1697,7 +1634,6 @@ mod tests {
             rep.problems
         );
 
-        // 2. Commander singleton rule (rule 903.5b): 1 Alpha + 1 Beta fails singleton.
         let cmd_dup = parse_decklist(
             "Commander\n1 Test White Commander\nDeck\n1 Test Hero Alpha\n1 Test Hero Beta\n97 Test Plains",
         );
@@ -1710,7 +1646,6 @@ mod tests {
             rep.problems
         );
 
-        // 3. Companion singleton check: 1 Alpha + 1 Beta fails singleton-nonland companion.
         let comp_dup = parse_decklist(
             "Companion\n1 Test Companion\nDeck\n1 Test Hero Alpha\n1 Test Hero Beta\n58 Test Plains",
         );
@@ -1723,7 +1658,6 @@ mod tests {
             rep.problems
         );
 
-        // 4. Format legality: banned Alpha makes Beta banned in Modern; restricted Alpha limits Alpha + Beta to 1 in Vintage.
         let banned_deck = parse_decklist("1 Test Banned Beta\n59 Test Plains");
         let rep = validate_deck_with(&banned_deck, FormatKey::Modern, Some(&db), &checks);
         assert!(
@@ -1790,7 +1724,6 @@ mod tests {
             db.insert_card_json(&card).expect("insert card");
         }
 
-        // Off-color circled suffix [WB] under mono-white commander fails (rules 207.5, 903.4, 903.5c)
         let bad = parse_decklist(
             "Commander\n1 Test White Commander\nDeck\n1 Test Spires [WB]\n98 Test Plains",
         );
@@ -1803,7 +1736,6 @@ mod tests {
             rep.problems
         );
 
-        // Matching circled suffix [WR] under WR commander is legal (no color identity problem)
         let good = parse_decklist(
             "Commander\n1 Test Boros Commander\nDeck\n1 Test Spires [WR]\n98 Test Plains",
         );

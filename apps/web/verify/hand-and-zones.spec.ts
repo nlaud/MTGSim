@@ -18,7 +18,6 @@ const FEATURE = 'hand-and-zones';
 const HAND_DECK = 'Verify Hand Deck';
 const FLASHBACK_DECK = 'Verify Flashback Deck';
 const ADVENTURE_DECK = 'Verify Adventure Deck';
-/** An invented creature that costs three mana, so it cannot be cast without lands. */
 const WARDEN = 31;
 
 test.beforeAll(async ({ request }) => {
@@ -69,7 +68,6 @@ test('the hand: folded, open, a card that cannot be cast, a land played, and the
     page.locator('.table-screen'),
   );
 
-  // A card that cannot be cast says why.
   await warden.click();
   await expect(page.locator('.table-notice')).toHaveText('Not enough mana');
   await shot(
@@ -79,7 +77,6 @@ test('the hand: folded, open, a card that cannot be cast, a land played, and the
     'A click on a card that cannot be cast says why, and nothing is cast.',
   );
 
-  // A land flies from the hand to its lane.
   await openHand(page);
   const forest = page.locator('.hand .hand-card[aria-label^="Synthetic Forest"]').first();
   await clip(
@@ -95,7 +92,6 @@ test('the hand: folded, open, a card that cannot be cast, a land played, and the
     },
   );
 
-  // The library and the graveyard. A card in the graveyard shows on its pile.
   await switchPov(page, 'sandbox');
   await moveCard(page, WARDEN, 'hand', 'graveyard', me);
   await takeSeat(page, me);
@@ -139,7 +135,6 @@ test('the second hand: a spell cast again from the graveyard', async ({ page }) 
   await passOnce(page);
   await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('18');
 
-  // The spell in the graveyard shows in the second hand, next to the hand.
   const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
   const flare = secondHand.getByRole('button', { name: /^Synthetic Flare, in Graveyard/ });
   await expect(flare).toBeVisible();

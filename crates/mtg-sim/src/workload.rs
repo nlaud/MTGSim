@@ -1,7 +1,3 @@
-//! A fixed workload of invented cards, shared by `bench-check`, the Criterion benches and tests.
-//!
-//! The cards come from the fake Scryfall data, so no real card data is needed.
-
 use crate::bot::{Bot, HeuristicBot, RandomBot};
 use crate::runner::{BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps, run_batch};
 use mtg_cards::db::CardDatabase;
@@ -13,7 +9,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The cards of the balanced two color invented deck: (name, copies).
 const BALANCED: [(&str, usize); 6] = [
     ("Synthetic Forest", 8),
     ("Synthetic Mountain", 8),
@@ -23,13 +18,11 @@ const BALANCED: [(&str, usize); 6] = [
     ("Synthetic Bolt", 8),
 ];
 
-/// Invented deck and catalog.
 pub struct Workload {
     pub catalog: Arc<dyn CardCatalog>,
     pub deck: Vec<String>,
 }
 
-/// Which bot plays a workload game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkloadBot {
     Random,
@@ -46,7 +39,6 @@ impl WorkloadBot {
 }
 
 impl Workload {
-    /// Builds the invented catalog in a temporary card database.
     pub fn new() -> Result<Self, String> {
         let tmp = tempfile::tempdir().map_err(|e| format!("temp dir: {e}"))?;
         let db = CardDatabase::open(&tmp.path().join("cards.sqlite"))
@@ -86,8 +78,6 @@ impl Workload {
         }
     }
 
-    /// Plays `games` two seat mirror games and returns how long that took.
-    /// Panics if any game ends in an engine error.
     pub fn play(&self, games: u64, seed: u64, bot: WorkloadBot, threads: usize) -> Duration {
         let start = Instant::now();
         run_batch(self.spec(games, seed, bot, threads), |record| {
@@ -101,7 +91,6 @@ impl Workload {
         start.elapsed()
     }
 
-    /// A game state a few turns in, for clone and determinize measurements.
     pub fn mid_game(&self, seed: u64) -> Game {
         let mut game = Game::new(
             FormatConfig::default(),

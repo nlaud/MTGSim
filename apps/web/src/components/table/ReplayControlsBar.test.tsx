@@ -90,7 +90,6 @@ describe('ReplayControlsBar', () => {
     expect(turnInput).toHaveValue(1);
 
     fireEvent.keyDown(turnInput, { key: 'Enter' });
-    // Step 2 is the first decision where turn === 1
     expect(handleStepChange).toHaveBeenCalledWith(2);
   });
 

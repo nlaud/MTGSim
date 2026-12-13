@@ -7,7 +7,6 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // Libraries change less often than the app, so they get a chunk of their own.
         codeSplitting: {
           groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/ }],
         },
@@ -26,7 +25,6 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
-    // The e2e and verify folders hold Playwright journeys, not unit tests.
     exclude: ['**/node_modules/**', '**/e2e/**', '**/verify/**'],
   },
 });

@@ -2,7 +2,4 @@
 import type { CastBlock } from "./CastBlock";
 import type { GroupId } from "./GroupId";
 
-/**
- * A card in the hand that cannot be played or cast now, and why.
- */
 export type BlockedCard = { groupId: GroupId, reason: CastBlock, };

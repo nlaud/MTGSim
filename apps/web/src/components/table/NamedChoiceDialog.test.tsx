@@ -109,7 +109,6 @@ describe('NamedChoiceDialog', () => {
 
     const input = screen.getByLabelText('Card name');
     fireEvent.change(input, { target: { value: 'Test' } });
-    // The refusal was about the last answer, so typing a new one takes it away.
     expect(screen.queryByRole('alert')).toBeNull();
 
     await waitFor(() => {
@@ -135,7 +134,6 @@ describe('NamedChoiceDialog', () => {
         onChoose={vi.fn()}
       />,
     );
-    // The names come from the search, not from the samples the request carries.
     expect(screen.queryByText('Test Sample')).toBeNull();
     fireEvent.change(screen.getByLabelText('Card name'), { target: { value: 'Hill' } });
     await waitFor(() => {

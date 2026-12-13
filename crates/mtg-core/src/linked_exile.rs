@@ -1,5 +1,3 @@
-//! Which cards in exile a pair of linked abilities shares (rules 406.6 and 607).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{ExileLink, GroupId, ObjectKind};
@@ -11,8 +9,6 @@ use mtg_ir::Filter;
 use mtg_ir::obj_ref::ObjProperty;
 
 impl Game {
-    /// The link of the ability being carried out: the permanent it belongs to, and the object
-    /// that granted it when it is not printed there. A spell has none.
     pub(crate) fn exile_link_of(&self, context: &ResolutionContext) -> Option<ExileLink> {
         let source = context.source_permanent();
         let permanent = self.battlefield.find(source).is_some()
@@ -26,13 +22,10 @@ impl Game {
             // (rule 607.1a). Abilities of another grant are linked only to each other
             // (rule 607.5).
             grant: context.granter.map(|g| g.group).filter(|g| *g != source),
-            // A copied pair of linked abilities is linked only to itself (rule 707.7).
             copy: context.copy_link,
         })
     }
 
-    /// The link to record on cards this ability exiles now. The source gets a group of its
-    /// own, so that it stays the one object when identical permanents share a pile.
     pub(crate) fn new_exile_link(&mut self, context: &ResolutionContext) -> Option<ExileLink> {
         let mut link = self.exile_link_of(context)?;
         if let Some(pinned) = self.pin(ZoneId::Battlefield, link.source) {
@@ -41,8 +34,6 @@ impl Game {
         Some(link)
     }
 
-    /// Marks `qty` cards of an exile group as face down or not, and as linked. The marked
-    /// cards sit in a group of their own, whose id is returned.
     pub(crate) fn mark_exile_group(
         &mut self,
         exiled: GroupId,
@@ -60,7 +51,6 @@ impl Game {
         Some(self.exile.insert(group.state, group.qty, true, id))
     }
 
-    /// The cards in exile that the linked ability finds, with their number and owner.
     pub(crate) fn linked_exiled(&self, link: ExileLink) -> Vec<(GroupId, Qty, usize)> {
         self.exile
             .groups
@@ -70,8 +60,6 @@ impl Game {
             .collect()
     }
 
-    /// A characteristic of "the exiled card". Several cards give the sum of their answers
-    /// (rule 607.3).
     pub(crate) fn linked_exiled_property(
         &self,
         context: &ResolutionContext,
@@ -93,7 +81,6 @@ impl Game {
         Qty::from(sum)
     }
 
-    /// Links cards that a replacement effect of a permanent just exiled (rule 607.2b).
     pub(crate) fn link_replaced_exile(&mut self, old: GroupId, qty: &Qty, landed: GroupId) {
         let Some(at) = self.replacement_exiles.iter().position(|(o, _)| *o == old) else {
             return;
@@ -104,7 +91,6 @@ impl Game {
         }
     }
 
-    /// The cards of the seat's graveyard that a spell lets it exile as a cost.
     pub(crate) fn exile_cost_options(
         &self,
         seat: usize,
@@ -124,7 +110,6 @@ impl Game {
             .collect()
     }
 
-    /// Records the cards chosen to be exiled as a cost of the spell being cast.
     pub(crate) fn apply_exile_cost(&mut self, choices: Vec<GroupId>) -> Result<(), DecisionError> {
         let wrong = |why: &str| DecisionError::InvalidDecision(why.to_string());
         let Some(DecisionRequest::ChooseGraveyardCards {
@@ -157,7 +142,6 @@ impl Game {
         Ok(())
     }
 
-    /// Pays the exile part of a spell's cost and links the cards to the spell (rule 607.2q).
     pub(crate) fn pay_exile_cost(&mut self, seat: usize, spell: GroupId, cards: &[GroupId]) {
         for id in cards {
             let link = ExileLink {
@@ -175,7 +159,6 @@ impl Game {
         }
     }
 
-    /// The permanent a spell became is linked to what its costs exiled (rule 607.2q).
     pub(crate) fn follow_exile_link(&mut self, spell: GroupId, permanent: GroupId) {
         let linked = self.linked_exiled(ExileLink {
             source: spell,
@@ -199,8 +182,6 @@ impl Game {
         }
     }
 
-    /// Links the cards that the resolving ability exiled to a token it creates with an ability
-    /// that refers to them (rule 607.1d).
     pub(crate) fn link_exiled_to_token(
         &mut self,
         context: &ResolutionContext,

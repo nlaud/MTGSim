@@ -5,13 +5,6 @@ import type { GroupId } from '../../generated/GroupId';
 import type { PriorityAction } from '../../generated/PriorityAction';
 import type { Step } from '../../generated/Step';
 
-/**
- * True when the seat that holds priority can do something other than pass.
- * The engine decides this: it lists an action only when it is fully legal (timing,
- * costs and, once spells exist, legal targets), so a list with only mana abilities
- * (rule 605) means pass is the only real choice. Any other action, such as a loyalty ability
- * or a tap ability, holds priority. New action kinds need no change here.
- */
 export function priorityHasActions(request: DecisionRequest): boolean {
   return (
     request.kind === 'priority' &&
@@ -19,7 +12,6 @@ export function priorityHasActions(request: DecisionRequest): boolean {
   );
 }
 
-/** The actions of one kind from a list of priority actions. */
 export function actionsOfKind<K extends PriorityAction['kind']>(
   actions: PriorityAction[],
   kind: K,
@@ -29,11 +21,6 @@ export function actionsOfKind<K extends PriorityAction['kind']>(
   });
 }
 
-/**
- * The permanents with an ability the player can activate now: loyalty abilities, Equip, Crew
- * and every other ability that is not a mana ability, and special actions such as turning a
- * permanent face up. A mana ability does not count, or each untapped land would glow all the time. The engine lists an action only when it is legal.
- */
 export function activatableAbilityIds(request: DecisionRequest | null): GroupId[] {
   if (request?.kind !== 'priority') {
     return [];
@@ -42,15 +29,12 @@ export function activatableAbilityIds(request: DecisionRequest | null): GroupId[
   for (const action of actionsOfKind(request.actions, 'activateAbility')) {
     if (!action.isManaAbility) ids.add(action.groupId);
   }
-  // A click on a permanent takes its special actions too (rule 116.2). A door is unlocked by a
-  // click on its own half of the Room, which glows instead of the whole permanent.
   for (const { groupId, action } of specialActions(request)) {
     if (action.kind !== 'unlockDoor') ids.add(groupId);
   }
   return [...ids];
 }
 
-/** The doors of Rooms the player can unlock now, each a click on its half of the card (rule 709.5). */
 export function unlockableDoors(
   request: DecisionRequest | null,
 ): { groupId: GroupId; door: number }[] {
@@ -59,7 +43,6 @@ export function unlockableDoors(
   );
 }
 
-/** The special actions the priority request lets the player take, by permanent (rule 116.2). */
 export function specialActions(
   request: DecisionRequest | null,
 ): { groupId: GroupId; action: SpecialActionKind }[] {
@@ -72,7 +55,6 @@ export function specialActions(
   }));
 }
 
-/** The hand groups that the priority request lets the player play as a land. */
 export function playableLandIds(request: DecisionRequest | null): GroupId[] {
   if (request?.kind !== 'priority') {
     return [];
@@ -80,23 +62,15 @@ export function playableLandIds(request: DecisionRequest | null): GroupId[] {
   return actionsOfKind(request.actions, 'playLand').map((action) => action.groupId);
 }
 
-/** Full control per seat. A seat missing from the map has auto pass on. */
 export type FullControlBySeat = Readonly<Record<number, boolean>>;
 
-/** What the auto pass rules read from the game view. */
 export interface PriorityContext {
   step: Step;
   activePlayer: number;
-  /** The stack, top first. */
   stack: readonly { state: { controller: number } }[];
-  /** Whether the last change to the stack was an object resolving. */
   stackJustResolved: boolean;
 }
 
-/**
- * The steps where a player keeps priority with an empty stack and something to do, on their
- * own turn and on an opponent's turn. These are the default stops of MTG Arena.
- */
 const OWN_TURN_STOPS: readonly Step[] = [
   'preCombatMain',
   'declareBlockers',
@@ -110,14 +84,6 @@ const OPPONENT_TURN_STOPS: readonly Step[] = [
   'endStep',
 ];
 
-/**
- * True when the client passes this priority for the player, as MTG Arena does:
- * - Full control on: never.
- * - Nothing to do but pass and mana abilities: always.
- * - A non-empty stack: pass when the player put the top object there, and hold when an
- *   opponent did or when an object just resolved.
- * - An empty stack: hold only at the default stops above.
- */
 export function shouldAutoPass(
   request: DecisionRequest | null,
   fullControl: FullControlBySeat,
@@ -140,11 +106,6 @@ export function shouldAutoPass(
   return !stops.includes(context.step);
 }
 
-/**
- * Full control for each seat. Pressing Control and Shift together, with no other key,
- * toggles it for the seat `controlSeat` names at that moment. A chord such as
- * Control+Shift+I does not toggle it.
- */
 export function useFullControl(
   controlSeat: number | null,
 ): [FullControlBySeat, (seat: number) => void] {
@@ -189,10 +150,6 @@ export function useFullControl(
   return [fullControl, toggle];
 }
 
-/**
- * The mana abilities that the request lets the player activate, one per source group.
- * A priority request lists them with its other actions, and a pay request lists them too.
- */
 export function manaAbilityActions(
   request: DecisionRequest | null,
 ): Extract<PriorityAction, { kind: 'activateAbility' }>[] {

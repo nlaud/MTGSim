@@ -1,6 +1,3 @@
-//! Fingerprints the parser, the IR and the support status code, so that a change to any of them
-//! rebuilds cached parses and their support reasons.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +10,6 @@ fn main() {
         println!("cargo:rerun-if-changed={}", dir.display());
         collect_rust_files(&dir, &mut files);
     }
-    // The cache also stores the support status and its reason, which these files write.
     for file in ["mtg-cards/src/db.rs", "mtg-cards/src/support.rs"] {
         let file = crates.join(file);
         println!("cargo:rerun-if-changed={}", file.display());
@@ -21,7 +17,6 @@ fn main() {
     }
     files.sort();
 
-    // FNV-1a over each file's path relative to the crates directory and its contents.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for file in &files {
         let relative = file.strip_prefix(crates).unwrap_or(file);

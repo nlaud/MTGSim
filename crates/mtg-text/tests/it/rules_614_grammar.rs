@@ -1,6 +1,3 @@
-//! Parser tests for the replacement and prevention clauses added for rules 614 to 616.
-//! Every card here is invented, and its wording is invented too.
-
 use mtg_ir::effect::Effect;
 use mtg_ir::replacement::{DamageModification, ReplacementKind};
 use mtg_ir::{Ability, CardFace};

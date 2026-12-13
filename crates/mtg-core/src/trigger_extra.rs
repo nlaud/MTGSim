@@ -1,5 +1,3 @@
-//! Effects that make a triggered ability trigger an additional time (rule 603.2d).
-
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::{Group, ObjectState};
@@ -8,13 +6,6 @@ use mtg_ir::Ability;
 use mtg_ir::continuous::{ContinuousModification, TriggerCause};
 
 impl Game {
-    /// How many additional times a triggered ability of the permanent `state` (on the
-    /// battlefield as `group`, when it still is) triggers for `event`.
-    ///
-    /// Each effect adds one time. An effect works on the abilities the permanent has itself, so
-    /// it does not apply to a delayed or reflexive triggered ability, and it does not count
-    /// itself or another such effect over again (rule 603.2d): the number is worked out from
-    /// the trigger as it first happened.
     pub(crate) fn additional_trigger_times(
         &self,
         group: Option<&Group>,

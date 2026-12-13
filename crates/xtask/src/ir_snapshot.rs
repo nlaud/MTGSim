@@ -1,17 +1,9 @@
-//! IR snapshot generation and verification against local card database.
-
 use mtg_cards::CardDatabase;
 use mtg_cards::compute_ir_snapshot;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Runs the IR snapshot command.
-///
-/// If `update` is true, recomputes the IR snapshot from the card database and writes
-/// it to `<repo_root>/snapshots/ir_snapshot.json`.
-/// If `update` is false, recomputes the snapshot and verifies it matches the committed file,
-/// failing if any difference is found.
 pub fn run_ir_snapshot(
     repo_root: &Path,
     db_path: Option<&Path>,

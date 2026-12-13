@@ -4,21 +4,4 @@ import type { DamageAssignment } from "./DamageAssignment";
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-/**
- * A blocked attacker whose controller chooses how it divides its combat damage: it is
- * blocked by two or more creatures, or it has trample.
- */
-export type DamageChoice = { attacker: GroupId, 
-/**
- * How many attackers the pile holds. Each divides its damage the same way.
- */
-attackers: Qty, 
-/**
- * The damage each attacker deals.
- */
-power: number, trample: boolean, deathtouch: boolean, defenderSeat: number, blockers: Array<BlockerShare>, 
-/**
- * A legal division to start from: lethal damage to each blocker in the order they
- * blocked, and the rest to the player with trample or to the last blocker hit without.
- */
-suggested: DamageAssignment, };
+export type DamageChoice = { attacker: GroupId, attackers: Qty, power: number, trample: boolean, deathtouch: boolean, defenderSeat: number, blockers: Array<BlockerShare>, suggested: DamageAssignment, };

@@ -19,7 +19,6 @@ import type { GroupView } from '../src/generated/GroupView';
 const COPY_DECK = 'Copy Art Deck';
 const PILE_DECK = 'Copy Art Pile Deck';
 
-/** The sources of the images in the tiles under a selector, one list per tile. */
 async function tileSources(page: Page, area: string): Promise<string[][]> {
   return page.evaluate(
     (selector) =>
@@ -30,7 +29,6 @@ async function tileSources(page: Page, area: string): Promise<string[][]> {
   );
 }
 
-/** How many tiles under a selector show the art of a printing. */
 async function tilesWithPrinting(page: Page, area: string, printing: string): Promise<number> {
   const tiles = await tileSources(page, area);
   return tiles.filter((srcs) => srcs.some((src) => src.includes(printing))).length;
@@ -84,7 +82,6 @@ test.describe('A copy shows the art of what it copies', () => {
     await takeSeat(page, me);
     const mine = '.viewer-seat-area';
 
-    // A token copy of the creature card shows the creature's art, not the spell's art.
     await clickHandCard(page, 'Synthetic Duplicator');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target/);
     await page.locator(`${mine} .bf-tile`, { hasText: 'Synthetic Squire' }).first().click();
@@ -94,13 +91,11 @@ test.describe('A copy shows the art of what it copies', () => {
     expect(await tilesShowing(page, mine, CARD.duplicator)).toBe(0);
     await takeScreenshot(page, 'copy-art-token-copy.png');
 
-    // The copy keeps that art when the original is gone.
     await switchPov(page, 'sandbox');
     await moveCard(page, CARD.squire, 'battlefield', 'graveyard', me);
     await takeSeat(page, me);
     await expect.poll(() => tilesShowing(page, mine, CARD.squire)).toBe(1);
 
-    // A token copy of that token, with an exception, shows the same art.
     await clickHandCard(page, 'Synthetic Swift Duplicator');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target/);
     await page.locator(`${mine} .bf-tile`, { hasText: 'Synthetic Squire' }).first().click();
@@ -108,7 +103,6 @@ test.describe('A copy shows the art of what it copies', () => {
     await expect.poll(() => tilesShowing(page, mine, CARD.squire)).toBe(2);
     expect(await tilesShowing(page, mine, CARD.swiftDuplicator)).toBe(0);
 
-    // A Clone that enters as a copy of the token shows the art of the token, too.
     await clickHandCard(page, 'Synthetic Clone');
     await passOnce(page);
     const status = page.locator('.pass-status');
@@ -117,17 +111,14 @@ test.describe('A copy shows the art of what it copies', () => {
     await expect(status).not.toHaveText(/to copy/);
     await expect.poll(() => tilesShowing(page, mine, CARD.squire)).toBe(3);
     expect(await tilesShowing(page, mine, CARD.clone)).toBe(0);
-    // The Clone has the name of the token it copies, too.
     await expect(page.locator(`${mine} .bf-tile`, { hasText: 'Synthetic Clone' })).toHaveCount(0);
 
-    // The zoom and the Why inspector show the copied art as well.
     const copies = page.locator(`${mine} .bf-tile`, { hasText: 'Synthetic Squire' });
     await copies.last().hover();
     await expect(page.locator('img.zoom')).toHaveAttribute(
       'src',
       new RegExp(`/api/images/${printingOf(CARD.squire)}/`),
     );
-    // What is in effect names the copy, not a change from the Clone's 0/0 to 2/2.
     const notes = page.locator('.zoom-notes');
     await expect(notes).toContainText('Copy of Synthetic Squire');
     await expect(notes).not.toContainText('+2/+2');
@@ -143,13 +134,11 @@ test.describe('A copy shows the art of what it copies', () => {
     await expect(why).toBeHidden();
     await takeScreenshot(page, 'copy-art-token-of-token.png');
 
-    // The Sandbox shows the same art.
     await switchPov(page, 'sandbox');
     await expect
       .poll(() => tilesShowing(page, '.table-screen', CARD.squire))
       .toBeGreaterThanOrEqual(3);
     expect(await tilesShowing(page, '.table-screen', CARD.clone)).toBe(0);
-    // The Sandbox shows each copy with the power and toughness it copied, not its printed 0/0.
     const sandboxCopies = page.locator('.table-screen .bf-tile', { hasText: 'Synthetic Squire' });
     await expect(sandboxCopies.locator('.pt')).toHaveText(['2/2', '2/2', '2/2']);
     await expect(page.locator('.table-screen .bf-tile .pt', { hasText: '0/0' })).toHaveCount(0);
@@ -168,7 +157,6 @@ test.describe('A copy shows the art of what it copies', () => {
     await takeSeat(page, me);
     const mine = '.viewer-seat-area';
 
-    // Three copies at once are one pile that shows the creature's art.
     await clickHandCard(page, 'Synthetic Swarm Duplicator');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target/);
     await page.locator(`${mine} .bf-tile`, { hasText: 'Synthetic Squire' }).first().click();
@@ -179,7 +167,6 @@ test.describe('A copy shows the art of what it copies', () => {
     expect(await tilesShowing(page, mine, CARD.swarmDuplicator)).toBe(0);
     await takeScreenshot(page, 'copy-art-pile.png');
 
-    // A token with art of its own: its copy shows that art.
     await clickHandCard(page, 'Synthetic Goblin Maker');
     await passOnce(page);
     await expect(page.locator(`${mine} .bf-tile`, { hasText: 'Goblin' })).toBeVisible({

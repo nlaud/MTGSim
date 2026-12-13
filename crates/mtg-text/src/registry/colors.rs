@@ -1,5 +1,3 @@
-//! Registry for color names and conversions.
-
 use mtg_ir::mana::{Color, ManaColor};
 
 pub fn parse_color(word: &str) -> Option<Color> {

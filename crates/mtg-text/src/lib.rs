@@ -1,5 +1,3 @@
-//! Parser from card text and Oracle text to mtg-ir CardFace.
-
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
 pub mod ast;
@@ -18,7 +16,6 @@ pub use mana::parse_mana_cost;
 pub use normalize::normalize_oracle_text;
 pub use type_line::{ParsedTypeLine, parse_type_line};
 
-// Backwards-compatible re-exports for existing tests and call sites
 pub use grammar::{
     parse_costs as parse_cost, parse_line as parse_oracle_line, parse_noun_phrase, parse_sentence,
     try_parse_keyword_line as parse_keyword_line,
@@ -34,7 +31,6 @@ use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardFace};
 
-/// How many modes a "choose ..." header allows.
 fn parse_mode_selection(words: &[&str]) -> Option<mtg_ir::mode::ModeSelection> {
     use mtg_ir::mode::ModeSelection;
     let count = |w: &str| -> Option<usize> {
@@ -56,11 +52,6 @@ fn parse_mode_selection(words: &[&str]) -> Option<mtg_ir::mode::ModeSelection> {
     }
 }
 
-/// Reads a spell that reveals cards and splits them into two piles (rule 700.3): one player
-/// separates and the other picks a pile for the hand while the other pile goes to the graveyard.
-/// "Choose a card name from among A, B and C. Create a copy of the card you named.
-/// You may cast the copy." (rule 707.13). The cost before a colon, when there is one, comes
-/// back separately. The names become the modes of a choice of one.
 fn parse_name_choice_line(line: &str) -> Option<(Option<String>, Effect)> {
     let lower = line.to_lowercase();
     let at = lower.find("choose a card name ")?;
@@ -71,7 +62,6 @@ fn parse_name_choice_line(line: &str) -> Option<(Option<String>, Effect)> {
     };
     let lower_body = body.to_lowercase();
     let from = lower_body.find(" from among ")?;
-    // Only the plain choice: a name that "hasn't been chosen" needs memory of earlier choices.
     if from != "choose a card name".len() {
         return None;
     }
@@ -172,21 +162,15 @@ fn parse_pile_line(line: &str) -> Option<Effect> {
     None
 }
 
-/// A parsed modal header: how many modes, who chooses, and where the trigger text stops.
 struct ModalHeader {
     selection: mtg_ir::mode::ModeSelection,
     kicked_selection: Option<mtg_ir::mode::ModeSelection>,
-    /// Mode text written on the same line as the header.
     inline: String,
     allow_repeat: bool,
     chooser: mtg_ir::mode::ModeChooser,
-    /// The trigger condition of a modal triggered ability ("When ~ enters"), without the comma.
     trigger_prefix: Option<String>,
 }
 
-/// Reads a modal header line ("Choose one -", "Choose one. If ~ was kicked, choose any number
-/// instead.", "When ~ enters, choose one -", "An opponent chooses one -", "Spree"). A line that
-/// starts like a modal header but says more is an error.
 fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
     use mtg_ir::mode::{ModeChooser, ModeSelection};
     let lower = line.to_lowercase();
@@ -238,7 +222,6 @@ fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
         head = h;
         allow_repeat = true;
     }
-    // "choose one. if ~ was kicked, choose any number instead."
     let (main, kicked) = match head.split_once(". if ~ was kicked, choose ") {
         Some((m, k)) => (
             m,
@@ -267,8 +250,6 @@ fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
     }))
 }
 
-/// Parses a die-roll results table row: `"1-9 | You gain 2 life."`, `"20+ | Draw a card."`,
-/// or `"6 | Draw a card. Roll again."` (rule 706.3a, 706.3c).
 fn parse_die_table_row(line: &str) -> Result<Option<mtg_ir::DieResultRow>, ParseError> {
     let Some((range_part, body_part)) = line.split_once(" | ") else {
         return Ok(None);
@@ -326,18 +307,13 @@ fn parse_die_table_row(line: &str) -> Result<Option<mtg_ir::DieResultRow>, Parse
     }))
 }
 
-/// A meld ability that is split into its parts (rules 701.42 and 713.1a).
 struct MeldLine {
-    /// The text before the effect. It is a cost when it ends in a colon, else a trigger.
     prefix: String,
     partner: String,
     into: String,
-    /// The line asks "if you both own and control" the two cards.
     checks_partner: bool,
 }
 
-/// "[cost: | trigger, ]exile ~ and A, then meld them into B." or the same with "if you both own
-/// and control ~ and a creature named A, exile them, then meld them into B."
 fn parse_meld_line(line: &str) -> Option<MeldLine> {
     const SELF_WORDS: [&str; 4] = [
         "~ and ",
@@ -374,7 +350,6 @@ fn parse_meld_line(line: &str) -> Option<MeldLine> {
     })
 }
 
-/// A visit ability line: its lit-up numbers, when it has any, and its effect (rule 718.5).
 fn parse_visit_line(line: &str) -> Option<(Vec<u32>, &str)> {
     let rest = line.strip_prefix("Visit ")?;
     let (head, body) = rest.split_once(" - ").or_else(|| rest.split_once("- "))?;
@@ -387,14 +362,12 @@ fn parse_visit_line(line: &str) -> Option<(Vec<u32>, &str)> {
     Some((lit?, body.trim()))
 }
 
-/// What follows `prefix` when the line starts with it in any letter case and goes on.
 fn strip_prefix_ignore_case<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
     // `get` gives nothing when the offset falls inside a character.
     let (head, rest) = (line.get(..prefix.len())?, line.get(prefix.len()..)?);
     (!rest.is_empty() && head.eq_ignore_ascii_case(prefix)).then_some(rest)
 }
 
-/// "To solve - [condition]" of a Case: the condition, as it reads after "if" (rule 720.3a).
 fn parse_to_solve_line(line: &str) -> Option<String> {
     let condition = strip_prefix_ignore_case(line, "to solve - ")?
         .trim()
@@ -404,12 +377,9 @@ fn parse_to_solve_line(line: &str) -> Option<String> {
     Some(format!("{}{}", first.to_lowercase(), chars.as_str()))
 }
 
-/// What lets the abilities of a line work.
 #[derive(Clone, Copy)]
 enum LineGate {
-    /// A "Solved - " line: only while the Case is solved (rule 702.169).
     Solved,
-    /// A station striation: only with this many charge counters (rule 722.2a).
     Charge(u32),
 }
 
@@ -426,15 +396,12 @@ impl LineGate {
     }
 }
 
-/// "N+ | text" of a station card: the charge counters it takes and the text after the bar
-/// (rule 722.2).
 fn parse_station_line(line: &str) -> Option<(u32, &str)> {
     let (head, rest) = line.split_once('|')?;
     let min = head.trim().strip_suffix('+')?.trim().parse().ok()?;
     Some((min, rest.trim()))
 }
 
-/// The abilities of a gated line work only while its gate holds.
 fn apply_line_gates(
     abilities: &mut [Ability],
     line_starts: &[(usize, String)],
@@ -475,15 +442,12 @@ fn apply_line_gates(
     Ok(())
 }
 
-/// A class level bar, "{cost}: Level N" with N of 2 or more (rule 717.2).
 fn parse_class_bar(line: &str) -> Option<(&str, u32)> {
     let (cost, level) = line.trim_end_matches('.').rsplit_once(": Level ")?;
     let level: u32 = level.trim().parse().ok()?;
     (level >= 2 && cost.starts_with('{')).then_some((cost, level))
 }
 
-/// The abilities under a class level bar work only while the Class is at least that level
-/// (rule 717.2a).
 fn apply_class_levels(
     abilities: &mut [Ability],
     line_starts: &[(usize, String)],
@@ -517,8 +481,6 @@ fn apply_class_levels(
     Ok(())
 }
 
-/// "LEVEL 2-4" or "LEVEL 5+": the range of level counters a leveler's striation covers
-/// (rule 711.2).
 fn parse_level_header(line: &str) -> Option<(u32, Option<u32>)> {
     let rest = line
         .trim()
@@ -533,13 +495,11 @@ fn parse_level_header(line: &str) -> Option<(u32, Option<u32>)> {
     Some((min.trim().parse().ok()?, Some(max.trim().parse().ok()?)))
 }
 
-/// A plain power and toughness line such as "4/4".
 fn parse_plain_pt(line: &str) -> Option<(i32, i32)> {
     let (p, t) = line.trim().split_once('/')?;
     Some((p.trim().parse().ok()?, t.trim().parse().ok()?))
 }
 
-/// Whether a line is a bullet, a pawprint line or a Spree cost line of a modal ability.
 fn is_mode_line(trimmed: &str) -> bool {
     trimmed.starts_with('•')
         || trimmed.starts_with('*')
@@ -548,12 +508,10 @@ fn is_mode_line(trimmed: &str) -> bool {
         || trimmed.starts_with("+ {")
 }
 
-/// Parses one bullet of a modal spell. The whole bullet must become effects.
 fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
     let mut text = full_text.trim();
     let mut pawprints = 0u32;
     let mut costs = Vec::new();
-    // Pawprint modes start with one {P} for each pawprint (rule 700.2i).
     while let Some(rest) = text.strip_prefix("{P}") {
         pawprints += 1;
         text = rest;
@@ -563,7 +521,6 @@ fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
     } else if let Some(rest) = text.strip_prefix("+ ")
         && let Some((cost_text, effect_text)) = rest.split_once(" - ")
     {
-        // A mode with a cost written before its effect (rule 700.2h).
         let cost = mana::parse_mana_cost(cost_text)?
             .ok_or_else(|| ParseError::Unparsed(full_text.to_string()))?;
         costs.push(Cost::Mana(cost));
@@ -608,8 +565,6 @@ fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
     })
 }
 
-/// Fails when a line was only partly turned into IR: every token must be accounted for.
-/// Trailing periods are the only tokens that carry no rules meaning.
 fn ensure_line_consumed(stream: &mut grammar::TokenStream) -> Result<(), ParseError> {
     while stream.peek_token() == Some(&tokenize::Token::Period) {
         stream.next();
@@ -620,7 +575,6 @@ fn ensure_line_consumed(stream: &mut grammar::TokenStream) -> Result<(), ParseEr
     Ok(())
 }
 
-/// Parses a prototype characteristic line ("Prototype {cost} - P/T").
 pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
     let s = line.trim();
     let lower = s.to_ascii_lowercase();
@@ -643,8 +597,6 @@ pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
     Some((cost, power, toughness))
 }
 
-/// Returns true if the line is a recognized deck-building ability (rules 702.124, 702.139, 903.3, 903.5b).
-/// Deck-building abilities have no in-game effect; they govern deck construction only.
 pub fn is_deckbuilding_ability_line(line: &str) -> bool {
     let trimmed = line.trim();
     if trimmed.is_empty() {
@@ -705,7 +657,6 @@ pub fn is_deckbuilding_ability_line(line: &str) -> bool {
     false
 }
 
-/// Parses card fields into a typed `CardFace`.
 #[allow(clippy::too_many_arguments)]
 pub fn parse_card(
     name: &str,
@@ -755,7 +706,6 @@ pub fn parse_card(
     )
 }
 
-/// Parses multi-face card fields into individual `CardFace`s.
 #[allow(clippy::too_many_arguments)]
 pub fn parse_card_faces(
     name: &str,
@@ -771,7 +721,6 @@ pub fn parse_card_faces(
         && !mana_cost.is_some_and(|c| c.contains("//"))
         && !name.contains("//")
     {
-        // The prototype line carries reminder text, which normalization strips.
         let proto_info = oracle_text.and_then(|t| {
             let normalized = normalize_oracle_text(t, name);
             for l in normalized.lines() {
@@ -904,7 +853,6 @@ pub fn parse_card_faces(
     Ok(faces)
 }
 
-/// Parses a single card face into a typed `CardFace`.
 #[allow(clippy::too_many_arguments)]
 pub fn parse_single_face(
     name: &str,
@@ -987,16 +935,13 @@ pub fn parse_single_face(
 
     let mut keywords: Vec<KeywordId> = Vec::new();
     let mut abilities: Vec<Ability> = Vec::new();
-    // The text line each run of abilities came from, as (index of its first ability, line).
     let mut line_starts: Vec<(usize, String)> = Vec::new();
     let mut gated_lines: Vec<(usize, LineGate)> = Vec::new();
-    // The charge counters the station striation being read needs (rule 722.2).
     let mut station_min: Option<u32> = None;
     let mut station_striations: Vec<u32> = Vec::new();
     let mut additional_costs: Vec<Cost> = Vec::new();
     let mut enchant_filter = None;
 
-    // Basic land intrinsic mana ability (rule 305.6)
     if parsed_types.card_types.contains(&CardType::Land) {
         for sub in &parsed_types.subtypes {
             let lower = sub.to_lowercase();
@@ -1045,11 +990,7 @@ pub fn parse_single_face(
 
     let _x_guard = lower::enter_card(parsed_cost.as_ref().is_some_and(|c| c.x > 0));
 
-    // Parse Oracle text if present
     if let Some(text) = oracle_text {
-        // Step 1: Normalize (strip reminder text, replace card name and self references across ALL abilities)
-        // A static ability that a player may pay to ignore is one ability (rule 116.2d); its
-        // two sentences become two lines here, and the second one refers to the first.
         let normalized = normalize_oracle_text(text, name).replace(
             ". Any player may pay",
             ".
@@ -1059,15 +1000,11 @@ Any player may pay",
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {
             let mut line = raw_line.trim();
-            // "Solved - [ability]": the ability works only while the Case is solved
-            // (rule 702.169).
             let mut solved_line = false;
             if let Some(rest) = strip_prefix_ignore_case(line, "solved - ") {
                 line = rest.trim();
                 solved_line = true;
             }
-            // "N+ | [abilities]": a station striation (rule 722.2). The lines under it belong to
-            // it until the next one.
             if let Some((min, rest)) = parse_station_line(line) {
                 station_min = Some(min);
                 station_striations.push(min);
@@ -1100,8 +1037,6 @@ Any player may pay",
                 gated_lines.push((line_starts.len() - 1, LineGate::Solved));
             }
 
-            // "Station": tap another creature you control to put charge counters on this
-            // permanent equal to its power, only as a sorcery (rule 702.184a).
             if line.trim_end_matches('.').eq_ignore_ascii_case("station") {
                 station_min = None;
                 abilities.push(Ability::Activated {
@@ -1112,7 +1047,6 @@ Any player may pay",
                 });
                 continue;
             }
-            // Keywords of a striation work only with its charge counters (rule 722.2a).
             if let Some(min) = station_min {
                 let tokens = tokenize::tokenize(line);
                 let mut stream = grammar::TokenStream::new(&tokens, line);
@@ -1130,8 +1064,6 @@ Any player may pay",
                 gated_lines.push((line_starts.len() - 1, LineGate::Charge(min)));
             }
 
-            // "To solve - [condition]" means "At the beginning of your end step, if [condition]
-            // and this Case is not solved, this Case becomes solved" (rule 720.3a).
             if let Some(condition) = parse_to_solve_line(line) {
                 let shell =
                     format!("At the beginning of your end step, if {condition}, you gain 1 life.");
@@ -1289,7 +1221,6 @@ Any player may pay",
                 if mode_texts.len() < 2 {
                     return Err(ParseError::Unparsed(line.to_string()));
                 }
-                // "That player" is the opponent who chose, whom no effect can name yet.
                 if header.chooser == mtg_ir::mode::ModeChooser::Opponent
                     && mode_texts
                         .iter()
@@ -1311,7 +1242,6 @@ Any player may pay",
                 match header.trigger_prefix {
                     None => abilities.push(Ability::Spell(vec![modal])),
                     Some(prefix) => {
-                        // Parse the trigger condition with a stand-in effect, then swap in the modes.
                         let shell = format!("{prefix}, you gain 1 life.");
                         let tokens = tokenize::tokenize(&shell);
                         let mut stream = grammar::TokenStream::new(&tokens, &shell);
@@ -1339,8 +1269,6 @@ Any player may pay",
                 continue;
             }
 
-            // A visit ability, "Visit - effect" or "Visit 2, 4 - effect" with its lit-up numbers
-            // (rule 718.5).
             if let Some((lit, body)) = parse_visit_line(line) {
                 let shell = format!("Whenever you roll to visit your Attractions, {body}");
                 let tokens = tokenize::tokenize(&shell);
@@ -1365,7 +1293,6 @@ Any player may pay",
                 continue;
             }
 
-            // A class level bar: "{cost}: Level N" (rule 717.2).
             if let Some((cost, level)) = parse_class_bar(line) {
                 let shell = format!("{cost}: you gain 1 life.");
                 let tokens = tokenize::tokenize(&shell);
@@ -1394,8 +1321,6 @@ Any player may pay",
                 continue;
             }
 
-            // A level symbol and the lines under it (rule 711.2): "LEVEL 2-4" or "LEVEL 5+",
-            // then a power and toughness, then abilities.
             if let Some((min, max)) = parse_level_header(line) {
                 let mut modifications = Vec::new();
                 while let Some(&next_line) = lines.peek() {
@@ -1432,7 +1357,6 @@ Any player may pay",
                 }));
                 continue;
             }
-            // "Level up {cost}": put a level counter on this, only as a sorcery (rule 702.87).
             if let Some(cost) = line
                 .get(..9)
                 .filter(|p| p.eq_ignore_ascii_case("level up "))
@@ -1453,7 +1377,6 @@ Any player may pay",
                 continue;
             }
 
-            // Step 2: Tokenize
             let tokens = tokenize::tokenize(line);
             if tokens.is_empty() {
                 continue;
@@ -1461,7 +1384,6 @@ Any player may pay",
 
             let mut stream = grammar::TokenStream::new(&tokens, line);
 
-            // Check if entire line is a keyword line (e.g. "Flying, first strike, vigilance")
             if let Some(kws) = grammar::try_parse_keyword_line(&mut stream) {
                 for kw in kws {
                     if !keywords.contains(&kw) {
@@ -1472,7 +1394,6 @@ Any player may pay",
                 continue;
             }
 
-            // Step 3: Parse to AST with grammar
             let mut line_additional = Vec::new();
             let parsed_ab = grammar::parse_line(&mut stream, &mut line_additional)?;
             ensure_line_consumed(&mut stream)?;
@@ -1482,7 +1403,6 @@ Any player may pay",
             }
 
             if let Some(ast) = parsed_ab {
-                // Step 4: Lower AST to IR with reference resolver
                 for a in ast.flatten() {
                     if let ast::AbilityAst::Enchant(np) = a {
                         let filter = lower::lower_filter(&np)?;
@@ -1499,9 +1419,6 @@ Any player may pay",
                 }
             }
 
-            // Attach following die-roll results table rows ("1-9 | ...", "20+ | ...") to a
-            // trailing `Effect::RollDie` on the ability just parsed (rule 706.3).
-            // A line that is not a die roll ability leaves "N+ | ..." to the station striations.
             let rolls_a_die = abilities.last().is_some_and(|ab| {
                 ab.effects()
                     .last()
@@ -1540,9 +1457,6 @@ Any player may pay",
     apply_class_levels(&mut abilities, &line_starts)?;
     apply_line_gates(&mut abilities, &line_starts, &gated_lines)?;
 
-    // A station card with power and toughness is a creature with them once it has the charge
-    // counters of its highest striation, and has no power or toughness otherwise (rules 722.2b
-    // and 722.2c).
     let mut parsed_power = parsed_power;
     let mut parsed_toughness = parsed_toughness;
     if let (Some(min), Some(power), Some(toughness)) = (
@@ -1611,12 +1525,6 @@ Any player may pay",
     })
 }
 
-/// Parses the rooms of a dungeon card (rule 309.4), one line per room, topmost first.
-/// A line reads `Name: effect`, or `Name -> First, Second: effect` when the room has several
-/// arrows. Without arrows a room leads to the room on the next line, and the last room leads
-/// nowhere. A dash instead of the colon is accepted as well. The arrows can also be written
-/// after the effect, in brackets that start with "Leads to:", and a line about who may enter the
-/// dungeon is not a room: the engine reads that from the dungeon type (rule 205.3p).
 fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseError> {
     let mut heads: Vec<(String, Option<Vec<String>>, String)> = Vec::new();
     for raw in text.lines() {
@@ -1660,8 +1568,6 @@ fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseErro
             None if index + 1 < heads.len() => vec![index + 1],
             None => Vec::new(),
         };
-        // A room whose text the grammar cannot read yet keeps its place and its arrows with no
-        // effect, so the venture marker can still move through the dungeon. The table marks it.
         let effects = parse_single_face(
             "Room",
             None,

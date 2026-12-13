@@ -1,5 +1,3 @@
-"""The stdio example and the stdio bot of `mtg-sim`, both speaking the line protocol."""
-
 import json
 import random
 import subprocess
@@ -45,7 +43,6 @@ def test_the_stdio_example_answers_decision_requests():
 
 
 def test_the_mtg_sim_stdio_bot_speaks_the_same_protocol(mtg_sim, make_env):
-    """The hidden `mtg-sim stdio-bot` answers every request of a game that Python hosts."""
     env = make_env(players=3, max_turns=15)
     env.reset(seed=12)
     bot = subprocess.Popen(
@@ -75,7 +72,6 @@ def test_the_mtg_sim_stdio_bot_speaks_the_same_protocol(mtg_sim, make_env):
                 try:
                     env.step(reply["decision"])
                 except ValueError:
-                    # The engine refuses a bad answer, and the host plays a legal one instead.
                     env.step(rng.choice(env.legal_actions(agent)))
             else:
                 env.step(rng.choice(env.legal_actions(agent)))

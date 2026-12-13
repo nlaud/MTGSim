@@ -1,5 +1,3 @@
-//! Rolling a die, modifiers, results tables, ignored rolls, and stored results (rule 706).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest, DieModifierOption};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -10,14 +8,10 @@ use mtg_ir::cost::Cost;
 use mtg_ir::effect::{DieResultRow, DieRollModifier, Effect};
 use mtg_ir::replacement::ReplacementKind;
 
-/// Which step of die-roll modification is currently active (rule 706.2b).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DieRollPhase {
-    /// Step 1: reroll modifiers (rule 706.2b).
     Reroll,
-    /// Step 2: add/subtract modifiers (rule 706.2b).
     AddSub,
-    /// Step 3: ignore the lowest roll if requested (rule 706.6).
     IgnoreLowest,
 }
 
@@ -69,7 +63,6 @@ impl PendingDieRoll {
 }
 
 impl Game {
-    /// Starts rolling one or more dice for `roller` (rule 706).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn begin_die_roll(
         &mut self,
@@ -106,7 +99,6 @@ impl Game {
         let modifiers = active
             .into_iter()
             .flat_map(|rec| {
-                // Each permanent of a pile offers its own change.
                 let copies = crate::replacement::replacement_copies(self, &rec);
                 if let ReplacementKind::DieRoll {
                     player,
@@ -150,13 +142,11 @@ impl Game {
         self.advance_die_roll(controller, context);
     }
 
-    /// Advances the pending die roll through reroll modifiers, +/- modifiers, ignoring, and resolution.
     pub(crate) fn advance_die_roll(&mut self, controller: usize, context: &mut ResolutionContext) {
         let Some(mut state) = context.pending_die_roll.take() else {
             return;
         };
 
-        // Step 1: Reroll modifiers first (rule 706.2b).
         if state.phase == DieRollPhase::Reroll {
             let reroll_indices: Vec<usize> = state
                 .modifiers
@@ -170,7 +160,6 @@ impl Game {
                     context.pending_die_roll = Some(state);
                     return;
                 }
-                // Mandatory free reroll: apply immediately to first die.
                 let idx = reroll_indices[0];
                 state.modifiers[idx].used = true;
                 let s = state.rolls[0].sides;
@@ -179,9 +168,7 @@ impl Game {
             state.phase = DieRollPhase::AddSub;
         }
 
-        // Step 2: Add/subtract modifiers second (rule 706.2b).
         if state.phase == DieRollPhase::AddSub {
-            // Apply all mandatory free +/- modifiers automatically.
             for m in &mut state.modifiers {
                 if !m.used
                     && !m.optional
@@ -210,7 +197,6 @@ impl Game {
             state.phase = DieRollPhase::IgnoreLowest;
         }
 
-        // Step 3: Ignore the lowest roll if requested (rule 706.6).
         if state.phase == DieRollPhase::IgnoreLowest
             && state.ignore_lowest
             && state.rolls.iter().filter(|r| !r.ignored).count() >= 2
@@ -251,7 +237,6 @@ impl Game {
             }
         }
 
-        // Step 4: Finalize kept rolls, emit events, store results, and execute effects.
         self.finalize_die_roll(state, controller, context);
     }
 
@@ -273,7 +258,6 @@ impl Game {
                 can_pay,
             });
         }
-        // Only skip prompting if a single mandatory free modifier exists (already handled for Add).
         if options.len() == 1 && !state.modifiers[indices[0]].optional && options[0].cost.is_empty()
         {
             return false;
@@ -295,7 +279,6 @@ impl Game {
         true
     }
 
-    /// Re-prompts `ModifyDieRoll` after activating a mana ability while modifying a die roll.
     pub(crate) fn resume_die_roll_after_mana(&mut self) {
         let Some(res) = self.pending_resolution.as_ref() else {
             return;
@@ -322,7 +305,6 @@ impl Game {
         self.prompt_die_modifiers(&state_clone, &indices, source);
     }
 
-    /// Applies the player's choice of die roll modifier (or `None` to skip this phase).
     pub(crate) fn apply_modify_die_roll(
         &mut self,
         option_index: Option<usize>,
@@ -397,7 +379,6 @@ impl Game {
                 }
             }
         } else {
-            // Skipping this phase marks remaining modifiers in this phase as declined/used.
             for idx in matching_indices {
                 state.modifiers[idx].used = true;
             }
@@ -418,7 +399,6 @@ impl Game {
         Ok(())
     }
 
-    /// Applies the player's choice of which tied lowest roll to ignore (rule 706.6).
     pub(crate) fn apply_ignore_die_roll(&mut self, die_index: usize) -> Result<(), DecisionError> {
         let Some(DecisionRequest::IgnoreDieRoll { tied_indices, .. }) =
             self.pending_request.clone()
@@ -494,7 +474,6 @@ impl Game {
 
         context.last_die_result = Some(sum);
 
-        // Rule 706.8a: store kept results on the source permanent.
         if state.store_on_source && !kept_pairs.is_empty() {
             let source_perm = context.source_permanent();
             let _ = self.modify_battlefield_state(source_perm, &Qty::ONE, |s| {
@@ -502,7 +481,6 @@ impl Game {
             });
         }
 
-        // Rule 706.5: rolled doubles (all kept results equal when >= 2 dice kept).
         if !state.on_doubles.is_empty()
             && kept_results.len() >= 2
             && kept_results.windows(2).all(|w| w[0] == w[1])
@@ -516,7 +494,6 @@ impl Game {
             self.execute_effect(eff, controller, context);
         }
 
-        // Rule 706.3: results table lookup and optional "Roll again." (706.3c).
         if !state.results_table.is_empty() {
             let lookup = sum.max(0) as u32;
             let matched = state
@@ -547,7 +524,6 @@ impl Game {
         }
     }
 
-    /// Starts rerolling stored die results on the source permanent (rule 706.8b).
     pub(crate) fn begin_reroll_stored_dice(
         &mut self,
         controller: usize,
@@ -577,7 +553,6 @@ impl Game {
         });
     }
 
-    /// Applies the player's choice of which stored die rolls to reroll (rule 706.8b).
     pub(crate) fn apply_choose_stored_die_rolls(
         &mut self,
         indices: Vec<usize>,

@@ -1,5 +1,3 @@
-//! Destroy (rule 701.8).
-
 use crate::game::Game;
 use crate::keywords::*;
 use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
@@ -19,12 +17,9 @@ impl Game {
         };
         let affected = self.get_affected_groups(target, controller, context);
         for (gid, qty, state) in affected {
-            // An indestructible permanent can't be destroyed, so it isn't counted as
-            // destroyed this way either (rule 702.12b).
             if is_indestructible(&self.keywords_of(&state)) {
                 continue;
             }
-            // A shield counter is removed instead of destroying the permanent.
             if self.consume_shield_counter(gid, &qty) {
                 continue;
             }

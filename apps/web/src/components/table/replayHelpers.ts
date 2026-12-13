@@ -6,7 +6,6 @@ export interface TurnMark {
   step: number;
 }
 
-/** Computes the first step of each turn across the timeline. */
 export function getTurnMarks(timeline: TimelineEntry[]): TurnMark[] {
   const marks: TurnMark[] = [];
   for (let i = 0; i < timeline.length; i++) {
@@ -18,7 +17,6 @@ export function getTurnMarks(timeline: TimelineEntry[]): TurnMark[] {
   return marks;
 }
 
-/** Finds the first step of the next phase after currentStep. */
 export function findNextPhaseStep(
   timeline: TimelineEntry[],
   currentStep: number,
@@ -42,7 +40,6 @@ export function findNextPhaseStep(
   return totalSteps;
 }
 
-/** Finds the start step of the current or previous phase before currentStep. */
 export function findPrevPhaseStep(timeline: TimelineEntry[], currentStep: number): number {
   if (currentStep <= 0 || timeline.length === 0) {
     return 0;
@@ -53,7 +50,6 @@ export function findPrevPhaseStep(timeline: TimelineEntry[], currentStep: number
   const curPhase: Phase = currentEntry.phase;
   const curTurn: number = currentEntry.turn;
 
-  // Find start of current phase
   let phaseStart = currentIdx;
   while (
     phaseStart > 0 &&
@@ -63,12 +59,10 @@ export function findPrevPhaseStep(timeline: TimelineEntry[], currentStep: number
     phaseStart--;
   }
 
-  // If we are past the start of the current phase, jump to its start
   if (currentStep > phaseStart) {
     return phaseStart;
   }
 
-  // If already at the start of current phase, jump to the start of previous phase
   if (phaseStart === 0) {
     return 0;
   }
@@ -88,7 +82,6 @@ export function findPrevPhaseStep(timeline: TimelineEntry[], currentStep: number
   return prevStart;
 }
 
-/** Finds the first step of the next turn after currentStep. */
 export function findNextTurnStep(
   timeline: TimelineEntry[],
   currentStep: number,
@@ -111,7 +104,6 @@ export function findNextTurnStep(
   return totalSteps;
 }
 
-/** Finds the start step of the current or previous turn before currentStep. */
 export function findPrevTurnStep(timeline: TimelineEntry[], currentStep: number): number {
   if (currentStep <= 0 || timeline.length === 0) {
     return 0;
@@ -144,7 +136,6 @@ export function findPrevTurnStep(timeline: TimelineEntry[], currentStep: number)
   return prevStart;
 }
 
-/** Finds the first step of a given turn number. */
 export function findTurnStartStep(timeline: TimelineEntry[], targetTurn: number): number {
   for (let k = 0; k < timeline.length; k++) {
     if (timeline[k]?.turn === targetTurn) {

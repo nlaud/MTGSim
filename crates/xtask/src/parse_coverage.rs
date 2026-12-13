@@ -1,5 +1,3 @@
-//! Evaluates parser coverage against cards in the local card database.
-
 use mtg_cards::is_ignored_layout;
 use mtg_text::ParseError;
 use rusqlite::{Connection, OpenFlags};
@@ -71,15 +69,9 @@ pub struct CoverageCliArgs<'a> {
     pub module: Option<&'a str>,
 }
 
-/// Normalizes a clause into a pattern key:
-/// - Card name and self-references replaced with `~`
-/// - Numbers (digits and number words) replaced with `N`
-/// - Mana symbols ({...}) replaced with `{M}`
-/// - Quoted names and `named <Name>` neutralized
 pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
     let mut text = clause.trim().to_string();
 
-    // 1. Replace card name and self-references with ~
     if let Some(name) = card_name {
         let trimmed = name.trim();
         if !trimmed.is_empty() {
@@ -109,7 +101,6 @@ pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
         text = replace_case_insensitive(&text, self_phrase, "~");
     }
 
-    // 2. Neutralize "named <Name>" and "named \"<Name>\"" (card names)
     static NAMED_QUOTED_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r#"\b(?:named|Named)\s+["“'][^"”']+["”']"#).unwrap()
     });
@@ -123,18 +114,14 @@ pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
     });
     text = NAMED_RE.replace_all(&text, "named NAME").to_string();
 
-    // 3. Mana symbols: e.g. {W}, {U}, {2}, {T}, {B/G}, etc. -> {M}
     static MANA_RE: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r#"\{[^}]+\}"#).unwrap());
     text = MANA_RE.replace_all(&text, "{M}").to_string();
 
-    // 4. Numbers as N:
-    // First, digit sequences \d+ -> N (e.g. +1/+1 -> +N/+N, 2 -> N)
     static DIGIT_RE: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r#"\d+"#).unwrap());
     text = DIGIT_RE.replace_all(&text, "N").to_string();
 
-    // Second, written number words
     static WORD_NUM_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
             r#"(?i)\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b"#,
@@ -143,11 +130,9 @@ pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
     });
     text = WORD_NUM_RE.replace_all(&text, "N").to_string();
 
-    // 5. Normalize whitespace
     let words: Vec<&str> = text.split_whitespace().collect();
     let joined = words.join(" ");
 
-    // 6. Case-insensitive for the first letter
     lowercase_first_letter(&joined)
 }
 
@@ -202,7 +187,6 @@ pub fn evaluate_coverage_with_options(
     conn: &Connection,
     options: &CoverageOptions,
 ) -> anyhow::Result<CoverageReport> {
-    // Learn the subtype words from every type line, as the card database does when it opens.
     {
         let mut types = conn.prepare("SELECT DISTINCT type_line FROM cards")?;
         for type_line in types.query_map([], |row| row.get::<_, String>(0))? {
@@ -210,7 +194,6 @@ pub fn evaluate_coverage_with_options(
         }
     }
 
-    // If set code is provided, query cards first printed in that set
     let mut set_oracle_ids: Option<HashSet<String>> = None;
     if let Some(set_code) = options.set {
         let has_printings: bool = conn
@@ -434,7 +417,6 @@ pub fn evaluate_coverage_with_options(
 
     let mut pattern_groups: Vec<PatternGroup> = pattern_map.into_values().collect();
 
-    // Filter by module if requested
     if let Some(target_module) = options.module {
         if !mtg_text::grammar::GRAMMAR_MODULES.contains(&target_module) {
             anyhow::bail!(
@@ -605,7 +587,6 @@ pub fn run_decks_coverage(repo_root: &Path, db_path: &Path) -> anyhow::Result<()
         let decklist = mtg_cards::parse_decklist(&text);
         let report = mtg_cards::validate_deck(&decklist, format, Some(&db));
 
-        // Group entries by distinct resolved name / typed name
         let mut distinct_cards: HashMap<String, (Vec<String>, String)> = HashMap::new();
         for deck_entry in &report.entries {
             let card_name = deck_entry
@@ -909,7 +890,6 @@ mod tests {
         )
         .expect("create table");
 
-        // Synthetic cards (strictly adhering to content policy)
         conn.execute(
             "INSERT INTO cards (oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text, colors, color_identity, keywords, legalities, power, toughness, loyalty, defense, default_printing_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
@@ -982,7 +962,6 @@ mod tests {
         )
         .expect("insert card 3");
 
-        // Ignored layout (should be skipped)
         conn.execute(
             "INSERT INTO cards (oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text, colors, color_identity, keywords, legalities, power, toughness, loyalty, defense, default_printing_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
@@ -1007,7 +986,6 @@ mod tests {
         )
         .expect("insert card 4");
 
-        // Card not legal in any format ("not planned")
         conn.execute(
             "INSERT INTO cards (oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text, colors, color_identity, keywords, legalities, power, toughness, loyalty, defense, default_printing_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
@@ -1060,7 +1038,6 @@ mod tests {
         assert_eq!(by_key["legacy"].legal_cards, 2);
         assert_eq!(by_key["legacy"].parsed_cards, 1);
 
-        // Vintage includes restricted cards! (Synthetic Mox is restricted)
         assert_eq!(by_key["vintage"].legal_cards, 3);
         assert_eq!(by_key["vintage"].parsed_cards, 2);
 

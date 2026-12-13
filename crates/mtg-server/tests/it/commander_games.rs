@@ -1,6 +1,3 @@
-//! Commander games through the server: the formats list, the format of a new game, and the
-//! commanders that decks bring to a seat.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -126,7 +123,6 @@ async fn a_commander_game_gives_every_seat_its_commanders_and_forty_life() {
     assert_eq!(body["format"], "commander");
     let game_id = body["gameId"].as_str().unwrap().to_string();
 
-    // The replay file carries the commanders of every seat.
     let (status, replay) = call(
         &setup.app,
         "GET",
@@ -160,13 +156,10 @@ async fn a_game_refuses_decks_of_another_format_and_names_them() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let message = body["error"].as_str().unwrap_or_default().to_string();
-    // The message names the decks as the deck manager shows them, not by their slugs.
     assert!(message.contains("'Mod' (Modern)"), "{message}");
     assert!(!message.contains(&modern), "{message}");
     assert!(!message.contains("'Cmd'"), "{message}");
 
-    // Decks of different formats with no requested format play with Freeform rules, and the
-    // answer says so.
     let (status, body) = call(
         &setup.app,
         "POST",
@@ -178,7 +171,6 @@ async fn a_game_refuses_decks_of_another_format_and_names_them() {
     assert_eq!(body["format"], "freeform");
     assert!(body["note"].as_str().unwrap().contains("Freeform"));
 
-    // Decks of one format play that format, with a player count inside its range.
     let (status, body) = call(
         &setup.app,
         "POST",
@@ -190,7 +182,6 @@ async fn a_game_refuses_decks_of_another_format_and_names_them() {
     assert_eq!(body["format"], "modern");
     assert!(body["note"].is_null());
 
-    // A Commander game needs a commander in every deck.
     let plain = save_deck(&setup.app, "Plain", "commander", "99 Synthetic Plains").await;
     let (status, body) = call(
         &setup.app,
@@ -219,7 +210,6 @@ async fn a_seat_view_shows_the_commanders_in_the_command_zone() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let game_id = body["gameId"].as_str().unwrap();
 
-    // Serve the app on a port and connect a socket to seat 0.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = setup.app.clone();
@@ -244,7 +234,6 @@ async fn a_seat_view_shows_the_commanders_in_the_command_zone() {
         }
     }
     assert!(view.is_object(), "no seat view arrived");
-    // Seat 0 brings one commander and seat 1 brings two: three in all.
     let commanders = view["commanders"].as_array().unwrap();
     assert_eq!(commanders.len(), 3);
     assert_eq!(view["players"][0]["life"], "40");
@@ -274,7 +263,6 @@ async fn a_seat_may_concede_out_of_turn_but_only_for_itself() {
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    // Seat 1 does not have the first decision, so its concede is the only thing it can answer.
     let url = format!("ws://{addr}/api/games/{game_id}/ws?view=1");
     let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
     let send = |decision: Value| {
@@ -285,7 +273,6 @@ async fn a_seat_may_concede_out_of_turn_but_only_for_itself() {
         )
     };
 
-    // Giving up for another seat is refused.
     socket
         .send(send(json!({"action": "concede", "seat": 0})))
         .await
@@ -313,7 +300,6 @@ async fn a_seat_may_concede_out_of_turn_but_only_for_itself() {
     }
     assert!(refused, "conceding for another seat is refused");
 
-    // Its own concede is accepted at any time and ends the two seat game.
     socket
         .send(send(json!({"action": "concede", "seat": 1})))
         .await

@@ -16,8 +16,6 @@ import {
   type SoundKind,
 } from './index';
 
-// --- Fake Web Audio API Implementation ---
-
 class FakeAudioParam {
   value: number;
   setValueAtTime = vi.fn((val: number) => {
@@ -104,9 +102,7 @@ describe('sound module', () => {
     resetSoundManagerStateForTesting();
     try {
       localStorage.clear();
-    } catch {
-      // Ignore
-    }
+    } catch {}
     fakeCtx = new FakeAudioContext();
     setAudioContextForTesting(fakeCtx as unknown as AudioContext);
   });
@@ -122,19 +118,15 @@ describe('sound module', () => {
     it.each(kinds)('generates factors within expected bounds for %s', (kind) => {
       for (let i = 0; i < 30; i++) {
         const v = generateVariation(kind);
-        // Pitch factor: +-5% (0.95 to 1.05)
         expect(v.pitchFactor).toBeGreaterThanOrEqual(0.95);
         expect(v.pitchFactor).toBeLessThanOrEqual(1.05);
 
-        // Volume factor: +-10% (0.90 to 1.10)
         expect(v.volumeFactor).toBeGreaterThanOrEqual(0.9);
         expect(v.volumeFactor).toBeLessThanOrEqual(1.1);
 
-        // Length factor: +-10% (0.90 to 1.10)
         expect(v.lengthFactor).toBeGreaterThanOrEqual(0.9);
         expect(v.lengthFactor).toBeLessThanOrEqual(1.1);
 
-        // Cutoff factor: +-10% (0.90 to 1.10)
         expect(v.cutoffFactor).toBeGreaterThanOrEqual(0.9);
         expect(v.cutoffFactor).toBeLessThanOrEqual(1.1);
       }
@@ -145,10 +137,8 @@ describe('sound module', () => {
       expect(params).not.toBeNull();
       if (!params) throw new Error('Expected params to be non-null');
       expect(params.kind).toBe('click');
-      // Click tick: ~25 ms base duration (0.025s * lengthFactor)
       expect(params.duration).toBeGreaterThanOrEqual(0.025 * 0.9);
       expect(params.duration).toBeLessThanOrEqual(0.025 * 1.1);
-      // High pitch: ~1200 Hz
       expect(params.pitches[0]).toBeGreaterThanOrEqual(1200 * 0.95);
       expect(params.pitches[0]).toBeLessThanOrEqual(1200 * 1.05);
 
@@ -166,10 +156,8 @@ describe('sound module', () => {
       expect(params).not.toBeNull();
       if (!params) throw new Error('Expected params to be non-null');
       expect(params.kind).toBe('confirm');
-      // Confirm: ~180 ms base duration (0.180s * lengthFactor)
       expect(params.duration).toBeGreaterThanOrEqual(0.18 * 0.9);
       expect(params.duration).toBeLessThanOrEqual(0.18 * 1.1);
-      // Two rising notes: note 2 pitch > note 1 pitch
       const note1 = params.pitches[0];
       const note2 = params.pitches[1];
       expect(note1).toBeDefined();
@@ -284,7 +272,6 @@ describe('sound module', () => {
       expect(fakeCtx.createdOscillators).toHaveLength(1);
       const osc = fakeCtx.createdOscillators[0];
       expect(osc?.type).toBe('sine');
-      // Confirm duration is ~180 ms, not ~25 ms tick
       expect(osc?.stop).toHaveBeenCalledWith(expect.closeTo(fakeCtx.currentTime + 0.18, 0.05));
     });
 
@@ -311,7 +298,6 @@ describe('sound module', () => {
 
       expect(fakeCtx.createdOscillators).toHaveLength(1);
       const osc = fakeCtx.createdOscillators[0];
-      // Click plays the soft tick (~25 ms sine wave)
       expect(osc?.type).toBe('sine');
       expect(osc?.stop).toHaveBeenCalledWith(expect.closeTo(fakeCtx.currentTime + 0.025, 0.01));
     });

@@ -8,10 +8,8 @@ import type { FormatKey } from '../../generated/FormatKey';
 import type { DeckSummary } from '../../generated/DeckSummary';
 import { formatCards } from '../cardStackUtils';
 
-/** The most seats the form offers, whatever a format allows: the table lays out four. */
 const MOST_SEATS = 4;
 
-/** The choice of the format picker that lets the decks decide. */
 const FROM_DECKS = 'decks';
 
 interface NewGameFormProps {
@@ -53,7 +51,6 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
   const chosenDecks = selectedDecks
     .slice(0, seatCount)
     .map((slug) => decks.find((d) => d.slug === slug));
-  // The format of the game: the one picked, or the one all the chosen decks share.
   const sharedFormat = chosenDecks[0]?.format;
   const decksFormat: FormatKey =
     sharedFormat !== undefined && chosenDecks.every((d) => d?.format === sharedFormat)
@@ -74,19 +71,14 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
   const handleFormatChange = (next: FormatKey | typeof FROM_DECKS) => {
     setFormat(next);
     if (next === FROM_DECKS) return;
-    // Each seat takes a different deck of the format when there are enough, so a Commander game
-    // does not start with a Modern deck in a seat.
     const fitting = decks.filter((d) => d.format === next).map((d) => d.slug);
     if (fitting.length > 0) {
       setSelectedDecks((current) => {
-        // Seats that already hold a fitting deck keep it; the others take the fitting decks no
-        // seat holds yet, then start over.
         const unused = fitting.filter((slug) => !current.includes(slug));
         const spare = [...unused, ...fitting];
         return current.map((slug) => (fitting.includes(slug) ? slug : (spare.shift() ?? slug)));
       });
     }
-    // Commander and Brawl are played by four, other formats keep a seat count they allow.
     const options = seatRange(formats?.find((f) => f.key === next)).filter((n) => n <= MOST_SEATS);
     const wanted = defaultSeats(next);
     setSeatCount((current) =>

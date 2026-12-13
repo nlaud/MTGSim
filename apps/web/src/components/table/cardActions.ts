@@ -12,7 +12,6 @@ import { abilityKindLabel, formatCardText, formatCosts, summarizeEffects } from 
 import { classLevelBars } from './classLevel';
 import { formatManaCost } from './manaCost';
 
-/** What choosing an entry of the menu of a card does. */
 export type CardActionRun =
   | { kind: 'ability'; abilityIndex: number }
   | { kind: 'special'; action: SpecialActionKind }
@@ -20,7 +19,6 @@ export type CardActionRun =
   | { kind: 'play' }
   | { kind: 'companion' };
 
-/** One thing a click on a card can do. */
 export interface CardAction {
   key: string;
   run: CardActionRun;
@@ -31,22 +29,17 @@ export interface CardAction {
   disabledReason: string | null;
 }
 
-/** What the actions of a permanent depend on besides the permanent. */
 export interface CardActionContext {
   cardName: string;
   legalActions: readonly PriorityAction[];
   isPriority: boolean;
-  /** The seat that would act. */
   prioritySeat?: number | null | undefined;
   isOwnTurn?: boolean | undefined;
   isStackEmpty?: boolean | undefined;
-  /** The rules text of each ability, from the view. */
   abilityTexts?: readonly AbilityText[] | undefined;
-  /** Why the engine does not let the seat activate an ability now, for each such ability. */
   blockedAbilities?: readonly BlockedAbility[] | undefined;
 }
 
-/** The words for why an ability cannot be activated, from the reason the engine gives. */
 function abilityBlockText(reason: AbilityBlock, label: string, sorcerySpeed: boolean): string {
   switch (reason) {
     case 'prohibited':
@@ -74,11 +67,6 @@ function abilityBlockText(reason: AbilityBlock, label: string, sorcerySpeed: boo
   }
 }
 
-/**
- * The cost and the effect of an activated ability in the words of its card: the text before and
- * after the first colon. An ability whose text has no colon, such as a keyword, is all effect,
- * and reminder text in parentheses is left out.
- */
 export function splitAbilityText(text: string): { cost: string | null; effect: string } {
   const plain = text.replace(/\s*\([^()]*\)/g, '').trim();
   const colon = plain.indexOf(': ');
@@ -86,7 +74,6 @@ export function splitAbilityText(text: string): { cost: string | null; effect: s
   return { cost: plain.slice(0, colon), effect: plain.slice(colon + 2) };
 }
 
-/** The words for an activated ability: its rules text, or a summary when the text is unknown. */
 export function activatedAbilityWords(
   groupId: GroupId,
   abilityIndex: number,
@@ -105,12 +92,6 @@ export function activatedAbilityWords(
   return { cost: isLoyalty ? costs : (split.cost ?? costs), effect: split.effect };
 }
 
-/**
- * Everything a click on a permanent can do for the seat that acts, whether it can do it now or
- * not: turn it face up, activate its abilities and take its special actions
- * (rules 116.2 and 602). A permanent that another player controls lists only what the seat can
- * do with it.
- */
 export function permanentActions(
   group: GroupView | Group,
   {
@@ -159,16 +140,13 @@ export function permanentActions(
       { label: 'Special', cost: formatManaCost(state.turnUpCost), effect: 'Turn it face up.' },
     );
   }
-  // The doors of a Room are not here: a click on the half of the card unlocks it.
 
-  // Only the next level of a Class can be gained, so the other level bars are not shown.
   const nextLevel = 'classLevel' in state ? state.classLevel + 1 : null;
   const levelBars = classLevelBars(abilities);
   const otherBars = new Set(
     levelBars.filter((bar) => bar.level !== nextLevel).map((bar) => bar.abilityIndex),
   );
 
-  // Paying to ignore the ability before this one until end of turn (rule 116.2d).
   const addIgnoreStatic = (action: SpecialAction, abilityIndex: number) => {
     if (typeof action !== 'object') return;
     const { cost, any_player } = action.ignorePreviousStatic;
@@ -235,7 +213,6 @@ export function permanentActions(
     });
   });
 
-  // Paying to end the effect that made it an Aura (rule 116.2c).
   if ('endEffectCost' in state) {
     addSpecial(
       { kind: 'endEffect' },
@@ -249,12 +226,6 @@ export function permanentActions(
   return isMine ? actions : actions.filter((a) => a.isLegal || a.run.kind === 'special');
 }
 
-/**
- * The action a click takes at once, without asking: the only thing the permanent can do. While a
- * cost is paid only the abilities that can help count, since the others cannot be used then, and
- * a click on a pile uses one of it, as a click on one land pays one mana. Otherwise a pile asks
- * for how many of it act.
- */
 export function directAction(
   group: GroupView | Group,
   actions: readonly CardAction[],

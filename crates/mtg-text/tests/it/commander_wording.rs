@@ -1,5 +1,3 @@
-//! Wording that names commanders, and the moves that send a permanent back to its owner.
-
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::{ObjProperty, PlayerRef, Value};

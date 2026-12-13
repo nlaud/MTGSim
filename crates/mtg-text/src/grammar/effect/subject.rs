@@ -1,5 +1,3 @@
-//! Parser for the subject of a verb clause.
-
 use crate::ast::*;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;

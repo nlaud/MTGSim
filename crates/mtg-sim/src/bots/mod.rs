@@ -1,5 +1,3 @@
-//! Built-in bots.
-
 pub mod external;
 pub mod heuristic;
 pub mod search;

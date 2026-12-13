@@ -1,6 +1,5 @@
 import type { DungeonView } from '../../generated/DungeonView';
 
-/** The rooms of a dungeon with how deep each one is, topmost first (rule 309.4). */
 export function roomDepths(dungeon: DungeonView): number[] {
   const depth = dungeon.rooms.map(() => 0);
   dungeon.rooms.forEach((room, index) => {
@@ -11,7 +10,6 @@ export function roomDepths(dungeon: DungeonView): number[] {
   return depth;
 }
 
-/** The rooms the player may move the venture marker into now, or none. */
 export function chooseableRooms(
   dungeon: DungeonView,
   choice: { dungeon: number; options: readonly number[] } | null,
@@ -19,31 +17,22 @@ export function chooseableRooms(
   return choice !== null && choice.dungeon === dungeon.group ? choice.options : [];
 }
 
-/** Where a room sits on the drawn dungeon card: grid lines, from 1, like CSS grid. */
 export interface RoomPlace {
   row: number;
   rowSpan: number;
   colStart: number;
   colEnd: number;
-  /** Where each arrow of the room leaves its bottom edge, as a part of the room's width. */
   exitAt: number[];
 }
 
-/** The grid of a drawn dungeon card: the width of each column and the place of each room. */
 export interface DungeonLayout {
   rows: number;
-  /** The widths of the columns, as parts of the card's width. */
   columns: number[];
   places: RoomPlace[];
 }
 
 const EPSILON = 1e-6;
 
-/**
- * Lays the rooms out the way a dungeon card prints them: one row for each step down, the rooms
- * of a row side by side, each room under the rooms that lead to it. A room whose arrows skip a
- * row stands tall beside the rooms it skips.
- */
 export function dungeonLayout(dungeon: DungeonView): DungeonLayout {
   const { rooms } = dungeon;
   const depth = roomDepths(dungeon);
@@ -74,7 +63,6 @@ export function dungeonLayout(dungeon: DungeonView): DungeonLayout {
       .filter((i) => depthOf(i) === row)
       .sort((a, b) => center(a) - center(b) || a - b);
     if (fresh.length === 0) continue;
-    // The width the rooms that started higher up leave free on this row.
     const segments: [number, number][] = [];
     let from = 0;
     for (const i of carried) {
@@ -83,7 +71,6 @@ export function dungeonLayout(dungeon: DungeonView): DungeonLayout {
     }
     if (from < 1 - EPSILON) segments.push([from, 1]);
     if (segments.length === 0) segments.push([0, 1]);
-    // Each new room goes in the free part under the rooms that lead to it.
     const groups: number[][] = segments.map(() => []);
     for (const i of fresh) {
       const c = center(i);
@@ -130,10 +117,6 @@ export function dungeonLayout(dungeon: DungeonView): DungeonLayout {
   return { rows, columns, places };
 }
 
-/**
- * The printed text of each room's ability, read from the dungeon card's text: a line holds the
- * room's name, a separator and the ability, and may end with where its arrows lead.
- */
 export function roomTexts(dungeon: DungeonView, oracleText: string | undefined): (string | null)[] {
   const byName = new Map<string, string>();
   for (const raw of (oracleText ?? '').split('\n')) {

@@ -33,7 +33,6 @@ def choose(request: dict) -> dict:
         return {"action": "declareAttackers", "attacks": []}
     if kind == "declareBlockers":
         return {"action": "declareBlockers", "blocks": []}
-    # Anything else gets a pass; the engine refuses it and plays a legal decision instead.
     return {"action": "passPriority"}
 
 

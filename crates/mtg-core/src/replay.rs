@@ -20,7 +20,6 @@ pub enum FreeMulligan {
     Always,
 }
 
-/// The rules of the Commander variant that change how the game is played (rule 903).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -46,10 +45,6 @@ fn attack_multiple_players_default() -> bool {
     true
 }
 
-/// Game format configuration: the rules a game is played with.
-///
-/// Every field added after the first replay format has a serde default, so older replay files
-/// and run packs still load.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -58,13 +53,11 @@ pub struct FormatConfig {
     pub starting_hand_size: usize,
     pub max_hand_size: usize,
     pub player_count: usize,
-    /// When the first mulligan is free (rules 103.5c and 903.12g).
     #[serde(default)]
     pub free_mulligan: FreeMulligan,
     /// Whether the active player may attack more than one player in a combat (rule 802).
     #[serde(default = "attack_multiple_players_default")]
     pub attack_multiple_players: bool,
-    /// The Commander rules, when the game uses that variant (rule 903).
     #[serde(default)]
     pub commander: Option<CommanderRules>,
     /// Whether seats are shuffled randomly around the table when the game begins (rule 806.3).
@@ -88,7 +81,6 @@ impl Default for FormatConfig {
 }
 
 impl FormatConfig {
-    /// The starting life total that a named format gives each player (rule 103.4).
     pub fn starting_life_for(format: &str, player_count: usize) -> Option<i64> {
         match format {
             "commander" => Some(40),
@@ -129,7 +121,6 @@ pub struct SeatDeck {
 }
 
 impl SeatDeck {
-    /// A seat with only a main deck.
     pub fn new(main: Vec<String>) -> Self {
         Self {
             main,
@@ -142,7 +133,6 @@ impl SeatDeck {
         }
     }
 
-    /// One seat per main deck, none with commanders or a companion.
     pub fn from_mains(mains: Vec<Vec<String>>) -> Vec<SeatDeck> {
         mains.into_iter().map(SeatDeck::new).collect()
     }
@@ -183,7 +173,6 @@ pub struct ReplayFile {
 }
 
 impl ReplayFile {
-    /// The seats of this file, with no commanders or companion for files that predate them.
     pub fn seat_decks(&self) -> Vec<SeatDeck> {
         self.decks
             .iter()
@@ -201,7 +190,6 @@ impl ReplayFile {
     }
 }
 
-/// Rebuilds a game from a replay file, stopping after `upto` decisions if provided.
 pub fn replay(
     file: &ReplayFile,
     catalog: Arc<dyn CardCatalog>,

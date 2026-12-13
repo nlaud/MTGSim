@@ -1,5 +1,3 @@
-//! Parser for activated ability costs and additional casting costs.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
@@ -27,7 +25,6 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             continue;
         }
 
-        // Loyalty with brackets: [+N], [-N], [0]
         if stream.match_exact_token(&Token::Symbol('[')) {
             let sign = if stream.match_exact_token(&Token::Plus) {
                 1
@@ -46,7 +43,6 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             }
         }
 
-        // Loyalty without brackets: +N, -N
         if stream.match_exact_token(&Token::Plus) {
             if let Some(Token::Number(n)) = stream.peek_token() {
                 let val = *n;
@@ -67,7 +63,6 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             }
         }
 
-        // Loyalty 0 before colon
         if stream.peek_token() == Some(&Token::Number(0)) {
             let next = stream.peek_at(1).map(|t| &t.token);
             if next == Some(&Token::Colon) || next == Some(&Token::Comma) {
@@ -86,7 +81,6 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             continue;
         }
 
-        // "{E}{E}" and "{TK}{TK}": one counter per symbol (rules 107.14 and 107.17a).
         if let Some(Token::Word(w)) = stream.peek_token() {
             let symbols = w.to_lowercase();
             let kind = if symbols.starts_with("{tk}") {
@@ -106,7 +100,6 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             }
         }
 
-        // "Exile ~ from your graveyard" (rule 113.6j)
         let cp_exile = stream.checkpoint();
         if stream.match_word("exile")
             && stream.match_exact_token(&Token::SelfRef)

@@ -1,5 +1,3 @@
-//! Flipping a coin (rule 705).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -9,7 +7,6 @@ use crate::resolution::ResolutionContext;
 use mtg_ir::effect::{CoinSide, Effect};
 use mtg_ir::replacement::ReplacementKind;
 
-/// A coin flip waiting for its flipping player to call heads or tails (rule 705.2).
 #[derive(Clone, Debug)]
 pub struct PendingCoinFlip {
     pub flipper: usize,
@@ -20,10 +17,6 @@ pub struct PendingCoinFlip {
 }
 
 impl Game {
-    /// Starts flipping a coin for `flipper` (rule 705.2).
-    ///
-    /// If `check_face_only` is true, no player calls heads or tails and no player wins or loses
-    /// (unless an effect overrides it per rule 705.3). Otherwise, asks `flipper` to call.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn begin_coin_flip(
         &mut self,
@@ -57,7 +50,6 @@ impl Game {
         });
     }
 
-    /// Applies the player's heads-or-tails call and finishes the coin flip (rule 705.2).
     pub(crate) fn apply_call_coin_flip(&mut self, side: CoinSide) -> Result<(), DecisionError> {
         if !matches!(
             self.pending_request,
@@ -96,7 +88,6 @@ impl Game {
         Ok(())
     }
 
-    /// Completes a coin flip, applying rule 705.3 result/win overrides and running outcome effects.
     #[allow(clippy::too_many_arguments)]
     fn finish_coin_flip(
         &mut self,
@@ -116,9 +107,6 @@ impl Game {
         };
         let mut forced_win = false;
 
-        // Rule 705.3: an effect may state that a coin flip has a certain result and/or that a
-        // player wins it, ignoring the actual result and potentially winning a flip that could not
-        // otherwise be won.
         let active = collect_active_replacement_effects(self, None);
         for rec in &active {
             if let ReplacementKind::CoinFlip {

@@ -1,2 +1,1 @@
-# Store and check out every text file with LF line endings, on every platform.
 * text=auto eol=lf

@@ -1,5 +1,3 @@
-//! Returning permanents to their owners: to a hand, or to the top of a library.
-
 use crate::game::Game;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
@@ -38,8 +36,6 @@ impl Game {
                 },
             });
             let owner = state.owner.0;
-            // The same zone change as any other move (rule 400.7), so a commander's owner may
-            // send it to the command zone instead (rule 903.9b).
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                 object: gid,
                 from: ZoneId::Battlefield,
@@ -53,10 +49,6 @@ impl Game {
         }
     }
 
-    /// Returns the object that the ability is about after it left the battlefield, as in "when
-    /// this creature dies, return it to its owner's hand". The ability finds it in the public
-    /// zone it went to, unless it moved again (rules 400.7 and 603.10a). Returns whether the
-    /// object had left the battlefield.
     fn return_from_new_zone(
         &mut self,
         object: &ObjRef,
@@ -105,7 +97,6 @@ impl Game {
             },
             qty: Qty::ONE,
         });
-        // Each permanent of a pile that died has its own ability, which finds the next card.
         if is_there(self) {
             self.lki.record_move(left_battlefield_as, from, gid);
         }

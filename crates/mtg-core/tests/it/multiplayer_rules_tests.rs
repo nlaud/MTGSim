@@ -89,7 +89,6 @@ fn rule_103_5c_first_mulligan_free_in_multiplayer() {
     let mut game = make_game(3, FreeMulligan::Multiplayer, true);
     let first = game.starting_player;
 
-    // Advance to first mulligan decision
     let req = game.advance();
     assert_eq!(
         req,
@@ -100,17 +99,14 @@ fn rule_103_5c_first_mulligan_free_in_multiplayer() {
         }
     );
 
-    // Seat first takes 1st mulligan
     game.submit(Decision::Mulligan).expect("mulligan 1");
 
-    // Other two seats keep
     for _ in 0..2 {
         let req = game.advance();
         assert!(matches!(req, DecisionRequest::Mulligan { .. }));
         game.submit(Decision::Keep).expect("keep");
     }
 
-    // Now round 2: first seat decides on their redrawn hand (mulligan_count: 1)
     let req = game.advance();
     assert_eq!(
         req,
@@ -120,11 +116,8 @@ fn rule_103_5c_first_mulligan_free_in_multiplayer() {
             exile_and_draw_cards: None,
         }
     );
-    // They keep this hand. Because it was their first mulligan in multiplayer,
-    // they owe 0 cards to bottom (rule 103.5c).
     game.submit(Decision::Keep).expect("keep");
 
-    // The game transitions to Play without asking LondonMulliganBottom for seat first
     let req = game.advance();
     assert!(
         !matches!(req, DecisionRequest::LondonMulliganBottom { .. }),
@@ -137,7 +130,6 @@ fn rule_103_5c_first_mulligan_not_free_in_two_player() {
     let mut game = make_game(2, FreeMulligan::Multiplayer, true);
     let first = game.starting_player;
 
-    // Seat first mulligans
     let req = game.advance();
     assert_eq!(
         req,
@@ -149,12 +141,10 @@ fn rule_103_5c_first_mulligan_not_free_in_two_player() {
     );
     game.submit(Decision::Mulligan).expect("mulligan");
 
-    // Seat second keeps
     let req = game.advance();
     assert!(matches!(req, DecisionRequest::Mulligan { .. }));
     game.submit(Decision::Keep).expect("keep");
 
-    // Seat first keeps redrawn hand
     let req = game.advance();
     assert_eq!(
         req,
@@ -166,8 +156,6 @@ fn rule_103_5c_first_mulligan_not_free_in_two_player() {
     );
     game.submit(Decision::Keep).expect("keep");
 
-    // In a 2-player game with Multiplayer setting, first mulligan is NOT free:
-    // they owe 1 card to bottom.
     let req = game.advance();
     match req {
         DecisionRequest::LondonMulliganBottom { seat, count, .. } => {
@@ -182,19 +170,15 @@ fn rule_103_5c_first_mulligan_not_free_in_two_player() {
 fn rule_903_12g_first_mulligan_always_free() {
     let mut game = make_game(2, FreeMulligan::Always, true);
 
-    // Seat first mulligans
     game.advance();
     game.submit(Decision::Mulligan).expect("mulligan");
 
-    // Seat second keeps
     game.advance();
     game.submit(Decision::Keep).expect("keep");
 
-    // Seat first keeps
     game.advance();
     game.submit(Decision::Keep).expect("keep");
 
-    // With FreeMulligan::Always, 1st mulligan is free even in 2-player game
     let req = game.advance();
     assert!(
         !matches!(req, DecisionRequest::LondonMulliganBottom { .. }),
@@ -207,21 +191,17 @@ fn rule_103_5c_mulligan_never_free() {
     let mut game = make_game(4, FreeMulligan::Never, true);
     let first = game.starting_player;
 
-    // Seat first mulligans
     game.advance();
     game.submit(Decision::Mulligan).expect("mulligan");
 
-    // Seats 2, 3, 4 keep
     for _ in 0..3 {
         game.advance();
         game.submit(Decision::Keep).expect("keep");
     }
 
-    // Seat first keeps
     game.advance();
     game.submit(Decision::Keep).expect("keep");
 
-    // With FreeMulligan::Never, owes 1 card to bottom even with 4 players
     let req = game.advance();
     match req {
         DecisionRequest::LondonMulliganBottom { seat, count, .. } => {
@@ -235,7 +215,6 @@ fn rule_103_5c_mulligan_never_free() {
 #[test]
 fn rule_802_1_attack_multiple_players_allowed() {
     let mut game = make_game(4, FreeMulligan::Multiplayer, true);
-    // Skip to Play stage and declare attackers step on Seat 0's turn
     game.stage = mtg_core::GameStage::Play;
     game.active_player = 0;
     game.turn_number = 1;
@@ -243,7 +222,6 @@ fn rule_802_1_attack_multiple_players_allowed() {
     game.declared_attackers_this_step = false;
     game.pending_request = None;
 
-    // Put 3 bears on Seat 0 battlefield
     let b1 = game.gen_group_id();
     let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
     s1.summoning_sick = false;
@@ -275,7 +253,6 @@ fn rule_802_1_attack_multiple_players_allowed() {
     assert!(defenders.contains(&mtg_core::AttackTarget::Player(2)));
     assert!(defenders.contains(&mtg_core::AttackTarget::Player(3)));
 
-    // Attack Seat 1 with b1, Seat 2 with b2, Seat 3 with b3
     let attacks = vec![
         (b1, Qty::ONE, mtg_core::AttackTarget::Player(1)),
         (b2, Qty::ONE, mtg_core::AttackTarget::Player(2)),
@@ -313,7 +290,6 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
 
     let _req = game.advance();
 
-    // Attacking Seat 1 and Seat 2 is rejected
     let mixed_attacks = vec![
         (b1, Qty::ONE, mtg_core::AttackTarget::Player(1)),
         (b2, Qty::ONE, mtg_core::AttackTarget::Player(2)),
@@ -325,7 +301,6 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
         .unwrap_err();
     assert!(matches!(err, DecisionError::InvalidDecision(_)));
 
-    // Attacking Seat 1 and Seat 1's planeswalker is accepted (same defending player)
     let single_defender_attacks = vec![
         (b1, Qty::ONE, mtg_core::AttackTarget::Player(1)),
         (b2, Qty::ONE, mtg_core::AttackTarget::Planeswalker(pw)),
@@ -347,19 +322,16 @@ fn rule_802_2_defenders_list_all_opponents_planeswalkers_and_battles() {
     game.declared_attackers_this_step = false;
     game.pending_request = None;
 
-    // Attacker
     let b1 = game.gen_group_id();
     let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
     s1.summoning_sick = false;
     game.battlefield.insert(s1, Qty::ONE, true, b1);
 
-    // Planeswalker controlled by seat 2
     let pw_id = game.gen_group_id();
     let mut pw_state = ObjectState::new_card("test-walker", PlayerId(2));
     pw_state.counters.insert(CounterKind::Loyalty, Qty::from(4));
     game.battlefield.insert(pw_state, Qty::ONE, true, pw_id);
 
-    // Battle cast by seat 0, protected by seat 3
     let battle_id = game.gen_group_id();
     let mut battle_state = ObjectState::new_card("test-battle", PlayerId(0));
     battle_state.protector = Some(3);
@@ -387,7 +359,6 @@ fn rule_104_3a_concede_at_any_time() {
     game.active_player = 0;
     game.priority_player = Some(0);
 
-    // Seat 2 concedes while Seat 0 has priority
     game.submit(Decision::Concede { seat: 2 })
         .expect("concede seat 2");
     assert!(game.players[2].lost);
@@ -396,20 +367,16 @@ fn rule_104_3a_concede_at_any_time() {
         Some(&Decision::Concede { seat: 2 })
     );
 
-    // Game is not over: seats 0, 1, 3 still alive
     assert!(matches!(game.stage, mtg_core::GameStage::Play));
 
-    // Seat 2 cannot concede again
     let err = game.submit(Decision::Concede { seat: 2 }).unwrap_err();
     assert!(matches!(err, DecisionError::InvalidDecision(_)));
 
-    // Seat 3 concedes
     game.submit(Decision::Concede { seat: 3 })
         .expect("concede seat 3");
     assert!(game.players[3].lost);
     assert!(matches!(game.stage, mtg_core::GameStage::Play));
 
-    // Seat 1 concedes -> only Seat 0 remains -> game over, Seat 0 wins!
     game.submit(Decision::Concede { seat: 1 })
         .expect("concede seat 1");
     assert!(game.players[1].lost);
@@ -424,15 +391,12 @@ fn rule_104_3a_concede_at_any_time() {
 #[test]
 fn rule_104_3a_concede_drops_pending_request_for_conceding_player() {
     let mut game = make_game(3, FreeMulligan::Multiplayer, true);
-    // Mulligan phase: seat starting_player must decide
     let req = game.advance();
     let seat = req.seat().expect("seat");
 
-    // That seat concedes
     game.submit(Decision::Concede { seat }).expect("concede");
     assert!(game.players[seat].lost);
 
-    // Next request is for the next alive seat
     let req2 = game.advance();
     assert_ne!(req2.seat(), Some(seat));
     assert!(matches!(req2, DecisionRequest::Mulligan { .. }));
@@ -445,16 +409,13 @@ fn test_each_opponent_with_four_players() {
     game.active_player = 0;
     game.step = Step::PreCombatMain;
 
-    // Put shock_opponents on the stack, controlled by seat 0
     let spell_id = game.gen_group_id();
     let spell_state = ObjectState::new_card("test-opponents-blast", PlayerId(0));
     game.stack
         .push_top(Group::new(spell_id, Qty::ONE, spell_state));
 
-    // Resolve the spell
     game.resolve_top_of_stack();
 
-    // Seat 0 life remains 20; seats 1, 2, 3 took 2 damage -> life is 18
     assert_eq!(game.players[0].life, Qty::from(20));
     assert_eq!(game.players[1].life, Qty::from(18));
     assert_eq!(game.players[2].life, Qty::from(18));
@@ -473,7 +434,6 @@ fn rule_800_4a_owned_objects_leave_game() {
         bear_id,
     );
 
-    // Seat 2 has cards in hand, library, graveyard, battlefield
     assert!(!game.players[2].hand.groups.is_empty());
     assert!(!game.players[2].library.runs.is_empty());
     assert!(
@@ -483,10 +443,8 @@ fn rule_800_4a_owned_objects_leave_game() {
             .any(|g| g.state.owner == PlayerId(2))
     );
 
-    // Seat 2 concedes
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
 
-    // All objects owned by Seat 2 have left the game
     assert!(game.players[2].hand.groups.is_empty());
     assert!(game.players[2].library.runs.is_empty());
     assert!(game.players[2].graveyard.runs.is_empty());
@@ -519,7 +477,6 @@ fn rule_800_4a_control_effects_end() {
         bear_id,
     );
 
-    // Seat 2 steals Seat 1's bear via continuous effect
     let eff_id = EffectId(100);
     game.continuous_effects.push(ContinuousEffectRecord {
         id: eff_id,
@@ -541,7 +498,6 @@ fn rule_800_4a_control_effects_end() {
         2
     );
 
-    // Seat 2 concedes -> control effect ends -> control reverts to Seat 1
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
 
     let bear = game
@@ -557,14 +513,12 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
     let mut game = make_game(4, FreeMulligan::Multiplayer, true);
     game.stage = mtg_core::GameStage::Play;
 
-    // Bear owned by Seat 1, but default controller is Seat 2 (no continuous effect)
     let bear_id = game.gen_group_id();
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     bear_state.controller = PlayerId(2);
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
 
-    // Ability on stack controlled by Seat 2
     let ability_id = game.gen_group_id();
     let mut ability_state = ObjectState::new_token(
         mtg_core::TokenDef::new("Ability", vec![], None, None),
@@ -589,25 +543,20 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
     game.stack
         .push_top(Group::new(ability_id, Qty::ONE, ability_state));
 
-    // Card spell on stack owned by Seat 1 but controlled by Seat 2
     let spell_id = game.gen_group_id();
     let mut spell_state = ObjectState::new_card("test-opponents-blast", PlayerId(1));
     spell_state.controller = PlayerId(2);
     game.stack
         .push_top(Group::new(spell_id, Qty::ONE, spell_state));
 
-    // Seat 2 concedes
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
 
-    // Ability ceased to exist
     assert!(game.stack.find(ability_id).is_none());
     assert!(game.exile.find(ability_id).is_none());
 
-    // Card spell on stack was exiled
     assert!(game.stack.find(spell_id).is_none());
     assert!(game.exile.find(spell_id).is_some());
 
-    // Bear on battlefield controlled by Seat 2 was exiled
     assert!(game.battlefield.find(bear_id).is_none());
     assert!(game.exile.find(bear_id).is_some());
 
@@ -619,10 +568,8 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     let mut game = make_game(4, FreeMulligan::Multiplayer, true);
     game.stage = mtg_core::GameStage::Play;
 
-    // Seat 2 concedes
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
 
-    // Attempting to create tokens for Seat 2 creates nothing
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 2,
         definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
@@ -637,7 +584,6 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     );
     check_game_invariants(&game).unwrap();
 
-    // Attempting to put a card onto battlefield under Seat 2's control keeps it in previous zone
     let card_id = game.gen_group_id();
     let mut card_state = ObjectState::new_card("test-bear", PlayerId(2));
     card_state.controller = PlayerId(2);
@@ -651,7 +597,6 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
         to: ZoneId::Battlefield,
         qty: Qty::ONE,
     });
-    // Remains in Graveyard
     assert!(game.battlefield.find(card_id).is_none());
     assert!(game.players[1].graveyard.find(card_id).is_some());
 }
@@ -663,14 +608,12 @@ fn rule_800_4c_control_effect_ends_after_default_controller_left_exiles_object()
     game.active_player = 0;
     game.step = Step::PostCombatMain;
 
-    // Permanent owned by Seat 3, default controller Seat 1
     let bear_id = game.gen_group_id();
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(3));
     bear_state.controller = PlayerId(1);
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
 
-    // Seat 0 controls it until end of turn
     let eff_id = EffectId(200);
     game.continuous_effects.push(ContinuousEffectRecord {
         id: eff_id,
@@ -691,22 +634,18 @@ fn rule_800_4c_control_effect_ends_after_default_controller_left_exiles_object()
         0
     );
 
-    // Seat 1 leaves the game (default controller leaves)
     game.submit(Decision::Concede { seat: 1 })
         .expect("concede seat 1");
 
-    // Seat 0 still controls it for now
     assert_eq!(
         game.effective_controller(game.battlefield.find(bear_id).unwrap()),
         0
     );
 
-    // Turn proceeds to cleanup
     game.step = Step::Cleanup;
     game.has_discarded_in_cleanup = true;
     game.advance();
 
-    // At cleanup, Seat 0's control effect ended, and default controller (Seat 1) has left -> exiled!
     assert!(game.battlefield.find(bear_id).is_none());
     assert!(game.exile.find(bear_id).is_some());
     check_game_invariants(&game).unwrap();
@@ -734,7 +673,6 @@ fn rule_800_4e_combat_damage_not_assigned_and_attackers_removed() {
         b2,
     );
 
-    // Seat 0 attacks Seat 1 with b1, Seat 2 with b2
     game.attacks.push(AttackDeclaration {
         attacker_group: b1,
         qty: Qty::ONE,
@@ -756,21 +694,17 @@ fn rule_800_4e_combat_damage_not_assigned_and_attackers_removed() {
         g.state.tapped = true;
     }
 
-    // Seat 1 concedes
     game.submit(Decision::Concede { seat: 1 })
         .expect("concede seat 1");
 
-    // b1 is removed from combat and remains tapped
     assert_eq!(game.attacks.len(), 1);
     assert_eq!(game.attacks[0].attacker_group, b2);
     let bear1 = game.battlefield.find(b1).unwrap();
     assert_eq!(bear1.state.attacking, None);
     assert!(bear1.state.tapped);
 
-    // Combat damage step
     game.perform_combat_damage(false);
 
-    // Seat 2 took 2 damage (down to 18)
     assert_eq!(game.players[2].life, Qty::from(18));
     check_game_invariants(&game).unwrap();
 }
@@ -795,11 +729,9 @@ fn rule_800_4f_unpaid_costs_counter_spell() {
         text: "Pay {2} or counter".to_string(),
     });
 
-    // Seat 1 concedes while asked to PayWard
     game.submit(Decision::Concede { seat: 1 })
         .expect("concede seat 1");
 
-    // Spell was countered and is no longer on the stack
     assert!(game.stack.find(spell_id).is_none());
     assert!(
         game.pending_request.is_none() || game.pending_request.as_ref().unwrap().seat() != Some(1)
@@ -816,25 +748,21 @@ fn rule_800_4j_active_player_leaves_turn_continues_with_no_active_player() {
     game.step = Step::PreCombatMain;
     game.priority_player = Some(0);
 
-    // Seat 0 (active player) concedes
     game.submit(Decision::Concede { seat: 0 })
         .expect("concede seat 0");
     assert!(game.players[0].lost);
 
-    // Turn continues: priority goes to Seat 1 (next alive)
     let req = game.advance();
     assert_eq!(req.seat(), Some(1));
 
-    // Players pass priority to move to BeginningOfCombat
     assert_eq!(game.priority_player, Some(1));
-    game.submit(Decision::PassPriority).unwrap(); // Seat 1 passes
+    game.submit(Decision::PassPriority).unwrap();
     game.advance();
-    game.submit(Decision::PassPriority).unwrap(); // Seat 2 passes
+    game.submit(Decision::PassPriority).unwrap();
     game.advance();
-    game.submit(Decision::PassPriority).unwrap(); // Seat 3 passes
+    game.submit(Decision::PassPriority).unwrap();
     game.advance();
 
-    // Advance through BeginningOfCombat
     assert_eq!(game.step, Step::BeginningOfCombat);
     game.submit(Decision::PassPriority).unwrap();
     game.advance();
@@ -843,7 +771,6 @@ fn rule_800_4j_active_player_leaves_turn_continues_with_no_active_player() {
     game.submit(Decision::PassPriority).unwrap();
     game.advance();
 
-    // Step should skip DeclareAttackers (rule 800.4j: no declare attackers step occurs) straight to EndOfCombat
     assert_eq!(game.step, Step::EndOfCombat);
     check_game_invariants(&game).unwrap();
 }
@@ -856,7 +783,6 @@ fn rule_800_4k_and_800_4m_turn_skipped_and_until_next_turn_expires() {
     game.active_player = 0;
     game.step = Step::Cleanup;
 
-    // Seat 1 has an UntilYourNextTurn effect
     let eff_id = EffectId(300);
     let eff_src = game.gen_group_id();
     game.continuous_effects.push(ContinuousEffectRecord {
@@ -870,18 +796,15 @@ fn rule_800_4k_and_800_4m_turn_skipped_and_until_next_turn_expires() {
         condition: None,
     });
 
-    // Seat 1 concedes during Seat 0's turn
     game.submit(Decision::Concede { seat: 1 })
         .expect("concede seat 1");
     assert!(game.players[1].lost);
 
-    // Advance cleanup of Seat 0: turn transition skips Seat 1 and starts Seat 2
     game.step = Step::Cleanup;
     game.has_discarded_in_cleanup = true;
     game.advance();
 
     assert_eq!(game.active_player, 2);
-    // Rule 800.4m: Seat 1's turn would have begun, so UntilYourNextTurn effect ended!
     assert!(!game.continuous_effects.iter().any(|e| e.id == eff_id));
     check_game_invariants(&game).unwrap();
 }
@@ -890,14 +813,12 @@ fn rule_800_4k_and_800_4m_turn_skipped_and_until_next_turn_expires() {
 fn test_random_bot_four_player_soak_with_conceding_and_invariants() {
     let mut game = make_game(4, FreeMulligan::Multiplayer, true);
 
-    // Advance through mulligans (all seats keep)
     for _ in 0..4 {
         let req = game.advance();
         assert!(matches!(req, DecisionRequest::Mulligan { .. }));
         game.submit(Decision::Keep).expect("keep");
     }
 
-    // Play loop with decisions and concessions
     let mut rng = mtg_core::Rng::seed_from_u64(12345);
     for step in 0..200 {
         if matches!(game.stage, mtg_core::GameStage::Over(_)) {
@@ -909,7 +830,6 @@ fn test_random_bot_four_player_soak_with_conceding_and_invariants() {
             break;
         }
 
-        // Concede seat 3 at step 20, seat 1 at step 50
         if step == 20 && !game.players[3].lost {
             game.submit(Decision::Concede { seat: 3 })
                 .expect("concede 3");
@@ -928,7 +848,6 @@ fn test_random_bot_four_player_soak_with_conceding_and_invariants() {
         let res = game.submit(decision);
         assert!(res.is_ok(), "legal decision failed at step {step}: {res:?}");
 
-        // Invariant check after EVERY decision
         check_game_invariants(&game).unwrap();
     }
 }
@@ -947,7 +866,6 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
         source,
     );
 
-    // A delayed trigger that would be controlled by seat 2 when it fires.
     game.delayed_triggers.push(mtg_core::DelayedTrigger {
         id: 1,
         source,
@@ -975,7 +893,6 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
     assert!(game.delayed_triggers.is_empty());
 
-    // Nothing owned by seat 2 is created in any zone.
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 2,
         definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
@@ -996,7 +913,6 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
 
 #[test]
 fn rule_800_4g_a_choice_owed_by_a_player_who_left_is_not_asked_of_them() {
-    // Seat 0 casts a spell that makes each opponent discard one card.
     let mut discard = CardDef::new("test-discard", "Test Discard", vec![CardType::Sorcery]);
     discard
         .face
@@ -1045,15 +961,12 @@ fn rule_800_4g_a_choice_owed_by_a_player_who_left_is_not_asked_of_them() {
     ));
     game.resolve_top_of_stack();
 
-    // The first opponent in turn order has to choose a card to discard.
     let Some(DecisionRequest::DiscardToHandSize { seat: asked, .. }) = game.pending_request.clone()
     else {
         panic!("expected a discard choice, got {:?}", game.pending_request);
     };
     assert_ne!(asked, 0);
 
-    // That player leaves instead of choosing: nobody else makes the choice for them, because
-    // their cards left the game with them.
     game.submit(Decision::Concede { seat: asked })
         .expect("concede");
     let mut rng = mtg_core::rng::Rng::seed_from_u64(1);
@@ -1078,7 +991,6 @@ fn rule_800_4h_a_rule_choice_of_a_player_who_left_goes_to_the_next_player_in_tur
         panic!("expected a mulligan decision, got {req:?}");
     };
 
-    // The seat that has to decide about its opening hand leaves the game.
     game.submit(Decision::Concede { seat: first })
         .expect("concede");
     let next = game.advance();
@@ -1090,8 +1002,6 @@ fn rule_800_4h_a_rule_choice_of_a_player_who_left_goes_to_the_next_player_in_tur
 
 #[test]
 fn rule_800_4i_actions_of_a_player_who_left_can_still_be_found() {
-    // Seat 2 draws three cards this turn, then leaves.
-    // An effect that asks for the most cards any player drew this turn still counts them.
     let mut catalog = SimpleCatalog::new();
     let mut spell = CardDef::new("test-count", "Test Count", vec![CardType::Instant]);
     spell
@@ -1136,7 +1046,6 @@ fn rule_800_4i_actions_of_a_player_who_left_can_still_be_found() {
 #[test]
 fn rule_800_4j_after_the_active_player_concedes_the_next_turn_has_a_main_phase_with_land_plays() {
     let mut game = make_game(4, FreeMulligan::Multiplayer, true);
-    // Everyone keeps, and the starting player reaches their first main phase.
     while matches!(game.advance(), DecisionRequest::Mulligan { .. }) {
         game.submit(Decision::Keep).expect("keep");
     }
@@ -1153,7 +1062,6 @@ fn rule_800_4j_after_the_active_player_concedes_the_next_turn_has_a_main_phase_w
     game.submit(Decision::Concede { seat: first })
         .expect("the active player concedes");
 
-    // Everyone still in the game passes until the next player's first main phase.
     let next = (first + 1) % 4;
     for _ in 0..200 {
         let request = game.advance();
@@ -1183,7 +1091,6 @@ fn rule_800_4j_after_the_active_player_concedes_the_next_turn_has_a_main_phase_w
 
 #[test]
 fn rule_806_3_a_replay_of_a_randomly_seated_game_keeps_the_seats() {
-    // One deck per player, told apart by how many Forests it has.
     let decks: Vec<Vec<String>> = (0..4)
         .map(|seat| {
             let mut deck = vec!["test-forest".to_string(); 20 + seat];

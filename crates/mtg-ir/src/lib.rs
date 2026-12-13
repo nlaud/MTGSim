@@ -1,5 +1,3 @@
-//! Typed ability intermediate representation (IR) for Magic: The Gathering.
-
 pub mod ability;
 pub mod card_face;
 pub mod card_type;

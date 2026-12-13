@@ -54,7 +54,6 @@ async fn run_hidden_info_determinization_check(
             break;
         }
 
-        // We want a real pending Priority request with at least 3 candidates after several turns
         if matches!(req, DecisionRequest::Priority { .. })
             && candidates.len() >= 3
             && game.turn_number >= 2
@@ -89,14 +88,12 @@ async fn run_hidden_info_determinization_check(
             redeal_seed += 1000;
             let game2 = game2.expect("Determinization must produce differing opponent hands");
 
-            // 1. Assert deciding seat's seat_view is equal in both
             assert_eq!(
                 game.seat_view(seat),
                 game2.seat_view(seat),
                 "Deciding seat {seat} must have identical seat_view in both games"
             );
 
-            // 2. Assert that opponents' hands actually differ
             let opponents: Vec<usize> = (0..player_count).filter(|&s| s != seat).collect();
             let mut hands_differ = false;
             for &opp in &opponents {
@@ -122,7 +119,6 @@ async fn run_hidden_info_determinization_check(
                 "Opponents' hands must actually differ after determinization"
             );
 
-            // 3. Assert SearchBot with the same seed returns the same decision for both
             let candidates2 = candidate_decisions(&game2);
             assert_eq!(candidates, candidates2);
 
@@ -152,7 +148,6 @@ async fn run_hidden_info_determinization_check(
             tested_states += 1;
         }
 
-        // Submit decision to advance the game
         let view = game.seat_view(seat);
         let mut ctx = BotContext::new(seat, &view, &req, &mut game_bot_rng, &candidates, &game);
         let choice = heuristic_bots[seat].decide(&mut ctx);
@@ -176,7 +171,6 @@ async fn test_search_bot_identical_choice_for_identical_views_with_same_seed() {
     let red = load_deck("synthetic-red", &ctx.data_dir, &ctx.db).expect("red");
     let catalog = build_catalog_for_decks(&ctx.db, &[green.clone(), red.clone()]).expect("catalog");
 
-    // 1. Test across several states in a 2-seat game
     run_hidden_info_determinization_check(
         2,
         vec![green.cards.clone(), red.cards.clone()],
@@ -186,7 +180,6 @@ async fn test_search_bot_identical_choice_for_identical_views_with_same_seed() {
     )
     .await;
 
-    // 2. Test in a 3-seat game
     run_hidden_info_determinization_check(
         3,
         vec![green.cards.clone(), red.cards.clone(), green.cards.clone()],
@@ -239,7 +232,6 @@ async fn test_measure_search_bot_decision_time() {
             break;
         }
 
-        // On a mid-game state (turn >= 3) with a Priority request and >= 3 candidates
         if matches!(req, DecisionRequest::Priority { .. })
             && candidates.len() >= 3
             && game.turn_number >= 3
@@ -310,7 +302,6 @@ async fn test_search_beats_heuristic_fast_40_mirror_games() {
     );
 }
 
-// Run with: MTGSIM_SLOW_TESTS=1 cargo test --release -p mtg-sim -- --ignored
 #[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_search_beats_heuristic_full_100_mirror_games() {

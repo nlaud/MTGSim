@@ -8,7 +8,6 @@ use mtg_ir::mana_production::ChoiceMode;
 use mtg_ir::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
-/// Indicates game termination details.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -26,20 +25,19 @@ pub struct GameOver {
 )]
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum PriorityAction {
-    /// Play this land from the hand (rule 305.1).
-    PlayLand { group_id: GroupId },
-    /// Cast this spell from the hand (rule 601.2).
-    CastSpell { group_id: GroupId },
-    /// Pay {3} to put the companion from outside the game into the hand (rules 702.139a and
-    /// 116.2g). This is a special action: it does not use the stack.
-    TakeCompanion { group_id: GroupId },
-    /// A special action that does not use the stack (rule 116), such as unlocking a door of a
-    /// Room or turning a face-down permanent face up.
+    PlayLand {
+        group_id: GroupId,
+    },
+    CastSpell {
+        group_id: GroupId,
+    },
+    TakeCompanion {
+        group_id: GroupId,
+    },
     Special {
         group_id: GroupId,
         action: SpecialActionKind,
     },
-    /// Activate an ability on a permanent (rules 602, 605).
     ActivateAbility {
         group_id: GroupId,
         ability_index: usize,
@@ -49,7 +47,6 @@ pub enum PriorityAction {
     },
 }
 
-/// A special action of a card or permanent (rule 116.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
@@ -60,13 +57,13 @@ pub enum PriorityAction {
 pub enum SpecialActionKind {
     /// Pays the unlock cost of a locked half of a Room (rule 709.5e). `door` is 0 for the left
     /// half and 1 for the right half.
-    UnlockDoor { door: usize },
-    /// Turns the face-down permanent face up by paying its turn-up cost (rule 708.7).
+    UnlockDoor {
+        door: usize,
+    },
     TurnFaceUp,
-    /// Takes the special action that an ability of the card or permanent allows (rules 116.2d
-    /// and 116.2e).
-    UseAbility { ability_index: usize },
-    /// Pays to end an effect of the permanent (rule 116.2c).
+    UseAbility {
+        ability_index: usize,
+    },
     EndEffect,
 }
 
@@ -77,56 +74,33 @@ pub enum SpecialActionKind {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum CastBlock {
-    /// A sorcery-speed card outside the main phase of its owner with an empty stack.
     WrongTiming,
-    /// The land drop of this turn is used (rule 305.2).
     LandAlreadyPlayed,
-    /// The mana cost, with every cost increase and reduction, is more than the seat can pay.
     NotEnoughMana,
-    /// A modal spell with too few modes that have a legal target (rule 700.2a).
     NoLegalModes,
-    /// A target of the spell has no legal choice (rule 601.2c).
     NoLegalTargets,
-    /// An additional cost, such as a sacrifice, cannot be paid.
     CannotPayCost,
-    /// A rule or effect prohibits casting this spell (rule 601.3).
     Prohibited,
-    /// A legendary instant or sorcery needs a legendary creature or planeswalker (rule 205.4e).
     NeedsLegend,
 }
 
-/// Why an activated ability of a permanent cannot be activated now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum AbilityBlock {
-    /// A rule or effect stops its activation (rule 602.5).
     Prohibited,
-    /// It can be activated only at sorcery speed, or only at a set time in combat.
     WrongTiming,
-    /// It, or a loyalty ability of the permanent, was activated this turn already (rule 606.3).
     OncePerTurn,
-    /// A condition of the ability, such as a Class level or a number of counters, is not met.
     ConditionNotMet,
-    /// Its cost includes {T} and the permanent is tapped.
     Tapped,
-    /// Its cost includes {T} and the creature came under its controller's control this turn
-    /// (rule 302.6).
     SummoningSick,
-    /// A loyalty cost takes more loyalty counters than the permanent has (rule 606.6).
     NotEnoughLoyalty,
-    /// The seat cannot pay its mana cost.
     NotEnoughMana,
-    /// The untapped creatures other than the Vehicle have too little power (rule 702.122a).
     NotEnoughCrewPower,
-    /// Another part of its cost, such as a sacrifice, cannot be paid.
     CannotPayCost,
-    /// A target has no legal choice, such as an Equipment with no creature to attach to (rule
-    /// 602.2b).
     NoLegalTargets,
 }
 
-/// An activated ability of a permanent that cannot be activated now, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -136,7 +110,6 @@ pub struct BlockedAbility {
     pub reason: AbilityBlock,
 }
 
-/// A card in the hand that cannot be played or cast now, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -145,7 +118,6 @@ pub struct BlockedCard {
     pub reason: CastBlock,
 }
 
-/// A request from the engine for a player to make a choice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
@@ -157,8 +129,6 @@ pub enum DecisionRequest {
     Mulligan {
         seat: usize,
         mulligan_count: u32,
-        /// Cards in this seat's opening hand that may exile the hand and draw that many cards
-        /// any time a mulligan could be taken (rule 103.5b).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         exile_and_draw_cards: Option<Vec<GroupId>>,
@@ -168,7 +138,6 @@ pub enum DecisionRequest {
         count: usize,
         cards: Vec<GroupId>,
     },
-    /// Opening-hand actions a player may take after mulligans complete (rule 103.6).
     OpeningHandActions {
         seat: usize,
         cards: Vec<GroupId>,
@@ -183,8 +152,6 @@ pub enum DecisionRequest {
         /// nothing. A card with no known reason is not listed.
         #[serde(default)]
         blocked: Vec<BlockedCard>,
-        /// The activated abilities of the seat's permanents that are not in `actions`, each with
-        /// the reason.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(optional, as = "Option<Vec<BlockedAbility>>")]
         blocked_abilities: Vec<BlockedAbility>,
@@ -203,10 +170,8 @@ pub enum DecisionRequest {
         /// choosing the same target again leaves it unchanged (rule 707.10c). Empty otherwise.
         #[serde(default)]
         current: Vec<TargetChoice>,
-        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
-        /// The name of the spell, or of the source of the ability, that asks for the targets.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks for the targets, one ability or
@@ -222,12 +187,9 @@ pub enum DecisionRequest {
         seat: usize,
         cost: ManaCost,
         mana_pool: Box<ManaPool>,
-        /// The part of `cost` that the mana pool does not cover yet.
         remaining: ManaCost,
         can_auto_pay: bool,
-        /// The mana abilities the player can activate to pay by hand.
         mana_abilities: Vec<PriorityAction>,
-        /// Whether the player may cancel (undo the cast or activation) instead of paying.
         #[serde(default)]
         cancellable: bool,
     },
@@ -235,7 +197,6 @@ pub enum DecisionRequest {
         seat: usize,
         options: Vec<ManaColor>,
         amount: Qty,
-        /// Whether each mana is chosen on its own or all of it must be one color.
         mode: ChoiceMode,
     },
     DeclareAttackers {
@@ -256,43 +217,32 @@ pub enum DecisionRequest {
         #[serde(default)]
         block_cost: u32,
     },
-    /// The attacking player divides the combat damage of the attackers that have a choice
-    /// (rules 510.1c and 702.19b).
     AssignCombatDamage {
         seat: usize,
-        /// The first strike damage step, rather than the regular one (rule 510.4).
         first_strike: bool,
         choices: Vec<DamageChoice>,
     },
-    /// The player chooses the order to put their simultaneous triggers on the stack (rule 603.3b).
     OrderTriggers {
         seat: usize,
         groups: Vec<TriggerGroupView>,
     },
-    /// A choice of which replacement or prevention effect to apply to an event (rule 616.1).
     ChooseReplacement {
         seat: usize,
         event: crate::events::GameEvent,
         options: Vec<ReplacementOption>,
     },
-    /// Choice of modes for a modal spell or ability (rule 700.2).
     ChooseModes {
         seat: usize,
         spell_group_id: GroupId,
         min_modes: usize,
         max_modes: usize,
         modes: Vec<String>,
-        /// The modes that can be chosen: a mode whose targets have no legal choice cannot
-        /// be chosen (rules 700.2a, 601.2c).
         #[serde(default)]
         legal_modes: Vec<usize>,
-        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
-        /// Whether the same mode may be chosen more than once (rule 700.2d).
         #[serde(default)]
         allow_repeat: bool,
-        /// The most pawprint symbols the chosen modes may add up to (rule 700.2i).
         #[serde(default)]
         pawprint_budget: Option<u32>,
         /// The pawprint symbols of each mode, empty when no mode has any.
@@ -309,8 +259,6 @@ pub enum DecisionRequest {
         seat: usize,
         cards: Vec<crate::piles::PileCard>,
     },
-    /// A player chooses the creatures of their party (rule 700.8d). `options` are the creatures
-    /// that can be in it.
     ChooseParty {
         seat: usize,
         options: Vec<GroupId>,
@@ -329,22 +277,18 @@ pub enum DecisionRequest {
         doors: Vec<usize>,
         unlock: bool,
     },
-    /// A player picks one of the piles (rules 406.4 and 700.3).
     ChoosePile {
         seat: usize,
         piles: Vec<Vec<crate::piles::PileCard>>,
         purpose: crate::piles::PilePurpose,
     },
-    /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
     ChooseX {
         seat: usize,
         spell_group_id: GroupId,
         min: Qty,
         max: Option<Qty>,
-        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -361,7 +305,6 @@ pub enum DecisionRequest {
     ChooseDivision {
         seat: usize,
         spell_group_id: GroupId,
-        /// The amount to divide.
         total: u32,
         /// The targets that share it, in the order of the parts of the answer.
         targets: Vec<TargetChoice>,
@@ -372,16 +315,13 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// Choice of permanents to sacrifice for a sacrifice cost (rules 118, 601.2h).
     ChooseSacrifice {
         seat: usize,
         filter: mtg_ir::Filter,
         count: Qty,
         options: Vec<(GroupId, Qty)>,
-        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -397,16 +337,12 @@ pub enum DecisionRequest {
         vehicle: GroupId,
         power: u32,
         options: Vec<(GroupId, Qty, i32)>,
-        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
     },
-    /// A "you may" triggered ability is resolving: the controller says whether to do it
-    /// (rule 603.5). `ability` is the ability on the stack.
     ChooseOptional {
         seat: usize,
         ability: GroupId,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -418,36 +354,26 @@ pub enum DecisionRequest {
         #[serde(default)]
         skips_step: bool,
     },
-    /// A player chooses a card from outside the game that fits what an effect asks for
-    /// (rule 108.3b). The cards are those of their sideboard that match, one of each name.
     ChooseOutsideGameCard {
         seat: usize,
         cards: Vec<crate::outside_game::OutsideCardOption>,
     },
-    /// A player who drew a card they may reveal as they draw it says whether to reveal it
-    /// (rule 121.9). The card is in their hand and they have looked at it.
     RevealDrawnCard {
         seat: usize,
         group: GroupId,
     },
-    /// Choice of face or characteristics to cast or play (rules 702.102, 709, 712, 715, 718).
     ChooseFace {
         seat: usize,
         spell_group_id: GroupId,
         options: Vec<FaceOption>,
-        /// Whether the player may cancel (undo the cast) instead of choosing.
         #[serde(default)]
         cancellable: bool,
     },
-    /// The controller of a spell or ability that targeted a permanent with ward may pay the
-    /// ward cost, or it is countered (rule 702.21a).
     PayWard {
         seat: usize,
-        /// The spell or ability on the stack that is countered unless the cost is paid.
         spell: GroupId,
         ward_source: GroupId,
         cost: Vec<mtg_ir::cost::Cost>,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -455,13 +381,10 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// The controller of an ability may pay a cost, or its effect happens (rule 118.12).
     PayUnless {
         seat: usize,
-        /// The permanent the ability is on.
         source: GroupId,
         cost: Vec<mtg_ir::cost::Cost>,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -487,8 +410,6 @@ pub enum DecisionRequest {
         #[serde(default)]
         optional: bool,
     },
-    /// A creature is put onto the battlefield attacking, or its controller may reselect what it
-    /// attacks: the controller chooses which of `options` it attacks (rules 508.4 and 508.7).
     ChooseAttackTarget {
         seat: usize,
         creature: GroupId,
@@ -508,7 +429,6 @@ pub enum DecisionRequest {
         seat: usize,
         options: Vec<StickerOption>,
     },
-    /// A player clicks the permanent to put the chosen sticker on (rule 123.3).
     ChooseStickerTarget {
         seat: usize,
         sticker: mtg_ir::sticker::StickerDef,
@@ -522,40 +442,25 @@ pub enum DecisionRequest {
         object: GroupId,
         names: Vec<String>,
     },
-    /// The owner of a commander may put it into the command zone instead of where it goes
-    /// (rules 903.9a and 903.9b): a commander in a graveyard or in exile since the last
-    /// state-based action check, or one that would go to its owner's hand or library.
-    /// `object` is the commander as it is now.
     ChooseCommandZone {
         seat: usize,
         object: GroupId,
-        /// Which commander it is.
         commander: usize,
         /// The zone it is in now, or is about to go to when it would go to a hand or library.
         zone: crate::zone::ZoneId,
     },
-    /// Another player proposes to repeat a recorded sequence of choices; this player accepts
-    /// it or shortens it to fewer repeats (rules 733.2a to 733.2c).
     ShortcutProposal {
-        /// The player who answers now.
         seat: usize,
-        /// The player who proposed the shortcut.
         proposer: usize,
-        /// How many times the sequence repeats as proposed so far.
         times: Qty,
-        /// True when an earlier player already shortened the proposal.
         shortened: bool,
     },
-    /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
         seat: usize,
-        /// The permanent that is entering.
         object: GroupId,
         candidates: Vec<GroupId>,
-        /// Whether the player may decline to choose ("you may have..." vs "choose a...").
         #[serde(default)]
         optional: bool,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -576,34 +481,24 @@ pub enum DecisionRequest {
         dungeon: GroupId,
         options: Vec<usize>,
     },
-    /// An effect needs a source of damage chosen as it is created: a permanent, or a spell on
-    /// the stack (rule 609.7a). The player clicks it on the table.
     ChooseDamageSource {
         seat: usize,
-        /// The permanents and spells that can be chosen.
         options: Vec<GroupId>,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
         #[serde(default)]
         text: String,
     },
-    /// A permanent that enters with an "as this enters, choose" ability: its controller picks
-    /// one of the options, and the permanent's linked abilities refer to it (rule 607.2d).
     ChooseNamed {
         seat: usize,
-        /// The permanent that is entering.
         object: GroupId,
         options: Vec<mtg_ir::ChosenValue>,
         /// The words of a choice between words, in the order of the options (rule 607.2f).
         #[serde(default)]
         words: Vec<String>,
-        /// For open-ended named choices (card name, creature type), what kind of choice this is
-        /// (rules 201.4, 205.3e).
         #[serde(default)]
         choice_kind: Option<mtg_ir::NamedChoiceKind>,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -611,14 +506,9 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// A permanent that enters exiles cards of its choice from its controller's graveyard: any
-    /// number of the options (rule 614.13a). The cards have no tile on the table, so a dialog
-    /// lists them.
     ChooseGraveyardCards {
         seat: usize,
-        /// The permanent that is entering.
         object: GroupId,
-        /// The cards that can be chosen: never one that enters the battlefield with it.
         options: Vec<GroupId>,
         /// The most cards that can be chosen. Any number when there is none.
         #[serde(default)]
@@ -626,10 +516,8 @@ pub enum DecisionRequest {
         /// The cards are a cost of the spell being cast, not part of a permanent entering.
         #[serde(default)]
         cost: bool,
-        /// A cost chosen while casting can be given up with the whole cast.
         #[serde(default)]
         cancellable: bool,
-        /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
@@ -637,7 +525,6 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// Calls heads or tails for a coin flip (rule 705.2).
     CallCoinFlip {
         seat: usize,
         #[serde(default)]
@@ -645,7 +532,6 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// Modifies a die roll with reroll or add/subtract effects (rules 706.2a, 706.2b).
     ModifyDieRoll {
         seat: usize,
         rolls: Vec<(u32, i32)>,
@@ -656,7 +542,6 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// Chooses which tied lowest die roll to ignore (rule 706.6).
     IgnoreDieRoll {
         seat: usize,
         rolls: Vec<(u32, i32)>,
@@ -666,7 +551,6 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
-    /// Chooses which stored die rolls on a permanent to reroll (rule 706.8b).
     ChooseStoredDieRolls {
         seat: usize,
         object: GroupId,
@@ -679,7 +563,6 @@ pub enum DecisionRequest {
     GameOver(GameOver),
 }
 
-/// An available die-roll modifier presented to the rolling player (rule 706.2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -691,7 +574,6 @@ pub struct DieModifierOption {
     pub can_pay: bool,
 }
 
-/// An available option when choosing which face or characteristics to cast or play.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -706,10 +588,8 @@ pub struct FaceOption {
     pub is_kicked: bool,
     #[serde(default)]
     pub is_alternative: bool,
-    /// Cast face down for {3} (rules 702.37 and 702.168).
     #[serde(default)]
     pub is_face_down: bool,
-    /// Cast with mutate for its mutate cost (rule 702.140a).
     #[serde(default)]
     pub is_mutate: bool,
     /// Picks the next card of a pile that the owner of a merged permanent that left the
@@ -783,8 +663,6 @@ impl DecisionRequest {
         }
     }
 
-    /// The name and the rules text of the spell or ability that asks, for a question that
-    /// shows them.
     pub fn asker_text(&self) -> Option<(&str, &str)> {
         match self {
             DecisionRequest::ChooseTargets {
@@ -836,7 +714,6 @@ impl DecisionRequest {
         }
     }
 
-    /// Whether this request can be cancelled (e.g. undoing a cast or activation).
     pub fn cancellable(&self) -> bool {
         match self {
             DecisionRequest::ChooseTargets { cancellable, .. }
@@ -874,7 +751,6 @@ pub struct BlockAssignment {
     pub with_block: Option<u32>,
 }
 
-/// View of a trigger group offered for APNAP ordering (rule 603.3b).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -889,7 +765,6 @@ pub struct TriggerGroupView {
     pub text: String,
 }
 
-/// An option presented to a player when choosing between replacement/prevention effects (rule 616.1).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -903,7 +778,6 @@ pub struct ReplacementOption {
     pub source: Option<GroupId>,
 }
 
-/// A decision submitted by a player or sandbox tool.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "action",
@@ -931,16 +805,13 @@ pub enum Decision {
     CastSpell {
         group_id: GroupId,
     },
-    /// Takes the companion into the hand for {3} (rules 702.139a and 116.2g).
     TakeCompanion {
         group_id: GroupId,
     },
-    /// Takes a special action of a permanent (rule 116.2).
     Special {
         group_id: GroupId,
         special: SpecialActionKind,
     },
-    /// Picks the half of a Room an unlock or lock effect changes (rules 709.5f and 709.5g).
     ChooseDoor {
         door: usize,
     },
@@ -962,11 +833,9 @@ pub enum Decision {
     ChooseFace {
         choice_index: usize,
     },
-    /// Takes the card at this place of the list from outside the game (rule 108.3b).
     ChooseOutsideGameCard {
         choice_index: usize,
     },
-    /// Reveals the card just drawn, or keeps it hidden (rule 121.9).
     RevealDrawnCard {
         reveal: bool,
     },
@@ -1002,11 +871,9 @@ pub enum Decision {
     OrderTriggers {
         order: Vec<usize>,
     },
-    /// Chooses which replacement effect from the request's options to apply (rule 616.1).
     ChooseReplacement {
         option_index: usize,
     },
-    /// Chooses modes for a modal spell or ability (rule 700.2).
     ChooseModes {
         modes: Vec<usize>,
     },
@@ -1026,7 +893,6 @@ pub enum Decision {
     ChoosePile {
         pile: usize,
     },
-    /// Announces X value for a spell or ability (rule 107.3).
     ChooseX {
         x_value: Qty,
     },
@@ -1034,23 +900,18 @@ pub enum Decision {
     ChooseDivision {
         parts: Vec<u32>,
     },
-    /// Chooses permanents to sacrifice for a sacrifice cost.
     ChooseSacrifice {
         choices: Vec<(GroupId, Qty)>,
     },
-    /// Chooses the creatures to tap to crew a Vehicle.
     ChooseCrew {
         choices: Vec<(GroupId, Qty)>,
     },
-    /// Says whether to do what a "you may" triggered ability offers.
     ChooseOptional {
         accept: bool,
     },
-    /// Pays the ward cost or lets the spell or ability be countered (rule 702.21a).
     PayWard {
         pay: bool,
     },
-    /// Pays the cost of an "unless you pay" effect, or lets the effect happen (rule 118.12).
     PayUnless {
         pay: bool,
     },
@@ -1058,13 +919,9 @@ pub enum Decision {
     ChooseCopy {
         choice: Option<GroupId>,
     },
-    /// The source of damage an effect asks for, a permanent or a spell on the stack
-    /// (rule 609.7a).
     ChooseDamageSource {
         source: GroupId,
     },
-    /// The cards a `ChooseGraveyardCards` request exiles: none, or any of its options
-    /// (rule 614.13a).
     ChooseGraveyardCards {
         choices: Vec<GroupId>,
     },
@@ -1085,8 +942,6 @@ pub enum Decision {
     ChooseAttachment {
         target: Option<GroupId>,
     },
-    /// What a creature put onto the battlefield attacking, or one that reselects, attacks
-    /// (rules 508.4 and 508.7).
     ChooseAttackTarget {
         target: crate::combat::AttackTarget,
     },
@@ -1098,7 +953,6 @@ pub enum Decision {
     ChooseSticker {
         sticker: u32,
     },
-    /// The permanent that gets the sticker (rule 123.3).
     ChooseStickerTarget {
         target: GroupId,
     },
@@ -1106,20 +960,14 @@ pub enum Decision {
     ChooseStickerPosition {
         position: usize,
     },
-    /// Answers a commander's move to the command zone: true puts it there (rules 903.9a, 903.9b).
     ChooseCommandZone {
         move_it: bool,
     },
-    /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
     StartRecording,
-    /// Stop recording decisions.
     StopRecording,
-    /// Replay the recorded sequence of decisions N times (rule 733).
-    /// `times` may be very large (e.g. 10^30).
     RepeatRecorded {
         times: Qty,
     },
-    /// The dungeon card to bring into the game, by card id (rule 309.2a).
     ChooseDungeon {
         card_id: String,
     },
@@ -1127,13 +975,10 @@ pub enum Decision {
     ChooseRoom {
         room: usize,
     },
-    /// Accepts a proposed shortcut (rule 733.2b).
     AcceptShortcut,
-    /// Shortens a proposed shortcut to this many repeats (rule 733.2b).
     ShortenShortcut {
         times: Qty,
     },
-    /// Calls heads or tails for a coin flip (rule 705.2).
     CallCoinFlip {
         side: mtg_ir::CoinSide,
     },
@@ -1142,16 +987,12 @@ pub enum Decision {
         option_index: Option<usize>,
         die_index: usize,
     },
-    /// Chooses which tied lowest die roll to ignore (rule 706.6).
     IgnoreDieRoll {
         die_index: usize,
     },
-    /// Chooses which stored die rolls to reroll (rule 706.8b).
     ChooseStoredDieRolls {
         indices: Vec<usize>,
     },
-    /// Exiles the opening hand and draws that many cards any time a mulligan could be taken
-    /// (rule 103.5b).
     MulliganExileAndDraw {
         card_id: GroupId,
     },
@@ -1162,8 +1003,6 @@ pub enum Decision {
 }
 
 impl Decision {
-    /// Whether the decision answers a request of the game. Sandbox commands, recording a loop
-    /// and conceding change the game beside the request, which stays the same.
     pub fn answers_request(&self) -> bool {
         !matches!(
             self,
@@ -1206,8 +1045,6 @@ mod tests {
         GroupId(n)
     }
 
-    /// Only the questions of casting a spell or activating an ability, which the cast
-    /// checkpoint can undo, let the player cancel. Every other request is a mandatory choice.
     #[test]
     fn only_cast_steps_can_be_cancelled_when_the_engine_says_so() {
         let cast_steps = [
@@ -1280,7 +1117,6 @@ mod tests {
         for request in &cast_steps {
             assert!(request.cancellable(), "{request:?}");
         }
-        // The same question is mandatory when the engine marks it so, as for a trigger or a copy.
         let mandatory_targets = DecisionRequest::ChooseTargets {
             seat: 0,
             spell_group_id: gid(1),
@@ -1427,12 +1263,10 @@ mod tests {
     }
 }
 
-/// A sticker a player may choose, as the table shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct StickerOption {
     pub sticker: mtg_ir::sticker::StickerDef,
-    /// Whether the player can pay the ticket cost now (rule 123.3c).
     pub affordable: bool,
 }

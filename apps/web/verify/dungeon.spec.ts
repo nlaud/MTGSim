@@ -16,10 +16,8 @@ import { hoverShot, shot } from './evidence';
 
 const FEATURE = 'dungeon';
 const DECK = 'Verify Dungeon Deck';
-/** Ventures with no dungeon card in its list, so the player picks one of all the dungeons. */
 const PLAIN_DECK = 'Verify Venture Deck';
 
-/** Passes with Space, the pass key, as a player does, until the target shows. */
 async function passUntilShown(page: Page, target: Locator) {
   for (let i = 0; i < 8; i++) {
     if (await target.isVisible()) return;
@@ -60,9 +58,7 @@ test('picking a dungeon: the dialog, its hover state, and the dungeon it brings 
   await clickHandCard(page, 'Synthetic Delver');
   const dialog = page.getByRole('dialog', { name: 'Venture into the dungeon' });
   await passUntilShown(page, dialog);
-  // Nothing in the dialog looks hovered or picked until the pointer is over a card.
   await page.mouse.move(5, 5);
-  // The pass key opened the dialog, so a focused card would show the keyboard focus ring.
   await expect(dialog.locator(':focus-visible')).toHaveCount(0);
   await shot(
     page,
@@ -171,7 +167,6 @@ for (const seats of [3, 4]) {
       `room-pick-${seats.toString()}-seats`,
       `Choosing the next room at ${seats.toString()} seats: the card opens over the table, in front of the log.`,
     );
-    // Nothing covers the card: the point at the middle of each room belongs to the card.
     for (const room of await card.locator('.dungeon-room, .dungeon-spot').all()) {
       const box = await room.boundingBox();
       if (!box) continue;

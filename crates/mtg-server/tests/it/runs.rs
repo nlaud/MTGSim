@@ -1,6 +1,3 @@
-//! Tests for run folders, uploaded packs and `.mtgr` uploads: listing, filters, paging, opening
-//! one game as a replay session, and keeping run names inside the runs directory.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -24,7 +21,6 @@ fn config(player_count: usize) -> FormatConfig {
     }
 }
 
-/// A short game of invented cards: every seat keeps, then everybody passes.
 fn decisions(player_count: usize) -> Vec<Decision> {
     let mut list = vec![Decision::Keep; player_count];
     list.extend(vec![Decision::PassPriority; player_count * 2]);
@@ -74,7 +70,6 @@ fn header(seats: usize) -> PackHeader {
     )
 }
 
-/// Writes a pack of 3 seat games: games 0..6 with different winners, turns and caps.
 fn write_run(dir: &Path, name: &str) {
     let run = dir.join(name);
     std::fs::create_dir_all(&run).unwrap();
@@ -181,7 +176,6 @@ fn games(page: &Value) -> Vec<u64> {
 async fn runs_list_filter_page_and_open_a_three_seat_game() {
     let t = start().await;
     write_run(t.runs.path(), "alpha");
-    // A folder without a pack and a stray file are not runs.
     std::fs::create_dir_all(t.runs.path().join("empty")).unwrap();
     std::fs::write(t.runs.path().join("notes.txt"), "x").unwrap();
 
@@ -197,7 +191,6 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
     assert!(list[0]["date"].as_u64().unwrap() > 0);
     assert_eq!(list[0]["unfinished"], false);
 
-    // A run without summary.json is still running or stopped early.
     std::fs::remove_file(t.runs.path().join("alpha").join("summary.json")).unwrap();
     let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
     assert_eq!(list[0]["unfinished"], true);
@@ -238,7 +231,6 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
     assert_eq!(games(&uncapped_w1), vec![1, 5]);
     let (_, deck) = get("?deck=2").await;
     assert_eq!(deck["total"], 6);
-    // A matchup: every game seats the three decks once, so it has no mirror.
     let (_, matchup) = get("?deck=0&vs=2").await;
     assert_eq!(matchup["total"], 6);
     let (_, mirror) = get("?deck=1&vs=1").await;
@@ -246,7 +238,6 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
     let (status, _) = get("?winner=abc").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    // Opening a game makes a replay session that steps through all 3 seats.
     let (status, opened) = call(&t.app, "POST", "/api/runs/alpha/games/2/open", None).await;
     assert_eq!(status, StatusCode::CREATED, "{opened}");
     assert_eq!(opened["playerCount"], 3);
@@ -274,7 +265,6 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
 async fn run_names_cannot_leave_the_runs_directory() {
     let t = start().await;
     write_run(t.runs.path(), "alpha");
-    // A pack next to the runs directory must stay out of reach.
     let outside = t.runs.path().parent().unwrap().join("outside-run-test");
     write_run(t.runs.path().parent().unwrap(), "outside-run-test");
 
@@ -366,7 +356,6 @@ async fn uploads_take_json_mtgr_and_mtgpack() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    // A pack of 4 seat games answers with its header, then lists and opens its games.
     let pack_path = t.runs.path().join("upload.mtgpack");
     let mut writer = PackWriter::create(&pack_path, header(4)).unwrap();
     for n in 0..3u64 {
@@ -417,8 +406,6 @@ async fn uploads_take_json_mtgr_and_mtgpack() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// The game list pages through the in-memory index: a run of 100,000 games lists any page and
-/// applies filters in well under a second, and only one page leaves the server.
 #[test]
 fn game_list_stays_fast_for_100000_games() {
     let dir = tempfile::tempdir().unwrap();

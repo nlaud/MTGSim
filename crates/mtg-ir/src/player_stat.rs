@@ -1,5 +1,3 @@
-//! Numbers the game keeps about a player (rules 700.5, 700.8, 700.11, 700.13, 700.14, 700.17).
-
 use crate::mana::Color;
 use serde::{Deserialize, Serialize};
 

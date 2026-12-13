@@ -1,5 +1,3 @@
-//! In-memory game sessions with WebSocket views.
-
 use crate::types::{
     ClientMessage, CreateGameRequest, CreateGameResponse, ReplayGameRequest, ServerMessage,
 };
@@ -25,16 +23,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
 
-/// One running game and the channel that tells connections the state changed.
 pub struct GameSession {
     game: Mutex<Game>,
     bots: Mutex<BotSeats>,
-    /// The order in which seats left the game, for the placements of `gameOver`.
     eliminations: Mutex<EliminationOrder>,
     updates: broadcast::Sender<()>,
 }
 
-/// The seats that the server plays itself.
 struct BotSeats {
     bots: Vec<Option<Box<dyn Bot>>>,
     rng: Rng,
@@ -52,19 +47,15 @@ impl BotSeats {
         matches!(self.bots.get(seat), Some(Some(_)))
     }
 
-    /// Plays every pending request that belongs to a bot seat, until a person has to decide or the
-    /// game is over.
     fn play(&mut self, game: &mut Game, eliminations: &mut EliminationOrder) {
         if self.bots.iter().all(Option::is_none) {
             return;
         }
-        // A guard against a game that never reaches a person or its end.
         for _ in 0..200_000 {
             let Some(request) = game.pending_request.clone() else {
                 return;
             };
             let Some(seat) = request.seat() else { return };
-            // The controller of a player answers for them (rule 724.5).
             let decider = game.deciding_seat(seat);
             let Some(Some(bot)) = self.bots.get_mut(decider) else {
                 return;
@@ -78,7 +69,6 @@ impl BotSeats {
             };
             let accepted = !is_sandbox(&choice) && game.submit(choice).is_ok();
             if !accepted {
-                // A refused bot decision is replaced by a legal one, as in the batch runner.
                 let Some(first) = candidates.into_iter().next() else {
                     return;
                 };
@@ -118,7 +108,6 @@ impl GameSession {
     }
 }
 
-/// All games, by id. Games live in memory only.
 #[derive(Clone, Default)]
 pub struct GameRegistry {
     games: Arc<Mutex<HashMap<String, Arc<GameSession>>>>,
@@ -163,16 +152,12 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
-/// A deck of a game: what one seat brings, and the format the deck was saved for.
 struct ResolvedDeck {
-    /// The name the deck has in the deck manager, for messages.
     name: String,
     format: FormatKey,
     seat: SeatDeck,
 }
 
-/// Resolves a deck slug to the oracle ids of its main deck, one entry per card, with its
-/// commanders and companion.
 fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
     let detail = state
         .deck_store
@@ -220,14 +205,12 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
     })
 }
 
-/// The rules of a new game: the format, and a note when the choice was not obvious.
 struct GameRules {
     format: FormatKey,
     config: FormatConfig,
     note: Option<String>,
 }
 
-/// Works out the rules of a game from the request and its decks.
 fn game_rules(
     requested: Option<FormatKey>,
     given: Option<FormatConfig>,
@@ -410,8 +393,6 @@ pub async fn handle_game_replay_start(
 
     match built {
         Ok(Ok(game)) => {
-            // A replay is rebuilt from its decisions, so the order in which seats left is not
-            // known: the seats that have lost by now leave together.
             let mut eliminations = EliminationOrder::new(game.players.len());
             eliminations.observe(&game);
             let format = if game.config.commander.is_some() {
@@ -450,7 +431,6 @@ pub struct WsQuery {
     view: Option<String>,
 }
 
-/// Who a socket is watching as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Viewer {
     Seat(usize),
@@ -478,7 +458,6 @@ pub async fn handle_game_ws(
     upgrade.on_upgrade(move |socket| run_socket(socket, session, viewer))
 }
 
-/// The pending request, but only for the seat that has to answer it (or everyone on game over).
 fn request_for(
     viewer: Viewer,
     request: Option<&DecisionRequest>,
@@ -492,14 +471,12 @@ fn request_for(
     }
 }
 
-/// The view of a seat for a person: with the text of the abilities they can activate.
 pub(crate) fn shown_seat_view(game: &Game, seat: usize) -> SeatView {
     let mut view = game.seat_view(seat);
     view.ability_texts = Some(game.ability_texts());
     view
 }
 
-/// The full view for a person: with the text of the abilities in play.
 pub(crate) fn shown_full_view(game: &Game) -> FullView {
     let mut view = game.full_view();
     view.ability_texts = Some(game.ability_texts());
@@ -524,7 +501,6 @@ fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
     }
 }
 
-/// The view, followed by `gameOver` when the game has ended.
 fn messages_for(
     game: &Game,
     eliminations: &EliminationOrder,
@@ -532,8 +508,6 @@ fn messages_for(
 ) -> Vec<ServerMessage> {
     let mut messages = vec![message_for(game, viewer)];
     if let Some(DecisionRequest::GameOver(over)) = &game.pending_request {
-        // The seats still in the game share first place, and the others follow in the reverse
-        // order in which they left, as in a simulator run.
         let mut eliminations = eliminations.clone();
         eliminations.observe(game);
         let placements = eliminations.placements();
@@ -563,15 +537,10 @@ fn is_sandbox(decision: &Decision) -> bool {
     )
 }
 
-/// Applies a client decision. Seat sockets may only answer their own pending request.
 fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Result<(), String> {
     let ClientMessage::Decision { decision, answers } =
         serde_json::from_str(text).map_err(|e| format!("Bad message: {e}"))?;
     let mut game = session.lock();
-    // A decision made on an older view answers a request that is gone when a decision that
-    // answered a request came after that view, such as a second press of a key before the new
-    // view came. The views that come next show the client where the game is, so it is dropped
-    // without an error. Sandbox commands in between leave the request as it was.
     let concede = matches!(decision, Decision::Concede { .. });
     let stale = answers.is_some_and(|index| {
         game.decision_log
@@ -588,7 +557,6 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
         if session.lock_bots().is_bot(seat) {
             return Err("This seat is played by a bot".to_string());
         }
-        // A seat may give up the game at any time, whoever has to decide (rule 104.3a).
         let own_concede = matches!(decision, Decision::Concede { seat: s } if s == seat);
         if matches!(decision, Decision::Concede { .. }) && !own_concede {
             return Err("A seat can only concede for itself".to_string());

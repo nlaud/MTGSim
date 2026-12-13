@@ -6,14 +6,4 @@ export type CreateGameRequest = { deckSlugs: Array<string>,
 /**
  * Kept below 2^53 by the client, so JavaScript sends it exactly.
  */
-seed: number | null, config: FormatConfig | null, 
-/**
- * The format to play. Without a config, the server builds the game rules from the format
- * (or from the decks, when they all share a format) and the number of seats.
- */
-format?: FormatKey, 
-/**
- * One entry per seat: `null` for a human or outside client, or a built-in bot name
- * (`random`, `heuristic`, `search`) that the server plays itself.
- */
-bots?: Array<string | null>, };
+seed: number | null, config: FormatConfig | null, format?: FormatKey, bots?: Array<string | null>, };

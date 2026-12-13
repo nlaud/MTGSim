@@ -16,7 +16,6 @@ test.beforeAll(async ({ request }) => {
   for (const name of DECKS) await seedDeck(request, name, '20 Synthetic Plains\n20 Synthetic Bear');
 });
 
-/** Opens the New Game form, sets the seats and a fixed seed, and starts the game. */
 async function startGame(page: Page, seats: 2 | 3 | 4, capture = false) {
   await page.goto('/');
   const form = page.getByRole('heading', { name: 'Start a New Game' });
@@ -45,7 +44,6 @@ async function startGame(page: Page, seats: 2 | 3 | 4, capture = false) {
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 }
 
-/** Every seat keeps its hand, then play runs to the first stop: Seat 1 in Main 1. */
 async function keepAll(page: Page, seats: number) {
   for (let s = 0; s < seats; s++) {
     await povSelect(page).selectOption(String(s));
@@ -55,7 +53,6 @@ async function keepAll(page: Page, seats: number) {
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1');
 }
 
-/** The table at the window sizes the layout changes at. */
 async function atSizes(page: Page, name: string, caption: string) {
   for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
@@ -73,7 +70,6 @@ async function atSizes(page: Page, name: string, caption: string) {
 test('a 2 seat game: the New Game form, the opening hand, and the table', async ({ page }) => {
   await startGame(page, 2, true);
 
-  // The opening hand: Keep and Mulligan sit next to the hand.
   const keep = page.getByRole('button', { name: 'Keep', exact: true });
   await expect(keep).toBeVisible();
   await page.mouse.move(5, 5);
@@ -90,7 +86,6 @@ test('a 2 seat game: the New Game form, the opening hand, and the table', async 
   );
   await keep.click();
 
-  // The other seat shows its hand as a count, never its cards.
   await povSelect(page).selectOption('1');
   await page.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1');
@@ -125,7 +120,6 @@ test('a 2 seat game: the New Game form, the opening hand, and the table', async 
   await shot(page, FEATURE, 'seat-menu', 'The menu of a seat: concede and the other seat actions.');
   await page.keyboard.press('Escape');
 
-  // The point of view: each seat, or the Sandbox view that sees everything.
   await povSelect(page).selectOption('sandbox');
   await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
   await page.mouse.move(5, 5);

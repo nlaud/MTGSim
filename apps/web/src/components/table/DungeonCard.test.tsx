@@ -19,7 +19,6 @@ const dungeon: DungeonView = {
   ],
 };
 
-/** A dungeon whose right room skips a row, so it stands as tall as two rooms. */
 const tallRoom: DungeonView = {
   ...dungeon,
   rooms: [
@@ -56,7 +55,6 @@ describe('dungeonLayout', () => {
       [2, 2, 3],
       [3, 1, 3],
     ]);
-    // The arrows of the top room leave its bottom edge over each room they lead to.
     expect(layout.places[0]?.exitAt).toEqual([0.25, 0.75]);
   });
 
@@ -65,7 +63,6 @@ describe('dungeonLayout', () => {
     expect(layout.rows).toBe(4);
     const shaft = layout.places[2];
     expect([shaft?.row, shaft?.rowSpan, shaft?.colStart]).toEqual([2, 2, 2]);
-    // The room under the left room keeps to the left, beside the tall room.
     const ledge = layout.places[3];
     expect([ledge?.row, ledge?.colStart, ledge?.colEnd]).toEqual([3, 1, 2]);
   });

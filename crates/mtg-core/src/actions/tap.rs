@@ -1,5 +1,3 @@
-//! Tap and untap (rule 701.26).
-
 use crate::game::Game;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
@@ -38,7 +36,6 @@ impl Game {
                 .map(|o| o.qty.clone())
                 .unwrap_or(Qty::ONE);
             let _ = self.modify_battlefield_state(gid, &tap_qty, |state| {
-                // A stun counter is removed instead of untapping (rule 122.1d).
                 let stun = state.counters.get(&CounterKind::Stun).cloned();
                 match stun {
                     Some(n) if !tapped && n > Qty::ZERO => {

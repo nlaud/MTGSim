@@ -1,5 +1,3 @@
-//! Create (rule 701.7), for tokens and token copies.
-
 use crate::game::Game;
 use crate::object::{ObjectKind, TargetChoice};
 use crate::resolution::predefined_artifact_token;
@@ -9,20 +7,15 @@ use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::Value;
 
 impl Game {
-    /// The ids of the groups on the battlefield now.
     fn battlefield_group_ids(&self) -> std::collections::HashSet<crate::object::GroupId> {
         self.battlefield.groups.iter().map(|g| g.id).collect()
     }
 
-    /// Remembers that the tokens that are new on the battlefield were created with this
-    /// source, so that "tokens created with this" finds them (rule 607.2c).
     fn mark_created_with(
         &mut self,
         before: &std::collections::HashSet<crate::object::GroupId>,
         source: crate::object::GroupId,
     ) {
-        // Only a permanent can be "this" source; a spell on the stack is left out so that
-        // batched copies of one spell keep creating one run of tokens.
         if !before.contains(&source) && !self.battlefield.groups.iter().any(|g| g.id == source) {
             return;
         }
@@ -58,15 +51,11 @@ impl Game {
         };
         let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
-        // A Treasure, Food or Clue is a noncreature artifact with its own ability
-        // (rules 111.10a to 111.10c), whatever else the effect says about it.
         let predefined = predefined_artifact_token(subtypes);
-        // A quoted ability that names the creating object means that object (rule 201.5a).
         let creator = self.granter_of_source(context.source_permanent());
         let granter = self.bind_granter(Some(creator), abilities).map(|g| g.group);
         for p in recipients {
             let mut token_def = crate::catalog::TokenDef {
-                // A token is named for its subtypes (rule 111.4).
                 name: if let Some(name) = name {
                     name.clone()
                 } else if subtypes.is_empty() {
@@ -141,8 +130,6 @@ impl Game {
                 }
             }
             self.mark_created_with(&before, context.source_permanent());
-            // A token whose ability refers to the exiled card means what was exiled as it was
-            // created (rule 607.1d).
             let refers = format!("{abilities:?}");
             if refers.contains("ReturnExiledWith") || refers.contains("LinkedExiled") {
                 let made = step_res.objects.last().map(|item| item.group_id);
@@ -157,8 +144,6 @@ impl Game {
         }
     }
 
-    /// A token that is known only by its name takes its characteristics from the card of that
-    /// name (rule 111.11).
     pub(crate) fn action_create_named_token(
         &mut self,
         eff: &Effect,
@@ -228,8 +213,6 @@ impl Game {
         let cnt = self.eval_context_value(count, context);
         let total_cnt = &cnt * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
-        // "A copy of it" copies what the step before targeted, if it still exists as that
-        // object (rule 111.12).
         let chosen = if matches!(eff, Effect::CreateTokenCopyOfLastTarget { .. }) {
             context
                 .targets
@@ -245,7 +228,6 @@ impl Game {
         if let Some(tgid) = target_gid {
             if let Some(copiable) = self.copiable_values_of(tgid) {
                 let copied_art = self.art_source_of_object(tgid);
-                // Both halves of a Room are part of its copiable values (rule 709.5b).
                 let room_card = self
                     .battlefield
                     .find(tgid)
@@ -364,8 +346,6 @@ impl Game {
     }
 }
 
-/// Gives an Incubator token its two faces (rule 111.10i): the front has no power or toughness,
-/// and the back is a 0/0 artifact creature.
 fn make_incubator(token: &mut crate::catalog::TokenDef) {
     token.power = None;
     token.toughness = None;

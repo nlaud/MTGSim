@@ -1,6 +1,3 @@
-//! Parser tests for common Oracle patterns, one group per pattern.
-//! Every card here is invented, and its wording is invented too.
-
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::effect::{Affected, Effect};
@@ -56,10 +53,6 @@ fn static_of(face: &CardFace, index: usize) -> &mtg_ir::StaticAbility {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// "costs {N} less to cast if it targets ..."
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn self_cost_reduction_when_it_targets_a_green_creature() {
     let face = instant(
@@ -94,10 +87,6 @@ fn self_cost_reduction_when_it_targets_an_attacking_creature() {
         Some(Condition::TargetsMatch(_))
     ));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Clauses joined by "and" that share a subject
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn two_verbs_share_the_subject() {
@@ -136,10 +125,6 @@ fn a_granted_trigger_may_do_two_things() {
 fn a_dangling_and_without_a_clause_is_rejected() {
     assert!(sorcery("You draw a card and banana.").is_err());
 }
-
-// ---------------------------------------------------------------------------------------------
-// Counters and damage that do not name a target
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn counters_on_the_source_are_not_targeted() {
@@ -225,10 +210,6 @@ fn a_chosen_target_still_gets_a_target_slot() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// A targeted player as the subject
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn target_player_is_the_subject_of_a_verb() {
     let face = sorcery("Target player draws two cards.").expect("parse");
@@ -261,13 +242,8 @@ fn target_opponent_loses_life() {
 
 #[test]
 fn a_targeted_player_cannot_be_the_subject_of_two_clauses() {
-    // Each clause would pick a target of its own, so the sentence is not read.
     assert!(sorcery("Target player draws a card and loses 2 life.").is_err());
 }
-
-// ---------------------------------------------------------------------------------------------
-// Setting or adding what an object is
-// ---------------------------------------------------------------------------------------------
 
 fn aura(text: &str) -> Result<CardFace, ParseError> {
     parse(
@@ -347,10 +323,6 @@ fn equipment_grants_ward() {
     ));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Filters and conditions: damage this turn, attached to it, toughness, an opponent's lands
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn a_creature_that_was_dealt_damage_this_turn() {
     let face = instant(
@@ -403,10 +375,6 @@ fn a_creature_with_toughness_at_least_four() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// "enters with ..." sentences, counted from what happened this turn
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn enters_with_counters_equal_to_the_most_cards_an_opponent_drew() {
     let face = creature(
@@ -443,10 +411,6 @@ fn two_static_sentences_on_one_line_are_two_abilities() {
         .expect("replacement");
     assert!(tapped.condition.is_some());
 }
-
-// ---------------------------------------------------------------------------------------------
-// "unless you pay" and damage to a player or planeswalker
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn an_effect_that_happens_unless_its_controller_pays_life() {
@@ -503,10 +467,6 @@ fn a_damage_trigger_for_a_player_or_planeswalker() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Milling, discarding and returning cards from a graveyard
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn each_player_mills_x_cards() {
     let face = parse(
@@ -546,7 +506,6 @@ fn a_targeted_opponent_discards_cards() {
 
 #[test]
 fn every_player_discarding_is_read_as_one_discard_for_all() {
-    // The players choose in turn order and discard together (rule 608.2e).
     let face = sorcery("Each player discards a card.").expect("parse");
     match &face.abilities[0] {
         Ability::Spell(effs) => match &effs[0] {
@@ -652,10 +611,6 @@ fn up_to_two_cards_returning_is_not_read() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Delayed copies, copy exceptions, and effects that last for the turn
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn copy_the_next_spell_cast_this_turn() {
     let face =
@@ -750,7 +705,6 @@ fn activated_ability_with_unparsed_effect_reports_only_effect_clause() {
 
 #[test]
 fn unparsed_clause_not_truncated_to_six_words() {
-    // 9 words up to period
     let result = creature("Spend this synthetic mana only to cast creature spells.");
     match result {
         Err(ParseError::Unparsed(span)) => {
@@ -762,7 +716,6 @@ fn unparsed_clause_not_truncated_to_six_words() {
         other => panic!("expected unparsed clause, got {other:?}"),
     }
 
-    // 10 words up to comma
     let result = creature(
         "InventedWord - Whenever a synthetic artifact enters the battlefield under your control, draw a card.",
     );
@@ -815,7 +768,6 @@ fn diagnostic_keyword_filter_shows_clause() {
 
 #[test]
 fn diagnostic_noun_as_object_filter_shows_clause() {
-    // "Destroy each player." - "player" cannot be an object filter on the battlefield
     let result = sorcery("Destroy each player.");
     match result {
         Err(ParseError::Unparsed(msg)) => {
@@ -838,7 +790,6 @@ fn activated_ability_cost_parses_effect_fails_reports_effect() {
 
 #[test]
 fn triggered_ability_condition_parses_reports_effect_clause() {
-    // With intervening "if" and optional "you may"
     let result = creature(
         "At the beginning of your end step, if you control three or more artifacts, you may perform unsupported synthetic effect.",
     );
@@ -849,7 +800,6 @@ fn triggered_ability_condition_parses_reports_effect_clause() {
         other => panic!("expected unparsed effect clause, got {other:?}"),
     }
 
-    // Only when trigger condition itself fails is the span the trigger clause
     let result = creature("Whenever a creature jumps, draw a card.");
     match result {
         Err(ParseError::Unparsed(span)) => {

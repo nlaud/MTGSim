@@ -1,6 +1,3 @@
-//! Implementation of the Magic: The Gathering layer system (Rule 613),
-//! characteristic evaluation, and dependency resolution (Rule 613.8).
-
 use crate::catalog::CardCatalog;
 use crate::continuous::{
     ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep,
@@ -28,7 +25,6 @@ const ALL_LAYERS: [Layer; 11] = [
     Layer::Rules,
 ];
 
-/// Computes characteristics for all permanents on the battlefield by executing the Comprehensive Rules layer system (Rule 613).
 pub fn compute_battlefield_characteristics(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
@@ -47,8 +43,6 @@ pub fn compute_battlefield_characteristics(
     )
 }
 
-/// Like [`compute_battlefield_characteristics`], and also knows the card on top of each player's
-/// graveyard (in seat order), which effects that give "the full text" of it need (rule 612.6).
 pub fn compute_battlefield_characteristics_with(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
@@ -63,7 +57,6 @@ pub fn compute_battlefield_characteristics_with(
     // effect on later layers stays (rule 612.6).
     let mut deferred: Vec<ContinuousEffectRecord> = Vec::new();
 
-    // Initialize base values (Layer 1 base)
     for g in battlefield {
         let mut chars = ComputedCharacteristics::from_base(&g.state, catalog);
         let base_summary = if let (Some(p), Some(t)) = (chars.power, chars.toughness) {
@@ -86,18 +79,12 @@ pub fn compute_battlefield_characteristics_with(
     }
 
     for layer in ALL_LAYERS {
-        // Collect records for this layer
         let mut layer_records = Vec::new();
 
-        // A keyword counter gives its permanent the keyword (rule 122.1b). A name sticker adds
-        // a word to the name (rule 612.9), a power and toughness sticker sets the power and
-        // toughness (rule 123.8) and an ability sticker gives an ability (rule 123.7). Each
-        // applies in the order of its own timestamp (rules 613.7c and 613.7k).
         for g in battlefield {
             mark_records(g, layer, &current_chars, &mut layer_records);
         }
 
-        // 1. Registered game-level effects (from spells and activated abilities)
         for rec in continuous_effects {
             if rec.modification.layer() == layer {
                 if let Some(ref cond) = rec.condition {
@@ -118,7 +105,6 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
-        // 2. Static abilities from permanents on the battlefield (Rule 611.3)
         for src in battlefield {
             if let Some(src_chars) = current_chars.get(&src.id) {
                 let src_ctrl = src_chars.controller;
@@ -150,8 +136,6 @@ pub fn compute_battlefield_characteristics_with(
                         let mut mods: Vec<ContinuousModification> = Vec::new();
                         for m in &sa.modifications {
                             if matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature) {
-                                // The full text of the creature card on top of the graveyard:
-                                // name, mana value, colors, power and toughness, and abilities.
                                 if layer == Layer::Text
                                     && let Some(Some(top)) = graveyard_tops.get(src_ctrl)
                                     && top.card_types.contains(&CardType::Creature)
@@ -228,8 +212,6 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
-        // Characteristic-defining abilities apply first in layers 2 to 6 (rule 613.3); the rest
-        // follow, each group in timestamp order with dependencies applied (rule 613.8).
         let (defining, others): (Vec<_>, Vec<_>) = layer_records
             .into_iter()
             .partition(is_characteristic_defining);
@@ -257,7 +239,6 @@ pub fn compute_battlefield_characteristics_with(
                         }
                     }
 
-                    // Fast path: if all remaining effects are independent, apply in timestamp order (613.8b)
                     if independent.len() == remaining.len() {
                         remaining.sort_by_key(|rec| rec.timestamp);
                         for rec in remaining {
@@ -284,8 +265,6 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
-        // Update attachment-based modification after control (Layer 2) and type (Layer 4) so
-        // later layers and post-layer filters see exact Equipment/Aura attachment status (rule 700.9).
         if matches!(layer, Layer::Control | Layer::Type) {
             update_modified_by_attachment(battlefield, &mut current_chars);
         }
@@ -297,8 +276,6 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
-        // A hone counter on an Equipment gives +1/+0 to the creature it is attached to
-        // (rule 122.1j).
         if layer == Layer::Pt7cModify {
             for g in battlefield {
                 let Some(target) = g.state.attached_to else {
@@ -320,7 +297,6 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
-        // At the end of Layer 7c, apply counters (Rule 613.4c)
         if layer == Layer::Pt7cModify {
             for g in battlefield {
                 let p1 = g
@@ -396,8 +372,6 @@ fn update_modified_by_attachment(
     }
 }
 
-/// Computes characteristics for a single group. If the group is on the battlefield,
-/// evaluates the full battlefield state; otherwise computes base values plus locked-in effects.
 pub fn compute_characteristics(
     group: &Group,
     battlefield: &[Group],
@@ -462,8 +436,6 @@ pub fn compute_characteristics(
     }
 }
 
-/// Whether a record comes from a characteristic-defining ability that defines a type or a color
-/// (rule 604.3): a static ability that is about its own object and says what that object is.
 fn is_characteristic_defining(rec: &ContinuousEffectRecord) -> bool {
     rec.id.0 == 0
         && matches!(rec.filter, Some(Filter::SelfRef))
@@ -473,11 +445,9 @@ fn is_characteristic_defining(rec: &ContinuousEffectRecord) -> bool {
         )
 }
 
-/// Stand for the effect of keyword counters and of a sticker, which no spell or ability made.
 const COUNTER_EFFECT: EffectId = EffectId(u64::MAX);
 const STICKER_EFFECT: EffectId = EffectId(u64::MAX - 1);
 
-/// The effects that the keyword counters and stickers on a permanent have in a layer.
 fn mark_records(
     g: &Group,
     layer: Layer,
@@ -492,7 +462,6 @@ fn mark_records(
     };
     let record = |id, stamp: Option<u64>, modification| ContinuousEffectRecord {
         id,
-        // A mark that has no timestamp yet is as new as its object.
         timestamp: stamp.filter(|s| *s != 0).unwrap_or(g.state.timestamp.0),
         source: g.id,
         controller: chars.controller,
@@ -703,7 +672,6 @@ fn apply_layer_record(
     }
 }
 
-/// What the effects of a layer change, in the words the table shows (rule 613.1).
 fn characteristic_name(layer: Layer) -> &'static str {
     match layer {
         Layer::Copy => "Copiable values",
@@ -763,7 +731,6 @@ fn filter_inspects_controller(filter: &Filter) -> bool {
     }
 }
 
-/// Checks whether effect B depends on effect A within the same layer by evaluation (Rule 613.8a).
 pub fn effect_depends_on(
     b: &ContinuousEffectRecord,
     a: &ContinuousEffectRecord,
@@ -771,22 +738,16 @@ pub fn effect_depends_on(
     battlefield: &[Group],
     _catalog: &dyn CardCatalog,
 ) -> bool {
-    // 613.8a(a): Must be in the same layer
     if b.modification.layer() != a.modification.layer() {
         return false;
     }
 
-    // 613.8a(b): Characteristic-defining abilities never depend on anything
     if matches!(b.modification, ContinuousModification::SetPtCda { .. })
         || matches!(a.modification, ContinuousModification::SetPtCda { .. })
     {
         return false;
     }
 
-    // 613.8a(c): Applying A would change:
-    // (1) Existence of B: losing all abilities of B's source removes its static abilities, whereas
-    // counters and stickers are not abilities of the object and losing a keyword is not losing an
-    // ability that generates another effect (rules 613.7c, 613.8a).
     if b.id.0 == 0 && matches!(a.modification, ContinuousModification::LoseAllAbilities) {
         if let Some(src_group) = battlefield.iter().find(|g| g.id == b.source) {
             if matches_record_filter(a, src_group, current_chars, battlefield) {
@@ -795,7 +756,6 @@ pub fn effect_depends_on(
         }
     }
 
-    // (2) What B applies to (the set of objects B applies to):
     if let Some(ref b_filter) = b.filter {
         let can_affect_filter = match &a.modification {
             ContinuousModification::ModifyPt { .. }
@@ -893,8 +853,6 @@ fn apply_copy_exception(
     apply_continuous_modification(chars, m, None, None, source, None);
 }
 
-/// Applies a single continuous modification to ComputedCharacteristics. `source` is the object
-/// the effect comes from and `effect_controller` the seat that controls the effect.
 pub fn apply_continuous_modification(
     chars: &mut ComputedCharacteristics,
     m: &ContinuousModification,
@@ -1022,12 +980,10 @@ fn apply_continuous_modification_with_copy(
             chars.card_types = kept;
         }
         ContinuousModification::AddSubtype(st) => {
-            // An object can't gain a subtype that does not fit its types (rule 205.3d).
             if !chars.subtypes.contains(st)
                 && mtg_ir::card_type::subtype_fits(st, &chars.card_types)
             {
                 chars.subtypes.push(st.clone());
-                // A land that gets a basic land type has its mana ability (rule 305.6).
                 if chars.card_types.contains(&CardType::Land)
                     && let Some(ability) = mtg_ir::basic_land_mana_ability(st)
                 {
@@ -1072,7 +1028,6 @@ fn apply_continuous_modification_with_copy(
             chars.keywords.retain(|k| k != kw);
             chars.retain_abilities(|a| !matches!(a, Ability::Keyword(k) if k == kw));
         }
-        // A player ability is read from the source when a player is asked about (rule 113.1b).
         ContinuousModification::PlayerKeyword(_)
         | ContinuousModification::CantBeCountered
         | ContinuousModification::CantBeCopied
@@ -1105,7 +1060,6 @@ fn apply_continuous_modification_with_copy(
                     if costs.contains(&mtg_ir::cost::Cost::Tap))
             });
         }
-        // The abilities come from the stickers; `apply_layer_record` adds them.
         ContinuousModification::HasStickerAbilities => {}
         ContinuousModification::LoseAllAbilities => {
             chars.clear_abilities();
@@ -1176,7 +1130,6 @@ fn apply_continuous_modification_with_copy(
         ContinuousModification::AdditionalLandPlays(n) => {
             chars.extra_land_plays += n;
         }
-        // Read from the registered effects when casting and playing from a graveyard.
         ContinuousModification::RevealTopOfLibrary
         | ContinuousModification::MayCastFromLibraryTop => {}
         ContinuousModification::CantBeBlocked => {
@@ -1185,8 +1138,6 @@ fn apply_continuous_modification_with_copy(
         ContinuousModification::AttacksEachCombatIfAble => {
             chars.attacks_each_combat_if_able = true;
         }
-        // Cost changes are read from the static abilities when a spell is cast, and the block
-        // limit is read from the ability when blockers are declared.
         ContinuousModification::CostReduction(_)
         | ContinuousModification::CostIncrease(_)
         | ContinuousModification::CostReductionGeneric(_)
@@ -1201,9 +1152,7 @@ fn apply_continuous_modification_with_copy(
         | ContinuousModification::SpendManaAsAnyType
         | ContinuousModification::TriggersAdditionalTime { .. }
         | ContinuousModification::CantActivateAbilities { .. } => {}
-        // The counter limit is read by the state-based actions (rule 704.5r).
         ContinuousModification::CounterLimit { .. } => {}
-        // The counters are put on the permanent as it enters (rule 707.9e).
         ContinuousModification::EntersWithCounters { .. }
         | ContinuousModification::LinkedTrigger { .. } => {}
         ContinuousModification::CantBeBlockedByMoreThanOne => {
@@ -1214,8 +1163,6 @@ fn apply_continuous_modification_with_copy(
     }
 }
 
-/// The seat that "you" in a counted value means: the controller of the object whose ability
-/// makes the effect, or else of the object it applies to.
 fn value_viewer(
     source: GroupId,
     affected: GroupId,
@@ -1337,7 +1284,6 @@ fn eval_val(
     }
 }
 
-/// Checks whether an effect record applies to a battlefield group.
 pub fn matches_record_filter(
     rec: &ContinuousEffectRecord,
     group: &Group,
@@ -1376,7 +1322,6 @@ fn record_copies_on(
     battlefield: &[Group],
 ) -> i32 {
     let matches = matches_record_filter(rec, group, current_chars, battlefield);
-    // An effect of a spell or ability exists once, whatever made it.
     if rec.id.0 != 0 || source_pile <= 1 {
         return i32::from(matches);
     }
@@ -1395,15 +1340,10 @@ fn record_copies_on(
     i32::from(matches) + others
 }
 
-/// Stands for another permanent of the same pile when a filter asks about the source.
 pub(crate) const ANOTHER_OF_PILE: GroupId = GroupId(u64::MAX);
 
-/// Most granted copies of one ability that an object keeps apart. Further copies of a granted
-/// ability would make every later step slower.
 const MAX_GRANTED_COPIES: i32 = 64;
 
-/// One modification that does what `copies` equal ones do, and how often to apply it. Most
-/// modifications do nothing more the second time.
 fn stacked(
     modification: &ContinuousModification,
     copies: i32,
@@ -1429,8 +1369,6 @@ fn stacked(
     }
 }
 
-/// What the evaluated power and toughness of a modification are multiplied by for `copies` equal
-/// effects: a bonus adds up, and a set value stays as it is.
 fn value_factor(modification: &ContinuousModification, copies: i32) -> i32 {
     if matches!(modification, ContinuousModification::ModifyPtValue { .. }) {
         copies
@@ -1439,7 +1377,6 @@ fn value_factor(modification: &ContinuousModification, copies: i32) -> i32 {
     }
 }
 
-/// Evaluates a filter against the computed characteristics of a permanent.
 pub fn chars_match_filter(
     chars: &ComputedCharacteristics,
     group: &Group,
@@ -1453,8 +1390,6 @@ pub fn chars_match_filter(
         Filter::SelfRef => group.id == source_id,
         Filter::Attacking => group.state.attacking.is_some(),
         Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
-        // The color/name/creature type the source chose as it entered (rule 607.2d); with no
-        // choice, nothing matches (rule 607.5a).
         Filter::ChosenColor => match battlefield
             .iter()
             .find(|g| g.id == source_id)
@@ -1489,12 +1424,8 @@ pub fn chars_match_filter(
         Filter::OwnedByPlayer(p) => group.state.owner.0 == *p,
         Filter::Token => matches!(group.state.kind, crate::object::ObjectKind::Token(_)),
         Filter::Commander => !group.state.commander_ids().is_empty(),
-        // Rule 700.9: a counter, an Equipment, or an Aura controlled by that permanent's controller.
         Filter::Modified => group.state.has_counters() || chars.modified_by_attachment,
-        // Rule 700.10: the permanent was the source of an activated ability this turn.
         Filter::FaceDown => group.state.face_down,
-        // A permanent has the alternative characteristics of an Adventure only through its card;
-        // spells and cards are checked where their card is known (rule 716.2a).
         Filter::HasAdventure | Filter::HasOmen | Filter::HasPrepareSpell => false,
         Filter::ActivatedThisTurn => group.state.activations_this_turn.values().any(|n| *n > 0),
         Filter::AttachedToSelf => {
@@ -1592,7 +1523,6 @@ pub fn chars_match_filter(
     }
 }
 
-/// Evaluates a static ability activation condition against current characteristics.
 #[allow(clippy::too_many_arguments)]
 pub fn eval_condition(
     cond: &Condition,
@@ -1655,8 +1585,6 @@ pub fn eval_condition(
         Condition::Compare { lhs, cmp, rhs } => {
             let left = match lhs {
                 Value::Fixed(q) => q.to_i64().unwrap_or(0),
-                // "As long as you're the monarch": with no monarch the effect does nothing
-                // (rule 726.5).
                 Value::PlayerStat {
                     stat: mtg_ir::PlayerStat::Monarch,
                     player: mtg_ir::obj_ref::PlayerRef::You,
@@ -1729,15 +1657,13 @@ pub fn eval_condition(
                 .is_some_and(|q| q.to_i64().unwrap_or(0) > 0),
             _ => false,
         },
-        Condition::WasKicked => crate::game::Game::static_was_kicked(cond, source, battlefield),
-        // Both depend on this turn's combat, which a static ability does not see.
+        Condition::WasKicked => crate::game::Game::static_was_kicked(source, battlefield),
         Condition::AttackedThisTurn | Condition::HadToAttack => false,
         Condition::AllTriggerConditionsThisTurn
         | Condition::AbilityResolvedThisTurn(_)
         | Condition::PaidAsEntered
         | Condition::CanMeldWith { .. }
         | Condition::ChoseWord(_) => false,
-        // Evaluated for objects outside the battlefield by the trigger code.
         Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,
         Condition::SourceNotInZones(zones) => !zones.contains(&mtg_ir::zone::ZoneKind::Battlefield),
     }
@@ -1771,8 +1697,6 @@ fn char_summary(chars: &ComputedCharacteristics, layer: Layer) -> String {
     }
 }
 
-/// Replaces a color word or a land type word that the abilities use as such, and no other
-/// use of the same letters (rule 612.2). Mana symbols and words used in another way stay.
 fn change_words_in_abilities(abilities: &mut Vec<mtg_ir::Ability>, from: &str, to: &str) {
     fn same(value: &str, from: &str) -> bool {
         value.eq_ignore_ascii_case(from)

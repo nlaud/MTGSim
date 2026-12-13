@@ -1,5 +1,3 @@
-//! Mana that can only be spent in some ways (rule 106.6).
-
 use crate::game::*;
 use crate::mana_pool::ManaPool;
 use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
@@ -7,7 +5,6 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::ManaRestriction;
 
 impl Game {
-    /// The state of the card a pending spell comes from, wherever it waits to be cast.
     pub(crate) fn pending_spell_state(&self, seat: usize, gid: GroupId) -> Option<ObjectState> {
         let player = &self.players[seat];
         player
@@ -19,7 +16,6 @@ impl Game {
             .map(|g| g.state.clone())
     }
 
-    /// The state of the spell a pending cast pays for, none for an ability.
     pub(crate) fn pending_cast_spell_state(&self, pending: &PendingCast) -> Option<ObjectState> {
         if pending.activation.is_some() || pending.action.is_some() {
             return None;
@@ -31,9 +27,6 @@ impl Game {
         Some(state)
     }
 
-    /// Gives a card the form it is cast in: the chosen face or half, both halves, the Adventure,
-    /// the prototype, or face down. The spell has only the characteristics of that form (rules
-    /// 601.3e, 708.4, 709.3b, 712.8 and 715.3b).
     pub(crate) fn set_cast_form(
         &self,
         state: &mut ObjectState,
@@ -55,7 +48,6 @@ impl Game {
         }
     }
 
-    /// Whether mana with this limit can pay for `spell`, or for an ability when there is none.
     pub(crate) fn restriction_allows(
         &self,
         seat: usize,
@@ -74,8 +66,6 @@ impl Game {
         }
     }
 
-    /// The restrictions of the mana in the seat's pool that allow paying for `spell`.
-    /// With no spell, nothing is allowed, as when paying for an ability.
     pub(crate) fn accepted_restrictions(
         &self,
         seat: usize,
@@ -91,7 +81,6 @@ impl Game {
             .collect()
     }
 
-    /// The pool of the seat as a payment for `spell` sees it.
     pub(crate) fn spendable_pool(&self, seat: usize, spell: Option<&ObjectState>) -> ManaPool {
         let accepted = self.accepted_restrictions(seat, spell);
         self.players[seat]
@@ -99,12 +88,10 @@ impl Game {
             .spendable(&|r| accepted.contains(r))
     }
 
-    /// A card that is not yet anywhere: the state a spell of this card would have.
     pub(crate) fn card_spell_state(seat: usize, card_id: &str) -> ObjectState {
         ObjectState::new_card(card_id, PlayerId(seat))
     }
 
-    /// Pays `cost` from the seat's pool for `spell`. Returns the life that Phyrexian symbols cost.
     pub(crate) fn pay_pool_for(
         &mut self,
         seat: usize,

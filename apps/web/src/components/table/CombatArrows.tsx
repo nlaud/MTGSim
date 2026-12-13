@@ -4,7 +4,6 @@ import { center, edgePoint } from './arrowGeometry';
 import type { Point } from './arrowGeometry';
 import type { CombatLink } from './combatLinks';
 
-/** An arrow to draw. Where it goes is kept apart, since it changes on every frame. */
 interface DrawnArrow {
   key: string;
   role: CombatLink['role'];
@@ -16,13 +15,11 @@ interface Ends {
   to: Point;
 }
 
-/** The tile of a pile, or of one part of it. Without a part, the rest of the pile. */
 function tileFace(id: GroupId, part?: string): Element | null {
   const tile = `.bf-tile[data-group-id="${id.toString()}"]`;
   if (part !== undefined) {
     return document.querySelector(`${tile}[data-part-key="${part}"] .face`);
   }
-  // A pile picked whole has no rest, and shows as its part.
   return (
     document.querySelector(`${tile}:not([data-part]) .face`) ??
     document.querySelector(`${tile} .face`)
@@ -40,10 +37,6 @@ function element(to: CombatLink['to']): Element | null {
   );
 }
 
-/**
- * Where the aimed arrow ends: on what it can be placed on under the pointer, an attacker for a
- * blocker or a defending player for an attacker, or else at the pointer.
- */
 function aimEnd(from: DOMRect, pointer: Point, role: CombatLink['role']): Point | null {
   const under = document.elementFromPoint(pointer.x, pointer.y);
   const header = under?.closest('.seat-header.target-legal, .who.target-legal');
@@ -55,7 +48,6 @@ function aimEnd(from: DOMRect, pointer: Point, role: CombatLink['role']): Point 
     const b = onto.getBoundingClientRect();
     return edgePoint(b, center(from));
   }
-  // Nothing to draw while the pointer is still over the creature itself.
   const inside =
     pointer.x >= from.left &&
     pointer.x <= from.right &&
@@ -66,22 +58,12 @@ function aimEnd(from: DOMRect, pointer: Point, role: CombatLink['role']): Point 
 
 interface CombatArrowsProps {
   links: CombatLink[];
-  /**
-   * A creature in hand, a blocker or an attacker: an arrow leaves it and follows the pointer
-   * until it is placed.
-   */
   aimFrom?: GroupId | null | undefined;
   aimRole?: CombatLink['role'] | undefined;
 }
 
-/**
- * Arrows from each attacker to the player it attacks, and from each blocker to the attacker
- * it blocks. They follow the cards while the cards move.
- */
 export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: CombatArrowsProps) {
   const [arrows, setArrows] = useState<DrawnArrow[]>([]);
-  // The ends are written straight to the lines in the frame that measured them. Through React
-  // state they would show a frame or more late, and an arrow would come off a charging creature.
   const ends = useRef(new Map<string, Ends>());
   const lines = useRef(new Map<string, SVGLineElement>());
 
@@ -96,7 +78,6 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
     }
   };
 
-  // New lines get their ends before the browser paints them.
   useLayoutEffect(place);
 
   useEffect(() => {
@@ -122,7 +103,6 @@ export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: Comba
         next.push({ key, role: link.role, pending: link.pending });
         at.set(key, { from: edgePoint(a, center(b), 2), to: edgePoint(b, center(a)) });
       });
-      // The blocker's own tile, not a part of it that already blocks.
       const aimEl = aimFrom === null ? null : tileFace(aimFrom);
       if (aimEl && pointer) {
         const a = aimEl.getBoundingClientRect();

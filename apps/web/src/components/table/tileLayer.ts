@@ -1,21 +1,13 @@
-/**
- * A copy of a battlefield tile's face, with its art, name and power and toughness, for a
- * card that flies to or from the tile. The copy keeps the tile's own size and is scaled to
- * fit the flying box, so its text shows, sharp and in place, the whole way.
- */
 export interface TileLayer {
   el: HTMLElement;
-  /** The size of the tile's face, which the copy is drawn at. */
   size: DOMRect;
 }
 
-/** Copies the face of a tile while it shows, sized as it shows. */
 export function copyTileFace(tile: HTMLElement): TileLayer | null {
   const face = tile.querySelector<HTMLElement>('.face');
   if (!face) return null;
   const size = face.getBoundingClientRect();
   const layer = document.createElement('div');
-  // The tile class gives the copy the tile's styles, outside the table.
   layer.className = 'bf-tile flying-tile-face';
   layer.setAttribute('aria-hidden', 'true');
   const style = getComputedStyle(tile);
@@ -28,10 +20,6 @@ export function copyTileFace(tile: HTMLElement): TileLayer | null {
   return { el: layer, size };
 }
 
-/**
- * Puts a tile copy in a flying box that moves from `from` to `to` with `timing`, scaled so
- * it fills the box at every moment. Both scale with the same easing, so they stay matched.
- */
 export function flyTileLayer(
   box: HTMLElement,
   layer: TileLayer,

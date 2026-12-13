@@ -1,5 +1,3 @@
-//! Replay viewer session registry and API handlers.
-
 use crate::games::{shown_full_view, shown_seat_view};
 use crate::{AppState, error_response};
 use axum::body::Bytes;
@@ -18,7 +16,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SESSION_TTL: Duration = Duration::from_secs(3600);
 
-/// Response returned when a replay file is uploaded and a session is created.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -28,7 +25,6 @@ pub struct CreateReplayResponse {
     pub total_steps: usize,
 }
 
-/// One entry in the replay timeline.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -42,7 +38,6 @@ pub struct TimelineEntry {
     pub label: String,
 }
 
-/// The game state view in a frame: full information or one seat's perspective.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(untagged)]
 #[ts(export)]
@@ -51,7 +46,6 @@ pub enum ReplayFrameView {
     Seat(SeatView),
 }
 
-/// Response returned for a single frame at a decision step.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -65,7 +59,6 @@ pub struct ReplayFrameResponse {
     pub decision_request: Option<DecisionRequest>,
 }
 
-/// Query parameters for fetching a replay frame.
 #[derive(Debug, Deserialize)]
 pub struct ReplayFrameQuery {
     pub at: Option<usize>,
@@ -78,7 +71,6 @@ pub enum ReplayViewer {
     Seat(usize),
 }
 
-/// Produces a concise label for a decision made in the game.
 pub fn decision_label(decision: &Decision, game: &Game) -> String {
     match decision {
         Decision::Concede { seat } => format!("Seat {} concedes", seat + 1),
@@ -232,7 +224,6 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
     }
 }
 
-/// An active in-memory replay session with timeline and periodic checkpoints.
 pub struct ReplaySession {
     pub id: String,
     pub replay: ReplayFile,
@@ -297,7 +288,6 @@ impl ReplaySession {
         })
     }
 
-    /// Reconstructs the exact game state after `at` decisions have been submitted.
     pub fn get_frame(&self, at: usize) -> Result<Game, String> {
         if at > self.total_steps {
             return Err(format!(
@@ -327,7 +317,6 @@ impl ReplaySession {
     }
 }
 
-/// Registry of all active replay sessions.
 #[derive(Clone, Default)]
 pub struct ReplayRegistry {
     sessions: Arc<Mutex<HashMap<String, Arc<ReplaySession>>>>,
@@ -396,9 +385,6 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
-/// Handles `POST /api/replays`. The body is a JSON `ReplayFile`, an `.mtgr` file or an `.mtgpack`
-/// file, told apart by the header bytes. A file starts a session; a pack answers with its header
-/// and an id, and its games are listed and opened through `/api/packs/{id}`.
 pub async fn handle_replay_create(State(state): State<AppState>, body: Bytes) -> Response {
     if body.starts_with(b"MTGPACK") {
         let parsed = tokio::task::spawn_blocking(move || PackReader::from_bytes(&body)).await;
@@ -434,7 +420,6 @@ pub async fn handle_replay_create(State(state): State<AppState>, body: Bytes) ->
     crate::runs::create_session(state, file).await
 }
 
-/// Handles `GET /api/replays/{id}/file`: the session's replay as a JSON `ReplayFile`.
 pub async fn handle_replay_file(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -445,7 +430,6 @@ pub async fn handle_replay_file(
     Json(&session.replay).into_response()
 }
 
-/// Handles `GET /api/replays/{id}/timeline`.
 pub async fn handle_replay_timeline(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -457,7 +441,6 @@ pub async fn handle_replay_timeline(
     Json(&session.timeline).into_response()
 }
 
-/// Handles `GET /api/replays/{id}/frame?at=<k>&view=full|<seat>`.
 pub async fn handle_replay_frame(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,

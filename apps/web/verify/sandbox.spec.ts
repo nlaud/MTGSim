@@ -39,14 +39,12 @@ test('the Sandbox tools: tokens, moving cards, life, and rewind', async ({ page 
     panel,
   );
 
-  // A huge pile of tokens.
   await page.locator('#token-name').fill('Synthetic Insect');
   const creature = page.getByRole('checkbox', { name: 'Creature' });
   if (!(await creature.isChecked())) await creature.click();
   await page.locator('#token-seat').selectOption(me.toString());
   const create = page.getByRole('button', { name: 'Create tokens' });
 
-  // A count that is not a whole number of 1 or more says what is wrong, and makes nothing.
   const qty = page.locator('#token-qty');
   await qty.fill('1.5');
   await create.click();
@@ -81,7 +79,6 @@ test('the Sandbox tools: tokens, moving cards, life, and rewind', async ({ page 
     'A trillion tokens share one tile. The count is short, x1T, and its tooltip has the full number.',
   );
 
-  // A click on a permanent opens the move form.
   await moveCard(page, CARD.forest, 'hand', 'battlefield', me, '2');
   await page.locator('.bf-tile', { hasText: 'Synthetic Forest' }).first().click();
   const popover = page.locator('.move-popover');
@@ -94,7 +91,6 @@ test('the Sandbox tools: tokens, moving cards, life, and rewind', async ({ page 
     'A click on a card in the Sandbox view moves it to another zone.',
     popover,
   );
-  // More cards than the pile has keeps the form open and says how many there are.
   await popover.locator('#move-qty').fill('99');
   await popover.getByRole('button', { name: 'Move' }).click();
   await expect(popover.locator('#move-qty-error')).toHaveText('There are only 2.');
@@ -108,7 +104,6 @@ test('the Sandbox tools: tokens, moving cards, life, and rewind', async ({ page 
   );
   await page.keyboard.press('Escape');
 
-  // A click on a life total edits it in place.
   const header = page.getByLabel('Seat 1 information', { exact: true });
   const lifeTotal = header.getByLabel(/^Life:/);
   await hoverShot(
@@ -137,7 +132,6 @@ test('the Sandbox tools: tokens, moving cards, life, and rewind', async ({ page 
     panel,
   );
 
-  // A rewind opens the earlier copy of the game in the Sandbox view again.
   const rewindTitle = page.locator('.sandbox-rewind .sandbox-section-title');
   const decisions = Number(/\/ (\d+)\)/.exec(await rewindTitle.innerText())?.[1]);
   expect(decisions).toBeGreaterThan(1);
@@ -167,8 +161,6 @@ for (const [width, height] of SIZES) {
   }) => {
     await page.setViewportSize({ width, height });
     await startSandboxGame(page, [DECK, DECK, DECK, DECK]);
-    // Every seat puts the first pile of its hand on the battlefield: creatures in the lanes,
-    // under the row of hand cards that the Sandbox view shows for every opponent.
     for (let seat = 0; seat < 4; seat++) {
       const view = (await currentView(page)) as FullView;
       const group = view.players[seat]?.hand[0];
@@ -187,7 +179,6 @@ for (const [width, height] of SIZES) {
     }
     const lanes = page.locator('.other-seats .bf-tile');
     await expect(lanes.first()).toBeVisible();
-    // Each tile of an opponent fits in its lane: nothing of it is cut off.
     for (const tileBox of await lanes.all()) {
       const fits = await tileBox.evaluate((el) => {
         const row = el.closest('.row');

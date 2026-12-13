@@ -1,5 +1,3 @@
-//! Bot API, random bot, single game runner, deck loading, and fake-scryfall fixtures.
-
 use crate::common;
 
 use common::{TestContext, setup_test_environment};
@@ -13,7 +11,6 @@ use mtg_sim::decks::{build_catalog_for_decks, load_deck};
 use mtg_sim::runner::{GameCaps, play_game};
 
 fn create_sample_decks(ctx: &TestContext) {
-    // 1. Text deck
     let green_txt = "Deck\n20 Synthetic Forest\n20 Synthetic Bear\n";
     std::fs::write(
         ctx.data_dir.join("decks").join("synthetic-green.txt"),
@@ -21,7 +18,6 @@ fn create_sample_decks(ctx: &TestContext) {
     )
     .expect("write green deck");
 
-    // 2. Json metadata deck
     let red_deck = mtg_cards::deck_store::DeckMetadata {
         name: "Synthetic Red".to_string(),
         format: FormatKey::Freeform,
@@ -55,22 +51,18 @@ async fn test_deck_loading_and_unsupported_rejection() {
     let ctx = setup_test_environment().await;
     create_sample_decks(&ctx);
 
-    // Load from slug (.txt)
     let green = load_deck("synthetic-green", &ctx.data_dir, &ctx.db).expect("load green");
     assert_eq!(green.cards.len(), 40);
 
-    // Load from slug (.json)
     let red = load_deck("synthetic-red", &ctx.data_dir, &ctx.db).expect("load red");
     assert_eq!(red.name, "Synthetic Red");
     assert_eq!(red.cards.len(), 40);
 
-    // Load directly from path
     let green_path = ctx.data_dir.join("decks").join("synthetic-green.txt");
     let loaded_path =
         load_deck(green_path.to_str().unwrap(), &ctx.data_dir, &ctx.db).expect("load from path");
     assert_eq!(loaded_path.cards.len(), 40);
 
-    // Build catalog
     let catalog = build_catalog_for_decks(&ctx.db, &[green, red]).expect("build catalog");
     assert!(
         catalog
@@ -125,14 +117,12 @@ async fn test_candidates_and_all_legal_decisions_for_2_3_4_seats() {
                     break;
                 }
 
-                // 1. Candidate decisions are never empty
                 let candidates = candidate_decisions(&game);
                 assert!(
                     !candidates.is_empty(),
                     "player_count {player_count}, step {steps}: candidate list must never be empty for {req:?}"
                 );
 
-                // 2. Every candidate is legal
                 for c in &candidates {
                     assert!(
                         is_legal(&game, c),
@@ -140,7 +130,6 @@ async fn test_candidates_and_all_legal_decisions_for_2_3_4_seats() {
                     );
                 }
 
-                // 3. First 1,000 items of all_legal_decisions are legal
                 let mut legal_count = 0;
                 for (idx, d) in all_legal_decisions(&game).take(1000).enumerate() {
                     assert!(
@@ -154,7 +143,6 @@ async fn test_candidates_and_all_legal_decisions_for_2_3_4_seats() {
                     "player_count {player_count}, step {steps}: all_legal_decisions must yield at least one legal decision"
                 );
 
-                // Step forward using a random candidate
                 let pick = bot_rng.next_bounded(candidates.len() as u64) as usize;
                 game.submit(candidates[pick].clone())
                     .expect("submit candidate");
@@ -218,7 +206,6 @@ async fn test_play_game_runs_to_completion_or_cap() {
         assert!(record.turns > 0);
         assert_eq!(record.decision_list.len(), record.decisions as usize);
 
-        // Verify placements
         let winner_count = record.seats.iter().filter(|s| s.placement == 1).count();
         assert!(
             winner_count >= 1,

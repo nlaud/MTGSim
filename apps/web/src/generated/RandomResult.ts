@@ -2,26 +2,11 @@
 import type { CoinSide } from "./CoinSide";
 import type { RandomKind } from "./RandomKind";
 
-/**
- * One coin flip or die roll the table shows (rules 705, 706).
- */
-export type RandomResult = { seq: number, seat: number, kind: RandomKind, 
-/**
- * The side a coin landed on.
- */
-coin: CoinSide | null, 
+export type RandomResult = { seq: number, seat: number, kind: RandomKind, coin: CoinSide | null, 
 /**
  * Whether the flipper won a called flip.
  */
-won: boolean | null, 
-/**
- * The number of sides of a die.
- */
-sides: number, 
-/**
- * The die's natural roll.
- */
-natural: number, 
+won: boolean | null, sides: number, natural: number, 
 /**
  * The die's result after modifiers.
  */

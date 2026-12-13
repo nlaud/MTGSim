@@ -1,9 +1,3 @@
-//! Dungeon cards and venturing into the dungeon (rule 309, rule 701.49).
-//!
-//! A dungeon card begins outside the game and is brought into the command zone by the first
-//! venture. The venture marker is the `venture_room` of the card in the command zone. Moving the
-//! marker into a room triggers that room's ability, which goes on the stack like any trigger.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
@@ -14,13 +8,10 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
 use serde::{Deserialize, Serialize};
 
-/// A dungeon card in the command zone with the room of its venture marker, for the table
-/// (rule 309.4).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct DungeonView {
-    /// The dungeon card in the command zone.
     pub group: GroupId,
     pub owner: usize,
     pub card_id: String,
@@ -30,8 +21,6 @@ pub struct DungeonView {
     pub rooms: Vec<RoomView>,
 }
 
-/// A room of a dungeon card: its name, the rooms its arrows point to and whether the engine
-/// can carry out its ability.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -43,7 +32,6 @@ pub struct RoomView {
 }
 
 impl Game {
-    /// The dungeon cards in the command zone, for the views.
     pub fn dungeon_views(&self) -> Vec<DungeonView> {
         self.command
             .groups
@@ -75,8 +63,6 @@ impl Game {
             .collect()
     }
 
-    /// The dungeon card a seat owns in the command zone, with the room its marker is in
-    /// (rule 309.3).
     pub(crate) fn dungeon_of(&self, seat: usize) -> Option<(GroupId, usize)> {
         self.command.groups.iter().find_map(|g| {
             let room = g.state.venture_room?;
@@ -98,19 +84,16 @@ impl Game {
             .unwrap_or_default()
     }
 
-    /// The seat ventures into the dungeon (rules 701.49a, 309.5).
     pub(crate) fn venture(&mut self, seat: usize) {
         self.venture_into(seat, None);
     }
 
-    /// The seat ventures into the dungeon or a named dungeon type (rules 701.49a, 701.49d).
     pub(crate) fn venture_into(&mut self, seat: usize, subtype: Option<&str>) {
         match self.dungeon_of(seat) {
             None => self.start_dungeon(seat, subtype),
             Some((dungeon, room)) => {
                 let exits = self.dungeon_exits(dungeon, room);
                 match exits[..] {
-                    // Rule 309.5b: the marker is on the bottommost room.
                     [] => {
                         self.remove_dungeon(dungeon);
                         self.start_dungeon(seat, subtype);
@@ -128,7 +111,6 @@ impl Game {
         }
     }
 
-    /// Brings a dungeon card the seat owns into the command zone (rules 309.2a, 701.49d).
     fn start_dungeon(&mut self, seat: usize, subtype: Option<&str>) {
         let mut options: Vec<String> = Vec::new();
         for id in &self.players[seat].dungeons_outside {
@@ -140,8 +122,6 @@ impl Game {
                 options.push(id.clone());
             }
         }
-        // A dungeon card is not part of a deck (rule 309.2a), so a player whose deck lists none
-        // that fits chooses among all of them.
         if options.is_empty() {
             options = self.catalog.dungeons(subtype);
         }
@@ -153,7 +133,6 @@ impl Game {
     }
 
     fn bring_dungeon_into_game(&mut self, seat: usize, card_id: &str) {
-        // Rule 309.4a: the marker starts on the topmost room.
         let mut state = ObjectState::new_card(card_id, PlayerId(seat));
         state.venture_room = Some(0);
         let gid = self.gen_group_id();
@@ -168,8 +147,6 @@ impl Game {
         self.queue_room_ability(seat, dungeon, room);
     }
 
-    /// Rule 309.4c: moving the marker into a room triggers the ability of the room. Its
-    /// controller is the player who moved the marker.
     fn queue_room_ability(&mut self, seat: usize, dungeon: GroupId, room: usize) {
         let Some(group) = self.command.find(dungeon) else {
             return;
@@ -195,8 +172,6 @@ impl Game {
                 types: None,
             })),
             ability_index: room,
-            // The trigger condition is not printed on the card, so nothing ever matches this
-            // one: it only describes the ability that is already on its way to the stack.
             ability: TriggeredAbility {
                 trigger: Trigger::Phase {
                     step: StepPattern::BeginningOfUpkeep,
@@ -217,7 +192,6 @@ impl Game {
         });
     }
 
-    /// The dungeon card leaves the game and its owner completes the dungeon (rule 309.7).
     fn remove_dungeon(&mut self, dungeon: GroupId) {
         let Some(at) = self.command.groups.iter().position(|g| g.id == dungeon) else {
             return;
@@ -226,9 +200,6 @@ impl Game {
         self.players[state.owner.0].dungeons_completed += 1;
     }
 
-    /// The state-based action of rule 309.6: a dungeon whose marker is on its bottommost room
-    /// is removed from the game, unless one of its room abilities is still waiting or on the
-    /// stack. Returns true when a dungeon was removed.
     pub(crate) fn remove_finished_dungeons(&mut self) -> bool {
         let done: Vec<GroupId> = self
             .command

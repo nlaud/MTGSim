@@ -9,7 +9,6 @@ use std::io::{Read, Write};
 pub const MTGR_HEADER_MAGIC: &[u8; 4] = b"MTGR";
 pub const MTGR_VERSION_1: u8 = 1;
 
-/// Encodes a ReplayFile into the compressed .mtgr binary format.
 pub fn encode_replay(file: &ReplayFile) -> Vec<u8> {
     let compact = CompactReplayFile::from_replay_file(file);
     let json_bytes = serde_json::to_vec(&compact).expect("serialization to JSON");
@@ -24,7 +23,6 @@ pub fn encode_replay(file: &ReplayFile) -> Vec<u8> {
     output
 }
 
-/// Decodes a ReplayFile from the compressed .mtgr binary format.
 pub fn decode_replay(bytes: &[u8]) -> Result<ReplayFile, ReplayError> {
     if bytes.len() < 5 {
         return Err(ReplayError::InvalidHeader {

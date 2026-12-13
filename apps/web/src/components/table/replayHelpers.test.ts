@@ -27,13 +27,6 @@ function makeEntry(
 }
 
 describe('replayHelpers', () => {
-  // Timeline layout:
-  // step 0, 1: Turn 1, beginning
-  // step 2, 3: Turn 1, preCombatMain
-  // step 4: Turn 1, ending
-  // step 5, 6: Turn 2, beginning
-  // step 7: Turn 2, preCombatMain
-  // totalSteps = 8
   const sampleTimeline: TimelineEntry[] = [
     makeEntry(0, 1, 'beginning', 'untap'),
     makeEntry(1, 1, 'beginning', 'upkeep'),

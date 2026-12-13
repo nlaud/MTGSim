@@ -2,7 +2,4 @@
 import type { DefenderSpec } from "./DefenderSpec";
 import type { TargetSpec } from "./TargetSpec";
 
-/**
- * How a permanent joins combat without being declared (rules 506.3 and 508.4).
- */
 export type CombatEntry = { "attacking": { tapped: boolean, defender: DefenderSpec, } } | { "blocking": { attacker: TargetSpec, } };

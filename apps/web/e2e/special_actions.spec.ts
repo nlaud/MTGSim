@@ -14,7 +14,6 @@ import {
 } from './table_helpers';
 
 const DECK = 'Special Actions Deck';
-// The opponent has nothing to do at instant speed, so they pass by themselves.
 const OPPONENT_DECK = 'Special Actions Opponent Deck';
 
 test.beforeAll(async ({ request }) => {
@@ -43,7 +42,6 @@ test('a card in hand with a discard action asks whether to cast or discard it', 
   await clickHandCard(page, 'Synthetic Vulture');
   const dialog = page.getByRole('dialog', { name: 'Synthetic Vulture' });
   await expect(dialog.getByRole('button', { name: 'Cast it' })).toBeVisible();
-  // The enlarged card of the hover does not stay open behind the dialog.
   await expect(page.locator('.zoom.show')).toHaveCount(0);
   await takeScreenshot(page, 'special-discard.png');
   await dialog.getByRole('button', { name: 'Discard it' }).click();
@@ -64,7 +62,6 @@ test('a click on the permanent of another player pays to ignore its ability', as
   const barrier = tile(page, 'other', 'Synthetic Barrier');
   await barrier.click();
 
-  // The seat that paid may put creatures onto the battlefield this turn.
   await clickHandCard(page, 'Synthetic Vulture');
   await page.getByRole('button', { name: 'Cast it' }).click();
   await passOnce(page);

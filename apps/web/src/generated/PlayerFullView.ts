@@ -6,29 +6,10 @@ import type { GroupView } from "./GroupView";
 import type { ManaPool } from "./ManaPool";
 import type { Qty } from "./Qty";
 
-/**
- * A player's full state in a full-information view.
- */
 export type PlayerFullView = { seat: number, life: Qty, manaPool: ManaPool, hand: Array<Group>, library: Array<Group>, graveyard: Array<Group>, 
 /**
  * The cards outside the hand this player has a way to cast, such as a card with flashback
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
  * can cast them now or not. Each names a group of the graveyard or exile.
  */
-castableOutsideHand: Array<GroupId>, 
-/**
- * Whether this player has left the game: they lost or conceded (rule 800.4a).
- */
-hasLeft: boolean, 
-/**
- * The player who controls this player during the turn that is under way (rule 724.1).
- */
-controlledBy: number | null, 
-/**
- * Counters on this player, such as poison, energy and rad counters (rule 122.1).
- */
-counters?: { [key in CounterKind]?: Qty }, 
-/**
- * Cards revealed from this player's opening hand until the first turn begins (rule 103.6b).
- */
-revealedOpeningHand?: Array<GroupView>, };
+castableOutsideHand: Array<GroupId>, hasLeft: boolean, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedOpeningHand?: Array<GroupView>, };

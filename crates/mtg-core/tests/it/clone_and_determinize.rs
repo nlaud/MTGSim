@@ -49,7 +49,6 @@ fn setup_mid_game() -> Game {
     )
     .expect("game new");
 
-    // Put 6 lands and 4 creatures on battlefield
     for p in 0..2 {
         for _ in 0..6 {
             let gid = game.gen_group_id();
@@ -71,7 +70,6 @@ fn setup_mid_game() -> Game {
         }
     }
 
-    // Add continuous effects
     for i in 0..5 {
         let eff_id = game.gen_effect_id();
         game.add_continuous_effect(ContinuousEffectRecord {
@@ -89,7 +87,6 @@ fn setup_mid_game() -> Game {
         });
     }
 
-    // Populate characteristics cache
     for g in &game.battlefield.groups {
         let _ = game.compute_characteristics(g);
     }
@@ -102,7 +99,6 @@ fn setup_mid_game() -> Game {
 fn test_measure_game_clone_mid_game() {
     let game = setup_mid_game();
 
-    // Warm up
     for _ in 0..100 {
         let _ = game.clone();
     }
@@ -130,10 +126,8 @@ fn test_determinize_invariants_and_seat_view() {
     for seat in 0..2 {
         let det = game.determinize(seat, &mut rng);
 
-        // Invariants pass
         assert!(check_game_invariants(&det).is_ok());
 
-        // Seat view of `seat` is identical before and after
         assert_eq!(game.seat_view(seat), det.seat_view(seat));
     }
 }

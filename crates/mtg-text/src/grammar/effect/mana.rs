@@ -1,5 +1,3 @@
-//! Parser for the add-mana verb family.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::object_phrase::parse_value;
@@ -18,14 +16,12 @@ pub(crate) fn any_color_options() -> Vec<ManaColor> {
     ]
 }
 
-/// Reads mana color symbols joined by "or", "and/or", "and" and commas: "{R} or {G}".
 pub(crate) fn parse_symbol_options(stream: &mut TokenStream) -> Vec<ManaColor> {
     let mut options: Vec<ManaColor> = Vec::new();
     loop {
         let Some(Token::Mana(cost)) = stream.peek_token() else {
             break;
         };
-        // Only a single symbol names one color to choose; "{W}{B}" is two mana.
         if cost.mana_value() != 1 || !cost.hybrid.is_empty() {
             break;
         }
@@ -50,12 +46,6 @@ pub(crate) fn parse_symbol_options(stream: &mut TokenStream) -> Vec<ManaColor> {
     options
 }
 
-/// Parses what follows "Add": one general mana production.
-///
-/// - concrete symbols: "{B}{B}{B}"
-/// - a choice of symbols: "{R} or {G}"
-/// - "one mana of any color", "three mana of any one color"
-/// - "two mana in any combination of colors", "... of {R} and/or {G}"
 pub(crate) fn parse_add_mana(
     stream: &mut TokenStream,
     player: SubjectAst,
@@ -97,7 +87,6 @@ pub(crate) fn parse_add_mana(
         });
     }
     stream.restore(cp_chosen);
-    // "one mana of either of the circled colors" / "one mana of either circled color" (rule 207.5)
     let cp_circled = stream.checkpoint();
     if stream.match_word("of")
         && stream.match_word("either")
@@ -120,7 +109,6 @@ pub(crate) fn parse_add_mana(
         } else {
             ChoiceMode::AnyCombination
         };
-        // "any color that a land an opponent controls could produce" (rule 106.7)
         let cp_could = stream.checkpoint();
         let any_type = stream.peek_word() == Some("type");
         if (any_type || stream.peek_word() == Some("color")) && amount == ValueAst::Fixed(1) {

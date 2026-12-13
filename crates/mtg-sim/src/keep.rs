@@ -1,5 +1,3 @@
-//! Replay keep policies and the pack writer thread.
-
 use crate::runner::{GameRecord, splitmix64};
 use mtg_core::decision::Decision;
 use mtg_replay::{PackHeader, PackWriter, ReplayError, ReplayMeta};
@@ -9,13 +7,10 @@ use std::str::FromStr;
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::thread::JoinHandle;
 
-/// Salt that separates the sample hash from the per game seeds.
 const SAMPLE_SALT: u64 = 0x5851_f42d_4c95_7f2d;
 
-/// One term of a `filter:` keep policy. All terms of a filter must match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilterTerm {
-    /// The sole winner played the deck with this slug.
     Winner(String),
     TurnsAtLeast(u32),
     TurnsAtMost(u32),
@@ -25,12 +20,10 @@ pub enum FilterTerm {
     Seats(usize),
 }
 
-/// Which games of a run keep a replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeepPolicy {
     All,
     None,
-    /// A deterministic sample of this many games, chosen from the run seed.
     Sample(u64),
     Filter(Vec<FilterTerm>),
 }
@@ -98,7 +91,6 @@ fn parse_term(term: &str) -> Result<FilterTerm, String> {
     }
 }
 
-/// Decides which games keep a replay.
 #[derive(Clone, Debug)]
 pub struct Keeper {
     policy: KeepPolicy,
@@ -107,7 +99,6 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    /// `deck_slugs` is indexed by the deck table index of the run.
     pub fn new(policy: KeepPolicy, run_seed: u64, games: u64, deck_slugs: Vec<String>) -> Self {
         let sample = match &policy {
             KeepPolicy::Sample(n) => sample_games(run_seed, games, *n),
@@ -155,7 +146,6 @@ impl Keeper {
     }
 }
 
-/// The `n` games of a run of `games` games with the smallest hash of the run seed.
 pub fn sample_games(run_seed: u64, games: u64, n: u64) -> HashSet<u64> {
     if n >= games {
         return (0..games).collect();
@@ -171,7 +161,6 @@ pub fn sample_games(run_seed: u64, games: u64, n: u64) -> HashSet<u64> {
     keyed[..n].iter().map(|&(_, g)| g).collect()
 }
 
-/// The pack index entry of a game record.
 pub fn meta_from_record(r: &GameRecord) -> ReplayMeta {
     ReplayMeta {
         game: r.game,
@@ -193,10 +182,6 @@ enum Item {
     Skip,
 }
 
-/// A writer thread that stores kept games in a `.mtgpack` file in game number order.
-///
-/// Every game of the run must be reported with [`PackSink::offer`], kept or not,
-/// so the thread can write in game order and a run gives the same file every time.
 pub struct PackSink {
     tx: SyncSender<(u64, Item)>,
     handle: JoinHandle<Result<u64, ReplayError>>,
@@ -237,7 +222,6 @@ impl PackSink {
         Ok(Self { tx, handle })
     }
 
-    /// Reports one finished game. The decisions are written when `keep` is true.
     pub fn offer(&self, record: &GameRecord, keep: bool) {
         let item = if keep {
             Item::Keep(Box::new((
@@ -247,11 +231,9 @@ impl PackSink {
         } else {
             Item::Skip
         };
-        // A send error means the writer failed; `finish` reports it.
         let _ = self.tx.send((record.game, item));
     }
 
-    /// Waits for the writer and returns how many games it wrote.
     pub fn finish(self) -> Result<u64, ReplayError> {
         drop(self.tx);
         self.handle

@@ -1,5 +1,3 @@
-//! The fake Scryfall HTTP server: routes, handlers and the test server handle.
-
 use crate::*;
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -26,13 +24,10 @@ pub struct ServerState {
     pub bulk_downloads_count: usize,
     pub image_downloads_count: usize,
     pub named_lookups_count: usize,
-    /// Each bulk file request, with the byte it starts at.
     pub bulk_requests: Vec<(String, usize)>,
-    /// A planned stall for the next requests of one bulk file.
     pub stall: Option<BulkStall>,
 }
 
-/// Makes the next `times` requests of `file` send `after_bytes` bytes and then stall.
 #[derive(Debug, Clone)]
 pub struct BulkStall {
     pub file: String,
@@ -118,7 +113,6 @@ async fn handle_bulk_file(
     AxumPath(file): AxumPath<String>,
     headers: HeaderMap,
 ) -> Response {
-    // "Range: bytes=N-" asks for the file from byte N, the way a resumed download does.
     let range_start = headers
         .get(header::RANGE)
         .and_then(|v| v.to_str().ok())
@@ -145,7 +139,7 @@ async fn handle_bulk_file(
     let all_cards = build_synthetic_cards(&base_url);
     let bytes = match file.as_str() {
         "oracle_cards.jsonl.gz" => {
-            // Distinct cards by oracle_id. Like the real file, it includes token cards.
+            // Like the real file, it includes token cards.
             let mut seen = std::collections::HashSet::new();
             let mut list = Vec::new();
             for c in all_cards {
@@ -180,7 +174,6 @@ async fn handle_bulk_file(
     };
 
     let body = match stall_after {
-        // Send the first bytes, then keep the connection open with no more data.
         Some(after) => Body::from_stream(StallingBody {
             head: Some(rest.slice(..after.min(rest.len()))),
         }),
@@ -197,8 +190,6 @@ async fn handle_bulk_file(
     response
 }
 
-/// A response body that sends its head and then never sends anything again, like a connection
-/// that stalls.
 struct StallingBody {
     head: Option<Bytes>,
 }
@@ -209,7 +200,6 @@ impl futures_core::Stream for StallingBody {
     fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         match self.head.take() {
             Some(head) => Poll::Ready(Some(Ok(head))),
-            // Never ready, and no wake-up: the client sees a silent connection.
             None => Poll::Pending,
         }
     }
@@ -400,7 +390,6 @@ impl FakeScryfallServer {
         self.addr
     }
 
-    /// Makes the next `times` requests of the bulk file `file` stall after `after_bytes` bytes.
     pub fn stall_bulk_file(&self, file: &str, after_bytes: usize, times: u32) {
         let mut guard = self.state.lock().expect("lock state");
         guard.stall = Some(BulkStall {
@@ -410,7 +399,6 @@ impl FakeScryfallServer {
         });
     }
 
-    /// Each bulk file request so far, with the byte it started at.
     pub fn bulk_requests(&self) -> Vec<(String, usize)> {
         self.state.lock().expect("lock state").bulk_requests.clone()
     }

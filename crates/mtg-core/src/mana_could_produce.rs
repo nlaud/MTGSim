@@ -1,5 +1,3 @@
-//! Mana of a type that permanents "could produce" (rules 106.5 and 106.7).
-
 use crate::game::*;
 use crate::object::GroupId;
 use mtg_ir::Filter;
@@ -82,7 +80,6 @@ impl Game {
                 }
             }
         }
-        // Follow the abilities that look at other permanents until nothing changes.
         loop {
             let mut changed = false;
             for (who, controller, f) in &looking {

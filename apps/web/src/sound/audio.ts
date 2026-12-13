@@ -19,7 +19,6 @@ export interface SoundParams {
 let audioContext: AudioContext | null = null;
 const lastVariations = new Map<SoundKind, SoundVariation>();
 
-/** Returns the shared AudioContext, creating it lazily on first access. */
 export function getAudioContext(): AudioContext | null {
   if (!audioContext) {
     try {
@@ -31,12 +30,10 @@ export function getAudioContext(): AudioContext | null {
   return audioContext;
 }
 
-/** Injects an AudioContext for unit tests. */
 export function setAudioContextForTesting(ctx: AudioContext | null): void {
   audioContext = ctx;
 }
 
-/** Resumes the AudioContext if it is suspended. */
 export function resumeAudioContext(): void {
   const ctx = getAudioContext();
   if (ctx?.state === 'suspended') {
@@ -44,16 +41,10 @@ export function resumeAudioContext(): void {
   }
 }
 
-/** Resets variation history, for unit tests. */
 export function resetVariationsForTesting(): void {
   lastVariations.clear();
 }
 
-/**
- * Generates random variations: pitch (about +-5%), volume (+-10%), length (+-10%),
- * and filter cutoff (+-10%).
- * Guarantees that the same values never repeat twice in a row.
- */
 export function generateVariation(kind: SoundKind): SoundVariation {
   const last = lastVariations.get(kind);
   let v: SoundVariation;
@@ -74,11 +65,6 @@ export function generateVariation(kind: SoundKind): SoundVariation {
   return v;
 }
 
-/**
- * Synthesizes a soft, short sound using the Web Audio API.
- * - Click: quiet tick, ~25 ms, high pitch, sine wave.
- * - Confirm: two rising notes, ~180 ms, sine wave.
- */
 export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams | null {
   try {
     const variation = generateVariation(kind);
@@ -100,7 +86,6 @@ export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams
     const pitches: number[] = [];
 
     if (kind === 'click') {
-      // Click: very quiet tick, about 25 ms, high pitch, sine wave
       duration = 0.025 * variation.lengthFactor;
       volume = 0.04 * variation.volumeFactor;
       filterCutoff = 3500 * variation.cutoffFactor;
@@ -116,7 +101,6 @@ export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams
       gain.gain.linearRampToValueAtTime(volume, t0 + 0.002);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     } else {
-      // Confirm: two rising notes, about 180 ms, sine wave
       duration = 0.18 * variation.lengthFactor;
       volume = 0.1 * variation.volumeFactor;
       filterCutoff = 3200 * variation.cutoffFactor;
@@ -145,9 +129,7 @@ export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams
         osc.disconnect();
         filter.disconnect();
         gain.disconnect();
-      } catch {
-        // Ignore disconnect errors
-      }
+      } catch {}
     };
 
     osc.start(t0);

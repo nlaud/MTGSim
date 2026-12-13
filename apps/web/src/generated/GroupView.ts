@@ -3,7 +3,4 @@ import type { GroupId } from "./GroupId";
 import type { ObjectViewState } from "./ObjectViewState";
 import type { Qty } from "./Qty";
 
-/**
- * Sanitized view of a counted group.
- */
 export type GroupView = { id: GroupId, qty: Qty, pinned: boolean, state: ObjectViewState, };

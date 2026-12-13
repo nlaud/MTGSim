@@ -1,5 +1,3 @@
-//! Card database and decklists for Magic: The Gathering.
-
 pub mod bulk;
 pub mod commander_deck;
 pub mod db;
@@ -52,13 +50,11 @@ mod tests {
         let client = ScryfallClient::new(Some(&base_url));
         let importer = BulkImporter::new(&client, &db, tmp.path());
 
-        // First import should download 3 files
         let summary1 = importer.update(|_| {}).expect("first import");
         assert_eq!(summary1.files_downloaded, 3);
         assert!(summary1.cards > 0);
         assert!(summary1.printings > 0);
 
-        // Check cards in DB
         let bear_ids = db.find_by_name("Synthetic Bear").expect("find bear");
         assert_eq!(bear_ids.len(), 1);
         let bear = db
@@ -69,7 +65,6 @@ mod tests {
         assert_eq!(bear.faces.len(), 1);
         assert_eq!(bear.rulings.len(), 1);
 
-        // Check split card
         let split_ids = db
             .find_by_name("Synthetic Fire // Synthetic Ice")
             .expect("find split");
@@ -77,17 +72,14 @@ mod tests {
         let split_by_face = db.find_by_name("Synthetic Ice").expect("find split face");
         assert_eq!(split_by_face, split_ids);
 
-        // Check second import with same updated_at downloads 0 files
         let summary2 = importer.update(|_| {}).expect("second import");
         assert_eq!(summary2.files_downloaded, 0);
 
-        // Check bumping updated_at triggers download
         fake_server.set_updated_at("2026-11-17T00:00:00Z");
         let summary3 = importer.update(|_| {}).expect("third import");
         assert_eq!(summary3.files_downloaded, 3);
     }
 
-    /// A synthetic card object in the Scryfall shape, with the given faces.
     fn synthetic_card(
         printing_id: &str,
         name: &str,
@@ -167,7 +159,6 @@ mod tests {
         assert!(std::fs::metadata(&wal).expect("wal").len() > 0);
         db.checkpoint();
         assert_eq!(std::fs::metadata(&wal).expect("wal").len(), 0);
-        // The data is still there.
         assert!(db.get_card("oracle-twin").expect("get").is_some());
     }
 
@@ -187,7 +178,6 @@ mod tests {
         let tmp = tempdir().expect("temp dir");
         let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
         let normal = synthetic_card("p-normal", "Synthetic Twin", "normal", None);
-        // A second printing with the same card on both sides, and the oracle id only on its faces.
         let mut reversible = synthetic_card(
             "p-reversible",
             "Synthetic Twin // Synthetic Twin",
@@ -211,7 +201,6 @@ mod tests {
         assert_eq!(card.name, "Synthetic Twin");
         assert_eq!(card.layout, "normal");
         assert_eq!(card.faces.len(), 1);
-        // The reversible printing keeps only the image of its front face.
         let stored: String = db
             .conn
             .lock()
@@ -245,7 +234,6 @@ mod tests {
         assert_eq!(card.type_line, "Creature - Synthetic");
         assert_eq!(card.faces.len(), 1);
         assert_eq!(card.faces[0].name, "Synthetic Twin");
-        // Both spellings of the name still find the card.
         assert_eq!(
             db.find_by_name("Synthetic Twin").expect("find"),
             ["oracle-twin"]
@@ -256,14 +244,11 @@ mod tests {
             ["oracle-twin"]
         );
 
-        // Inserting the card again leaves no stale faces behind.
         db.insert_card_json(&twin).expect("insert again");
         let card = db.get_card("oracle-twin").expect("get").expect("card");
         assert_eq!(card.faces.len(), 1);
     }
 
-    /// A battle has its defense, and a planeswalker on a back face its loyalty, on the face and not
-    /// on the card (rules 209 and 210).
     #[test]
     fn a_face_keeps_its_own_defense_and_loyalty() {
         let db = CardDatabase::open_in_memory().expect("open db");
@@ -298,8 +283,6 @@ mod tests {
         assert_eq!(def.faces[1].loyalty, Some(3));
     }
 
-    /// A dungeon card is not part of a deck, so a game with a card that ventures also holds the
-    /// dungeons it can enter (rules 309.2a and 701.49).
     #[test]
     fn a_card_that_ventures_brings_its_dungeons_into_the_catalog() {
         let db = CardDatabase::open_in_memory().expect("open db");
@@ -358,11 +341,9 @@ mod tests {
             oracle_date
         );
         assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
-        // The dates are unchanged, so an update downloads nothing.
         assert_eq!(importer.update(|_| {}).expect("update").files_downloaded, 0);
     }
 
-    /// A client that counts a request as stalled after 300 ms, and resumes almost at once.
     fn quick_stall_client(base_url: &str) -> ScryfallClient {
         ScryfallClient::new(Some(base_url)).with_stall_timeout(
             std::time::Duration::from_millis(1000),
@@ -375,7 +356,6 @@ mod tests {
         let fake_server = FakeScryfallServer::start(0)
             .await
             .expect("start fake server");
-        // The second file stops after 200 bytes, once.
         fake_server.stall_bulk_file("default_cards.jsonl.gz", 200, 1);
 
         let tmp = tempdir().expect("temp dir");
@@ -392,7 +372,6 @@ mod tests {
         .await
         .expect("join");
         assert_eq!(summary.expect("update").files_downloaded, 3);
-        // The download asked again from byte 200, with a range request.
         let default_requests: Vec<usize> = fake_server
             .bulk_requests()
             .into_iter()
@@ -400,9 +379,7 @@ mod tests {
             .map(|(_, start)| start)
             .collect();
         assert_eq!(default_requests, [0, 200]);
-        // The resumed file is whole, so the import found the cards.
         assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
-        // The last progress report is the import.
         assert_eq!(phases.last(), Some(&UpdatePhase::Importing));
     }
 
@@ -426,7 +403,6 @@ mod tests {
         };
         first.expect("first update");
 
-        // New data whose second file never arrives.
         fake_server.set_updated_at("2026-11-17T00:00:00Z");
         fake_server.stall_bulk_file("default_cards.jsonl.gz", 100, 100);
         let second = {
@@ -441,14 +417,12 @@ mod tests {
         assert!(err.contains("did not resume after 3 tries"), "{err}");
         assert!(err.contains("no data arrived"), "{err}");
 
-        // One first request and three resumes.
         let tries = fake_server
             .bulk_requests()
             .into_iter()
             .filter(|(file, _)| file == "default_cards.jsonl.gz")
             .count();
         assert_eq!(tries, 1 + 4);
-        // The earlier data is still in use, and no partial file is left behind.
         assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
         let leftovers: Vec<_> = std::fs::read_dir(cache.join("bulk"))
             .expect("bulk dir")
@@ -464,14 +438,12 @@ mod tests {
         let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
         db.set_meta("probe", "before").expect("set");
 
-        // An import holds the write connection inside a transaction for its whole run.
         let writer = db.conn.lock().expect("lock writer");
         writer.execute_batch("BEGIN IMMEDIATE").expect("begin");
         writer
             .execute("UPDATE meta SET value = 'during' WHERE key = 'probe'", [])
             .expect("update");
 
-        // A read in the meantime answers at once, with the last committed value.
         assert_eq!(
             db.get_meta("probe").expect("read"),
             Some("before".to_string())
@@ -497,7 +469,6 @@ mod tests {
         let db = CardDatabase::open(&db_path).expect("open db");
         let client = ScryfallClient::new(Some(&base_url));
 
-        // Secret card only available through single-card route
         let found = client
             .lookup_named("Synthetic Secret Single")
             .expect("lookup");
@@ -510,7 +481,6 @@ mod tests {
             .expect("find secret");
         assert_eq!(secret_ids.len(), 1);
 
-        // Miss lookup
         let not_found = client.lookup_named("Nonexistent Card").expect("lookup");
         assert!(not_found.is_none());
         db.record_miss("Nonexistent Card").expect("record miss");
@@ -532,24 +502,12 @@ mod tests {
         let importer = BulkImporter::new(&client, &db, tmp.path());
         importer.update(|_| {}).expect("import");
 
-        // Decklist with multiple conditions:
-        // 1. Synthetic Bear (legal creature)
-        // 2. 5 copies of Synthetic Plains (Basic land, exempt from 4-copy limit)
-        // 3. 5 copies of Synthetic Knight (exceeds 4-copy limit -> Illegal)
-        // 4. Synthetic Banned Artifact (banned in Modern -> Illegal)
-        // 5. Made Up Card Name (Unknown)
-        // 6. Total deck count is < 60 (Deck too small)
         let deck_text = "Deck\n1 Synthetic Bear\n5 Synthetic Plains\n5 Synthetic Knight\n1 Synthetic Banned Artifact\n1 Made Up Card Name";
         let parsed = parse_decklist(deck_text);
         assert_eq!(parsed.entries.len(), 5);
 
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
 
-        // Problems should include:
-        // - 5 copies of Synthetic Knight (exceeds limit 4)
-        // - Synthetic Banned Artifact is banned in Modern
-        // - "Made Up Card Name" is not in the card data
-        // - Deck cards < 60
         assert!(report.problems.iter().any(
             |p| p.message.contains("Synthetic Knight") && p.message.contains("The limit is 4")
         ));
@@ -570,19 +528,16 @@ mod tests {
                 .any(|p| p.target == "Deck" && p.message.contains("minimum is 60"))
         );
 
-        // Totals
         assert_eq!(report.totals.unknown_count, 1);
         assert!(report.totals.illegal_count >= 2);
         assert_eq!(report.totals.deck_count, 13);
 
-        // Deck storage
         let store = DeckStore::new(tmp.path());
         let created = store
             .create("My Deck", FormatKey::Modern, deck_text, Some(&db))
             .expect("create");
         assert_eq!(created.slug, "my-deck");
 
-        // Drop-in file by hand
         let dropped_path = store.decks_dir().join("dropped-deck.txt");
         std::fs::write(&dropped_path, "4 Synthetic Bear").expect("write dropped");
         let list = store.list(Some(&db)).expect("list");

@@ -3,14 +3,7 @@ import type { Cost } from "./Cost";
 import type { Effect } from "./Effect";
 import type { TargetSpec } from "./TargetSpec";
 
-/**
- * A single mode in a modal spell or ability.
- */
-export type Mode = { description: string, effects: Array<Effect>, targets: Array<TargetSpec>, 
-/**
- * Additional cost required when this mode is chosen (rule 700.2h).
- */
-costs?: Array<Cost>, 
+export type Mode = { description: string, effects: Array<Effect>, targets: Array<TargetSpec>, costs?: Array<Cost>, 
 /**
  * Number of pawprint symbols {P} this mode costs (rule 700.2i).
  */

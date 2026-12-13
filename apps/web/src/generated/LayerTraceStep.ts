@@ -5,15 +5,4 @@ import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { Layer } from "./Layer";
 
-/**
- * A single trace step in the layer computation for the "why" inspector (Rule 613).
- */
-export type LayerTraceStep = { layer: Layer, effectId: EffectId | null, sourceGroup: GroupId | null, sourceName: string | null, timestamp: bigint, characteristic: string, valueAfter: string, 
-/**
- * How long the effect lasts; none for the printed values and for counters.
- */
-duration: EffectDuration | null, 
-/**
- * The keywords this step added to the object.
- */
-grantedKeywords: Array<KeywordId>, };
+export type LayerTraceStep = { layer: Layer, effectId: EffectId | null, sourceGroup: GroupId | null, sourceName: string | null, timestamp: bigint, characteristic: string, valueAfter: string, duration: EffectDuration | null, grantedKeywords: Array<KeywordId>, };

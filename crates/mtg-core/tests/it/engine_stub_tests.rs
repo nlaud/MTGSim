@@ -1,6 +1,3 @@
-//! Regression tests for the parts of the rules the text parser can say but the engine used to
-//! ignore. Every card here is invented.
-
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId,
     ObjectState, Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
@@ -66,7 +63,6 @@ fn creature(id: &str, subtype: &str, power: i32, abilities: Vec<Ability>) -> Car
     )
 }
 
-/// The request the game asks next, worked out again from the state.
 fn fresh_request(game: &mut Game) -> DecisionRequest {
     game.pending_request = None;
     game.advance()
@@ -86,7 +82,6 @@ fn self_static(modifications: Vec<ContinuousModification>, cond: Option<Conditio
     })
 }
 
-/// A condition on the controller's life total switches a static ability on and off.
 #[test]
 fn life_total_condition_switches_a_static_ability() {
     let low_life = Condition::LifeTotal {
@@ -119,7 +114,6 @@ fn life_total_condition_switches_a_static_ability() {
     assert_eq!(power_of(&game, id), 2, "and back off");
 }
 
-/// "As long as it has a shield counter on it" looks at the source.
 #[test]
 fn has_counter_condition_looks_at_the_source() {
     let mut cat = SimpleCatalog::new();
@@ -154,7 +148,6 @@ fn has_counter_condition_looks_at_the_source() {
     assert!(!game.evaluate_condition_from(&has, 0, None, &trigger_ctx));
 }
 
-/// "Gets +1/+1 for each Bear you control" is worked out as the layers apply.
 #[test]
 fn modify_pt_value_counts_matching_permanents() {
     let bears = Value::CountMatching(Filter::And(vec![
@@ -177,7 +170,6 @@ fn modify_pt_value_counts_matching_permanents() {
     cat.add(creature("test-cub", "Bear", 1, vec![]));
     let mut game = new_game(cat);
     let mother = put_on_battlefield(&mut game, "test-den-mother", 0);
-    // She is a Bear herself, so she counts once.
     assert_eq!(power_of(&game, mother), 2);
     put_on_battlefield(&mut game, "test-cub", 0);
     assert_eq!(power_of(&game, mother), 3);
@@ -220,7 +212,6 @@ fn colossus_catalog() -> SimpleCatalog {
     cat
 }
 
-/// A cost reduction worth the greatest power among your creatures follows that power.
 #[test]
 fn cost_reduction_generic_uses_the_greatest_power() {
     let base = ManaCost {
@@ -235,14 +226,12 @@ fn cost_reduction_generic_uses_the_greatest_power() {
     let cost = game.compute_spell_cost(0, &base, Some("test-colossus"), 0, None);
     assert_eq!(cost.generic, 1);
     assert_eq!(cost.green, 2, "colored mana is never reduced");
-    // The opponent's creature does not count.
     let mut game = new_game(colossus_catalog());
     put_on_battlefield(&mut game, "test-hulk", 1);
     let cost = game.compute_spell_cost(0, &base, Some("test-colossus"), 0, None);
     assert_eq!(cost.generic, 8);
 }
 
-/// 509.1b: an attacker that can't be blocked by more than one creature takes one blocker.
 #[test]
 fn cant_be_blocked_by_more_than_one_limits_blockers() {
     let mut cat = SimpleCatalog::new();
@@ -309,7 +298,6 @@ fn cant_be_blocked_by_more_than_one_limits_blockers() {
     assert!(blocked, "the blockers were asked for");
 }
 
-/// An effect can name its source or a chosen target as one object.
 #[test]
 fn affected_ref_names_the_source_and_a_target() {
     let mut cat = SimpleCatalog::new();
@@ -370,7 +358,6 @@ fn affected_ref_names_the_source_and_a_target() {
     assert!(game.battlefield.find(victim).is_none(), "the target died");
 }
 
-/// A Vehicle can't crew itself, so a lone Vehicle is not offered a crew ability.
 #[test]
 fn a_lone_vehicle_is_not_offered_crew() {
     let mut cat = SimpleCatalog::new();
@@ -407,7 +394,6 @@ fn a_lone_vehicle_is_not_offered_crew() {
     assert!(offered(&mut game));
 }
 
-/// Creating X tokens with X = 0 leaves no empty pile on the battlefield.
 #[test]
 fn creating_zero_tokens_makes_nothing() {
     let mut cat = SimpleCatalog::new();
@@ -457,7 +443,6 @@ fn creating_zero_tokens_makes_nothing() {
     assert!(game.battlefield.groups.iter().all(|g| g.qty.is_positive()));
 }
 
-/// 400.7: an Aura that goes to the graveyard with its creature is attached to nothing.
 #[test]
 fn an_aura_in_the_graveyard_is_attached_to_nothing() {
     let mut cat = SimpleCatalog::new();
@@ -514,7 +499,6 @@ fn an_aura_in_the_graveyard_is_attached_to_nothing() {
     assert!(graveyard.runs.iter().all(|g| g.state.attached_to.is_none()));
 }
 
-/// A land that taps itself as a cost can't pay the mana of that same ability.
 #[test]
 fn an_ability_that_taps_its_source_cannot_use_its_mana() {
     let mut cat = SimpleCatalog::new();
@@ -600,7 +584,6 @@ fn forest_def() -> CardDef {
     )
 }
 
-/// 605.3a: a land can be tapped for mana and then sacrificed for the same ability.
 #[test]
 fn a_land_can_pay_for_the_ability_that_sacrifices_it() {
     let mut cat = SimpleCatalog::new();
@@ -655,8 +638,6 @@ fn a_land_can_pay_for_the_ability_that_sacrifices_it() {
     assert_eq!(game.battlefield.groups.len(), 1, "the land is gone");
 }
 
-/// Priority actions say whether an activated ability is a mana ability (rule 605), so a client
-/// can tell a player who only has mana abilities from one with a real ability to use.
 #[test]
 fn activate_actions_flag_mana_abilities() {
     let mut cat = SimpleCatalog::new();

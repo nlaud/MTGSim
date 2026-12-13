@@ -35,7 +35,6 @@ fn test_card_database_uses_override_when_parser_fails() {
     assert_eq!(face.power, Some(2));
     assert_eq!(face.toughness, Some(2));
 
-    // Support status says the card uses an override
     assert!(status.uses_override());
     match status {
         SupportStatus::Partial(reason) => {

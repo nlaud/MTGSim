@@ -12,16 +12,13 @@ const FILTER_DELAY_MS = 200;
 
 interface GameListProps {
   source: GameSource;
-  /** The header of the run or pack, once it loaded. */
   info: PackInfo | null;
   filters: GameFilters;
   onFiltersChange: (filters: GameFilters) => void;
   onOpen: (game: number) => void;
-  /** A game is being opened: the rows wait. */
   busy?: boolean;
 }
 
-/** The seat that won, when exactly one seat has the first place. */
 function soleWinner(placements: number[]): number | null {
   const winners = placements.flatMap((p, seat) => (p === 1 ? [seat] : []));
   return winners.length === 1 ? (winners[0] ?? null) : null;
@@ -63,7 +60,6 @@ function SeatCell({
   );
 }
 
-/** The filters, the paged table and the pager of the games of one run or uploaded pack. */
 export function GameList({
   source,
   info,
@@ -74,7 +70,6 @@ export function GameList({
 }: GameListProps) {
   const sourceKey = source.kind === 'run' ? `run:${source.name}` : `pack:${source.id}`;
   const filtersKey = JSON.stringify([sourceKey, filters]);
-  // The page offset belongs to one source and filter set: other filters start at the first page.
   const [position, setPosition] = useState({ filtersKey, offset: 0 });
   const offset = position.filtersKey === filtersKey ? position.offset : 0;
   const setOffset = (next: number) => {
@@ -104,7 +99,6 @@ export function GameList({
     };
   }, [source, filters, offset, queryKey]);
 
-  // The columns of the widest game: a pack has one seat count, but a file may mix them.
   const seats = Math.max(
     info?.playerCount ?? 2,
     ...(page?.data.games.map((g) => g.placements.length) ?? []),

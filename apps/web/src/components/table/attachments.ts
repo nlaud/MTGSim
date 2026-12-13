@@ -4,11 +4,6 @@ import type { GroupView } from '../../generated/GroupView';
 
 type Permanent = GroupView | Group;
 
-/**
- * The Auras, Equipment and other permanents attached to each host on the battlefield.
- * Only an attachment whose host is on the battlefield counts, so one without a host still
- * shows as a tile of its own.
- */
 export function attachmentsByHost(battlefield: readonly Permanent[]): Map<GroupId, Permanent[]> {
   const hosts = new Set<GroupId>(battlefield.map((g) => g.id));
   const byHost = new Map<GroupId, Permanent[]>();
@@ -22,7 +17,6 @@ export function attachmentsByHost(battlefield: readonly Permanent[]): Map<GroupI
   return byHost;
 }
 
-/** The ids of the permanents that are drawn tucked under a host, not as tiles of their own. */
 export function tuckedIds(byHost: ReadonlyMap<GroupId, readonly Permanent[]>): Set<GroupId> {
   const ids = new Set<GroupId>();
   for (const list of byHost.values()) {

@@ -1,19 +1,9 @@
 import { useEffect } from 'react';
 
-/**
- * The strips of cards on the table that scroll only sideways. A row of battlefield tiles
- * scrolls only when its tiles do not fit (rowScroll.ts).
- */
 const STRIPS = '.hand, .row[data-scrolls], .revealed-hand-row';
 
-/** Pixels per line, for a mouse that reports its wheel in lines (Firefox). */
 const LINE_PX = 40;
 
-/**
- * A plain mouse wheel scrolls a strip of cards that is wider than its place, so a mouse
- * without a sideways wheel reaches every card. A trackpad and Shift with the wheel already
- * scroll sideways, and Ctrl with the wheel zooms the page: both stay as they are.
- */
 export function useSidewaysWheel(): void {
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {

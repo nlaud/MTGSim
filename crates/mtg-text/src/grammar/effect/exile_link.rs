@@ -1,13 +1,9 @@
-//! Parser for face-down exile and for the ability linked to what an object exiled (rules
-//! 406.3 and 406.6).
-
 use crate::ast::*;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 use mtg_ir::obj_ref::ObjProperty;
 use mtg_ir::zone::ZoneKind;
 
-/// "face down" after the object of "exile".
 pub(crate) fn match_face_down(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if stream.match_word("face") && stream.match_word("down") {
@@ -17,7 +13,6 @@ pub(crate) fn match_face_down(stream: &mut TokenStream) -> bool {
     false
 }
 
-/// "and look at it" after a face-down exile: the player may look at what they exiled.
 pub(crate) fn match_and_look(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if stream.match_word("and")
@@ -31,7 +26,6 @@ pub(crate) fn match_and_look(stream: &mut TokenStream) -> bool {
     false
 }
 
-/// "may cast that card for as long as it remains exiled", after the subject "you".
 pub(crate) fn parse_may_cast_exiled(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     let head = [
@@ -47,7 +41,6 @@ pub(crate) fn parse_may_cast_exiled(stream: &mut TokenStream) -> bool {
     false
 }
 
-/// "you may exile a <card> from your graveyard" or "any number of <cards>", as a cost.
 pub(crate) fn parse_may_exile_cost(stream: &mut TokenStream) -> Option<CostAst> {
     let cp = stream.checkpoint();
     let parsed = (|| {
@@ -78,7 +71,6 @@ pub(crate) fn parse_may_exile_cost(stream: &mut TokenStream) -> Option<CostAst> 
     parsed
 }
 
-/// "the exiled card's <property>" or "the <property> of the exiled card".
 pub(crate) fn parse_exiled_card_property(stream: &mut TokenStream) -> Option<ObjProperty> {
     let cp = stream.checkpoint();
     let property = |stream: &mut TokenStream| {
@@ -110,8 +102,6 @@ pub(crate) fn parse_exiled_card_property(stream: &mut TokenStream) -> Option<Obj
     None
 }
 
-/// "the exiled card to its owner's hand" after "return": every card the linked ability exiled
-/// (rule 607.3).
 fn parse_return_the_exiled_card(stream: &mut TokenStream) -> Option<VerbAst> {
     let cp = stream.checkpoint();
     if ["the", "exiled", "card", "to", "its", "owner's", "hand"]
@@ -124,7 +114,6 @@ fn parse_return_the_exiled_card(stream: &mut TokenStream) -> Option<VerbAst> {
     None
 }
 
-/// "each card exiled with this <noun> to its owner's hand" after "return".
 pub(crate) fn parse_return_exiled_with(stream: &mut TokenStream) -> Option<VerbAst> {
     if let Some(verb) = parse_return_the_exiled_card(stream) {
         return Some(verb);
@@ -138,7 +127,6 @@ pub(crate) fn parse_return_exiled_with(stream: &mut TokenStream) -> Option<VerbA
         {
             return None;
         }
-        // The source: "this creature" is written as the self reference.
         if !stream.match_exact_token(&Token::SelfRef) {
             if !stream.match_word("this") {
                 return None;

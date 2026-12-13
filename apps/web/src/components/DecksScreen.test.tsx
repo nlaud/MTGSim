@@ -168,7 +168,6 @@ describe('DecksScreen', () => {
       </MemoryRouter>,
     );
 
-    // The deck name is a title, and the problems are a plain list under it
     expect(await screen.findByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Deck name' })).toBeNull();
     const problems = await screen.findByRole('list', { name: 'Deck problems' });
@@ -176,17 +175,14 @@ describe('DecksScreen', () => {
     expect(problems).toHaveTextContent('5 copies of Synthetic Bear. The limit is 4.');
     expect(problems).toHaveTextContent('11 cards. The minimum is 60.');
     expect(within(problems).getByRole('button', { name: 'Look up on Scryfall' })).toBeVisible();
-    // A problem without a line has no link to the editor
     expect(within(problems).queryByRole('button', { name: /Edit Deck/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Deck validation report' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Decklist input' })).toBeNull();
     expect(screen.getByText('2 of 3 not implemented')).toBeInTheDocument();
 
-    // Grid flags and their tooltip reasons
     const notImplFlag = screen.getAllByText('Not impl.')[0];
     expect(notImplFlag).toHaveAttribute('title', 'The rules engine does not exist yet.');
 
-    // A line link opens the editor with that line selected
     fireEvent.click(within(problems).getByRole('button', { name: 'Edit Line 2 in the decklist' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit decklist' });
     const textarea = within(dialog).getByRole<HTMLTextAreaElement>('textbox', {
@@ -198,7 +194,6 @@ describe('DecksScreen', () => {
     );
   });
 
-  /** Renders the screen on one deck whose report has only these entries, with a save mock. */
   const renderDeck = async (
     text = '4 Synthetic Bear',
     entries: ValidationReport['entries'] = [],
@@ -282,7 +277,6 @@ describe('DecksScreen', () => {
 
   it('shows a spinner on the running action and locks the other deck actions', async () => {
     await renderDeck();
-    // The duplicate never finishes, so the pending state stays on screen.
     vi.spyOn(api, 'duplicateDeck').mockReturnValue(new Promise<DeckDetail>(() => undefined));
 
     const duplicate = screen.getByRole('button', { name: 'Duplicate deck' });
@@ -327,7 +321,6 @@ describe('DecksScreen', () => {
 
   it('updates the saved deck in the list from its validation, without loading the list again', async () => {
     await renderDeck();
-    // Let the validation of the open deck finish first.
     await waitFor(() => {
       expect(api.validateDeck).toHaveBeenCalled();
     });
@@ -357,14 +350,12 @@ describe('DecksScreen', () => {
       return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Decklist input' });
     };
 
-    // Closing with no change does not save.
     openEditor();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     await Promise.resolve();
     expect(save).not.toHaveBeenCalled();
 
-    // The Save button
     fireEvent.change(openEditor(), { target: { value: '3 Synthetic Bear' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -377,7 +368,6 @@ describe('DecksScreen', () => {
     });
     expect(screen.getByRole('button', { name: 'Edit decklist' })).toHaveFocus();
 
-    // Escape
     const textarea = openEditor();
     fireEvent.change(textarea, { target: { value: '2 Synthetic Bear' } });
     fireEvent.keyDown(textarea, { key: 'Escape' });
@@ -389,7 +379,6 @@ describe('DecksScreen', () => {
       );
     });
 
-    // A click outside the window. A press inside that ends outside does not close it.
     fireEvent.change(openEditor(), { target: { value: '1 Synthetic Bear' } });
     const backdrop = document.querySelector('.modal-backdrop');
     if (!backdrop) {
@@ -593,7 +582,6 @@ describe('DecksScreen', () => {
       </MemoryRouter>,
     );
 
-    // Decks screen tells the player about circled colors in the notice, tile flag, and CardViewer.
     const notice = await screen.findByRole('note', { name: 'Circled colors notice' });
     expect(notice).toHaveTextContent('Synthetic Spires [WB]');
     expect(notice).toHaveTextContent('Commander color identity');
@@ -605,7 +593,6 @@ describe('DecksScreen', () => {
     expect(viewer).toHaveTextContent('Circled colors');
     expect(viewer).toHaveTextContent('[WB]');
 
-    // Editing and saving preserves the suffix.
     fireEvent.click(screen.getByRole('button', { name: 'Edit decklist' }));
     const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Decklist input' });
     expect(textarea.value).toBe(initialText);
@@ -620,14 +607,12 @@ describe('DecksScreen', () => {
       });
     });
 
-    // Notice and tile update after editing.
     await waitFor(() => {
       expect(screen.getByRole('note', { name: 'Circled colors notice' })).toHaveTextContent(
         'Synthetic Spires [UB]',
       );
     });
 
-    // Exporting preserves the [UB] suffix in the exported file.
     fireEvent.click(screen.getByRole('button', { name: 'Export decklist' }));
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
     expect(clickSpy).toHaveBeenCalledTimes(1);

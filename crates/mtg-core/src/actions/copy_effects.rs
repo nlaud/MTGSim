@@ -1,6 +1,3 @@
-//! Copying spells and abilities (rule 707.10) and casting copies of cards (rules 707.12 to
-//! 707.14).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, PendingCast};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
@@ -10,8 +7,6 @@ use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
 impl Game {
-    /// The spell or ability on the stack an effect copies: the one that set the ability off
-    /// ("that spell"), or the chosen target.
     fn copied_stack_object(
         &self,
         spell: &Affected,
@@ -30,8 +25,6 @@ impl Game {
         }
     }
 
-    /// Puts a copy of the spell or ability on the stack, under the control of `controller`,
-    /// with the given targets when there are some. Returns the copy.
     fn push_copy_of_stack_object(
         &mut self,
         original: GroupId,
@@ -53,8 +46,6 @@ impl Game {
         Some(new_gid)
     }
 
-    /// Whether the object is a legal target for every target of the spell or ability on the
-    /// stack (rules 707.10d and 707.10e).
     fn legal_for_every_target(
         &self,
         original: GroupId,
@@ -99,8 +90,6 @@ impl Game {
             .filter(|c| self.legal_for_every_target(original, controller, c))
             .collect();
         for choice in choices {
-            // Equal objects sit in one pile that is one choice, and each of them is its own
-            // object to copy for.
             let objects = match &choice {
                 TargetChoice::Object(gid) => self.objects_in_pile(*gid, 1000).max(1),
                 TargetChoice::Player(_) => 1,
@@ -141,8 +130,6 @@ impl Game {
         self.push_copy_of_stack_object(original, controller, Some(vec![choice; slot_count]));
     }
 
-    /// The state a card had where it last existed: where it is now, or the snapshot taken when
-    /// it left (rules 707.14 and 608.2h).
     fn last_known_card_state(&self, gid: GroupId) -> Option<ObjectState> {
         let mut found = None;
         for p in &self.players {
@@ -155,8 +142,6 @@ impl Game {
             .or_else(|| self.lki.get(gid).map(|s| s.state.clone()))
     }
 
-    /// Creates a copy of the card in exile, outside every player's reach until it is cast
-    /// (rule 707.12). Returns its group.
     fn create_card_copy(&mut self, card_id: &str, controller: usize) -> GroupId {
         let mut state = ObjectState::new_card(card_id.to_string(), PlayerId(controller));
         state.is_copy = true;
@@ -165,8 +150,6 @@ impl Game {
         gid
     }
 
-    /// The source notes the name of a card, so a later copy can be made of that card wherever
-    /// it has gone (rule 707.14). The card is noted as it is in the graveyard now.
     pub(crate) fn action_note_card_name(&mut self, context: &mut ResolutionContext) {
         let noted = context
             .current_targets
@@ -203,7 +186,6 @@ impl Game {
                 let mut copies = Vec::new();
                 let mut states: Vec<ObjectState> = Vec::new();
                 match cards {
-                    // The card an earlier step moved: what it was where it last was.
                     Affected::Ref(ObjRef::Result(i)) => {
                         if let Some(o) = context.steps.get(*i).and_then(|r| r.objects.first()) {
                             states.push(o.snapshot.state.clone());
@@ -236,7 +218,6 @@ impl Game {
                 name,
                 without_paying,
             } => {
-                // The copy is made from the Oracle reference of the name, outside the game.
                 let found = self.catalog.get_by_name(name).map(|d| d.card_id);
                 (*without_paying, found.into_iter().collect())
             }
@@ -263,7 +244,6 @@ impl Game {
                     for item in items {
                         if let Some((crate::zone::ZoneId::Exile, landed)) =
                             self.lki.moved_to(item.group_id)
-                            // Only a double-faced card can be cast transformed (rule 712.6b).
                             && self.exile.find(landed).is_some_and(|g| {
                                 !*transformed
                                     || self.get_card_def(&g.state.kind).is_some_and(|def| {
@@ -300,7 +280,6 @@ impl Game {
         self.ask_next_cast_copy(context, controller);
     }
 
-    /// Asks the controller about the next copy in the queue. Copies not cast cease to exist.
     pub(crate) fn ask_next_cast_copy(
         &mut self,
         context: &mut ResolutionContext,
@@ -348,8 +327,6 @@ impl Game {
         }
     }
 
-    /// The answer to "cast a copy of this card?". Returns None when no copy is being asked
-    /// about, so the caller carries on with its own optional effect.
     pub(crate) fn answer_cast_copy(&mut self, accept: bool) -> Option<Result<(), DecisionError>> {
         let asked = self
             .pending_resolution
@@ -372,8 +349,6 @@ impl Game {
             return Some(Ok(()));
         }
         res.context.cast_copy_in_progress = Some(res.context.cast_copy_free);
-        // A double-faced card cast transformed is put on the stack with its back face up
-        // (rule 712.8a). A card that is not double-faced is cast as usual.
         let transformed_face = (res.context.cast_copy_transformed
             && self.exile.find(asked).is_some_and(|g| {
                 self.get_card_def(&g.state.kind)
@@ -387,7 +362,6 @@ impl Game {
         });
         self.cast_checkpoint = None;
         if let Err(_e) = self.advance_cast(controller) {
-            // The copy has no legal way to be cast: it ceases to exist.
             self.pending_cast = None;
             self.drop_card_copy(asked);
             self.after_copy_cast(controller);
@@ -395,8 +369,6 @@ impl Game {
         Some(Ok(()))
     }
 
-    /// Whether the cast in progress is the cast of a copy during a resolution, and whether it
-    /// costs nothing.
     pub(crate) fn copy_cast_is_free(&self) -> bool {
         self.pending_resolution
             .as_ref()
@@ -404,7 +376,6 @@ impl Game {
             .unwrap_or(false)
     }
 
-    /// The cast of a copy is over: asks about the next copy, or goes on resolving.
     pub(crate) fn after_copy_cast(&mut self, controller: usize) {
         let Some(mut res) = self.pending_resolution.take() else {
             return;

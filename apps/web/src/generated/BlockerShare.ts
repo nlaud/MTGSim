@@ -2,13 +2,4 @@
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-/**
- * One blocking pile that each attacker of a pile faces: `copies` of it, and the damage that
- * is lethal to each copy.
- */
-export type BlockerShare = { blocker: GroupId, copies: Qty, 
-/**
- * Lethal damage for one copy: its toughness less the damage marked on it, or 1 from a
- * source with deathtouch (rules 702.2c and 702.19b).
- */
-lethal: number, };
+export type BlockerShare = { blocker: GroupId, copies: Qty, lethal: number, };

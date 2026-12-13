@@ -1,5 +1,3 @@
-//! Parser for lines: the dispatch from an oracle line to its ability kind.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::cost::parse_costs;
@@ -13,8 +11,6 @@ use crate::grammar::trigger::parse_triggered_line;
 use crate::registry::{is_deckbuilding_keyword, parse_keyword};
 use crate::tokenize::Token;
 
-/// Checks if a line is a pure keyword line (e.g. "Flying", "First strike, vigilance").
-/// Keeps every keyword on the line.
 pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::keyword::KeywordId>> {
     let cp = stream.checkpoint();
     let mut keywords = Vec::new();
@@ -36,7 +32,6 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
             continue;
         }
 
-        // Try single-word or multi-word keywords (e.g. "first strike", "double strike")
         let mut matched = false;
         if let Some(w1) = stream.peek_word() {
             let w1_lower = w1.to_lowercase();
@@ -82,7 +77,6 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
     }
 }
 
-/// The ability "Crew N" stands for.
 pub fn crew_ability(n: u32) -> AbilityAst {
     AbilityAst::Activated {
         costs: vec![CostAst::Crew(n)],
@@ -96,8 +90,6 @@ pub fn crew_ability(n: u32) -> AbilityAst {
     }
 }
 
-/// Parses the text of an ability that sits inside quotes (or is spelled out by a rule, like the
-/// ability of a Treasure token). The whole text must become one ability.
 pub fn parse_embedded_ability(text: &str) -> Result<AbilityAst, ParseError> {
     let text = text.trim().trim_end_matches(',').trim();
     let tokens = crate::tokenize::tokenize(text);
@@ -119,12 +111,6 @@ pub fn parse_embedded_ability(text: &str) -> Result<AbilityAst, ParseError> {
     }
 }
 
-/// Skips an ability word or a flavor word and the dash after it, as in "Landfall - Whenever a
-/// land enters ..." (rules 207.2c and 207.2d). They have no rules meaning. The dash must be
-/// followed by the start of an ability, so the dash of a keyword with a cost is not touched.
-/// A cost after the dash starts an ability only when a colon ends the cost, because a keyword
-/// whose cost is not just mana is written with a dash too.
-/// A Saga chapter number and a keyword that is written with a dash keep their words.
 fn skip_ability_or_flavor_word(stream: &mut TokenStream) {
     let cp = stream.checkpoint();
     let mut words = Vec::new();
@@ -170,12 +156,9 @@ fn skip_ability_or_flavor_word(stream: &mut TokenStream) {
     }
 }
 
-/// Whether the words before a dash are part of the rules, so they must stay.
 fn dash_words_have_meaning(words: &[String]) -> bool {
     match words {
-        // A Saga chapter symbol (rule 107.15).
         [word] if crate::grammar::layout::parse_roman_numeral(word).is_some() => true,
-        // Keywords that add rules to the ability after the dash (rule 702).
         [word] => matches!(
             word.as_str(),
             "boast" | "exhaust" | "forecast" | "power-up" | "solved" | "visit"
@@ -188,15 +171,12 @@ fn dash_words_have_meaning(words: &[String]) -> bool {
     }
 }
 
-/// Whether a colon is still to come, as after the cost of an activated ability.
 fn has_colon(stream: &TokenStream) -> bool {
     std::iter::successors(Some(0), |i| Some(i + 1))
         .map_while(|i| stream.peek_at(i))
         .any(|t| t.token == Token::Colon)
 }
 
-/// Parses an oracle text line into an `AbilityAst`.
-/// A pure keyword line goes through `try_parse_keyword_line` first, which keeps every keyword.
 pub fn parse_line(
     stream: &mut TokenStream,
     additional_costs: &mut Vec<CostAst>,
@@ -207,7 +187,6 @@ pub fn parse_line(
 
     skip_ability_or_flavor_word(stream);
 
-    // 1. Check for "As an additional cost to cast ~,"
     let cp_add_cost = stream.checkpoint();
     if stream.match_word("as")
         && stream.match_word("an")
@@ -218,7 +197,6 @@ pub fn parse_line(
         && stream.match_exact_token(&Token::SelfRef)
     {
         let _ = stream.match_exact_token(&Token::Comma);
-        // Cost clause, e.g. "sacrifice a creature"
         let costs = match crate::grammar::effect::exile_link::parse_may_exile_cost(stream) {
             Some(cost) => vec![cost],
             None => parse_costs(stream)?,
@@ -232,7 +210,6 @@ pub fn parse_line(
         stream.restore(cp_add_cost);
     }
 
-    // Check for "Enchant <filter>"
     let cp_enchant = stream.checkpoint();
     if stream.match_word("enchant") {
         if let Ok(np) = parse_noun_phrase(stream) {
@@ -244,7 +221,6 @@ pub fn parse_line(
         stream.restore(cp_enchant);
     }
 
-    // Check for "Equip <cost>" or "Equip <target> <cost>"
     let cp_equip = stream.checkpoint();
     let is_equip = stream.match_word("equip");
     let is_fortify = !is_equip && stream.match_word("fortify");
@@ -256,7 +232,6 @@ pub fn parse_line(
                 if !stream.has_more() {
                     let mut target = NounPhraseAst::target_creature_you_control();
                     if is_fortify {
-                        // Rule 301.6: a Fortification attaches to a land.
                         target.head = HeadNounAst::Land;
                     }
                     return Ok(Some(AbilityAst::Activated {
@@ -297,7 +272,6 @@ pub fn parse_line(
         stream.restore(cp_equip);
     }
 
-    // Check for "Crew <N>"
     let cp_crew = stream.checkpoint();
     if stream.match_word("crew") {
         let n_opt = match stream.peek_token() {
@@ -315,7 +289,6 @@ pub fn parse_line(
         stream.restore(cp_crew);
     }
 
-    // a cast-timing line that names a combat point (rule 506.8)
     let cp_combat = stream.checkpoint();
     if stream.match_word("cast") && stream.match_exact_token(&Token::SelfRef) {
         let _ = stream.match_word("only");
@@ -328,7 +301,6 @@ pub fn parse_line(
     }
     stream.restore(cp_combat);
 
-    // "Cast this spell only after your upkeep step." (rule 503.2)
     let cp_after = stream.checkpoint();
     if stream.match_word("cast") && stream.match_exact_token(&Token::SelfRef) {
         let _ = stream.match_word("only");
@@ -349,7 +321,6 @@ pub fn parse_line(
     }
     stream.restore(cp_after);
 
-    // Check for "Ward <cost>"
     let cp_ward = stream.checkpoint();
     if stream.match_word("ward") {
         let _ = stream.match_exact_token(&Token::Minus);
@@ -362,7 +333,6 @@ pub fn parse_line(
         stream.restore(cp_ward);
     }
 
-    // Check for "Kicker <cost>"
     let cp_kicker = stream.checkpoint();
     if stream.match_word("kicker") {
         if let Some(Token::Mana(mc)) = stream.peek_token() {
@@ -378,7 +348,6 @@ pub fn parse_line(
         }
     }
 
-    // Check for "Flashback <cost>"
     let cp_flashback = stream.checkpoint();
     if stream.match_word("flashback") {
         if let Some(Token::Mana(mc)) = stream.peek_token() {
@@ -394,7 +363,6 @@ pub fn parse_line(
         }
     }
 
-    // Check for "Morph <cost>", "Megamorph <cost>" and "Disguise <cost>" (rules 702.37, 702.168)
     for (word, make) in [
         ("morph", CostAst::Morph as fn(_) -> CostAst),
         ("megamorph", CostAst::Megamorph as fn(_) -> CostAst),
@@ -417,7 +385,6 @@ pub fn parse_line(
         }
     }
 
-    // Check for "You may pay <cost> rather than pay this spell's mana cost"
     let cp_alt = stream.checkpoint();
     let is_alt = stream.match_word("you") && stream.match_word("may") && stream.match_word("pay");
     if is_alt {
@@ -429,7 +396,6 @@ pub fn parse_line(
                 && stream.match_word("pay")
                 && stream.match_exact_token(&Token::SelfRef)
             {
-                // "~'s mana cost": nothing else may follow.
                 let _ = stream.match_word("'s") || stream.match_word("s");
                 if !(stream.match_word("mana") && stream.match_word("cost")) {
                     return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -449,12 +415,10 @@ pub fn parse_line(
         stream.restore(cp_alt);
     }
 
-    // Check for Saga Chapter lines: "I, II - <effect>"
     if let Some(ability) = crate::grammar::layout::parse_saga_chapters(stream)? {
         return Ok(Some(ability));
     }
 
-    // 1b. Check for "Color indicator: <colors>." (rules 107.13, 202.2e)
     let cp_ind = stream.checkpoint();
     if stream.match_word("color")
         && stream.match_word("indicator")
@@ -493,8 +457,6 @@ pub fn parse_line(
         stream.restore(cp_ind);
     }
 
-    // 2. Check for activated ability containing colon ':'
-    // Scan ahead for ':' before any period, ignoring quoted granted abilities.
     let mut has_colon = false;
     let mut in_quotes = false;
     let mut peek_idx = 0;
@@ -553,17 +515,14 @@ pub fn parse_line(
         }));
     }
 
-    // Special actions (rules 116.2d, 116.2e).
     if let Some(special) = try_parse_special_action(stream)? {
         return Ok(Some(special));
     }
 
-    // Check for opening-hand actions (rules 103.5b, 103.6).
     if let Some(opening) = try_parse_opening_hand(stream)? {
         return Ok(Some(opening));
     }
 
-    // 3. Check for triggered ability: starts with "When", "Whenever", or "At"
     if let Some(w) = stream.peek_word() {
         let lower = w.to_lowercase();
         if lower == "when" || lower == "whenever" || lower == "at" {
@@ -576,17 +535,12 @@ pub fn parse_line(
         }
     }
 
-    // 4. Check for static ability
     let cp_static = stream.checkpoint();
     match parse_static_line(stream) {
         Ok(Some(first)) => {
-            // Several static sentences can share a line: "~ enters with ... If X is 2 or less,
-            // it enters tapped."
             let mut all = vec![first];
             while stream.has_more() {
                 let cp_next = stream.checkpoint();
-                // A triggered ability in the same paragraph as a static ability is linked to it
-                // (rule 607.2h).
                 if matches!(
                     stream.peek_word().map(str::to_lowercase).as_deref(),
                     Some("when" | "whenever" | "at")
@@ -620,7 +574,6 @@ pub fn parse_line(
         Ok(None) => stream.restore(cp_static),
     }
 
-    // 5. Regular spell effect sentence(s)
     let sentences = parse_sentences(stream)?;
     if sentences.is_empty() {
         Ok(None)
@@ -642,11 +595,9 @@ fn match_self_card_ref(stream: &mut TokenStream) -> bool {
     false
 }
 
-/// Parses special actions (rules 116.2d, 116.2e).
 fn try_parse_special_action(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     let cp = stream.checkpoint();
 
-    // 116.2e: discarding the card at instant speed.
     if stream.match_word("you")
         && stream.match_word("may")
         && stream.match_word("discard")
@@ -672,7 +623,6 @@ fn try_parse_special_action(stream: &mut TokenStream) -> Result<Option<AbilityAs
     }
     stream.restore(cp);
 
-    // 116.2d: a payment that lets a player ignore the static ability before it.
     let any_player = stream.match_word("any") && stream.match_word("player");
     if (any_player || stream.match_word("you"))
         && stream.match_word("may")
@@ -720,11 +670,9 @@ fn parse_costs_prefix(stream: &mut TokenStream) -> Vec<CostAst> {
     out
 }
 
-/// Parses opening-hand actions (rules 103.5b, 103.6a, 103.6b).
 fn try_parse_opening_hand(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     let cp = stream.checkpoint();
 
-    // 103.5b: "Any time you could mulligan, you may exile your hand and draw that many cards."
     if stream.match_word("any")
         && stream.match_word("time")
         && stream.match_word("you")
@@ -764,7 +712,6 @@ fn try_parse_opening_hand(stream: &mut TokenStream) -> Result<Option<AbilityAst>
         stream.restore(cp);
     }
 
-    // 103.6a: "If ~ is in your opening hand, you may begin the game with it on the battlefield."
     if stream.match_word("if")
         && match_self_card_ref(stream)
         && stream.match_word("is")
@@ -795,7 +742,6 @@ fn try_parse_opening_hand(stream: &mut TokenStream) -> Result<Option<AbilityAst>
         stream.restore(cp);
     }
 
-    // 103.6b: "You may reveal ~ from your opening hand. If you do, [at the beginning of the first upkeep,] <effect>."
     if stream.match_word("you")
         && stream.match_word("may")
         && stream.match_word("reveal")

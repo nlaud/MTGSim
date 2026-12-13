@@ -20,7 +20,6 @@ use mtg_ir::trigger::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-/// A delayed triggered ability (rule 603.7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DelayedTrigger {
     pub id: u64,
@@ -29,29 +28,21 @@ pub struct DelayedTrigger {
     pub ability: TriggeredAbility,
     pub one_shot: bool,
     pub until_end_of_turn: bool,
-    /// The object that "that creature" names in the ability, as it was when the delayed
-    /// ability was created (rule 603.7c). It only counts while that same object is still on
-    /// the battlefield: an object that left and came back is a new one.
     #[serde(default)]
     pub object: Option<Box<ObjectSnapshot>>,
-    /// The X of the spell or ability that created it (rule 107.3n).
     pub x_value: Option<Qty>,
-    /// The object that granted the ability that created it (rule 201.5a).
     pub granter: Option<crate::granter::Granter>,
 }
 
-/// A granted triggered ability given to a permanent (until end of turn or permanent).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GrantedTrigger {
     pub target: GroupId,
     pub ability: TriggeredAbility,
     pub until_end_of_turn: bool,
-    /// The object that granted this trigger, when the trigger names it (rule 201.5a).
     #[serde(default)]
     pub granter: Option<crate::granter::Granter>,
 }
 
-/// A triggered ability that has fired and is waiting to be put on the stack (rule 603.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingTrigger {
     pub source_group_id: GroupId,
@@ -63,16 +54,12 @@ pub struct PendingTrigger {
     pub trigger_context: TriggerContext,
     pub qty: Qty,
     pub ordered: bool,
-    /// The X of the spell or ability that created a delayed trigger (rule 107.3n).
     pub x_value: Option<Qty>,
-    /// The object that granted this trigger, when the trigger names it (rule 201.5a).
     pub granter: Option<crate::granter::Granter>,
-    /// The copy effect that created this trigger when it came from a copy (rule 707.7).
     pub copy_link: Option<u64>,
 }
 
 impl Game {
-    /// What a granted triggered ability means by its granter, when it names it (rule 201.5a).
     fn trigger_granter(
         &self,
         ability: &TriggeredAbility,
@@ -83,10 +70,6 @@ impl Game {
             .map(|id| self.granter_of_source(id))
     }
 
-    /// The abilities a permanent has now, after copy effects, granted abilities and lost
-    /// abilities (rules 613.1f, 707.2). A permanent that entered as a copy has the abilities
-    /// of what it copies, so its enters triggers fire.
-    /// Each comes with the object that granted it, if one did.
     pub(crate) fn battlefield_abilities_with_links(
         &self,
         index: usize,
@@ -104,7 +87,6 @@ impl Game {
         })
     }
 
-    /// Collects all triggers that match recent game events and step transitions.
     pub fn collect_triggers(&mut self) {
         self.check_state_triggers();
         self.detect_control_changes();
@@ -119,7 +101,6 @@ impl Game {
             self.turn_events.1.clear();
         }
         self.turn_events.1.extend(events.iter().cloned());
-        // Permanents that left the battlefield together see each other leave (rule 603.10a).
         let mut left: Vec<(GroupId, Qty)> = Vec::new();
         for event in &events {
             if let GameEventKind::ZoneChange {
@@ -144,8 +125,6 @@ impl Game {
         }
     }
 
-    /// Sieges have the intrinsic ability that exiles the defeated Siege and lets its
-    /// controller cast it transformed without paying its mana cost (rule 310.12b).
     fn collect_siege_defeat_trigger(&mut self, event: &GameEvent) {
         let GameEventKind::BattleDefeated { battle } = &event.kind else {
             return;
@@ -207,8 +186,6 @@ impl Game {
         );
     }
 
-    /// Notices permanents that changed controller since triggers were last collected and
-    /// records an event for each (rule 603.10d).
     fn detect_control_changes(&mut self) {
         let mut now: std::collections::HashMap<GroupId, usize> = std::collections::HashMap::new();
         for g in &self.battlefield.groups {
@@ -232,9 +209,6 @@ impl Game {
         self.controllers_seen = now;
     }
 
-    /// Resolves at once the triggered mana abilities that a mana ability has just set off,
-    /// without waiting for priority and without the stack (rules 605.4a, 605.1b). Other
-    /// triggers stay pending for the next time a player would receive priority.
     pub(crate) fn resolve_mana_triggers(&mut self) {
         self.collect_triggers();
         let mut index = 0;
@@ -251,7 +225,6 @@ impl Game {
                 continue;
             }
             let pt = self.pending_triggers.remove(index);
-            // Several identical triggers were merged into one with a count.
             let times = pt.qty.to_i64().unwrap_or(1).max(1);
             for _ in 0..times {
                 let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
@@ -263,8 +236,6 @@ impl Game {
         }
     }
 
-    /// Triggers the state triggers whose game state is true now (rule 603.8). One that is
-    /// already waiting or on the stack does not trigger again until it has left them.
     fn check_state_triggers(&mut self) {
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, pile) = {
@@ -362,7 +333,6 @@ impl Game {
         }
     }
 
-    /// Checks triggers that fire at the beginning of a step or phase (rule 603.1).
     pub fn check_step_triggers(&mut self, step: Step) {
         self.check_inherent_step_triggers(step);
         self.check_initiative_step_triggers(step);
@@ -376,7 +346,6 @@ impl Game {
             Step::EndStep => StepPattern::BeginningOfEndStep,
             _ => return,
         };
-        // Rule 505.1b: the ordinal of a main phase counts the main phases of this turn.
         let ordinal_pattern = if matches!(step, Step::PreCombatMain | Step::PostCombatMain) {
             self.turn_plan.main_phases += 1;
             match self.turn_plan.main_phases {
@@ -389,7 +358,6 @@ impl Game {
         };
         let step_matches = |p: StepPattern| p == step_pattern || Some(p) == ordinal_pattern;
 
-        // Check battlefield permanents
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, pile) = {
                 let g = &self.battlefield.groups[g_idx];
@@ -433,7 +401,6 @@ impl Game {
             }
         }
 
-        // Objects outside the battlefield whose abilities work where they are (rule 113.6)
         for src in self.off_battlefield_trigger_sources() {
             for (ab_idx, ta) in &src.abilities {
                 if let Trigger::Phase {
@@ -458,7 +425,6 @@ impl Game {
             }
         }
 
-        // Check delayed triggers
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
             if let Trigger::Phase {
@@ -496,7 +462,6 @@ impl Game {
             }
         }
 
-        // Check granted triggers
         let mut fired_granted = Vec::new();
         for gt in &self.granted_triggers {
             if let Some(g) = self.battlefield.find(gt.target) {
@@ -533,8 +498,6 @@ impl Game {
         }
     }
 
-    /// The context a delayed triggered ability fires with: the object it was made for, when
-    /// that object is still the same permanent (rule 603.7c).
     fn delayed_trigger_context(&self, dt: &DelayedTrigger) -> TriggerContext {
         let mut ctx = TriggerContext::default();
         if let Some(snapshot) = &dt.object
@@ -545,16 +508,12 @@ impl Game {
         ctx
     }
 
-    /// Evaluates game events against battlefield, graveyard, delayed, and granted triggers.
-    /// `left` has the permanents that left the battlefield in these events, and `once` the
-    /// "one or more" abilities that these events triggered already.
     fn collect_event_triggers(
         &mut self,
         event: &GameEvent,
         left: &[(GroupId, Qty)],
         once: &mut HashSet<OnceKey>,
     ) {
-        // 1. Permanents on the battlefield
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, state, qty) = {
                 let g = &self.battlefield.groups[g_idx];
@@ -562,8 +521,6 @@ impl Game {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                // A permanent that changed controller looks back to who had it before
-                // (rule 603.10d).
                 let ctrl = match &event.kind {
                     GameEventKind::ControlLost { object, from, .. } if *object == g.id => *from,
                     _ => self.effective_controller(g),
@@ -584,7 +541,6 @@ impl Game {
                     self.pile_event_triggers(ta, gid, &qty, ctrl, &state, event)
                     && once_key(ta, gid, ab_idx, event).is_none_or(|key| once.insert(key))
                 {
-                    // Effects that make it trigger an additional time (rule 603.2d).
                     let extra = self.additional_trigger_times(
                         self.battlefield.groups.get(g_idx),
                         &state,
@@ -607,10 +563,8 @@ impl Game {
             }
         }
 
-        // 1b. Objects outside the battlefield whose abilities work where they are (rule 113.6)
         for src in self.off_battlefield_trigger_sources() {
             for (ab_idx, ta) in &src.abilities {
-                // "When you cast this spell" looks only at the spell itself.
                 if src.zone == ZoneId::Stack
                     && !matches!(&event.kind, GameEventKind::SpellCast { spell, .. } if *spell == src.gid)
                 {
@@ -640,8 +594,6 @@ impl Game {
             }
         }
 
-        // 2. Look-back LKI triggers (Rule 603.10): leaves-the-battlefield and dies triggers
-        // on objects that just left the battlefield.
         let lki_object = match &event.kind {
             GameEventKind::ZoneChange { object, from, .. } if *from == ZoneId::Battlefield => {
                 Some(*object)
@@ -666,9 +618,6 @@ impl Game {
                     _ => None,
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
-                    // Abilities that effects gave it count, as it last had them (rule 603.10a).
-                    // Who granted each ability, which a granted ability may need to know
-                    // (rules 201.5a and 607.5).
                     let (mut lki_abilities, lki_granters, lki_copy_links): (
                         Vec<mtg_ir::Ability>,
                         Vec<Option<GroupId>>,
@@ -691,8 +640,6 @@ impl Game {
                             chars.ability_copies,
                         )
                     };
-                    // A merged permanent has the abilities of each of its components
-                    // (rule 702.140e).
                     if !snapshot.state.face_down && snapshot.state.applied_effects.is_empty() {
                         for part in &snapshot.state.merged {
                             if part.face_down {
@@ -741,7 +688,6 @@ impl Game {
                                 ),
                                 copy_link: lki_copy_links.get(ab_idx).copied().flatten(),
                             };
-                            // Rule 800.4d: no triggered ability controlled by a player who left is put on stack
                             if !self.players[ctrl].lost {
                                 self.pending_triggers.push(pt);
                             }
@@ -751,7 +697,6 @@ impl Game {
             }
         }
 
-        // 3. Delayed triggers
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
             if self.players[dt.controller].lost {
@@ -792,8 +737,6 @@ impl Game {
                 pt.granter = dt.granter;
             }
         }
-        // Granted triggered abilities are part of the computed abilities checked above, so
-        // they are not checked a second time here.
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -809,7 +752,6 @@ impl Game {
         granter: Option<crate::granter::Granter>,
         copy_link: Option<u64>,
     ) {
-        // Intervening "if" clause check at trigger time (rule 603.4)
         if let Some(ref cond) = ability.intervening_if {
             if !self.evaluate_condition_from(
                 cond,
@@ -821,7 +763,6 @@ impl Game {
             }
         }
 
-        // Frequency limit check (e.g. once each turn)
         if ability.limit.is_some_and(|l| l.is_once_each_turn()) {
             if let Some(g) = self.battlefield.find(source_group_id) {
                 let times = g
@@ -836,17 +777,14 @@ impl Game {
             }
         }
 
-        // Rule 800.4d: no triggered ability controlled by a player who left is put on stack
         if self.players[controller].lost {
             return;
         }
 
-        // Record trigger occurrence
         if let Some(g) = self.battlefield.find_mut(source_group_id) {
             *g.state.triggers_this_turn.entry(ability_index).or_insert(0) += 1;
         }
 
-        // Merge identical pending triggers with TriggerCollector behavior
         if let Some(existing) = self.pending_triggers.iter_mut().find(|pt| {
             pt.source_group_id == source_group_id
                 && pt.ability_index == ability_index
@@ -857,8 +795,6 @@ impl Game {
         }) {
             existing.qty += qty;
         } else {
-            // The ability remembers the permanent it came from, so that "this creature" in its
-            // text still names it when the ability resolves (rule 603.7).
             let zone = self.zone_of(source_group_id).unwrap_or(ZoneId::Battlefield);
             let source_snapshot = self.snapshot_object(source_group_id, zone).map(Box::new);
             self.pending_triggers.push(PendingTrigger {
@@ -878,7 +814,6 @@ impl Game {
         }
     }
 
-    /// Matches a triggered ability's event pattern against a game event.
     pub(crate) fn matches_event_trigger(
         &self,
         ta: &TriggeredAbility,
@@ -893,8 +828,6 @@ impl Game {
         else {
             return None;
         };
-        // "When you unlock this door" is on one half of a Room, and only that door counts
-        // (rule 709.5h).
         if let GameEventKind::DoorUnlocked { door, .. } = &event.kind
             && matches!(pattern, EventPattern::UnlocksDoor { fully: false })
         {
@@ -941,13 +874,9 @@ impl Game {
                     }
                 }
 
-                // Check filter against the object
-                // If moving from battlefield, look back at LKI snapshot
                 let snapshot = if *ev_from == ZoneId::Battlefield {
                     self.lki.get(*object).cloned()
                 } else {
-                    // A card that changed zones is a new object (rule 400.7); the event names
-                    // the old one, so follow it to where it landed.
                     let landed = self
                         .lki
                         .moved_to(*object)
@@ -1025,7 +954,6 @@ impl Game {
                     }
                 }
 
-                // Match filter against the spell on the stack
                 if let Some(run) = self.stack.find(spell) {
                     if !self.state_matches_filter(&run.state, filter, source_controller) {
                         return None;
@@ -1235,7 +1163,6 @@ impl Game {
                     return None;
                 }
 
-                // Check source filter (e.g. Filter::SelfRef)
                 if matches!(source, Filter::SelfRef) {
                     if src != source_gid {
                         return None;
@@ -1247,7 +1174,6 @@ impl Game {
                     }
                 }
 
-                // Check target filter
                 let (damaged_snap, triggering_p) = match tgt {
                     TargetChoice::Object(gid) => {
                         let snap = self.snapshot_object(gid, ZoneId::Battlefield);
@@ -1311,8 +1237,6 @@ impl Game {
                 combat_only,
                 excess_only,
             } => {
-                // A permanent that several sources deal combat damage at once is dealt damage
-                // once (rule 510.2).
                 let (tgt, amt, excess, is_combat) = match &event.kind {
                     GameEventKind::Damage {
                         target,
@@ -1523,7 +1447,6 @@ impl Game {
                     }
                 }
                 if let Some(n) = nth {
-                    // Fewer than N counters before and N or more after (rule 122.7).
                     let now = self
                         .battlefield
                         .find(*object)
@@ -1960,7 +1883,6 @@ impl Game {
                 })
             }
             EventPattern::Unattached { attachment } => {
-                // An attachment that leaves the battlefield becomes unattached too (rule 701.3d).
                 let (att, host) = match &event.kind {
                     GameEventKind::Unattached { attachment, from } => (attachment, *from),
                     GameEventKind::ZoneChange {
@@ -2244,13 +2166,9 @@ impl Game {
                 else {
                     return None;
                 };
-                // Rule 509.3c: without a named blocker, once for the attacker; with one (rule
-                // 509.3d), once for each creature that blocks it.
                 if blocker.is_none() != *first {
                     return None;
                 }
-                // Rule 509.3e: a count of blockers is read from the declaration (the quantity
-                // of the first event).
                 if let Some(c) = count {
                     let n = i64::from(*blocker_total);
                     if n < i64::from(c.min) || c.max.is_some_and(|m| n > i64::from(m)) {
@@ -2347,8 +2265,6 @@ impl Game {
                 let GameEventKind::RollsToVisit { player: p, result } = &event.kind else {
                     return None;
                 };
-                // A visit ability triggers only when the result is one of its lit-up numbers
-                // (rule 718.5).
                 if !lit.is_empty() && !lit.contains(result) {
                     return None;
                 }
@@ -2473,7 +2389,6 @@ impl Game {
         }
     }
 
-    /// Matches a `PlayerFilter` against a target player seat.
     pub fn matches_player_filter(
         &self,
         filter: &PlayerFilter,
@@ -2490,7 +2405,6 @@ impl Game {
         }
     }
 
-    /// Evaluates an intervening "if" or state condition (rule 603.4).
     pub fn evaluate_condition(
         &self,
         cond: &Condition,
@@ -2500,8 +2414,6 @@ impl Game {
         self.evaluate_condition_from(cond, controller, None, ctx)
     }
 
-    /// Whether a permanent matches the filter of a condition. "Another creature" is judged
-    /// against the source of the ability, when it has one.
     fn matches_condition_filter(
         &self,
         group: &Group,
@@ -2515,8 +2427,6 @@ impl Game {
         }
     }
 
-    /// Evaluates a condition for an ability whose source is `source`, so that "it has a
-    /// counter on it" can look at that source.
     pub fn evaluate_condition_from(
         &self,
         cond: &Condition,
@@ -2752,13 +2662,11 @@ impl Game {
         }
     }
 
-    /// The types a permanent has now, from layer 4 (rule 613.1d), for last known information.
     pub fn types_in_play(&self, id: GroupId) -> Option<crate::zone::SnapshotTypes> {
         let group = self.battlefield.find(id)?;
         Some(self.snapshot_types(id, &group.state, self.compute_characteristics(group)))
     }
 
-    /// What last known information keeps of the characteristics of a permanent.
     pub(crate) fn snapshot_types(
         &self,
         id: GroupId,
@@ -2783,8 +2691,6 @@ impl Game {
         }
     }
 
-    /// Whether the object had a type when its snapshot was taken: the type in play when the
-    /// snapshot has them, otherwise the type on the card (rule 613.1d).
     pub fn snapshot_has_type(&self, snapshot: &ObjectSnapshot, card_type: CardType) -> bool {
         match &snapshot.types {
             Some(types) => types.card_types.contains(&card_type),
@@ -2794,8 +2700,6 @@ impl Game {
         }
     }
 
-    /// Records the last known information of a permanent that is about to leave, including the
-    /// types it has in play.
     pub fn record_battlefield_lki(&mut self, id: GroupId, mut state: ObjectState) {
         let types = self.types_in_play(id);
         if let Some(group) = self.battlefield.find(id) {
@@ -2839,7 +2743,6 @@ impl Game {
         })
     }
 
-    /// Tests if a snapshot matches a filter.
     pub fn snapshot_matches_filter(
         &self,
         snapshot: &ObjectSnapshot,
@@ -2850,15 +2753,12 @@ impl Game {
         match filter {
             Filter::SelfRef => snapshot.old_group_id == source_gid,
             Filter::AttachedToSelf => {
-                // The source may have left the battlefield together with the object.
                 let source_attached = self
                     .battlefield
                     .find(source_gid)
                     .map(|g| g.state.attached_to)
                     .or_else(|| self.lki.get(source_gid).map(|s| s.state.attached_to))
                     .flatten();
-                // An Equipment stays on the battlefield and is unattached by now, so the object
-                // itself remembers what was attached to it (rule 603.10a).
                 let was_attached = snapshot
                     .types
                     .as_ref()
@@ -2929,7 +2829,6 @@ impl Game {
                     }
                 }
             }
-            // The power and toughness the object had in play, after every layer (rule 611.3c).
             Filter::PropertyCompare { prop, cmp, value }
                 if snapshot.types.as_ref().is_some_and(|t| {
                     matches!(prop, mtg_ir::obj_ref::ObjProperty::Power) && t.power.is_some()
@@ -2962,7 +2861,6 @@ impl Game {
                 self.state_matches_filter(&snapshot.state, filter, source_controller)
             }
             Filter::Modified => snapshot.types.as_ref().is_some_and(|t| t.modified),
-            // An object that was in play is judged by the types it had there (rule 613.1d).
             leaf => match &snapshot.types {
                 Some(types) => leaf.matches_static(
                     &types.card_types,
@@ -2977,7 +2875,6 @@ impl Game {
         }
     }
 
-    /// The name of the source of a waiting trigger.
     pub(crate) fn pending_trigger_source_name(&self, pt: &PendingTrigger) -> String {
         if let Some(name) = Self::inherent_source_name(pt.source_group_id) {
             return name.to_string();
@@ -2988,9 +2885,6 @@ impl Game {
             .unwrap_or_else(|| self.group_name(pt.source_group_id))
     }
 
-    /// The text of a waiting trigger's own ability: the rules text line of the card face the
-    /// ability came from, or a short description when it has no printed text (a granted or
-    /// delayed trigger).
     pub(crate) fn pending_trigger_text(&self, pt: &PendingTrigger) -> String {
         let source = pt
             .source_snapshot
@@ -3005,8 +2899,6 @@ impl Game {
         self.source_ability_text(pt.source_group_id, source, Some(pt.ability_index), &wanted)
     }
 
-    /// Puts all waiting pending triggers on the stack in APNAP order (rule 603.3b).
-    /// If an active/next player has 2+ distinct trigger groups, requests `DecisionRequest::OrderTriggers`.
     pub fn process_pending_triggers_apnap(&mut self) -> Option<DecisionRequest> {
         self.pending_triggers
             .retain(|pt| !self.players[pt.controller].lost);
@@ -3017,7 +2909,6 @@ impl Game {
 
         let player_count = self.players.len();
 
-        // APNAP order: start from active_player, then (active + 1)%N ...
         for i in 0..player_count {
             let seat = (self.active_player + i) % player_count;
             if self.players[seat].lost {
@@ -3036,7 +2927,6 @@ impl Game {
                 continue;
             }
 
-            // One ability that triggered for several objects goes on the stack without a question.
             let origin = |idx: usize| {
                 let trigger = &self.pending_triggers[idx];
                 (trigger.source_group_id, &trigger.ability)
@@ -3047,7 +2937,6 @@ impl Game {
                     .all(|&idx| self.pending_triggers[idx].ordered);
 
             if need_ordering {
-                // Group into distinct trigger sources / abilities
                 let mut distinct_groups: Vec<TriggerGroupView> = Vec::new();
                 for &idx in &indices {
                     let pt = &self.pending_triggers[idx];
@@ -3060,7 +2949,6 @@ impl Game {
                     });
                 }
 
-                // Request player choice for ordering
                 let req = DecisionRequest::OrderTriggers {
                     seat,
                     groups: distinct_groups,
@@ -3072,7 +2960,6 @@ impl Game {
             let pt_idx = indices[0];
             let pt = self.pending_triggers.remove(pt_idx);
 
-            // Rule 700.2b: the modes of a modal triggered ability are chosen as it goes on the stack.
             if pt
                 .ability
                 .effects
@@ -3082,7 +2969,6 @@ impl Game {
                 return self.begin_modal_trigger(pt);
             }
 
-            // Mana triggers (rule 605.1b): resolve immediately without using the stack
             let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
             if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
                 let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
@@ -3093,7 +2979,6 @@ impl Game {
                 return self.process_pending_triggers_apnap();
             }
 
-            // Rule 603.3d: check legal targets.
             let mut target_specs = Vec::new();
             for eff in &pt.ability.effects {
                 if let Some(ts) = eff.target_spec() {
@@ -3125,11 +3010,9 @@ impl Game {
             }
 
             if no_legal || !choosable {
-                // Rule 603.3d: no legal target, ability is removed from stack
                 return self.process_pending_triggers_apnap();
             }
 
-            // Auto-pick only when there is exactly one legal choice and the ability is not optional
             let opponent_picks = target_specs
                 .iter()
                 .any(|s| s.chooser != mtg_ir::target::TargetChooser::Controller);
@@ -3141,7 +3024,6 @@ impl Game {
                 return self.process_pending_triggers_apnap();
             }
 
-            // Otherwise, controller must choose targets
             let asker = crate::target_choice::Asker {
                 source_name: self.pending_trigger_source_name(&pt),
                 text: self.pending_trigger_text(&pt),
@@ -3162,13 +3044,11 @@ impl Game {
         None
     }
 
-    /// Puts a single triggered ability onto the stack with chosen targets (rules 603.3, 603.3d, 605.1b).
     pub fn put_triggered_ability_on_stack_with_targets(
         &mut self,
         pt: PendingTrigger,
         chosen_targets: Vec<TargetChoice>,
     ) {
-        // Mana triggers (rule 605.1b): resolve immediately without using the stack
         let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
         if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
             let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
@@ -3179,8 +3059,6 @@ impl Game {
             return;
         }
 
-        // An enters trigger uses the X that the spell had, though the permanent itself has an X
-        // of 0 (rule 107.3m).
         let enters_x = matches!(
             &pt.ability.trigger,
             mtg_ir::trigger::Trigger::Event {
@@ -3197,7 +3075,6 @@ impl Game {
                 .and_then(|s| s.state.x_value.clone())
         })
         .flatten();
-        // The object a granted trigger names is fixed as it goes on the stack (rule 201.5a).
         let granter = self.bind_granter(pt.granter, &pt.ability);
         let ab_on_stack = AbilityOnStack {
             source_group_id: pt.source_group_id,
@@ -3231,14 +3108,11 @@ impl Game {
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
-        // Triggers go on the stack as a player would receive priority, and that player still
-        // receives it afterwards (rule 117.5).
         if self.priority_player.is_none() {
             self.priority_player = Some(self.active_player);
         }
     }
 
-    /// Puts a single triggered ability onto the stack (rules 603.3, 603.3d, 605.1b).
     pub fn put_triggered_ability_on_stack(&mut self, pt: PendingTrigger) {
         let mut target_specs = Vec::new();
         for eff in &pt.ability.effects {
@@ -3264,8 +3138,6 @@ impl Game {
     }
 }
 
-/// Whether a filter is about the opponents' permanents, as in "an opponent controls no basic
-/// lands". A control count then looks at them instead of at the player's own permanents.
 fn names_opponent(filter: &Filter) -> bool {
     match filter {
         Filter::Controller(mtg_ir::filter::TargetController::Opponent) => true,

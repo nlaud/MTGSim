@@ -1,5 +1,3 @@
-//! M11: resolving K identical stack objects in one step equals K single steps.
-
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Group, ObjectState, PlayerId,
     Qty, Rng, SimpleCatalog, TargetChoice,
@@ -141,7 +139,6 @@ fn catalog() -> Arc<SimpleCatalog> {
             count: fixed(1),
         }],
     ));
-    // Not in a batch class, so a run of it resolves one object at a time.
     cat.add(spell(
         "test-drain-count",
         vec![
@@ -209,13 +206,11 @@ fn new_game(cat: Arc<SimpleCatalog>) -> Game {
     game
 }
 
-/// The state of a game without group ids, so two games compare equal when their objects do.
 fn fingerprint(game: &Game) -> String {
     let zone = |groups: &[Group]| {
         let mut v: Vec<String> = groups
             .iter()
             .map(|g| {
-                // Group ids differ between the two builds, so only the fact of a link counts.
                 let mut state = g.state.clone();
                 state.put_with = state.put_with.map(|_| mtg_core::object::GroupId(0));
                 format!("{:?} x{}", state, g.qty)
@@ -243,7 +238,6 @@ fn fingerprint(game: &Game) -> String {
     out
 }
 
-/// Passes priority until the stack and the triggers are done.
 fn drain(game: &mut Game) {
     for _ in 0..10_000 {
         let req = game.advance();
@@ -288,8 +282,6 @@ const WATCHERS: [&str; 3] = [
     "test-token-watcher",
 ];
 
-/// Builds a random stack of runs of identical objects, with or without a watcher.
-/// With `split`, every run is written out as single objects instead.
 fn random_game(cat: &Arc<SimpleCatalog>, rng: &mut Rng, split: bool) -> Game {
     let mut game = new_game(cat.clone());
     let bear = game.gen_group_id();
@@ -350,7 +342,6 @@ fn batched_runs_match_single_steps() {
     }
 }
 
-/// A run with no watcher and only order-independent effects is one step.
 #[test]
 fn plain_run_resolves_in_one_step() {
     let cat = catalog();
@@ -369,7 +360,6 @@ fn plain_run_resolves_in_one_step() {
     assert_eq!(game.players[0].life, Qty::from(1000 + 2_000_000i64));
 }
 
-/// A watcher of the events the run makes forces one object at a time.
 #[test]
 fn watched_run_resolves_one_object_at_a_time() {
     let cat = catalog();
@@ -395,7 +385,6 @@ fn watched_run_resolves_one_object_at_a_time() {
     assert_eq!(game.players[0].life, Qty::from(1002));
 }
 
-/// An effect outside the order-independent classes forces one object at a time.
 #[test]
 fn order_dependent_run_resolves_one_object_at_a_time() {
     let cat = catalog();

@@ -1,5 +1,3 @@
-//! Pure decklist parser with line-by-line error tracking.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
@@ -23,8 +21,6 @@ pub struct DecklistEntry {
     pub name: String,
     pub set: Option<String>,
     pub collector_number: Option<String>,
-    /// The colors circled for the card, as letters such as "WB", written as `[WB]` after the
-    /// name (rule 207.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub circled: Option<String>,
@@ -49,7 +45,6 @@ pub struct ParsedDecklist {
     pub errors: Vec<LineError>,
 }
 
-/// Parses raw decklist text into entries, headers, comments, and line errors.
 pub fn parse_decklist(input: &str) -> ParsedDecklist {
     let mut entries = Vec::new();
     let mut errors = Vec::new();
@@ -62,18 +57,15 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
         let line_number = idx + 1;
         let trimmed = line.trim();
 
-        // 1. Blank line: preserve current section, reset about section
         if trimmed.is_empty() {
             in_about_section = false;
             continue;
         }
 
-        // 2. Comments starting with # or //
         if trimmed.starts_with('#') || trimmed.starts_with("//") {
             continue;
         }
 
-        // 3. Arena About header
         if trimmed.eq_ignore_ascii_case("about") || trimmed.eq_ignore_ascii_case("about:") {
             in_about_section = true;
             continue;
@@ -91,7 +83,6 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
             }
         }
 
-        // 4. Section headers
         let header_candidate = trimmed.trim_end_matches(':').trim();
         if header_candidate.eq_ignore_ascii_case("deck") {
             current_section = DeckSection::Deck;
@@ -107,7 +98,6 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
             continue;
         }
 
-        // 5. Line with SB: prefix
         let (line_section, card_line_text) = if let Some(rest) = trimmed.strip_prefix("SB:") {
             (DeckSection::Sideboard, rest.trim())
         } else if let Some(rest) = trimmed.strip_prefix("sb:") {
@@ -116,7 +106,6 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
             (current_section, trimmed)
         };
 
-        // 6. Parse card line: [qty[x]] <card name> [(SET) NUM]
         let (card_line_text, circled) = split_circled(card_line_text);
         match parse_card_line(card_line_text) {
             Some((quantity, name, set, collector_number)) => {
@@ -148,7 +137,6 @@ pub fn parse_decklist(input: &str) -> ParsedDecklist {
     }
 }
 
-/// Splits a trailing `[WB]` token, the colors circled for the card, off a card line.
 fn split_circled(text: &str) -> (&str, Option<String>) {
     let Some(open) = text.rfind('[') else {
         return (text, None);
@@ -175,7 +163,6 @@ fn parse_card_line(text: &str) -> Option<(u32, String, Option<String>, Option<St
         return None;
     }
 
-    // Check leading quantity: e.g. "4", "4x", "4X"
     let mut quantity = 1u32;
     let first = parts[0];
     let qty_str = first.trim_end_matches(['x', 'X']);
@@ -190,7 +177,6 @@ fn parse_card_line(text: &str) -> Option<(u32, String, Option<String>, Option<St
         return None;
     }
 
-    // Check trailing Arena set and collector number: e.g. "(M10) 146"
     let mut set = None;
     let mut collector_number = None;
 

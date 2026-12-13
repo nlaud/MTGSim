@@ -17,7 +17,6 @@ fn test_filter_outlaw_and_non_outlaw() {
         Filter::Not(Box::new(Filter::SubtypeBatch(SubtypeBatchKind::Outlaw))),
     ]);
 
-    // Bear is a non-outlaw creature
     assert!(non_outlaw_creature_filter.matches_static(
         &[CardType::Creature],
         &[],
@@ -27,7 +26,6 @@ fn test_filter_outlaw_and_non_outlaw() {
         true
     ));
 
-    // Rogue is an outlaw creature (rule 700.12)
     assert!(!non_outlaw_creature_filter.matches_static(
         &[CardType::Creature],
         &[],
@@ -68,7 +66,6 @@ fn test_keywords_and_rules() {
 
 #[test]
 fn test_swords_shape_ir() {
-    // Exile a target, then give its controller life from its power.
     let effects = [
         Effect::Exile {
             target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
@@ -89,7 +86,6 @@ fn test_swords_shape_ir() {
 
 #[test]
 fn test_beast_within_shape_ir() {
-    // Destroy a target, then its controller creates a token.
     let effects = [
         Effect::Destroy {
             target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
@@ -115,7 +111,6 @@ fn test_beast_within_shape_ir() {
 
 #[test]
 fn test_bane_of_progress_shape_ir() {
-    // Mass destroy, then put a counter on this creature for each permanent destroyed this way.
     let effects = [
         Effect::Destroy {
             target: Affected::Filtered(Filter::Or(vec![
@@ -136,7 +131,6 @@ fn test_bane_of_progress_shape_ir() {
 
 #[test]
 fn test_non_power_property_ir() {
-    // Non-power property shape: draw cards equal to its mana value
     let draw_eff = Effect::Draw {
         count: Value::Property {
             of: ObjRef::Result(0),
@@ -146,7 +140,6 @@ fn test_non_power_property_ir() {
     };
     assert!(matches!(draw_eff, Effect::Draw { .. }));
 
-    // Non-power property shape: deal damage equal to its toughness
     let damage_eff = Effect::DealDamage {
         target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::AnyTarget)),
         amount: Value::Property {
@@ -159,7 +152,6 @@ fn test_non_power_property_ir() {
 
 #[test]
 fn test_mana_production_and_cost_ir() {
-    // Dark ritual
     let ritual_eff = Effect::AddMana {
         player: PlayerRef::You,
         mana: ManaProduction::Fixed(ManaCost {
@@ -168,7 +160,6 @@ fn test_mana_production_and_cost_ir() {
         }),
     };
 
-    // Tap and sacrifice this artifact to add one mana of any color.
     let petal_ab = Ability::Activated {
         costs: vec![Cost::Tap, Cost::SacrificeSelf],
         effects: vec![Effect::AddMana {

@@ -121,7 +121,6 @@ describe('RunStats', () => {
     }
     const red = decks.querySelector('tr[data-deck="red"]');
     if (!(red instanceof HTMLElement)) throw new Error('red row not found');
-    // The row shows the name of the deck, not its slug.
     expect(within(red).getByText('Red Deck')).toBeInTheDocument();
     expect(within(red).getByText('40.0%')).toBeInTheDocument();
     expect(within(red).getByText('1.87')).toBeInTheDocument();
@@ -151,7 +150,6 @@ describe('RunStats', () => {
     }
     expect(within(pair).getByText('11.2')).toHaveAttribute('title', 'median 11, p90 14');
     expect(within(pair).queryByText('Mirror')).toBeNull();
-    // A deck against itself compares its copies by turn order.
     expect(within(mirror).getByText('Mirror')).toBeInTheDocument();
     expect(within(mirror).getByText('plays first')).toBeInTheDocument();
     expect(within(mirror).getByText('plays later')).toBeInTheDocument();

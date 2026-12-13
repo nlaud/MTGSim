@@ -4,7 +4,4 @@ import type { Phase } from "./Phase";
 import type { ReplayFrameView } from "./ReplayFrameView";
 import type { Step } from "./Step";
 
-/**
- * Response returned for a single frame at a decision step.
- */
 export type ReplayFrameResponse = { at: number, totalSteps: number, turn: number, phase: Phase, step: Step, view: ReplayFrameView, decisionRequest: DecisionRequest | null, };

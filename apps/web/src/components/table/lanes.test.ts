@@ -123,7 +123,6 @@ describe('the lane of a permanent', () => {
   });
 });
 
-/** The characteristics in play of one Sandbox permanent, with empty defaults. */
 function inPlay(
   groupId: number,
   values: Partial<BattlefieldCharacteristics>,

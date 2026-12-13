@@ -1,4 +1,3 @@
-/** The amount one target takes in a division, with the buttons that move it (rule 601.2d). */
 export interface DivisionControl {
   name: string;
   amount: number;
@@ -8,7 +7,6 @@ export interface DivisionControl {
   onMore: () => void;
 }
 
-/** Shown on the tile of a chosen target while a spell divides its amount among its targets. */
 export function DivisionStepper({ control }: { control: DivisionControl }) {
   return (
     <div

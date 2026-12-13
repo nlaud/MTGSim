@@ -1,5 +1,3 @@
-//! Linked abilities (rule 607): what an object remembers for its other abilities.
-
 use crate::ZoneId;
 use crate::ability_text::Asker;
 use crate::decision::{Decision, DecisionError, DecisionRequest};
@@ -31,8 +29,6 @@ impl Game {
         })
     }
 
-    /// What the source of the ability being resolved chose as it entered the battlefield, if
-    /// it is still the same object (rule 607.2d).
     pub(crate) fn source_chosen(&self, context: &ResolutionContext) -> Option<ChosenValue> {
         if let Some(group) = self
             .battlefield
@@ -49,7 +45,6 @@ impl Game {
 }
 
 impl Game {
-    /// The values the controller of an entering permanent may choose from (rule 607.2d).
     pub(crate) fn as_enters_choice_options(
         &self,
         choice: &AsEntersChoice,
@@ -128,14 +123,11 @@ impl Game {
         }
     }
 
-    /// Whether the object chose this word as it entered (rule 607.2f). The words come from the
-    /// "choose <word> or <word>" ability printed on the object.
     pub(crate) fn chose_word(&self, state: &ObjectState, word: &str) -> bool {
         self.chosen_word(state)
             .is_some_and(|w| w.eq_ignore_ascii_case(word))
     }
 
-    /// The word the object chose as it entered, if it chose between words.
     fn chosen_word(&self, state: &ObjectState) -> Option<String> {
         let Some(ChosenValue::Word { index }) = state.chosen else {
             return None;
@@ -155,8 +147,6 @@ impl Game {
             })
     }
 
-    /// What the permanent chose, in the words the table shows on it. A payment and a set of
-    /// characteristics are left out: the permanent itself shows them.
     pub(crate) fn chosen_text(&self, state: &ObjectState) -> Option<String> {
         if state.face_down {
             return None;
@@ -177,7 +167,6 @@ impl Game {
         }
     }
 
-    /// The name of the card the permanent noted (rule 707.14).
     pub(crate) fn noted_card_name(&self, state: &ObjectState) -> Option<String> {
         if state.face_down {
             return None;
@@ -186,7 +175,6 @@ impl Game {
         Some(def.name.clone())
     }
 
-    /// The name and rules text of the "as this enters, choose" ability that asks.
     pub(crate) fn enters_choose_asker(&self, state: &ObjectState) -> Asker {
         let text = self
             .get_card_def(&state.kind)
@@ -246,7 +234,6 @@ impl Game {
         }
     }
 
-    /// Answers "pay any amount of life" as a permanent enters (rule 607.2g).
     pub(crate) fn apply_enter_pay_amount(&mut self, amount: Qty) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseX { min, max, .. }) = &self.pending_request else {
             return Err(DecisionError::InvalidDecision(
@@ -274,7 +261,6 @@ impl Game {
         Ok(())
     }
 
-    /// Validates a chosen creature subtype against the known creature subtypes (rule 205.3e).
     pub(crate) fn validate_creature_type(&self, raw: &str) -> Result<String, DecisionError> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -296,7 +282,6 @@ impl Game {
         )))
     }
 
-    /// Answers the choice of a permanent that enters with an "as this enters, choose" ability.
     pub(crate) fn apply_choose_named(
         &mut self,
         choice: usize,
@@ -361,8 +346,6 @@ impl Game {
             ChosenValue::Word { index } => words.get(*index).cloned(),
             _ => None,
         };
-        // "Change the text ... one word with another" asks for the old word, then the new one;
-        // each answer is written into the effect, which then runs again (rule 612.2).
         if self.pending_enter_copy.is_none()
             && self.turn_up_choices.is_empty()
             && let Some(word) = chosen_word
@@ -395,14 +378,11 @@ impl Game {
             self.continue_resolution();
             self.release_pins();
             if self.pending_request.is_none() {
-                // The spell has resolved, so the active player gets priority.
                 self.priority_player = Some(self.active_player);
                 self.consecutive_passes = 0;
             }
             return Ok(());
         }
-        // "Choose a color" in the middle of a spell or ability: the rest of it refers to the
-        // chosen color (rule 607.1c).
         if self.pending_enter_copy.is_none()
             && self.turn_up_choices.is_empty()
             && let Some(mut res) = self.pending_resolution.take()
@@ -431,7 +411,6 @@ impl Game {
             self.release_pins();
             return Ok(());
         }
-        // "As this is turned face up, choose ..." (rule 208.2b).
         if !self.turn_up_choices.is_empty() {
             self.decision_log.push(Decision::ChooseNamed {
                 choice,
@@ -453,14 +432,12 @@ impl Game {
             choice,
             name: recorded_name,
         });
-        // The spell that made the permanent has resolved, so its controller gets priority.
         self.priority_player = Some(self.active_player);
         self.consecutive_passes = 0;
         Ok(())
     }
 }
 
-/// Replaces "of the chosen color" in an effect by the color that was chosen (rule 607.1c).
 fn bake_chosen_color(effect: &mut mtg_ir::Effect, color: Color) {
     fn walk(value: &mut serde_json::Value, replacement: &serde_json::Value) {
         match value {
@@ -493,8 +470,6 @@ fn bake_chosen_color(effect: &mut mtg_ir::Effect, color: Color) {
 }
 
 impl Game {
-    /// Whether the player may pay this much life: they need to have it, and no effect may forbid
-    /// them to pay or lose life (rules 119.4, 119.8).
     pub(crate) fn can_pay_life(&self, seat: usize, amount: &Qty) -> bool {
         *amount <= Qty::ZERO
             || (self.players[seat].life >= *amount

@@ -2,7 +2,4 @@
 import type { GroupId } from "./GroupId";
 import type { ZoneId } from "./ZoneId";
 
-/**
- * The object that granted an ability, and the zone that ability knows it to be in.
- */
 export type Granter = { group: GroupId, zone: ZoneId, };

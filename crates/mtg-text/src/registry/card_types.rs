@@ -1,5 +1,3 @@
-//! Registry for card types, supertypes, and batches.
-
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::filter::SubtypeBatchKind;
 

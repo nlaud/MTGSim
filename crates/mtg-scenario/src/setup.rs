@@ -1,6 +1,3 @@
-//! Turns a scenario or a rules test into a game: the card definitions, the options and the
-//! commanders it asks for. Both runners build their games here.
-
 use crate::deck_check::check_format_deck;
 use crate::parser::{CardDefLine, ScenarioAttackTarget, ScenarioCmd};
 use crate::runner::execute_step;
@@ -12,17 +9,14 @@ use mtg_ir::mana::Color;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// One scenario or rules test: its card definitions and its steps in order.
 pub(crate) struct Script<'a> {
     pub cards: Vec<&'a CardDefLine>,
     pub multifaces: Vec<&'a ScenarioCmd>,
-    /// The pairs of cards whose names are interchangeable (rule 201.3).
     pub interchangeable: Vec<(&'a str, &'a str)>,
     pub steps: Vec<&'a ScenarioCmd>,
 }
 
 impl Script<'_> {
-    /// The game the steps run in, with `extra_cards` built elsewhere besides the script's own.
     pub fn build_game(&self, extra_cards: Vec<(String, CardDef)>) -> Result<Game> {
         build_game(
             self.cards.iter().copied(),
@@ -33,7 +27,6 @@ impl Script<'_> {
         )
     }
 
-    /// Runs the step at `idx`. A deck check reads the steps up to it instead of the game.
     pub fn run_step(&self, game: &mut Game, idx: usize) -> Result<()> {
         match self.steps[idx] {
             ScenarioCmd::ExpectFormatDeck {
@@ -53,7 +46,6 @@ impl Script<'_> {
     }
 }
 
-/// Every resolution is checked against what its effects promise (rule 608.2).
 pub(crate) fn check_effects(game: &Game) -> Result<()> {
     match game.effect_mismatches.first() {
         Some(mismatch) => Err(anyhow!("Effect mismatch: {mismatch}")),
@@ -61,7 +53,6 @@ pub(crate) fn check_effects(game: &Game) -> Result<()> {
     }
 }
 
-/// A color named by its word or its letter.
 fn parse_color(word: &str) -> Option<Color> {
     match word.to_ascii_lowercase().as_str() {
         "white" | "w" => Some(Color::White),
@@ -73,7 +64,6 @@ fn parse_color(word: &str) -> Option<Color> {
     }
 }
 
-/// The colors each card's `color_indicator` options give it (rule 204).
 pub(crate) fn color_indicators<'a>(
     steps: impl Iterator<Item = &'a ScenarioCmd>,
 ) -> HashMap<String, Vec<Color>> {
@@ -99,8 +89,6 @@ pub(crate) fn color_indicators<'a>(
     indicators
 }
 
-/// Builds a `Game` in `GameStage::Play` from card definitions, multiface definitions,
-/// step/option commands, and optional extra pre-built cards.
 fn build_game<'a>(
     cards: impl Iterator<Item = &'a CardDefLine>,
     multifaces: impl Iterator<Item = &'a ScenarioCmd>,
@@ -123,8 +111,6 @@ fn build_game<'a>(
 
     let color_indicators = color_indicators(steps.clone());
 
-    // A card can name a subtype that only a later card of the file has, so the parser learns all
-    // subtypes first. Otherwise a file could depend on the files that ran before it.
     let cards: Vec<&CardDefLine> = cards.collect();
     for c in &cards {
         mtg_text::registry::register_type_line(&c.type_line);
@@ -269,60 +255,57 @@ fn build_game<'a>(
                     }
                 }
             }
-            ScenarioCmd::Option { name, value } => {
-                match name.as_str() {
-                    "format" => {
-                        format_key = mtg_cards::FormatKey::from_str_key(value);
-                        if format_key.is_none() {
-                            return Err(anyhow!("Unknown format option: {value}"));
-                        }
+            ScenarioCmd::Option { name, value } => match name.as_str() {
+                "format" => {
+                    format_key = mtg_cards::FormatKey::from_str_key(value);
+                    if format_key.is_none() {
+                        return Err(anyhow!("Unknown format option: {value}"));
                     }
-                    "attack_multiple_players" => {
-                        attack_multiple_players = Some(value.parse::<bool>()?);
-                    }
-                    "random_seating" => {
-                        random_seating = Some(value.parse::<bool>()?);
-                    }
-                    "deck_of" => {
-                        deck_of = Some(value.trim().to_lowercase().replace(' ', "-"));
-                    }
-                    "starting_hand_size" => {
-                        starting_hand_size = Some(value.parse::<usize>()?);
-                    }
-                    "free_mulligan" => {
-                        free_mulligan = Some(match value.to_lowercase().as_str() {
-                            "never" => FreeMulligan::Never,
-                            "multiplayer" => FreeMulligan::Multiplayer,
-                            "always" => FreeMulligan::Always,
-                            _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
-                        });
-                    }
-                    "starting_life" => {
-                        starting_life = Some(value.parse::<i64>()?);
-                    }
-                    "commander_damage" => {
-                        commander_damage_opt = Some(value.parse::<i64>()?);
-                    }
-                    "commander_tax" => {
-                        commander_tax_opt = Some(value.parse::<i64>()?);
-                    }
-                    "brawl" => {
-                        brawl_opt = true;
-                    }
-                    "seed" => {
-                        seed = value.parse::<u64>()?;
-                    }
-                    "scripted_rolls" => {
-                        scripted_rolls = value
-                            .split(',')
-                            .map(|v| v.trim().parse::<u32>())
-                            .collect::<Result<Vec<_>, _>>()?;
-                    }
-                    // Read while the cards load or by the deck check.
-                    "color_indicator" | "commander_color" | "not_legal_in" => {}
-                    _ => return Err(anyhow!("Unknown option: {name}")),
                 }
-            }
+                "attack_multiple_players" => {
+                    attack_multiple_players = Some(value.parse::<bool>()?);
+                }
+                "random_seating" => {
+                    random_seating = Some(value.parse::<bool>()?);
+                }
+                "deck_of" => {
+                    deck_of = Some(value.trim().to_lowercase().replace(' ', "-"));
+                }
+                "starting_hand_size" => {
+                    starting_hand_size = Some(value.parse::<usize>()?);
+                }
+                "free_mulligan" => {
+                    free_mulligan = Some(match value.to_lowercase().as_str() {
+                        "never" => FreeMulligan::Never,
+                        "multiplayer" => FreeMulligan::Multiplayer,
+                        "always" => FreeMulligan::Always,
+                        _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
+                    });
+                }
+                "starting_life" => {
+                    starting_life = Some(value.parse::<i64>()?);
+                }
+                "commander_damage" => {
+                    commander_damage_opt = Some(value.parse::<i64>()?);
+                }
+                "commander_tax" => {
+                    commander_tax_opt = Some(value.parse::<i64>()?);
+                }
+                "brawl" => {
+                    brawl_opt = true;
+                }
+                "seed" => {
+                    seed = value.parse::<u64>()?;
+                }
+                "scripted_rolls" => {
+                    scripted_rolls = value
+                        .split(',')
+                        .map(|v| v.trim().parse::<u32>())
+                        .collect::<Result<Vec<_>, _>>()?;
+                }
+                "color_indicator" | "commander_color" | "not_legal_in" => {}
+                _ => return Err(anyhow!("Unknown option: {name}")),
+            },
             _ => {}
         }
     }
@@ -379,9 +362,6 @@ fn build_game<'a>(
 
     game.rng.script_rolls(scripted_rolls);
 
-    // Start directly in the Play stage with empty hands and libraries. "option deck_of" keeps what
-    // the format deals instead, and "the opening hands of 7 cards are dealt" goes back to the
-    // opening hand choice with the libraries of the scenario.
     if deck_of.is_none() {
         for p in &mut game.players {
             p.library.runs.clear();
@@ -392,9 +372,6 @@ fn build_game<'a>(
     Ok(game)
 }
 
-/// The Commander rules and the commanders of each seat that a scenario asks for, as
-/// `given seat 1 commander: Name` and the `commander_damage`, `commander_tax` and `brawl`
-/// options. Commanders start in the command zone (rule 903.6).
 fn commander_setup<'a>(
     cmds: impl Iterator<Item = &'a ScenarioCmd>,
     seats: usize,

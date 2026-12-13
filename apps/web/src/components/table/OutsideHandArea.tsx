@@ -15,11 +15,9 @@ import { useHandDrag } from './useHandDrag';
 import { kindKey } from './zoneAnimation';
 import { ZONE_NAME, type OutsideCard } from './outsideHand';
 
-/** How long the second hand stays folded after a card leaves it, while the card lands. */
 const REST_MS = 700;
 
 interface OutsideHandAreaProps {
-  /** The seat whose cards these are. */
   seat: number;
   cards: OutsideCard[];
   cardCache: Record<string, CardDetail>;
@@ -27,28 +25,16 @@ interface OutsideHandAreaProps {
   canAct: boolean;
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   onCastSpell: (groupId: GroupId) => void;
-  /** Takes the companion into the hand (rule 116.2g). */
   onTakeCompanion?: ((groupId: GroupId) => void) | undefined;
-  /** Activates an ability of a card that works from the graveyard (rule 113.6j). */
   onActivateAbility?: ((groupId: GroupId, abilityIndex: number) => void) | undefined;
-  /** The rules text of the abilities, from the view. */
   abilityTexts?: readonly AbilityText[] | undefined;
-  /** The commanders of the game, for the tax of each one in the command zone. */
   commanders?: readonly CommanderView[] | undefined;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
-  /** Says why a clicked card cannot be used now, in the message line of the table. */
   onNotice?: ((text: string) => void) | undefined;
 }
 
-/**
- * The second hand: every card outside the hand that the seat has a way to cast, such as a card
- * with flashback in the graveyard or an Adventure card on an adventure in exile, and every card
- * in the graveyard with an ability to activate there. It sits next to the hand and plays like it:
- * a click on a card, or dragging it out, casts it or activates its ability, or says why that
- * cannot be done now. A card that can do more than one thing asks which.
- */
 export function OutsideHandArea({
   seat,
   cards,
@@ -68,7 +54,6 @@ export function OutsideHandArea({
 }: OutsideHandAreaProps) {
   const [resting, setResting] = useState(false);
   const restSince = useRef(0);
-  // The clicked card that can do more than one thing, while the player chooses.
   const [menuId, setMenuId] = useState<GroupId | null>(null);
 
   const priority = canAct && decisionRequest?.kind === 'priority' ? decisionRequest : null;
@@ -89,7 +74,6 @@ export function OutsideHandArea({
   }
   const blocked = new Map(priority?.blocked.map((b) => [b.groupId, b.reason] as const) ?? []);
 
-  /** Everything the card can do now. */
   const actionsOf = ({ group }: OutsideCard): CardAction[] => {
     const { name } = getGroupCardInfo(group, cardCache);
     const legal = { costText: '', isLegal: true, disabledReason: null };
@@ -158,7 +142,6 @@ export function OutsideHandArea({
     setResting(true);
   };
 
-  /** What a click on a card does, or letting go of it over the table. */
   const act = (card: OutsideCard, timeStamp: number) => {
     const actions = actionsOf(card);
     const only = actions.length === 1 ? actions[0] : undefined;
@@ -270,7 +253,6 @@ export function OutsideHandArea({
     );
   };
 
-  // What the clicked card can do, read from the request so a stale choice cannot be sent.
   const menuCard = cards.find((c) => c.group.id === menuId);
   const menuActions = menuCard ? actionsOf(menuCard) : [];
   const menuInfo = menuCard ? getGroupCardInfo(menuCard.group, cardCache) : null;

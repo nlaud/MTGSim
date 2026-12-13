@@ -10,14 +10,12 @@ import { useSpaceConfirms } from './useSpaceConfirms';
 interface WhyInspectorDialogProps {
   group: GroupView | Group;
   cardName: string;
-  /** The art the permanent shows: its own, or that of what it copies. */
   artUrl?: string | null;
   onClose: () => void;
 }
 
 type FilterCategory = 'all' | 'pt' | 'type' | 'color' | 'ability' | 'control';
 
-/** The tabs that filter the trace, in order. */
 const TABS: [FilterCategory, string][] = [
   ['all', 'All'],
   ['pt', 'Power & Toughness'],
@@ -45,7 +43,6 @@ function layerLabel(step: LayerTraceStep): string {
   return step.characteristic === 'base' ? 'Printed' : LAYER_LABELS[step.layer];
 }
 
-/** How long the step lasts and, for a permanent's own effect, where it comes from. */
 function durationLabel(step: LayerTraceStep): string {
   const source = step.sourceName ?? 'its source';
   switch (step.duration) {
@@ -160,7 +157,6 @@ export function WhyInspectorDialog({
           role="tablist"
           aria-label="Filter characteristics trace"
           onKeyDown={(e) => {
-            // The arrow keys, Home and End move between the tabs, as in any tab list.
             const at = TABS.findIndex(([key]) => key === category);
             const next =
               e.key === 'ArrowRight'

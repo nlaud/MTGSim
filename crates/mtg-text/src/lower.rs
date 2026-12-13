@@ -1,5 +1,3 @@
-//! Lowers grammar AST into mtg-ir representations, resolving anaphora and step references.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use mtg_ir::Ability;
@@ -19,13 +17,11 @@ fn unsupported(what: &str) -> ParseError {
 }
 
 thread_local! {
-    /// Set while the filter of a target is lowered, where "target" is expected.
     static TARGET_FILTER_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static CARD_HAS_X: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static IN_GRANTED_ABILITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Keeps the "card has an X in its mana cost" flag set while a card is lowered.
 pub struct CardXGuard(bool);
 
 impl Drop for CardXGuard {
@@ -46,8 +42,6 @@ fn enter_granted_ability() -> GrantedAbilityGuard {
     GrantedAbilityGuard(IN_GRANTED_ABILITY.with(|c| c.replace(true)))
 }
 
-/// Starts lowering a card that has (or has not) an X in its mana cost. An X in the text that no
-/// "where X is" binds means the X the caster chooses, which only exists then.
 pub fn enter_card(has_x: bool) -> CardXGuard {
     CardXGuard(CARD_HAS_X.with(|c| c.replace(has_x)))
 }
@@ -56,13 +50,9 @@ pub fn enter_card(has_x: bool) -> CardXGuard {
 pub struct LoweringContext {
     pub steps: Vec<Effect>,
     pub target_count: usize,
-    /// The value bound to X by a "where X is VALUE" clause of the sentence being lowered.
     pub x_binding: Option<Value>,
     pub is_triggered: bool,
-    /// Whether an X written in the text stands for the X chosen when casting or activating.
     pub x_is_chosen: bool,
-    /// Whether "its" names the object the ability is on, as in an "if its toughness is 3 or less"
-    /// condition.
     pub its_is_source: bool,
 }
 
@@ -74,7 +64,6 @@ impl LoweringContext {
         }
     }
 
-    /// The latest earlier step of the ability that exiles something.
     fn exile_step(&self) -> Option<usize> {
         self.steps.iter().rposition(|e| {
             matches!(
@@ -86,8 +75,6 @@ impl LoweringContext {
         })
     }
 
-    /// Resolves an anaphoric reference ("it", "its", "that creature", "they", ...) to the
-    /// first target of the ability, or else to the result of the step before.
     pub fn resolve_ref(&self, head: &HeadNounAst) -> Result<ObjRef, ParseError> {
         if self.its_is_source && matches!(head, HeadNounAst::Its) {
             return Ok(ObjRef::Source);
@@ -115,7 +102,6 @@ impl LoweringContext {
         }
     }
 
-    /// Resolves "destroyed this way" and its siblings to the latest step that did that.
     pub fn resolve_this_way(&self, action: &ActionQualifier) -> Result<ObjRef, ParseError> {
         let found = self.steps.iter().rposition(|step| match action {
             ActionQualifier::DestroyedThisWay => matches!(step, Effect::Destroy { .. }),
@@ -138,7 +124,6 @@ impl LoweringContext {
                 Ok(PlayerRef::Controller(r))
             }
             SubjectAst::ThatPlayer => Ok(PlayerRef::TriggeringPlayer),
-            // The creature that attacked: the one that set the ability off, or the source.
             SubjectAst::DefendingPlayer => Ok(PlayerRef::DefendingPlayer(if self.is_triggered {
                 ObjRef::Triggering
             } else {
@@ -195,7 +180,6 @@ pub fn lower_ability(
             for sentence in effects {
                 lower_sentence(sentence, &mut ctx)?;
             }
-            // An ability with a target is not a mana ability, whatever else it does (rule 605.5a).
             let has_target = ctx.steps.iter().any(|e| e.target_spec().is_some());
             Ok(Ability::Activated {
                 costs: ir_costs,
@@ -723,7 +707,6 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         CostAst::SacrificeGranter => Ok(Cost::SacrificeGranter),
         CostAst::ExileSelfFromGraveyard => Ok(Cost::ExileSelfFromGraveyard),
         CostAst::MayExileFromGraveyard { cards, max } => {
-            // The card words only name the zone the cards are in.
             let mut as_permanent = (**cards).clone();
             as_permanent.head = HeadNounAst::Permanent;
             Ok(Cost::MayExileFromGraveyard {
@@ -833,7 +816,6 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
     let result = sentence.verbs.iter().try_for_each(|verb| {
         let step_idx = ctx.steps.len();
         if let VerbAst::SpendManaOnlyOnSpells { spells, forbid } = verb {
-            // The restriction belongs to the mana the sentence before it added (rule 106.6).
             let Some(Effect::AddMana { player, mana }) = ctx.steps.pop() else {
                 return Err(unsupported("A mana restriction without mana before it"));
             };
@@ -853,7 +835,6 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
             return Ok(());
         }
         if let VerbAst::EndEffectFor { cost } = verb {
-            // The cost ends the effect the sentences before it started (rule 116.2c).
             let mut lowered = Vec::new();
             for c in cost {
                 lowered.push(lower_cost(c, ctx)?);
@@ -870,7 +851,6 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
             return Ok(());
         }
         if matches!(verb, VerbAst::ExcessDamageToController) {
-            // The excess belongs to the damage the sentence before it dealt (rule 120.4a).
             let Some(Effect::DealDamage { target, amount }) = ctx.steps.pop() else {
                 return Err(unsupported("Excess damage without damage before it"));
             };
@@ -922,7 +902,6 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
     result
 }
 
-/// How a permanent put onto the battlefield joins combat (rules 506.3 and 508.4).
 fn lower_combat_entry(
     entry: &CombatEntryAst,
     ctx: &mut LoweringContext,
@@ -947,7 +926,6 @@ fn lower_combat_entry(
     }
 }
 
-/// Whether a verb multiplies its amount by a trailing "for each ...".
 fn takes_for_each(verb: &VerbAst) -> bool {
     matches!(
         verb,
@@ -963,7 +941,6 @@ fn takes_for_each(verb: &VerbAst) -> bool {
     )
 }
 
-/// Applies the sentence's trailing "for each ..." clause to an amount, when there is one.
 fn amount_with_for_each(
     value: &ValueAst,
     sentence: &SentenceAst,
@@ -992,7 +969,6 @@ pub fn lower_verb(
             target,
             until: None,
         } if is_targeted(target) && target.head == HeadNounAst::Card => {
-            // A card in a graveyard, which the card words only name the zone of.
             let mut as_permanent = target.clone();
             as_permanent.head = HeadNounAst::Permanent;
             let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
@@ -1013,7 +989,6 @@ pub fn lower_verb(
             target: lower_affected(target, ctx)?,
         }),
         VerbAst::MayCastExiled => {
-            // "That card" is what the step before exiled.
             let Some(previous) = ctx.steps.len().checked_sub(1) else {
                 return Err(unsupported("That card with nothing before it"));
             };
@@ -1422,11 +1397,9 @@ pub fn lower_verb(
             sub_ctx.is_triggered = ctx.is_triggered;
             lower_sentence(inner, &mut sub_ctx)?;
             if *instead {
-                // The effect replaces the one before it (rule 614.15).
                 let Some(previous) = ctx.steps.pop() else {
                     return Err(unsupported("\"instead\" with nothing to replace"));
                 };
-                // "That player" in the replacement names the target of the replaced effect.
                 if let Effect::DealDamage {
                     target: replaced, ..
                 } = &previous
@@ -1579,7 +1552,6 @@ pub fn lower_verb(
             transformed,
         } => {
             let cards = if is_reference(target) {
-                // "it": the card an earlier part of the ability named.
                 lower_affected(target, ctx)?
             } else {
                 lower_graveyard_card_target(target, ctx)?
@@ -1770,7 +1742,6 @@ pub fn lower_verb(
             Some(DeterminerAst::All | DeterminerAst::Each)
         ) && matches!(target.head, HeadNounAst::Card) =>
         {
-            // "Return all <cards> from your graveyard": the cards move at the same time.
             let mut as_permanent = target.clone();
             as_permanent.head = HeadNounAst::Permanent;
             Ok(Effect::ReturnAllFromGraveyard {
@@ -1787,7 +1758,6 @@ pub fn lower_verb(
             combat: _,
             transformed,
         } => {
-            // A granted ability can bring back the object that granted it (rule 201.5a).
             if matches!(target.head, HeadNounAst::GranterToken) {
                 return Ok(Effect::ReturnGranter {
                     from: *from,
@@ -1797,7 +1767,6 @@ pub fn lower_verb(
             if *from != mtg_ir::zone::ZoneKind::Graveyard {
                 return Err(unsupported("Returning a card from exile"));
             }
-            // "return this card from your graveyard to your hand" (rule 113.6m)
             if matches!(target.head, HeadNounAst::SelfToken) {
                 return Ok(Effect::ReturnSource {
                     from: mtg_ir::zone::ZoneKind::Graveyard,
@@ -1812,7 +1781,6 @@ pub fn lower_verb(
             if !matches!(target.determiner, Some(DeterminerAst::Target)) {
                 return Err(unsupported("\"up to N target\""));
             }
-            // The card words only name the zone the card is in, so the filter is of its types.
             let mut as_permanent = target.clone();
             as_permanent.head = HeadNounAst::Permanent;
             let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
@@ -1990,7 +1958,6 @@ pub fn lower_verb(
     }
 }
 
-/// How long a continuous effect lasts.
 fn lower_duration(duration: &DurationAst) -> mtg_ir::continuous::EffectDuration {
     use mtg_ir::continuous::EffectDuration;
     match duration {
@@ -2002,8 +1969,6 @@ fn lower_duration(duration: &DurationAst) -> mtg_ir::continuous::EffectDuration 
     }
 }
 
-/// What damage hits: a chosen target, a player or the players an effect names, or every
-/// permanent that matches.
 fn lower_damage_target(
     np: &NounPhraseAst,
     ctx: &mut LoweringContext,
@@ -2073,7 +2038,6 @@ pub fn lower_replacement(
             }
         }
         ReplacementKindAst::AsEntersExileFromGraveyard { cards } => {
-            // The card words only name the zone the cards are in.
             let mut as_permanent = cards.clone();
             as_permanent.head = HeadNounAst::Permanent;
             mtg_ir::replacement::ReplacementKind::AsEntersChoose {
@@ -2354,7 +2318,6 @@ fn lower_player_filter(subj: &SubjectAst) -> Result<mtg_ir::trigger::PlayerFilte
     }
 }
 
-/// The one color or colorless symbol of a single-symbol mana cost like `{B}`.
 fn single_symbol(cost: &mtg_ir::mana::ManaCost) -> Option<ManaColor> {
     if cost.generic != 0 || cost.x != 0 || !cost.hybrid.is_empty() {
         return None;
@@ -2388,7 +2351,6 @@ fn lower_mana(
             if cost.x != 0 {
                 return Err(unsupported("Mana that is not a concrete color symbol"));
             }
-            // A hybrid symbol adds one of its two halves, chosen by the player (rule 106.8).
             if let [(a, b)] = cost.hybrid.as_slice()
                 && *cost
                     == (mtg_ir::mana::ManaCost {
@@ -2404,7 +2366,6 @@ fn lower_mana(
             if !cost.hybrid.is_empty() {
                 return Err(unsupported("Mana that is not a concrete color symbol"));
             }
-            // A generic symbol adds that much colorless mana (rule 106.10).
             let cost = &mtg_ir::mana::ManaCost {
                 generic: 0,
                 colorless: cost.colorless + cost.generic + cost.snow,
@@ -2447,7 +2408,6 @@ fn lower_mana(
     }
 }
 
-/// "Target [filter] card in your graveyard", for effects that read a card there.
 fn lower_graveyard_card_target(
     target: &NounPhraseAst,
     ctx: &mut LoweringContext,
@@ -2481,26 +2441,22 @@ pub fn lower_affected(
     if is_targeted(np) {
         Ok(Affected::Target(lower_target_spec(np, ctx)?))
     } else if is_reference(np) {
-        // "it", "that creature": the one object an earlier part of the ability named.
         Ok(Affected::Ref(ctx.resolve_ref(&np.head)?))
     } else if np.head == HeadNounAst::SelfToken
         && np.adjectives.is_empty()
         && np.qualifiers.is_empty()
     {
-        // The object the ability is on.
         Ok(Affected::Ref(ObjRef::Source))
     } else if np.head == HeadNounAst::GranterToken
         && np.adjectives.is_empty()
         && np.qualifiers.is_empty()
     {
-        // The object that granted the ability (rule 201.5a).
         Ok(Affected::Ref(ObjRef::Granter))
     } else {
         Ok(Affected::Filtered(lower_filter(np)?))
     }
 }
 
-/// Whether the noun phrase is a bare pronoun or "that ..." reference.
 pub fn is_reference(np: &NounPhraseAst) -> bool {
     matches!(
         np.head,
@@ -2579,7 +2535,6 @@ fn target_filter_of(np: &NounPhraseAst, plain: bool) -> Result<TargetFilter, Par
 fn head_filter(head: &HeadNounAst, spell_ok: bool) -> Result<Option<Filter>, ParseError> {
     Ok(match head {
         HeadNounAst::Permanent => None,
-        // A spell or an ability is not a permanent, and a filter of permanents cannot say so.
         HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card if spell_ok => None,
         HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card => {
             return Err(unsupported(
@@ -2748,13 +2703,11 @@ pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
     lower_filter_for(np, false)
 }
 
-/// Lowers the filter of a spell or ability noun phrase ("noncreature spell").
 pub fn lower_spell_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
     lower_filter_for(np, true)
 }
 
 fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseError> {
-    // A filter selects every match; "target" names one chosen object, which a filter cannot say.
     if is_targeted(np) && !TARGET_FILTER_OK.with(|c| c.get()) {
         return Err(unsupported("A target where a filter is meant"));
     }
@@ -2786,7 +2739,6 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
                 ))));
             }
             QualifierAst::OfAnOpponentsChoice => {
-                // Only a target is picked by an opponent; the target spec records who.
                 if !TARGET_FILTER_OK.with(|c| c.get()) {
                     return Err(unsupported("\"of an opponent's choice\" outside a target"));
                 }
@@ -2887,7 +2839,6 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::Colorless => Filter::Not(Box::new(Filter::Or(
             ALL_COLORS.iter().map(|c| Filter::Color(*c)).collect(),
         ))),
-        // Multicolored means at least two colors (rule 105.2b).
         AdjectiveAst::Multicolored => Filter::Or(
             (0..ALL_COLORS.len())
                 .flat_map(|i| (i + 1..ALL_COLORS.len()).map(move |j| (i, j)))
@@ -2922,8 +2873,6 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
         ValueAst::SpellsCastThisTurn => Value::OtherSpellsCastThisTurn,
         ValueAst::CreaturesAttackedThisTurn => Value::CreaturesAttackedThisTurn,
         ValueAst::ChosenAmount => Value::ChosenAmount,
-        // After an exile instruction of the same ability, "the exiled card" is what it exiled.
-        // Otherwise the linked ability of the object exiled it (rule 607.2a).
         ValueAst::LinkedExiled(prop) => match ctx.exile_step() {
             Some(step) => Value::Property {
                 of: ObjRef::Result(step),
@@ -2971,7 +2920,6 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
     })
 }
 
-/// "the number of NOUN_PHRASE": the objects of an earlier step, or the matching permanents.
 fn lower_count(np: &NounPhraseAst, ctx: &LoweringContext) -> Result<Value, ParseError> {
     if let Some(QualifierAst::Action(action)) = np
         .qualifiers

@@ -6,7 +6,6 @@ import type { DeckSummary } from '../generated/DeckSummary';
 import type { FormatKey } from '../generated/FormatKey';
 import './replayBrowser.css';
 
-/** The built-in bots, in the order the menu lists them. */
 const BOTS = ['heuristic', 'search', 'random'] as const;
 type BotName = (typeof BOTS)[number];
 
@@ -18,7 +17,6 @@ const BOT_LABELS: Record<BotName, string> = {
 
 type KeepChoice = 'all' | 'sample' | 'none';
 
-/** One deck of the run with its bot. A deck added twice plays mirror games. */
 interface Entrant {
   id: number;
   slug: string;
@@ -29,13 +27,11 @@ interface NewRunFormProps {
   onStarted: (name: string) => void;
 }
 
-/** A run name from the date and time, such as `run-2026-11-28-0930`. */
 function defaultRunName(now: Date): string {
   const two = (n: number) => n.toString().padStart(2, '0');
   return `run-${now.getFullYear().toString()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
 }
 
-/** What the chosen decks do with the seats, or why they cannot fill them. */
 function seatingHint(
   decks: number,
   seats: number,
@@ -72,7 +68,6 @@ function wholeNumber(text: string, min: number): number | null {
   return Number.isSafeInteger(n) && n >= min ? n : null;
 }
 
-/** Starts a run of the simulator on the server. */
 export function NewRunForm({ onStarted }: NewRunFormProps) {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [decksError, setDecksError] = useState<string | null>(null);
@@ -116,7 +111,6 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
   }, []);
 
   const deckName = (slug: string) => decks?.find((d) => d.slug === slug)?.name ?? slug;
-  // A deck added more than once is numbered, so each copy has its own name.
   const entrantName = (index: number) => {
     const slug = entrants[index]?.slug ?? '';
     const copies = entrants.filter((e) => e.slug === slug).length;

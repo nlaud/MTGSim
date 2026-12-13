@@ -9,7 +9,6 @@ export { expect };
 interface WorkerFixtures {
   serverOptions: ServerOptions;
   cardData: CardData;
-  /** The folder of this worker's server: its `cache`, `data` and `runs`, and its log. */
   serverDir: string;
   serverUrl: string;
 }
@@ -20,9 +19,7 @@ async function waitFor(url: string, server: ChildProcess, log: string): Promise<
     if (server.exitCode !== null) break;
     try {
       if ((await fetch(url)).ok) return;
-    } catch {
-      // The server is not listening yet.
-    }
+    } catch {}
     await new Promise((resolve) => {
       setTimeout(resolve, 50);
     });
@@ -32,7 +29,6 @@ async function waitFor(url: string, server: ChildProcess, log: string): Promise<
   );
 }
 
-/** Loads the fake Scryfall cards into the card database and waits until it is ready. */
 async function syncCards(url: string): Promise<void> {
   await fetch(`${url}/api/cards/update`, { method: 'POST' });
   const deadline = Date.now() + 60_000;
@@ -55,25 +51,17 @@ async function stop(server: ChildProcess): Promise<void> {
   const exited = new Promise<void>((resolve) => server.once('exit', resolve));
   try {
     if (process.platform === 'win32') {
-      // Kills the process tree: the server starts programs of its own.
       execFileSync('taskkill', ['/pid', server.pid.toString(), '/t', '/f'], { stdio: 'ignore' });
     } else {
       process.kill(-server.pid, 'SIGTERM');
     }
   } catch (error) {
-    // The server ended on its own between the check and the kill.
     if (!hasEnded(server)) throw error;
     return;
   }
   await exited;
 }
 
-/**
- * The test of every e2e spec and verify journey. Each worker starts its own mtg-server from the
- * program that `cargo build --profile e2e` made, with its own card, data and run folders, so
- * workers share nothing and their tests run side by side. The fake Scryfall is read-only, so
- * one copy of it serves every worker (the config starts it).
- */
 export const test = base.extend<object, WorkerFixtures>({
   serverOptions: [
     { basePort: 7900, scryfallPort: 7899, folder: 'e2e-servers' },

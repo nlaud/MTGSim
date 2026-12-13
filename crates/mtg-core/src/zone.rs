@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 pub use mtg_ir::ZoneKind;
 
-/// Identifies a specific zone in the game.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -42,7 +41,6 @@ impl ZoneId {
     }
 }
 
-/// Snapshot of an object before a zone change (last known information).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -50,15 +48,13 @@ pub struct ObjectSnapshot {
     pub old_group_id: GroupId,
     pub state: ObjectState,
     pub zone: ZoneId,
-    /// The types the object had in play, from layer 4 (rule 613.1d). A filter that looks at
-    /// the object after it left uses these instead of the printed types. None when the
-    /// snapshot was not taken on the battlefield.
+    /// The types the object had in play (rule 613.1d). None when the snapshot was not taken on
+    /// the battlefield.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub types: Option<SnapshotTypes>,
 }
 
-/// The types and colors an object had when its snapshot was taken (rule 113.7a).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -67,28 +63,22 @@ pub struct SnapshotTypes {
     pub supertypes: Vec<mtg_ir::card_type::SuperType>,
     pub subtypes: Vec<String>,
     pub colors: Vec<mtg_ir::mana::Color>,
-    /// The power and toughness it had, after every layer (rules 613.4 and 704.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub power: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub toughness: Option<i32>,
-    /// Whether the permanent was modified when it was last on the battlefield (rule 700.9).
     #[serde(default)]
     pub modified: bool,
-    /// The Auras, Equipment and Fortifications that were attached to it (rule 603.10a).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(skip)]
     pub attachments: Vec<GroupId>,
 }
 
-/// Store for last known information keyed by group id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LkiStore {
     snapshots: BTreeMap<GroupId, ObjectSnapshot>,
-    /// Where an object went when it changed zones: the zone and the group that now holds it.
-    /// "Exile it" in a dies trigger follows the object through this (rule 400.7 and 603.10a).
     #[serde(default)]
     moves: BTreeMap<GroupId, (ZoneId, GroupId)>,
 }
@@ -102,7 +92,6 @@ impl LkiStore {
         self.record_with_types(old_id, state, zone, None);
     }
 
-    /// Records the object together with the types it had in play.
     pub fn record_with_types(
         &mut self,
         old_id: GroupId,
@@ -125,7 +114,6 @@ impl LkiStore {
         self.snapshots.get(&id)
     }
 
-    /// Gives what is known about a pile to the objects that left it as the group `split`.
     pub fn record_split(&mut self, pile: GroupId, split: GroupId) {
         if pile != split
             && let Some(mut snapshot) = self.snapshots.get(&pile).cloned()
@@ -135,12 +123,10 @@ impl LkiStore {
         }
     }
 
-    /// Records that the object known as `old_id` now sits in `group` of `zone`.
     pub fn record_move(&mut self, old_id: GroupId, zone: ZoneId, group: GroupId) {
         self.moves.insert(old_id, (zone, group));
     }
 
-    /// The zone and group an object moved to when it left the zone it was last known in.
     pub fn moved_to(&self, old_id: GroupId) -> Option<(ZoneId, GroupId)> {
         self.moves.get(&old_id).copied()
     }
@@ -150,9 +136,6 @@ impl LkiStore {
     }
 }
 
-/// An unordered counted multiset zone (battlefield, hand, exile, command).
-///
-/// Identical unpinned states always merge into one group.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnorderedZone {
     pub groups: Vec<Group>,
@@ -179,8 +162,6 @@ impl UnorderedZone {
         self.groups.iter_mut().find(|g| g.id == id)
     }
 
-    /// Merges unpinned groups whose states became equal, for example after an untap step or
-    /// the end of turn changed many groups at once. The first group of each kind keeps its id.
     pub fn merge_equal_unpinned(&mut self) {
         let mut i = 0;
         while i < self.groups.len() {
@@ -199,10 +180,6 @@ impl UnorderedZone {
         }
     }
 
-    /// Inserts objects into this zone.
-    ///
-    /// If `pinned` is false and an unpinned group with identical state exists,
-    /// merges into that group and returns its id. Otherwise creates a new group.
     pub fn insert(
         &mut self,
         state: ObjectState,
@@ -213,8 +190,6 @@ impl UnorderedZone {
         self.insert_at(self.groups.len(), state, qty, pinned, new_id)
     }
 
-    /// Like `insert`, but a new group takes the place `index` in the order of the battlefield,
-    /// so a permanent that was taken out for a moment comes back where it was.
     pub fn insert_at(
         &mut self,
         index: usize,
@@ -245,10 +220,6 @@ impl UnorderedZone {
         new_id
     }
 
-    /// Takes `qty` objects out of a group to change them, with the place they go back to with
-    /// `insert_at`: the place of the whole group, or right after the rest of its pile. The
-    /// table shows the battlefield in this order, so a permanent that taps or attacks stays
-    /// where the player sees it.
     pub fn split_off_in_place(
         &mut self,
         id: GroupId,
@@ -261,11 +232,6 @@ impl UnorderedZone {
         Some((group, if whole { idx } else { idx + 1 }))
     }
 
-    /// Pins an object in this zone.
-    ///
-    /// If the group has `qty == 1`, marks it pinned and returns its id.
-    /// If `qty > 1`, decrements its qty by 1, creates a new pinned group with `qty == 1`,
-    /// and returns the new id in O(1) time.
     pub fn pin(&mut self, id: GroupId, new_id: GroupId) -> Option<GroupId> {
         let idx = self.groups.iter().position(|g| g.id == id)?;
         if self.groups[idx].qty == Qty::ONE {
@@ -279,12 +245,10 @@ impl UnorderedZone {
             qty: Qty::ONE,
             pinned: true,
         };
-        // The permanent that leaves the pile stays next to it.
         self.groups.insert(idx + 1, new_group);
         Some(new_id)
     }
 
-    /// Splits `qty` members off a group, returning a detached Group.
     pub fn split_off(&mut self, id: GroupId, qty: &Qty, new_id: GroupId) -> Option<Group> {
         let idx = self.groups.iter().position(|g| g.id == id)?;
         if &self.groups[idx].qty < qty || !qty.is_positive() {
@@ -302,7 +266,6 @@ impl UnorderedZone {
         })
     }
 
-    /// Modifies the state of `qty` members of a group and re-merges by state.
     pub fn modify_state<F>(
         &mut self,
         id: GroupId,
@@ -363,10 +326,6 @@ impl UnorderedZone {
     }
 }
 
-/// An ordered sequence zone (library, graveyard, stack).
-///
-/// Run-length sequences of `(state, Qty)` runs where adjacent identical runs merge.
-/// Index 0 is the top of the zone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderedZone {
     pub runs: Vec<Group>,
@@ -385,7 +344,6 @@ impl OrderedZone {
         total
     }
 
-    /// Pushes a group to the top (index 0).
     pub fn push_top(&mut self, group: Group) {
         if !self.runs.is_empty()
             && !group.pinned
@@ -398,7 +356,6 @@ impl OrderedZone {
         }
     }
 
-    /// Pushes a group to the bottom (end of Vec).
     pub fn push_bottom(&mut self, group: Group) {
         if let Some(last) = self.runs.last_mut()
             && !group.pinned
@@ -411,17 +368,14 @@ impl OrderedZone {
         self.runs.push(group);
     }
 
-    /// Returns a reference to the group with the given id, if present.
     pub fn find(&self, id: GroupId) -> Option<&Group> {
         self.runs.iter().find(|g| g.id == id)
     }
 
-    /// Returns a mutable reference to the group with the given id, if present.
     pub fn find_mut(&mut self, id: GroupId) -> Option<&mut Group> {
         self.runs.iter_mut().find(|g| g.id == id)
     }
 
-    /// Splits `qty` members off a group, returning a detached Group.
     pub fn split_off(&mut self, id: GroupId, qty: &Qty, new_id: GroupId) -> Option<Group> {
         let idx = self.runs.iter().position(|g| g.id == id)?;
         if &self.runs[idx].qty < qty || !qty.is_positive() {
@@ -439,7 +393,6 @@ impl OrderedZone {
         })
     }
 
-    /// Pops the entire top group from the zone, if any.
     pub fn pop_top_group(&mut self) -> Option<Group> {
         if self.runs.is_empty() {
             None
@@ -448,7 +401,6 @@ impl OrderedZone {
         }
     }
 
-    /// Takes up to `count` items from the top of the zone.
     pub fn pop_top(
         &mut self,
         mut count: usize,
@@ -465,7 +417,6 @@ impl OrderedZone {
                 result.push(run);
                 continue;
             }
-            // Need to split the top run
             self.runs[0].qty -= &Qty::from(count);
             let split_group = Group {
                 id: next_id(),
@@ -481,8 +432,6 @@ impl OrderedZone {
 }
 
 impl crate::game::Game {
-    /// Rule 400.4a: an instant or sorcery card (a kindred one too) can never enter the
-    /// battlefield, so an effect that would put it there leaves it in its previous zone.
     pub fn card_cannot_enter_battlefield(&self, state: &ObjectState) -> bool {
         use mtg_ir::card_type::CardType;
         self.get_card_def(&state.kind).is_some_and(|def| {

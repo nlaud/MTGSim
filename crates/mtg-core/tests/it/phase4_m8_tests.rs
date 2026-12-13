@@ -125,7 +125,6 @@ fn test_modal_spell_choose_mode_and_resolve() {
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast modal spell");
 
-    // Engine requests ChooseModes
     match game.pending_request {
         Some(DecisionRequest::ChooseModes {
             min_modes,
@@ -140,17 +139,13 @@ fn test_modal_spell_choose_mode_and_resolve() {
         ref other => panic!("expected ChooseModes, got {:?}", other),
     }
 
-    // Choose mode 1 (Gain 4 life)
     game.submit(Decision::ChooseModes { modes: vec![1] })
         .expect("choose mode 1");
 
-    // Mode 1 has no targets, so spell moves directly to stack
     assert_eq!(game.stack.runs.len(), 1);
 
-    // Pass priority to resolve
     pass_all_priority(&mut game);
 
-    // Player 0 should have gained 4 life (20 -> 24)
     assert_eq!(game.players[0].life, Qty::from(24));
 }
 
@@ -205,7 +200,6 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast x spell");
 
-    // Engine requests ChooseX
     match game.pending_request {
         Some(DecisionRequest::ChooseX { ref min, .. }) => {
             assert_eq!(*min, Qty::ZERO);
@@ -213,13 +207,11 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
         ref other => panic!("expected ChooseX, got {:?}", other),
     }
 
-    // Choose X = 3
     game.submit(Decision::ChooseX {
         x_value: Qty::from(3),
     })
     .expect("choose X");
 
-    // Engine requests ChooseTargets for target player
     match game.pending_request {
         Some(DecisionRequest::ChooseTargets { ref targets, .. }) => {
             assert_eq!(targets.len(), 1);
@@ -227,23 +219,19 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
         ref other => panic!("expected ChooseTargets, got {:?}", other),
     }
 
-    // Target opponent (player 1)
     game.submit(Decision::ChooseTargets {
         targets: vec![TargetChoice::Player(PlayerId(1))],
     })
     .expect("choose target");
 
-    // On stack: mana value should be 1 + 3 = 4
     assert_eq!(game.stack.runs.len(), 1);
     let stack_obj = &game.stack.runs[0];
     let mv_stack =
         game.get_object_property(&stack_obj.state, mtg_ir::obj_ref::ObjProperty::ManaValue);
     assert_eq!(mv_stack, 4);
 
-    // Resolve spell
     pass_all_priority(&mut game);
 
-    // Player 1 took 3 damage (20 -> 17)
     assert_eq!(game.players[1].life, Qty::from(17));
 }
 
@@ -335,13 +323,11 @@ fn test_sacrifice_additional_cost() {
     game.submit(Decision::CastSpell { group_id: spell_id })
         .expect("cast spell");
 
-    // Engine asks for target
     game.submit(Decision::ChooseTargets {
         targets: vec![TargetChoice::Object(enemy_id)],
     })
     .expect("choose target");
 
-    // Engine requests ChooseSacrifice
     match game.pending_request {
         Some(DecisionRequest::ChooseSacrifice {
             ref count,
@@ -354,19 +340,15 @@ fn test_sacrifice_additional_cost() {
         ref other => panic!("expected ChooseSacrifice, got {:?}", other),
     }
 
-    // Submit sacrifice choice
     game.submit(Decision::ChooseSacrifice {
         choices: vec![(fodder_id, Qty::ONE)],
     })
     .expect("choose sacrifice");
 
-    // Fodder was sacrificed into player 0 graveyard
     assert_eq!(game.players[0].graveyard.runs.len(), 1);
 
-    // Resolve spell
     pass_all_priority(&mut game);
 
-    // Enemy creature was destroyed
     assert!(game.battlefield.find(enemy_id).is_none());
 }
 
@@ -408,12 +390,10 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
         ..Default::default()
     };
 
-    // With no effects: cost is 2U
     let c0 = game.compute_spell_cost(0, &base, Some("test-spell"), 0, None);
     assert_eq!(c0.generic, 2);
     assert_eq!(c0.blue, 1);
 
-    // Add cost reduction of {1}
     let mut game2 = game.clone();
     let eff_id = game2.gen_effect_id();
     game2
@@ -435,7 +415,6 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
     assert_eq!(c1.generic, 1);
     assert_eq!(c1.blue, 1);
 
-    // Add cost increase of {2} (order: +2 then -1 = 3U)
     let eff_id2 = game2.gen_effect_id();
     game2
         .continuous_effects
@@ -494,7 +473,6 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
 
     let mut game = make_test_game(vec![flashback_card]);
     let gid = game.gen_group_id();
-    // Put card in graveyard
     game.players[0]
         .graveyard
         .push_top(mtg_core::object::Group::new(
@@ -502,7 +480,6 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
             Qty::ONE,
             ObjectState::new_card("test-think", PlayerId(0)),
         ));
-    // Add library card so draw succeeds
     let lib_id = game.gen_group_id();
     game.players[0]
         .library
@@ -511,7 +488,6 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
             Qty::ONE,
             ObjectState::new_card("test-think", PlayerId(0)),
         ));
-    // Provide flashback cost {2}{U}
     game.players[0]
         .mana_pool
         .add(mtg_ir::mana::ManaColor::Blue, &Qty::ONE);
@@ -519,23 +495,18 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
         .mana_pool
         .add(mtg_ir::mana::ManaColor::Colorless, &Qty::from(2));
 
-    // Priority actions should include casting from graveyard
     let actions = game.legal_priority_actions(0);
     assert!(actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: gid }));
 
     game.advance();
-    // Cast with flashback
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast with flashback");
 
-    // Spell is on stack
     assert_eq!(game.stack.runs.len(), 1);
     assert!(game.stack.runs[0].state.cast_with_flashback);
 
-    // Resolve
     pass_all_priority(&mut game);
 
-    // Card should be in exile, NOT graveyard!
     assert_eq!(game.players[0].graveyard.runs.len(), 0);
     assert_eq!(game.exile.groups.len(), 1);
     assert_eq!(game.players[0].hand.groups.len(), 1);
@@ -582,7 +553,6 @@ fn test_kicker_cast_choice_and_cost() {
         false,
         gid,
     );
-    // Provide {2}{R} for kicked cast
     game.players[0]
         .mana_pool
         .add(mtg_ir::mana::ManaColor::Red, &Qty::ONE);
@@ -594,7 +564,6 @@ fn test_kicker_cast_choice_and_cost() {
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast spell");
 
-    // Face choice: option 0 is unkicked, option 1 is kicked
     let req = game.advance();
     match req {
         DecisionRequest::ChooseFace { options, .. } => {
@@ -618,10 +587,8 @@ fn test_kicker_cast_choice_and_cost() {
         other => panic!("expected ChooseFace request, got {other:?}"),
     }
 
-    // Spell is on stack and kicked
     assert_eq!(game.stack.runs.len(), 1);
     assert!(game.stack.runs[0].state.kicker_paid);
-    // Spent 2 colorless and 1 red
     assert_eq!(game.players[0].mana_pool.colorless, Qty::ZERO);
     assert_eq!(game.players[0].mana_pool.red, Qty::ZERO);
 }
@@ -665,7 +632,6 @@ fn test_alternative_cost_cast_choice_and_cost() {
         false,
         gid,
     );
-    // Pool has 0 mana, but card has alternative cost of {0}!
     let actions = game.legal_priority_actions(0);
     assert!(actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: gid }));
 
@@ -673,7 +639,6 @@ fn test_alternative_cost_cast_choice_and_cost() {
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast spell");
 
-    // Face choice: option 0 is base, option 1 is alternative
     let req = game.advance();
     match req {
         DecisionRequest::ChooseFace { options, .. } => {
@@ -690,6 +655,5 @@ fn test_alternative_cost_cast_choice_and_cost() {
         other => panic!("expected ChooseFace request, got {other:?}"),
     }
 
-    // Spell is on stack without paying {3}{U}{U}
     assert_eq!(game.stack.runs.len(), 1);
 }

@@ -32,10 +32,8 @@ pub enum SuperType {
     World,
 }
 
-/// Creature types that make up an outlaw (rule 700.12).
 pub const OUTLAW_SUBTYPES: &[&str] = &["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"];
 
-/// Checks if any of the given subtypes is an outlaw creature type (rule 700.12).
 pub fn is_outlaw(subtypes: &[String]) -> bool {
     subtypes.iter().any(|st| {
         OUTLAW_SUBTYPES
@@ -44,11 +42,8 @@ pub fn is_outlaw(subtypes: &[String]) -> bool {
     })
 }
 
-/// The basic land types (rule 205.3i).
 pub const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
-/// The mana ability a land has for a basic land type, as in "{T}: Add {W}" for Plains
-/// (rule 305.6). None for any other subtype.
 pub fn basic_land_mana_ability(subtype: &str) -> Option<crate::Ability> {
     use crate::mana::ManaCost;
     let mut cost = ManaCost::default();
@@ -131,19 +126,13 @@ const LAND_TYPES: &[&str] = &[
     "urza's",
 ];
 const SPELL_TYPES: &[&str] = &["adventure", "arcane", "lesson", "omen", "trap"];
-/// The one dungeon type (rule 205.3p).
 pub const UNDERCITY: &str = "Undercity";
 const DUNGEON_TYPES: &[&str] = &["undercity"];
 
-/// Whether this subtype is a dungeon type (rule 205.3p).
 pub fn is_dungeon_type(subtype: &str) -> bool {
     DUNGEON_TYPES.contains(&subtype.to_ascii_lowercase().as_str())
 }
 
-/// Whether a subtype may be on an object with these card types (rule 205.3d): a land type
-/// needs a land, an artifact type an artifact, and so on. A word that is on none of the
-/// lists is a creature type, which needs a creature. Planeswalker types are the names of
-/// planeswalkers, so a planeswalker takes any word that is not on another list.
 pub fn subtype_fits(subtype: &str, card_types: &[CardType]) -> bool {
     let lower = subtype.to_lowercase();
     let has = |t: CardType| card_types.contains(&t);

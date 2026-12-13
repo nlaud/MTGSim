@@ -2,7 +2,6 @@ use crate::qty::Qty;
 use num_bigint::BigUint;
 use serde::{Deserialize, Serialize};
 
-/// SplitMix64 generator used to seed xoshiro256**.
 pub struct SplitMix64(u64);
 
 impl SplitMix64 {
@@ -19,15 +18,9 @@ impl SplitMix64 {
     }
 }
 
-/// In-house xoshiro256** pseudo-random number generator.
-///
-/// Deterministic and standalone so replay files never break across platform
-/// or dependency versions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rng {
     s: [u64; 4],
-    /// Results that scenario tests fix for the next coin flips and die rolls, oldest first.
-    /// A coin is 1 for heads and 2 for tails; a die shows its face number. Empty in real games.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     script: Vec<u32>,
 }
@@ -63,13 +56,10 @@ impl Rng {
         result
     }
 
-    /// Fixes the results of the next coin flips and die rolls (for scenario tests).
     pub fn script_rolls(&mut self, results: Vec<u32>) {
         self.script = results;
     }
 
-    /// The outcome of a coin flip or die roll in `0..n`: a scripted result when a test fixed
-    /// one, otherwise a uniform random integer.
     pub fn next_roll(&mut self, n: u64) -> u64 {
         if self.script.is_empty() {
             return self.next_bounded(n);
@@ -78,12 +68,10 @@ impl Rng {
         result.saturating_sub(1).min(n.saturating_sub(1))
     }
 
-    /// Uniform random integer in the half-open interval `0..n`.
     pub fn next_bounded(&mut self, n: u64) -> u64 {
         if n <= 1 {
             return 0;
         }
-        // Lemire's nearly-divisionless bounded random
         let mut x = self.next_u64();
         let mut m = (x as u128) * (n as u128);
         let mut l = m as u64;
@@ -98,7 +86,6 @@ impl Rng {
         (m >> 64) as u64
     }
 
-    /// Uniform random quantity in `0..n`. `n` must be positive.
     pub fn next_below_qty(&mut self, n: &Qty) -> Qty {
         match n {
             Qty::Small(v) if *v > 0 => Qty::from(self.next_bounded(*v as u64)),
@@ -130,12 +117,6 @@ impl Rng {
         }
     }
 
-    /// Exact uniform random permutation of a multiset, given as `(item, count)` pairs.
-    ///
-    /// Each position is drawn with probability proportional to the remaining counts, so every
-    /// distinct arrangement is equally likely. The result is run-length encoded, with adjacent
-    /// draws of the same item merged. Once only one distinct item remains, its whole remaining
-    /// count is emitted as a single run in O(1).
     pub fn shuffle_multiset<T: Clone>(&mut self, items: Vec<(T, Qty)>) -> Vec<(T, Qty)> {
         let mut remaining: Vec<(T, Qty)> = items
             .into_iter()
@@ -143,7 +124,6 @@ impl Rng {
             .collect();
         let mut total = remaining.iter().fold(Qty::ZERO, |acc, (_, q)| acc + q);
         let mut out: Vec<(T, Qty)> = Vec::new();
-        // Original index of the item behind the last emitted run.
         let mut last_item: Option<usize> = None;
         let mut order: Vec<usize> = (0..remaining.len()).collect();
         while !remaining.is_empty() {
@@ -187,7 +167,6 @@ impl Rng {
         out
     }
 
-    /// In-place Fisher-Yates shuffle.
     pub fn shuffle<T>(&mut self, slice: &mut [T]) {
         for i in (1..slice.len()).rev() {
             let j = self.next_bounded((i + 1) as u64) as usize;
@@ -261,7 +240,6 @@ mod multiset_tests {
                 first_a += 1;
             }
         }
-        // Expected 1000 of 4000 (probability 1/4).
         assert!((850..1150).contains(&first_a), "got {first_a}");
     }
 

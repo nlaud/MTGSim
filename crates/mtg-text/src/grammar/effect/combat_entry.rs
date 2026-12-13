@@ -1,13 +1,8 @@
-//! Parser for creatures that enter combat attacking or blocking, and for reselecting an attack
-//! (rules 506.3, 508.4 and 508.7).
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
 
-/// "tapped and attacking", "attacking", each with an optional named defender: "attacking
-/// defending player" or "attacking that player".
 fn parse_attacking(stream: &mut TokenStream) -> Option<CombatEntryAst> {
     let cp = stream.checkpoint();
     let tapped = stream.match_word("tapped") && stream.match_word("and");
@@ -30,8 +25,6 @@ fn parse_attacking(stream: &mut TokenStream) -> Option<CombatEntryAst> {
     Some(CombatEntryAst::Attacking { tapped, defender })
 }
 
-/// The words that follow a token or a card put onto the battlefield: "tapped and attacking",
-/// "attacking", or "blocking <noun phrase>". A leading "that's" or "that are" is optional.
 pub fn parse_combat_entry(stream: &mut TokenStream) -> Option<CombatEntryAst> {
     let cp = stream.checkpoint();
     let _ = stream.match_word("that's")
@@ -48,8 +41,6 @@ pub fn parse_combat_entry(stream: &mut TokenStream) -> Option<CombatEntryAst> {
     None
 }
 
-/// "<noun phrase> becomes an attacking creature" and "<noun phrase> becomes tapped and
-/// attacking": the noun phrase has been parsed already.
 pub fn parse_becomes_attacking(stream: &mut TokenStream) -> Option<CombatEntryAst> {
     let cp = stream.checkpoint();
     if !(stream.match_word("becomes") || stream.match_word("become")) {
@@ -58,7 +49,6 @@ pub fn parse_becomes_attacking(stream: &mut TokenStream) -> Option<CombatEntryAs
     let _ = stream.match_word("an");
     if let Some(mut entry) = parse_attacking(stream) {
         let _ = stream.match_word("creature");
-        // "becomes an attacking creature defending player"
         if let CombatEntryAst::Attacking { defender, .. } = &mut entry
             && defender.is_none()
         {
@@ -75,7 +65,6 @@ pub fn parse_becomes_attacking(stream: &mut TokenStream) -> Option<CombatEntryAs
     None
 }
 
-/// "reselect which player or permanent <noun phrase> is attacking".
 pub fn parse_reselect(stream: &mut TokenStream) -> Result<Option<VerbAst>, ParseError> {
     if !stream.match_word("reselect") {
         return Ok(None);

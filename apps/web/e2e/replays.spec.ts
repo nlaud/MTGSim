@@ -83,7 +83,6 @@ async function createPlayedReplay(
     };
   });
 
-  // Settle time for decision persistence
   await new Promise((r) => setTimeout(r, 300));
 
   const replayRes = await request.get(`/api/games/${encodeURIComponent(gameId)}/replay`);
@@ -129,7 +128,6 @@ test.describe('Replay Viewer', () => {
       data.items.add(new File([text], 'replay.json', { type: 'application/json' }));
       return data;
     }, json);
-    // The drop lands on the heading of the runs, far from the file chooser.
     const target = page.getByRole('heading', { name: 'Runs on this server' });
     await target.dispatchEvent('dragover', { dataTransfer: transfer });
     await expect(page.locator('.replay-page.drag-active')).toBeVisible();
@@ -145,58 +143,45 @@ test.describe('Replay Viewer', () => {
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
     await expect(page.locator('.table-screen')).toBeVisible();
 
-    // 1. Exactly one perspective control: top bar select must be hidden in replay mode
     await expect(page.locator('.top-bar .pov-control')).toHaveCount(0);
     await expect(page.locator('.replay-perspective-select')).toBeVisible();
 
-    // 4. Before turn 1 (mulligans) the header shows "Mulligans" and Turn field shows 1
     await expect(page.locator('.turn-label')).toContainText('Mulligans');
     await expect(page.locator('.replay-turn-input')).toHaveValue('1');
 
-    // 5. Decision pill says who decides (e.g. "Seat 1: Keep opening hand")
     await expect(page.locator('.replay-decision-pill')).toContainText(/Seat \d+: /);
 
-    // 2. Full information reveals opponent hand cards face up
     await expect(page.locator('.revealed-hand-card')).toHaveCount(7);
 
-    // 3. Clear turn marks across the track
     const marks = page.locator('.replay-turn-mark');
     await expect(marks.first()).toBeVisible();
     await expect(marks.first()).toHaveAttribute('title', 'Mulligans');
     await expect(marks.first()).toHaveClass(/active/);
 
-    // Verify PassPriorityControl is NOT present in read-only mode
     await expect(page.locator('.pass')).toHaveCount(0);
 
-    // Initial state screenshot
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-02-initial-step.png') });
 
-    // Focus scrubber and verify accent focus ring screenshot
     const scrubber = page.locator('.replay-scrubber');
     await scrubber.focus();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-10-scrubber-focus.png') });
 
-    // Step forward with next button
     const nextBtn = page.getByRole('button', { name: 'Next decision' });
     await nextBtn.click();
     await expect(page.locator('.replay-step-info')).toContainText('Step 1 /');
 
-    // Step to the end with last decision button
     const lastBtn = page.getByRole('button', { name: 'Last decision' });
     await lastBtn.click();
     await expect(page.locator('.replay-decision-pill')).toContainText('End of replay');
 
-    // Step back with prev button
     const prevBtn = page.getByRole('button', { name: 'Previous decision' });
     await prevBtn.click();
     await expect(page.locator('.replay-decision-pill')).not.toContainText('End of replay');
 
-    // Jump to beginning with first decision button
     const firstBtn = page.getByRole('button', { name: 'First decision' });
     await firstBtn.click();
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
 
-    // Use range scrubber
     await scrubber.fill('5');
     await expect(page.locator('.replay-step-info')).toContainText('Step 5 /');
 
@@ -208,7 +193,6 @@ test.describe('Replay Viewer', () => {
     await page.locator('input[type="file"]').setInputFiles(replay2SeatPath);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
 
-    // Blur any focused element and click outside controls so keyboard shortcuts are handled
     await page.evaluate(() => {
       const active = document.activeElement as HTMLElement | null;
       if (active) {
@@ -217,31 +201,25 @@ test.describe('Replay Viewer', () => {
     });
     await page.locator('.table-field').click({ position: { x: 50, y: 50 } });
 
-    // ArrowRight steps forward
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.replay-step-info')).toContainText('Step 1 /');
 
-    // ArrowLeft steps backward
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
 
-    // Shift+ArrowRight jumps to next phase
     await page.keyboard.press('Shift+ArrowRight');
     const stepTextAfterPhase = await page.locator('.replay-step-info strong').textContent();
     const stepNumPhase = parseInt(stepTextAfterPhase ?? '0', 10);
     expect(stepNumPhase).toBeGreaterThan(0);
 
-    // Control+Shift+ArrowRight jumps to next turn
     await page.keyboard.press('Control+Shift+ArrowRight');
     const stepTextAfterTurn = await page.locator('.replay-step-info strong').textContent();
     const stepNumTurn = parseInt(stepTextAfterTurn ?? '0', 10);
     expect(stepNumTurn).toBeGreaterThan(stepNumPhase);
 
-    // End jumps to final step
     await page.keyboard.press('End');
     await expect(page.locator('.replay-decision-pill')).toContainText('End of replay');
 
-    // Home jumps back to step 0
     await page.keyboard.press('Home');
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
   });
@@ -255,7 +233,6 @@ test.describe('Replay Viewer', () => {
     await turnInput.fill('2');
     await turnInput.press('Enter');
 
-    // Verify step has moved forward to turn 2
     const stepText = await page.locator('.replay-step-info strong').textContent();
     const stepNum = parseInt(stepText ?? '0', 10);
     expect(stepNum).toBeGreaterThan(0);
@@ -267,25 +244,21 @@ test.describe('Replay Viewer', () => {
     await page.locator('input[type="file"]').setInputFiles(replay2SeatPath);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
 
-    // Step forward into Turn 1 so hands are held
     const scrubber = page.locator('.replay-scrubber');
     await scrubber.fill('4');
     await expect(page.locator('.replay-step-info')).toContainText('Step 4 /');
 
     const perspectiveSelect = page.locator('.replay-perspective-select');
 
-    // Full Information: all players' cards are visible (Seat 2 revealed cards shown in seat area)
     await perspectiveSelect.selectOption('full');
     await expect(page.locator('.revealed-hand-card')).toHaveCount(7);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-04-perspective-full.png') });
 
-    // Seat 1 view: Seat 1's hand visible at bottom dock, Seat 2's hand concealed (0 revealed hand cards)
     await perspectiveSelect.selectOption('0');
     await page.waitForTimeout(300);
     await expect(page.locator('.revealed-hand-card')).toHaveCount(0);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-05-perspective-seat1.png') });
 
-    // Seat 2 view: Seat 2's hand visible at bottom dock, Seat 1's hand concealed (0 revealed hand cards)
     await perspectiveSelect.selectOption('1');
     await page.waitForTimeout(300);
     await expect(page.locator('.revealed-hand-card')).toHaveCount(0);
@@ -309,14 +282,11 @@ test.describe('Replay Viewer', () => {
       const bar = page.locator('.replay-controls-bar');
       const box = await bar.boundingBox();
       expect(box).not.toBeNull();
-      // Controls bar remains single-line (height <= 52px)
       expect(box?.height).toBeLessThanOrEqual(52);
 
-      // Verify no horizontal overflow
       const isOverflowing = await bar.evaluate((el) => el.scrollWidth > el.clientWidth);
       expect(isOverflowing).toBeFalsy();
 
-      // Verify fixed widths on step info and pill
       const stepInfoWidth = await page.locator('.replay-step-info').evaluate((el) => {
         return window.getComputedStyle(el).width;
       });
@@ -327,7 +297,6 @@ test.describe('Replay Viewer', () => {
       });
       expect(pillWidth).toBe('170px');
 
-      // Test stepping causes no layout shift (bar height and position remain constant)
       const nextBtn = page.getByRole('button', { name: 'Next decision' });
       await nextBtn.click();
       const boxAfterStep = await bar.boundingBox();
@@ -345,10 +314,8 @@ test.describe('Replay Viewer', () => {
     await page.locator('input[type="file"]').setInputFiles(replay4SeatPath);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
 
-    // 4 seats in table screen
     await expect(page.locator('.table-screen[data-seats="4"]')).toBeVisible();
 
-    // Perspective options have 4 seats + Full information = 5 options
     const options = page.locator('.replay-perspective-select option');
     await expect(options).toHaveCount(5);
 
@@ -360,20 +327,16 @@ test.describe('Replay Viewer', () => {
     await page.locator('input[type="file"]').setInputFiles(replay2SeatPath);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
 
-    // Advance to step 3
     const scrubber = page.locator('.replay-scrubber');
     await scrubber.fill('3');
     await expect(page.locator('.replay-step-info')).toContainText('Step 3 /');
 
-    // Click "Take over here"
     const takeoverBtn = page.getByRole('button', { name: 'Take over here' });
     await takeoverBtn.click();
 
-    // Navigates to active game screen
     await expect(page).toHaveURL(/\/\?game=/);
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
-    // Live controls bar should now be present (PassPriorityControl exists)
     await expect(page.locator('.pass')).toBeVisible({ timeout: 10000 });
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-08-takeover-live.png') });

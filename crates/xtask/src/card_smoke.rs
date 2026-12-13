@@ -1,13 +1,3 @@
-//! Headless smoke testing for supported cards.
-//!
-//! For every card the parser marks supported:
-//! 1. Starts a two-seat headless game with plain basic-land decks and the card
-//!    (and vanilla creatures for attachments/crew).
-//! 2. Puts the card into hand or into play with ample mana.
-//! 3. Plays N random legal decisions for both seats.
-//! 4. Checks all game invariants after every decision.
-//! 5. Catches panics per card and runs cards in parallel across cores.
-
 use mtg_cards::{CardDatabase, SupportStatus, is_ignored_layout};
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId,
@@ -23,7 +13,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// A failure encountered during smoke testing of a card.
 #[derive(Debug, Clone)]
 pub enum SmokeFailure {
     Panic {
@@ -166,11 +155,9 @@ fn downcast_panic(panic: Box<dyn std::any::Any + Send>) -> String {
     }
 }
 
-/// Builds the base catalog containing synthetic basic lands and vanilla creatures.
 pub fn make_base_catalog() -> SimpleCatalog {
     let mut catalog = SimpleCatalog::new();
 
-    // Register basic land and creature types
     mtg_text::registry::register_type_line("Basic Land - Plains");
     mtg_text::registry::register_type_line("Basic Land - Island");
     mtg_text::registry::register_type_line("Basic Land - Swamp");
@@ -289,7 +276,6 @@ fn make_basic_deck() -> Vec<String> {
     deck
 }
 
-/// Runs a single card smoke test given a CardDef.
 pub fn run_smoke_test_for_card_def(
     card_def: &CardDef,
     seed: u64,
@@ -329,7 +315,6 @@ pub fn run_smoke_test_for_card_def(
         }
     };
 
-    // Play through initial mulligans to enter the play phase
     loop {
         let adv_res = catch_unwind(AssertUnwindSafe(|| game.advance()));
         let req = match adv_res {
@@ -375,7 +360,6 @@ pub fn run_smoke_test_for_card_def(
         }
     }
 
-    // Populate battlefield with vanilla creatures for attachments, crewing, and combat
     let gid_bear0 = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
@@ -406,7 +390,6 @@ pub fn run_smoke_test_for_card_def(
         gid_knight1,
     );
 
-    // Provide lands and ample mana for both seats
     for color in [
         ManaColor::White,
         ManaColor::Blue,
@@ -440,7 +423,6 @@ pub fn run_smoke_test_for_card_def(
         );
     }
 
-    // Put the test card into Seat 0's hand
     let card_gid = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card(&card_def.card_id, PlayerId(0)),
@@ -449,7 +431,6 @@ pub fn run_smoke_test_for_card_def(
         card_gid,
     );
 
-    // If it is a permanent and not legendary, also put a copy directly onto the battlefield
     let is_instant_or_sorcery = card_def.faces.iter().any(|f| {
         f.card_types.contains(&CardType::Instant) || f.card_types.contains(&CardType::Sorcery)
     });
@@ -474,9 +455,6 @@ pub fn run_smoke_test_for_card_def(
         game.battlefield.insert(state, Qty::ONE, false, bf_gid);
     }
 
-    // The first priority request is older than the board that was just laid out. Ask again, so
-    // that the board settles before the checker watches it: an Aura that is attached to nothing
-    // goes to the graveyard here, and its trigger goes on the stack.
     game.pending_request = None;
     if let Err(p) = catch_unwind(AssertUnwindSafe(|| game.advance())) {
         return Err(SmokeFailure::Panic {
@@ -485,7 +463,6 @@ pub fn run_smoke_test_for_card_def(
         });
     }
 
-    // Initialize invariants checker
     let mut checker = InvariantsChecker::new();
     checker.seed_battlefield(&game);
 
@@ -506,7 +483,6 @@ pub fn run_smoke_test_for_card_def(
 
     let mut rng = Rng::seed_from_u64(seed);
 
-    // Run decision loop for up to `steps` steps
     for step_idx in 0..steps {
         let adv_res = catch_unwind(AssertUnwindSafe(|| game.advance()));
         let req = match adv_res {
@@ -533,7 +509,6 @@ pub fn run_smoke_test_for_card_def(
             }
         };
 
-        // SMOKE_TRACE prints each question and the answer chosen, to replay a failure by eye.
         if std::env::var("SMOKE_TRACE").is_ok() {
             let mut asked = format!("{req:?}");
             asked.truncate(240);
@@ -549,9 +524,6 @@ pub fn run_smoke_test_for_card_def(
             );
         }
 
-        // Random attack and block declarations are often illegal (flying, menace, ...) and the
-        // generator does not model that, so those retry a few times and then declare nothing.
-        // Every other rejected decision is a finding: the engine offered an illegal answer.
         let is_declaration = matches!(
             decision,
             Decision::DeclareAttackers { .. } | Decision::DeclareBlockers { .. }
@@ -608,7 +580,6 @@ BF {:?}",
             }
         }
 
-        // Advance after submitting to process triggers, SBAs, and generate the next request
         let post_adv = catch_unwind(AssertUnwindSafe(|| game.advance()));
         if let Err(p) = post_adv {
             return Err(SmokeFailure::Panic {
@@ -654,7 +625,6 @@ BF {:?}",
     Ok(())
 }
 
-/// Seed for one card: stable across runs so `--card NAME --seed S` reproduces a failure.
 fn card_seed(base: u64, name: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in name.bytes() {
@@ -664,7 +634,6 @@ fn card_seed(base: u64, name: &str) -> u64 {
     base ^ h
 }
 
-/// Runs card smoke testing over cards in the card database.
 pub fn run_card_smoke(
     repo_root: &Path,
     db_path: Option<&Path>,
@@ -688,7 +657,6 @@ pub fn run_card_smoke(
     println!("Opening database at {}", resolved_db.display());
     let db = CardDatabase::open(&resolved_db)?;
 
-    // Register type lines from distinct cards
     {
         let conn =
             Connection::open_with_flags(&resolved_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -698,8 +666,7 @@ pub fn run_card_smoke(
         }
     }
 
-    // Collect candidate cards to test
-    let mut candidate_cards: Vec<(String, String)> = Vec::new(); // (oracle_id, name)
+    let mut candidate_cards: Vec<(String, String)> = Vec::new();
     {
         let conn =
             Connection::open_with_flags(&resolved_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -745,7 +712,6 @@ pub fn run_card_smoke(
         candidate_cards.len()
     );
 
-    // Filter to cards the parser marks supported
     let mut supported_cards: Vec<CardDef> = Vec::new();
     for (oid, name) in candidate_cards {
         match db.get_or_parse_card_def(&oid) {
@@ -807,7 +773,7 @@ pub fn run_card_smoke(
 
     let final_results = results.into_inner().unwrap();
     let mut passed_count = 0;
-    let mut failure_groups: BTreeMap<String, Vec<(String, usize, String)>> = BTreeMap::new(); // kind -> [(card_name, step, detail)]
+    let mut failure_groups: BTreeMap<String, Vec<(String, usize, String)>> = BTreeMap::new();
 
     for (name, res) in final_results {
         match res {
@@ -861,7 +827,6 @@ mod tests {
 
     #[test]
     fn test_smoke_harness_on_invented_cards() {
-        // Test 1: Vanilla creature
         let bear_face = mtg_text::parse_card(
             "Test Forest Bear",
             Some("{1}{G}"),
@@ -877,7 +842,6 @@ mod tests {
         let res = run_smoke_test_for_card_def(&bear_def, 42, 20);
         assert!(res.is_ok(), "Test Forest Bear failed: {res:?}");
 
-        // Test 2: Equipment
         mtg_text::registry::register_type_line("Artifact - Equipment");
         let equip_face = mtg_text::parse_card(
             "Test Wooden Sword",
@@ -894,7 +858,6 @@ mod tests {
         let res = run_smoke_test_for_card_def(&equip_def, 43, 20);
         assert!(res.is_ok(), "Test Wooden Sword failed: {res:?}");
 
-        // Test 3: Aura
         mtg_text::registry::register_type_line("Enchantment - Aura");
         let aura_face = mtg_text::parse_card(
             "Test Holy Shield",
@@ -911,7 +874,6 @@ mod tests {
         let res = run_smoke_test_for_card_def(&aura_def, 44, 20);
         assert!(res.is_ok(), "Test Holy Shield failed: {res:?}");
 
-        // Test 4: Instant spell
         let instant_face = mtg_text::parse_card(
             "Test Giant Pump",
             Some("{G}"),
@@ -927,7 +889,6 @@ mod tests {
         let res = run_smoke_test_for_card_def(&instant_def, 45, 20);
         assert!(res.is_ok(), "Test Giant Pump failed: {res:?}");
 
-        // Test 5: Keyword creature
         mtg_text::registry::register_type_line("Creature - Griffin");
         let griffin_face = mtg_text::parse_card(
             "Test Sky Griffin",

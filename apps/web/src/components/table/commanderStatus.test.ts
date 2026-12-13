@@ -18,7 +18,6 @@ describe('commanderStatus', () => {
     expect(damageLevel('21', '21')).toBe('lethal');
     expect(damageLevel('25', '21')).toBe('lethal');
 
-    // Without damage limit (null)
     expect(damageLevel('9', null)).toBe('none');
     expect(damageLevel('10', null)).toBe('warn');
     expect(damageLevel('30', null)).toBe('warn');
@@ -49,10 +48,8 @@ describe('commanderStatus', () => {
       c2: makeCardDetail('Commander 2', { oracleId: 'c2' }),
     };
 
-    // Seat 0 took no damage
     expect(damageChips(commanders, 0, '21', cardCache)).toEqual([]);
 
-    // Seat 1 took 5 damage (none)
     const chipsSeat1 = damageChips(commanders, 1, '21', cardCache);
     expect(chipsSeat1).toHaveLength(1);
     expect(chipsSeat1[0]).toMatchObject({
@@ -62,12 +59,10 @@ describe('commanderStatus', () => {
       level: 'none',
     });
 
-    // Seat 2 took 12 damage (warn)
     const chipsSeat2 = damageChips(commanders, 2, '21', cardCache);
     expect(chipsSeat2).toHaveLength(1);
     expect(chipsSeat2[0]?.level).toBe('warn');
 
-    // Seat 3 took 21 damage (lethal)
     const chipsSeat3 = damageChips(commanders, 3, '21', cardCache);
     expect(chipsSeat3).toHaveLength(1);
     expect(chipsSeat3[0]?.level).toBe('lethal');
@@ -97,7 +92,6 @@ describe('commanderStatus', () => {
       expect(taxOf(first)).toBe(4);
     }
 
-    // When commander is away from command zone
     const emptySlots = commanderSlots(commanders, [], 0);
     expect(emptySlots).toHaveLength(1);
     expect(emptySlots[0]?.group).toBeNull();

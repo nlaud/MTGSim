@@ -1,5 +1,3 @@
-//! Exile (rule 701.13).
-
 use crate::game::Game;
 use crate::object::GroupId;
 use crate::qty::Qty;
@@ -21,14 +19,10 @@ impl Game {
             Effect::ExileFaceDown { target } => (target, None, true),
             _ => return,
         };
-        // Rules 610.3a and 610.3b: if the event the exile waits for already happened, the
-        // object is not exiled at all.
         if until.is_some() {
             if self.battlefield.find(context.source_permanent()).is_none() {
                 return;
             }
-            // The holder is pinned so that it stays one object when identical permanents
-            // merge into one group.
             let holder = context.source_permanent();
             self.exile_hold = self.pin(ZoneId::Battlefield, holder).or(Some(holder));
         }
@@ -54,9 +48,6 @@ impl Game {
                 snapshot,
             });
 
-            // The same zone change as any other move (rule 400.7): replacement effects
-            // apply, leaves-the-battlefield triggers see it, and the card is front face
-            // up in exile.
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                 object: gid,
                 from: ZoneId::Battlefield,
@@ -68,9 +59,6 @@ impl Game {
         self.exile_hold = None;
     }
 
-    /// Returns the cards that an "exile until ~ leaves the battlefield" effect holds, once
-    /// the permanent that held them is gone. They return under their owner's control, all at
-    /// once (rules 610.3, 610.3c, 610.3d).
     pub(crate) fn release_held_exiles(&mut self) {
         let released: Vec<_> = self
             .exile
@@ -93,9 +81,6 @@ impl Game {
         }
     }
 
-    /// Marks the card that an exile effect just put in the exile zone: face down when the
-    /// effect says so (rule 406.3), and linked to the permanent whose ability exiled it
-    /// (rule 406.6).
     fn mark_exiled(
         &mut self,
         old: GroupId,
@@ -116,9 +101,6 @@ impl Game {
         }
     }
 
-    /// Puts a card owned by `owner` from exile into its owner's graveyard (rule 406.4).
-    /// Face-down exiled cards the controller cannot look at are grouped by pile, so the
-    /// controller picks a card or pile and one card is chosen at random from that pile.
     pub(crate) fn action_put_exiled_to_graveyard(
         &mut self,
         owner_filter: &mtg_ir::trigger::PlayerFilter,

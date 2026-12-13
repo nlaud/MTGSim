@@ -27,7 +27,6 @@ async function waitForMainPhase(page: Page) {
   });
 }
 
-/** Waits until the triggered ability of a permanent is on the stack, then lets it resolve. */
 async function resolveTrigger(page: Page, source: string) {
   const entry = page.locator('.stack-panel .stk', { hasText: source });
   await expect(entry.locator('.stk-badge-triggered')).toBeVisible({ timeout: 10000 });
@@ -44,7 +43,6 @@ test('an effect that takes a card from exile asks which face-down pile, without 
   await waitForMainPhase(page);
   await takeSeat(page, me);
 
-  // Each Strongbox makes one pile of two face-down cards.
   for (let pile = 0; pile < 2; pile++) {
     await clickHandCard(page, 'Synthetic Strongbox');
     await passOnce(page);
@@ -98,7 +96,6 @@ test('an Aura that chooses a permanent as it enters asks for a click on the tabl
   const status = page.locator('.pass-status');
   await expect(status).toHaveText('Choose a permanent for Synthetic Likeness', { timeout: 10000 });
   await expect(page.locator('.viewer-seat-area .bf-tile.target-legal')).toHaveCount(2);
-  // The choice must be made, so nothing offers to leave it.
   await expect(page.getByRole('button', { name: "Don't copy" })).toHaveCount(0);
   await takeScreenshot(page, 'aura-chooses-permanent.png');
 

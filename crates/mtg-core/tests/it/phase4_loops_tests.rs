@@ -1,5 +1,3 @@
-//! M12: recorded shortcuts, the fast path, and mandatory loops (rules 733, 104.4b).
-
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, Group, GroupId,
     ObjectKind, ObjectState, PlayerId, Qty, SimpleCatalog, TargetChoice,
@@ -131,8 +129,6 @@ fn pass_until_stack_empty(game: &mut Game) {
     panic!("stack never emptied");
 }
 
-/// The combo: the Mage copies the Restorer, and the Restorer token untaps the Mage.
-/// Returns the game right after the first recorded iteration.
 fn combo() -> Game {
     let mut cat = SimpleCatalog::new();
     cat.add(creature(MAGE, vec![mage_ability(vec![])]));
@@ -159,7 +155,6 @@ fn combo() -> Game {
     game
 }
 
-/// The game without group ids, so a fast run and a slow run compare equal.
 fn fingerprint(game: &Game) -> String {
     let zone = |groups: &[Group]| {
         let mut v: Vec<String> = groups
@@ -224,7 +219,6 @@ fn a_huge_count_is_one_step() {
     game.repeat_recorded_with(times.clone(), true)
         .expect("repeat");
     assert_eq!(token_count(&game), &times + &Qty::ONE);
-    // The Mage is untapped and ready, as after every iteration.
     let mage = game
         .battlefield
         .groups
@@ -232,7 +226,6 @@ fn a_huge_count_is_one_step() {
         .find(|g| matches!(&g.state.kind, ObjectKind::Card(id) if id == MAGE))
         .expect("mage");
     assert!(!mage.state.tapped);
-    // The log keeps the shortcut itself, not a million decisions.
     assert!(game.decision_log.len() < 20);
     assert!(matches!(
         game.decision_log.last(),
@@ -249,7 +242,6 @@ fn the_shortcut_replays_from_the_decision_log() {
     .expect("repeat");
     game.submit(Decision::AcceptShortcut).expect("accept");
     let expected = fingerprint(&game);
-    // Replay: the same decisions on a fresh copy of the starting game.
     let mut cat = SimpleCatalog::new();
     cat.add(creature(MAGE, vec![mage_ability(vec![])]));
     cat.add(creature(RESTORER, vec![restorer_ability()]));
@@ -323,8 +315,6 @@ fn recording_needs_a_start_and_a_stop() {
     );
 }
 
-/// A loop that costs life ends the game at the right iteration instead of the fast path
-/// pushing life below zero.
 #[test]
 fn a_loop_that_costs_life_ends_when_the_player_loses() {
     let mut cat = SimpleCatalog::new();
@@ -368,7 +358,6 @@ fn a_loop_that_costs_life_ends_when_the_player_loses() {
     assert!(!game.players[0].life.is_positive());
 }
 
-/// Two watchers that undo each other make a mandatory loop, which is a draw.
 #[test]
 fn a_mandatory_loop_is_a_draw() {
     let gain_watcher = |event: EventPattern, effect: Effect| {

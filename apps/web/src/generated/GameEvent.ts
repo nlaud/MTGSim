@@ -2,7 +2,4 @@
 import type { GameEventKind } from "./GameEventKind";
 import type { Qty } from "./Qty";
 
-/**
- * A counted event emitted by the engine.
- */
 export type GameEvent = { kind: GameEventKind, qty: Qty, };

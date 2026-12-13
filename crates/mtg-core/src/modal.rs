@@ -1,6 +1,3 @@
-//! Modal spells and abilities: building the mode request, checking a mode choice, and modal
-//! triggered abilities (rules 700.2, 700.2b, 700.2d, 700.2e, 700.2h, 700.2i).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::GroupId;
@@ -8,7 +5,6 @@ use crate::triggers::PendingTrigger;
 use mtg_ir::effect::Effect;
 use mtg_ir::mode::{ModeChooser, ModeSelection, Modes};
 
-/// Why a choice of modes is not allowed, or `None` when it is.
 #[allow(clippy::too_many_arguments)]
 pub fn mode_choice_error(
     mode_count: usize,
@@ -52,7 +48,6 @@ pub fn mode_choice_error(
 }
 
 impl DecisionRequest {
-    /// Whether this is a ChooseModes request that allows `chosen`.
     pub fn allows_modes(&self, chosen: &[usize]) -> bool {
         match self {
             DecisionRequest::ChooseModes {
@@ -81,7 +76,6 @@ impl DecisionRequest {
 }
 
 impl Game {
-    /// The request that asks for the modes of a spell or ability.
     pub(crate) fn mode_request(
         &self,
         seat: usize,
@@ -136,7 +130,6 @@ impl Game {
         }
     }
 
-    /// The mana that the chosen modes add to the cost of a spell (rule 700.2h).
     pub(crate) fn chosen_mode_costs(
         modes: &Modes,
         chosen: &[usize],
@@ -158,8 +151,6 @@ impl Game {
         total
     }
 
-    /// The player who chooses the modes of an ability its controller controls (rule 700.2e).
-    /// When several opponents could, the next one in turn order chooses.
     fn mode_chooser_seat(&self, controller: usize, chooser: ModeChooser) -> usize {
         if chooser == ModeChooser::Controller {
             return controller;
@@ -171,9 +162,6 @@ impl Game {
             .unwrap_or(controller)
     }
 
-    /// Starts choosing the modes of a modal triggered ability as it goes on the stack (rule
-    /// 700.2b). Returns the request that asks for them, or the next pending request when the
-    /// ability has no legal mode and is removed.
     pub(crate) fn begin_modal_trigger(&mut self, pt: PendingTrigger) -> Option<DecisionRequest> {
         let Some(modes) = pt.ability.effects.iter().find_map(|e| match e {
             Effect::Modal(m) => Some(m.clone()),
@@ -181,7 +169,6 @@ impl Game {
         }) else {
             return self.process_pending_triggers_apnap();
         };
-        // The controller chooses the targets, so legality is judged for them.
         let legal = self.legal_mode_indices(pt.controller, &modes);
         if legal.is_empty() {
             return self.process_pending_triggers_apnap();
@@ -196,9 +183,6 @@ impl Game {
         Some(req)
     }
 
-    /// Takes the modes chosen for a modal triggered ability and puts it back in line to go on
-    /// the stack with only the chosen modes as its effects. With no mode chosen the ability is
-    /// removed from the stack (rule 700.2b).
     pub(crate) fn finish_modal_trigger(&mut self, chosen: Vec<usize>) -> Result<(), DecisionError> {
         let Some(mut pt) = self.pending_modal_trigger.take() else {
             return Err(DecisionError::InvalidDecision(

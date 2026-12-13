@@ -1,11 +1,3 @@
-//! Test fixture tool: packs JSON replay files into a `.mtgpack`, to try the replay viewer.
-//!
-//! `cargo run -p mtg-server --example pack_replays -- out.mtgpack [--repeat N] a.json b.json`
-//!
-//! Every file is written `N` times (default 1) as separate games. The game results are invented
-//! for the list: the winner rotates with the game number and the turn count grows with it.
-//! All files must have the same format config.
-
 use mtg_core::ReplayFile;
 use mtg_replay::{PackHeader, PackWriter, ReplayMeta};
 use std::path::PathBuf;
@@ -37,7 +29,6 @@ fn main() {
     let out = out.expect("usage: pack_replays OUT.mtgpack [--repeat N] FILE.json...");
     let first = files.first().expect("at least one replay file");
 
-    // A deck is named after the first file and seat that played it.
     let mut deck_table: Vec<Vec<String>> = Vec::new();
     let mut deck_names: Vec<String> = Vec::new();
     let mut indexed: Vec<Vec<u32>> = Vec::new();

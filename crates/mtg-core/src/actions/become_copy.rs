@@ -1,5 +1,3 @@
-//! The source permanent becomes a copy of another object (rule 707.4).
-
 use crate::continuous::ContinuousEffectRecord;
 use crate::game::Game;
 use crate::object::TargetChoice;
@@ -7,8 +5,6 @@ use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::effect::Effect;
 
 impl Game {
-    /// The permanent that carries out the ability becomes a copy of the target.
-    /// It stays on the battlefield, so nothing enters or leaves and no such ability triggers.
     pub(crate) fn action_become_copy(
         &mut self,
         eff: &Effect,

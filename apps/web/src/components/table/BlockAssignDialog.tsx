@@ -4,7 +4,6 @@ import type { Qty } from '../../generated/Qty';
 import { formatQty, parseCount } from '../cardStackUtils';
 import { TableDialog } from './TableDialog';
 
-/** One group of a block: `blockers` blockers spread evenly over `attackers` attackers. */
 export interface BlockCounts {
   blockers: Qty;
   attackers: Qty;
@@ -13,11 +12,8 @@ export interface BlockCounts {
 interface BlockAssignDialogProps {
   blockerName: string;
   attackerName: string;
-  /** Blockers of the pile that do not block yet. */
   freeBlockers: Qty;
-  /** Attackers of the pile that the block can still take. One means a single attacker. */
   attackers: Qty;
-  /** The block joins attackers that another block took: it blocks all of them. */
   joining?: boolean | undefined;
   onConfirm: (groups: BlockCounts[]) => void;
   onCancel: () => void;
@@ -28,7 +24,6 @@ interface Row {
   each: string;
 }
 
-/** A field of the dialog: a label, a number input, its limit and a button to take all. */
 function CountField({
   id,
   label,
@@ -41,7 +36,6 @@ function CountField({
 }: {
   id: string;
   label: string;
-  /** Read out after the label but not shown, such as the group a field belongs to. */
   hiddenLabel?: string;
   text: string;
   setText: (t: string) => void;
@@ -86,12 +80,6 @@ function CountField({
   );
 }
 
-/**
- * Asks how a pile of blockers blocks a pile of attackers. The blockers split into groups:
- * each group puts the same number of blockers on each of some attackers, so the whole pile
- * can go on one attacker, one blocker can go on each, or any mix of the two. Against a single
- * attacker, or attackers that another block already took, only the blocker count is asked.
- */
 export function BlockAssignDialog({
   blockerName,
   attackerName,
@@ -103,7 +91,6 @@ export function BlockAssignDialog({
 }: BlockAssignDialogProps) {
   const free = BigInt(freeBlockers);
   const pile = BigInt(attackers);
-  // The attackers are set: a single attacker, or the ones the joined block took.
   const fixed = joining || pile <= 1n;
   const min = (a: bigint, b: bigint) => (a < b ? a : b);
   const [rows, setRows] = useState<Row[]>(() =>
@@ -158,7 +145,6 @@ export function BlockAssignDialog({
     );
   };
 
-  // Blockers left for a group once the other groups have theirs.
   const freeFor = (i: number) =>
     parsed.reduce(
       (left, { count, each }, j) => (j === i ? left : left - (count ?? 0n) * (each ?? 0n)),

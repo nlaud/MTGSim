@@ -28,10 +28,6 @@ async function sitDown(page: Page, seat: number) {
   await takeSeat(page, seat);
 }
 
-/**
- * Passes priority for the caster, then looks at the table as the opponent and passes there too
- * if the opponent is asked to, until the opponent's dialog shows.
- */
 async function passUntilOpponentChoice(page: Page, opp: number, dialog: Locator) {
   await passOnce(page);
   await switchPov(page, opp.toString());
@@ -83,7 +79,6 @@ test.describe('M1 table UI: piles, party, modes, and sectors', () => {
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Fork Rite');
-    // Opponent separates the three revealed cards by clicking one into Pile 2.
     const separateDialog = page.getByRole('dialog', { name: 'Separate into two piles' });
     await passUntilOpponentChoice(page, opp, separateDialog);
     await separateDialog
@@ -94,7 +89,6 @@ test.describe('M1 table UI: piles, party, modes, and sectors', () => {
     await takeScreenshot(page, 'm1-separate-piles.png');
     await separateDialog.getByRole('button', { name: /Confirm piles/ }).click();
 
-    // Caster chooses Pile 2 by clicking it.
     await switchPov(page, me.toString());
     const chooseDialog = page.getByRole('dialog', { name: 'Choose a pile' });
     await expect(chooseDialog).toBeVisible();
@@ -154,7 +148,6 @@ test.describe('M1 table UI: piles, party, modes, and sectors', () => {
     });
     await sitDown(page, me);
 
-    // Repeat a {P} mode twice (2 of 3 pawprints used).
     await clickHandCard(page, 'Synthetic Season');
     const seasonDialog = page.getByRole('dialog', { name: 'Modes: Synthetic Season' });
     await expect(seasonDialog).toBeVisible();
@@ -167,7 +160,6 @@ test.describe('M1 table UI: piles, party, modes, and sectors', () => {
     await passOnce(page);
     await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('24');
 
-    // Cast Synthetic Verdict Lamp so the opponent chooses the mode of its enters trigger.
     await clickHandCard(page, 'Synthetic Verdict Lamp');
     const oppDialog = page.getByRole('dialog', { name: 'Modes: Synthetic Verdict Lamp' });
     await passUntilOpponentChoice(page, opp, oppDialog);

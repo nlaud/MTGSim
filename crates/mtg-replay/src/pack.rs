@@ -15,7 +15,6 @@ pub const MTGPACK_HEADER_MAGIC: &[u8; 7] = b"MTGPACK";
 pub const MTGPACK_VERSION_1: u8 = 1;
 pub const MTGPACK_INDEX_MAGIC: &[u8; 8] = b"MTGPKIDX";
 
-/// Summary metadata for a single game in a pack file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplayMeta {
@@ -32,7 +31,6 @@ pub struct ReplayMeta {
     pub engine_error: bool,
 }
 
-/// The header of an .mtgpack container.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackHeader {
@@ -40,27 +38,16 @@ pub struct PackHeader {
     pub format_config: FormatConfig,
     pub deck_table: Vec<Vec<String>>,
     pub bot_names: Vec<String>,
-    /// The name of every deck of `deck_table`, such as its slug. Packs written before the names
-    /// existed have none, and a viewer then numbers the decks.
     #[serde(default)]
     pub deck_names: Vec<String>,
-    /// The commanders of every deck of `deck_table`, in the same order (rule 903.6). Empty for
-    /// packs without commanders, and then no deck has one.
     #[serde(default)]
     pub commander_table: Vec<Vec<String>>,
-    /// The companion of every deck of `deck_table`, in the same order (rule 702.139a). Empty for
-    /// packs without companions.
     #[serde(default)]
     pub companion_table: Vec<Option<String>>,
-    /// The sideboard of every deck of `deck_table` (rule 108.3b). Empty for packs without
-    /// sideboards.
     #[serde(default)]
     pub sideboard_table: Vec<Vec<String>>,
-    /// The stickers of every deck of `deck_table` (rule 123.2c). Empty for packs without them.
     #[serde(default)]
     pub sticker_table: Vec<Vec<String>>,
-    /// The colors circled for every deck of `deck_table` (rule 207.5). Empty for packs without
-    /// them.
     #[serde(default)]
     pub circle_table: Vec<Vec<(String, String)>>,
 }
@@ -86,8 +73,6 @@ impl PackHeader {
         }
     }
 
-    /// Gives the decks of the deck table their commanders and companions, in the order of the
-    /// table.
     pub fn with_commanders(
         mut self,
         commander_table: Vec<Vec<String>>,
@@ -98,14 +83,12 @@ impl PackHeader {
         self
     }
 
-    /// Names the decks of the deck table, in the order of the table.
     pub fn with_deck_names(mut self, deck_names: Vec<String>) -> Self {
         self.deck_names = deck_names;
         self
     }
 }
 
-/// The row of a deck table for each seat, or nothing when the pack has no such table.
 fn seat_rows<T: Clone + Default>(table: &[T], decks: &[u32]) -> Vec<T> {
     if table.is_empty() {
         return Vec::new();
@@ -116,7 +99,6 @@ fn seat_rows<T: Clone + Default>(table: &[T], decks: &[u32]) -> Vec<T> {
         .collect()
 }
 
-/// Index entry linking a game's metadata to its byte offset in the pack.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackIndexEntry {
@@ -131,7 +113,6 @@ impl<T: Write + Seek + Send> WriteSeek for T {}
 pub trait ReadSeek: Read + Seek + Send {}
 impl<T: Read + Seek + Send> ReadSeek for T {}
 
-/// Writer for creating .mtgpack container files.
 pub struct PackWriter {
     writer: Box<dyn WriteSeek>,
     current_offset: u64,
@@ -139,14 +120,12 @@ pub struct PackWriter {
 }
 
 impl PackWriter {
-    /// Creates a new PackWriter writing to a file at the specified path.
     pub fn create(path: impl AsRef<Path>, header: PackHeader) -> Result<Self, ReplayError> {
         let file = File::create(path)?;
         let writer = BufWriter::new(file);
         Self::from_writer(writer, header)
     }
 
-    /// Creates a new PackWriter writing to any stream implementing Write + Seek + Send.
     pub fn from_writer<W: WriteSeek + 'static>(
         mut writer: W,
         header: PackHeader,
@@ -168,7 +147,6 @@ impl PackWriter {
         })
     }
 
-    /// Writes a single game record to the pack.
     pub fn write_game(
         &mut self,
         meta: &ReplayMeta,
@@ -205,7 +183,6 @@ impl PackWriter {
         Ok(())
     }
 
-    /// Finishes writing the pack by appending the index and footer.
     pub fn finish(mut self) -> Result<(), ReplayError> {
         let index_offset = self.current_offset;
         let index_json = serde_json::to_vec(&self.index_entries)?;
@@ -226,7 +203,6 @@ impl PackWriter {
     }
 }
 
-/// Reader for opening and querying .mtgpack container files.
 pub struct PackReader {
     source: Mutex<Box<dyn ReadSeek>>,
     header: PackHeader,
@@ -238,20 +214,17 @@ pub struct PackReader {
 }
 
 impl PackReader {
-    /// Opens an .mtgpack file from disk.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, ReplayError> {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
         Self::from_reader(reader)
     }
 
-    /// Opens an .mtgpack container from an in-memory byte slice.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ReplayError> {
         let cursor = Cursor::new(bytes.to_vec());
         Self::from_reader(cursor)
     }
 
-    /// Opens an .mtgpack container from any stream implementing Read + Seek + Send.
     pub fn from_reader<R: ReadSeek + 'static>(mut reader: R) -> Result<Self, ReplayError> {
         let total_len = reader.seek(SeekFrom::End(0))?;
         if total_len < 12 {
@@ -294,7 +267,6 @@ impl PackReader {
 
         let records_start_offset = 12 + header_len;
 
-        // Try reading index from the end
         let mut loaded_from_footer = false;
         let mut entries = Vec::new();
         let mut is_truncated = false;
@@ -329,7 +301,6 @@ impl PackReader {
             }
         }
 
-        // If index footer is missing or corrupted, scan records to rebuild index
         if !loaded_from_footer {
             is_truncated = true;
             let mut scan_offset = records_start_offset;
@@ -418,32 +389,26 @@ impl PackReader {
         })
     }
 
-    /// Returns the pack run header.
     pub fn header(&self) -> &PackHeader {
         &self.header
     }
 
-    /// Returns the list of ReplayMeta entries without decoding game records.
     pub fn index(&self) -> &[ReplayMeta] {
         &self.metas
     }
 
-    /// Returns the total number of whole game records in the pack.
     pub fn record_count(&self) -> usize {
         self.metas.len()
     }
 
-    /// Returns true if the pack was truncated or cut short by a crash.
     pub fn is_truncated(&self) -> bool {
         self.is_truncated
     }
 
-    /// Returns a description of the truncation reason, if any.
     pub fn truncation_reason(&self) -> Option<&str> {
         self.truncation_reason.as_deref()
     }
 
-    /// Retrieves and decodes a game by its game ID (or 0-based positional index).
     pub fn game(&self, n: u64) -> Result<ReplayFile, ReplayError> {
         if let Some(&idx) = self.game_id_to_idx.get(&n) {
             return self.decode_record_at_entry_index(idx);
@@ -454,7 +419,6 @@ impl PackReader {
         Err(ReplayError::GameNotFound(n))
     }
 
-    /// Retrieves and decodes a game specifically by its game ID.
     pub fn game_by_id(&self, game_id: u64) -> Result<ReplayFile, ReplayError> {
         let &idx = self
             .game_id_to_idx
@@ -463,7 +427,6 @@ impl PackReader {
         self.decode_record_at_entry_index(idx)
     }
 
-    /// Retrieves and decodes a game by its 0-based position in the pack.
     pub fn game_by_index(&self, index: usize) -> Result<ReplayFile, ReplayError> {
         if index >= self.entries.len() {
             return Err(ReplayError::GameNotFound(index as u64));
@@ -486,7 +449,6 @@ impl PackReader {
         source.read_exact(&mut meta_len_buf)?;
         let meta_len = u32::from_le_bytes(meta_len_buf) as usize;
 
-        // Skip metadata bytes
         source.seek(SeekFrom::Start(entry.offset + 8 + meta_len as u64))?;
 
         let payload_len = record_len
@@ -536,7 +498,6 @@ impl PackReader {
             sideboards,
             stickers,
             circles,
-            // Runs choose no colors for their commanders.
             commander_colors: Vec::new(),
             seed: meta.seed,
             decisions,

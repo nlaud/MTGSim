@@ -116,7 +116,6 @@ fn test_intervening_if_evaluated_at_trigger_and_resolution() {
         },
     ));
 
-    // Case 1: only 1 creature (Warden) -> does not trigger (intervening if false at trigger)
     let mut game = setup_game(Arc::new(cat));
     let state = ObjectState::new_card("test-warden", PlayerId(0));
     let gid = game.gen_group_id();
@@ -126,7 +125,6 @@ fn test_intervening_if_evaluated_at_trigger_and_resolution() {
     game.check_step_triggers(mtg_core::Step::Upkeep);
     assert_eq!(game.pending_triggers.len(), 0);
 
-    // Case 2: 2 creatures (Warden + Bear) -> triggers
     let gid2 = game.gen_group_id();
     let state2 = ObjectState::new_token(
         TokenDef::new("Bear", vec![CardType::Creature], Some(2), Some(2)),
@@ -137,21 +135,17 @@ fn test_intervening_if_evaluated_at_trigger_and_resolution() {
     game.check_step_triggers(mtg_core::Step::Upkeep);
     assert_eq!(game.pending_triggers.len(), 1);
 
-    // Now process triggers to put on stack
     let _ = game.process_pending_triggers_apnap();
     assert_eq!(game.stack.runs.len(), 1);
 
-    // Before resolution, remove the Bear so count becomes 1 (< 2)
     game.battlefield.groups.retain(|g| g.id != gid2);
 
-    // Pass priority from both players to resolve
     let _ = game.submit(Decision::PassPriority);
     let _ = game.advance();
     let _ = game.submit(Decision::PassPriority);
     let _ = game.advance();
 
-    // Resolving should fizzle because intervening if is false at resolution
-    assert_eq!(game.players[0].life, Qty::from(20)); // did not gain life
+    assert_eq!(game.players[0].life, Qty::from(20));
 }
 
 #[test]
@@ -293,7 +287,6 @@ fn test_rule_603_3d_legal_target_check() {
 
     let cat = SimpleCatalog::new();
     let mut game = setup_game(Arc::new(cat));
-    // Rule 603.3d: trigger with no legal targets is removed from stack immediately
     game.put_triggered_ability_on_stack(pt);
     assert_eq!(game.stack.runs.len(), 0);
 }
@@ -335,7 +328,6 @@ fn test_rule_605_1b_mana_triggers() {
 
     let cat = SimpleCatalog::new();
     let mut game = setup_game(Arc::new(cat));
-    // Rule 605.1b: Mana triggers resolve immediately without using the stack
     game.put_triggered_ability_on_stack(pt);
     assert_eq!(game.stack.runs.len(), 0);
     assert_eq!(game.players[0].mana_pool.green, Qty::ONE);
@@ -546,7 +538,6 @@ fn test_counted_dies_pile_500_and_one_or_more() {
 
     let dying_gid = game.gen_group_id();
     let dying_state = ObjectState::new_card("test-dies-500", PlayerId(0));
-    // Record LKI
     game.lki.record(dying_gid, dying_state, ZoneId::Battlefield);
 
     game.game_events.push(mtg_core::events::GameEvent {
@@ -555,7 +546,6 @@ fn test_counted_dies_pile_500_and_one_or_more() {
     });
 
     game.collect_triggers();
-    // 2 triggers: one for the 500 dying creatures (qty 500) and one for watcher (qty 1)
     assert_eq!(game.pending_triggers.len(), 2);
 
     let dying_trig = game
@@ -620,7 +610,6 @@ fn test_combat_damage_its_controller_draws() {
     ));
 
     let mut game = setup_game(Arc::new(cat));
-    // Give player 1 some cards in library to draw
     for _ in 0..5 {
         let gid = game.gen_group_id();
         game.players[1].library.push_top(Group::new(
@@ -630,7 +619,6 @@ fn test_combat_damage_its_controller_draws() {
         ));
     }
 
-    // Player 0 controls Test Shared Tactics
     let tactics_gid = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("tactics", PlayerId(0)),
@@ -639,7 +627,6 @@ fn test_combat_damage_its_controller_draws() {
         tactics_gid,
     );
 
-    // Player 1 controls an attacker
     let att_gid = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("attacker-card", PlayerId(1)),
@@ -648,13 +635,10 @@ fn test_combat_damage_its_controller_draws() {
         att_gid,
     );
 
-    // Attacker deals combat damage to player 1's opponent (say seat 0 is opponent, or seat 1 attacks seat 0)
-    // Wait: player 0 controls tactics, player 1 is an opponent of player 0!
-    // So if player 0 attacks player 1 (an opponent of player 0), or if a 3rd party attacks player 1:
     game.game_events.push(mtg_core::events::GameEvent {
         kind: mtg_core::events::GameEventKind::CombatDamage(mtg_core::events::CombatDamageEvent {
             source: att_gid,
-            target: mtg_core::events::CombatDamageTarget::Player(1), // seat 1 is an opponent of seat 0!
+            target: mtg_core::events::CombatDamageTarget::Player(1),
             amount: Qty::from(2),
         }),
         qty: Qty::ONE,
@@ -663,9 +647,8 @@ fn test_combat_damage_its_controller_draws() {
     game.collect_triggers();
     assert_eq!(game.pending_triggers.len(), 1);
     let pt = game.pending_triggers.remove(0);
-    assert_eq!(pt.controller, 0); // Controller of tactics is seat 0
+    assert_eq!(pt.controller, 0);
 
-    // Resolve on stack
     game.put_triggered_ability_on_stack(pt);
     assert_eq!(game.stack.runs.len(), 1);
 
@@ -673,7 +656,6 @@ fn test_combat_damage_its_controller_draws() {
     game.resolve_top_of_stack();
     let p1_hand_after = game.players[1].hand.total_count();
 
-    // Player 1 (its controller) drew a card!
     assert_eq!(p1_hand_after, p1_hand_before + Qty::ONE);
 }
 
@@ -753,7 +735,6 @@ fn test_second_spell_and_second_draw_counts() {
         s_gid,
     );
 
-    // 1st spell
     game.players[0].spells_cast_this_turn = 1;
     game.game_events.push(mtg_core::events::GameEvent {
         kind: mtg_core::events::GameEventKind::SpellCast {
@@ -767,7 +748,6 @@ fn test_second_spell_and_second_draw_counts() {
     game.collect_triggers();
     assert_eq!(game.pending_triggers.len(), 0);
 
-    // 2nd spell
     game.players[0].spells_cast_this_turn = 2;
     game.game_events.push(mtg_core::events::GameEvent {
         kind: mtg_core::events::GameEventKind::SpellCast {
@@ -782,7 +762,6 @@ fn test_second_spell_and_second_draw_counts() {
     assert_eq!(game.pending_triggers.len(), 1);
     game.pending_triggers.clear();
 
-    // 1st draw
     game.players[0].cards_drawn_this_turn = 1;
     game.game_events.push(mtg_core::events::GameEvent {
         kind: mtg_core::events::GameEventKind::DrawCard { player: 0 },
@@ -791,7 +770,6 @@ fn test_second_spell_and_second_draw_counts() {
     game.collect_triggers();
     assert_eq!(game.pending_triggers.len(), 0);
 
-    // 2nd draw
     game.players[0].cards_drawn_this_turn = 2;
     game.game_events.push(mtg_core::events::GameEvent {
         kind: mtg_core::events::GameEventKind::DrawCard { player: 0 },
@@ -806,7 +784,6 @@ fn test_trigger_targeting_player_choice() {
     let cat = SimpleCatalog::new();
     let mut game = setup_game(Arc::new(cat));
 
-    // Put two creatures on the battlefield for seat 0
     let gid1 = game.gen_group_id();
     let state1 = ObjectState::new_token(
         TokenDef::new("Bear 1", vec![CardType::Creature], Some(2), Some(2)),
@@ -854,7 +831,6 @@ fn test_trigger_targeting_player_choice() {
     };
     game.pending_triggers.push(pt);
 
-    // Because there are 2 legal targets, it should request DecisionRequest::ChooseTargets
     let req = game.process_pending_triggers_apnap();
     match req {
         Some(DecisionRequest::ChooseTargets {
@@ -866,7 +842,6 @@ fn test_trigger_targeting_player_choice() {
             assert_eq!(seat, 0);
             assert_eq!(targets.len(), 1);
             assert_eq!(legal_choices[0].len(), 2);
-            // Submit choice for gid2
             game.submit(Decision::ChooseTargets {
                 targets: vec![TargetChoice::Object(gid2)],
             })
@@ -887,7 +862,6 @@ fn test_trigger_targeting_autopick_single_choice() {
     let cat = SimpleCatalog::new();
     let mut game = setup_game(Arc::new(cat));
 
-    // Exactly one creature on battlefield
     let gid1 = game.gen_group_id();
     let state1 = ObjectState::new_token(
         TokenDef::new("Bear 1", vec![CardType::Creature], Some(2), Some(2)),
@@ -928,7 +902,6 @@ fn test_trigger_targeting_autopick_single_choice() {
     };
     game.pending_triggers.push(pt);
 
-    // Because there is exactly 1 legal choice and not optional, it should auto-pick and put on stack!
     let req = game.process_pending_triggers_apnap();
     assert!(req.is_none());
     assert_eq!(game.stack.runs.len(), 1);

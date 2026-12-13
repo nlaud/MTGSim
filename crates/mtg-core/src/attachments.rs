@@ -1,13 +1,9 @@
-//! Rules for Auras, Equipment, Fortifications, Sagas and Battles (Rules 301, 303, 310, 714).
-
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
-    /// Rule 714.3b: As a player's precombat main phase begins, that player puts a lore counter
-    /// on each Saga they control.
     pub fn advance_sagas(&mut self) {
         let mut updates = Vec::new();
         for g in &self.battlefield.groups {
@@ -61,7 +57,6 @@ impl Game {
                 qty: Qty::ONE,
             });
         }
-        // Rule 703.4g: after the lore counters, the active player rolls to visit.
         self.roll_to_visit_attractions();
     }
 }

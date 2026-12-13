@@ -1,6 +1,3 @@
-//! Regression tests: the parser accounts for every clause of a card, or rejects the card.
-//! Every card here is invented.
-
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::keyword::KeywordId;
@@ -201,7 +198,6 @@ fn token_with_quoted_ability_and_crew() {
         "When this creature enters, create a 0/0 colorless Vehicle artifact token with flying, \"This creature gets +1/+1 for each Bear you control,\" and crew 2.",
         Some(("2", "2")),
     );
-    // The Vehicle subtype is only known once a card has it, so register it first.
     mtg_text::registry::register_subtype("Vehicle");
     mtg_text::registry::register_subtype("Bear");
     let face = face.or_else(|_| {
@@ -563,8 +559,6 @@ fn defending_player_and_attack_restrictions_parse_and_audit() {
 
 #[test]
 fn a_line_with_a_wide_character_where_a_prefix_would_end_is_rejected_not_a_crash() {
-    // The prefixes of the Case lines are 9 and 11 bytes long. Each line has a two-byte
-    // character across one of those offsets.
     for text in ["~ deals π damage to each creature.", "~ gains ππ life."] {
         let result = parse("Test Spark", Some("{R}"), "Instant", text, None);
         assert!(result.is_err(), "{text}: {result:?}");
@@ -573,8 +567,6 @@ fn a_line_with_a_wide_character_where_a_prefix_would_end_is_rejected_not_a_crash
 
 #[test]
 fn a_chosen_mode_that_names_the_choosing_player_is_rejected() {
-    // "That player" is the opponent who chose the mode. Nothing can name that player yet, so
-    // reading it as any opponent would be wrong with more than two players.
     let text = "An opponent chooses one -\n• You gain 3 life.\n• Each creature that player controls gets -1/-1 until end of turn.";
     let result = parse("Test Gamble", Some("{B}"), "Sorcery", text, None);
     assert!(result.is_err(), "{result:?}");

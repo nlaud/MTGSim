@@ -3,7 +3,4 @@ import type { AttackTarget } from "./AttackTarget";
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-/**
- * Attack declaration: an attacker group, quantity, target, and defending player seat index.
- */
 export type AttackDeclaration = { attackerGroup: GroupId, qty: Qty, target: AttackTarget, defenderSeat: number, };

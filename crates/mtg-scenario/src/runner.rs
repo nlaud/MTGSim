@@ -12,7 +12,6 @@ use mtg_ir::mana::ManaColor;
 use mtg_ir::obj_ref::CounterKind;
 
 thread_local! {
-    /// The group id noted by `remember seat N library top`.
     static REMEMBERED_TOP: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
@@ -20,9 +19,6 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
     run_scenario_commands_with_cards(cmds, Vec::new())
 }
 
-/// Runs a scenario with extra card definitions built elsewhere, each under its name, besides
-/// the cards the scenario defines itself. A local tool uses this to run a scenario with real
-/// cards from the card database, which never goes into a committed scenario.
 pub fn run_scenario_commands_with_cards(
     cmds: Vec<ScenarioCmd>,
     extra_cards: Vec<(String, CardDef)>,
@@ -64,12 +60,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         | ScenarioCmd::ExpectFormatDeck { .. } => {}
         ScenarioCmd::Game(step) => crate::game_steps::execute_game_step(game, &step)?,
         ScenarioCmd::As { seat, cmd } => {
-            // Who holds priority is only known once the game has moved on from the last action.
             if matches!(*cmd, ScenarioCmd::Pass) && game.pending_request.is_none() {
                 let _ = game.advance();
             }
-            // Declarations and damage divisions come after priority passes, so a request for
-            // priority says nothing about who declares.
             let waiting = match (&*cmd, &game.pending_request) {
                 (ScenarioCmd::Damage { .. }, _) => None,
                 (
@@ -146,7 +139,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             game.players[s].mana_pool.add(c, &Qty::from(amount));
         }
         ScenarioCmd::ZoneSetup { seat, zone, items } if zone == "stickers" => {
-            // The stickers the player has access to, numbered from 1 (rule 123.2c).
             let s = seat - 1;
             for item in items {
                 let id = u32::try_from(game.players[s].sticker_sheet.len() + 1).unwrap_or(u32::MAX);
@@ -180,7 +172,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let gid = game.gen_group_id();
                 match zone.as_str() {
                     "battlefield" => {
-                        // A commander named in the setup comes out of the command zone.
                         let from_command = game
                             .command
                             .groups
@@ -210,7 +201,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                                     .entry(CounterKind::Defense)
                                     .or_insert(Qty::from(d as i64));
                             }
-                            // Rule 310.9a: a battle has a protector, by default the next seat.
                             if def
                                 .face
                                 .card_types
@@ -218,7 +208,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             {
                                 state.protector = Some((s + 1) % game.players.len());
                             }
-                            // An Aura placed here attaches as one that entered (rule 303.4f).
                             state.awaiting_attachment = def.face.enchant_filter.is_some();
                         }
                         game.battlefield
@@ -246,10 +235,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     "exile" => {
                         game.exile.insert(state, Qty::from(item.qty), false, gid);
                     }
-                    // Dungeon cards the seat owns outside the game (rule 309.2a).
                     "dungeons" => game.players[s].dungeons_outside.push(card_id.clone()),
                     "attractions" => {
-                        // The Attraction deck waits in the command zone (rule 718.2).
                         for _ in 0..item.qty {
                             game.attraction_decks[s].push(state.clone());
                         }
@@ -260,8 +247,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             game.players[s].sideboard.push(card_id.clone());
                         }
                     }
-                    // "circledwb" records white and blue as the colors circled for the card
-                    // while the deck was built (rule 207.5).
                     z if z.starts_with("circled") => {
                         let colors = mtg_core::circled::parse_circled(&z["circled".len()..]);
                         game.players[s].circled.push((card_id.clone(), colors));
@@ -294,11 +279,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 g.state.loyalty_activated_this_turn = false;
                 g.state.triggers_this_turn.clear();
             }
-            // Moving to another step of the same turn does not end what lasts for the turn.
             if !same_turn {
                 game.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
                 game.granted_triggers.retain(|gt| !gt.until_end_of_turn);
-                // Effects that last until end of turn, such as a prevention shield (rule 615.3).
                 let until_end = mtg_ir::continuous::EffectDuration::UntilEndOfTurn;
                 game.continuous_effects.retain(|e| e.duration != until_end);
                 game.replacement_effects.retain(|e| e.duration != until_end);
@@ -332,7 +315,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let _ = game.advance();
             }
             let seat = game.priority_player.unwrap_or(game.active_player);
-            // A fused or prototyped cast names the choice, such as "Left // Right (Fuse)".
             let lookup = name
                 .trim_end_matches(" (Fuse)")
                 .trim_end_matches(" (Prototype)")
@@ -386,7 +368,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             })?;
                             req = game.advance();
                         }
-                        // A test that names no X answers the question itself.
                         DecisionRequest::ChooseX { .. } if x.is_none() => break,
                         DecisionRequest::ChooseX { .. } => {
                             let x_value = x.unwrap_or_default();
@@ -528,7 +509,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             if let Some(DecisionRequest::ChooseCrew { power, options, .. }) =
                 game.pending_request.clone()
             {
-                // Tap the first creatures with enough power between them.
                 let mut needed = i64::from(power);
                 let mut choices = Vec::new();
                 for (gid, qty, each) in options {
@@ -566,7 +546,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })?;
             }
 
-            // With no targets given, the question waits for a later command, as for a cast.
             if targets.is_empty()
                 && matches!(
                     game.pending_request,
@@ -589,7 +568,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })?;
             }
 
-            // A cost that auto pay cannot pay waits for "pays by hand".
             if let Some(DecisionRequest::PayMana {
                 can_auto_pay: true, ..
             }) = &game.pending_request
@@ -752,7 +730,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             defender_seat + 1
                         )
                     })?;
-                // An attacker of that name attacking the deciding player, or else any.
                 let named = |att: &&mtg_core::AttackDeclaration| {
                     game.battlefield
                         .find(att.attacker_group)
@@ -778,7 +755,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         anyhow!("Attacker '{attacker}' not found among attacking groups")
                     })?;
                 let attackers = match (want.with, want.each) {
-                    // A joining block blocks the attackers of the block it joins.
                     (Some(k), _) => wanted
                         .get(k)
                         .and_then(|_| blocks.get(k))
@@ -812,7 +788,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
         }
         ScenarioCmd::Damage { divisions, refused } => {
-            // Play goes on to the damage step, where the attacking player divides.
             let mut choices = None;
             for _ in 0..100 {
                 match game.advance() {
@@ -828,7 +803,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let mut assignments: Vec<DamageAssignment> =
                 choices.iter().map(|c| c.suggested.clone()).collect();
             for division in &divisions {
-                // The attacker of that name whose blockers carry the names given.
                 let found = choices.iter().position(|c| {
                     group_name(game, c.attacker)
                         .is_some_and(|n| n.eq_ignore_ascii_case(&division.attacker))
@@ -1293,7 +1267,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let before = game.pending_request.clone();
             match execute_step(game, &inner) {
                 Ok(()) => return Err(anyhow!("The engine let a refused step happen")),
-                // Only a refusal by the engine counts, not a typo or a step for the wrong seat.
                 Err(e) if e.downcast_ref::<DecisionError>().is_some() => {}
                 Err(e) => return Err(e.context("The step failed, but not by an engine refusal")),
             }
@@ -1505,7 +1478,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         _ => None,
                     })
                 })
-                // An object that left is named through its ability on the stack (rule 120.7).
                 .or_else(|| {
                     game.stack.runs.iter().find_map(|g| match &g.state.kind {
                         ObjectKind::Ability(ability)
@@ -1588,7 +1560,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::ChooseNamed(option) => {
-            // An amount, as in "pay any amount of life" as a permanent enters (rule 607.2g).
             if let (Some(DecisionRequest::ChooseX { .. }), Ok(amount)) =
                 (&game.pending_request, option.parse::<i64>())
             {
@@ -1674,7 +1645,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     break;
                 }
                 let req = game.advance();
-                // Nobody passes in the end of combat step yet: the next step of the test does.
                 if had_combat && game.step == Step::EndOfCombat {
                     break;
                 }
@@ -1706,7 +1676,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     _ => break,
                 }
             }
-            // Let the game run its state-based actions, as it does before any real decision.
             let _ = game.advance();
         }
         ScenarioCmd::DivideAmount(parts) => {
@@ -2198,8 +2167,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
         }
         ScenarioCmd::StartOfTurn { seat } => {
-            // What an untap step does to the seat's permanents: they have been under its
-            // control since the turn began (rule 302.6).
             let s = seat - 1;
             let ready: Vec<GroupId> = game
                 .battlefield
@@ -2229,7 +2196,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::ExpectCannotCast { seat, name } => {
             let s = seat - 1;
-            // A card in exile that nobody may cast is still a card that cannot be cast.
             let gid = find_card_in_hand(game, s, &name)
                 .or_else(|| {
                     (0..game.players.len()).find_map(|o| find_card_in_exile(game, o, &name))
@@ -2305,8 +2271,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         ScenarioCmd::ExpectZone { seat, zone, items } => {
             let s = seat - 1;
             for item in items {
-                // On the battlefield, 'tapped' and 'untapped' count only objects in that
-                // state.
                 let tapped = match (item.tapped, item.untapped) {
                     (true, _) => Some(true),
                     (_, true) => Some(false),
@@ -2531,7 +2495,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             can,
         } => {
             let s = seat - 1;
-            // A permanent, or else a card in the graveyard with an ability that works there.
             let gid = find_card_on_battlefield(game, s, &name)
                 .or_else(|| {
                     game.players[s]
@@ -2768,13 +2731,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
     Ok(())
 }
 
-/// The target a scenario line names: a player, or an object of a seat on the battlefield, the
-/// stack or in a graveyard.
 fn resolve_target_arg(game: &Game, target: &TargetArg) -> Result<TargetChoice> {
     match target {
         TargetArg::Player(seat) => Ok(TargetChoice::Player(PlayerId(seat - 1))),
         TargetArg::Object { seat, name } if name.to_lowercase().starts_with("ability of ") => {
-            // "Ability of Test Rod" names the ability on the stack, not its source permanent.
             let source = &name["ability of ".len()..];
             game.stack
                 .runs
@@ -2797,7 +2757,6 @@ fn resolve_target_arg(game: &Game, target: &TargetArg) -> Result<TargetChoice> {
     }
 }
 
-/// The counter kind a test names; an unknown name is a mistake in the test.
 fn counter_kind(name: &str) -> Result<CounterKind> {
     CounterKind::from_name(name).ok_or_else(|| anyhow!("Unknown counter kind '{name}'"))
 }
@@ -2862,7 +2821,6 @@ pub fn find_card_in_exile(game: &Game, seat: usize, name: &str) -> Option<GroupI
     None
 }
 
-/// The top card of a library, when it has this name.
 pub fn find_card_on_library_top(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     let g = game.players[seat].library.runs.first()?;
     if let ObjectKind::Card(ref cid) = g.state.kind
@@ -2901,7 +2859,6 @@ pub fn find_card_in_graveyard(game: &Game, seat: usize, name: &str) -> Option<Gr
     None
 }
 
-/// The name of a battlefield group's card or token.
 pub fn group_name(game: &Game, id: GroupId) -> Option<String> {
     let g = game.battlefield.find(id)?;
     match &g.state.kind {
@@ -2957,9 +2914,6 @@ pub fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<
     None
 }
 
-/// Finds the object a test names as a target. A name can fit several objects, such as a
-/// permanent and a triggered ability it put on the stack: the one that is a legal target of the
-/// pending choice wins, else the battlefield, the stack and the graveyard in that order.
 fn find_target_object(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     let candidates = [
         find_card_on_battlefield(game, seat, name),
@@ -3010,8 +2964,6 @@ pub fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupI
 }
 
 pub fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool {
-    // A name that an effect gave the permanent counts, and so does every nonlegendary creature
-    // card name for an object that has all of them (rules 612.7 and 612.8).
     if game.battlefield.find(group.id).is_some() {
         let chars = game.compute_characteristics(group);
         if chars.name.eq_ignore_ascii_case(name) {
@@ -3077,7 +3029,6 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                                 count += &g.qty;
                             }
                         }
-                        // A double-faced token goes by the face that is up (rule 707.10g).
                         ObjectKind::Token(_) => {
                             if group_has_name(game, g, name) {
                                 count += &g.qty;
@@ -3215,9 +3166,6 @@ pub fn total_in_zone(game: &Game, seat: usize, zone: &str) -> Qty {
     }
 }
 
-/// Whether a card in a graveyard or in exile is called `name`. A double-faced card there has only
-/// the characteristics of the face that is up, its front face (rule 712.8a), so the name of its
-/// other face does not match. Other cards match as `def_has_name` does.
 fn public_card_has_name(def: &CardDef, state: &mtg_core::ObjectState, name: &str) -> bool {
     use mtg_ir::layout::CardLayout;
     match def.layout {
@@ -3228,7 +3176,6 @@ fn public_card_has_name(def: &CardDef, state: &mtg_core::ObjectState, name: &str
     }
 }
 
-/// Whether a card definition is called `name`, as a whole card or by any of its faces.
 pub fn def_has_name(def: &CardDef, name: &str) -> bool {
     def.face.name.eq_ignore_ascii_case(name)
         || def.name.eq_ignore_ascii_case(name)
@@ -3402,7 +3349,6 @@ pub fn format_side_by_side(expected: &str, actual: &str) -> String {
     out
 }
 
-/// The face of a token that is up: a double-faced token turns to its back face.
 fn token_face(token: &mtg_core::TokenDef, current_face: usize) -> &mtg_core::TokenDef {
     match (&token.back, current_face) {
         (Some(back), 1) => back,

@@ -1,19 +1,13 @@
 import { useEffect } from 'react';
 
 export interface GameOverBannerProps {
-  /** The winner's name, or null for a draw. */
   winnerName: string | null;
-  /** Primary reason the game ended (e.g. rule 104.4b mandatory loop). */
   reason?: string | null | undefined;
-  /** Why the game ended, such as the log lines that say who lost. */
   details: string[];
-  /** Leaves the finished game for the new game screen. A replay has none. */
   onNewGame?: (() => void) | undefined;
-  /** Hides the banner, so a replay can show its final board. Escape hides it too. */
   onClose?: (() => void) | undefined;
 }
 
-/** Says who won over the middle of the table. The board stays visible to look at. */
 export function GameOverBanner({
   winnerName,
   reason,

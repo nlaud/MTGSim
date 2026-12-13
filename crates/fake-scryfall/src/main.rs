@@ -1,5 +1,3 @@
-//! Binary entry point for the fake Scryfall server.
-
 use clap::Parser;
 use fake_scryfall::FakeScryfallServer;
 use std::process::ExitCode;

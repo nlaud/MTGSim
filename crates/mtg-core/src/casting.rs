@@ -23,7 +23,6 @@ use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
 impl Game {
-    /// The modes of a modal spell or ability whose targets all have a legal choice.
     pub(crate) fn legal_mode_indices(
         &self,
         seat: usize,
@@ -34,8 +33,6 @@ impl Game {
             .iter()
             .enumerate()
             .filter(|(_, mode)| {
-                // A parsed mode lists the targets of its effects in `targets` too, and a
-                // target is asked for once.
                 let mut specs: Vec<TargetSpec> = mode.targets.clone();
                 for spec in mode.effects.iter().filter_map(|e| e.target_spec()) {
                     if !specs.contains(spec) {
@@ -48,9 +45,6 @@ impl Game {
             .collect()
     }
 
-    /// One slot per target `seat` must choose for these target specs. A spec that asks for
-    /// several targets gives several slots (rule 115.1d), and a "for each opponent" spec gives
-    /// one slot for each opponent (rule 115.1c).
     pub(crate) fn expand_target_slots(
         &self,
         seat: usize,
@@ -78,16 +72,12 @@ impl Game {
         slots
     }
 
-    /// Whether `seat` can choose a legal target for every slot of these target specs. The
-    /// targets that answer one use of the word "target" must all be different, so a spec
-    /// for two targets needs two legal choices (rule 601.2c).
     pub(crate) fn targets_choosable(
         &self,
         seat: usize,
         source: Option<GroupId>,
         specs: &[TargetSpec],
     ) -> bool {
-        // A "for each opponent" spec asks for a target of each opponent that has one.
         let asked: Vec<TargetSpec> = specs
             .iter()
             .filter(|spec| !matches!(spec.filter, TargetFilter::PerOpponent(_)))
@@ -96,7 +86,6 @@ impl Game {
         let slots = self.expand_target_slots(seat, asked);
         let groups = TargetSpec::slot_groups(&slots);
         for (index, slot) in slots.iter().enumerate() {
-            // An "up to" slot may stay empty (rule 115.6).
             if slot.up_to || (index > 0 && groups[index - 1] == groups[index]) {
                 continue;
             }
@@ -109,9 +98,6 @@ impl Game {
         true
     }
 
-    /// How many different objects and players these choices offer, counted up to `needed`. A
-    /// counted pile holds that many equal objects, and each is a target of its own, so one use
-    /// of the word "target" may take several objects of one pile (rule 601.2c).
     pub(crate) fn distinct_targets_available(
         &self,
         choices: &[TargetChoice],
@@ -130,7 +116,6 @@ impl Game {
         total
     }
 
-    /// How many objects the pile `gid` holds, wherever it is, counted up to `cap`.
     pub(crate) fn objects_in_pile(&self, gid: GroupId, cap: usize) -> usize {
         let qty = self
             .battlefield
@@ -153,7 +138,6 @@ impl Game {
         }
     }
 
-    /// The generic mana a "costs {X} less" static ability takes off a spell.
     fn generic_reduction(&self, value: &Value, viewer: usize, source: GroupId) -> u32 {
         u32::try_from(self.eval_board_value(value, viewer, source).max(0)).unwrap_or(u32::MAX)
     }
@@ -169,8 +153,6 @@ impl Game {
         self.compute_spell_cost_for(seat, base_cost, card_id, x_val, kicker_cost, None)
     }
 
-    /// The total cost of casting a spell (rule 601.2f). `targets` are the chosen targets, or
-    /// `None` while the spell is only being checked for castability.
     pub fn compute_spell_cost_for(
         &self,
         seat: usize,
@@ -188,7 +170,6 @@ impl Game {
         let mut increases = ManaCost::default();
         let mut reductions = ManaCost::default();
 
-        // 1. Continuous effects
         for rec in &self.continuous_effects {
             if let Some(ref cond) = rec.condition
                 && !self.cost_condition_holds(cond, rec.controller, targets)
@@ -216,15 +197,12 @@ impl Game {
             }
         }
 
-        // The card being cast: its own cost changes, and which spells the filters of other
-        // permanents' cost changes apply to.
         let cast_def = card_id.and_then(|id| self.catalog.get(id));
         let cast_face = cast_def
             .as_ref()
             .zip(card_id)
             .map(|(def, id)| self.cast_face(def, id));
 
-        // 2. The spell's own cost changes, such as "this spell costs {2} less to cast if ..."
         if let Some(face) = cast_face {
             for ab in &face.abilities {
                 let Ability::Static(sa) = ab else {
@@ -247,8 +225,6 @@ impl Game {
                             reductions = reductions.add(mc);
                         }
                         ContinuousModification::CostReductionGeneric(value) => {
-                            // The spell being cast is not on the battlefield, so "creatures you
-                            // control" is read from the caster's side.
                             reductions.generic += self.generic_reduction(value, seat, GroupId(0));
                         }
                         _ => {}
@@ -257,10 +233,8 @@ impl Game {
             }
         }
 
-        // 3. Static abilities on battlefield
         for g in &self.battlefield.groups {
             let ctrl = self.effective_controller(g);
-            // Each permanent of a pile changes the cost.
             let copies = g.copies() as u32;
             if self.has_card_def(&g.state.kind) {
                 for ab in &self.abilities_in_play(g) {
@@ -270,8 +244,6 @@ impl Game {
                         {
                             continue;
                         }
-                        // "Soldier spells you cast cost {1} less": the filter is about the
-                        // spell being cast, when it is known.
                         let applies = match (card_id, cast_face, &sa.filter) {
                             (Some(id), Some(face), filter)
                                 if !matches!(filter, Filter::SelfRef) =>
@@ -327,9 +299,6 @@ impl Game {
         total
     }
 
-    /// Whether the condition of a cost change holds for the spell being cast. A condition on the
-    /// spell's targets looks at the chosen ones; before targets are chosen it holds when any
-    /// permanent could be such a target, so the spell shows as castable (rule 601.2f).
     fn cost_condition_holds(
         &self,
         cond: &mtg_ir::Condition,
@@ -355,7 +324,6 @@ impl Game {
         }
     }
 
-    /// The mana cost a pending spell cast starts from, before X, kicker and cost changes.
     fn spell_base_cost(
         def: &crate::catalog::CardDef,
         active_face: &mtg_ir::card_face::CardFace,
@@ -386,8 +354,6 @@ impl Game {
         }
     }
 
-    /// The face a card has while it is cast: the chosen face or half, or the plain 2/2 of a
-    /// spell cast face down (rules 601.3e and 708.2). Outside a cast of the card, its main face.
     fn cast_face<'a>(
         &self,
         def: &'a crate::catalog::CardDef,
@@ -400,8 +366,6 @@ impl Game {
             .map_or(&def.face, |state| def.seen_face(&state))
     }
 
-    /// What each way to cast a card costs now, with every cost change in effect (rule 601.2f),
-    /// so the player sees the price of each choice before making it.
     fn price_face_options(&mut self, options: &mut [crate::decision::FaceOption]) {
         let Some(saved) = self.pending_cast.clone() else {
             return;
@@ -426,7 +390,6 @@ impl Game {
         self.pending_cast = Some(saved);
     }
 
-    /// The mana a pending spell cast costs for X, with every cost change in effect.
     fn pending_spell_cost(&self, pending: &PendingCast, x: u32) -> Option<ManaCost> {
         let seat = pending.seat;
         let group_id = pending.spell_group_id;
@@ -461,7 +424,6 @@ impl Game {
         Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
     }
 
-    /// The kicker cost a pending spell cast pays, when it is kicked.
     fn spell_kicker_cost(
         active_face: &mtg_ir::card_face::CardFace,
         pending: &PendingCast,
@@ -475,10 +437,6 @@ impl Game {
         })
     }
 
-    /// The largest X that the seat asked for X can pay for by tapping its mana sources and
-    /// spending its pool, or `None` when no cast is asking for X.
-    ///
-    /// A bot uses it to bound an announcement that the engine leaves unbounded (rule 107.3).
     pub fn max_affordable_x(&self) -> Option<u32> {
         let Some(DecisionRequest::ChooseX { seat, .. }) = &self.pending_request else {
             return None;
@@ -504,7 +462,6 @@ impl Game {
         if !affordable(0) {
             return Some(0);
         }
-        // Paying is monotone in X, so double until X no longer fits, then bisect.
         let mut low = 0u32;
         let mut high = 1u32;
         while high <= 4096 && affordable(high) {
@@ -525,7 +482,6 @@ impl Game {
         Some(low)
     }
 
-    /// Pays for the ability being activated once its targets are chosen, wherever its source is.
     fn finish_pending_activation(
         &mut self,
         seat: usize,
@@ -558,7 +514,6 @@ impl Game {
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
 
         if let Some(ref activation) = pending.activation {
-            // It's an activated ability
             if let Some(modes) = activation.ability.modal_modes() {
                 if !pending.modes_chosen {
                     let (_, max_m) = modes.min_max_for(false);
@@ -637,7 +592,6 @@ impl Game {
             return self.finish_pending_activation(seat, targets);
         }
 
-        // Spell cast
         let group_id = pending.spell_group_id;
         let is_flashback = pending.is_flashback;
         let group = if is_flashback {
@@ -667,7 +621,6 @@ impl Game {
             .get(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
-        // 0. Check face choice
         if pending.face_index.is_none() {
             let mut options = crate::multiface::available_face_options(
                 &def,
@@ -675,8 +628,6 @@ impl Game {
                 is_flashback,
                 group.state.on_an_adventure,
             );
-            // The copy of a prepare spell is cast as the prepare spell and nothing else
-            // (rule 723.3c).
             if group.state.prepare_copy && def.faces.len() > 1 {
                 let spell = &def.faces[1];
                 options = vec![crate::decision::FaceOption {
@@ -700,8 +651,6 @@ impl Game {
             let is_active = seat == self.active_player;
             let stack_empty = self.stack.runs.is_empty();
 
-            // From among face-down exiled cards, only a spell with the qualities the effect
-            // names may be cast (rule 406.3b).
             let face_down_exile = group.state.face_down
                 && group.state.may_cast_by != Some(seat)
                 && self.exile.find(group_id).is_some();
@@ -794,8 +743,6 @@ impl Game {
                         }
                         true
                     } else if opt.is_face_down {
-                        // The spell has none of the card's targets or types (rule 708.2), so
-                        // only its own timing counts, which an effect that casts it ignores.
                         let fd_face = crate::facedown::face_down_card_face();
                         let (prohibited, flash_allowed) =
                             self.cast_permissions(seat, &def.card_id, &fd_face);
@@ -869,10 +816,8 @@ impl Game {
         };
 
         let cancellable = self.pending_resolution.is_none();
-        // 1. Check modes
         if let Some(modes) = active_face.modal_modes() {
             if !pending.modes_chosen {
-                // Whether the spell is kicked is known before its modes are chosen (rule 601.2b).
                 let (_, max_m) = modes.min_max_for(pending.kicker_paid);
                 if max_m > 0 {
                     self.pending_request = Some(self.mode_request(
@@ -887,7 +832,6 @@ impl Game {
             }
         }
 
-        // 2. Check X value (rule 107.3b: alternative cost without X caps X at 0)
         if active_face.has_x() && pending.x_value.is_none() {
             let max = if pending.alternative_cost.as_ref().is_some_and(|c| c.x == 0)
                 && active_face.mana_cost.as_ref().is_some_and(|mc| mc.x > 0)
@@ -910,7 +854,6 @@ impl Game {
             return Ok(());
         }
 
-        // 3. Check targets
         let raw_targets = if pending.mutate {
             vec![Self::mutate_target_spec(group_owner)]
         } else if is_fused && def.faces.len() >= 2 {
@@ -946,9 +889,7 @@ impl Game {
             return Ok(());
         }
 
-        // 3b. Divide the amount among the targets (rule 601.2d)
-        if !pending.division.is_empty() {
-        } else if !targets.is_empty() {
+        if pending.division.is_empty() && !targets.is_empty() {
             let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
             if let Some(request) =
                 self.division_request(seat, active_face, asker.source_name, asker.text)
@@ -958,7 +899,6 @@ impl Game {
             }
         }
 
-        // 4. Check sacrifice cost
         if !pending.sacrifice_done {
             for cost in &active_face.additional_costs {
                 if let Cost::Sacrifice { filter, count } = cost {
@@ -988,7 +928,6 @@ impl Game {
             }
         }
 
-        // 4b. Cards of the graveyard that the player may exile as a cost.
         if pending.exile_cost.is_none() {
             for cost in &active_face.additional_costs {
                 if let Cost::MayExileFromGraveyard { filter, max } = cost {
@@ -1006,8 +945,6 @@ impl Game {
                         cost: true,
                         cancellable,
                         source_name: asker.source_name,
-                        // The card keeps no text for its costs, so none is shown rather than
-                        // the text of an ability that does not ask.
                         text: String::new(),
                     });
                     return Ok(());
@@ -1015,12 +952,9 @@ impl Game {
             }
         }
 
-        // 5. Total cost determination (Rule 601.2f)
-        // A commander cast from the command zone costs more for each earlier cast (rule 903.8).
         let base_cost = Self::spell_base_cost(&def, active_face, pending)
             .add(&self.commander_tax_cost(group_id));
         let mut kicker_cost = Self::spell_kicker_cost(active_face, pending);
-        // Modes with a cost add it to the cost of the spell (rule 700.2h).
         if let Some(modes) = active_face.modal_modes()
             && let Some(extra) = Self::chosen_mode_costs(modes, &pending.chosen_modes)
         {
@@ -1045,7 +979,6 @@ impl Game {
             kicker_cost.as_ref(),
             Some(&pending.chosen_targets),
         );
-        // A copy cast while an effect resolves can cost nothing (rule 707.12).
         let total_cost = if self.copy_cast_is_free() {
             ManaCost::default()
         } else {
@@ -1071,9 +1004,6 @@ impl Game {
         self.advance_cast(seat)
     }
 
-    /// Pays the pending cast from the mana pool once the pool covers the cost, and puts the
-    /// spell on the stack. Until then it asks for payment, showing the part still unpaid, so
-    /// mana the player adds by hand counts toward the cost.
     pub(crate) fn continue_payment(&mut self) -> Result<(), DecisionError> {
         let pending = self
             .pending_cast
@@ -1082,7 +1012,6 @@ impl Game {
         let seat = pending.seat;
         let before_pool = self.players[seat].mana_pool.total();
         let cost = pending.cost.clone();
-        // Phyrexian symbols that the pool does not cover wait for the player to pay them.
         let spell = self.pending_cast_spell_state(&pending);
         let pool_covers = self
             .spendable_pool(seat, spell.as_ref())
@@ -1122,14 +1051,10 @@ impl Game {
         Ok(())
     }
 
-    /// Whether the player can pay `cost` from the pool and mana abilities, including ones that
-    /// sacrifice their source. This decides whether a spell is castable.
     pub(crate) fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
         self.can_afford_spell(seat, cost, None)
     }
 
-    /// Like [`Self::can_afford`], for casting the card `card_id`: mana that is restricted to
-    /// spells like it counts (rule 106.6).
     pub(crate) fn can_afford_spell(
         &self,
         seat: usize,
@@ -1141,7 +1066,6 @@ impl Game {
             || self.payable_by_hand(seat, cost, spell.as_ref(), None)
     }
 
-    /// Whether a payment plan exists and the player has the life that it costs.
     fn plan_affordable(
         &self,
         seat: usize,
@@ -1155,8 +1079,6 @@ impl Game {
         })
     }
 
-    /// Whether the player can pay `cost` without one object of `used`: an ability that taps or
-    /// sacrifices its source as a cost can't use that source's mana to pay the rest.
     pub(crate) fn can_afford_without(&self, seat: usize, cost: &ManaCost, used: GroupId) -> bool {
         let mut sources = self.mana_sources(seat, &[], None);
         for source in &mut sources {
@@ -1170,7 +1092,6 @@ impl Game {
             || self.payable_by_hand(seat, cost, None, Some(used))
     }
 
-    /// Whether auto pay can pay `cost` by tapping sources only. It never sacrifices a permanent.
     pub(crate) fn can_auto_pay(
         &self,
         seat: usize,
@@ -1182,9 +1103,6 @@ impl Game {
         self.plan_affordable(seat, &pool, &sources, cost)
     }
 
-    /// The player's untapped mana sources whose costs and effects fit `usage`, for paying for
-    /// `spell`, or for an ability when there is none. A source that `targeted` names is marked to
-    /// be tapped last, because tapping it moves it to a new group and the target would be lost.
     pub(crate) fn mana_sources(
         &self,
         seat: usize,
@@ -1210,8 +1128,6 @@ impl Game {
                 else {
                     continue;
                 };
-                // Auto pay leaves an ability that costs more than a tap, or that also does
-                // something else, to the player.
                 if costs.as_slice() != [Cost::Tap] || effects.len() != 1 {
                     continue;
                 }
@@ -1221,7 +1137,6 @@ impl Game {
                 };
                 let restriction = restriction
                     .map(|r| r.with_chosen(self.ability_chosen(g.id, &g.state).as_ref()));
-                // Mana with a limit counts only for what the limit allows (rule 106.6).
                 if let Some(r) = &restriction
                     && !self.restriction_allows(seat, r, spell)
                 {
@@ -1245,8 +1160,6 @@ impl Game {
         sources
     }
 
-    /// What one activation of a mana ability of `g` adds, or none when a payment plan cannot
-    /// use it and the player has to activate it by hand.
     fn source_mana(
         &self,
         seat: usize,
@@ -1272,9 +1185,7 @@ impl Game {
                     ChoiceMode::Same,
                 )
             }
-            // What it makes depends on other permanents: the player taps it by hand.
             ManaProduction::CouldProduce { .. } => return None,
-            // One mana of a color the player circled for this card (rule 207.5).
             ManaProduction::Circled => (1, self.circled_colors(g.id), ChoiceMode::Same),
             ManaProduction::Flexible {
                 amount,
@@ -1285,17 +1196,12 @@ impl Game {
                 (amount_of(amount)?, self.commander_mana_options(seat), *mode)
             }
         };
-        // All the mana must be one color: the plan could mix colors, so leave such a source to
-        // the player.
         if options.is_empty() || (mode == ChoiceMode::Same && amount > 1 && options.len() > 1) {
             return None;
         }
         Some(SourceMana::Choice { amount, options })
     }
 
-    /// Adds to the pool the mana that permanents about to be sacrificed for a cost make, when
-    /// the rest of the player's sources can't pay `cost` alone: a land can be tapped for mana
-    /// and then sacrificed for the same ability (rules 605.3a, 118.3).
     fn float_mana_of_sacrificed(
         &mut self,
         seat: usize,
@@ -1338,7 +1244,6 @@ impl Game {
         }
     }
 
-    /// Taps the player's mana sources to pay `cost`, then pays it from the pool.
     pub(crate) fn auto_pay_mana(
         &mut self,
         seat: usize,
@@ -1349,7 +1254,6 @@ impl Game {
             .map(|_| ())
     }
 
-    /// How much mana left the pool of the seat since it held `before`.
     pub(crate) fn pool_spent_since(&self, seat: usize, before: &Qty) -> u64 {
         (before - &self.players[seat].mana_pool.total())
             .to_i64()
@@ -1357,8 +1261,6 @@ impl Game {
             .max(0) as u64
     }
 
-    /// Like [`Self::auto_pay_mana`], paying for `spell`, which restricted mana may be spent on.
-    /// Returns how much mana was spent.
     pub(crate) fn auto_pay_mana_for(
         &mut self,
         seat: usize,
@@ -1378,8 +1280,6 @@ impl Game {
                 .split_off_in_place(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
-            // A land the spell targets keeps its group, pinned, so the target stays legal.
-            // Every other land joins the pile of its tapped copies.
             let targeted_land = targeted.contains(&TargetChoice::Object(tap.group));
             let keep_id = split.id;
             let tapped_id =
@@ -1406,7 +1306,6 @@ impl Game {
             };
             self.produce_mana(seat, &tap, mana, snow_mana);
         }
-        // Triggered mana abilities of the taps add their mana before the cost is paid (rule 605.4a).
         self.resolve_mana_triggers();
         let before = self.players[seat].mana_pool.total();
         let Some(life) = self.pay_pool_for(seat, cost, spell) else {
@@ -1419,9 +1318,6 @@ impl Game {
         Ok(spent)
     }
 
-    /// The name of the adventure half of a card, when the adventure was cast (rule 715.3).
-    /// What the log calls a spell when that is not the name of the whole card: the adventure half
-    /// that was cast, or nothing that tells what a face-down spell is (rule 708.4).
     pub(crate) fn logged_spell_name(
         &self,
         card_id: &str,
@@ -1473,7 +1369,6 @@ impl Game {
                 .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
             (sg, ZoneId::Command)
         } else if self.players[seat].hand.find(spell_group_id).is_none() {
-            // The top card of the library, cast because of an effect (rule 401.5).
             let sg = self.players[seat]
                 .library
                 .split_off(spell_group_id, &Qty::ONE, new_split_id)
@@ -1499,7 +1394,6 @@ impl Game {
         self.lki
             .record(spell_group_id, split_group.state.clone(), from_zone);
 
-        // The designation goes away as the copy becomes cast (rules 723.3c and 601.2i).
         if split_group.state.prepare_copy {
             self.unprepare_for_cast(seat, &card_id);
         }
@@ -1512,10 +1406,7 @@ impl Game {
         }
         self.note_crime_if_committed(seat, &targets);
         stack_state.targets = targets;
-        // The card turns face up as it is cast, and the exile links no longer apply (rules
-        // 406.3a and 400.7).
         stack_state.face_down = false;
-        // The caster controls the spell, whoever owns the card (rule 601.2a).
         stack_state.controller = PlayerId(seat);
         stack_state.exiled_with = None;
         stack_state.may_cast_by = None;
@@ -1523,7 +1414,6 @@ impl Game {
             stack_state.chosen_modes = pending.chosen_modes.clone();
             stack_state.x_value = pending.x_value.clone();
             stack_state.division = pending.division.clone();
-            // Only a card cast for its flashback cost is exiled afterwards (rule 702.34a).
             stack_state.cast_with_flashback = pending.is_flashback
                 && self.catalog.get(&card_id).is_some_and(|def| {
                     def.face
@@ -1577,7 +1467,6 @@ impl Game {
             face_name,
         });
         self.players[seat].spells_cast_this_turn += 1;
-        // A cost change that waited for the next spell is used up (rule 611.2f).
         let used: Vec<_> = self
             .next_spell_effects
             .iter()
@@ -1608,8 +1497,6 @@ impl Game {
         Ok(())
     }
 
-    /// Static abilities such as "creature spells you cast have haste" give the spell the ability
-    /// as it is cast (rule 610.5).
     fn grant_keywords_to_cast_spell(&mut self, spell: GroupId, card_id: &str, seat: usize) {
         let Some(def) = self.catalog.get(card_id) else {
             return;
@@ -1660,8 +1547,6 @@ impl Game {
         }
     }
 
-    /// A spell cast from the graveyard under an effect gains the abilities that effect gives,
-    /// which stay with the permanent until the game ends (rule 611.3d).
     fn grant_abilities_to_graveyard_cast(&mut self, spell: GroupId, card_id: &str, seat: usize) {
         let Some(def) = self.catalog.get(card_id) else {
             return;
@@ -1727,10 +1612,8 @@ impl Game {
             ));
         };
 
-        // The cost with the effects that make activated abilities cost more or less (rule 602.1e).
         let costs = self.activation_costs(group, &costs, is_mana_ability);
 
-        // Split off qty for this activation. The part that acts comes back to the same place.
         let new_split_id = self.gen_group_id();
         let (mut split_group, place) = self
             .battlefield
@@ -1751,7 +1634,6 @@ impl Game {
         let mut tapped_for_cost = false;
         let mut station = false;
 
-        // Track activation on this permanent
         *split_group
             .state
             .activations_this_turn
@@ -1857,7 +1739,6 @@ impl Game {
         let actual =
             self.battlefield
                 .insert_at(place, split_group.state, qty.clone(), false, keep_id);
-        // Tapping a permanent for a cost makes it become tapped (rule 603.2e).
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesTapped { object: actual },
@@ -1872,7 +1753,6 @@ impl Game {
             }
         }
         self.float_mana_of_sacrificed(seat, &mana_cost, &sacrifices);
-        // A permanent can grant an ability to itself, and then it is the source as it is now.
         let granter =
             granter_id.map(|id| self.granter_of_source(if id == group_id { actual } else { id }));
         let mut granter = match granter {
@@ -1888,8 +1768,6 @@ impl Game {
         if sacrifices_granter && let Some(g) = granter {
             self.sacrifice_permanent(g.group, &Qty::ONE);
         }
-        // The ability's source is the group the permanent is in now, or was in when it was
-        // sacrificed, not the pile it was split from.
         let source_group_id = actual;
         source_snapshot.old_group_id = actual;
         if sacrificed {
@@ -1936,8 +1814,6 @@ impl Game {
         self.continue_payment()
     }
 
-    /// The permanents the player may sacrifice for a cost: those they control that match the
-    /// filter, where "another" leaves out `source`.
     pub(crate) fn sacrifice_options(
         &self,
         seat: usize,
@@ -1955,7 +1831,6 @@ impl Game {
             .collect()
     }
 
-    /// Whether the player can pay a sacrifice cost for an ability of `source`.
     pub(crate) fn can_pay_sacrifice(
         &self,
         seat: usize,
@@ -1974,9 +1849,6 @@ impl Game {
         available >= needed
     }
 
-    /// Asks the player what to sacrifice for the cost of an activation, unless it was chosen or
-    /// only one choice exists. Returns whether a question is now pending, in which case the
-    /// activation is submitted again once it is answered.
     pub(crate) fn begin_activation_sacrifice(
         &mut self,
         seat: usize,
@@ -2026,8 +1898,6 @@ impl Game {
         Ok(true)
     }
 
-    /// The permanents chosen to sacrifice for an activation's cost. Without a choice, such as
-    /// when the activation was not asked, the first permanents that fit are taken.
     pub(crate) fn take_sacrifice_choice(
         &mut self,
         seat: usize,
@@ -2059,8 +1929,6 @@ impl Game {
         Ok(chosen)
     }
 
-    /// The untapped creatures the player may tap to crew, as piles with the power of each
-    /// creature (rule 702.122a). A creature that is summoning sick can crew.
     pub(crate) fn crew_options(&self, seat: usize, vehicle: GroupId) -> Vec<(GroupId, Qty, i32)> {
         self.battlefield
             .groups
@@ -2077,8 +1945,6 @@ impl Game {
             .collect()
     }
 
-    /// Asks which creatures to tap to crew, unless they were chosen. Returns whether a question
-    /// is now pending, in which case the activation is submitted again once it is answered.
     pub(crate) fn begin_activation_crew(
         &mut self,
         seat: usize,
@@ -2091,7 +1957,6 @@ impl Game {
         }
         let Some(power) = costs.iter().find_map(|c| match c {
             Cost::Crew(p) => Some(*p),
-            // Station taps one creature that has power (rule 702.184a).
             Cost::Station => Some(1),
             _ => None,
         }) else {
@@ -2121,7 +1986,6 @@ impl Game {
         Ok(true)
     }
 
-    /// The number of cards a discard cost asks for.
     pub(crate) fn discard_cost_count(count: &Value) -> usize {
         match count {
             Value::Fixed(q) => q.to_i64().unwrap_or(1).max(0) as usize,
@@ -2129,7 +1993,6 @@ impl Game {
         }
     }
 
-    /// The cards in a hand, one entry for each card of a pile.
     pub(crate) fn hand_cards(&self, seat: usize) -> Vec<GroupId> {
         let mut cards = Vec::new();
         for g in &self.players[seat].hand.groups {
@@ -2139,14 +2002,10 @@ impl Game {
         cards
     }
 
-    /// Whether the player has enough cards in hand to pay a discard cost.
     pub(crate) fn can_pay_discard(&self, seat: usize, count: &Value) -> bool {
         self.hand_cards(seat).len() >= Self::discard_cost_count(count)
     }
 
-    /// Asks which cards to discard for the cost of an activation, unless they were chosen or
-    /// the whole hand is discarded. Returns whether a question is now pending, in which case the
-    /// activation is submitted again once it is answered.
     pub(crate) fn begin_activation_discard(
         &mut self,
         seat: usize,
@@ -2190,12 +2049,10 @@ impl Game {
         Ok(true)
     }
 
-    /// Discards the cards chosen for a discard cost (rule 701.9).
     fn pay_discard_cost(&mut self, seat: usize, count: &Value) -> Result<(), DecisionError> {
         let chosen = match self.activation_discard.take() {
             Some(chosen) => chosen,
             None => {
-                // Nothing was asked: discard the first cards of the hand.
                 let wanted = Self::discard_cost_count(count);
                 let mut picked = self.hand_cards(seat);
                 picked.truncate(wanted);
@@ -2210,8 +2067,6 @@ impl Game {
         self.discard_hand_cards(seat, &chosen)
     }
 
-    /// Taps the creatures chosen to crew a Vehicle (rule 702.122a) and returns their total
-    /// power, which a station cost uses for its counters (rule 702.184a).
     fn pay_crew(
         &mut self,
         seat: usize,
@@ -2222,7 +2077,6 @@ impl Game {
         let chosen = match self.activation_crew.take() {
             Some(chosen) => chosen,
             None => {
-                // Nothing was asked: tap the first creatures with enough power.
                 let mut needed = power as i64;
                 let mut picked = Vec::new();
                 for (gid, qty, each) in self.crew_options(seat, vehicle) {
@@ -2266,8 +2120,6 @@ impl Game {
         Ok(total_power)
     }
 
-    /// Sacrifices `qty` of a permanent: it moves to its owner's graveyard, so "dies" triggers
-    /// see it, and sacrifice triggers fire (rule 701.17).
     pub(crate) fn sacrifice_permanent(&mut self, gid: GroupId, qty: &Qty) {
         let Some(group) = self.battlefield.find(gid) else {
             return;
@@ -2373,7 +2225,6 @@ impl Game {
                 "Cannot cancel a mandatory choice".to_string(),
             ));
         }
-        // Backing out of a question about an activation's cost: nothing was paid.
         if let Some((_, prior_request)) = self.pending_activation.take() {
             self.pending_request = Some(prior_request);
             self.activation_sacrifice = None;
@@ -2392,7 +2243,6 @@ impl Game {
         Ok(())
     }
 
-    /// Takes back everything since the spell, ability or action that is being paid for began.
     pub(crate) fn restore_cast_checkpoint(&mut self) -> Result<(), DecisionError> {
         let checkpoint = self.cast_checkpoint.take().ok_or_else(|| {
             DecisionError::InvalidDecision("This cast cannot be undone".to_string())
@@ -2437,7 +2287,6 @@ impl Game {
                     _ => None,
                 })
         } else {
-            // A card on an adventure is cast from exile (rule 715.3d).
             self.players[seat]
                 .hand
                 .find(group_id)
@@ -2450,13 +2299,11 @@ impl Game {
                                     || g.state.face_down_viewer == Some(PlayerId(seat))))
                     })
                 })
-                // A commander is cast from the command zone (rule 903.8).
                 .or_else(|| {
                     self.command
                         .find(group_id)
                         .filter(|g| g.state.commander.is_some() && g.state.owner == PlayerId(seat))
                 })
-                // The top card of the library, when an effect lets the seat cast it (rule 401.5).
                 .or_else(|| {
                     self.players[seat]
                         .library
@@ -2476,8 +2323,6 @@ impl Game {
             .get(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
-        // The cast can be cancelled until the spell is on the stack: keep the game as
-        // it is now, without its own log, which stays with the game.
         let mut checkpoint = self.clone();
         checkpoint.cast_checkpoint = None;
         checkpoint.decision_log = Vec::new();
@@ -2515,7 +2360,6 @@ impl Game {
         let mut seat = *seat;
         let spell_group_id = *spell_group_id;
 
-        // Slots of an "up to" target may stay empty, from the end of the list on (rule 115.6).
         let required = specs
             .iter()
             .rposition(|spec| !spec.up_to)
@@ -2532,9 +2376,6 @@ impl Game {
                 ));
             }
         }
-        // One use of the word "target" cannot take the same object or player twice,
-        // though two uses can (rule 601.2c). A counted pile holds several equal
-        // objects, so one use may name it once for each object in it.
         let groups = mtg_ir::target::TargetSpec::slot_groups(specs);
         for (index, target) in targets.iter().enumerate() {
             let times = (0..targets.len())
@@ -2564,7 +2405,6 @@ impl Game {
                     .any(|(c, orig)| c.iter().any(|x| x != orig)),
                 _ => false,
             };
-            // "Change a target" changes exactly one target, if any can change (rule 115.7b).
             if changed > 1 || (changeable && changed == 0) {
                 return Err(DecisionError::InvalidDecision(
                     "Exactly one target must change".to_string(),
@@ -2574,7 +2414,6 @@ impl Game {
         self.decision_log.push(Decision::ChooseTargets {
             targets: targets.clone(),
         });
-        // Some of the targets are an opponent's choice (rules 601.7 and 602.3).
         let targets = match self.advance_target_stage(&targets) {
             crate::target_choice::StageOutcome::NotStaged => targets,
             crate::target_choice::StageOutcome::Asked => return Ok(()),
@@ -2585,7 +2424,6 @@ impl Game {
         };
         if let Some(copy) = self.pending_retarget.take() {
             self.pending_retarget_one = false;
-            // New targets for a copy of a spell or ability (rule 707.10c).
             if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
                 run.state.targets = targets;
             }
@@ -2668,7 +2506,6 @@ impl Game {
     }
 
     pub(crate) fn apply_choose_x(&mut self, x_value: crate::qty::Qty) -> Result<(), DecisionError> {
-        // The amount of life a permanent pays as it enters (rule 607.2g).
         if self.pending_enter_copy.is_some() {
             return self.apply_enter_pay_amount(x_value);
         }
@@ -2744,8 +2581,6 @@ impl Game {
             ));
         }
 
-        // The sacrifice is the cost of an ability: pay it with the activation, which
-        // goes on with the permanents chosen.
         if let Some((activation, prior_request)) = self.pending_activation.take() {
             self.activation_sacrifice = Some(choices.clone());
             self.pending_request = Some(prior_request);
@@ -2763,7 +2598,6 @@ impl Game {
             self.sacrifice_permanent(*gid, qty);
         }
 
-        // An effect made the player sacrifice: the spell or ability that did it goes on.
         if self.pending_cast.is_none() && self.pending_resolution.is_some() {
             self.decision_log
                 .push(Decision::ChooseSacrifice { choices });

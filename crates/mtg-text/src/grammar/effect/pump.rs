@@ -1,5 +1,3 @@
-//! Parser for pump and keyword granting verbs.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::stream::TokenStream;
@@ -105,7 +103,6 @@ pub(crate) fn parse_pump_and_keywords(
             continue;
         }
 
-        // Keyword directly after pump
         if stream.peek_word() != Some("until") {
             if let Some(kw) = try_parse_next_keyword(stream) {
                 keywords.push(kw);
@@ -116,7 +113,6 @@ pub(crate) fn parse_pump_and_keywords(
         break;
     }
 
-    // Only "until end of turn" effects are modeled, so the duration is required.
     if !has_duration {
         let clause = stream.slice_from(start_pos);
         let msg = if clause.is_empty() {

@@ -1,5 +1,3 @@
-//! Game state and rules engine for Magic: The Gathering, with no I/O.
-
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
 mod ability_piles;

@@ -1,7 +1,3 @@
-//! The rules text of spells and abilities, for the questions that name them: a question such
-//! as a request for targets shows the text of the spell or ability that asks, and the order of
-//! triggers shows the text of each trigger.
-
 use crate::catalog::CardDef;
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState};
@@ -11,8 +7,6 @@ use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
 use mtg_ir::cost::Cost;
 
-/// The spell or ability that asks a question, such as for targets: the name of the spell or of
-/// the source of the ability, and its rules text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asker {
     pub source_name: String,
@@ -20,16 +14,11 @@ pub struct Asker {
 }
 
 impl Game {
-    /// The line of rules text that `wanted` came from: in the text of `source` first, then in
-    /// the text of every other card in play or in a public zone. An ability that an Aura or an
-    /// Equipment grants is in that permanent's text, and a delayed trigger is in the text of the
-    /// spell or ability that created it.
     pub(crate) fn ability_rules_text(
         &self,
         source: Option<CardDef>,
         wanted: &Ability,
     ) -> Option<String> {
-        // A merged permanent has the abilities of each of its cards (rule 731.2b).
         let others = self
             .battlefield
             .groups
@@ -52,8 +41,6 @@ impl Game {
                     if text.is_empty() {
                         continue;
                     }
-                    // A granted ability names the card that grants it (rule 201.5a): that is the
-                    // card whose text this is, while "~" means the object that has the ability.
                     let named = |line: &str| line.replace("~granter", &face.name);
                     if ability == wanted {
                         return Some(named(text));
@@ -69,13 +56,9 @@ impl Game {
         None
     }
 
-    /// What each activated ability of a permanent, and of a card in a graveyard that works from
-    /// there, says. An ability that no card in a public zone prints has no text here, such as the
-    /// mana ability of a basic land type.
     pub fn ability_texts(&self) -> Vec<AbilityText> {
         let mut texts = Vec::new();
         for group in &self.battlefield.groups {
-            // A face-down permanent has none of the abilities of its card (rule 708.2a).
             let def = (!group.state.face_down)
                 .then(|| self.get_card_def(&group.state.kind))
                 .flatten();
@@ -123,7 +106,6 @@ impl Game {
         texts
     }
 
-    /// The card a snapshot of a permanent is, for the text of its abilities.
     fn snapshot_def(
         &self,
         snapshot: Option<&ObjectSnapshot>,
@@ -134,9 +116,6 @@ impl Game {
             .or_else(|| card_id.and_then(|id| self.catalog.get(id)))
     }
 
-    /// The name and art the source of an ability on the stack shows: as it is now while it is
-    /// on the battlefield, so a copy shows what it copies (rule 707.2), and as it last was once
-    /// it left. None for an ability with no source, or one whose source is face down.
     pub(crate) fn ability_source_look(
         &self,
         ab: &crate::object::AbilityOnStack,
@@ -166,7 +145,6 @@ impl Game {
         Some((self.permanent_name(&snap.state), art))
     }
 
-    /// The name of a permanent for a question about its ability: the name of the face it shows.
     pub(crate) fn permanent_name(&self, state: &ObjectState) -> String {
         match &state.kind {
             ObjectKind::Card(id) => self
@@ -178,8 +156,6 @@ impl Game {
         }
     }
 
-    /// What an activated or triggered ability of a permanent says, with `chosen_modes` for a
-    /// modal one: the modes chosen, or else the line of rules text it came from.
     pub(crate) fn ability_asker(
         &self,
         source_group: crate::object::GroupId,
@@ -191,8 +167,6 @@ impl Game {
             self.ability_rules_text(self.get_card_def(&source.kind), ability)
                 .unwrap_or_default()
         });
-        // A permanent on the battlefield goes by the name it has now, such as the name of what
-        // it copies (rule 707.2).
         let source_name = self
             .battlefield
             .find(source_group)
@@ -202,7 +176,6 @@ impl Game {
         Asker { source_name, text }
     }
 
-    /// What the spell or ability on the stack in group `id` says, or nothing when it is gone.
     pub(crate) fn stack_group_asker(&self, id: crate::object::GroupId) -> Asker {
         self.stack
             .find(id)
@@ -210,8 +183,6 @@ impl Game {
             .unwrap_or_default()
     }
 
-    /// What the ability of an entering permanent that lets it enter as a copy says
-    /// ("You may have this creature enter as a copy of ...").
     pub(crate) fn enters_as_copy_asker(&self, state: &ObjectState) -> Asker {
         let text = self
             .get_card_def(&state.kind)
@@ -234,8 +205,6 @@ impl Game {
         }
     }
 
-    /// What a spell cast as `face` says: the text of its spell abilities, with only the modes
-    /// chosen for a modal one. A fused split card says the text of both halves.
     pub(crate) fn spell_asker(
         def: &CardDef,
         face: &CardFace,
@@ -260,7 +229,6 @@ impl Game {
         }
     }
 
-    /// What a spell or ability on the stack says, for choosing new targets for a copy of it.
     pub(crate) fn stack_object_asker(&self, state: &ObjectState) -> Asker {
         match &state.kind {
             ObjectKind::Card(id) => self
@@ -304,10 +272,6 @@ impl Game {
 }
 
 impl Game {
-    /// The words that say what an ability from a source does, on the stack or on its way there:
-    /// the hand-written text of an ability that a rule creates, the text of the dungeon room the
-    /// venture marker moved into, or the card's line of rules text. An ability with none of these
-    /// is described from the ability itself.
     pub(crate) fn source_ability_text(
         &self,
         source_group: crate::object::GroupId,
@@ -331,8 +295,6 @@ impl Game {
     }
 }
 
-/// The text of the dungeon room whose ability this is (rule 309.4c): the room's name and the
-/// words of its ability, such as "Archives: Draw a card."
 fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<String> {
     let Ability::Triggered(trigger) = ability else {
         return None;
@@ -349,8 +311,6 @@ fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<
     Some(format!("{}: {words}", room.name))
 }
 
-/// What an ability that no card prints does, in words made from the ability itself: an ability
-/// that a rule creates, such as the one of rad counters, or one whose card is not known.
 pub(crate) fn describe_ability(ability: &Ability) -> String {
     let words = mtg_text::audit::render_ability(ability);
     let mut chars = words.trim().chars();
@@ -364,7 +324,6 @@ pub(crate) fn describe_ability(ability: &Ability) -> String {
     sentence
 }
 
-/// The line of rules text of a card that is exactly `wanted`.
 fn printed_text(def: &CardDef, wanted: &Ability) -> Option<String> {
     def.faces
         .iter()
@@ -373,8 +332,6 @@ fn printed_text(def: &CardDef, wanted: &Ability) -> Option<String> {
         .map(|(_, text)| text.clone())
 }
 
-/// The text of the modes chosen for a modal ability, one mode a line. None when the ability is
-/// not modal or no mode is chosen.
 fn chosen_mode_text(ability: &Ability, chosen_modes: &[usize]) -> Option<String> {
     let modes = ability.modal_modes()?;
     let lines: Vec<&str> = chosen_modes
@@ -385,8 +342,6 @@ fn chosen_mode_text(ability: &Ability, chosen_modes: &[usize]) -> Option<String>
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-/// The text of the spell abilities of a face, one line each. A face with no spell ability,
-/// such as an Aura, says the text of its other abilities, which say what it does.
 fn spell_text(face: &CardFace, chosen_modes: &[usize]) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut push = |line: String| {
@@ -412,10 +367,6 @@ fn spell_text(face: &CardFace, chosen_modes: &[usize]) -> String {
     lines.join("\n")
 }
 
-/// The part of a line of rules text that is an ability held inside another ability: the text
-/// in quotes when an ability grants it (`Enchanted creature has "Whenever ..."`), or else the
-/// sentence that starts with "When", "Whenever" or "At", as a delayed trigger that a spell
-/// creates.
 fn held_ability_text(text: &str) -> Option<String> {
     for (open, close) in [('"', '"'), ('\u{201c}', '\u{201d}')] {
         if let Some(start) = text.find(open) {
@@ -500,7 +451,6 @@ mod tests {
             ..CardFace::inert("Test Charm")
         };
         assert_eq!(spell_text(&face, &[0, 2]), "Draw a card.\nScry 2.");
-        // Before the modes are chosen, it says the line of rules text.
         assert_eq!(spell_text(&face, &[]), "Choose two -");
     }
 

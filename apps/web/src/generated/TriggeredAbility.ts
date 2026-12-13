@@ -4,7 +4,4 @@ import type { Effect } from "./Effect";
 import type { Trigger } from "./Trigger";
 import type { TriggerLimit } from "./TriggerLimit";
 
-/**
- * A triggered ability (rule 603).
- */
 export type TriggeredAbility = { trigger: Trigger, effects: Array<Effect>, optional: boolean, interveningIf: Condition | null, limit: TriggerLimit | null, };

@@ -1,5 +1,3 @@
-//! MTGSim binary: a thin dispatcher over the subcommands in `mtg_sim::cli`.
-
 use clap::{Parser, Subcommand};
 use mtg_sim::cli::{self, BenchCheckArgs, ReplayExportArgs, RunArgs};
 

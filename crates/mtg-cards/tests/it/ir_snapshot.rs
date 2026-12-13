@@ -1,6 +1,3 @@
-//! Snapshot test for Oracle text to IR that reads card data from the local cache
-//! and verifies against committed snapshots/ir_snapshot.json.
-
 use mtg_cards::{CardDatabase, compute_ir_snapshot};
 use rusqlite::Connection;
 use std::collections::BTreeMap;

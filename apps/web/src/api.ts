@@ -39,7 +39,6 @@ export async function fetchEngineVersion(): Promise<string> {
   return data.engineVersion;
 }
 
-/** A status request that takes longer than this counts as failed, so a poll never hangs. */
 const STATUS_TIMEOUT_MS = 10_000;
 
 export async function fetchCardStatus(): Promise<CardStatusResponse> {
@@ -98,7 +97,6 @@ export async function fetchCardDetail(oracleId: string): Promise<CardDetail> {
   return (await response.json()) as CardDetail;
 }
 
-/** Finds the Scryfall printing whose art shows a token, or null when no token card fits. */
 export async function fetchTokenArt(token: TokenDef): Promise<string | null> {
   const response = await fetch('/api/tokens/art', {
     method: 'POST',
@@ -131,7 +129,6 @@ export async function listDecks(): Promise<DeckSummary[]> {
   return (await response.json()) as DeckSummary[];
 }
 
-/** The formats a game can use, with their seat ranges, starting life and deck rules. */
 export async function listFormats(): Promise<FormatInfo[]> {
   const response = await fetch('/api/formats');
   if (!response.ok) {
@@ -198,11 +195,6 @@ export async function deleteDeck(slug: string): Promise<void> {
   }
 }
 
-/**
- * The version of the card image URLs. A browser keeps a card image for a year without asking
- * the server again, so a new version makes every browser fetch each image again. Version 2
- * drops the images that a download race once saved under the wrong card.
- */
 const IMAGE_URL_VERSION = 2;
 
 export function cardImageUrl(
@@ -221,7 +213,6 @@ export async function createGame(req: CreateGameRequest): Promise<string> {
     body: JSON.stringify(req),
   });
   if (response.status === 400) {
-    // The server refuses the decks or the format with a reason the player can act on.
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     if (body.error) {
       throw new Error(`The game cannot start. ${body.error}.`);
@@ -241,7 +232,6 @@ export async function fetchGameReplay(gameId: string): Promise<ReplayFile> {
   return (await response.json()) as ReplayFile;
 }
 
-/** Starts a new game from a replay file, stopping after `upto` decisions when given. */
 export async function startReplayGame(req: ReplayGameRequest): Promise<string> {
   const response = await fetch('/api/games/replay', {
     method: 'POST',
@@ -254,7 +244,6 @@ export async function startReplayGame(req: ReplayGameRequest): Promise<string> {
   return ((await response.json()) as CreateGameResponse).gameId;
 }
 
-/** Opens the game socket for one seat (by index) or the full-information view. */
 export function openGameSocket(gameId: string, view: number | 'full'): WebSocket {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = `${scheme}://${location.host}/api/games/${encodeURIComponent(gameId)}/ws?view=${view.toString()}`;
@@ -263,7 +252,6 @@ export function openGameSocket(gameId: string, view: number | 'full'): WebSocket
 
 export function parseServerMessage(data: string): ServerMessage {
   const message = JSON.parse(data) as ServerMessage;
-  // The Sandbox view carries the types of each permanent beside the permanents.
   if (message.type === 'fullView')
     return { ...message, view: withCharacteristicsInPlay(message.view) };
   return message;
@@ -273,7 +261,6 @@ export function encodeClientMessage(message: ClientMessage): string {
   return JSON.stringify(message);
 }
 
-/** A request that the server refused, with the HTTP status it answered. */
 export class ApiError extends Error {
   readonly status: number;
 
@@ -289,9 +276,7 @@ async function failure(what: string, response: Response): Promise<ApiError> {
   try {
     const body = (await response.json()) as { error?: string };
     detail = body.error ? ` - ${body.error}` : '';
-  } catch {
-    // The body is not JSON: the status is enough.
-  }
+  } catch {}
   return new ApiError(`${what}: HTTP ${response.status.toString()}${detail}`, response.status);
 }
 
@@ -305,10 +290,6 @@ export async function createReplaySession(file: ReplayFile): Promise<CreateRepla
   return (await response.json()) as CreateReplayResponse;
 }
 
-/**
- * Uploads a `.json`, `.mtgr` or `.mtgpack` file. The server tells them apart by the header bytes.
- * A pack answers with its header and an id, any other file with a replay session.
- */
 export async function uploadReplayFile(
   bytes: Blob | ArrayBuffer,
 ): Promise<CreateReplayResponse | PackInfo> {
@@ -325,19 +306,14 @@ export function isPackInfo(response: CreateReplayResponse | PackInfo): response 
   return 'packId' in response;
 }
 
-/** Where a list of games comes from: a run folder on the server or an uploaded pack. */
 export type GameSource = { kind: 'run'; name: string } | { kind: 'pack'; id: string };
 
 export interface GameFilters {
-  /** A seat number from 0, `none` for no single winner, or empty for any. */
   winner: string;
   turnsMin: string;
   turnsMax: string;
-  /** `true`, `false` or empty for any. */
   capped: string;
-  /** A deck index of the run's deck table, or empty for any. */
   deck: string;
-  /** A deck index that another seat played against `deck`, or empty for any. */
   vs: string;
 }
 
@@ -362,14 +338,12 @@ export async function fetchRuns(): Promise<RunSummary[]> {
   return (await response.json()) as RunSummary[];
 }
 
-/** The summary of a finished run, or the progress of a run the server plays. */
 export async function fetchRunStatus(name: string): Promise<RunStatus> {
   const response = await fetch(`/api/runs/${encodeURIComponent(name)}/status`);
   if (!response.ok) throw await failure('Failed to read the run', response);
   return (await response.json()) as RunStatus;
 }
 
-/** Starts a run of the simulator on the server. */
 export async function startRun(req: StartRunRequest): Promise<RunStatus> {
   const response = await fetch('/api/runs', {
     method: 'POST',
@@ -380,13 +354,11 @@ export async function startRun(req: StartRunRequest): Promise<RunStatus> {
   return (await response.json()) as RunStatus;
 }
 
-/** Asks a run that the server plays to stop. The games already started finish. */
 export async function stopRun(name: string): Promise<void> {
   const response = await fetch(`/api/runs/${encodeURIComponent(name)}/stop`, { method: 'POST' });
   if (!response.ok) throw await failure('Failed to stop the run', response);
 }
 
-/** Renames a run folder. */
 export async function renameRun(name: string, newName: string): Promise<void> {
   const body: RenameRunRequest = { name: newName };
   const response = await fetch(`/api/runs/${encodeURIComponent(name)}`, {
@@ -397,7 +369,6 @@ export async function renameRun(name: string, newName: string): Promise<void> {
   if (!response.ok) throw await failure('Failed to rename the run', response);
 }
 
-/** Deletes a run folder with its replays and statistics. */
 export async function deleteRun(name: string): Promise<void> {
   const response = await fetch(`/api/runs/${encodeURIComponent(name)}`, { method: 'DELETE' });
   if (!response.ok) throw await failure('Failed to delete the run', response);
@@ -409,7 +380,6 @@ export async function fetchPackInfo(source: GameSource): Promise<PackInfo> {
   return (await response.json()) as PackInfo;
 }
 
-/** One page of games, with the filters applied on the server. */
 export async function fetchGames(
   source: GameSource,
   filters: GameFilters,
@@ -430,7 +400,6 @@ export async function fetchGames(
   return (await response.json()) as GamePage;
 }
 
-/** Opens one game of a run or pack as a replay session. */
 export async function openGame(source: GameSource, game: number): Promise<CreateReplayResponse> {
   const response = await fetch(`${sourcePath(source)}/games/${game.toString()}/open`, {
     method: 'POST',
@@ -439,7 +408,6 @@ export async function openGame(source: GameSource, game: number): Promise<Create
   return (await response.json()) as CreateReplayResponse;
 }
 
-/** The replay of a session as a JSON file, for taking over from a point. */
 export async function fetchReplayFile(replayId: string): Promise<ReplayFile> {
   const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/file`);
   if (!response.ok) throw await failure('Failed to fetch the replay', response);

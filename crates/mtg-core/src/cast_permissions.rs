@@ -1,6 +1,3 @@
-//! Effects that prohibit casting a spell (rule 601.3) or let a player cast it as though it
-//! had flash (rules 601.3b to 601.3d, 601.6a).
-
 use crate::game::Game;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
@@ -9,10 +6,6 @@ use mtg_ir::cost::Cost;
 use mtg_ir::mana::ManaCost;
 
 impl Game {
-    /// Whether `seat` is prohibited from casting a spell with the characteristics of `face`,
-    /// and whether it may cast that spell as though it had flash. The static abilities of the
-    /// permanents on the battlefield apply, and so does a spell's own "as though it had flash"
-    /// text, which works from the hand.
     pub(crate) fn cast_permissions(
         &self,
         seat: usize,
@@ -22,8 +15,6 @@ impl Game {
         self.cast_permissions_with_x(seat, card_id, face, 0)
     }
 
-    /// Whether the spell being cast may not be cast with this X, because an effect prohibits
-    /// spells of that mana value (rules 601.3a, 601.2e). Spells are only checked when X is known.
     pub(crate) fn cast_prohibited_with_x(&self, x: u32) -> bool {
         let Some(pending) = self.pending_cast.as_ref() else {
             return false;
@@ -54,8 +45,6 @@ impl Game {
         self.cast_permissions_with_x(seat, card_id, face, x).0
     }
 
-    /// Whether an effect on the battlefield stops the abilities of `target` from being activated
-    /// (rule 602.5). A mana ability is stopped only by an effect that does not except them.
     pub(crate) fn activation_prohibited(
         &self,
         target: &crate::object::Group,
@@ -82,8 +71,6 @@ impl Game {
         })
     }
 
-    /// Whether an effect that speaks of sources stops the abilities of a card that is not on the
-    /// battlefield, such as one activated from a graveyard (rules 113.7 and 602.5).
     pub(crate) fn activation_prohibited_off_battlefield(
         &self,
         card: &crate::zone::ObjectSnapshot,
@@ -94,8 +81,6 @@ impl Game {
                 let Ability::Static(sa) = ability else {
                     return false;
                 };
-                // No ability activated from another zone is a mana ability here, so
-                // `except_mana` changes nothing.
                 sa.modifications.iter().any(|m| {
                     matches!(
                         m,
@@ -110,11 +95,6 @@ impl Game {
         })
     }
 
-    /// The costs of an activated ability of `target` once the effects that make activated
-    /// abilities cost more or less apply (rules 602.1e, 602.4, 606.5, and 606.6). The change is
-    /// worked out when the ability is activated, so what is already on the stack stays as it was.
-    /// A reduction takes generic mana off the mana cost, and an increase adds generic mana to it.
-    /// Multiple loyalty counter costs are combined into a single loyalty counter cost.
     pub(crate) fn activation_costs(
         &self,
         target: &crate::object::Group,
@@ -178,7 +158,6 @@ impl Game {
                 }
             }
         }
-        // An effect that an ability made applies to the permanents it was locked in on.
         for rec in &self.continuous_effects {
             if !target.state.applied_effects.contains(&rec.id) {
                 continue;
@@ -214,7 +193,6 @@ impl Game {
                 .sum::<i64>()
                 + loyalty_delta;
             out.retain(|c| !matches!(c, mtg_ir::cost::Cost::Loyalty(_)));
-            // Combine all loyalty counter costs into one cost (rule 606.5).
             let insert_pos = costs
                 .iter()
                 .position(|c| matches!(c, mtg_ir::cost::Cost::Loyalty(_)))
@@ -237,7 +215,6 @@ impl Game {
                 total.generic += more;
                 let mut cut = less.min(total.generic);
                 if floor_one {
-                    // The mana in the cost never drops below one mana.
                     cut = cut.min(total.mana_value().saturating_sub(1));
                 }
                 total.generic -= cut;
@@ -254,9 +231,6 @@ impl Game {
         out
     }
 
-    /// Whether an effect lets `seat` cast a spell with the characteristics of `face` from among
-    /// the face-down cards it exiled (rule 601.3f). The card must also be one the seat can look
-    /// at, which the caller checks.
     pub(crate) fn may_cast_from_face_down_exile(
         &self,
         seat: usize,
@@ -290,9 +264,6 @@ impl Game {
         })
     }
 
-    /// The spells a face-down exiled card could become that an effect lets `seat` cast: each
-    /// of its faces and, with morph or disguise, the face-down creature. The qualities asked
-    /// for are those of the resulting spell (rule 406.3b).
     pub(crate) fn face_down_exile_spells(
         &self,
         seat: usize,
@@ -323,8 +294,6 @@ impl Game {
         spells
     }
 
-    /// The abilities a spell gains when `seat` casts a card with `face` from its graveyard under
-    /// a static ability, or `None` when no such ability lets it (rule 611.3d).
     pub(crate) fn graveyard_cast_gains(
         &self,
         seat: usize,
@@ -368,7 +337,6 @@ impl Game {
         if found.is_empty() { None } else { Some(found) }
     }
 
-    /// Whether an effect lets `seat` play a land card with `face` from its graveyard (rule 400.7i).
     pub(crate) fn may_play_land_from_graveyard(
         &self,
         seat: usize,
@@ -407,9 +375,6 @@ impl Game {
         })
     }
 
-    /// Creates the delayed triggered abilities that the cast permissions of `seat` set up when it
-    /// casts a spell from among face-down exiled cards (rule 603.7g). The source of each is the
-    /// object with the static ability, and its controller is that object's controller now.
     pub(crate) fn create_delayed_triggers_for_face_down_cast(&mut self, seat: usize) {
         let mut created = Vec::new();
         for group in &self.battlefield.groups {
@@ -452,8 +417,6 @@ impl Game {
         }
     }
 
-    /// Whether a static ability lets the seat spend mana as though it were mana of any type to
-    /// cast this spell (rule 609.4b).
     pub(crate) fn spends_mana_as_any_type(
         &self,
         seat: usize,
@@ -488,8 +451,6 @@ impl Game {
         })
     }
 
-    /// Like `cast_permissions`, with the X chosen for the spell, which counts in its mana value
-    /// (rule 601.3a: a choice made while casting can change whether the spell is prohibited).
     pub(crate) fn cast_permissions_with_x(
         &self,
         seat: usize,
@@ -578,8 +539,6 @@ impl Game {
     }
 }
 
-/// Whether `filter` explicitly names lands, so an effect with `CastFromGraveyard` lets its
-/// controller play lands from the graveyard (rule 400.7i) rather than only casting spells.
 fn filter_allows_land(filter: &mtg_ir::Filter) -> bool {
     use mtg_ir::Filter;
     match filter {
@@ -590,8 +549,6 @@ fn filter_allows_land(filter: &mtg_ir::Filter) -> bool {
 }
 
 impl Game {
-    /// Whether the spell with these characteristics matches a filter about spells. A comparison of
-    /// mana values counts X as the value chosen for it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn spell_matches(
         &self,
@@ -609,7 +566,6 @@ impl Game {
             Filter::ChosenName => source_chosen
                 .and_then(mtg_ir::ChosenValue::name_key)
                 .is_some_and(|wanted| {
-                    // A face-down spell has no name (rule 708.2a).
                     if face.name.is_empty() {
                         return false;
                     }

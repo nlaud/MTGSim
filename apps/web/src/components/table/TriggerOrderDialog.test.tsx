@@ -40,11 +40,9 @@ describe('TriggerOrderDialog', () => {
     const onConfirm = vi.fn();
     render(<TriggerOrderDialog groups={testGroups} onConfirm={onConfirm} />);
 
-    // Move first item down
     const downBtn = screen.getByRole('button', { name: /move synthetic raider down/i });
     fireEvent.click(downBtn);
 
-    // Confirm order
     const confirmBtn = screen.getByRole('button', { name: /confirm trigger order/i });
     fireEvent.click(confirmBtn);
 

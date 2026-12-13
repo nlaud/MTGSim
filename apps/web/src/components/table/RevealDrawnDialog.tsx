@@ -1,15 +1,10 @@
 import { TableDialog } from './TableDialog';
 
 export interface RevealDrawnDialogProps {
-  /** The name of the card the player just drew. */
   cardName: string;
   onAnswer: (reveal: boolean) => void;
 }
 
-/**
- * Asks whether to reveal the card a player just drew, after they looked at it (rule 121.9).
- * The card stays in the hand; a revealed card shows on the table for every player.
- */
 export function RevealDrawnDialog({ cardName, onAnswer }: RevealDrawnDialogProps) {
   return (
     <TableDialog

@@ -11,10 +11,6 @@ async function takeScreenshot(page: Page, filename: string) {
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
 }
 
-/**
- * Clicks a button that may come and go as play moves on. A plain click waits for the button
- * until the test times out, so a loop that polls the table would stall.
- */
 async function tryClick(button: Locator): Promise<void> {
   await button.click({ timeout: 500 }).catch(() => undefined);
 }
@@ -46,7 +42,6 @@ async function createTokens(
   if (opts.toughness !== undefined) {
     await page.locator('#token-t').fill(opts.toughness);
   }
-  // The keyword toggles keep their state between tokens, so each one is set as asked.
   for (const chip of await page.locator('.token-keyword').all()) {
     const want = (opts.keywords ?? []).includes((await chip.textContent()) ?? '');
     if ((await chip.getAttribute('aria-pressed')) !== String(want)) {
@@ -58,7 +53,6 @@ async function createTokens(
   await page.getByRole('button', { name: /create tokens/i }).click();
 }
 
-/** Starts a game with both seats kept, in the sandbox. */
 async function startSandboxGame(page: Page) {
   await page.goto('/');
   await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
@@ -72,7 +66,6 @@ async function startSandboxGame(page: Page) {
   await povSelect(page).selectOption('sandbox');
 }
 
-/** Seat 1 attacks with its creatures named `name`, and Seat 2 is shown to block. */
 async function attackAndShowBlocker(page: Page, name: string, count: number) {
   await povSelect(page).selectOption('0');
   await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
@@ -96,7 +89,6 @@ async function attackAndShowBlocker(page: Page, name: string, count: number) {
   await expect(page.getByRole('button', { name: 'No blockers' })).toBeVisible({ timeout: 10000 });
 }
 
-/** The creatures that the tiles show, counting each pile. */
 async function creatureCount(tiles: Locator): Promise<number> {
   return tiles.evaluateAll((els) =>
     els.reduce(
@@ -122,7 +114,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       }
     }
 
-    // Seed test decks with Phase 3 invented cards
     await request.post('/api/decks', {
       data: {
         name: 'Red Combat Deck',
@@ -166,7 +157,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
 
-    // Full control keeps Seat 1 on screen while it casts and the spell resolves.
     await page.locator('.pass-mode').click();
     await expect(page.locator('.pass-mode')).toContainText('Seat 1: Full control');
     await openHand(page);
@@ -178,8 +168,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.locator('.stack-panel .stk')).toHaveCount(1);
     await page.waitForFunction(() => !document.querySelector('.flying-card'));
 
-    // Record each frame: whether each card new to the hand shows, and whether a drawn card
-    // is flying to it.
     await page.evaluate(() => {
       const w = window as unknown as { frames: string[] };
       w.frames = [];
@@ -209,7 +197,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       () => (window as unknown as { frames: string[] }).frames.at(-1) === 'shown',
     );
     const frames = await page.evaluate(() => (window as unknown as { frames: string[] }).frames);
-    // The drawn card hides from its first frame while its copy flies, then shows for good.
     const runs = frames.filter((f, i) => f !== frames[i - 1]);
     expect(runs).toEqual(['hidden flying', 'shown']);
   });
@@ -217,7 +204,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
   test('Cast with target, auto pay & manual pay, stack hover arrows, and respond on stack', async ({
     page,
   }) => {
-    // 1. Start game with Red Combat Deck and Green Combat Deck
     await page.goto('/');
     await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
     await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
@@ -225,7 +211,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
-    // 2. Both seats keep opening hands. Each prompt says where the seat plays in turn order.
     await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
     await expect(page.locator('.mulligan-info')).toContainText(
       'Seat 1: Keep opening hand? (1st, on the play)',
@@ -240,15 +225,12 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'mulligan-turn-order.png');
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
-    // Reached Main 1
     await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
     await povSelect(page).selectOption('0');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
 
-    // Enable Full Control so auto pass does not skip priority
     await page.locator('.pass-mode').click();
 
-    // 3. Seat 1 plays a land (Synthetic Mountain)
     const land = page.locator('.hand-card.playable').first();
     await expect(land).toBeVisible({ timeout: 5000 });
     await openHand(page);
@@ -257,21 +239,17 @@ test.describe('Phase 3 Playable Core E2E', () => {
       page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' }),
     ).toBeVisible();
 
-    // 4. Seat 1 casts Synthetic Bolt by clicking it in hand
     const boltInHand = page.locator('.hand-card.castable').first();
     await expect(boltInHand).toBeVisible();
     await openHand(page);
     await boltInHand.click();
 
-    // Legal targets get target-legal outline (Seat 2 player)
     const opponentSeat = page.locator('.other-seats .who.target-legal');
     await expect(opponentSeat).toBeVisible();
     await takeScreenshot(page, 'cast-target.png');
 
-    // Click opponent to target Seat 2
     await opponentSeat.click();
 
-    // 5. Pay panel appears. Cancel puts the spell back, with nothing tapped.
     const autoPayBtn = page.getByRole('button', { name: 'Auto pay' });
     await expect(autoPayBtn).toBeVisible();
     await page.getByRole('button', { name: 'Cancel' }).click();
@@ -281,7 +259,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' }),
     ).not.toHaveAttribute('aria-label', /tapped/);
 
-    // Cast it again, and pay with Space.
     await openHand(page);
     await page.locator('.hand-card.castable').first().click();
     await page.locator('.other-seats .who.target-legal').click();
@@ -289,12 +266,10 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'auto-pay.png');
     await page.keyboard.press('Space');
 
-    // 6. Spell moves to stack
     const stackEntry = page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' });
     await expect(stackEntry).toBeVisible();
     await takeScreenshot(page, 'respond-stack.png');
 
-    // 7. Hover stack entry to reveal stack hover arrows
     await stackEntry.hover();
     await expect(page.locator('.table-arrows-overlay')).toBeVisible();
     await takeScreenshot(page, 'stack-hover-arrows.png');
@@ -331,7 +306,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await openHand(page);
     await page.locator('.hand-card.castable').first().click();
 
-    // Every card that changes zones flies. Record the flights as they start.
     await page.evaluate(() => {
       const w = window as unknown as { flights: string[] };
       w.flights = [];
@@ -348,19 +322,13 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const flights = () =>
       page.evaluate(() => (window as unknown as { flights: string[] }).flights.length);
 
-    // Space pays once the creature is picked as the target.
     const wall = page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Wall' });
     await wall.and(page.locator('.target-legal')).click();
     await expect(page.getByRole('button', { name: 'Auto pay' })).toBeVisible();
     await page.keyboard.press('Space');
     await expect(page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' })).toBeVisible();
-    // The bolt flew from the hand to the stack.
     await expect.poll(flights).toBe(1);
 
-    // A click on a card in hand leaves focus on it, and so do clicks on a button that stays,
-    // such as Full control turned off and on again. Space still passes priority instead of
-    // pressing that button, and the bolt resolves once Seat 2 passes too.
-    // A card that cannot be played now, so the click only moves focus.
     const handCard = page.locator('.hand-card:not(.castable):not(.playable)').first();
     await openHand(page);
     await handCard.click();
@@ -373,7 +341,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.getByRole('button', { name: 'Pass priority' })).toBeEnabled();
     await page.keyboard.press('Space');
     await expect(page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' })).toBeHidden();
-    // It resolved and flew from the stack to the graveyard.
     await expect.poll(flights).toBe(2);
     await expect(page.getByLabel(/Seat 1's graveyard, 1 card\./)).toBeVisible();
     await expect(fullControl).toContainText('Full control');
@@ -391,7 +358,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await povSelect(page).selectOption('1');
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
-    // Set up the board in the sandbox: five attackers, two blockers and a defender at 6 life.
     await povSelect(page).selectOption('sandbox');
     await createTokens(page, {
       name: 'Synthetic Giant',
@@ -415,7 +381,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.getByRole('button', { name: 'Set', exact: true }).click();
     await expect(seat2Life).toHaveText('6');
 
-    // Seat 1 passes until it declares attackers.
     await povSelect(page).selectOption('0');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     const noAttackers = page.getByRole('button', { name: 'No attackers' });
@@ -426,7 +391,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       await expect(noAttackers).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
 
-    // A pile asks how many of its creatures attack.
     await page
       .locator('.viewer-seat-area .bf-tile.legal-attacker', { hasText: 'Synthetic Giant' })
       .click();
@@ -440,16 +404,13 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'attack-pile-picker.png');
     await attackDialog.getByRole('button', { name: 'Attack with 3' }).click();
     await expect(attackDialog).toBeHidden();
-    // Before the declaration, the pile already shows as the 3 that attack and the 2 that stay.
     await expect(
       page.getByRole('button', { name: '3 Synthetic Giant, tapped, attacking' }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: '2 Synthetic Giant' })).toBeVisible();
-    // Space declares the attackers, even though the click left focus on the pile.
     await page.keyboard.press('Space');
     await expect(page.getByRole('button', { name: 'Attack (3)' })).toBeHidden();
 
-    // Seat 2 blocks one of the three attackers with one of its two blockers.
     await povSelect(page).selectOption('1');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     const noBlockers = page.getByRole('button', { name: 'No blockers' });
@@ -460,7 +421,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const attacker = page.locator('.other-seats .bf-tile.attacking').first();
     const field = await page.locator('.table-field').boundingBox();
     if (!field) throw new Error('The battlefield has no box');
-    // Empty space in the middle of the field, left of the creatures.
     const empty = { x: field.x + 12, y: field.y + field.height / 2 };
     const aimArrow = page.locator('.combat-arrow.block');
     const arrowEnd = async () => ({
@@ -468,7 +428,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       y: Number(await aimArrow.getAttribute('y2')),
     });
 
-    // A picked blocker's arrow follows the pointer, and a click on empty space drops it.
     await trampler.click();
     await expect(page.locator('.bf-tile.selected-blocker')).toHaveCount(1);
     await page.mouse.move(empty.x, empty.y, { steps: 4 });
@@ -476,7 +435,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     expect(await arrowEnd()).toEqual(empty);
     await page.mouse.move(empty.x + 40, empty.y - 30, { steps: 4 });
     await expect.poll(arrowEnd).toEqual({ x: empty.x + 40, y: empty.y - 30 });
-    // Over an attacker, the arrow lands on its edge.
     await attacker.hover();
     const giant = await attacker.locator('.face').boundingBox();
     if (!giant) throw new Error('The attacker has no box');
@@ -498,8 +456,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await trampler.click();
     await attacker.click();
     const blockDialog = page.getByRole('dialog', { name: 'Block Synthetic Giant' });
-    // The defender picks how many of the three attackers to block, and how many blockers go
-    // on each. It starts at one blocker on each of two attackers.
     const blockCount = blockDialog.getByLabel('How many Synthetic Giant to block');
     await expect(blockCount).toHaveValue('2');
     await expect(blockDialog.getByLabel('Synthetic Trampler on each Synthetic Giant')).toHaveValue(
@@ -509,7 +465,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
     await expect(page.getByRole('button', { name: 'Block (1)' })).toBeVisible();
 
-    // Clicking the blocking creature picks it back up, and a click away undoes the block.
     const blocking = page.locator('.viewer-seat-area .bf-tile[data-part="block"]');
     await blocking.click();
     await expect(blocking).toHaveCount(0);
@@ -522,26 +477,21 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await attacker.click();
     await blockCount.fill('1');
     await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
-    // Arrows show the picked block and the declared attack.
     await expect(page.locator('.combat-arrow.block')).toHaveCount(1);
     await expect(page.locator('.combat-arrow.attack').first()).toBeVisible();
     await takeScreenshot(page, 'block-declaration.png');
     await page.getByRole('button', { name: 'Block (1)' }).click();
 
-    // Auto pass moves through combat damage: two unblocked attackers deal 6 and win the game.
     const banner = page.getByRole('status').filter({ hasText: 'Game over' });
     await expect(banner).toBeVisible({ timeout: 10000 });
     await expect(banner).toContainText('Seat 1 wins');
     await expect(banner).toContainText('Seat 2 lost');
-    // Combat arrows do not cross the winner banner.
     await expect(page.locator('.combat-arrow')).toHaveCount(0);
     await expect(page.locator('.pass-status')).toContainText('Game over');
     await expect(page.getByLabel('Life: 0')).toBeVisible();
-    // The loser's board stays on the table when the game ends.
     await expect(page.getByLabel('Seat 2 battlefield')).toContainText('Synthetic Trampler');
     await takeScreenshot(page, 'game-over-lethal.png');
 
-    // New game goes back to the start screen.
     await page.getByRole('button', { name: 'New game' }).click();
     await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
   });
@@ -579,7 +529,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     }).toPass({ timeout: 20000 });
     await page.locator('.pass-mode').click();
 
-    // Seat 1 plays a land. Only the land, a mana source, lights up, and only for Seat 1.
     await openHand(page);
     await land.click();
     const mountain = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' });
@@ -592,13 +541,11 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await povSelect(page).selectOption('0');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
 
-    // Count every combat smash from here on.
     await page.evaluate(() => {
       const w = window as unknown as { smashes: number; lifeAtSmash: string[]; turns: number };
       w.smashes = 0;
       w.lifeAtSmash = [];
       w.turns = 0;
-      // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -623,8 +570,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       await expect(noAttackers).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
 
-    // A picked attacker taps at once and moves up. It may reach past its lane, in front of the
-    // board, but stays whole on the table.
     await giants.click();
     const dialog = page.getByRole('dialog', { name: 'Attack with Synthetic Giant' });
     await dialog.getByRole('button', { name: 'Attack with 3' }).click();
@@ -640,7 +585,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     });
     expect(onTable).toBe(true);
     await takeScreenshot(page, 'attacker-picked.png');
-    // The picked attackers already show tapped, so declaring them does not turn them again.
     await page.evaluate(() => {
       (window as unknown as { turns: number }).turns = 0;
     });
@@ -649,8 +593,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { turns: number }).turns)).toBe(0);
 
-    // Full control stops Seat 1 at each step, so it passes until combat damage is dealt.
-    // The smash plays once, and later updates do not play it again.
     const damaged = page.getByLabel('Life: 11');
     await expect(async () => {
       if (!(await damaged.isVisible())) {
@@ -661,7 +603,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { smashes: number }).smashes))
       .toBe(1);
-    // Life totals change only after the smash: while it plays, both still read 20.
     const lifeAtSmash = await page.evaluate(
       () => (window as unknown as { lifeAtSmash: string[] }).lifeAtSmash,
     );
@@ -705,7 +646,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await povSelect(page).selectOption('0');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
 
-    // Record each tile that starts to show as attacking, and each smash, with the turn.
     await page.evaluate(() => {
       const w = window as unknown as { motion: string[] };
       w.motion = [];
@@ -728,7 +668,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
         attributes: true,
         attributeFilter: ['class'],
       });
-      // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -748,7 +687,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       }).toPass({ timeout: 30000 });
     };
 
-    // Turn 1: Seat 1 attacks with its Giants, and Seat 2 does not block.
     const noAttackers = page.getByRole('button', { name: 'No attackers' });
     await passUntil(noAttackers);
     await page
@@ -763,7 +701,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.getByRole('button', { name: 'No blockers' }).click();
     await expect(page.getByLabel('Life: 11')).toBeVisible({ timeout: 10000 });
 
-    // Turns 2 and 3: nobody attacks. Play goes on until turn 4 starts.
     await expect(async () => {
       if (await noAttackers.isVisible()) {
         await tryClick(noAttackers);
@@ -804,14 +741,12 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const ogreRest = page.locator('.other-seats .bf-tile.attacking:not([data-part])');
     const ogresBlocked = page.locator('.other-seats .bf-tile[data-part="blocked"]');
 
-    // A single Wall blocks one Ogre: that Ogre leaves the pile for a tile of its own.
     await mine('Synthetic Wall').click();
     await ogres.first().click();
     await expect(ogresBlocked).toHaveCount(1);
     await expect(ogreRest).toHaveAttribute('aria-label', /^2 Synthetic Ogre/);
     expect(await creatureCount(ogres)).toBe(3);
 
-    // The Squires split three on one Ogre and one on the other, in two groups.
     await mine('Synthetic Squire').click();
     await ogreRest.click();
     const dialog = page.getByRole('dialog', { name: 'Block Synthetic Ogre' });
@@ -833,7 +768,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       page.locator('.viewer-seat-area .bf-tile[data-part="block"]', { hasText: 'Squire' }),
     ).toHaveCount(2);
 
-    // The Knight joins the Wall on its Ogre, so no Ogre is left unblocked or taken twice.
     await mine('Synthetic Knight').click();
     await ogresBlocked.first().click();
     await expect(ogresBlocked).toHaveCount(3);
@@ -841,7 +775,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.getByRole('button', { name: 'Block (6)' })).toBeVisible();
     await takeScreenshot(page, 'block-plan.png');
 
-    // Clicking the lone blocking Squire picks it up, and a click away undoes its block.
     const field = await page.locator('.table-field').boundingBox();
     if (!field) throw new Error('The battlefield has no box');
     await page
@@ -856,16 +789,11 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.getByRole('button', { name: 'Block (6)' })).toBeVisible();
     await page.getByRole('button', { name: 'Block (6)' }).click();
 
-    // Seat 1 divides the damage of the Ogres blocked by more than one creature, and takes the
-    // suggestion: lethal damage to each blocker in the order they blocked.
     const damage = page.getByRole('dialog', { name: 'Assign combat damage' });
     await expect(damage).toBeVisible({ timeout: 10000 });
     await expect(damage.getByRole('region')).toHaveCount(2);
     await damage.getByRole('button', { name: 'Assign damage' }).click();
 
-    // The Ogre with three Squires dies and kills them; the Ogre with one Squire kills it; the
-    // Wall takes the third Ogre's 3 and the Knight takes nothing. Play moves on, and the view
-    // may follow it to another seat, so the seats are named.
     const onSeat = (seat: number, name: string) =>
       page.locator(`.seat[data-seat="${seat.toString()}"] .bf-tile`, { hasText: name });
     await expect(async () => {
@@ -908,12 +836,10 @@ test.describe('Phase 3 Playable Core E2E', () => {
     });
     await attackAndShowBlocker(page, 'Synthetic Viper', 1);
 
-    // Record the Viper's charge and every damage number, in the order they show.
     await page.evaluate(() => {
       const w = window as unknown as { charges: number[]; floats: string[] };
       w.charges = [];
       w.floats = [];
-      // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -945,8 +871,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await mine('Synthetic Guard').click();
     await viper.click();
     await page.getByRole('button', { name: 'Block (3)' }).click();
-    // The trampler's controller divides its damage. The suggestion is lethal damage to each
-    // blocker in the order they blocked, and the rest over to the player.
     const damageDialog = page.getByRole('dialog', { name: 'Assign combat damage' });
     await expect(damageDialog).toBeVisible({ timeout: 10000 });
     await expect(damageDialog.getByLabel('Damage to each Synthetic Bear')).toHaveValue('1');
@@ -954,7 +878,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(damageDialog.getByLabel('Damage to Seat 2')).toHaveValue('2');
     await damageDialog.getByRole('button', { name: 'Assign damage' }).click();
 
-    // Deathtouch makes 1 lethal: 1 to each Bear, 1 to the Guard, and 2 trample over.
     await expect(page.locator('.seat[data-seat="1"] .who .life')).toHaveText('18', {
       timeout: 20000,
     });
@@ -962,11 +885,8 @@ test.describe('Phase 3 Playable Core E2E', () => {
       const w = window as unknown as { charges: number[]; floats: string[] };
       return { charges: w.charges, floats: w.floats };
     });
-    // One charge through three stops: the Bears, the Guard, then the player. Each blocker
-    // hits back as the Viper reaches it.
     expect(seen.charges).toEqual([3]);
     expect(seen.floats).toEqual(['-2', '-4', '-1', '-1', '-2']);
-    // Play moves on, and the view may follow it to another seat, so the seats are named.
     await expect(page.locator('.seat[data-seat="1"] .bf-tile')).toHaveCount(0);
     await expect(page.locator('.seat[data-seat="0"] .bf-tile', { hasText: 'Viper' })).toHaveCount(
       1,
@@ -977,8 +897,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     page,
   }) => {
     test.setTimeout(90000);
-    // The view of one connection arrives late, as from a busy server. The table must still wait
-    // for it, or the new board shows with nothing moving.
     await page.routeWebSocket(/\/ws\?view=full$/, (socket) => {
       const server = socket.connectToServer();
       server.onMessage((message) => {
@@ -1009,11 +927,9 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await openHand(page);
     await land.click();
 
-    // Record each tile that slides and each copy that flies onto a pile.
     await page.evaluate(() => {
       const w = window as unknown as { moves: string[] };
       w.moves = [];
-      // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -1028,7 +944,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     });
     const moves = () => page.evaluate(() => (window as unknown as { moves: string[] }).moves);
 
-    // Bolt one Ogre of the pile: it takes 3 and leaves the pile for a tile of its own.
     await openHand(page);
     await page.locator('.hand-card.castable').first().click();
     await page.locator('.other-seats .bf-tile.target-legal', { hasText: 'Synthetic Ogre' }).click();
@@ -1040,12 +955,10 @@ test.describe('Phase 3 Playable Core E2E', () => {
       2,
       { timeout: 10000 },
     );
-    // The hurt Ogre slides out of where the pile was, and the pile moves aside for it.
     await expect
       .poll(moves)
       .toEqual(expect.arrayContaining(['split 1 Synthetic Ogre', 'split 2 Synthetic Ogre']));
 
-    // At cleanup the damage wears off, and the Ogre flies back onto its pile.
     await expect(async () => {
       await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       await tryClick(page.getByRole('button', { name: 'No attackers' }));
@@ -1073,7 +986,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await token('Synthetic Wall', '1', '2', '0', '3');
     await attackAndShowBlocker(page, 'Synthetic Rhino', 2);
 
-    // Two Saplings on each Rhino, and a Wall joins them on each.
     const mine = (name: string) =>
       page.locator('.viewer-seat-area .bf-tile:not([data-part])', { hasText: name });
     await mine('Synthetic Sapling').click();
@@ -1088,7 +1000,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await join.getByRole('button', { name: 'Block with 2' }).click();
     await page.getByRole('button', { name: 'Block (6)' }).click();
 
-    // Seat 1 divides each Rhino's 5: one Sapling is spared, one dies, and the Wall takes 4.
     const dialog = page.getByRole('dialog', { name: 'Assign combat damage' });
     await expect(dialog).toBeVisible({ timeout: 10000 });
     await expect(dialog.getByRole('region', { name: 'Damage of Synthetic Rhino' })).toContainText(
@@ -1101,7 +1012,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(dialog.getByRole('status')).toHaveText(
       'Synthetic Rhino has 1 damage left to assign.',
     );
-    // With a Sapling left alive, nothing can trample over.
     await dialog.getByLabel('Damage to Seat 2').fill('1');
     await expect(dialog.getByRole('status')).toHaveText(
       'Each blocker needs lethal damage before the rest tramples over.',
@@ -1110,11 +1020,9 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await dialog.getByLabel('Damage to Synthetic Wall').fill('4');
     await expect(dialog.getByRole('status')).toHaveText('All damage is assigned.');
     await takeScreenshot(page, 'damage-dialog.png');
-    // The window closes as the division goes out, before the damage plays on the board.
     await page.evaluate(() => {
       const w = window as unknown as { dialogAtSmash: boolean[] };
       w.dialogAtSmash = [];
-      // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -1127,7 +1035,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.keyboard.press('Space');
     await expect(dialog).toBeHidden();
 
-    // Each Rhino killed one of its Saplings and its Wall.
     const onSeat = (seat: number, name: string) =>
       page.locator(`.seat[data-seat="${seat.toString()}"] .bf-tile`, { hasText: name });
     await expect
@@ -1162,7 +1069,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
       await expect(noAttackers).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
 
-    // The angles a tile's card shows over the next frames, and whether a copy flew back.
     const angles = (label: string) =>
       page.evaluate(async (want) => {
         const seen: number[] = [];
@@ -1189,7 +1095,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     expect(turnsBetween(back), back.join()).toBe(true);
     expect(back.at(-1)).toBe(0);
 
-    // Two of the three Giants turn as they leave the pile.
     await page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Giant' }).click();
     const dialog = page.getByRole('dialog', { name: 'Attack with Synthetic Giant' });
     await dialog.getByLabel('How many Synthetic Giant').fill('2');
@@ -1198,7 +1103,6 @@ test.describe('Phase 3 Playable Core E2E', () => {
     expect(turnsBetween(part), part.join()).toBe(true);
     expect(part.at(-1)).toBe(90);
 
-    // Put back, they fly onto the pile and turn upright with it.
     const ghostTurns = page.evaluate(
       () =>
         new Promise<number[]>((resolve) => {

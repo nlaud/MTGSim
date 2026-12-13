@@ -30,7 +30,6 @@ const PURGE_DECK = 'UI2 Purge Deck';
 const RECALL_DECK = 'UI3 Recall Deck';
 const TWIN_DECK = 'UI3 Twin Deck';
 
-/** Waits for Main 1 of the first turn, then gives a seat every priority. */
 async function sitDown(page: Page, seat: number) {
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
     timeout: 10000,
@@ -78,7 +77,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     });
     await sitDown(page, me);
 
-    // Kicked: any number of modes (the Charm test above covers an unkicked one).
     await clickHandCard(page, 'Synthetic Inscription');
     const face = page.getByRole('dialog', { name: /Choose face/i });
     await expect(face).toBeVisible();
@@ -104,7 +102,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     });
     await sitDown(page, me);
 
-    // Choose one: the dialog names the rule and cannot confirm before a mode is picked.
     await clickHandCard(page, 'Synthetic Charm');
     const dialog = page.getByRole('dialog', { name: 'Modes: Synthetic Charm' });
     await expect(dialog).toBeVisible();
@@ -120,7 +117,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await passOnce(page);
     await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('23');
 
-    // Choose two: a third pick is refused, and the second mode has a target.
     await clickHandCard(page, 'Synthetic Duet');
     const duet = page.getByRole('dialog', { name: 'Modes: Synthetic Duet' });
     await expect(duet.getByText('Choose two', { exact: true })).toBeVisible();
@@ -130,7 +126,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await takeScreenshot(page, 'phase4-modes-choose-two.png');
     await page.keyboard.press('Space');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
-    // The prompt shows the text of the modes chosen, as the stack does.
     const asks = page.getByLabel('Rules text');
     await expect(asks).toContainText('Synthetic Duet');
     await expect(asks).toContainText('Draw a card.');
@@ -167,7 +162,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await input.fill('1');
     await dialog.getByRole('button', { name: 'Confirm' }).click();
 
-    // The cost is {1}{G} for X = 1: the two Forests pay it.
     await page.getByRole('button', { name: 'Auto pay' }).click();
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Surge' });
     await expect(stackEntry.locator('.stk-note')).toHaveText('X = 1');
@@ -194,8 +188,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await passOnce(page);
     await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('18');
 
-    // The spell is in the graveyard, and the second hand next to the hand shows it. One
-    // Mountain is not the flashback cost, so a click says why it cannot be cast yet.
     const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
     const flare = secondHand.getByRole('button', { name: /^Synthetic Flare, in Graveyard/ });
     await expect(flare).toBeVisible();
@@ -205,7 +197,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(page.locator('.table-notice')).toHaveText('Not enough mana');
     await takeScreenshot(page, 'phase4-flashback-second-hand-blocked.png');
 
-    // With a third Mountain it can be cast from there.
     await switchPov(page, 'sandbox');
     await moveCard(page, CARD.mountain, 'hand', 'battlefield', me);
     await takeSeat(page, me);
@@ -219,8 +210,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(stackEntry.locator('.stk-note')).toHaveText('Flashback');
     await passOnce(page);
     await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('16');
-    // Flashback exiles the card instead of putting it back in the graveyard, and the second
-    // hand is gone with it.
     await expect(page.locator('.viewer-seat-area .graveyard-zone')).toContainText('Graveyard 0');
     await expect(page.locator('.outside-hand')).toHaveCount(0);
   });
@@ -233,7 +222,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Altar');
-    // The creatures that can be sacrificed glow on the table; the player clicks them.
     const status = page.locator('.pass-status');
     await expect(status).toHaveText('Sacrifice 1: creature (0/1 chosen)');
     await expect(page.getByLabel('Rules text')).toHaveText('Synthetic AltarDraw two cards.');
@@ -241,7 +229,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(confirm).toBeDisabled();
     const squires = tile(page, 'viewer', 'Synthetic Squire');
     await expect(squires).toHaveClass(/target-legal/);
-    // A pile asks how many of it, starting with what the cost still needs.
     await squires.click();
     const howMany = page.getByRole('dialog', { name: 'Sacrifice Synthetic Squire' });
     await expect(howMany.getByLabel('How many Synthetic Squire')).toHaveValue('1');
@@ -272,7 +259,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await tile(page, 'other', 'Synthetic Squire').click();
     await passOnce(page);
 
-    // The creature moves to this player's side, and says who owns it.
     const stolen = tile(page, 'viewer', 'Synthetic Squire');
     await expect(stolen).toBeVisible({ timeout: 10000 });
     await expect(stolen.locator('.badge-control')).toHaveText(`Of S${(opp + 1).toString()}`);
@@ -297,7 +283,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(page.locator('.pass-status')).toHaveText(
       `Choose target (1/2): a creature controlled by Seat ${(opp + 1).toString()}`,
     );
-    // Only the creature of that opponent can be picked for the first target.
     await expect(seat(opp).locator('.bf-tile.target-legal')).toHaveCount(1);
     await expect(seat(third).locator('.bf-tile.target-legal')).toHaveCount(0);
     await takeScreenshot(page, 'phase4-per-opponent-first.png');
@@ -320,9 +305,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       needs: [CARD.recall, CARD.forest, CARD.halo],
       otherNeeds: [CARD.twin, CARD.halo],
     });
-    // Seat `me` has a land card and an enchantment card in its graveyard. Seat `opp` has
-    // only an enchantment card in its graveyard, so a copy it makes has a new choice for the
-    // enchantment mode but none for the land mode.
     await moveCard(page, CARD.forest, 'hand', 'graveyard', me);
     await moveCard(page, CARD.halo, 'hand', 'graveyard', me);
     await moveCard(page, CARD.halo, 'hand', 'graveyard', opp);
@@ -347,7 +329,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       page.locator('.stack-panel .stk', { hasText: 'Synthetic Recall' }).locator('.stk-note'),
     ).toHaveText('Modes 1, 2');
 
-    // The other seat answers with a copy of it.
     await passOnce(page);
     await takeSeat(page, opp);
     await clickHandCard(page, 'Synthetic Twin');
@@ -360,8 +341,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await page.locator('.stack-panel .stk.target-legal').click();
     await passOnce(page);
 
-    // Both modes keep their modes. The land mode has no new choice, so it is not asked: the
-    // enchantment mode lists the new choice and the current target, and Cancel is not offered.
     const copyTargets = page.getByRole('dialog', { name: 'Choose a target' });
     for (let i = 0; i < 30 && !(await copyTargets.isVisible()); i++) {
       if ((await passButton(page).count()) > 0 && (await passButton(page).isEnabled())) {
@@ -381,7 +360,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       .click();
     await copyTargets.getByRole('button', { name: /^Choose/ }).click();
 
-    // The copy returns the new enchantment to its controller. The original does the rest.
     await expect(page.locator('.stack-panel .stk', { hasText: 'Synthetic Recall' })).toHaveCount(2);
     await passUntil(page, (view) => view.stack.length === 0);
     await switchPov(page, 'sandbox');

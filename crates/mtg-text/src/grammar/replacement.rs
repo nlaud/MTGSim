@@ -1,5 +1,3 @@
-//! Parser for replacement effects that need their own grammar.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::effect::parse_for_each_value;
@@ -9,9 +7,6 @@ use crate::grammar::object_phrase::{
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 
-/// Reads what follows "enters with": "a +1/+1 counter on it", "two shield counters",
-/// "a +1/+1 counter on it for each other spell cast this turn",
-/// "a number of stun counters equal to three minus X".
 pub(crate) fn parse_enters_counters(
     stream: &mut TokenStream,
 ) -> Result<(mtg_ir::obj_ref::CounterKind, ValueAst), ParseError> {
@@ -36,7 +31,6 @@ pub(crate) fn parse_enters_counters(
     }
     stream.restore(cp_start);
     let base = parse_value_expression(stream)?;
-    // "enters with two additional counters" (rule 707.9e)
     let _ = stream.match_word("additional");
     let Some(counter) = parse_counter_kind(stream) else {
         return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -63,18 +57,12 @@ pub(crate) fn parse_enters_counters(
     Ok((counter, base))
 }
 
-/// Reads what follows "If a source would deal damage to": a player or a kind of permanent, then
-/// "it deals double that damage instead", "it deals that much damage plus N instead" or
-/// "prevent N of that damage" (rules 614.1a, 615.10).
 pub(crate) fn parse_damage_replacement(
     stream: &mut TokenStream,
 ) -> Result<Option<AbilityAst>, ParseError> {
     Ok(parse_damage_replacement_inner(stream, false)?.map(|(ability, _)| ability))
 }
 
-/// The same clause as an effect that lasts this turn: "If a source would deal damage to you
-/// this turn, it deals double that damage instead" (rules 614.3, 614.4). Returns the
-/// replacement effect only when "this turn" was there.
 pub(crate) fn parse_damage_replacement_this_turn(
     stream: &mut TokenStream,
 ) -> Result<Option<ReplacementEffectAst>, ParseError> {
@@ -84,9 +72,6 @@ pub(crate) fn parse_damage_replacement_this_turn(
     })
 }
 
-/// Reads who or what would be dealt the damage: "you", "a permanent or player", or a kind of
-/// creature. Any other recipient is not read, so that the card counts as unsupported instead
-/// of having an effect that never applies.
 fn parse_damage_recipient(stream: &mut TokenStream) -> Option<DamageTargetFilterAst> {
     if stream.match_word("you") {
         return Some(DamageTargetFilterAst::Player(SubjectAst::You));
@@ -107,7 +92,6 @@ fn parse_damage_recipient(stream: &mut TokenStream) -> Option<DamageTargetFilter
     }
 }
 
-/// Reads the optional "to that permanent or player" that repeats the recipient.
 fn match_to_that_recipient(stream: &mut TokenStream, target: &DamageTargetFilterAst) -> bool {
     *target != DamageTargetFilterAst::Any
         || !stream.match_word("to")
@@ -185,8 +169,6 @@ fn parse_damage_replacement_inner(
     )))
 }
 
-/// Reads "<np> would enter [the battlefield] under an opponent's control, it enters under your
-/// control instead" after "If" (rule 616.1b).
 pub(crate) fn parse_enters_under_control(
     stream: &mut TokenStream,
 ) -> Result<Option<AbilityAst>, ParseError> {

@@ -1,12 +1,3 @@
-//! Parse audit: renders a parsed card face back into canonical text and compares it with the
-//! normalized Oracle text, clause by clause.
-//!
-//! The parser must never drop part of a card's text and still call the card supported. The
-//! renderer turns the IR into words that follow Oracle wording, and the comparison reports every
-//! Oracle clause whose words the IR does not account for (and every IR word the Oracle text does
-//! not have). Both sides go through the same canonicalization, so only meaning-bearing words
-//! decide the result: word order, articles, plural forms and the rewording of equal phrases do not.
-
 use crate::normalize::normalize_oracle_text;
 use mtg_ir::ability::{Ability, ActivationRestriction, StaticAbility};
 use mtg_ir::card_type::{CardType, SuperType};
@@ -14,7 +5,7 @@ use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, SubtypeBatchKind, TargetController};
-use mtg_ir::mana::{Color, ManaColor, ManaCost};
+use mtg_ir::mana::{Color, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::mode::{ModeSelection, Modes};
 use mtg_ir::obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
@@ -31,18 +22,12 @@ use mtg_ir::zone::ZoneKind;
 use mtg_ir::{CardFace, KeywordId};
 use std::collections::HashMap;
 
-// ---------------------------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------------------------
-
-/// Renders a face into one canonical line per ability, cost and characteristic.
 pub fn render_face(face: &CardFace) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(filter) = &face.enchant_filter {
         lines.push(format!("enchant {}", render_filter(filter)));
     }
     for cost in &face.additional_costs {
-        // A kicker is written as a keyword, not as "as an additional cost".
         if matches!(cost, Cost::Kicker(_)) {
             lines.push(render_cost(cost));
         } else {
@@ -69,7 +54,6 @@ pub fn render_face(face: &CardFace) -> Vec<String> {
     let mut last_saga_body: Option<String> = None;
     for ability in &face.abilities {
         let mut line = render_ability(ability);
-        // Chapters that share one text ("I, II - ...") are one clause of the Oracle text.
         if let Ability::Triggered(t) = ability {
             if let Trigger::Event {
                 event: EventPattern::SagaChapter { chapter, .. },
@@ -91,7 +75,6 @@ pub fn render_face(face: &CardFace) -> Vec<String> {
     lines
 }
 
-/// The words of a mana cost, one symbol each.
 pub fn render_mana(mc: &ManaCost) -> String {
     let mut out = String::new();
     if mc.generic > 0 {
@@ -214,7 +197,6 @@ fn render_cmp(cmp: Cmp, value: &str) -> String {
     }
 }
 
-/// A comparison of a count, which Oracle text words as "or more" and "or fewer".
 fn render_count_cmp(cmp: Cmp, value: &str) -> String {
     match cmp {
         Cmp::GreaterOrEqual => format!("{value} or more"),
@@ -234,7 +216,6 @@ fn render_pt(power: i32, toughness: i32) -> String {
     format!("{}/{}", sign(power), sign(toughness))
 }
 
-/// An object filter as a noun phrase; the empty filter is a plain permanent.
 pub fn render_filter(f: &Filter) -> String {
     match f {
         Filter::SelfRef => "~".into(),
@@ -280,7 +261,6 @@ pub fn render_filter(f: &Filter) -> String {
         }
         Filter::And(parts) if parts.is_empty() => "permanent".into(),
         Filter::And(parts) => {
-            // "1/1": the pair of power and toughness checks that "a 1/1 creature" lowers to.
             let fixed = |prop: ObjProperty| {
                 parts.iter().find_map(|p| match p {
                     Filter::PropertyCompare {
@@ -370,7 +350,6 @@ fn render_player_filter(p: &PlayerFilter) -> String {
     }
 }
 
-/// A value as words ("2", "x", "that much", "for each creature you control").
 pub fn render_value(v: &Value) -> String {
     match v {
         Value::Fixed(q) => q.to_string(),
@@ -442,7 +421,6 @@ fn render_target_filter(f: &TargetFilter) -> String {
     }
 }
 
-/// A spell or ability filter: the empty filter has no words of its own.
 fn render_spell_filter(f: &Filter) -> String {
     match f {
         Filter::And(parts) if parts.is_empty() => String::new(),
@@ -517,7 +495,6 @@ fn render_mana_production(m: &ManaProduction) -> String {
     }
 }
 
-/// The player a verb of an effect names, when it is a player other than the controller.
 fn effect_player(e: &Effect) -> Option<&PlayerRef> {
     match e {
         Effect::Draw { player, .. }
@@ -539,7 +516,6 @@ fn render_effects(effects: &[Effect]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for (i, e) in effects.iter().enumerate() {
         let mut text = render_effect(e);
-        // "each player draws a card and loses 1 life" names its subject once.
         if i > 0
             && let (Some(a), Some(b)) = (effect_player(&effects[i - 1]), effect_player(e))
             && a == b
@@ -574,7 +550,6 @@ fn render_modes(modes: &Modes) -> String {
     out
 }
 
-/// One effect as canonical text.
 pub fn render_effect(e: &Effect) -> String {
     match e {
         Effect::BecomeAura { end_cost } => format!(
@@ -839,7 +814,6 @@ pub fn render_effect(e: &Effect) -> String {
             render_effect(effect),
             cost.iter()
                 .map(|c| match c {
-                    // Paying life is already worded "pay N life".
                     Cost::PayLife(_) => render_cost(c),
                     other => format!("pay {}", render_cost(other)),
                 })
@@ -996,7 +970,6 @@ pub fn render_effect(e: &Effect) -> String {
             duration,
         } => {
             let text = render_replacement(replacement);
-            // The damage replacements spell out "this turn" themselves.
             if matches!(replacement.kind, ReplacementKind::Damage { .. }) {
                 text
             } else {
@@ -1282,7 +1255,6 @@ pub fn render_effect(e: &Effect) -> String {
     }
 }
 
-/// The exceptions of a copy: "except it's an artifact" says what it is without a "be" of its own.
 fn render_exceptions(mods: &[ContinuousModification]) -> String {
     render_modifications(mods)
         .split(" and ")
@@ -1294,7 +1266,6 @@ fn render_exceptions(mods: &[ContinuousModification]) -> String {
         .join(" and ")
 }
 
-/// Modifications as words; keywords granted one after the other share one "have".
 fn render_modifications(mods: &[ContinuousModification]) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut i = 0;
@@ -1312,7 +1283,6 @@ fn render_modifications(mods: &[ContinuousModification]) -> String {
             }
             parts.push(format!("have {}", names.join(" ")));
         } else if let Some(first) = be_words(&mods[i]) {
-            // "is a blue Frog creature" is one clause.
             let mut words = vec![first];
             while let Some(next) = mods.get(i + 1).and_then(be_words) {
                 words.push(next);
@@ -1327,7 +1297,6 @@ fn render_modifications(mods: &[ContinuousModification]) -> String {
     parts.join(" and ")
 }
 
-/// The word a modification that says what an object is adds to "be a ...".
 fn be_words(m: &ContinuousModification) -> Option<String> {
     match m {
         ContinuousModification::AddType(t) | ContinuousModification::SetType(t) => {
@@ -1424,7 +1393,6 @@ fn render_modification(m: &ContinuousModification) -> String {
             format!("get {}", render_pt(*power, *toughness))
         }
         ContinuousModification::ModifyPtValue { power, toughness } => {
-            // "gets +1/+1 for each Bear": the amounts are a step times the counted value.
             let split = |v: &Value| match v {
                 Value::Product(k, per) => match k.as_ref() {
                     Value::Fixed(q) => (q.to_i64().unwrap_or(0), render_value(per)),
@@ -1598,7 +1566,6 @@ fn render_cost(c: &Cost) -> String {
     }
 }
 
-/// Whether a filter is about what an opponent controls.
 fn names_opponent_filter(f: &Filter) -> bool {
     match f {
         Filter::Controller(TargetController::Opponent) => true,
@@ -1614,7 +1581,6 @@ fn render_condition(c: &Condition) -> String {
             render_value(lhs),
             render_cmp(*cmp, &render_value(rhs))
         ),
-        // "an opponent controls no basic lands": the filter names the opponent itself.
         Condition::ControlCount {
             filter,
             cmp: Cmp::Equal,
@@ -1999,8 +1965,6 @@ fn render_event(e: &EventPattern) -> String {
     }
 }
 
-/// An event that happens to one or more players or objects at once ("one or more opponents
-/// lose life").
 fn render_one_or_more_event(event: &EventPattern) -> String {
     let players = |p: &PlayerFilter| match p {
         PlayerFilter::Opponent => Some("opponents"),
@@ -2345,7 +2309,6 @@ fn render_replacement(r: &ReplacementEffect) -> String {
     format!("{cond}{body}")
 }
 
-/// The spells a cost-changing static ability applies to: "white spells you cast".
 fn render_spell_subject(f: &Filter) -> String {
     let parts: Vec<&Filter> = match f {
         Filter::And(parts) => parts.iter().collect(),
@@ -2426,7 +2389,6 @@ fn render_static(s: &StaticAbility) -> String {
     out
 }
 
-/// One ability as canonical text.
 pub fn render_ability(a: &Ability) -> String {
     match a {
         Ability::Spell(effects) => render_effects(effects),
@@ -2566,11 +2528,6 @@ fn render_combat_timing(t: &mtg_ir::ability::CombatTiming) -> String {
     s
 }
 
-// ---------------------------------------------------------------------------------------------
-// Canonical words
-// ---------------------------------------------------------------------------------------------
-
-/// Words that carry no rules meaning of their own.
 const STOPWORDS: &[&str] = &[
     "a",
     "an",
@@ -2590,8 +2547,6 @@ const STOPWORDS: &[&str] = &[
     "of",
 ];
 
-/// Phrase rewrites applied to both sides before words are compared. Each pair names two ways
-/// of saying the same thing.
 const PHRASES: &[(&str, &str)] = &[
     ("can't attack and can't block", "can't attack or block"),
     ("this turn", "until end of turn"),
@@ -2676,7 +2631,6 @@ fn stem(word: &str) -> String {
     {
         return word.to_string();
     }
-    // "ability" and "abilities" meet at "abilitie".
     if word.len() > 3 && word.ends_with('y') {
         return format!("{}ie", &word[..word.len() - 1]);
     }
@@ -2717,7 +2671,6 @@ fn number_word(w: &str) -> Option<&'static str> {
     })
 }
 
-/// Splits raw text into lowercase raw tokens: words, signed numbers, P/T pairs and mana symbols.
 fn raw_tokens(text: &str) -> Vec<String> {
     let lowered = text.to_lowercase().replace(['’', '‘'], "'");
     let chars: Vec<char> = lowered.chars().collect();
@@ -2760,7 +2713,6 @@ fn raw_tokens(text: &str) -> Vec<String> {
             }
             let mut tok: String = chars[i..j].iter().collect();
             tok = tok.replace('\u{2212}', "-");
-            // "-2/-0" and "-2/+0" are the same change.
             if tok.contains('/') {
                 tok = tok.replace("/-0", "/+0");
                 if let Some(rest) = tok.strip_prefix("-0/") {
@@ -2776,18 +2728,15 @@ fn raw_tokens(text: &str) -> Vec<String> {
     out
 }
 
-/// The canonical words of a text, in order.
 pub fn canonical_words(text: &str) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     for raw in raw_tokens(text) {
-        // Possessives and contractions of "it" / "that" lose their ending.
         let raw = raw.strip_suffix("'s").map(str::to_string).unwrap_or(raw);
         let raw = if raw.ends_with("s'") {
             raw[..raw.len() - 1].to_string()
         } else {
             raw
         };
-        // "non-human" and "nonhuman" are one word.
         let raw = if raw.starts_with("non-") {
             raw.replacen("non-", "non", 1)
         } else {
@@ -2795,7 +2744,6 @@ pub fn canonical_words(text: &str) -> Vec<String> {
         };
         words.push(raw);
     }
-    // Multi-word phrase rewrites, longest first.
     let mut phrases: Vec<(Vec<String>, Vec<String>)> = PHRASES
         .iter()
         .map(|(a, b)| {
@@ -2822,7 +2770,6 @@ pub fn canonical_words(text: &str) -> Vec<String> {
         rewritten.push(words[i].clone());
         i += 1;
     }
-    // "that creature" is "that"; "creature destroyed this way" is "thisway".
     let mut collapsed: Vec<String> = Vec::new();
     let mut i = 0;
     while i < rewritten.len() {
@@ -2840,7 +2787,6 @@ pub fn canonical_words(text: &str) -> Vec<String> {
             && rewritten.get(i + 1).map(String::as_str) == Some("this")
             && rewritten.get(i + 2).map(String::as_str) == Some("way")
         {
-            // Drop the noun before it, which the renderer cannot know.
             if collapsed.last().is_some_and(|l| {
                 THAT_NOUNS.contains(&l.as_str()) || THAT_NOUNS.contains(&format!("{l}s").as_str())
             }) {
@@ -2866,28 +2812,19 @@ pub fn canonical_words(text: &str) -> Vec<String> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Comparison
-// ---------------------------------------------------------------------------------------------
-
-/// One clause of the Oracle text and the words of it that the IR does not cover.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mismatch {
     pub kind: MismatchKind,
-    /// The Oracle clause (or, for `Extra`, the rendered IR line) the words belong to.
     pub clause: String,
     pub words: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MismatchKind {
-    /// The Oracle clause has words the IR does not express.
     Missing,
-    /// The IR expresses words the Oracle text does not have.
     Extra,
 }
 
-/// Splits normalized Oracle text into clauses: sentences, colon-separated halves, bullets.
 pub fn split_clauses(normalized: &str) -> Vec<String> {
     let mut clauses = Vec::new();
     for line in normalized.lines() {
@@ -2915,7 +2852,6 @@ pub fn split_clauses(normalized: &str) -> Vec<String> {
     clauses
 }
 
-/// Compares normalized Oracle text with the rendered IR lines.
 pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
     let mut pool: HashMap<String, usize> = HashMap::new();
     for line in rendered {
@@ -2927,14 +2863,12 @@ pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
     for clause in split_clauses(normalized_oracle) {
         let mut missing = Vec::new();
         let mut clause_words = canonical_words(&clause);
-        // "..., where X is <value>": the IR holds the value in place of X.
         if let Some(i) = clause_words
             .windows(3)
             .position(|w| w[0] == "where" && w[1] == "x" && w[2] == "be")
         {
             let value: Vec<String> = clause_words[i + 3..].to_vec();
             clause_words.drain(i..i + 3);
-            // The IR repeats the value at every use of X: "gain X life and lose X life".
             let uses = clause_words.iter().filter(|w| *w == "x").count();
             clause_words.retain(|w| w != "x");
             for _ in 1..uses {
@@ -2970,7 +2904,6 @@ pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
     mismatches
 }
 
-/// Audits one parsed face against the Oracle text it came from.
 pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec<Mismatch> {
     let normalized = oracle_text
         .map(|t| normalize_oracle_text(t, name))
@@ -2993,8 +2926,6 @@ pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec
     shown.abilities = shown
         .abilities
         .split_off(intrinsic.min(shown.abilities.len()));
-    // A prototype line is accounted for by the prototype face.
-    // Deck-building abilities have no IR representation.
     let kept: Vec<&str> = normalized
         .lines()
         .filter(|l| {
@@ -3004,12 +2935,6 @@ pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec
         })
         .collect();
     compare(&kept.join("\n"), &render_face(&shown))
-}
-
-/// Which mana colors the words of a rendered mana symbol list stand for (used by tests).
-#[allow(dead_code)]
-fn mana_color_symbol(c: ManaColor) -> &'static str {
-    c.to_symbol()
 }
 
 #[cfg(test)]

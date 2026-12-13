@@ -1,5 +1,3 @@
-//! Continuity of effects across zone transitions (rules 400.7a-d, 611.3d).
-
 use crate::continuous::{ContinuousEffectRecord, EffectId};
 use crate::game::Game;
 use crate::object::{GroupId, ObjectState, TargetChoice};
@@ -10,11 +8,8 @@ use mtg_ir::ability::Ability;
 use mtg_ir::continuous::EffectDuration;
 use mtg_ir::filter::Filter;
 use mtg_ir::replacement::{DamageModification, ReplacementEffect, ReplacementKind};
-use mtg_ir::trigger::Condition;
 
 impl Game {
-    /// Applies a locked-in continuous effect to a permanent on the battlefield or a spell on the
-    /// stack (rule 400.7a).
     pub(crate) fn apply_eff_to_stack_or_battlefield(
         &mut self,
         gid: GroupId,
@@ -42,7 +37,6 @@ impl Game {
         }
     }
 
-    /// Finds a target or reference object on the stack when it is not on the battlefield.
     pub(crate) fn get_stack_target_group(
         &self,
         gid: GroupId,
@@ -52,9 +46,6 @@ impl Game {
             .map(|g| (g.id, Qty::ONE, g.state.clone()))
     }
 
-    /// Applies static abilities that grant abilities to spells you cast (rules 400.7b, 611.3d).
-    /// Because the granted ability functions on the battlefield, it is locked onto the spell
-    /// indefinitely so it persists onto the permanent the spell becomes even if the source leaves.
     pub(crate) fn apply_spell_cast_static_grants(&mut self, stack_gid: GroupId) {
         let Some(stack_state) = self.stack.find(stack_gid).map(|r| r.state.clone()) else {
             return;
@@ -111,8 +102,6 @@ impl Game {
         }
     }
 
-    /// Updates active prevention effects targeting a permanent spell on the stack so they continue
-    /// to apply to damage dealt by the permanent that spell becomes (rule 400.7c).
     pub(crate) fn transfer_spell_effects_to_permanent(
         &mut self,
         old_stack_gid: GroupId,
@@ -123,7 +112,6 @@ impl Game {
                 rec.source = new_bf_gid;
             }
         }
-        // A shield that chose the spell as its source now watches the permanent (rule 609.7a).
         for (_, shield) in &mut self.shield_sources {
             if shield.group == old_stack_gid {
                 shield.group = new_bf_gid;
@@ -131,14 +119,12 @@ impl Game {
         }
     }
 
-    /// Whether a shield that still exists has this object as its chosen source of damage.
     pub(crate) fn shield_watches(&self, group: GroupId) -> bool {
         self.shield_sources.iter().any(|(id, shield)| {
             shield.group == group && self.replacement_effects.iter().any(|rec| rec.id == *id)
         })
     }
 
-    /// Registers a damage-prevention effect from a targeted spell or permanent (rule 400.7c).
     pub(crate) fn execute_prevent_all_damage_from(
         &mut self,
         duration: EffectDuration,
@@ -177,8 +163,6 @@ impl Game {
         }
     }
 
-    /// Checks whether the ability's source permanent had its kicker cost paid as a spell
-    /// (rule 400.7d).
     pub(crate) fn source_was_kicked(&self, source: Option<GroupId>) -> bool {
         source.is_some_and(|id| {
             self.battlefield
@@ -190,13 +174,7 @@ impl Game {
         })
     }
 
-    /// Evaluates whether a `Condition::WasKicked` holds for a static ability on `battlefield`.
-    pub(crate) fn static_was_kicked(
-        cond: &Condition,
-        source: GroupId,
-        battlefield: &[crate::object::Group],
-    ) -> bool {
-        let _ = cond;
+    pub(crate) fn static_was_kicked(source: GroupId, battlefield: &[crate::object::Group]) -> bool {
         battlefield
             .iter()
             .find(|g| g.id == source)

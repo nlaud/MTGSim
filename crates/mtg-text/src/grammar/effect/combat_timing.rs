@@ -1,10 +1,6 @@
-//! Parser for "only during combat before blockers are declared" and its kin (rule 506.8).
-
 use crate::grammar::stream::TokenStream;
 use mtg_ir::ability::{CombatPoint, CombatTiming};
 
-/// The point after "before" or "after": "attackers are declared", "blockers are declared",
-/// "the combat damage step", "the end of combat step" or "the combat phase".
 fn parse_point(stream: &mut TokenStream) -> Option<CombatPoint> {
     let cp = stream.checkpoint();
     let _ = stream.match_word("the");
@@ -41,8 +37,6 @@ fn parse_point(stream: &mut TokenStream) -> Option<CombatPoint> {
     None
 }
 
-/// Parses `[during combat] [before <point>] [after <point>]` after "only". Returns `None`
-/// without consuming anything when the words do not make a combat timing.
 pub fn parse_combat_timing(stream: &mut TokenStream) -> Option<CombatTiming> {
     let cp = stream.checkpoint();
     let only_during_combat = stream.match_word("during") && stream.match_word("combat");

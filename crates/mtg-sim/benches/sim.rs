@@ -1,7 +1,3 @@
-//! Criterion benches: games per second, `Game::clone` and `Game::determinize`.
-//!
-//! Run with `cargo bench -p mtg-sim`. The tracked budget is checked by `mtg-sim bench-check`.
-
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use mtg_core::rng::Rng;
 use mtg_sim::workload::{Workload, WorkloadBot};

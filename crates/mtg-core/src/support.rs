@@ -1,8 +1,3 @@
-//! Engine support validation for CardFace IR.
-//!
-//! Walks the full IR of a card and validates that every node is supported by the engine.
-//! Unimplemented variants are listed in `UNSUPPORTED_IR_VARIANTS`.
-
 use mtg_ir::ability::{Ability, ActivationRestriction, StaticAbility, TriggeredAbility};
 use mtg_ir::card_face::CardFace;
 use mtg_ir::continuous::ContinuousModification;
@@ -21,7 +16,6 @@ use mtg_ir::trigger::{
     Trigger,
 };
 
-/// An unsupported IR node detected on a card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsupported {
     pub node: String,
@@ -41,7 +35,6 @@ impl std::fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
-/// Single source of truth for all IR variants not yet implemented by the engine.
 pub const UNSUPPORTED_IR_VARIANTS: &[&str] = &[
     "Trigger::State",
     "PlayerFilter::ControllerOf",
@@ -56,20 +49,14 @@ pub const UNSUPPORTED_IR_VARIANTS: &[&str] = &[
     "ObjProperty::Subtypes",
 ];
 
-/// Something the web table cannot do yet, although the engine can. A card that needs one of
-/// these is not supported until the table offers it: remove the entry from `TABLE_LACKS` when
-/// the table does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableLack {
-    /// The player cannot pick a card in exile to cast it (rule 601.2a, 715.3d).
     CastFromExile,
 }
 
-/// The capabilities the web table lacks.
 pub const TABLE_LACKS: &[TableLack] = &[];
 
 impl TableLack {
-    /// The message that says why a card is not supported.
     pub fn message(self) -> &'static str {
         match self {
             Self::CastFromExile => "Casting from exile is not available in the table yet",
@@ -77,8 +64,6 @@ impl TableLack {
     }
 }
 
-/// What a card needs from the table that the table lacks, if anything. An Adventure card goes
-/// to exile and is cast from there (rule 715.3d).
 pub fn table_lack(layout: mtg_ir::CardLayout) -> Option<TableLack> {
     let needs = match layout {
         mtg_ir::CardLayout::Adventure => Some(TableLack::CastFromExile),
@@ -96,7 +81,6 @@ fn check_variant(name: &'static str) -> Result<(), Unsupported> {
     }
 }
 
-/// Checks whether the engine supports all abilities and effects on the card face.
 pub fn engine_supports(face: &CardFace) -> Result<(), Unsupported> {
     for cost in &face.additional_costs {
         check_cost(cost)?;
@@ -2245,7 +2229,6 @@ mod tests {
 
     #[test]
     fn test_all_ir_enum_variants_are_classified() {
-        // 1. Cost
         let dummy_mana = mtg_ir::mana::ManaCost::default();
         let dummy_val = Value::Fixed(mtg_ir::Qty::ZERO);
         let dummy_filter = Filter::SelfRef;
@@ -2317,7 +2300,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // 2. Trigger
         let triggers = [
             (
                 Trigger::Event {
@@ -2346,7 +2328,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // 3. EventPattern
         let patterns = [
             (
                 EventPattern::ZoneChange {
@@ -2735,7 +2716,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // 4. AttackTargetFilter
         let at_targets = [
             (AttackTargetFilter::Any, true),
             (AttackTargetFilter::Player(PlayerFilter::You), true),
@@ -2752,7 +2732,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // 5. DamageTargetFilter
         let dt_targets = [
             (DamageTargetFilter::Any, true),
             (DamageTargetFilter::Player(PlayerFilter::You), true),
@@ -2778,7 +2757,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // 6. PlayerFilter
         let p_filters = [
             (PlayerFilter::You, true),
             (PlayerFilter::Opponent, true),
@@ -2799,7 +2777,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // 7. ObjProperty
         let props = [
             (ObjProperty::Power, true),
             (ObjProperty::Toughness, true),
@@ -2832,8 +2809,6 @@ mod tests {
             assert_classified(name, *implemented);
         }
 
-        // Every listed name must be a real variant the enumeration above visited, so a stale or
-        // misspelled entry cannot hide.
         SEEN.with(|seen| {
             let seen = seen.borrow();
             for listed in UNSUPPORTED_IR_VARIANTS {

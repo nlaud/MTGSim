@@ -1,7 +1,6 @@
 use crate::error::ParseError;
 use mtg_ir::card_type::{CardType, SuperType};
 
-/// Result of parsing a type line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedTypeLine {
     pub supertypes: Vec<SuperType>,
@@ -9,14 +8,12 @@ pub struct ParsedTypeLine {
     pub subtypes: Vec<String>,
 }
 
-/// Parses a type line string into supertypes, card types, and subtypes.
 pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err(ParseError::InvalidTypeLine("Empty type line".to_string()));
     }
 
-    // Split on plain dash or unicode em dash (\u{2014}) without writing em dash literal
     let parts: Vec<&str> = trimmed.split(['-', '\u{2014}']).collect();
     let left = parts[0].trim();
     let right = parts.get(1).map(|s| s.trim());
@@ -74,7 +71,6 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
             if clean.is_empty() {
                 continue;
             }
-            // "Time Lord" is the one creature type of two words (rule 205.3m).
             if clean.eq_ignore_ascii_case("lord")
                 && subtypes.last().is_some_and(|last| last == "Time")
             {

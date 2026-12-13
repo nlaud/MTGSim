@@ -8,10 +8,6 @@ use std::hash::{Hash, Hasher};
 use std::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 use std::str::FromStr;
 
-/// An exact signed integer count or quantity (rule 107.1).
-///
-/// Uses an inline `i64` fast path and promotes to `BigInt` on overflow,
-/// demoting back to `i64` when the value fits again.
 #[derive(Clone, ts_rs::TS)]
 #[ts(export, type = "string")]
 pub enum Qty {
@@ -23,7 +19,6 @@ impl Qty {
     pub const ZERO: Qty = Qty::Small(0);
     pub const ONE: Qty = Qty::Small(1);
 
-    /// Normalizes a `BigInt`, converting to `Small(i64)` if it fits.
     pub fn from_bigint(b: BigInt) -> Self {
         if let Some(small) = b.to_i64() {
             Qty::Small(small)
@@ -56,9 +51,6 @@ impl Qty {
         }
     }
 
-    /// Checked subtraction for counts that refuses to go below zero.
-    ///
-    /// Returns `None` if `self < other`, otherwise returns `Some(self - other)`.
     pub fn checked_sub(&self, other: &Self) -> Option<Self> {
         if self < other {
             None
@@ -67,7 +59,6 @@ impl Qty {
         }
     }
 
-    /// Converts to `i64` if the value fits.
     pub fn to_i64(&self) -> Option<i64> {
         match self {
             Qty::Small(v) => Some(*v),
@@ -75,8 +66,6 @@ impl Qty {
         }
     }
 
-    /// Divides by `other`, rounding toward zero, as when a pile spreads evenly over
-    /// another. Returns `None` when `other` is zero.
     pub fn div_whole(&self, other: &Self) -> Option<Self> {
         match (self, other) {
             (_, Qty::Small(0)) => None,
@@ -94,7 +83,6 @@ impl Qty {
         }
     }
 
-    /// Converts to `usize` if the value fits and is non-negative.
     pub fn to_usize(&self) -> Option<usize> {
         match self {
             Qty::Small(v) => {
@@ -148,7 +136,6 @@ impl FromStr for Qty {
     }
 }
 
-// Conversions
 impl From<i64> for Qty {
     #[inline]
     fn from(v: i64) -> Self {
@@ -199,7 +186,6 @@ impl From<BigInt> for Qty {
     }
 }
 
-// Equality and Hash: Equal values must have equal Hash and Eq whichever representation holds them.
 impl PartialEq for Qty {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -240,7 +226,6 @@ impl Hash for Qty {
     }
 }
 
-// Comparison
 impl PartialOrd for Qty {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
@@ -270,7 +255,6 @@ impl Ord for Qty {
     }
 }
 
-// Arithmetic Operations
 impl Neg for Qty {
     type Output = Qty;
 
@@ -456,7 +440,6 @@ impl MulAssign for Qty {
     }
 }
 
-// Serde Serialization / Deserialization
 impl Serialize for Qty {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -559,7 +542,6 @@ mod tests {
         assert!(matches!(c, Qty::Big(_)));
         assert_eq!(c.to_string(), "9223372036854775808");
 
-        // Demotion back to Small
         let d = &c - &b;
         assert!(matches!(d, Qty::Small(_)));
         assert_eq!(d, a);

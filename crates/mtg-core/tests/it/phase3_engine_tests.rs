@@ -19,7 +19,6 @@ use std::sync::Arc;
 fn test_catalog() -> Arc<SimpleCatalog> {
     let mut cat = SimpleCatalog::new();
 
-    // 1. Invented zap spell: {R} deals 3 damage to any target
     cat.add(CardDef::from_face(
         "test-zap",
         CardFace {
@@ -43,7 +42,6 @@ fn test_catalog() -> Arc<SimpleCatalog> {
         },
     ));
 
-    // 2. Invented creature: 2/2 for {1}{G}
     cat.add(CardDef::from_face(
         "test-bear",
         CardFace {
@@ -60,7 +58,6 @@ fn test_catalog() -> Arc<SimpleCatalog> {
         },
     ));
 
-    // 3. Invented mountain land
     cat.add(CardDef::from_face(
         "test-mountain",
         CardFace {
@@ -83,7 +80,6 @@ fn test_catalog() -> Arc<SimpleCatalog> {
         },
     ));
 
-    // 4. Invented petal artifact: {T}, Sacrifice: Add one mana of any color
     cat.add(CardDef::from_face(
         "test-petal",
         CardFace {
@@ -155,7 +151,6 @@ fn test_mana_pool_basic_operations() {
 
 #[test]
 fn test_combat_damage_assignment_trample_and_deathtouch() {
-    // Attacker: 5/5 with Trample and Deathtouch
     let attacker = CombatantInfo {
         group_id: GroupId(1),
         qty: mtg_core::Qty::ONE,
@@ -166,7 +161,6 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         struck_first: false,
     };
 
-    // Blocker: 3/3
     let blocker = CombatantInfo {
         group_id: GroupId(2),
         qty: mtg_core::Qty::ONE,
@@ -189,8 +183,6 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         false,
     )
     .events;
-    // Rules 702.2c (deathtouch), 702.19b (trample) and 510.1c (blocker damage):
-    // deathtouch makes 1 damage lethal, the other 4 trample over, and the blocker hits back.
     let amount_to = |target: CombatDamageTarget| {
         events
             .iter()
@@ -220,7 +212,6 @@ fn test_trample_damage_events_follow_assignment_order() {
         marked_damage: 0,
         struck_first: false,
     };
-    // A 7/7 trampler blocked by a 0/2 and a 0/3, in that damage assignment order.
     let events = assign_combat_damage(
         &[AttackerInCombat {
             info: combatant(1, 7, 7, vec![KeywordId::Trample]),
@@ -233,8 +224,6 @@ fn test_trample_damage_events_follow_assignment_order() {
         false,
     )
     .events;
-    // Rule 702.19b: lethal damage to each blocker in order, then the rest to the player. The
-    // events keep that order, so the table can show the attacker moving through them.
     let order: Vec<(CombatDamageTarget, Qty)> = events
         .iter()
         .map(|e| (e.target, e.amount.clone()))
@@ -256,7 +245,6 @@ fn test_first_strike_blocker_hits_in_the_first_step_only() {
         qty: Qty::ONE,
         power,
         toughness,
-        // The step before noted who had first strike as it began (rule 510.4).
         struck_first: keywords.contains(&KeywordId::FirstStrike),
         keywords,
         marked_damage: 0,
@@ -328,17 +316,14 @@ fn test_keyword_helpers() {
     assert!(!is_indestructible(&kws));
     assert!(taps_on_attack(&kws));
 
-    // Rule 509.1b: creature with flying can only be blocked by flying or reach
     assert!(can_block(&kws, &[KeywordId::Flying]));
     assert!(can_block(&kws, &[KeywordId::Reach]));
     assert!(!can_block(&kws, &[]));
 
-    // Rule 509.1c: creature with menace can't be blocked except by 2 or more
     let menace_kws = vec![KeywordId::Menace];
     assert_eq!(min_blockers(&menace_kws), 2);
     assert_eq!(min_blockers(&[]), 1);
 
-    // Rule 702.10b: summoning sick creature cannot attack without haste
     assert!(!can_attack(true, &[]));
     assert!(can_attack(true, &[KeywordId::Haste]));
     assert!(can_attack(false, &[]));
@@ -353,14 +338,12 @@ fn test_equal_groups_merge_after_a_step_changes_their_state() {
     tapped.tapped = true;
     let untapped = ObjectState::new_card("test-bear", PlayerId(0));
 
-    // Two groups of the same kind that differ only by being tapped, plus one pinned object.
     zone.groups
         .push(Group::new(GroupId(1), Qty::from(2), tapped.clone()));
     zone.groups
         .push(Group::new(GroupId(2), Qty::from(3), untapped.clone()));
     zone.insert(untapped.clone(), Qty::ONE, true, GroupId(3));
 
-    // The untap step untaps the first group, so it now equals the second.
     zone.groups[0].state.tapped = false;
     zone.merge_equal_unpinned();
 
@@ -387,8 +370,6 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
             marked_damage: 0,
             struck_first: false,
         };
-    // A 4/4 trampler blocked by a pile of a trillion 0/1 creatures: it kills four of them and
-    // nothing tramples over, since each blocker needs lethal damage first.
     let huge: Qty = "1000000000000".parse().unwrap();
     let attacker = AttackerInCombat {
         info: combatant(1, Qty::ONE, 4, 4, vec![KeywordId::Trample]),
@@ -424,7 +405,6 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
     over.blockers[0].split[1].copies = &huge - &Qty::from(3);
     assert!(check_assignment(&choice, &over).is_err());
 
-    // One attacker against one blocker without trample has no choice to make.
     let single = AttackerInCombat {
         info: combatant(1, Qty::ONE, 4, 4, vec![]),
         target: AttackTarget::Player(1),

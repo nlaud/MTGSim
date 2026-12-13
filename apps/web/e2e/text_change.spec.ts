@@ -32,7 +32,6 @@ test('a text-changing spell asks for the word to replace and then the new word',
   await takeSeat(page, me);
 
   await clickHandCard(page, 'Synthetic Dye');
-  // The permanent to change is clicked on the table.
   const brute = page.locator('.viewer-seat-area .bf-tile.target-legal', {
     hasText: 'Synthetic Brute',
   });
@@ -48,7 +47,6 @@ test('a text-changing spell asks for the word to replace and then the new word',
   await takeScreenshot(page, 'text-change-old-word.png');
   await dialog.getByRole('button', { name: 'Red' }).click();
 
-  // The second answer is the word that takes its place, and it cannot be the first one.
   await expect(dialog).toBeVisible({ timeout: 10000 });
   await expect(dialog.getByRole('button', { name: 'Red' })).toHaveCount(0);
   await takeScreenshot(page, 'text-change-new-word.png');

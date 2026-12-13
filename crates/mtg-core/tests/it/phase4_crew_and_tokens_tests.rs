@@ -1,5 +1,3 @@
-//! Crewing asks which creatures to tap, and tokens carry the abilities they are created with.
-
 use mtg_core::decision::{Decision, DecisionRequest};
 use mtg_core::game::Game;
 use mtg_core::object::{ObjectKind, ObjectState, PlayerId};
@@ -121,7 +119,6 @@ fn crew_asks_which_creatures_to_tap() {
     assert_eq!(power, 1);
     assert_eq!(options.len(), 2);
 
-    // Backing out leaves everything as it was.
     game.submit(Decision::CancelCast).expect("cancel");
     assert!(matches!(
         game.pending_request,
@@ -135,7 +132,6 @@ fn crew_asks_which_creatures_to_tap() {
     })
     .expect("activate crew again");
 
-    // Too little power is refused, and so is a creature that is not an option.
     assert!(
         game.submit(Decision::ChooseCrew {
             choices: Vec::new()
@@ -150,7 +146,6 @@ fn crew_asks_which_creatures_to_tap() {
     assert!(game.battlefield.find(b_id).is_some_and(|g| g.state.tapped));
     assert!(game.battlefield.find(a_id).is_some_and(|g| !g.state.tapped));
     assert_eq!(game.stack.runs.len(), 1);
-    // The activation is in the game log.
     assert!(
         game.full_log()
             .iter()
@@ -218,10 +213,8 @@ fn a_token_has_the_abilities_it_is_created_with() {
     let ObjectKind::Token(def) = &token.state.kind else {
         unreachable!();
     };
-    // A token is named for its subtypes, without the word "token".
     assert_eq!(def.name, "Vehicle");
     assert_eq!(def.abilities.len(), 2);
-    // The static ability of the token applies as well.
     assert!(
         game.compute_characteristics(token)
             .keywords

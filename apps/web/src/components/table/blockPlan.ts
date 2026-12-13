@@ -5,25 +5,17 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Qty } from '../../generated/Qty';
 import type { PendingPart } from './types';
 
-/**
- * A block the defending player has picked but not declared yet. Each block takes its own
- * attackers from an attacking pile, unless it `joins` another block: then it blocks that
- * block's attackers too, so creatures from several piles can block one attacker together.
- */
 export interface PendingBlock {
-  /** Stays the same while the block is pending, so its tiles and arrows keep their place. */
   id: number;
   blocker: GroupId;
   blockers: Qty;
   attacker: GroupId;
   attackers: Qty;
-  /** The block whose attackers this one blocks as well. */
   joins: number | null;
 }
 
 type AnyGroup = GroupView | Group;
 
-/** The blocks as the game takes them: a joining block names its block by index. */
 export function toAssignments(blocks: readonly PendingBlock[]): BlockAssignment[] {
   const index = new Map(blocks.map((b, i) => [b.id, i]));
   return blocks.map((b) => ({
@@ -35,10 +27,6 @@ export function toAssignments(blocks: readonly PendingBlock[]): BlockAssignment[
   }));
 }
 
-/**
- * Takes one block back. The blocks that joined it keep blocking its attackers: the first of
- * them takes the attackers over, and the others join that one.
- */
 export function removeBlock(blocks: readonly PendingBlock[], id: number): PendingBlock[] {
   const rest = blocks.filter((b) => b.id !== id);
   const heir = rest.find((b) => b.joins === id);
@@ -50,7 +38,6 @@ export function removeBlock(blocks: readonly PendingBlock[], id: number): Pendin
   });
 }
 
-/** Blockers of a pile that no block uses yet. */
 export function freeBlockers(blocks: readonly PendingBlock[], blocker: AnyGroup): bigint {
   const used = blocks
     .filter((b) => b.blocker === blocker.id)
@@ -58,10 +45,6 @@ export function freeBlockers(blocks: readonly PendingBlock[], blocker: AnyGroup)
   return BigInt(blocker.qty) - used;
 }
 
-/**
- * Attackers of a pile that no block has taken yet. A single attacker can always take another
- * block, so it counts as one.
- */
 export function attackersLeft(blocks: readonly PendingBlock[], attacker: AnyGroup): bigint {
   const pile = BigInt(attacker.qty);
   if (pile <= 1n) return 1n;
@@ -71,21 +54,14 @@ export function attackersLeft(blocks: readonly PendingBlock[], attacker: AnyGrou
   return pile - taken;
 }
 
-/** The key of the tile that shows the blockers of a block. */
 export const blockerPartKey = (id: number) => `block-${id.toString()}`;
-/** The key of the tile that shows the attackers a block took from their pile. */
 export const blockedPartKey = (id: number) => `blocked-${id.toString()}`;
 
-/** The block that a part tile shows, if it shows one. */
 export function blockOfPart(part: PendingPart | undefined): number | null {
   const match = part ? /^(?:block|blocked)-(\d+)$/.exec(part.key) : null;
   return match?.[1] === undefined ? null : Number(match[1]);
 }
 
-/**
- * The tiles that blocks split off their piles: the blockers of each block, and the attackers
- * each block takes from a pile. A single attacker stays one tile whatever blocks it.
- */
 export function blockParts(
   blocks: readonly PendingBlock[],
   battlefield: readonly AnyGroup[],
@@ -104,7 +80,6 @@ export function blockParts(
   return parts;
 }
 
-/** The tile a block points at: the attackers it took from a pile, or the single attacker. */
 export function blockedPart(
   blocks: readonly PendingBlock[],
   block: PendingBlock,

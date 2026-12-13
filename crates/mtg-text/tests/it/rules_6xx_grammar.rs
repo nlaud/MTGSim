@@ -1,7 +1,3 @@
-//! Parser tests for clauses added for the rules of chapter 6: state triggers, triggers on a
-//! player losing, tapping for mana, "Cast this spell only during" and "Activate only as an
-//! instant". Every card here is invented, and its wording is invented too.
-
 use mtg_ir::ability::ActivationRestriction;
 use mtg_ir::continuous::{CastTiming, ContinuousModification};
 use mtg_ir::trigger::{EventPattern, Trigger};

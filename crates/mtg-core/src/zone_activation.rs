@@ -1,7 +1,3 @@
-//! Activated abilities that work from the graveyard (rule 113.6j): an ability with a cost that
-//! can't be paid while the object is on the battlefield, such as exiling the card from the
-//! graveyard, works from any zone in which the cost can be paid.
-
 use crate::decision::{Decision, DecisionError, PriorityAction};
 use crate::game::{Game, PendingActivation, PendingCast};
 use crate::object::{GroupId, ObjectKind, TargetChoice};
@@ -13,7 +9,6 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::Value;
 
 impl Game {
-    /// The abilities of cards in the graveyard of `seat` that the seat may activate now.
     pub(crate) fn graveyard_activation_actions(&self, seat: usize) -> Vec<PriorityAction> {
         use crate::turn::Step;
         let sorcery_timing = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
@@ -79,7 +74,6 @@ impl Game {
         actions
     }
 
-    /// Starts activating an ability of a card in the graveyard.
     pub(crate) fn begin_zone_activation(
         &mut self,
         seat: usize,
@@ -135,7 +129,6 @@ impl Game {
         Ok(())
     }
 
-    /// Pays the costs of an ability of a card in the graveyard once its targets are chosen.
     pub(crate) fn finish_zone_activation(
         &mut self,
         seat: usize,

@@ -1,15 +1,10 @@
-//! Card name normalization, folding, and indexing.
-
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-/// Checks if a card layout represents non-deck entities (tokens, emblems, etc.)
-/// that should never be indexed as deckable cards.
 pub fn is_ignored_layout(layout: &str) -> bool {
     IGNORED_LAYOUTS.contains(&layout)
 }
 
-/// The Scryfall layouts of the objects that are not cards a player can play.
 pub const IGNORED_LAYOUTS: &[&str] = &[
     "token",
     "double_faced_token",
@@ -20,13 +15,9 @@ pub const IGNORED_LAYOUTS: &[&str] = &[
     "vanguard",
 ];
 
-/// Normalizes and folds a card name for case-insensitive, diacritic-insensitive,
-/// and separator-insensitive lookup.
 pub fn fold_name(name: &str) -> String {
-    // 1. NFKD decomposition and strip combining marks
     let nfkd: String = name.nfkd().filter(|&c| !is_combining_mark(c)).collect();
 
-    // 2. Normalize curly apostrophes, quotes, and slashes
     let mut cleaned = String::with_capacity(nfkd.len());
     for c in nfkd.chars() {
         match c {
@@ -36,14 +27,11 @@ pub fn fold_name(name: &str) -> String {
         }
     }
 
-    // 3. Normalize face separators: replace sequences of slashes (e.g. ///, //, /)
-    // with " // " while collapsing surrounding spaces.
     let mut normalized_slashes = String::with_capacity(cleaned.len());
     let chars: Vec<char> = cleaned.chars().collect();
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '/' {
-            // Skip any consecutive slashes or spaces
             while i < chars.len() && (chars[i] == '/' || chars[i].is_whitespace()) {
                 i += 1;
             }
@@ -54,7 +42,6 @@ pub fn fold_name(name: &str) -> String {
         }
     }
 
-    // 4. Lowercase and collapse consecutive whitespace
     let lower = normalized_slashes.to_lowercase();
     let words: Vec<&str> = lower.split_whitespace().collect();
     words.join(" ")

@@ -15,15 +15,12 @@ use std::fmt;
 pub struct PlacedSticker {
     pub sticker: mtg_ir::sticker::StickerDef,
     pub position: usize,
-    /// When the sticker got its place in the timestamp order (rule 613.7k).
     #[serde(default)]
     #[ts(skip)]
     pub stamp: Stamp,
 }
 
 impl ObjectState {
-    /// Takes over the stickers of an object that became part of this one (rules 123.5a, 123.5b).
-    /// All of them get a new timestamp, in the order they were put on (rule 613.7k).
     pub(crate) fn add_stickers(&mut self, stickers: Vec<PlacedSticker>) {
         self.stickers.extend(stickers);
         self.stickers.sort_by_key(|placed| placed.stamp.0);
@@ -33,14 +30,11 @@ impl ObjectState {
     }
 }
 
-/// The timestamp of the keyword counters of each kind on an object, with the number of them
-/// when it was given (rule 613.7c). Like [`Stamp`], it takes no part in equality.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CounterStamps(pub Vec<(mtg_ir::keyword::KeywordId, Qty, u64)>);
 
 impl CounterStamps {
-    /// The number of counters of a kind and their timestamp, when they have one.
     pub fn get(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<(Qty, u64)> {
         let entry = self.0.iter().find(|e| e.0 == keyword)?;
         Some((entry.1.clone(), entry.2))
@@ -59,7 +53,6 @@ impl std::hash::Hash for CounterStamps {
     fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
 }
 
-/// Player / seat index in the game.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -79,7 +72,6 @@ impl fmt::Display for PlayerId {
     }
 }
 
-/// Unique identifier for a counted group in a zone.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -99,7 +91,6 @@ impl fmt::Display for GroupId {
     }
 }
 
-/// The kind of an ability on the stack (rule 113.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -108,7 +99,6 @@ pub enum AbilityKind {
     Triggered,
 }
 
-/// An ability on the stack (rules 113.7, 602, 603).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -157,7 +147,6 @@ pub struct ExileLink {
     pub copy: Option<u64>,
 }
 
-/// The nature of an object: a card from the catalog or a token definition.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -167,7 +156,6 @@ pub enum ObjectKind {
     Ability(AbilityOnStack),
 }
 
-/// A target chosen when casting a spell or activating an ability.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -178,9 +166,6 @@ pub enum TargetChoice {
     Player(PlayerId),
 }
 
-/// When an object got its place in the timestamp order (rule 613.7). Zero means it has not got
-/// one yet. Two objects that differ only in their timestamp are still identical for merging into
-/// one pile, so the stamp never takes part in equality; a pile keeps the earliest one.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Stamp(pub u64);
@@ -197,8 +182,6 @@ impl std::hash::Hash for Stamp {
     fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
 }
 
-/// The bit of `ObjectState::unlocked` that marks a Room card on the battlefield: a Room
-/// permanent has only its unlocked halves (rule 709.5), a Room card elsewhere has both (709.4).
 pub const ROOM_PERMANENT: u8 = 4;
 
 /// The full state that decides whether two objects are identical.
@@ -320,7 +303,6 @@ pub struct ObjectState {
     /// battlefield and is not a copiable value.
     #[serde(default)]
     pub solved: bool,
-    /// The prepared designation of a permanent with a prepare spell (rule 723.3a).
     #[serde(default)]
     pub prepared: bool,
     /// A copy of a prepare spell that waits in exile for as long as its permanent is prepared
@@ -437,7 +419,6 @@ pub struct MeldInfo {
 }
 
 impl ObjectState {
-    /// Whether any kind of counter is on the object (rule 122.1).
     pub fn has_counters(&self) -> bool {
         self.counters.values().any(|q| !q.is_zero())
     }
@@ -463,15 +444,12 @@ impl ObjectState {
         ids
     }
 
-    /// The primary commander index represented by this object, if any (rules 903.3, 903.3b, 903.3c).
     pub fn commander_id(&self) -> Option<usize> {
         self.commander
             .or_else(|| self.melded.as_ref().and_then(|m| m.other_commander))
             .or_else(|| self.merged.iter().find_map(|c| c.commander))
     }
 
-    /// Forgets which face or half was chosen when casting, as the object leaves the stack or
-    /// battlefield for another zone (rules 709.4, 712.8a, 718.3).
     pub fn reset_face(&mut self) {
         self.current_face = 0;
         self.cast_prototyped = false;
@@ -482,18 +460,12 @@ impl ObjectState {
         self.on_an_adventure = false;
     }
 
-    /// Makes this the new object a card becomes as it moves to another zone (rule 400.7). It
-    /// has no memory of its old one: no status, damage, counters, combat role, attachment,
-    /// controller other than its owner, or choices made while casting it. Its card, owner and
-    /// whether it is a copy stay.
     pub fn become_new_object(&mut self) {
         let old = std::mem::replace(self, Self::new_card(String::new(), self.owner));
         self.kind = old.kind;
         self.is_copy = old.is_copy;
         self.commander = old.commander;
         self.pregame_color = old.pregame_color;
-        // Stickers follow an object between public zones (rules 123.5 and 400.7m). A move
-        // into a hidden zone takes them off.
         self.stickers = old.stickers;
     }
 
@@ -745,7 +717,6 @@ pub struct Group {
 }
 
 impl Group {
-    /// The number of objects in this group, at most `i32::MAX`.
     pub fn copies(&self) -> i32 {
         self.qty
             .to_i64()
@@ -773,7 +744,6 @@ impl Group {
 }
 
 impl crate::game::Game {
-    /// Counts distinct two-color pairs among battlefield permanents matching `filter` (rule 105.5).
     pub(crate) fn count_color_pairs(
         &self,
         filter: &mtg_ir::filter::Filter,
@@ -801,7 +771,6 @@ impl crate::game::Game {
         Qty::from(pairs.len())
     }
 
-    /// Resolves dynamic `Cost::ManaCostOf` references (rule 107.3h: X is 0 unless on the stack).
     pub(crate) fn resolve_effect_costs(
         &self,
         costs: &[mtg_ir::cost::Cost],

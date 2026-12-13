@@ -9,7 +9,6 @@ use crate::obj_ref::PlayerRef;
 use crate::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
-/// Characteristics of a card face (rule 201).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -30,16 +29,12 @@ pub struct CardFace {
     pub enchant_filter: Option<crate::filter::Filter>,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
-    /// The line of rules text each ability came from, one per ability (empty when unknown).
     #[serde(default)]
     pub ability_texts: Vec<String>,
-    /// The rooms of a dungeon card, topmost first (rule 309.4). Empty for any other card.
     #[serde(default)]
     pub rooms: Vec<DungeonRoom>,
 }
 
-/// A room of a dungeon card (rule 309.4): its name, the rooms its arrows point to and the
-/// effects of its room ability.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -47,7 +42,6 @@ pub struct DungeonRoom {
     pub name: String,
     pub exits: Vec<usize>,
     pub effects: Vec<Effect>,
-    /// The words of the room's ability, as the card prints them.
     #[serde(default)]
     pub text: String,
 }
@@ -67,9 +61,6 @@ impl CardFace {
         )
     }
 
-    /// Creates an inert fallback face that preserves what the type line and card frame say:
-    /// card types, supertypes, subtypes, mana cost, power, toughness, loyalty, and defense.
-    /// Basic land types receive their intrinsic mana ability under rule 305.6.
     #[allow(clippy::too_many_arguments)]
     pub fn inert_typed(
         name: &str,
@@ -84,7 +75,6 @@ impl CardFace {
     ) -> Self {
         let mut abilities = Vec::new();
 
-        // Basic land intrinsic mana ability (rule 305.6)
         if card_types.contains(&CardType::Land) {
             for sub in &subtypes {
                 let lower = sub.to_lowercase();
@@ -198,7 +188,6 @@ impl CardFace {
         colors
     }
 
-    /// Whether this face has a static ability choosing a color before the game begins (rule 903.4b).
     pub fn has_pregame_color_choice(&self) -> bool {
         self.abilities.iter().any(|ab| {
             matches!(
@@ -211,8 +200,6 @@ impl CardFace {
         })
     }
 
-    /// Colors in this face's color identity (rules 903.4 and 903.4c): mana symbols in its mana cost
-    /// and non-reminder rules text, plus characteristic-defining color abilities.
     pub fn color_identity(&self) -> Vec<crate::mana::Color> {
         use crate::continuous::ContinuousModification;
         use crate::filter::Filter;
@@ -282,7 +269,6 @@ impl CardFace {
 
         if !is_basic {
             for text in &self.ability_texts {
-                // Ignore reminder text in parentheses (rule 903.4c).
                 let mut stripped = String::with_capacity(text.len());
                 let mut in_paren = false;
                 for ch in text.chars() {
@@ -366,8 +352,6 @@ impl CardFace {
                         if let Some(mode) = modes.modes.get(idx) {
                             targets.extend(mode.targets.iter().cloned());
                             for mode_eff in &mode.effects {
-                                // A parsed mode lists the targets of its effects in `targets`
-                                // too, and a target is asked for once.
                                 if let Some(spec) = mode_eff.target_spec()
                                     && !mode.targets.contains(spec)
                                 {
@@ -397,12 +381,6 @@ impl CardFace {
             || self.spell_effects().iter().any(|e| e.references_x())
     }
 
-    /// Combines two split card faces into one combined set of characteristics (Rule 709.4).
-    /// For two halves that share one permanent type line with the Room subtype (rule 709.5):
-    /// the face the permanent has for each set of unlocked halves, indexed by bit 0 for the left
-    /// half and bit 1 for the right. A locked half gives no name, mana cost or rules text
-    /// (rule 709.5), and both halves share the types of the type line (rule 709.5a). Returns an
-    /// empty list for any other pair.
     pub fn room_faces(left: &CardFace, right: &CardFace) -> Vec<CardFace> {
         let is_room = |f: &CardFace| {
             f.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Room"))
@@ -515,7 +493,6 @@ impl CardFace {
     }
 }
 
-/// The texts of `count` abilities, with empty text where none is known.
 fn pad_texts(texts: &[String], count: usize) -> Vec<String> {
     (0..count)
         .map(|i| texts.get(i).cloned().unwrap_or_default())

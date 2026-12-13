@@ -68,7 +68,6 @@ test('an ability that works from the graveyard has an Activate button in the sec
   await passOnce(page);
   await expect(tile(page, 'viewer', 'Synthetic Mourner')).toBeVisible({ timeout: 10000 });
 
-  // The creature dies to its own sacrifice ability, so the card lands in the graveyard.
   const view = (await currentView(page)) as FullView;
   const mourner = view.battlefield[0];
   if (!mourner) throw new Error('The creature did not enter');
@@ -88,7 +87,6 @@ test('an ability that works from the graveyard has an Activate button in the sec
   await takeScreenshot(page, 'graveyard-activate.png');
   const life = async () => ((await currentView(page)) as FullView).players[me]?.life ?? '0';
   const before = await life();
-  // Dragging the card out of the second hand activates its ability, as it casts a spell.
   const box = await card.boundingBox();
   if (!box) throw new Error('The card has no layout');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -157,7 +155,6 @@ test('the player picks a sticker from the sheet, then clicks the permanent on th
   await sheet.getByRole('radio', { name: /Name sticker: Mighty/ }).click();
   await sheet.getByRole('button', { name: /Confirm/ }).click();
 
-  // The permanent gets the sticker when the player clicks it on the table.
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText(/Click the permanent that gets the sticker/)).toBeVisible();
   await takeScreenshot(page, 'sticker-pick-on-table.png');

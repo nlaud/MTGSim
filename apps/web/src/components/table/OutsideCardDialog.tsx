@@ -7,16 +7,11 @@ import { cardPicture } from './cardPicture';
 import { TableDialog } from './TableDialog';
 
 export interface OutsideCardDialogProps {
-  /** The cards of the sideboard that match what the effect asks for. */
   cards: OutsideCardOption[];
   cardCache?: Record<string, CardDetail>;
   onConfirm: (choiceIndex: number) => void;
 }
 
-/**
- * Asks which card to take from outside the game, with the matching cards of the sideboard
- * listed (rule 108.3b).
- */
 export function OutsideCardDialog({ cards, cardCache = {}, onConfirm }: OutsideCardDialogProps) {
   const [selected, setSelected] = useState<number | null>(null);
 

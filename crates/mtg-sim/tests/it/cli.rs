@@ -1,5 +1,3 @@
-//! End to end tests of the `mtg-sim` binary against a fake-scryfall database and invented decks.
-
 use crate::common;
 
 use common::{TestContext, balanced_deck, setup_test_environment};
@@ -78,7 +76,6 @@ async fn two_seat_run_writes_every_output_file() {
     assert!(result.status.success(), "stderr: {}", text(&result.stderr));
     assert!(text(&result.stderr).contains("games 24/24"));
 
-    // stdout is the summary.
     let stdout: serde_json::Value = serde_json::from_slice(&result.stdout).expect("json stdout");
     assert_eq!(stdout["run"]["games"], 24);
     assert_eq!(stdout["stats"]["decks"].as_array().unwrap().len(), 2);
@@ -107,21 +104,17 @@ async fn two_seat_run_writes_every_output_file() {
     let lines: Vec<&str> = games.lines().collect();
     assert_eq!(lines.len(), 25);
     assert!(lines[1].starts_with("0,"));
-    // A game without an engine error has an empty error message after its link.
     assert!(lines[0].ends_with(",link,error_message"));
     assert!(lines[1].ends_with("http://127.0.0.1:7878/replays?run=two&game=0,"));
 
     let pack = PackReader::open(out.join("replays.mtgpack")).unwrap();
     assert_eq!(pack.index().len(), 24);
     assert_eq!(pack.header().deck_table.len(), 2);
-    // The replays name the decks as their files do: by the name inside a deck file, else by
-    // the file name.
     assert_eq!(
         pack.header().deck_names,
         vec!["Synthetic Balanced", "synthetic-green"]
     );
 
-    // Same seed gives the same statistics.
     let again = ctx._tmp.path().join("runs").join("again");
     let second = sim(
         &ctx,
@@ -158,7 +151,6 @@ async fn two_seat_run_writes_every_output_file() {
         std::fs::read_to_string(again.join("games.csv")).unwrap()
     );
 
-    // Replay export: both formats.
     let mtgr = ctx._tmp.path().join("g3.mtgr");
     let json = ctx._tmp.path().join("g3.json");
     for target in [&mtgr, &json] {
@@ -243,7 +235,6 @@ async fn three_seat_pool_run_has_matchup_matrix_and_keep_filter() {
         .count();
     assert_eq!(linked, 5);
 
-    // A filter that matches nothing keeps nothing.
     let none = ctx._tmp.path().join("none");
     let result = sim(
         &ctx,
@@ -311,7 +302,6 @@ async fn bad_input_is_reported() {
         assert!(!result.status.success(), "{args:?} should fail");
         assert!(text(&result.stderr).contains("error:"), "{args:?}");
     }
-    // The invented cards are not legal in a real format.
     let result = sim(
         &ctx,
         &["run", "--deck", "synthetic-green", "--format", "standard"],
@@ -370,11 +360,9 @@ async fn a_stdio_bot_plays_in_a_run() {
     assert!(bots.iter().any(|b| b.starts_with("stdio:")), "{bots:?}");
     assert!(bots.contains(&"heuristic"), "{bots:?}");
 
-    // The stdio process answered, so the games have real decisions from both seats.
     let games = std::fs::read_to_string(out.join("games.csv")).unwrap();
     assert_eq!(games.lines().count(), 5);
 
-    // A command that cannot be given at all, or a missing command, is reported.
     let result = sim(
         &ctx,
         &["run", "--deck", "synthetic-balanced", "--bot", "stdio:"],

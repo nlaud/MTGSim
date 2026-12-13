@@ -3,7 +3,6 @@ use mtg_core::{
 };
 use std::sync::Arc;
 
-/// Two triggers of one source on the same event are offered with their own rules text (603.3b).
 #[test]
 fn order_triggers_request_names_each_ability_by_its_text() {
     let face = mtg_text::parse_card(
@@ -88,8 +87,6 @@ fn order_triggers_request_names_each_ability_by_its_text() {
     assert!(groups.iter().all(|g| g.source_name == "Test Twin"));
 }
 
-/// A trigger an Aura grants is offered with its own text, the part of the Aura's text in
-/// quotes, not a description (rule 603.3b).
 #[test]
 fn order_triggers_request_names_a_granted_trigger_by_its_text() {
     let face = mtg_text::parse_card(

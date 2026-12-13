@@ -11,11 +11,6 @@ export interface LoopControlsProps {
   disabled?: boolean | undefined;
 }
 
-/**
- * Loop recording and repetition controls for shortcut execution (rule 733).
- * Floats in the bottom right corner of the battlefield as a collapsed round icon,
- * expanding on hover or focus into a compact control panel.
- */
 export function LoopControls({
   isRecording = false,
   onStartRecording,
@@ -145,7 +140,6 @@ export function LoopControls({
             aria-label={buttonLabel}
             title={buttonLabel}
           >
-            {/* The count is in the field above, so the narrow panel shows a short label. */}
             Repeat
           </button>
         </form>

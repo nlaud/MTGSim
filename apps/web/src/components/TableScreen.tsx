@@ -149,14 +149,9 @@ import type { Picked } from './table/boardPick';
 import { opponentSeatsInTurnOrder } from './table/multiplayerLayout';
 import { isChapterChoice } from './table/faceChoice';
 import './table/table.css';
+import { ignoreFailure } from '../ignoreFailure';
 
-/**
- * How long a decision waits for the messages of every socket before it shows anyway. Every socket
- * gets every decision, so only a stuck one runs this out. The wait must outlast a busy server,
- * since a view that shows without the others plays no animation.
- */
 const BATCH_WAIT_MS = 2000;
-/** How long a new phase or step stays on screen before auto pass moves on. */
 const PHASE_HOLD_MS = 220;
 
 function sleep(ms: number): Promise<void> {
@@ -166,7 +161,6 @@ function sleep(ms: number): Promise<void> {
 type FullMessage = Extract<ServerMessage, { type: 'fullView' }>;
 type SeatMessage = Extract<ServerMessage, { type: 'seatView' }>;
 
-/** The messages of one decision, from the full socket and each seat socket. */
 interface Batch {
   index: number;
   full: FullMessage | null;
@@ -174,21 +168,13 @@ interface Batch {
   timer: number | null;
 }
 
-/** A land the player clicked to play, waiting for the view that shows it on the battlefield. */
 interface PendingMove {
-  /** The hand card key of the clicked card. */
   key: string;
   seat: number;
-  /** The card id of the land, to find its battlefield tile. */
   cardId: string;
-  /** The decision index when the land was clicked. */
   afterIndex: number;
 }
 
-/**
- * Says which choice the table waits for when it is not a priority. The engine remembers who had
- * priority while a spell resolves, so this text takes precedence over that name.
- */
 function choiceText(
   request: DecisionRequest | null,
   names: string[],
@@ -203,7 +189,6 @@ function choiceText(
     case 'openingHandActions':
       return `${name} takes opening-hand actions`;
     case 'discardToHandSize':
-      // A discard in the cleanup step is down to hand size; any other comes from a spell.
       return inCleanup ? `${name} discards to hand size` : `${name} discards cards`;
     case 'assignCombatDamage':
       return `${name} assigns combat damage`;
@@ -302,20 +287,16 @@ function choiceText(
   }
 }
 
-/** Serial numbers for card keys that only live for one render. */
 function serialFrom(start: number): () => number {
   let next = start;
   return () => next++;
 }
 
 interface ActiveGameScreenProps {
-  /** Leaves the game for the new game screen. */
   onLeaveGame?: (() => void) | undefined;
   gameId?: string | undefined;
   onError?: ((msg: string) => void) | undefined;
-  /** Goes on in another game, such as a rewound copy, from the same point of view. */
   onSwitchGame?: ((newGameId: string, pov: PointOfView) => void) | undefined;
-  /** The point of view the game opens with. */
   initialPov?: PointOfView | undefined;
   readOnly?: boolean | undefined;
   readOnlyFrame?: ReplayFrameResponse | null | undefined;
@@ -337,8 +318,6 @@ function ActiveGameScreen({
   replayControls,
 }: ActiveGameScreenProps) {
   useSidewaysWheel();
-  // The sockets live as long as the game screen. A new error callback from the parent must
-  // not close and reopen them, so the socket effect reads the callback through a ref.
   const onErrorRef = useRef(onError);
   useEffect(() => {
     onErrorRef.current = onError;
@@ -351,16 +330,11 @@ function ActiveGameScreen({
   const [internalPov, setInternalPov] = useState<PointOfView>(initialPov);
   const pov = readOnly && readOnlyPov !== undefined ? readOnlyPov : internalPov;
 
-  // Game Views
   const [fullView, setFullView] = useState<FullView | null>(null);
   const [fullRequest, setFullRequest] = useState<DecisionRequest | null>(null);
   const [seatViews, setSeatViews] = useState<Record<number, SeatView>>({});
   const [seatRequests, setSeatRequests] = useState<Record<number, DecisionRequest | null>>({});
 
-  // Full control (Control+Shift) stops auto pass, so a player gets every priority.
-  // Each player has their own. The toggle belongs to the seat on view, and in Sandbox
-  // to the seat that must decide (or the active player). The socket handler reads the
-  // settings through a ref.
   const controlSeat =
     pov === 'sandbox'
       ? fullRequest && 'seat' in fullRequest
@@ -373,8 +347,6 @@ function ActiveGameScreen({
     fullControlRef.current = fullControl;
   }, [fullControl]);
 
-  // A seat that always puts its commander into the command zone is answered by the client, like
-  // auto pass. The socket handler reads the setting through a ref.
   const [alwaysCommandZone, setAlwaysCommandZone] = useState<Record<number, boolean>>({});
   const alwaysCommandZoneRef = useRef(alwaysCommandZone);
   useEffect(() => {
@@ -383,39 +355,32 @@ function ActiveGameScreen({
   const toggleAlwaysCommandZone = (seat: number) => {
     setAlwaysCommandZone((current) => ({ ...current, [seat]: current[seat] !== true }));
   };
-  // The seat that is asked to confirm that it concedes.
   const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
 
-  // The order of each seat's hand, one key per card. The engine keeps hands unordered,
-  // so the order lives here and survives point-of-view changes. The ref mirrors the
-  // state so socket handlers can update it in place.
-  const [handOrders, setHandOrders] = useState<Record<number, string[]>>({});
-  const handOrdersRef = useRef<Record<number, string[]>>({});
+  const [handOrders, setHandOrders] = useState<ReadonlyMap<number, string[]>>(new Map());
+  const handOrdersRef = useRef<ReadonlyMap<number, string[]>>(new Map());
   const leavingKeysRef = useRef<Record<number, Set<string>>>({});
   const nextCardSerialRef = useRef(0);
 
-  /** Brings every known hand order up to date with the hands in a view. */
   const syncHandOrders = useCallback((view: FullView | SeatView) => {
     let changed = false;
-    const orders = { ...handOrdersRef.current };
+    const orders = new Map(handOrdersRef.current);
     for (const player of view.players) {
       if (!('hand' in player) || !Array.isArray(player.hand)) {
         continue;
       }
       const groups = player.hand.map((g) => ({ id: g.id, qty: g.qty }));
-      const previous = orders[player.seat] ?? [];
+      const previous = orders.get(player.seat) ?? [];
       if (orderMatchesHand(previous, groups)) {
         continue;
       }
       const leaving = leavingKeysRef.current[player.seat] ?? new Set<string>();
       const next = reconcileHandOrder(previous, groups, leaving, () => nextCardSerialRef.current++);
       if (next) {
-        orders[player.seat] = next;
-        // Keys that left the hand are done; drop them from the leaving list.
+        orders.set(player.seat, next);
         leavingKeysRef.current[player.seat] = new Set([...leaving].filter((k) => next.includes(k)));
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        delete orders[player.seat];
+        orders.delete(player.seat);
       }
       changed = true;
     }
@@ -426,7 +391,7 @@ function ActiveGameScreen({
   }, []);
 
   const reorderHand = (seat: number, order: string[]) => {
-    handOrdersRef.current = { ...handOrdersRef.current, [seat]: order };
+    handOrdersRef.current = new Map(handOrdersRef.current).set(seat, order);
     setHandOrders(handOrdersRef.current);
   };
 
@@ -434,14 +399,11 @@ function ActiveGameScreen({
     leavingKeysRef.current[seat] = new Set([...(leavingKeysRef.current[seat] ?? []), ...keys]);
   };
 
-  // Card cache
   const [cardCache, setCardCache] = useState<Record<string, CardDetail>>({});
   const fetchedCardsRef = useRef<Set<string>>(new Set());
-  // Token art printings by token definition, fetched once per definition.
   const [tokenArt, setTokenArt] = useState<Record<string, string | null>>({});
   const fetchedTokensRef = useRef<Set<string>>(new Set());
 
-  // Interactive UI state
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
   const closeZoom = useCallback(() => {
     setZoomState(null);
@@ -449,29 +411,22 @@ function ActiveGameScreen({
   const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
 
-  // Ability menu and Why inspector state
   const [abilityMenuId, setAbilityMenuId] = useState<GroupId | null>(null);
   const [whyInspectorPermanent, setWhyInspectorPermanent] = useState<GroupView | Group | null>(
     null,
   );
 
-  // Hovered stack item for arrows
   const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
 
-  // Targeting state
   const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
-  // The permanents picked on the board for a sacrifice or crew cost, for one question: a new
-  // question starts with nothing picked.
   const [pickedFor, setPickedFor] = useState<{ index: number; picked: Map<GroupId, Qty> }>({
     index: -1,
     picked: new Map(),
   });
-  // How a spell divides its amount among the targets, for one question (rule 601.2d).
   const [divisionFor, setDivisionFor] = useState<{ index: number; parts: number[] }>({
     index: -1,
     parts: [],
   });
-  // The pile that is choosing how many of its objects a sacrifice or crew cost takes.
   const [pickPile, setPickPile] = useState<{
     groupId: GroupId;
     name: string;
@@ -479,11 +434,9 @@ function ActiveGameScreen({
     initial: Qty;
   } | null>(null);
 
-  // Combat declarations state
   const [pendingAttacks, setPendingAttacks] = useState<
     Map<GroupId, { qty: Qty; defender: AttackTarget }>
   >(new Map());
-  // The pile that is choosing how many of its objects attack or block.
   const [pileDialog, setPileDialog] = useState<
     | {
         kind: 'attack';
@@ -500,38 +453,26 @@ function ActiveGameScreen({
         attackerName: string;
         freeBlockers: Qty;
         attackers: Qty;
-        /** The block whose attackers this one joins: their number is set. */
         joins: number | null;
       }
     | null
   >(null);
   const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
-  // A single creature picked to attack while there is more than one player to attack. It
-  // attacks the player clicked next.
   const [aimingAttackerId, setAimingAttackerId] = useState<GroupId | null>(null);
-  // The priority line, the seat the viewer waits for, and the seat whose header shows it must
-  // decide, as last shown outside of auto pass.
   const [heldStatus, setHeldStatus] = useState<{
     priority: string | null;
     waiting: number | null;
     decider: number | null;
   }>({ priority: null, waiting: null, decider: null });
-  // A choice of cards in hand, confirmed from the pass control.
   const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
-  // The decision at which the damage division went out. Its window closes at once, before
-  // the game answers and the damage plays.
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
-  // The decision index of the view the last decision answered. Until the next view comes, that
-  // decision is on its way, and passing again would answer the same request twice.
   const [sentFor, setSentFor] = useState<number | null>(null);
   const nextBlockId = useRef(0);
 
-  // Loop shortcut recording and error state (rule 733)
   const [isRecording, setIsRecording] = useState(false);
   const [namedChoiceError, setNamedChoiceError] = useState<string | null>(null);
   const pendingNamedChoiceRef = useRef(false);
-  // The one message line of the table: why an action was refused or cannot be taken now.
   const { notice, notify } = useTableNotice();
 
   const handleStartRecording = () => {
@@ -547,7 +488,6 @@ function ActiveGameScreen({
   const handleRepeatRecorded = (times: string) => {
     sendDecision({ action: 'repeatRecorded', times });
   };
-  // Adds blocks of the selected blocker to the plan.
   const addBlocks = (
     blocker: GroupId,
     attacker: GroupId,
@@ -567,14 +507,12 @@ function ActiveGameScreen({
     ]);
   };
 
-  // Color choice modal state
   const [colorChoiceModal, setColorChoiceModal] = useState<{
     options: ManaColor[];
     amount: Qty;
     mode: ChoiceMode;
   } | null>(null);
 
-  // Sockets container
   const socketsRef = useRef<{
     full: WebSocket | null;
     seats: Map<number, WebSocket>;
@@ -583,7 +521,6 @@ function ActiveGameScreen({
     seats: new Map(),
   });
 
-  // Loads a card's details once, for its name and printing.
   const ensureCard = useCallback((oracleId: string) => {
     if (fetchedCardsRef.current.has(oracleId)) {
       return;
@@ -593,12 +530,9 @@ function ActiveGameScreen({
       .then((detail) => {
         setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
       })
-      .catch(() => {
-        // Non-critical if fetch fails
-      });
+      .catch(ignoreFailure);
   }, []);
 
-  // Looks up the art of a token once.
   const ensureToken = useCallback((token: TokenDef) => {
     const key = tokenArtKey(token);
     if (fetchedTokensRef.current.has(key)) {
@@ -609,12 +543,9 @@ function ActiveGameScreen({
       .then((printingId) => {
         setTokenArt((prev) => ({ ...prev, [key]: printingId }));
       })
-      .catch(() => {
-        // A token without art shows its initial, as before.
-      });
+      .catch(ignoreFailure);
   }, []);
 
-  // Extract oracle IDs from a group and trigger fetch
   const extractOracleId = useCallback(
     (g: GroupView | Group) => {
       const kind = g.state.kind;
@@ -622,12 +553,10 @@ function ActiveGameScreen({
         ensureCard(kind.value);
       } else if (kind?.kind === 'token') {
         ensureToken(kind.value);
-        // An emblem shows the card that made it.
         if (kind.value.name === 'Emblem' && kind.value.source) ensureCard(kind.value.source);
       } else if (kind?.kind === 'ability' && kind.value.sourceCardId) {
         ensureCard(kind.value.sourceCardId);
       }
-      // A copy shows the art of what it copies.
       const copied = kind ? copiedArtSource(g) : null;
       if (copied?.kind === 'card') {
         ensureCard(copied.value.oracleId);
@@ -638,7 +567,6 @@ function ActiveGameScreen({
     [ensureCard, ensureToken],
   );
 
-  // Inspect views for any new oracle IDs
   const inspectCardIds = useCallback(
     (view: FullView | SeatView) => {
       view.battlefield.forEach(extractOracleId);
@@ -646,7 +574,6 @@ function ActiveGameScreen({
       view.exile.forEach(extractOracleId);
       view.command.forEach(extractOracleId);
       view.outsideGame.forEach(extractOracleId);
-      // A commander away from the command zone still shows its name in the header.
       view.commanders.forEach((c) => {
         ensureCard(c.cardId);
       });
@@ -665,26 +592,16 @@ function ActiveGameScreen({
 
   const topBarSlot = useContext(TopBarSlotContext);
 
-  // The point of view, mirrored in a ref for the presentation queue below.
   const povRef = useRef<PointOfView>(pov);
   useEffect(() => {
     povRef.current = pov;
   }, [pov]);
 
-  /**
-   * Presentation queue. Every change to what the table shows runs here, one step at a
-   * time: a step that animates (a card moving, the point of view changing) finishes
-   * before the next step starts. So a land glides to the battlefield before the view
-   * follows priority to the next seat.
-   */
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const enqueueStep = useCallback((step: () => void | Promise<void>) => {
-    chainRef.current = chainRef.current.then(step).catch(() => {
-      // A failed step must not stop the steps after it.
-    });
+    chainRef.current = chainRef.current.then(step).catch(ignoreFailure);
   }, []);
 
-  /** A land the player clicked, which glides to the battlefield when its view arrives. */
   const pendingMoveRef = useRef<PendingMove | null>(null);
 
   const onPovChangeRef = useRef(onPovChange);
@@ -709,7 +626,6 @@ function ActiveGameScreen({
     [readOnly],
   );
 
-  /** Changes the point of view after anything already queued has played. */
   const requestPov = useCallback(
     (next: PointOfView) => {
       enqueueStep(() => switchPov(next));
@@ -733,7 +649,6 @@ function ActiveGameScreen({
     let disposed = false;
     const batches = new Map<number, Batch>();
     let appliedIndex = -1;
-    // The full view on screen, to see what each new decision changed.
     let shownFull: FullView | null = null;
 
     const applyFull = (msg: FullMessage) => {
@@ -749,10 +664,6 @@ function ActiveGameScreen({
       syncHandOrders(msg.view);
     };
 
-    /**
-     * Follows the decision: a seat view switches to the seat that must decide next, unless
-     * auto pass is about to pass for that seat. Sandbox keeps its view.
-     */
     const followDecision = async (full: FullMessage) => {
       const request = full.decisionRequest;
       if (
@@ -766,7 +677,6 @@ function ActiveGameScreen({
       }
     };
 
-    /** Shows one decision: the card glide first if the player played a land, then the view follows. */
     const presentBatch = async (batch: Batch) => {
       const apply = () => {
         if (batch.full) {
@@ -779,7 +689,6 @@ function ActiveGameScreen({
 
       const before = shownFull;
       const ordersBefore = handOrdersRef.current;
-      // A land the player clicked flies to the battlefield once this decision shows it.
       const move = pendingMoveRef.current;
       const playing = move !== null && batch.index > move.afterIndex;
       if (playing) {
@@ -787,8 +696,6 @@ function ActiveGameScreen({
       }
       const origin = playing ? capturePlayOrigin(move.key, move.seat, move.cardId) : null;
 
-      // Combat damage plays on the board as it was, so creatures that die still slam and
-      // are hit. The new view, with damage marked and the dead gone, shows after it.
       if (batch.full) {
         const damage = newCombatDamage(
           before?.combatDamageEvents ?? [],
@@ -802,8 +709,6 @@ function ActiveGameScreen({
         }
       }
 
-      // Cards that change zones fly from where they are now. The viewer's played permanent
-      // has its own flight from the hand.
       const zonePlan =
         before && batch.full
           ? planZoneFlights(
@@ -822,14 +727,11 @@ function ActiveGameScreen({
             )
           : null;
 
-      // Piles that split or merge on the battlefield move between their tiles. What leaves
-      // is copied now, while it still shows.
       const regroupPlan =
         before && batch.full
           ? planRegroups(findRegroups(before, batch.full.view), batch.full.view)
           : null;
 
-      // Commit now, so the animations below can measure the new layout.
       const handBefore = measureHand();
       const tilesBefore = measureTiles();
       const tapsBefore = measureShownTaps();
@@ -841,16 +743,14 @@ function ActiveGameScreen({
       const zoneFlights = zonePlan ? playZoneFlights(zonePlan) : Promise.resolve();
       const regroupFlights = regroupPlan ? playRegroups(regroupPlan) : Promise.resolve();
       const after = batch.full?.view ?? null;
-      // Drawn cards fly from the library to the hand. They start with the other flights, so
-      // a drawn card never shows in the hand before its flight hides it.
       let drawFlights = Promise.resolve();
       if (before && after) {
         const draws = findDraws(before, after);
         if (draws.length > 0) {
           const newKeys: Record<number, string[]> = {};
           for (const draw of draws) {
-            const old = new Set(ordersBefore[draw.seat] ?? []);
-            newKeys[draw.seat] = (handOrdersRef.current[draw.seat] ?? []).filter(
+            const old = new Set(ordersBefore.get(draw.seat) ?? []);
+            newKeys[draw.seat] = (handOrdersRef.current.get(draw.seat) ?? []).filter(
               (k) => !old.has(k),
             );
           }
@@ -866,7 +766,6 @@ function ActiveGameScreen({
       }
 
       if (before && after) {
-        // A new phase or step stays on screen a moment, so passing through shows.
         if (
           before.step !== after.step ||
           before.turnNumber !== after.turnNumber ||
@@ -886,7 +785,6 @@ function ActiveGameScreen({
       if (!batch) {
         return;
       }
-      // Older decisions go first, so the table never skips back.
       for (const older of [...batches.keys()].filter((i) => i < index).sort((a, b) => a - b)) {
         flush(older);
       }
@@ -898,15 +796,12 @@ function ActiveGameScreen({
       enqueueStep(() => (disposed ? undefined : presentBatch(batch)));
     };
 
-    /** Collects a message, and flushes its decision once every open socket has reported. */
     const receive = (seat: number | 'full', msg: FullMessage | SeatMessage) => {
       const index = msg.view.decisionIndex;
       if (index < appliedIndex) {
-        return; // Stale
+        return;
       }
       if (index === appliedIndex) {
-        // A late message for a decision already shown, such as a socket that just opened. A
-        // full view that comes after the table stopped waiting for it still says who decides.
         enqueueStep(async () => {
           if (disposed) return;
           if (msg.type === 'fullView') {
@@ -922,7 +817,6 @@ function ActiveGameScreen({
       let batch = batches.get(index);
       if (!batch) {
         const created: Batch = { index, full: null, seats: new Map(), timer: null };
-        // A socket that never reports must not hold the table up.
         created.timer = window.setTimeout(() => {
           flush(index);
         }, BATCH_WAIT_MS);
@@ -943,17 +837,13 @@ function ActiveGameScreen({
       }
     };
 
-    // The server sends an error only in answer to an action it refused: the game goes on.
-    // A game it does not know fails the socket instead.
     const showRefusal = (message: string) => {
-      // A dialog that is open shows its own refusal, since it covers the table.
       if (pendingNamedChoiceRef.current) {
         pendingNamedChoiceRef.current = false;
         setNamedChoiceError(message);
       } else {
         notify(message);
       }
-      // A refused division of damage asks again.
       setDamageSentAt(null);
       setSentFor(null);
     };
@@ -977,7 +867,6 @@ function ActiveGameScreen({
         }
         receive('full', msg);
 
-        // Open a seat socket for each player
         for (let s = 0; s < msg.view.players.length; s++) {
           if (sockets.seats.has(s)) {
             continue;
@@ -998,14 +887,10 @@ function ActiveGameScreen({
                 }
                 receive(s, sMsg);
               }
-            } catch {
-              // Ignore parse errors
-            }
+            } catch {}
           };
         }
-      } catch {
-        // Ignore parse errors
-      }
+      } catch {}
     };
 
     fullWs.onerror = () => {
@@ -1030,22 +915,17 @@ function ActiveGameScreen({
     };
   }, [gameId, readOnly, inspectCardIds, syncHandOrders, enqueueStep, switchPov, notify]);
 
-  // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
     readOnly && readOnlyFrame
       ? readOnlyFrame.decisionRequest
       : (fullRequest ?? Object.values(seatRequests).find(Boolean) ?? null);
 
-  // A replay hides the game over banner on request, to show the final board. The banner of a
-  // later frame shows again.
   const [closedGameOver, setClosedGameOver] = useState<DecisionRequest | null>(null);
 
-  // Cards that only the pending choice names, such as revealed cards of a library.
   useEffect(() => {
     for (const id of cardIdsOfRequest(activeRequest)) ensureCard(id);
   }, [activeRequest, ensureCard]);
 
-  // Active view based on point of view
   const currentView: FullView | SeatView | null =
     readOnly && readOnlyFrame
       ? readOnlyFrame.view
@@ -1053,11 +933,9 @@ function ActiveGameScreen({
         ? fullView
         : (seatViews[pov] ?? fullView);
 
-  // Player names
   const playerCount = currentView ? currentView.players.length : 2;
   const playerNames = Array.from({ length: playerCount }, (_, i) => `Seat ${(i + 1).toString()}`);
 
-  // Send a decision through the appropriate socket
   const sendDecision = useCallback(
     (decision: Decision, isSandbox = false, answers?: number) => {
       if (readOnly) {
@@ -1070,15 +948,11 @@ function ActiveGameScreen({
         return;
       }
 
-      // Normal player decision: route to the seat that must decide
       let targetSeat = currentView?.priorityPlayer ?? currentView?.activePlayer ?? 0;
       if (activeRequest && 'seat' in activeRequest) {
         targetSeat = activeRequest.seat;
       }
 
-      // The decision answers the view the player decided on: the one on screen, unless the
-      // caller decided on another. When the game has moved on before it arrives, such as after
-      // a second press of Space, the server drops it.
       const index = answers ?? currentView?.decisionIndex;
       const message = encodeClientMessage({
         type: 'decision',
@@ -1112,8 +986,6 @@ function ActiveGameScreen({
     };
   }, [currentView, activeRequest]);
 
-  // Auto pass: pass for the seat with priority when MTG Arena would (see shouldAutoPass).
-  // The full socket carries every request, so its decision index keys each pass once.
   const autoPassedIndexRef = useRef<number | null>(null);
   useEffect(() => {
     if (fullView === null || !shouldAutoPass(fullRequest, fullControl, fullView)) {
@@ -1126,7 +998,6 @@ function ActiveGameScreen({
     sendDecision({ action: 'passPriority' }, false, fullView.decisionIndex);
   }, [fullView, fullRequest, fullControl, sendDecision]);
 
-  // The seats that always move their commander answer the command zone question at once.
   const autoAnsweredZoneRef = useRef<number | null>(null);
   useEffect(() => {
     if (
@@ -1143,7 +1014,6 @@ function ActiveGameScreen({
     sendDecision({ action: 'chooseCommandZone', moveIt: true }, false, fullView.decisionIndex);
   }, [fullView, fullRequest, alwaysCommandZone, sendDecision]);
 
-  // UI Handlers
   const handlePassPriority = () => {
     sendDecision({ action: 'passPriority' });
   };
@@ -1198,7 +1068,6 @@ function ActiveGameScreen({
       prevRequest?.kind !== 'chooseTargets' ||
       prevRequest.spellGroupId !== activeRequest.spellGroupId
     ) {
-      // A copy keeps its target in a slot that has no other choice.
       setChosenTargets(
         keepSingleChoices(
           activeRequest.targets,
@@ -1208,14 +1077,10 @@ function ActiveGameScreen({
         ),
       );
     }
-    // The picks are the player's own plan for this request. A moment without any request,
-    // while the sockets of the table catch up with each other, must not throw them away.
     if (activeRequest !== null && activeRequest.kind !== 'declareAttackers') {
       setPendingAttacks(new Map());
       setAimingAttackerId(null);
     }
-    // Blocks belong to the player declaring them: a request for another defending player
-    // starts a plan of its own.
     const sameBlocker =
       activeRequest?.kind === 'declareBlockers' &&
       prevRequest?.kind === 'declareBlockers' &&
@@ -1238,7 +1103,6 @@ function ActiveGameScreen({
     }
   }
 
-  // How many equal objects a pile holds: each is a target of its own (rule 601.2c).
   const pileSize = (id: GroupId): number => {
     const view = currentView;
     if (!view) return 1;
@@ -1251,7 +1115,6 @@ function ActiveGameScreen({
     return group ? Number(group.qty) : 1;
   };
 
-  // Compute current legal targets
   const currentTargetChoices =
     activeRequest?.kind === 'chooseTargets'
       ? slotChoices(
@@ -1283,8 +1146,6 @@ function ActiveGameScreen({
     [battlefieldNow, pendingAttacks, pendingBlocks],
   );
 
-  // Mana sources light up only for the seat on screen, and not while auto pass is about to
-  // pass, so the outlines do not blink on and off as play moves through the steps.
   const viewerDecides =
     currentView !== null &&
     activeRequest !== null &&
@@ -1314,7 +1175,6 @@ function ActiveGameScreen({
     }
   };
 
-  // "Up to" targets may stay unchosen, from the end of the list on (rule 115.6).
   const canEndTargets =
     activeRequest?.kind === 'chooseTargets' &&
     chosenTargets.length < activeRequest.targets.length &&
@@ -1326,13 +1186,11 @@ function ActiveGameScreen({
   };
 
   const handleTargetPlayer = (seat: number) => {
-    // A creature that enters attacking, or reselects, attacks the player clicked.
     if (activeRequest?.kind === 'chooseAttackTarget') {
       const option = activeRequest.options.find((o) => o.kind === 'player' && o.value === seat);
       if (option) sendDecision({ action: 'chooseAttackTarget', target: option });
       return;
     }
-    // A creature in hand attacks the player clicked.
     if (activeRequest?.kind === 'declareAttackers' && aimingAttackerId !== null) {
       const match = activeRequest.defenders.find((d) => d.kind === 'player' && d.value === seat);
       if (match) {
@@ -1358,8 +1216,6 @@ function ActiveGameScreen({
     sendDecision({ action: 'takeCompanion', groupId });
   };
 
-  // A seat may concede at any time, whoever has priority, so the decision goes through the socket
-  // of that seat, or through the full socket when the seat has none.
   const handleConcede = (seat: number) => {
     setConcedeSeat(null);
     const message = encodeClientMessage({
@@ -1376,7 +1232,6 @@ function ActiveGameScreen({
 
   const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
 
-  /** What a click on a permanent can do, for the seat that decides now. */
   const actionsOfPermanent = (group: GroupView | Group): CardAction[] => {
     if (!currentView) return [];
     const request = canViewerAct ? activeRequest : null;
@@ -1452,8 +1307,6 @@ function ActiveGameScreen({
               defenders: activeRequest.defenders,
             });
           } else if (activeRequest.defenders.length > 1) {
-            // With more than one player to attack, the creature attacks the player clicked
-            // next. A second click on it puts it down.
             setAimingAttackerId((prev) => (prev === group.id ? null : group.id));
           } else {
             const next = new Map(pendingAttacks);
@@ -1467,8 +1320,6 @@ function ActiveGameScreen({
     }
 
     if (activeRequest?.kind === 'declareBlockers') {
-      // A creature already blocking is picked back up: its block is undone, and its arrow
-      // follows the pointer again until it goes on an attacker or is dropped elsewhere.
       const partBlock = blockOfPart(part);
       if (part?.role === 'block' && partBlock !== null) {
         setPendingBlocks((prev) => removeBlock(prev, partBlock));
@@ -1482,7 +1333,6 @@ function ActiveGameScreen({
       const blocker =
         selectedBlockerId === null ? undefined : findBattlefieldGroup(selectedBlockerId);
       if (!blocker || !activeRequest.attackers.includes(group.id)) {
-        // Any other blocker that can still block is picked up instead.
         const pile = findBattlefieldGroup(group.id);
         if (
           activeRequest.legalBlockers.includes(group.id) &&
@@ -1496,8 +1346,6 @@ function ActiveGameScreen({
       setSelectedBlockerId(null);
       const free = freeBlockers(pendingBlocks, blocker);
       const attackerPile = findBattlefieldGroup(group.id) ?? group;
-      // A click on attackers that a block took from their pile joins that block. A click on
-      // the rest of the pile, or on a single attacker, takes attackers of its own.
       const joined =
         part?.role === 'blocked' && partBlock !== null
           ? pendingBlocks.find((b) => b.id === partBlock)
@@ -1506,7 +1354,6 @@ function ActiveGameScreen({
         ? BigInt(joined.attackers)
         : attackersLeft(pendingBlocks, attackerPile);
       if (free <= 0n || attackers <= 0n) return;
-      // One blocker blocks one attacker, split off its pile if it has one.
       if (free === 1n && (!joined || attackers === 1n)) {
         addBlocks(blocker.id, group.id, [{ blockers: '1', attackers: '1' }], joined?.id ?? null);
         return;
@@ -1524,7 +1371,6 @@ function ActiveGameScreen({
       return;
     }
 
-    // A click does the one thing the permanent can do, or asks which of them (rules 116.2, 602).
     const actions = actionsOfPermanent(group);
     const direct = directAction(group, actions, activeRequest?.kind !== 'priority');
     if (direct) {
@@ -1534,8 +1380,6 @@ function ActiveGameScreen({
     }
   };
 
-  // A blocker or attacker in hand is dropped by a click anywhere but on what can take it, or
-  // by Escape.
   const aimingBlock = selectedBlockerId !== null && pileDialog === null;
   const aimingAttack = aimingAttackerId !== null && pileDialog === null;
   useEffect(() => {
@@ -1573,13 +1417,10 @@ function ActiveGameScreen({
     const attacks = Array.from(pendingAttacks.entries()).map(
       ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, AttackTarget],
     );
-    // The picks stay on screen until the declared view replaces them, so the attackers do not
-    // turn back upright and tap again while the game answers. A new request clears them.
     sendDecision({ action: 'declareAttackers', attacks });
   };
 
   const handleConfirmBlockers = () => {
-    // Like attacks, the blocks stay on screen until the declared view replaces them.
     sendDecision({ action: 'declareBlockers', blocks: toAssignments(pendingBlocks) });
     setSelectedBlockerId(null);
   };
@@ -1589,7 +1430,6 @@ function ActiveGameScreen({
     setColorChoiceModal(null);
   };
 
-  // Sandbox tools handlers
   const handleCreateTokens = (seat: number, definition: TokenDef, qty: string) => {
     sendDecision({ action: 'createTokens', seat, definition, qty }, true);
   };
@@ -1608,15 +1448,12 @@ function ActiveGameScreen({
     try {
       const replay = await fetchGameReplay(gameId);
       const newGameId = await startReplayGame({ replay, upto });
-      // The rewound game opens from the same point of view, such as the Sandbox.
       onSwitchGame?.(newGameId, povRef.current);
     } catch (err: unknown) {
-      // The game goes on: the failed rewind is said on the table like any refused action.
       notify(err instanceof Error ? err.message : 'Rewind failed');
     }
   };
 
-  // Card zoom handlers. The zoom sits beside the piles of the seat that holds the card.
   const makeZoomHandlers = (seat: number, fromHand = false) => ({
     onHoverCard: (srcs: string[], targetRect: DOMRect | null, notes: string[] = []) => {
       if (srcs.length > 0 || notes.length > 0) {
@@ -1649,21 +1486,15 @@ function ActiveGameScreen({
     );
   }
 
-  // The seat that must make the pending decision, if any.
   const activeDeciderSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
 
-  // The seat at the bottom of the table. Sandbox keeps the active player there.
   const viewerSeat = pov === 'sandbox' ? currentView.activePlayer : pov;
 
-  // The hand shown under the table. A choice made from a hand (mulligan, bottom, discard)
-  // shows the hand of the seat that must choose. Sandbox can answer for any seat this way.
   const choiceNeedsHand =
     activeRequest?.kind === 'mulligan' ||
     activeRequest?.kind === 'londonMulliganBottom' ||
     activeRequest?.kind === 'openingHandActions' ||
     activeRequest?.kind === 'discardToHandSize';
-  // The controller of a player makes that player's choices from that player's hand
-  // (rule 724.5).
   const controlledSeat =
     activeDeciderSeat !== null &&
     activeDeciderSeat !== viewerSeat &&
@@ -1676,7 +1507,6 @@ function ActiveGameScreen({
   const viewerHand: (GroupView | Group)[] | null =
     handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
   const handGroups = (viewerHand ?? []).map((g) => ({ id: g.id, qty: g.qty }));
-  // The cards outside the hand that the seat has a way to cast, shown in a second hand.
   const outsideCards = handPlayer
     ? outsideHandCards(
         handPlayer.castableOutsideHand,
@@ -1686,7 +1516,7 @@ function ActiveGameScreen({
         currentView.outsideGame,
       )
     : [];
-  const storedOrder = handOrders[handSeat];
+  const storedOrder = handOrders.get(handSeat);
   const viewerHandOrder =
     storedOrder && orderMatchesHand(storedOrder, handGroups)
       ? storedOrder
@@ -1694,13 +1524,9 @@ function ActiveGameScreen({
         ? reconcileHandOrder([], handGroups, new Set(), serialFrom(0))
         : null;
 
-  // Other seats above the viewer, in turn order from left to right
   const otherSeats = opponentSeatsInTurnOrder(viewerSeat, playerCount);
 
-  // Priority and decision active flags
   const priorityPlayerIndex = currentView.priorityPlayer;
-  // Arranging cards put into a library is asked of its owner, who is not necessarily the
-  // player the view still names as holding priority.
   const priorityPlayerName =
     priorityPlayerIndex !== null && activeRequest?.kind !== 'orderLibraryCards'
       ? (playerNames[priorityPlayerIndex] ?? null)
@@ -1709,18 +1535,12 @@ function ActiveGameScreen({
     !readOnly &&
     (pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat);
 
-  // The permanent whose menu is open, as it is now. The menu closes when it leaves.
   const menuPermanent = abilityMenuId === null ? undefined : findBattlefieldGroup(abilityMenuId);
 
-  // The spell or ability that asks the pending question, with its rules text, as the stack
-  // shows it. Its name is also the name the dialogs use, when the engine knows it.
   const asker = askerText(activeRequest);
   const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
 
-  // A question answered by clicking permanents on the board, such as a sacrifice cost.
   const boardPick = canViewerAct ? boardPickOf(activeRequest, currentView.battlefield) : null;
-  // The doors of Rooms a click picks: the ones the player can unlock now for their cost, or the
-  // ones an effect asks the player to choose from.
   const doorPicks =
     boardPick?.kind === 'door'
       ? boardPick.doors.map((door) => ({ groupId: boardPick.room, door }))
@@ -1763,7 +1583,6 @@ function ActiveGameScreen({
       sendDecision({ action: 'chooseLegend', keep: group.id });
       return;
     }
-    // The rooms of a dungeon are chosen on its card, not on a permanent.
     if (boardPick.kind === 'room' || boardPick.kind === 'door') return;
     if (boardPick.kind === 'damageSource') {
       sendDecision({ action: 'chooseDamageSource', source: group.id });
@@ -1889,9 +1708,6 @@ function ActiveGameScreen({
           : {}),
       }
     : undefined;
-  // Auto pass passes a priority right after it arrives. Showing each of those would make the
-  // pass button, the priority line and the deciding seat outline blink from seat to seat, so
-  // they keep their last value until play stops for someone, then go straight to that seat.
   const autoPassing =
     activeRequest !== null && shouldAutoPass(activeRequest, fullControl, currentView);
   const decidingSeat = activeDeciderSeat !== null && !canViewerAct ? activeDeciderSeat : null;
@@ -1917,7 +1733,6 @@ function ActiveGameScreen({
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
 
-  // While an attacker waits for its target, the planeswalkers and battles it can attack light up.
   const attackTargetIds =
     aimingAttack && activeRequest?.kind === 'declareAttackers'
       ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
@@ -1925,14 +1740,12 @@ function ActiveGameScreen({
         ? activeRequest.options.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
         : [];
 
-  // Targets that are cards in a graveyard have no tile on the board, so they are chosen from a list.
   const offBoardTargetIds = legalTargetGroupIds.filter(
     (id) =>
       !currentView.battlefield.some((g) => g.id === id) &&
       !currentView.stack.some((g) => g.id === id),
   );
 
-  /** The name and picture of a card or permanent that the table can see, for the prompts. */
   const infoOfGroup = (id: GroupId) => {
     const found =
       currentView.battlefield.find((g) => g.id === id) ??
@@ -1945,7 +1758,6 @@ function ActiveGameScreen({
     return found ? getGroupCardInfo(found, cardCache, tokenArt) : undefined;
   };
   const nameOfGroup = (id: GroupId): string | undefined => infoOfGroup(id)?.name;
-  // A choice between the faces of a card names the whole card, such as both halves of a Room.
   const printedNameOfGroup = (id: GroupId): string | undefined => {
     const info = infoOfGroup(id);
     return info?.printedName ?? info?.name;
@@ -1955,8 +1767,6 @@ function ActiveGameScreen({
     return info?.printingId ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid') : null;
   };
 
-  // A spell that divides damage or counters among its targets: each chosen target shows its
-  // part with plus and minus on the table, and the prompt panel confirms (rule 601.2d).
   const divisionRequest = canViewerAct ? divisionPickOf(activeRequest) : null;
   const divisionParts = divisionRequest
     ? divisionFor.index === currentView.decisionIndex &&
@@ -2131,12 +1941,10 @@ function ActiveGameScreen({
         aria-label="Table screen"
         data-seats={playerCount}
       >
-        {/* The turn and phase bar sits at the right of the top bar. */}
         {replayControls ?? (topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar)}
 
         <div className="table-main">
           <div className="table-body">
-            {/* Main Battlefield Field */}
             <div ref={fieldRef} className="table-field field">
               <CardZoom
                 zoomState={zoomState}
@@ -2145,7 +1953,6 @@ function ActiveGameScreen({
                 onInspectWhy={setWhyInspectorPermanent}
               />
 
-              {/* Other seats stacked above, the viewer's seat at the bottom */}
               <div className="other-seats">
                 {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
               </div>
@@ -2170,8 +1977,6 @@ function ActiveGameScreen({
                   }
                 />
               )}
-              {/* The hand floats over the bottom of the battlefield. It shows the top of its
-                cards until the pointer comes over it, or while it decides something. */}
               <div className="hand-dock">
                 <TableNotice notice={notice} />
                 {((viewerHand?.length ?? 0) > 0 || outsideCards.length === 0) && (
@@ -2242,7 +2047,6 @@ function ActiveGameScreen({
               )}
             </div>
 
-            {/* Side Column */}
             <aside className="table-side side">
               <div className="side-scroll">
                 <StackPanel
@@ -2382,9 +2186,7 @@ function ActiveGameScreen({
             </aside>
           </div>
 
-          {/* Hover arrows between stack and source/targets */}
           <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
-          {/* Combat is over once the game is: its arrows would cross the winner banner. */}
           <CombatArrows
             links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
             aimFrom={aimingBlock ? selectedBlockerId : aimingAttack ? aimingAttackerId : null}
@@ -2392,7 +2194,6 @@ function ActiveGameScreen({
           />
         </div>
 
-        {/* Sandbox move form, anchored to the clicked pile */}
         {!readOnly && movePopover && (
           <MovePopover
             popoverState={movePopover}
@@ -2935,7 +2736,6 @@ export function TableScreen(props?: TableScreenProps) {
     setSearchParams({});
   }, [setSearchParams]);
 
-  // The point of view that a game switched to opens with, such as the Sandbox after a rewind.
   const [carriedPov, setCarriedPov] = useState<{ gameId: string; pov: PointOfView } | null>(null);
 
   const handleSwitchGame = useCallback(

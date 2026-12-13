@@ -1,5 +1,3 @@
-//! Heuristic bot implementation.
-
 use crate::bot::{Bot, BotContext};
 use mtg_core::catalog::CardCatalog;
 use mtg_core::combat::AttackTarget;
@@ -10,15 +8,6 @@ use mtg_ir::card_type::CardType;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Rule-based heuristic bot that follows basic Magic strategy:
-/// - Keep hands with 2 to 5 lands (fewer after mulligans), bottom the most expensive cards
-/// - Play a land each turn
-/// - Cast the most expensive spell it can pay for, using auto pay
-/// - Attack when no untapped blocker can kill the attacker without dying or when the attack is lethal
-/// - In multiplayer, attack the opponent with the lowest life it can damage
-/// - Block to trade evenly or better, or to avoid lethal damage
-/// - Target the opponent's best creature with removal and the opponent with burn when lethal
-/// - Answer every other request with the first sensible candidate
 pub struct HeuristicBot {
     name: String,
     cmc_cache: HashMap<String, u32>,
@@ -67,7 +56,6 @@ impl HeuristicBot {
         let seat = ctx.seat();
         let hand_cards = get_hand_card_info(ctx, seat);
 
-        // Sort by CMC descending (expensive spells first, lands last)
         let mut sorted = hand_cards;
         sorted.sort_by(|a, b| b.cmc.cmp(&a.cmc));
 
@@ -77,7 +65,6 @@ impl HeuristicBot {
             return dec;
         }
 
-        // Fallback to highest CMC candidate
         let mut best_cand = first_choice(ctx.candidate_decisions());
         let mut max_cmc = 0;
         for c in ctx.candidate_decisions() {
@@ -124,7 +111,6 @@ impl HeuristicBot {
     fn decide_priority(&mut self, ctx: &mut BotContext<'_>) -> Decision {
         let candidates = ctx.candidate_decisions().to_vec();
 
-        // 1. Play a land each turn
         if let Some(land) = candidates
             .iter()
             .find(|d| matches!(d, Decision::PlayLand { .. }))
@@ -132,7 +118,6 @@ impl HeuristicBot {
             return land.clone();
         }
 
-        // 2. Cast the most expensive spell it can pay for, using auto pay
         let mut best_spell = None;
         let mut max_cmc = 0;
 
@@ -141,7 +126,6 @@ impl HeuristicBot {
 
         for cand in &candidates {
             if let Decision::CastSpell { group_id } = cand {
-                // Find CMC of this spell
                 let cmc = find_card_cmc_by_group(
                     view,
                     seat,
@@ -160,7 +144,6 @@ impl HeuristicBot {
             return spell;
         }
 
-        // 3. With nothing to cast, take the companion into the hand (rule 116.2g)
         if let Some(companion) = candidates
             .iter()
             .find(|d| matches!(d, Decision::TakeCompanion { .. }))
@@ -168,7 +151,6 @@ impl HeuristicBot {
             return companion.clone();
         }
 
-        // 4. Otherwise pass priority
         if candidates.contains(&Decision::PassPriority) {
             return Decision::PassPriority;
         }
@@ -191,7 +173,6 @@ impl HeuristicBot {
         let seat = ctx.seat();
         let view = ctx.view();
 
-        // Find opponent with lowest life it can damage
         let mut target_def = defenders[0];
         let mut min_life = i64::MAX;
 
@@ -216,7 +197,6 @@ impl HeuristicBot {
             _ => 0,
         };
 
-        // Gather my attackers' power and toughness
         let mut my_creatures = Vec::new();
         let mut total_power = 0i64;
 
@@ -229,7 +209,6 @@ impl HeuristicBot {
             }
         }
 
-        // Attack is lethal
         if total_power >= min_life {
             let all_attacks: Vec<(GroupId, Qty, AttackTarget)> = legal_attackers
                 .iter()
@@ -243,7 +222,6 @@ impl HeuristicBot {
             }
         }
 
-        // Gather target opponent's untapped blockers
         let blockers: Vec<(i32, i32)> = view
             .battlefield
             .iter()
@@ -260,7 +238,6 @@ impl HeuristicBot {
             })
             .collect();
 
-        // Safe attackers: no untapped blocker can kill attacker without dying
         let mut safe_attacks = Vec::new();
         for (att_id, p_a, t_a) in my_creatures {
             if p_a <= 0 {
@@ -281,7 +258,6 @@ impl HeuristicBot {
             }
         }
 
-        // Otherwise only what must attack
         ctx.required_combat_decision()
     }
 
@@ -303,7 +279,6 @@ impl HeuristicBot {
             .and_then(|pl| pl.life.to_i64())
             .unwrap_or(20);
 
-        // Gather attacker stats
         let mut att_stats = Vec::new();
         let mut incoming_damage = 0i64;
         for &att_id in attackers {
@@ -315,10 +290,8 @@ impl HeuristicBot {
             }
         }
 
-        // Sort attackers by power descending
         att_stats.sort_by(|a, b| b.1.cmp(&a.1));
 
-        // Gather blocker stats
         let mut blk_stats = Vec::new();
         for &blk_id in legal_blockers {
             if let Some(g) = view.battlefield.iter().find(|g| g.id == blk_id) {
@@ -334,8 +307,6 @@ impl HeuristicBot {
         let mut used_blockers = Vec::new();
 
         for &(att_id, p_a, t_a) in &att_stats {
-            // Find best trade:
-            // 1. Blocker kills attacker and survives (Pb >= Ta && Pa < Tb)
             let best_blocker = blk_stats
                 .iter()
                 .filter(|(bid, _, _)| !used_blockers.contains(bid))
@@ -353,7 +324,6 @@ impl HeuristicBot {
                 continue;
             }
 
-            // 2. Even trade: blocker kills attacker and dies (Pb >= Ta && Pa >= Tb)
             let even_blocker = blk_stats
                 .iter()
                 .filter(|(bid, _, _)| !used_blockers.contains(bid))
@@ -371,7 +341,6 @@ impl HeuristicBot {
                 continue;
             }
 
-            // 3. Chump block if lethal damage
             if is_lethal {
                 let any_blocker = blk_stats
                     .iter()
@@ -396,7 +365,6 @@ impl HeuristicBot {
             }
         }
 
-        // Otherwise only what must block
         ctx.required_combat_decision()
     }
 
@@ -414,7 +382,6 @@ impl HeuristicBot {
         let mut chosen_targets = Vec::new();
 
         for choices in legal_choices {
-            // Check if lethal burn to opponent
             if is_burn {
                 let opponent_choice = choices.iter().find(|c| {
                     if let TargetChoice::Player(p) = c
@@ -435,7 +402,6 @@ impl HeuristicBot {
                 }
             }
 
-            // Target opponent's best creature
             let mut best_target = None;
             let mut best_rating = -1;
 
@@ -473,7 +439,6 @@ impl HeuristicBot {
         first_choice(ctx.candidate_decisions())
     }
 
-    /// Announces the largest X that the seat can pay for with the mana it can make.
     fn decide_x(&mut self, ctx: &mut BotContext<'_>) -> Decision {
         let affordable = i64::from(ctx.max_affordable_x().unwrap_or(0));
         let mut best: Option<(i64, Decision)> = None;
@@ -554,8 +519,6 @@ impl Bot for HeuristicBot {
     }
 }
 
-/// The first candidate that does not cancel the cast: cancelling undoes the cast and gets the
-/// bot the same choice again.
 fn first_choice(candidates: &[Decision]) -> Decision {
     candidates
         .iter()
@@ -643,7 +606,6 @@ fn find_card_cmc_by_group(
     group_id: GroupId,
     cache: &mut HashMap<String, u32>,
 ) -> u32 {
-    // A spell is cast from the hand, or from outside it: the command zone, a graveyard or exile.
     let kind = view
         .players
         .get(seat)

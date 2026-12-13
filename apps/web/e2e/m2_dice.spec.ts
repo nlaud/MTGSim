@@ -91,7 +91,6 @@ test.describe('M2 table UI: coin flips and dice', () => {
     await expect(dialog).toContainText('Click a land to tap it for mana');
     const forest = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Forest' });
     await forest.click();
-    // The land is tapped and the choice is still open.
     await expect(forest).toHaveClass(/tapped/);
     await expect(dialog).toBeVisible();
     await expect(option).toBeEnabled({ timeout: 10000 });

@@ -34,25 +34,19 @@ static RE_PLAY_LAND: LazyLock<Regex> =
 static RE_ACTIVATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^activate\s+seat\s+(\d+)\s+"([^"]+)"(?:\s+(.+))?$"#).unwrap());
 
-/// An attack declaration: one or more attacks joined by `and`.
 static RE_ATTACK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?attack\s+(".+)$"#).unwrap());
 
-/// One attack of a declaration: `"Attacker" [xN] [defender seat S]`.
 static RE_ATTACK_PART: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^"([^"]+)"(?:\s+x(\d+))?(?:\s+defender\s+seat\s+(\d+))?$"#).unwrap()
 });
 
-/// A block declaration: one or more blocks joined by `and`.
 static RE_BLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?block\s+(".+)$"#).unwrap());
 
-/// A division of combat damage: one or more attackers joined by `and`.
 static RE_DAMAGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?damage\s+(".+)$"#).unwrap());
 
-/// One attacker of a division: `"Attacker": "Blocker" C*D [C*D ...], ..., [player N]`, where
-/// C copies of the blocker each take D damage from each attacker of the pile.
 static RE_DAMAGE_PART: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^"([^"]+)":\s*(.+)$"#).unwrap());
 
@@ -62,7 +56,6 @@ static RE_DAMAGE_BLOCKER: LazyLock<Regex> =
 static RE_DAMAGE_PLAYER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^player\s+(\d+)$"#).unwrap());
 
-/// One block of a declaration: `"Blocker" "Attacker" [xN] [each K] [with I]`.
 static RE_BLOCK_PART: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+each\s+(\d+))?(?:\s+with\s+(\d+))?$"#)
         .unwrap()
@@ -98,17 +91,12 @@ pub struct CardDefLine {
 pub struct ZoneItem {
     pub name: String,
     pub qty: i64,
-    /// Set up tapped; expected to be tapped on the battlefield.
     pub tapped: bool,
-    /// Expected to be untapped on the battlefield.
     pub untapped: bool,
-    /// Set up as having come under its controller's control this turn (rule 302.6).
     pub sick: bool,
-    /// Set up face down in exile, where its owner may look at it (rule 601.3f).
     pub face_down: bool,
-    /// The seat that owns the card when it is not the seat that holds it (`owned by seat 2`).
     pub owner: Option<usize>,
-    pub counters: Vec<(String, i64)>, // kind, count
+    pub counters: Vec<(String, i64)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,32 +112,25 @@ pub enum TargetArg {
     Player(usize),
 }
 
-/// How each attacker of one attacking pile divides its combat damage in a scenario.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScenarioDamage {
     pub attacker: String,
-    /// Each named blocker, with how many of its copies take how much damage.
     pub blockers: Vec<(String, Vec<(i64, i32)>)>,
     pub player: i32,
 }
 
-/// One block of a scenario declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScenarioBlock {
     pub blocker: String,
     pub attacker: String,
     pub qty: i64,
-    /// Blockers on each attacker: `qty` blockers block `qty / each` attackers. Without it,
-    /// the blockers each block one attacker, as many as the attacking pile holds.
     pub each: Option<i64>,
-    /// An earlier block of the declaration (from 0) whose attackers this one blocks too.
     pub with: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioCmd {
     Card(CardDefLine),
-    /// `multiface <layout> "Name" = "Face one" + "Face two"`: a card made of faces defined above.
     MultiFace {
         layout: String,
         name: String,
@@ -159,7 +140,6 @@ pub enum ScenarioCmd {
         seat: usize,
         life: i64,
     },
-    /// The two cards have interchangeable names (rule 201.3).
     Interchangeable {
         a: String,
         b: String,
@@ -186,18 +166,13 @@ pub enum ScenarioCmd {
         name: String,
         targets: Vec<TargetArg>,
         sacrifice: Option<String>,
-        /// Auto pay the mana cost. `cast unpaid` leaves the payment to later commands.
         auto_pay: bool,
-        /// The modes a modal spell asks for, as `modes 0,2`.
         modes: Vec<usize>,
-        /// The X a spell asks for, as `x 3`.
         x: Option<i64>,
     },
-    /// The card chosen from outside the game, by name (rule 108.3b).
     ChooseOutsideCard {
         name: String,
     },
-    /// A special action of a card in hand or a permanent (rule 116.2).
     SpecialAction {
         seat: usize,
         name: String,
@@ -211,225 +186,150 @@ pub enum ScenarioCmd {
         targets: Vec<TargetArg>,
         color: Option<String>,
         colors: Vec<(String, i64)>,
-        /// The permanent the activation sacrifices, when it asks.
         sacrifice: Option<String>,
     },
-    /// One declaration of attackers: each attack names the attacker, how many of its pile
-    /// attack, and the seat they attack.
-    /// One attacker attacks a battle, by name; the battle's protector defends.
     AttackBattle {
         attacker: String,
         battle: String,
         refused: bool,
     },
     Attack {
-        /// Attacker name, quantity, defending seat and, when a planeswalker or battle is attacked,
-        /// the name of that permanent.
         attacks: Vec<(String, i64, usize, Option<String>)>,
-        /// The engine must refuse this declaration, and the game waits for another one.
         refused: bool,
     },
     AttackTargets {
         attacks: Vec<(String, i64, ScenarioAttackTarget)>,
         refused: bool,
     },
-    /// How the attacking player divides combat damage. Attackers it does not name take the
-    /// suggested division.
     Damage {
         divisions: Vec<ScenarioDamage>,
-        /// The engine must refuse this division.
         refused: bool,
     },
-    /// One declaration of blockers, made of one or more blocks.
     Block {
         blocks: Vec<ScenarioBlock>,
-        /// The engine must refuse this declaration, and the game waits for another one.
         refused: bool,
     },
-    /// A step that names who acts, as `seat 1 casts ...`: the decision must belong to that seat.
     As {
         seat: usize,
         cmd: Box<ScenarioCmd>,
     },
     AutoPay,
-    /// Activates mana abilities one by one until the cost is paid.
     PayByHand,
-    /// Stops casting the spell that waits for targets or payment.
     CancelCast,
     Pass,
     PassAll,
     ChooseTargets(Vec<TargetArg>),
-    /// The engine must refuse this choice of targets, and the game keeps waiting for one.
     ExpectRefusedTargets(Vec<TargetArg>),
-    /// The engine refuses this color for the pending color choice (rule 105.4).
     ExpectRefusedColor(String),
-    /// The engine refuses this value of X for the pending X choice (rule 107.3b).
     ExpectRefusedX(i64),
-    /// The targets the pending question offers for one slot (counting from 1), exactly.
     ExpectLegalTargets {
         slot: usize,
         targets: Vec<TargetArg>,
     },
-    /// The name and the rules text that the pending question shows, such as one about targets.
-    /// The lines of the text are joined with " | ".
     ExpectQuestionText {
         source: String,
         text: String,
     },
-    /// The name of the source and the rules text that the stack shows for an ability on it.
     ExpectStackText {
         source: String,
         text: String,
     },
-    /// One of the activated abilities of a permanent with this name shows this rules text.
     ExpectAbilityText {
         name: String,
         text: String,
     },
-    /// The engine must refuse to cancel the pending question: it is a mandatory choice.
     ExpectCancelRefused,
-    /// The game does not offer the seat to turn this permanent face up now (rule 116.2b).
     ExpectCannotTurnUp {
         seat: usize,
         name: String,
     },
-    /// What a seat sees of another seat's hand: `Some(n)` for n hidden cards, or the card names.
     ExpectSeenHand {
         viewer: usize,
         owner: usize,
         hidden: Option<i64>,
         names: Vec<String>,
     },
-    /// What a seat sees of the exile zone: card names, and "a face-down card" for each card
-    /// that is exiled face down.
     ExpectSeenExile {
         viewer: usize,
         names: Vec<String>,
     },
-    /// What a seat sees of a library: only its size.
     ExpectSeenLibrary {
         viewer: usize,
         owner: usize,
         count: i64,
     },
-    /// What an entering permanent copies: a permanent of the seat, or nothing.
     ChooseCopy(Option<(usize, String)>),
-    /// The value an entering permanent chooses: a color, a card type or a seat, as `chooses the
-    /// option red` or `chooses the option seat 2` (rule 607.2d).
     ChooseNamed(String),
-    /// An open-ended named choice (a card name or a creature type) validated by the engine
-    /// (rules 201.4, 205.3e).
     ChooseNamedText(String),
-    /// The cards of the seat's graveyard that an entering permanent exiles, by name: none or
-    /// more, as `chooses the cards "A", "B"` (rule 614.13a).
     ChooseGraveyardCards(Vec<String>),
-    /// Applies first the replacement or prevention effect whose source has this name (rule 616.1).
     ChooseReplacement(String),
-    /// The source of damage a shield applies to: a permanent of the seat, or a spell on the
-    /// stack, as `chooses the source seat 2 "Name"` (rule 609.7a).
     ChooseDamageSource(usize, String),
-    /// The legendary permanent to keep under the legend rule, as `keep legend 2`: the second
-    /// pile the question offers, counting from 1.
     KeepLegend(usize),
-    /// The permanent an Aura that entered without being cast enchants, as
-    /// `enchants seat 1 "Name"`.
     ChooseAttachment(Option<(usize, String)>),
-    /// What a creature put onto the battlefield attacking attacks: a seat, or a planeswalker or
-    /// battle of that seat, as `chooses to attack seat 2 "Name"`.
     ChooseAttackTarget(usize, Option<String>),
-    /// A permanent's place in combat, as `Name is attacking seat 2`, `is not attacking`,
-    /// `is blocking`, `is blocked` or `is unblocked`.
     ExpectCombatState {
         name: String,
         state: String,
         defender: Option<usize>,
     },
-    /// The order of cards put into a library together, top first, as
-    /// `arranges the library as "A", "B"` (rule 401.4).
     OrderLibrary(Vec<String>),
-    /// The top cards of a library, in order, as `seat 1 library starts with "A", "B"`.
     ExpectLibraryTop {
         seat: usize,
         names: Vec<String>,
     },
-    /// Notes which object is on top of a library, as `remember seat 1 library top`.
     RememberLibraryTop(usize),
-    /// Whether the top of a library is the object noted before, as
-    /// `seat 1 library top is the same object` or `is a new object`.
     ExpectLibraryTopObject {
         seat: usize,
         same: bool,
     },
-    /// What a seat sees of the top card of a library: its name when it is revealed, or
-    /// nothing, as `seat 2 sees seat 1 library top as "Name"` or `as hidden`.
     ExpectSeenLibraryTop {
         viewer: usize,
         owner: usize,
         name: Option<String>,
     },
-    /// The dungeon card to bring into the game, by name.
     ChooseDungeon(String),
-    /// The room to move the venture marker into, by name.
     ChooseRoom(String),
-    /// A seat owns a dungeon card in the command zone with its marker in a room (dungeon name,
-    /// room name), or owns none.
     ExpectDungeon {
         seat: usize,
         dungeon: Option<(String, String)>,
     },
-    /// A seat has completed this many dungeons (rule 309.7).
     ExpectDungeonsCompleted {
         seat: usize,
         count: u32,
     },
-    /// Every player keeps their opening hand (rule 103.5).
     KeepHands,
-    /// The seat whose turn it is now.
     ExpectActiveSeat(usize),
     ChooseColor(String),
-    /// The player names the value of X that the pending question asks for (rule 107.3).
     ChooseXValue(i64),
-    /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
-    /// Divides the amount of the spell being cast among its targets, as `divides the amount
-    /// 2, 1`: one part for each target in order (rule 601.2d).
     DivideAmount(Vec<u32>),
-    /// Reveals the card just drawn, or keeps it hidden (rule 121.9).
     RevealDrawn(bool),
-    /// Answers an "unless you pay" effect: pay the cost or not.
     ChoosePay(bool),
-    /// The player who must discard picks these cards from their hand.
     Discard(Vec<String>),
-    /// The permanents a player picks when an effect makes them sacrifice.
     SacrificeChoice(Vec<String>),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
         seat: usize,
         life: i64,
     },
-    /// The seat controls this many separate battlefield piles of the card, tapped or not.
     ExpectPiles {
         seat: usize,
         name: String,
         piles: usize,
     },
-    /// A creature the seat controls has this power and toughness now, as `expect seat 1 "Name" is 3/3`.
     ExpectPowerToughness {
         seat: usize,
         name: String,
         power: i32,
         toughness: i32,
     },
-    /// The seat's permanents untap and have been under its control since the turn began.
     StartOfTurn {
         seat: usize,
     },
-    /// A permanent the seat controls is summoning sick, as `expect seat 1 "Name" is summoning sick`.
     ExpectSummoningSick {
         seat: usize,
         name: String,
     },
-    /// The seat holds the card in hand but has no legal action to cast it now.
     ExpectCannotCast {
         seat: usize,
         name: String,
@@ -448,19 +348,16 @@ pub enum ScenarioCmd {
         seat: usize,
         zone: String,
     },
-    /// `then seat 1 attraction deck is legal in constructed play` (rules 718.2a and 718.2b).
     ExpectAttractionDeck {
         seat: usize,
         limited: bool,
         legal: bool,
     },
-    /// `then Test Piper is red` / `then Test Piper is colorless`: checks computed card colors across zones.
     ExpectCardColor {
         seat: Option<usize>,
         name: String,
         color: String,
     },
-    /// `then seat 1 commander deck is legal` / `then seat 1 brawl deck is not legal` (rules 903.5, 903.12).
     ExpectFormatDeck {
         seat: usize,
         format: String,
@@ -469,142 +366,102 @@ pub enum ScenarioCmd {
     ExpectGameOver {
         winner: Option<usize>,
     },
-    /// Fails the scenario when an effect did not do what its own text asked, such as a wrong
-    /// token count, as the smoke test does.
     ExpectNoEffectMismatch,
     OrderTriggers(Vec<usize>),
-    /// Starts or stops recording the decisions of one loop iteration (rule 733).
     Record {
         start: bool,
     },
-    /// Repeats the recorded decisions this many times (rule 733).
     Repeat(mtg_core::Qty),
-    /// Answers a proposed shortcut: `None` accepts, `Some(n)` shortens it to n repeats (733.2b).
     AnswerShortcut {
         shorten: Option<mtg_core::Qty>,
     },
-    /// The engine must refuse the wrapped step and leave the question as it was.
     ExpectRefused(Box<ScenarioCmd>),
-    /// The game ended in a draw.
     ExpectDraw,
-    /// The player puts these revealed cards in the first pile (positions, may be empty).
     SeparatePilesStep(Vec<usize>),
-    /// The player picks pile 0 or 1.
     ChoosePileStep(usize),
-    /// The player picks the face or half to cast by name.
     ChooseFaceStep(String),
-    /// The player takes a special action of a permanent, named by its card: `door` is `None`
-    /// to turn it face up, or the half to unlock (0 left, 1 right).
     SpecialStep {
         name: String,
         door: Option<usize>,
     },
-    /// The player picks the half of a Room an effect changes (0 left, 1 right).
     ChooseDoorStep(usize),
-    /// The permanent of this card is face down (or face up) now.
     ExpectFaceDown {
         name: String,
         face_down: bool,
     },
-    /// What a seat's view shows of the permanent of this card: its card, or nothing.
     ExpectSees {
         seat: usize,
         name: String,
         sees: bool,
     },
-    /// Whether a seat's view shows the hand of another seat (rule 724.4).
     ExpectSeesHand {
         seat: usize,
         of_seat: usize,
         sees: bool,
     },
-    /// Whether a seat's view shows the permanent of this card as flipped (rule 710.3).
     ExpectSeesFlipped {
         seat: usize,
         name: String,
         flipped: bool,
     },
-    /// The log a seat sees has a line with this text, or none.
     ExpectLogLine {
         seat: usize,
         text: String,
         present: bool,
     },
-    /// The seat controls this many face-down permanents.
     ExpectFaceDownCount {
         seat: usize,
         count: usize,
     },
-    /// The Room of this card has a half unlocked (or locked) now (0 left, 1 right).
     ExpectDoor {
         name: String,
         door: usize,
         unlocked: bool,
     },
-    /// The player gives the creatures of a sector question these sectors in order.
     ChooseSectorStep(Vec<u8>),
-    /// The creature has this sector (0 alpha, 1 beta, 2 gamma, none when absent).
     ExpectSector {
         name: String,
         sector: String,
     },
-    /// The player keeps these creatures as their party (names, one entry per creature).
     ChoosePartyStep(Vec<String>),
-    /// The player answers a pending mode choice of a triggered ability.
     ChooseModesStep(Vec<usize>),
-    /// Sets the day or night designation (`day`, `night` or `neither`).
     SetDesignation(String),
-    /// Makes a seat the monarch (rule 726.1).
     SetMonarch {
         seat: usize,
     },
-    /// Answers the pending question the way a simple bot does, with a legal decision.
     BotAnswers,
-    /// Gives a seat the initiative (rule 727.1).
     SetInitiative {
         seat: usize,
     },
-    /// Gives a seat rad counters (rule 729.1).
     SetRadCounters {
         seat: usize,
         count: u32,
     },
-    /// A named game number: `speed` of a seat (0 for none) or the day or night designation.
     ExpectStat {
         seat: usize,
         stat: String,
         value: String,
     },
-    /// Calls heads or tails for a pending coin flip (rule 705.2).
     CallCoinFlipStep(String),
-    /// Applies a die roll modifier (0-based option and die index) or skips (rule 706.2).
     ModifyDieRollStep {
         option: Option<usize>,
         die_index: usize,
     },
-    /// Chooses which tied lowest die roll to ignore (0-based) (rule 706.6).
     IgnoreDieRollStep(usize),
-    /// Chooses which stored die rolls to reroll (0-based) (rule 706.8b).
     ChooseStoredDieRollsStep(Vec<usize>),
-    /// Asserts how many stored die rolls a permanent has (rule 706.8a).
     ExpectStoredDieRolls {
         name: String,
         count: usize,
     },
-    /// Sets a configuration option for the scenario.
     Option {
         name: String,
         value: String,
     },
-    /// The owner of a commander answers whether it goes to the command zone (rule 903.9).
     ChooseCommandZone(bool),
-    /// A player takes their companion from outside the game into their hand (rules 702.139a, 903.11).
     TakeCompanion,
-    /// A player concedes the game (rule 104.3a).
     Concede {
         seat: usize,
     },
-    /// Expects a player seat to have lost.
     ExpectPlayerLost {
         seat: usize,
     },
@@ -627,7 +484,6 @@ pub enum ScenarioCmd {
     ExpectStackHas {
         name: String,
     },
-    /// The card on top of a graveyard or library has this name.
     ExpectTopCard {
         seat: usize,
         zone: String,
@@ -637,8 +493,6 @@ pub enum ScenarioCmd {
         seat: usize,
         name: String,
     },
-    /// The seat has (or has not) a legal action to activate an ability of a permanent it
-    /// controls, the ability being the one with this index (any ability when none is named).
     ExpectActivation {
         seat: usize,
         name: String,
@@ -653,10 +507,7 @@ pub enum ScenarioCmd {
         seat: usize,
         kind: String,
     },
-    /// The game is in this step, as `the step is endofcombat`.
     ExpectStep(String),
-    /// "seat 1 decides for seat 2": the player who answers the pending request of
-    /// another player they control (rule 724.5).
     ExpectDecider {
         seat: usize,
         for_seat: usize,
@@ -666,11 +517,9 @@ pub enum ScenarioCmd {
         power: i32,
         toughness: i32,
     },
-    /// A step about the game as a whole (see `game_steps`).
     Game(crate::game_steps::GameStep),
 }
 
-/// A repeat count: a whole number, or a power of ten written `10^N`.
 pub fn parse_repeat_count(text: &str) -> Result<mtg_core::Qty> {
     if let Some(exp) = text.strip_prefix("10^") {
         let exp: usize = exp.parse()?;
@@ -1047,7 +896,6 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             continue;
         }
 
-        // "targets no one" chooses no target for a spell with "up to" targets (rule 115.6).
         if line == "targets no one" {
             cmds.push(ScenarioCmd::ChooseTargets(Vec::new()));
             continue;
@@ -1276,7 +1124,6 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
 pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
     let mut items = Vec::new();
-    // A name in double quotes may hold commas, as in "Test Vora, the Bold" x1.
     let mut pieces: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut quoted = false;
@@ -1308,7 +1155,6 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
             owner = Some(n);
             tokens.drain(pos..pos + 4);
         }
-        // Flags after the name: 'tapped', 'untapped' and 'sick'.
         let mut flag = |word: &str| {
             let pos = tokens.iter().position(|&t| t == word);
             if let Some(pos) = pos {
@@ -1321,7 +1167,6 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
         let sick = flag("sick");
         let face_down = flag("facedown");
 
-        // Check for 'counters +1/+1: 2'
         let mut i = 0;
         while i < tokens.len() {
             if tokens[i] == "counters" && i + 1 < tokens.len() {
@@ -1340,7 +1185,6 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
             i += 1;
         }
 
-        // Check for quantity, e.g. x3
         if let Some(last) = tokens.last()
             && let Some(stripped) = last.strip_prefix('x')
             && let Ok(q) = stripped.parse::<i64>()
@@ -1367,7 +1211,6 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
     Ok(items)
 }
 
-/// The choices a cast makes besides its targets: `modes 0,2` and `x 3`.
 pub fn parse_cast_choices(rest: &str) -> Result<(Vec<usize>, Option<i64>)> {
     let re_modes = Regex::new(r#"\bmodes\s+(\d+(?:\s*,\s*\d+)*)"#).unwrap();
     let re_x = Regex::new(r#"\bx\s+(\d+)\b"#).unwrap();
@@ -1393,7 +1236,6 @@ pub fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
         return Ok((targets, sacrifice));
     }
 
-    // A target is a player seat, or an object of a seat, in the order they are chosen.
     let re_target = Regex::new(r#"target\s+seat\s+(\d+)(?:\s+"([^"]+)")?"#).unwrap();
     let re_sacrifice = Regex::new(r#"sacrifice\s+"([^"]+)""#).unwrap();
 

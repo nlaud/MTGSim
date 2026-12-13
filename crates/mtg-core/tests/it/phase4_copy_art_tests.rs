@@ -1,5 +1,3 @@
-//! Rule 707.2: every copy shows the art of what it copies, along every path that makes a copy.
-
 use mtg_core::copy::ArtSource;
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, Group, GroupId,
@@ -181,7 +179,6 @@ fn put_token(game: &mut Game, token: TokenDef) -> GroupId {
     id
 }
 
-/// Casts a sorcery at a target and lets it resolve.
 fn cast_at(game: &mut Game, spell: &str, target: GroupId) {
     let id = game.gen_group_id();
     let mut state = ObjectState::new_card(spell, PlayerId(0));
@@ -197,7 +194,6 @@ fn card_art(id: &str) -> ArtSource {
     }
 }
 
-/// The groups that are tokens now, in order of arrival.
 fn tokens(game: &Game) -> Vec<(GroupId, Qty)> {
     game.battlefield
         .groups
@@ -207,7 +203,6 @@ fn tokens(game: &Game) -> Vec<(GroupId, Qty)> {
         .collect()
 }
 
-/// The art that the view of each seat, and the full view, show for a permanent.
 fn views_show(game: &Game, id: GroupId) -> Vec<Option<ArtSource>> {
     let mut shown: Vec<Option<ArtSource>> = (0..2)
         .map(|seat| {
@@ -243,10 +238,8 @@ fn token_copy_of_a_card_shows_the_card_art_even_after_the_card_leaves() {
     assert_eq!(made.len(), 1);
     let copy = made[0].0;
     assert_art(&game, copy, &card_art("test-bear"));
-    // The original shows its own art, so its view says nothing extra.
     assert_eq!(views_show(&game, bear), vec![None, None, None]);
 
-    // The copy keeps the art when the original has left the battlefield.
     game.battlefield.groups.retain(|g| g.id != bear);
     game.bump_characteristics_generation();
     assert_art(&game, copy, &card_art("test-bear"));
@@ -266,8 +259,6 @@ fn token_copy_of_a_token_shows_the_art_of_that_token() {
     let own = ArtSource::Token(Box::new(spirit_token()));
     assert_art(&game, copy, &own);
 
-    // A copy of that copy shows the art of the first token, not the art of a copy of it. It
-    // is a token of the same kind, so it joins the pile.
     cast_at(&mut game, "test-copier", copy);
     let piles: Vec<_> = tokens(&game)
         .into_iter()
@@ -276,7 +267,6 @@ fn token_copy_of_a_token_shows_the_art_of_that_token() {
     assert_eq!(piles.len(), 1);
     assert_eq!(piles[0].1, Qty::from(2));
     assert_art(&game, piles[0].0, &own);
-    // The copies still show the first token after that token leaves.
     game.battlefield.groups.retain(|g| g.id != spirit);
     game.bump_characteristics_generation();
     assert_art(&game, piles[0].0, &own);
@@ -316,7 +306,6 @@ fn a_pile_of_copies_keeps_the_art() {
     assert_eq!(made[0].1, Qty::from(3));
     assert_art(&game, made[0].0, &card_art("test-bear"));
 
-    // Another copy of the same creature joins the pile, since the art is the same.
     cast_at(&mut game, "test-swarm-copier", bear);
     let made = tokens(&game);
     assert_eq!(made.len(), 1, "the same copies stay one pile");
@@ -417,7 +406,6 @@ fn a_copy_of_a_permanent_spell_becomes_a_token_that_shows_the_card_art() {
         ObjectState::new_card("test-bear", PlayerId(0)),
     ));
     cast_at(&mut game, "test-fork", spell);
-    // The copy is on top of the stack: resolving it makes a token (rule 707.10f).
     assert_eq!(game.stack.runs.len(), 2);
     assert!(game.stack.runs[0].state.is_copy);
     game.resolve_top_of_stack();
@@ -431,7 +419,6 @@ fn a_copy_of_a_permanent_spell_becomes_a_token_that_shows_the_card_art() {
     assert_eq!(def.power, Some(2));
     assert!(!token.state.is_copy);
     assert_art(&game, made[0].0, &card_art("test-bear"));
-    // The original spell is still on the stack and resolves as the card.
     game.resolve_top_of_stack();
     assert!(
         game.battlefield

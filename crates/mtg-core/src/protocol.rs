@@ -69,7 +69,6 @@ pub enum ClientMessage {
 }
 
 impl ServerMessage {
-    /// The hello for a seat client, or a full information viewer when `seat` is `None`.
     pub fn hello(seat: Option<usize>, player_count: usize) -> Self {
         Self::Hello {
             protocol_version: PROTOCOL_VERSION,

@@ -1,5 +1,3 @@
-//! Read ahead: a Saga that starts on a chapter its controller chooses (rules 702.155 and 715.3b).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -13,7 +11,6 @@ use mtg_ir::trigger::{EventPattern, Trigger};
 const NUMERALS: [&str; 10] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
 impl Game {
-    /// The number of the last chapter of a Saga.
     fn final_chapter(&self, saga: GroupId) -> u32 {
         let Some(group) = self.battlefield.find(saga) else {
             return 0;
@@ -38,8 +35,6 @@ impl Game {
             .unwrap_or(0)
     }
 
-    /// Asks the controller of a Saga with read ahead which chapter it starts on. Returns whether
-    /// it asks, in which case the chapters trigger once the choice is made.
     pub(crate) fn ask_read_ahead(&mut self, saga: GroupId) -> bool {
         let Some(group) = self.battlefield.find(saga) else {
             return false;
@@ -86,9 +81,6 @@ impl Game {
         true
     }
 
-    /// The chosen chapter: the Saga has that many lore counters and only that chapter triggers,
-    /// because the chapters it skipped can't trigger the turn it entered (rules 702.155a and
-    /// 715.3b).
     pub(crate) fn apply_read_ahead_choice(
         &mut self,
         choice_index: usize,

@@ -1,5 +1,3 @@
-//! Class levels (rule 717): a designation that any permanent can have.
-
 use crate::Group;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -8,8 +6,6 @@ use crate::resolution::ResolutionContext;
 use mtg_ir::effect::Effect;
 
 impl Game {
-    /// "This Class's level becomes N" (rule 717.2a). The level stays with the permanent even
-    /// if it stops being a Class, and it is not a copiable value (rule 717.2b).
     pub(crate) fn action_set_class_level(&mut self, eff: &Effect, context: &mut ResolutionContext) {
         let Effect::SetClassLevel { level } = eff else {
             return;
@@ -29,7 +25,6 @@ impl Game {
         });
     }
 
-    /// Shuffles a player's library (rule 701.24) and tells the triggers about it.
     pub(crate) fn shuffle_library(&mut self, seat: usize) {
         let runs = std::mem::take(&mut self.players[seat].library.runs);
         let counted: Vec<(crate::object::ObjectState, Qty)> =
@@ -46,8 +41,6 @@ impl Game {
         });
     }
 
-    /// Station: charge counters equal to the power of the creature that was tapped (rule
-    /// 702.184a). The power was fixed when the cost was paid and rides along as the ability's X.
     pub(crate) fn action_station_counters(
         &mut self,
         controller: usize,
@@ -62,8 +55,6 @@ impl Game {
         self.execute_effect(&put, controller, context);
     }
 
-    /// This permanent becomes solved: a designation that stays until it leaves the battlefield
-    /// (rules 720.3a and 720.3b).
     pub(crate) fn action_become_solved(&mut self, context: &mut ResolutionContext) {
         let case = context.source_permanent();
         if self.battlefield.find(case).is_none() {

@@ -6,9 +6,7 @@ import { formatQty } from '../cardStackUtils';
 import { sectorName } from './boardPick';
 import { classLevelCount } from './classLevel';
 
-/** A small label on a battlefield tile. */
 export interface TileBadge {
-  /** Picks the color. */
   kind:
     | 'defense'
     | 'lore'
@@ -34,19 +32,12 @@ export interface TileBadge {
   title: string;
 }
 
-/**
- * How each kind of counter shows on a tile. A kind whose value is `null` has its own badge
- * elsewhere (loyalty, +1/+1 and -1/-1 in BattlefieldTile, defense and lore below). The record
- * is exhaustive over CounterKind, so a new engine counter kind fails to compile until it is
- * placed here.
- */
 type CounterBadgeSpec = {
   kind: 'stun' | 'shield' | 'level' | 'charge' | 'finality' | 'hone';
   label: string;
   title: (n: string) => string;
 } | null;
 
-/** The counter kinds that are not a keyword counter. */
 type PlainCounterKind = Exclude<CounterKind, `keyword:${string}`>;
 
 const SIMPLE_COUNTER_BADGES: Record<PlainCounterKind, CounterBadgeSpec> = {
@@ -94,7 +85,6 @@ const SIMPLE_COUNTER_BADGES: Record<PlainCounterKind, CounterBadgeSpec> = {
 
 const seatLabel = (seat: number) => `Seat ${(seat + 1).toString()}`;
 
-/** How many chapters a Saga has: the highest chapter that one of its abilities triggers on. */
 export function sagaChapterCount(abilities: readonly Ability[]): number | null {
   let last: number | null = null;
   for (const ability of abilities) {
@@ -109,7 +99,6 @@ export function sagaChapterCount(abilities: readonly Ability[]): number | null {
   return last;
 }
 
-/** The charge counters the station symbols of a permanent ask for, lowest first. */
 export function stationThresholds(abilities: readonly Ability[]): number[] {
   const found = new Set<number>();
   const visit = (condition: unknown) => {
@@ -127,11 +116,6 @@ export function stationThresholds(abilities: readonly Ability[]): number[] {
   return [...found].sort((a, b) => a - b);
 }
 
-/**
- * The badges of a permanent beyond its loyalty and its +1/+1 counters: defense on a battle,
- * lore on a Saga with its chapter, the protector of a battle, and who owns a permanent that
- * another player controls.
- */
 export function tileBadges(group: GroupView | Group): TileBadge[] {
   const state = group.state;
   const badges: TileBadge[] = [];
@@ -198,7 +182,6 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
     const spec = SIMPLE_COUNTER_BADGES[counterKind as PlainCounterKind] as
       CounterBadgeSpec | undefined;
     if (spec) {
-      // A station card shows how far its charge counters are from its last symbol.
       const steps =
         counterKind === 'charge' && 'abilities' in state ? stationThresholds(state.abilities) : [];
       const last = steps.at(-1);

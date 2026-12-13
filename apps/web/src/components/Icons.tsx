@@ -18,7 +18,6 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-/** A pencil, for editing. */
 export function EditIcon() {
   return (
     <Icon>
@@ -28,7 +27,6 @@ export function EditIcon() {
   );
 }
 
-/** Two overlapping sheets, for duplicating. */
 export function DuplicateIcon() {
   return (
     <Icon>
@@ -38,7 +36,6 @@ export function DuplicateIcon() {
   );
 }
 
-/** An arrow into a tray, for exporting a decklist file. */
 export function ExportIcon() {
   return (
     <Icon>
@@ -49,7 +46,6 @@ export function ExportIcon() {
   );
 }
 
-/** A bin, for deleting. */
 export function DeleteIcon() {
   return (
     <Icon>
@@ -62,7 +58,6 @@ export function DeleteIcon() {
   );
 }
 
-/** A speaker with sound waves, for unmuted sound. */
 export function SpeakerIcon() {
   return (
     <Icon>
@@ -73,7 +68,6 @@ export function SpeakerIcon() {
   );
 }
 
-/** A speaker with a slash, for muted sound. */
 export function SpeakerMutedIcon() {
   return (
     <Icon>
@@ -83,7 +77,6 @@ export function SpeakerMutedIcon() {
   );
 }
 
-/** Two cyclical arrows, for loops or repeats. */
 export function RepeatIcon() {
   return (
     <Icon>

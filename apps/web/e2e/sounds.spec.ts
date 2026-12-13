@@ -21,7 +21,6 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
     consoleErrors.push(err.message);
   });
 
-  // Intercept Web Audio API oscillators to record played sounds
   await page.addInitScript(`
     window.__recordedSounds = [];
     const origCreateOscillator = AudioContext.prototype.createOscillator;
@@ -59,29 +58,21 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
     };
   `);
 
-  // Ensure screenshot output directory exists at workspace root
   const screenshotDir = path.resolve(import.meta.dirname, '../../../target/screenshots');
-  try {
-    fs.mkdirSync(screenshotDir, { recursive: true });
-  } catch {
-    // Ignore error if exists
-  }
+  fs.mkdirSync(screenshotDir, { recursive: true });
 
   await page.goto('/');
 
   const topBar = page.locator('.top-bar');
   await expect(topBar).toBeVisible();
 
-  // 1. Initial state: sound is on by default, button offers to mute sounds
   const muteBtn = page.getByRole('button', { name: 'Mute sounds' });
   await expect(muteBtn).toBeVisible();
 
-  // Take screenshot of top bar in unmuted state
   await topBar.screenshot({
     path: path.join(screenshotDir, 'topbar-unmuted.png'),
   });
 
-  // 2. Hovering makes no sound
   await page.evaluate(() => {
     (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds = [];
   });
@@ -96,7 +87,6 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   );
   expect(hoverSounds).toHaveLength(0);
 
-  // 3. Clicking plays the soft tick (~25 ms sine wave, ~1200 Hz)
   await page.evaluate(() => {
     (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds = [];
   });
@@ -110,10 +100,8 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
     expect(tick).toBeDefined();
     if (!tick) throw new Error('Expected tick to be defined');
     expect(tick.type).toBe('sine');
-    // Base duration 0.025s with variation +-10% (0.0225 - 0.0275s)
     expect(tick.duration).toBeGreaterThanOrEqual(0.02);
     expect(tick.duration).toBeLessThanOrEqual(0.035);
-    // Base pitch 1200 Hz with variation +-5% (1140 - 1260 Hz)
     expect(tick.frequencies).toHaveLength(1);
     const pitch = tick.frequencies[0];
     expect(pitch).toBeDefined();
@@ -123,7 +111,6 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
     }
   }
 
-  // 4. Confirm plays the confirm sound (two rising notes, ~180 ms) and not the tick
   await page.evaluate(() => {
     const btn = document.createElement('button');
     btn.setAttribute('data-sound', 'confirm');
@@ -141,10 +128,8 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   expect(confirmSound).toBeDefined();
   if (!confirmSound) throw new Error('Expected confirmSound to be defined');
   expect(confirmSound.type).toBe('sine');
-  // Confirm duration: ~180 ms base with +-10% variation (0.162 - 0.198s)
   expect(confirmSound.duration).toBeGreaterThanOrEqual(0.15);
   expect(confirmSound.duration).toBeLessThanOrEqual(0.22);
-  // Confirm has two rising notes (note 2 > note 1)
   expect(confirmSound.frequencies).toHaveLength(2);
   const f0 = confirmSound.frequencies[0];
   const f1 = confirmSound.frequencies[1];
@@ -153,23 +138,19 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   if (f0 !== undefined && f1 !== undefined) {
     expect(f1).toBeGreaterThan(f0);
   }
-  // Confirm is not the tick
   expect(confirmSound.duration).toBeGreaterThan(0.1);
   await page.evaluate(() => {
     document.getElementById('e2e-confirm-test-btn')?.remove();
   });
 
-  // 5. Toggle mute: sound is now muted, button offers to unmute sounds
   await muteBtn.click();
   const unmuteBtn = page.getByRole('button', { name: 'Unmute sounds' });
   await expect(unmuteBtn).toBeVisible();
 
-  // Take screenshot of top bar in muted state
   await topBar.screenshot({
     path: path.join(screenshotDir, 'topbar-muted.png'),
   });
 
-  // 6. When muted, clicking interactive elements produces no sound
   await page.evaluate(() => {
     (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds = [];
   });
@@ -182,17 +163,14 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   );
   expect(mutedSounds).toHaveLength(0);
 
-  // 7. Persist across reload: reload the page and verify it remains muted
   await page.reload();
   await expect(page.getByRole('button', { name: 'Unmute sounds' })).toBeVisible();
 
-  // 8. Unmute again and verify persistence
   await page.getByRole('button', { name: 'Unmute sounds' }).click();
   await expect(page.getByRole('button', { name: 'Mute sounds' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Mute sounds' })).toBeVisible();
 
-  // 9. Click around navigation and buttons: produces no console errors
   await page.getByRole('link', { name: 'Decks' }).click();
   await expect(page).toHaveURL(/\/decks/);
 
@@ -204,7 +182,6 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
     await page.getByRole('button', { name: '2 seats' }).click();
   }
 
-  // Hover and toggle mute once more
   await page.getByRole('button', { name: 'Mute sounds' }).hover();
   await page.getByRole('button', { name: 'Mute sounds' }).click();
   await page.getByRole('button', { name: 'Unmute sounds' }).click();

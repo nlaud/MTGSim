@@ -1,7 +1,6 @@
 import { CardFace } from './CardChoice';
 import { TableDialog } from './TableDialog';
 
-/** What a click on a card in hand can do. */
 export type HandCardAction = 'discard' | 'cast' | 'play';
 
 const LABEL: Record<HandCardAction, string> = {
@@ -13,13 +12,11 @@ const LABEL: Record<HandCardAction, string> = {
 interface HandCardDialogProps {
   cardName: string;
   imageUrl?: string | null | undefined;
-  /** What the player can do with the card now. The last one is the main action. */
   actions: HandCardAction[];
   onChoose: (action: HandCardAction, timeStamp: number) => void;
   onClose: () => void;
 }
 
-/** Asks what to do with a clicked card in hand that can do more than be played or cast. */
 export function HandCardDialog({
   cardName,
   imageUrl,

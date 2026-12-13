@@ -1,5 +1,3 @@
-//! Discard (rule 701.9).
-
 use crate::game::Game;
 use crate::queued_choices::QueuedChoice;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -18,7 +16,6 @@ impl Game {
         };
         let total = &self.eval_context_value(count, context) * &context.batch_qty;
         let wanted = total.to_usize().unwrap_or(usize::MAX);
-        // One player chooses at a time, and the spell waits for the answer (rule 101.4).
         let seats = self.eval_context_player(player, controller, context);
         for seat in self.apnap_order(seats) {
             context.queued_choices.push(QueuedChoice::Discard {

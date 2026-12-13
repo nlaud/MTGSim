@@ -2,15 +2,7 @@
 import type { GroupId } from "./GroupId";
 import type { RoomView } from "./RoomView";
 
-/**
- * A dungeon card in the command zone with the room of its venture marker, for the table
- * (rule 309.4).
- */
-export type DungeonView = { 
-/**
- * The dungeon card in the command zone.
- */
-group: GroupId, owner: number, cardId: string, name: string, 
+export type DungeonView = { group: GroupId, owner: number, cardId: string, name: string, 
 /**
  * The room the venture marker is in, an index into `rooms`.
  */

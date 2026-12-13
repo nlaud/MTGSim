@@ -1,5 +1,3 @@
-//! Playing lands (rule 305).
-
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest, PriorityAction};
 use crate::events::{GameEvent, GameEventKind};
@@ -9,8 +7,6 @@ use crate::qty::Qty;
 use crate::zone::ZoneId;
 
 impl Game {
-    /// How many lands `seat` may play this turn: one, and one more for each effect that allows
-    /// an additional land (rules 305.2 and 305.2a).
     pub(crate) fn land_plays_allowed(&self, seat: usize) -> usize {
         1 + self
             .battlefield
@@ -24,7 +20,6 @@ impl Game {
             .fold(0, usize::saturating_add)
     }
 
-    /// Whether `seat` has a static ability with this modification (rule 401.5).
     pub(crate) fn has_library_top_ability(
         &self,
         seat: usize,
@@ -110,9 +105,6 @@ impl Game {
         let mut battlefield_state = split_group.state;
         battlefield_state.current_face = face_index;
 
-        // A land that is also a creature, such as a land creature, has summoning sickness like
-        // any creature (rule 302.6). Any other land keeps its pile, and is noted as new this
-        // turn: if an effect makes it a creature, it splits off summoning sick.
         let enters_as_creature = self
             .catalog
             .get(&card_id)
@@ -152,9 +144,6 @@ impl Game {
         Ok(())
     }
 
-    /// Changes the state of `qty` members of a battlefield group, merges the result by state,
-    /// and keeps the combat declarations pointing at the groups the creatures are now in.
-    /// Notes that a land of this card entered under this seat's control this turn.
     pub(crate) fn note_land_arrival(&mut self, card_id: &str, seat: usize) {
         if let Some((_, _, n)) = self
             .lands_arrived_this_turn

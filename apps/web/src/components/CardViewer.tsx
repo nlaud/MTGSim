@@ -55,7 +55,6 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
     hasMultipleFaces && cardDetail !== null && TWO_SIDED_LAYOUTS.has(cardDetail.layout);
   const printingId = entry.printingId;
 
-  // Only a two-sided card shows one face at a time. Other multi-face cards show the full name.
   const activeFace = isTwoSided ? (cardDetail.faces[faceIndex] ?? null) : null;
   const otherFaceName = isTwoSided ? cardDetail.faces[faceIndex === 0 ? 1 : 0]?.name : undefined;
 
@@ -146,7 +145,6 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
         </div>
       )}
 
-      {/* Freeform allows every card, so it has no legality to show. */}
       {currentFormat !== 'freeform' && (
         <div className="kv">
           <span className="muted" style={{ textTransform: 'capitalize' }}>

@@ -34,7 +34,6 @@ test('a "you may" ability shows its rules text when it asks', async ({ page }) =
   });
   await takeSeat(page, me);
 
-  // Casting an Aura triggers the "you may" ability, which asks when it resolves.
   await clickHandCard(page, 'Synthetic Rampart');
   await tile(page, 'viewer', 'Synthetic Spiritcaller').click();
   await passOnce(page);

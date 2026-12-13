@@ -1,5 +1,3 @@
-//! Face-down spells and permanents: morph, megamorph, disguise, manifest and cloak (rule 708).
-
 use crate::catalog::CardDef;
 use crate::decision::{DecisionError, DecisionRequest, PriorityAction, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
@@ -16,10 +14,8 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::CounterKind;
 use std::sync::LazyLock;
 
-/// What the log calls an object that is face down.
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down card";
 
-/// The cost of casting a card face down (rules 702.37 and 702.168).
 pub fn face_down_cast_cost() -> ManaCost {
     ManaCost {
         generic: 3,
@@ -27,7 +23,6 @@ pub fn face_down_cast_cost() -> ManaCost {
     }
 }
 
-/// The characteristics of a spell cast face down (rules 708.2 and 708.4).
 pub fn face_down_card_face() -> CardFace {
     CardFace {
         mana_cost: Some(face_down_cast_cost()),
@@ -38,16 +33,12 @@ pub fn face_down_card_face() -> CardFace {
     }
 }
 
-/// What a face-down spell or permanent looks like to the game: a 2/2 creature with no mana
-/// cost, colors, name or subtypes (rule 708.2a). Casting it costs {3} all the same.
 static SEEN_FACE_DOWN: LazyLock<CardFace> = LazyLock::new(|| CardFace {
     mana_cost: None,
     ..face_down_card_face()
 });
 
 impl CardDef {
-    /// The face that the rest of the game sees on a spell or permanent: the face in use, or
-    /// the plain 2/2 creature of a face-down object.
     pub(crate) fn seen_face<'a>(&'a self, state: &ObjectState) -> &'a CardFace {
         if state.face_down {
             &SEEN_FACE_DOWN
@@ -58,9 +49,6 @@ impl CardDef {
 }
 
 impl Game {
-    /// What turning a face-down permanent face up costs, and whether the creature gets a
-    /// +1/+1 counter for it (rules 702.37b, 708.7): the cost of the morph, megamorph or
-    /// disguise ability of the card, or the mana cost of a manifested or cloaked creature card.
     pub(crate) fn turn_up_cost(&self, gid: GroupId) -> Option<(ManaCost, bool)> {
         let group = self.battlefield.find(gid)?;
         if !group.state.face_down {
@@ -81,7 +69,6 @@ impl Game {
         None
     }
 
-    /// The special actions a seat can take with its face-down permanents now (rule 708.7).
     pub(crate) fn face_up_actions(&self, seat: usize) -> Vec<PriorityAction> {
         self.battlefield
             .groups
@@ -98,7 +85,6 @@ impl Game {
             .collect()
     }
 
-    /// The special actions to unlock the doors of the Rooms a seat controls (rule 709.5e).
     pub(crate) fn unlock_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut out = Vec::new();
         for g in &self.battlefield.groups {
@@ -114,8 +100,6 @@ impl Game {
         out
     }
 
-    /// Pays the turn-up cost of a face-down permanent and turns it face up (rule 708.7). Returns
-    /// false while the player still has to pay.
     pub(crate) fn turn_face_up_by_cost(
         &mut self,
         seat: usize,
@@ -131,8 +115,6 @@ impl Game {
         Ok(true)
     }
 
-    /// Turns a face-down permanent face up. Its copiable values revert to the normal ones, and
-    /// no enters-the-battlefield ability triggers (rule 708.8).
     pub(crate) fn turn_face_up(&mut self, gid: GroupId, qty: &Qty, megamorph: bool) {
         let Some(group) = self.battlefield.find(gid) else {
             return;
@@ -140,8 +122,6 @@ impl Game {
         if !group.state.face_down {
             return;
         }
-        // A face-down merged permanent with an instant or sorcery card in it cannot be turned
-        // face up: its controller reveals it and it stays face down (rule 731.2g).
         if self.merged_has_instant_or_sorcery(&group.state) {
             let name = self.revealed_name(&group.state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
@@ -150,8 +130,6 @@ impl Game {
             return;
         }
         if self.as_turned_face_up_choice(gid).is_some() {
-            // One question at a time, one for each permanent of a pile: the others wait for
-            // the answer to the first.
             let idle = self.turn_up_choices.is_empty();
             for _ in 0..qty.to_usize().unwrap_or(1) {
                 self.turn_up_choices.push((gid, megamorph));
@@ -164,7 +142,6 @@ impl Game {
         self.finish_turn_face_up(gid, qty, megamorph, None);
     }
 
-    /// Asks the controller of the first waiting permanent for its characteristics.
     fn ask_turn_up_choice(&mut self) {
         let Some(&(gid, _)) = self.turn_up_choices.first() else {
             return;
@@ -192,9 +169,6 @@ impl Game {
         });
     }
 
-    /// Turns the permanent that was asked about face up with its chosen characteristics, then
-    /// asks about the next one. After the last one, a spell or ability that turned them up goes
-    /// on. A player who took the special action keeps priority (rule 117.3c).
     pub(crate) fn answer_turn_up_choice(&mut self, value: mtg_ir::ChosenValue) {
         if self.turn_up_choices.is_empty() {
             return;
@@ -237,7 +211,6 @@ impl Game {
                     s.chosen = Some(c);
                 }
                 s.face_down = false;
-                // Turning face up gives the permanent a new timestamp (rule 613.7f).
                 s.timestamp = crate::object::Stamp(0);
                 for part in &mut s.merged {
                     part.face_down = false;
@@ -255,8 +228,6 @@ impl Game {
             kind: GameEventKind::TurnedFaceUp { object: new_gid },
             qty: qty.clone(),
         });
-        // An Aura that turns face up with nothing letting it attach stays unattached, and the
-        // state-based action check puts it into its owner's graveyard (rule 704.5m).
         if let Some((extra_filter, optional)) = attach_effect {
             self.attach_turned_up_aura(new_gid, extra_filter.as_ref(), optional);
         }
@@ -286,8 +257,6 @@ impl Game {
         None
     }
 
-    /// A face-down object that leaves the battlefield or the stack, or whose owner leaves the
-    /// game, is revealed to all players (rule 708.9).
     pub(crate) fn reveal_if_face_down(&mut self, state: &crate::object::ObjectState) {
         if state.face_down {
             let name = self.revealed_name(state);
@@ -297,8 +266,6 @@ impl Game {
         }
     }
 
-    /// Reveals the face-down spells and permanents of a player who leaves the game, or of every
-    /// player when the game ends (rule 708.9).
     pub(crate) fn reveal_face_down_objects(&mut self, owner: Option<PlayerId>) {
         let hidden: Vec<ObjectState> = self
             .battlefield
@@ -313,8 +280,6 @@ impl Game {
         }
     }
 
-    /// The counters that "as this is turned face up" abilities of a face-down card put on it
-    /// (rule 708.11).
     fn as_turned_face_up_counters(&self, gid: GroupId) -> Vec<(CounterKind, Qty)> {
         let Some(group) = self.battlefield.find(gid) else {
             return Vec::new();
@@ -335,8 +300,6 @@ impl Game {
         found
     }
 
-    /// The filter of an "as this Aura is turned face up, attach it to ..." ability, if the
-    /// face-up card has one, and whether attaching is a "may" (rules 303.4k, 614.1e).
     fn as_turned_face_up_attach(&self, gid: GroupId) -> Option<(Option<mtg_ir::Filter>, bool)> {
         let group = self.battlefield.find(gid)?;
         let def = self.get_card_def(&group.state.kind)?;
@@ -354,8 +317,6 @@ impl Game {
         None
     }
 
-    /// Attaches an Aura that is turning face up under an effect that allows it, checking the
-    /// Aura's face-up enchant ability and any filter on the effect (rule 303.4k).
     fn attach_turned_up_aura(
         &mut self,
         aura: GroupId,
@@ -395,9 +356,6 @@ impl Game {
         }
     }
 
-    /// Turns a face-up permanent face down as a 2/2 creature with no name, types or abilities
-    /// (rule 708.2a). A face-down permanent stays as it is (rule 708.2b), and a double-faced
-    /// permanent cannot be turned face down (rule 712.13).
     pub(crate) fn turn_face_down(&mut self, gid: GroupId) {
         let Some(group) = self.battlefield.find(gid) else {
             return;
@@ -412,8 +370,6 @@ impl Game {
             self.get_card_def(kind)
                 .is_none_or(|d| d.faces.len() > 1 && d.layout != mtg_ir::CardLayout::Split)
         };
-        // A face-up merged permanent with a double-faced component is not turned face down
-        // (rule 731.2j).
         if double_faced(&group.state.kind)
             || group
                 .state
@@ -426,9 +382,7 @@ impl Game {
         let one = Qty::ONE;
         self.modify_battlefield_state(gid, &one, |s| {
             s.face_down = true;
-            // Turning face down gives the permanent a new timestamp (rule 613.7f).
             s.timestamp = crate::object::Stamp(0);
-            // Each component turns face down with it (rule 731.2f).
             for part in &mut s.merged {
                 part.face_down = true;
             }
@@ -514,14 +468,11 @@ impl Game {
         }
     }
 
-    /// Manifests, cloaks, or manifests dread from the top of a library (rule 701.40).
     fn begin_manifest(&mut self, seat: usize, kind: ManifestKind, context: &mut ResolutionContext) {
         if self.players[seat].library.runs.is_empty() {
             return;
         }
         if kind == ManifestKind::ManifestDread {
-            // The player looks at the top two cards, manifests one and puts the other into the
-            // graveyard. With one card, that card is manifested.
             let cards = expand_top(self, seat, 2);
             if cards.len() == 2 {
                 let piles = cards.iter().map(|c| vec![self.pile_card(c)]).collect();
@@ -544,7 +495,6 @@ impl Game {
         self.manifest_top_card(seat, kind == ManifestKind::Cloak);
     }
 
-    /// Puts the top card of a library onto the battlefield face down (rule 701.40a).
     pub(crate) fn manifest_top_card(&mut self, seat: usize, cloak: bool) {
         let Some(top) = self.players[seat].library.runs.first().map(|g| g.id) else {
             return;
@@ -556,8 +506,6 @@ impl Game {
         self.put_face_down(seat, group, cloak, ZoneId::Library(seat));
     }
 
-    /// Puts a card onto the battlefield face down under a player's control, as a manifested
-    /// or cloaked 2/2 creature.
     pub(crate) fn put_face_down(&mut self, seat: usize, group: Group, cloak: bool, from: ZoneId) {
         let mut state = group.state;
         state.become_new_object();
@@ -581,7 +529,6 @@ impl Game {
     }
 }
 
-/// The states of the top `n` cards of a library.
 fn expand_top(game: &Game, seat: usize, n: usize) -> Vec<crate::object::ObjectState> {
     let mut cards = Vec::new();
     'outer: for run in &game.players[seat].library.runs {

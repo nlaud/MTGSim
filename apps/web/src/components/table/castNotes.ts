@@ -2,7 +2,6 @@ import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import { formatQty } from '../cardStackUtils';
 
-/** What was chosen as a spell was cast: the value of X, the modes, a paid kicker, flashback. */
 export function castNotes(group: GroupView | Group): string[] {
   const s = group.state;
   const notes: string[] = [];

@@ -5,26 +5,17 @@ import type { DungeonView } from '../../generated/DungeonView';
 import type { DungeonArt } from './dungeonArt';
 import { chooseableRooms, dungeonLayout } from './dungeonRooms';
 
-/** The most rows a dungeon card holds with its text at full size. */
 const ROOMY_ROWS = 5.4;
 
 export interface DungeonFaceProps {
   dungeon: DungeonView;
-  /** The printed text of each room's ability, when the card's text is known. */
   texts?: readonly (string | null)[] | undefined;
-  /** A small copy, for the seat header: the rooms and the marker, with no text. */
   mini?: boolean | undefined;
-  /** The rooms the player may move the venture marker into now. */
   pickable?: readonly number[] | undefined;
   onPick?: ((room: number) => void) | undefined;
-  /** The printed card, shown instead of the drawn one while its image loads. */
   art?: DungeonArt | null | undefined;
 }
 
-/**
- * A dungeon card: its printed image with the venture marker and the rooms to pick on it, or,
- * for a dungeon with no image, the card drawn from its rooms.
- */
 export function DungeonFace(props: DungeonFaceProps) {
   const [failed, setFailed] = useState<string | null>(null);
   const { art } = props;
@@ -42,7 +33,6 @@ export function DungeonFace(props: DungeonFaceProps) {
   return <DrawnDungeon {...props} />;
 }
 
-/** One room on a dungeon card: a button while the player may move into it, else a box. */
 function Room({
   index,
   className,
@@ -104,7 +94,6 @@ function roomClass(current: boolean, canPick: boolean, works: boolean, base: str
 
 const UNSUPPORTED = 'The ability of this room is not supported yet, so it does nothing';
 
-/** The note on a room whose ability the engine cannot do yet. */
 function UnsupportedNote() {
   return (
     <span className="dungeon-room-gap" title={UNSUPPORTED}>
@@ -113,16 +102,11 @@ function UnsupportedNote() {
   );
 }
 
-/** What a room on the printed card says to a screen reader and in its tooltip. */
 function roomLabel(name: string, text: string | null, works: boolean): string {
   const said = text ? `${name}: ${text}` : name;
   return works ? said : `${said} (not supported yet)`;
 }
 
-/**
- * The printed dungeon card, with the venture marker on the room it is in and, while the player
- * picks the next room, the rooms they may move into lit up as buttons on the card (rule 309.5a).
- */
 function PrintedDungeon({
   dungeon,
   texts,
@@ -182,17 +166,12 @@ function PrintedDungeon({
   );
 }
 
-/**
- * A dungeon card drawn from its rooms, laid out the way the card prints them, with a dot on the
- * room of the venture marker (rule 309.4). The rooms the player may move into are buttons.
- */
 function DrawnDungeon({ dungeon, texts, mini = false, pickable = [], onPick }: DungeonFaceProps) {
   const layout = dungeonLayout(dungeon);
   const gridStyle: CSSProperties = {
     gridTemplateColumns: layout.columns.map((w) => `${w.toFixed(4)}fr`).join(' '),
     gridTemplateRows: `repeat(${layout.rows.toString()}, auto)`,
   };
-  // A dungeon of many rows prints its text smaller, so every room keeps its text in view.
   const cardStyle = {
     '--dungeon-scale': Math.min(1, ROOMY_ROWS / layout.rows).toFixed(3),
   } as CSSProperties;
@@ -246,22 +225,13 @@ function DrawnDungeon({ dungeon, texts, mini = false, pickable = [], onPick }: D
 export interface SeatDungeonProps {
   dungeon: DungeonView;
   texts?: readonly (string | null)[] | undefined;
-  /** The printed card, when the dungeon has one. */
   art?: DungeonArt | null | undefined;
-  /** The room choice that waits for this dungeon, if any. */
   choice: { dungeon: number; options: readonly number[] } | null;
   onChooseRoom: (room: number) => void;
-  /** Shows the large card where the zoom of any card shows. */
   onHover?: ((dungeon: DungeonView, rect: DOMRect) => void) | undefined;
   onLeave?: (() => void) | undefined;
 }
 
-/**
- * A dungeon card of the command zone: a small copy of the card in the seat header, with the
- * marker on its room. The pointer on it shows the large card, and a click opens the large card
- * beside it. While the player picks the next room, the large card stays open and the rooms
- * they may move into are buttons on it (rule 309.5a).
- */
 export function SeatDungeon({
   dungeon,
   texts,

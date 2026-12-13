@@ -1,7 +1,3 @@
-//! The `expect ... deck is legal` step: a seat's constructed deck (commander, deck, sideboard
-//! and companion) against the real deck validation, with a card database in memory built from
-//! the scenario's own cards.
-
 use crate::parser::{CardDefLine, ScenarioCmd};
 use crate::setup::color_indicators;
 use anyhow::{Result, anyhow};
@@ -19,7 +15,6 @@ fn color_letter(color: Color) -> String {
     .to_string()
 }
 
-/// Fails unless the seat's deck in `format_name` is legal exactly when `expected_legal` says.
 pub(crate) fn check_format_deck(
     cards: &[&CardDefLine],
     multifaces: &[&ScenarioCmd],
@@ -38,7 +33,6 @@ pub(crate) fn check_format_deck(
         cards_by_name.insert(c.name.clone(), c);
     }
 
-    // The card database names colors by their letters.
     let color_indicators: HashMap<String, Vec<String>> = color_indicators(steps.iter().copied())
         .into_iter()
         .map(|(name, colors)| (name, colors.into_iter().map(color_letter).collect()))

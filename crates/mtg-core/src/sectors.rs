@@ -1,5 +1,3 @@
-//! Sector designations of the space sculptor ability (rules 702.158 and 704.5u).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::GroupId;
@@ -8,16 +6,12 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
 
 impl Game {
-    /// Whether a permanent with space sculptor is on the battlefield.
     fn space_sculptor_in_play(&self) -> bool {
         self.battlefield.groups.iter().any(|g| {
             self.with_characteristics(g, |c| c.keywords.contains(&KeywordId::SpaceSculptor))
         })
     }
 
-    /// The question a player must answer for the creatures without a sector (rule 704.5u): the
-    /// players without a permanent with space sculptor choose first, then the others. When no
-    /// permanent has space sculptor, creatures keep no designation (rule 702.158b).
     pub(crate) fn sector_request(&mut self) -> Option<DecisionRequest> {
         if !self.space_sculptor_in_play() {
             let any = self
@@ -75,7 +69,6 @@ impl Game {
             .map(|(seat, creatures)| DecisionRequest::ChooseSector { seat, creatures })
     }
 
-    /// A player gives each creature a sector: 0 alpha, 1 beta, 2 gamma (rule 704.5u).
     pub(crate) fn apply_choose_sector(
         &mut self,
         sectors: Vec<(GroupId, Vec<u8>)>,
@@ -109,7 +102,6 @@ impl Game {
                     continue;
                 }
                 let qty = Qty::from(count);
-                // A group of identical creatures splits when its members get different sectors.
                 if let Some(g) = self.battlefield.find(gid)
                     && g.state.sector.is_none()
                 {

@@ -32,7 +32,6 @@ const face: FaceOption = {
   costNow: null,
 };
 
-/** Dialogs for the steps of casting a spell, which show Cancel exactly when the engine allows it. */
 const castDialogs: [string, (onCancel: (() => void) | undefined) => React.ReactElement][] = [
   [
     'ModeChoiceDialog',

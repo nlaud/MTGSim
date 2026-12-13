@@ -3,10 +3,6 @@ import { hoverShot, shot } from './evidence';
 
 const FEATURE = 'app-shell';
 
-/*
- * This file's server starts with no card data, so the notice that asks for it shows. The other
- * journeys use servers that have the cards already.
- */
 test.use({ cardData: 'none' });
 
 test('the top bar, the footer, and the card data download', async ({ page }) => {

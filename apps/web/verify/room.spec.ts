@@ -41,7 +41,6 @@ test('a Room: the locked half, its hover state, and unlocking it with a click', 
   const { me } = await startSandboxGame(page, [DECK, DECK], { needs: [[CARD.room, 1]] });
   await takeSeat(page, me);
 
-  // Cast the first half. The Room enters with that door unlocked and the other locked.
   await clickHandCard(page, 'Synthetic Parlor');
   const cast = page.getByRole('dialog');
   await expect(cast).toBeVisible();

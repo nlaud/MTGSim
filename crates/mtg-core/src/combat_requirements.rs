@@ -1,9 +1,3 @@
-//! What a player has to declare in combat (rules 508.1d and 509.1c).
-//!
-//! A creature that must attack or block does so when it can without breaking a restriction, and
-//! no player has to pay a cost for it. The check for blockers looks for a better declaration
-//! instead of only refusing a bad one, so there is always a declaration that is accepted.
-
 use crate::combat::AttackTarget;
 use crate::decision::{BlockAssignment, DecisionError, DecisionRequest};
 use crate::game::Game;
@@ -12,7 +6,6 @@ use crate::object::{Group, GroupId};
 use crate::qty::Qty;
 
 impl Game {
-    /// Whether nothing stops this creature from attacking this player, planeswalker or battle.
     fn can_attack_target(&self, attacker: &Group, target: AttackTarget) -> bool {
         match target {
             AttackTarget::Player(seat) => !self
@@ -23,7 +16,6 @@ impl Game {
         }
     }
 
-    /// What this creature can attack without a cost.
     fn free_attack_targets(&self, id: GroupId, defenders: &[AttackTarget]) -> Vec<AttackTarget> {
         let Some(group) = self.battlefield.find(id) else {
             return Vec::new();
@@ -35,9 +27,6 @@ impl Game {
             .collect()
     }
 
-    /// The smallest attack the rules accept: every creature that must attack, attacking
-    /// something that costs nothing (rule 508.1d). A creature that can't attack alone takes
-    /// another creature with it, and stays home when there is none.
     pub(crate) fn required_attacks(
         &self,
         legal_attackers: &[GroupId],
@@ -75,8 +64,6 @@ impl Game {
         attacks
     }
 
-    /// Whether nothing stops this creature from blocking this attacker, apart from how many
-    /// creatures block it (rule 509.1b).
     pub(crate) fn can_block_attacker(&self, blocker: &Group, attacker: &Group) -> bool {
         !self.compute_characteristics(attacker).cant_be_blocked
             && can_block(
@@ -91,7 +78,6 @@ impl Game {
             .is_some_and(|g| self.compute_characteristics(g).blocks_each_combat_if_able)
     }
 
-    /// How many creatures of a pile take no part in these blocks.
     fn idle_blockers(&self, id: GroupId, blocks: &[BlockAssignment]) -> Qty {
         let used = blocks
             .iter()
@@ -103,9 +89,6 @@ impl Game {
         }
     }
 
-    /// Takes one creature that does not have to block, for a block on `attacker` together with a
-    /// creature of `except`. It comes from the creatures that block nothing, or else from a
-    /// block that can go without harm to the other blocks.
     fn take_block_partner(
         &self,
         attacker: &Group,
@@ -145,7 +128,6 @@ impl Game {
         Some(freed.blocker)
     }
 
-    /// These blocks with more creatures of the pile `id` blocking `attacker`, if that is legal.
     fn with_more_blocks(
         &self,
         id: GroupId,
@@ -189,7 +171,6 @@ impl Game {
                 better.push(block(id, count.clone(), count, None));
                 return Some(better);
             }
-            // A creature that does not have to block makes room.
             let index = blocks.iter().position(|b| {
                 b.attacker == attacker.id && b.with_block.is_none() && !self.must_block(b.blocker)
             })?;
@@ -215,7 +196,6 @@ impl Game {
             return Some(better);
         }
 
-        // Every attacker of the pile is blocked already, so join one of those blocks.
         let root = blocks.iter().position(|b| {
             b.attacker == attacker.id && b.with_block.is_none() && b.attackers <= idle
         })?;
@@ -229,7 +209,6 @@ impl Game {
         Some(better)
     }
 
-    /// A declaration with more of the creatures that must block than this one, if there is one.
     fn better_blocks(
         &self,
         blocks: &[BlockAssignment],
@@ -247,8 +226,6 @@ impl Game {
             })
     }
 
-    /// Checks that every creature that must block does, when it can without breaking a
-    /// restriction and without a cost (rule 509.1c).
     pub(crate) fn check_block_requirements(
         &self,
         blocks: &[BlockAssignment],
@@ -268,8 +245,6 @@ impl Game {
         Ok(())
     }
 
-    /// The smallest declaration of attackers or blockers that the rules accept, when the game
-    /// waits for one: only the creatures that must attack or block.
     pub fn required_combat_decision(&self) -> Option<crate::decision::Decision> {
         match self.pending_request.as_ref()? {
             DecisionRequest::DeclareAttackers {
@@ -287,7 +262,6 @@ impl Game {
             } => {
                 let mut blocks = Vec::new();
                 if *block_cost == 0 {
-                    // Each step adds creatures that must block and takes none away.
                     while let Some(better) = self.better_blocks(&blocks, legal_blockers, attackers)
                     {
                         blocks = better;

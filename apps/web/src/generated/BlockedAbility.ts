@@ -2,7 +2,4 @@
 import type { AbilityBlock } from "./AbilityBlock";
 import type { GroupId } from "./GroupId";
 
-/**
- * An activated ability of a permanent that cannot be activated now, and why.
- */
 export type BlockedAbility = { groupId: GroupId, abilityIndex: number, reason: AbilityBlock, };

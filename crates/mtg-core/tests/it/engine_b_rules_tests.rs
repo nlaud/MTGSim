@@ -1,5 +1,3 @@
-//! Regression tests for rules the engine got wrong in test games. Every card here is invented.
-
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, Group, GroupId,
     ObjectState, Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
@@ -64,7 +62,6 @@ fn put_in_hand(game: &mut Game, card: &str, seat: usize) -> GroupId {
     id
 }
 
-/// Passes priority until the request is not a plain priority request or `limit` passes happened.
 fn pass_until_stack_empty(game: &mut Game) {
     for _ in 0..40 {
         let req = game.advance();
@@ -100,7 +97,6 @@ fn gain_life_trigger(chapter: u32, amount: i64) -> Ability {
     })
 }
 
-/// 714.4: the saga is sacrificed only after its last chapter ability has left the stack.
 #[test]
 fn rule_714_final_chapter_resolves_before_the_saga_is_sacrificed() {
     let mut cat = SimpleCatalog::new();
@@ -127,7 +123,6 @@ fn rule_714_final_chapter_resolves_before_the_saga_is_sacrificed() {
     game.battlefield.insert(state, Qty::ONE, false, saga);
 
     game.advance_sagas();
-    // State-based actions run before the chapter ability is put on the stack.
     let _ = game.advance();
     pass_until_stack_empty(&mut game);
 
@@ -139,7 +134,6 @@ fn rule_714_final_chapter_resolves_before_the_saga_is_sacrificed() {
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
 }
 
-/// 605.1a, 606: a loyalty ability is not a mana ability, even when it adds mana.
 #[test]
 fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
     let mut cat = SimpleCatalog::new();
@@ -190,7 +184,6 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
         color_choices: None,
     })
     .expect("activate");
-    // It uses the stack: nothing is in the pool until it resolves.
     assert_eq!(game.stack.runs.len(), 1);
     pass_until_stack_empty(&mut game);
     assert_eq!(
@@ -203,7 +196,6 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
     );
 }
 
-/// 402.2: the maximum hand size comes from the game configuration.
 #[test]
 fn rule_402_maximum_hand_size_comes_from_the_config() {
     let mut cat = SimpleCatalog::new();
@@ -343,7 +335,6 @@ fn kicker_modal_catalog() -> SimpleCatalog {
     cat
 }
 
-/// 700.2, 702.33, 601.2b: a kicked spell chooses any number of modes, an unkicked one exactly one.
 #[test]
 fn rule_702_33_kicked_spell_uses_its_own_mode_count() {
     for (choice, min, max, accepts_none, accepts_both) in [
@@ -384,8 +375,6 @@ fn rule_702_33_kicked_spell_uses_its_own_mode_count() {
     }
 }
 
-/// 700.2a, 601.2c: a mode with no legal target cannot be chosen, and no target request that
-/// nobody can answer is sent.
 #[test]
 fn rule_700_2a_mode_without_legal_target_is_not_choosable() {
     let mut game = new_game(modal_catalog(), 7);
@@ -418,7 +407,6 @@ fn rule_700_2a_with_a_creature_both_modes_are_choosable() {
     assert_eq!(legal_modes, vec![0, 1]);
 }
 
-/// 115.1d: a spell that asks for two targets gets two target slots.
 #[test]
 fn rule_115_two_target_spec_makes_two_slots() {
     let slots = TargetSpec::into_slots(vec![
@@ -426,11 +414,9 @@ fn rule_115_two_target_spec_makes_two_slots() {
         TargetSpec::single(TargetFilter::Player),
     ]);
     assert_eq!(slots.len(), 3);
-    // The two land slots answer one use of the word "target", the player slot another.
     assert_eq!(TargetSpec::slot_groups(&slots), vec![0, 0, 1]);
 }
 
-/// 701.21: sacrifice effect for "sacrifice this token" style abilities.
 #[test]
 fn rule_701_21_sacrifice_effect_sacrifices_the_source() {
     let mut cat = SimpleCatalog::new();
@@ -456,7 +442,6 @@ fn rule_701_21_sacrifice_effect_sacrifices_the_source() {
     let pet = put_on_battlefield(&mut game, "test-pet", 0);
     let other = put_on_battlefield(&mut game, "test-pet", 0);
     let _ = game.advance();
-    // The two pets form one pile, so only one is activated.
     let target = game.battlefield.groups.iter().map(|g| g.id).next().unwrap();
     let _ = (pet, other);
     game.submit(Decision::ActivateAbility {
@@ -513,7 +498,6 @@ fn bear_catalog() -> SimpleCatalog {
     cat
 }
 
-/// 122.1c: a shield counter is removed instead of the permanent being dealt damage.
 #[test]
 fn rule_122_1c_shield_counter_prevents_damage_once() {
     use mtg_ir::obj_ref::CounterKind;
@@ -544,7 +528,6 @@ fn rule_122_1c_shield_counter_prevents_damage_once() {
     );
 }
 
-/// 122.1c: a shield counter is also removed instead of the permanent being destroyed.
 #[test]
 fn rule_122_1c_shield_counter_replaces_destroy() {
     use mtg_ir::obj_ref::CounterKind;
@@ -581,7 +564,6 @@ fn rule_122_1c_shield_counter_replaces_destroy() {
     assert_eq!(counter_of(&game, id, CounterKind::Shield), Qty::ZERO);
 }
 
-/// 122.1d: a stun counter is removed instead of untapping.
 #[test]
 fn rule_122_1d_stun_counter_replaces_untap() {
     use mtg_ir::obj_ref::CounterKind;
@@ -609,7 +591,6 @@ fn rule_122_1d_stun_counter_replaces_untap() {
     );
 }
 
-/// 614.1c: a permanent that enters with a counter for each other spell cast this turn.
 #[test]
 fn rule_614_1c_enters_with_counters_for_each_other_spell() {
     use mtg_ir::obj_ref::CounterKind;
@@ -640,7 +621,6 @@ fn rule_614_1c_enters_with_counters_for_each_other_spell() {
         },
     ));
     let mut game = new_game(cat, 7);
-    // Two other spells and the creature spell itself were cast this turn.
     game.players[0].spells_cast_this_turn = 3;
     let spell = game.gen_group_id();
     game.stack.push_top(Group::new(
@@ -719,7 +699,6 @@ fn cast_mimic(game: &mut Game) {
     game.resolve_top_of_stack();
 }
 
-/// 614.12, 603.6a: a copy has the abilities of what it copies, so an enters trigger fires.
 #[test]
 fn rule_614_12_copy_has_the_copied_enters_trigger() {
     let mut game = new_game(mimic_catalog(), 7);
@@ -733,7 +712,6 @@ fn rule_614_12_copy_has_the_copied_enters_trigger() {
     assert_eq!(game.players[0].life, Qty::from(24));
 }
 
-/// 614.12: "you may" enter as a copy, so the player can decline.
 #[test]
 fn rule_614_12_the_player_may_decline_to_copy() {
     let mut game = new_game(mimic_catalog(), 7);
@@ -765,7 +743,6 @@ fn discount_catalog() -> SimpleCatalog {
             ..Default::default()
         },
     ));
-    // Costs {2} less if you control a Vehicle.
     cat.add(CardDef::from_face(
         "test-toss",
         CardFace {
@@ -788,7 +765,6 @@ fn discount_catalog() -> SimpleCatalog {
             ..Default::default()
         },
     ));
-    // Costs {2} less if it targets an attacking creature.
     cat.add(CardDef::from_face(
         "test-ambush",
         CardFace {
@@ -821,7 +797,6 @@ fn discount_catalog() -> SimpleCatalog {
     cat
 }
 
-/// 601.2f: "this spell costs {2} less to cast if you control a Vehicle".
 #[test]
 fn rule_601_2f_spell_cost_reduction_with_a_condition() {
     let mut game = new_game(discount_catalog(), 7);
@@ -836,14 +811,12 @@ fn rule_601_2f_spell_cost_reduction_with_a_condition() {
     let with = game.compute_spell_cost(0, &base, Some("test-toss"), 0, None);
     assert_eq!(with.generic, 0);
     assert_eq!(with.red, 2);
-    // A Vehicle the opponent controls does not count.
     let mut game = new_game(discount_catalog(), 7);
     put_on_battlefield(&mut game, "test-van", 1);
     let other = game.compute_spell_cost(0, &base, Some("test-toss"), 0, None);
     assert_eq!(other.generic, 2);
 }
 
-/// 601.2f: the cost reduction that depends on the spell's targets uses the chosen ones.
 #[test]
 fn rule_601_2f_cost_reduction_if_it_targets_an_attacking_creature() {
     let mut game = new_game(discount_catalog(), 7);
@@ -870,7 +843,6 @@ fn rule_601_2f_cost_reduction_if_it_targets_an_attacking_creature() {
     assert_eq!(cost(&game, idle).generic, 0);
 }
 
-/// 205.3m: an object that is every creature type has any creature subtype.
 #[test]
 fn rule_205_3m_every_creature_type_matches_any_subtype_filter() {
     use mtg_ir::continuous::{ContinuousModification, EffectDuration};
@@ -897,7 +869,6 @@ fn rule_205_3m_every_creature_type_matches_any_subtype_filter() {
     assert!(game.matches_filter_static(&group, &elf, 0));
 }
 
-/// 603.2: a spell that copies "target triggered ability" cannot target an activated ability.
 #[test]
 fn rule_603_resonator_filter_only_finds_triggered_abilities() {
     use mtg_core::object::{AbilityKind, AbilityOnStack};
@@ -937,8 +908,6 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
     assert!(!choices.contains(&TargetChoice::Object(activated)));
 }
 
-/// 733: a recorded loop still repeats when the objects of an iteration swap roles, because the
-/// recording refers to objects by how they looked, not by their old group ids.
 #[test]
 fn rule_733_repeat_follows_objects_that_swap_roles() {
     let mut cat = SimpleCatalog::new();
@@ -982,7 +951,6 @@ fn rule_733_repeat_follows_objects_that_swap_roles() {
     .unwrap();
     pass_until_stack_empty(&mut game);
     game.submit(Decision::StopRecording).unwrap();
-    // The key that was tapped is untapped now, and the other way round.
     game.submit(Decision::RepeatRecorded {
         times: Qty::from(5),
     })
@@ -1031,7 +999,6 @@ fn cast_tapper_at(game: &mut Game, tapper: GroupId, warded: GroupId) {
         .mana_pool
         .add(mtg_ir::mana::ManaColor::Green, &Qty::ONE);
     game.submit_priority_cast(tapper);
-    // The warded creature is the only creature, so it is the only legal target.
     if matches!(
         game.pending_request,
         Some(DecisionRequest::ChooseTargets { .. })
@@ -1044,7 +1011,6 @@ fn cast_tapper_at(game: &mut Game, tapper: GroupId, warded: GroupId) {
     let _ = game.advance();
 }
 
-/// 702.21a: ward counters the spell unless its controller pays the cost.
 #[test]
 fn rule_702_21a_ward_counters_the_spell_when_not_paid() {
     let (mut game, warded, tapper) = ward_game();
@@ -1137,11 +1103,8 @@ fn mdfc_catalog() -> SimpleCatalog {
     cat
 }
 
-/// 712.12, 305.1, 601.2: Modal double-faced cards offer both faces when both are legal,
-/// and only the legal face otherwise.
 #[test]
 fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise() {
-    // 1. Both faces legal: player has mana and land play available.
     {
         let mut game = new_game(mdfc_catalog(), 7);
         game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
@@ -1166,7 +1129,6 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
                 assert_eq!(options[1].name, "Test MDFC Land Face");
                 assert!(options[1].is_land);
 
-                // Choosing the land face puts the land onto the battlefield
                 game.submit(Decision::ChooseFace { choice_index: 1 })
                     .expect("choose land face");
             }
@@ -1179,7 +1141,6 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
         assert_eq!(game.players[0].mana_pool.green, Qty::ONE);
     }
 
-    // 2. Only spell face legal: player has mana, but already played a land this turn.
     {
         let mut game = new_game(mdfc_catalog(), 7);
         game.lands_played_this_turn = 1;
@@ -1198,13 +1159,11 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
         game.submit(Decision::CastSpell { group_id: card })
             .expect("cast mdfc");
 
-        // Goes straight to casting the spell face without ChooseFace dialog
         assert_eq!(game.stack.runs.len(), 1);
         assert_eq!(game.stack.runs[0].state.current_face, 0);
         assert_eq!(game.players[0].mana_pool.green, Qty::ZERO);
     }
 
-    // 3. Only land face legal: player has 0 mana, but land play available.
     {
         let mut game = new_game(mdfc_catalog(), 7);
         let card = put_in_hand(&mut game, "test-mdfc-card", 0);
@@ -1215,7 +1174,6 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
             !actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: card })
         );
 
-        // Playing land directly puts the land onto the battlefield
         game.advance();
         game.submit(Decision::PlayLand { group_id: card })
             .expect("play land");
@@ -1225,7 +1183,6 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
         assert_eq!(game.battlefield.groups[0].state.current_face, 1);
     }
 
-    // 4. Neither face legal: player has 0 mana and already played a land.
     {
         let mut game = new_game(mdfc_catalog(), 7);
         game.lands_played_this_turn = 1;
@@ -1282,13 +1239,11 @@ fn timing_catalog() -> SimpleCatalog {
     cat
 }
 
-/// 601.2, 305.1: A card in the hand that cannot be played or cast comes with the reason.
 #[test]
 fn a_card_that_cannot_be_cast_or_played_says_why() {
     use mtg_core::decision::{BlockedCard, CastBlock};
     let blocked = |game: &Game| game.blocked_cards(0, &game.legal_priority_actions(0));
 
-    // No mana for the sorcery.
     let mut game = new_game(timing_catalog(), 7);
     let sorcery = put_in_hand(&mut game, "test-sorcery", 0);
     assert_eq!(
@@ -1299,11 +1254,9 @@ fn a_card_that_cannot_be_cast_or_played_says_why() {
         }]
     );
 
-    // With mana it can be cast, so nothing is blocked.
     game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
     assert!(blocked(&game).is_empty());
 
-    // Outside the main phase a sorcery waits for its timing.
     game.step = Step::Upkeep;
     game.phase = Phase::Beginning;
     assert_eq!(
@@ -1314,14 +1267,12 @@ fn a_card_that_cannot_be_cast_or_played_says_why() {
         }]
     );
 
-    // With the stack not empty or on another turn it is the same.
     game.step = Step::PreCombatMain;
     game.phase = Phase::PreCombatMain;
     game.active_player = 1;
     assert_eq!(blocked(&game)[0].reason, CastBlock::WrongTiming);
     game.active_player = 0;
 
-    // A land: the land drop, then the timing.
     let land = put_in_hand(&mut game, "test-land", 0);
     assert!(blocked(&game).is_empty());
     game.lands_played_this_turn = 1;
@@ -1340,7 +1291,6 @@ fn a_card_that_cannot_be_cast_or_played_says_why() {
             .any(|b| b.group_id == land && b.reason == CastBlock::WrongTiming)
     );
 
-    // The priority request carries the same list.
     game.step = Step::PreCombatMain;
     game.phase = Phase::PreCombatMain;
     match game.advance() {
@@ -1353,8 +1303,6 @@ fn a_card_that_cannot_be_cast_or_played_says_why() {
     }
 }
 
-/// 702.34a, 601.2a: A card with flashback in the graveyard is a card the seat has a way to cast.
-/// The view lists it, and while it cannot be cast it comes with the reason, like a hand card.
 #[test]
 fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast() {
     use mtg_core::CardCatalog;
@@ -1394,7 +1342,6 @@ fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast
             .is_empty()
     );
 
-    // One green is not the flashback cost.
     game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
     let actions = game.legal_priority_actions(0);
     assert!(!actions.contains(&PriorityAction::CastSpell { group_id: id }));
@@ -1406,7 +1353,6 @@ fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast
         }]
     );
 
-    // With the flashback cost it can be cast from the graveyard.
     game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
     let actions = game.legal_priority_actions(0);
     assert!(actions.contains(&PriorityAction::CastSpell { group_id: id }));

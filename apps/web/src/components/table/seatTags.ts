@@ -1,13 +1,11 @@
 import type { SeatTag } from './SeatBattlefield';
 
-/** What the seat header needs to know about the game. */
 interface TagView {
   players: readonly { controlledBy: number | null }[];
   monarch?: number | null;
   initiative?: number | null;
 }
 
-/** The designations that show in the header of a seat. */
 export function seatTagsOf(
   view: TagView,
   seat: number,

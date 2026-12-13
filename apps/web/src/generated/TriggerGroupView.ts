@@ -2,9 +2,6 @@
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-/**
- * View of a trigger group offered for APNAP ordering (rule 603.3b).
- */
 export type TriggerGroupView = { sourceId: GroupId, sourceName: string, abilityIndex: number, qty: Qty, 
 /**
  * The text of the triggered ability itself, so that two triggers of one source can be told

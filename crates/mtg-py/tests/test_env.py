@@ -70,7 +70,6 @@ def test_observe_hides_other_seats(make_env):
             if seat == me:
                 assert player["hand"], "a seat sees its own hand"
             else:
-                # Other seats show how many cards they hold, never which.
                 assert player["hand"] is None
 
 
@@ -121,7 +120,6 @@ def test_stepping_a_finished_game_raises(make_env):
 
 
 def test_bad_arguments(make_env, env_files):
-    # The format sets how many players a game can have: Freeform up to 8, Modern up to 6.
     with pytest.raises(ValueError):
         mtgsim.MtgEnv(["synthetic-balanced"], players=9, **env_files)
     with pytest.raises(ValueError):

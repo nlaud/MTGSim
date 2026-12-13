@@ -4,7 +4,6 @@ import { seedDeck, syncCards } from '../e2e/table_helpers';
 import { hoverShot, shot } from './evidence';
 
 const FEATURE = 'simulations';
-/** Decks whose creatures attack, so the seats finish in different places. */
 const DECKS = [
   { slug: 'verify-pod-bears', name: 'Verify Pod Bears', creature: 'Synthetic Bear' },
   { slug: 'verify-pod-tramplers', name: 'Verify Pod Tramplers', creature: 'Synthetic Trampler' },
@@ -21,7 +20,6 @@ test.beforeAll(async ({ request }) => {
   }
 });
 
-/** Stops a run and deletes it with its replays. */
 async function removeRun(request: APIRequestContext, name: string) {
   await request.post(`/api/runs/${name}/stop`);
   for (let i = 0; i < 100; i++) {
@@ -31,7 +29,6 @@ async function removeRun(request: APIRequestContext, name: string) {
   }
 }
 
-/** Fills the Start a run form with the three decks, one of them played by the random bot. */
 async function fillRun(page: Page, name: string, games: number) {
   const form = page.getByRole('region', { name: 'Start a run' });
   for (const deck of DECKS) {
@@ -62,7 +59,6 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   );
 
   await fillRun(page, RUN, 12);
-  // The form as it looks filled in, with no field focused.
   await form.getByLabel('Games', { exact: true }).blur();
   await page.mouse.move(5, 5);
   await shot(
@@ -92,7 +88,6 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   await expect(page.locator('.browser-facts')).toContainText('12 games, 3 seats');
   const matchups = page.getByRole('region', { name: 'Matchups' });
   await expect(matchups.locator('tbody tr')).toHaveCount(3);
-  // The statistics name the decks as the deck collection does, not by their slugs.
   await expect(page.getByRole('region', { name: 'Decks' })).toContainText('Verify Pod Bears');
   await expect(matchups).not.toContainText('verify-pod-bears');
   await page.mouse.move(5, 5);
@@ -131,7 +126,6 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
     rows.first(),
   );
 
-  // A game opens in the replay viewer, which steps through its decisions.
   await rows.first().click();
   const bar = page.locator('.replay-controls-bar');
   await expect(bar).toBeVisible({ timeout: 15000 });
@@ -155,8 +149,6 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   );
   await hoverShot(page, FEATURE, 'next-hover', 'The hover state of Next decision.', next, bar);
 
-  // At the end the game over banner shows. A replay has no new game to start, so the banner
-  // closes instead, with Close or Escape, to show the final board.
   await page.getByRole('button', { name: 'Last decision' }).click();
   const banner = page.locator('.game-over-banner');
   await expect(banner).toBeVisible({ timeout: 15000 });
@@ -232,7 +224,6 @@ test('a run with a long name in the run list, and the link of a run that is gone
   await page.getByRole('button', { name: 'All runs' }).click();
   const row = page.locator(`tr[data-run="${longName}"]`);
   await expect(row).toBeVisible();
-  // The name wraps, so the other columns stay in the window.
   await expect(row.getByRole('button', { name: `Delete ${longName}` })).toBeInViewport();
   await page.mouse.move(5, 5);
   await shot(
@@ -244,7 +235,6 @@ test('a run with a long name in the run list, and the link of a run that is gone
   );
   await page.setViewportSize({ width: 1600, height: 900 });
 
-  // The link of a deleted run says so once, with nothing else to do but go back.
   await removeRun(request, longName);
   await page.goto(`/replays?run=${longName}`);
   await expect(page.getByText(/This server has no run named/)).toBeVisible();

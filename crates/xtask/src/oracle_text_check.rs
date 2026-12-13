@@ -1,24 +1,15 @@
-//! Finds real Oracle text in tracked files, using the local card database as the reference.
-//!
-//! Committed tests and fixtures must use invented card text.
-//! A long sentence that matches a real card word for word is almost never a coincidence,
-//! so any such sentence is a violation.
-
 use aho_corasick::{AhoCorasick, MatchKind};
 use rusqlite::{Connection, OpenFlags};
 use std::collections::HashSet;
 use std::path::Path;
 
-/// Shorter sentences are rules templates that many invented cards share by necessity.
 pub const MIN_SENTENCE_CHARS: usize = 45;
 
-/// A search index over every long sentence of real Oracle text.
 pub struct OracleIndex {
     matcher: AhoCorasick,
     sentences: Vec<(String, String)>,
 }
 
-/// A real sentence found in a file, with the card it comes from.
 #[derive(Debug, PartialEq, Eq)]
 pub struct OracleMatch<'a> {
     pub card: &'a str,
@@ -26,8 +17,6 @@ pub struct OracleMatch<'a> {
 }
 
 impl OracleIndex {
-    /// Opens the local card database read-only and indexes its Oracle text.
-    /// Returns `None` when the database does not exist.
     pub fn load(db_path: &Path) -> anyhow::Result<Option<Self>> {
         if !db_path.exists() {
             return Ok(None);
@@ -48,7 +37,6 @@ impl OracleIndex {
         )?))
     }
 
-    /// Builds the index from `(card name, Oracle text)` pairs.
     pub fn from_cards<'a>(cards: impl Iterator<Item = (&'a str, &'a str)>) -> anyhow::Result<Self> {
         let mut seen = HashSet::new();
         let mut sentences = Vec::new();
@@ -65,9 +53,6 @@ impl OracleIndex {
         Ok(Self { matcher, sentences })
     }
 
-    /// Returns the first real sentence that the text contains, if any.
-    /// Comment markers at the start of a line are skipped, so a sentence that a code comment
-    /// wraps over several lines still matches.
     pub fn find<'s>(&'s self, text: &str) -> Option<OracleMatch<'s>> {
         let uncommented: String = text
             .lines()
@@ -85,7 +70,6 @@ impl OracleIndex {
     }
 }
 
-/// Splits Oracle text into normalized sentences, without reminder text.
 fn sentences_of(text: &str) -> Vec<String> {
     let mut without_reminders = String::with_capacity(text.len());
     let mut depth = 0usize;
@@ -117,7 +101,6 @@ fn sentences_of(text: &str) -> Vec<String> {
     out
 }
 
-/// Lowercases the text and collapses each run of whitespace to one space.
 fn normalize(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for word in text.split_whitespace() {

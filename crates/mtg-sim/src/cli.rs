@@ -1,5 +1,3 @@
-//! The `run` and `replay export` subcommands.
-
 use crate::bot::{Bot, HeuristicBot, RandomBot, SearchBot};
 use crate::bots::ExternalBot;
 use crate::decks::{LoadedDeck, build_catalog_for_decks, load_deck};
@@ -16,10 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// File name of the pack inside a run folder.
 pub const PACK_FILE: &str = "replays.mtgpack";
 
-/// Options of `mtg-sim run`.
 #[derive(Args, Debug, Clone)]
 pub struct RunArgs {
     /// Deck slug in the data folder or path to a deck file. Repeat for several decks.
@@ -93,7 +89,6 @@ pub struct RunArgs {
     pub server_url: String,
 }
 
-/// Options of `mtg-sim replay export`.
 #[derive(Args, Debug, Clone)]
 pub struct ReplayExportArgs {
     /// Run folder written by `mtg-sim run --out`.
@@ -109,7 +104,6 @@ pub struct ReplayExportArgs {
     pub out: PathBuf,
 }
 
-/// Options of `mtg-sim bench-check`.
 #[derive(Args, Debug, Clone)]
 pub struct BenchCheckArgs {
     /// Budget file with the minimum games per second.
@@ -117,7 +111,6 @@ pub struct BenchCheckArgs {
     pub budget: PathBuf,
 }
 
-/// The tracked performance budget.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PerfBudget {
     pub workload: String,
@@ -126,19 +119,12 @@ pub struct PerfBudget {
     pub min_games_per_second: f64,
 }
 
-/// A parsed `--bot` value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BotSpec {
     Random,
     Heuristic,
-    Search {
-        rollouts: usize,
-        depth: u32,
-    },
-    /// A command run by the system shell for every seat, see [`ExternalBot`].
-    Stdio {
-        command: String,
-    },
+    Search { rollouts: usize, depth: u32 },
+    Stdio { command: String },
 }
 
 impl BotSpec {
@@ -189,7 +175,6 @@ impl BotSpec {
                 Arc::new(move || Box::new(SearchBot::with_params(rollouts, depth)) as Box<dyn Bot>)
             }
             Self::Stdio { command } => Arc::new(move || {
-                // `check` has started the command once already, so starting it again works.
                 let bot = ExternalBot::spawn(&command)
                     .unwrap_or_else(|e| panic!("cannot start bot '{command}': {e}"));
                 Box::new(bot) as Box<dyn Bot>
@@ -197,16 +182,13 @@ impl BotSpec {
         }
     }
 
-    /// The name the bot reports, used to label entrants.
     pub fn label(&self) -> String {
         match self {
-            // Naming the bot must not start the process.
             Self::Stdio { command } => format!("stdio:{command}"),
             _ => (self.factory())().name(),
         }
     }
 
-    /// Checks that the bot can start, so a bad command fails the run before the first game.
     pub fn check(&self) -> Result<(), String> {
         if let Self::Stdio { command } = self {
             ExternalBot::spawn(command)
@@ -217,7 +199,6 @@ impl BotSpec {
     }
 }
 
-/// Slug of a `--deck` value: the file stem of a path, or the slug itself.
 fn deck_slug(source: &str) -> String {
     let path = Path::new(source);
     if path.exists() {
@@ -230,7 +211,6 @@ fn deck_slug(source: &str) -> String {
     }
 }
 
-/// Checks a deck against the legality rules of a format.
 pub fn check_legality(
     db: &CardDatabase,
     deck: &LoadedDeck,
@@ -293,17 +273,14 @@ Companion
     }
 }
 
-/// Everything a run needs, resolved from the options.
 pub struct RunPlan {
     pub spec: BatchSpec,
     pub deck_slugs: Vec<String>,
-    /// The name of each deck, in the order of `deck_slugs`, such as the name of a saved deck.
     pub deck_names: Vec<String>,
     pub entrant_labels: Vec<String>,
     pub format: FormatKey,
 }
 
-/// Loads decks and bots and builds the batch specification of a run.
 pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
     let format = FormatKey::from_str_key(&args.format).ok_or_else(|| {
         format!(
@@ -348,7 +325,6 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
     let db = CardDatabase::open(&db_path)
         .map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
 
-    // Deck table: one entry per distinct --deck value.
     let mut sources: Vec<String> = Vec::new();
     let mut loaded: Vec<LoadedDeck> = Vec::new();
     let mut slugs: Vec<String> = Vec::new();
@@ -428,7 +404,6 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
     })
 }
 
-/// Runs `mtg-sim run`.
 pub fn run(args: RunArgs) -> Result<(), String> {
     let output: OutputFormat = args.output.parse()?;
     let prepared = crate::run::prepare(args)?;
@@ -470,7 +445,6 @@ fn report_progress(done: u64, total: u64, elapsed: Duration) {
     );
 }
 
-/// Runs `mtg-sim replay export`.
 pub fn replay_export(args: ReplayExportArgs) -> Result<(), String> {
     let pack_path = args.run.join(PACK_FILE);
     let reader = PackReader::open(&pack_path)
@@ -496,11 +470,6 @@ pub fn replay_export(args: ReplayExportArgs) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `mtg-sim bench-check`: a fixed workload that fails below the budget.
-///
-/// The workload is heuristic against heuristic, 2 seats, invented cards, one thread, so the
-/// number does not depend on the core count of the machine.
-/// Build with `--release`; a debug build is far below the budget.
 pub fn bench_check(args: BenchCheckArgs) -> Result<(), String> {
     use crate::workload::{Workload, WorkloadBot};
     let text = std::fs::read_to_string(&args.budget)
@@ -508,7 +477,6 @@ pub fn bench_check(args: BenchCheckArgs) -> Result<(), String> {
     let budget: PerfBudget = serde_json::from_str(&text)
         .map_err(|e| format!("bad budget file {}: {e}", args.budget.display()))?;
     let workload = Workload::new()?;
-    // Warm up caches and allocators before timing.
     workload.play(10, 0, WorkloadBot::Heuristic, budget.threads);
     let elapsed = workload.play(budget.games, 1, WorkloadBot::Heuristic, budget.threads);
     let measured = budget.games as f64 / elapsed.as_secs_f64().max(1e-9);

@@ -33,7 +33,6 @@ function spell(id: number, name: string, controller: number): Group {
 }
 
 describe('StackPanel', () => {
-  // The game lists the stack top first: the counterspell, cast last, resolves next.
   const stack = [spell(2, 'Test Counter', 1), spell(1, 'Test Bear Spell', 0)];
 
   it('shows the top of the stack first', () => {
@@ -59,7 +58,6 @@ describe('StackPanel', () => {
   });
 
   it('draws an arrow from a counterspell to the spell it targets', () => {
-    // jsdom has no ResizeObserver.
     vi.stubGlobal(
       'ResizeObserver',
       class {

@@ -43,7 +43,6 @@ test('a permanent that chooses a color as it enters asks for it, and its mana ab
   await takeSeat(page, me);
 
   await clickHandCard(page, 'Synthetic Prism');
-  // The artifact costs nothing; passing priority resolves it, and it asks for its color.
   await passOnce(page);
   const dialog = page.locator('.named-choice-dialog');
   await expect(dialog).toBeVisible({ timeout: 10000 });
@@ -53,7 +52,6 @@ test('a permanent that chooses a color as it enters asks for it, and its mana ab
   await dialog.getByRole('button', { name: 'Red' }).click();
   await expect(dialog).toBeHidden();
 
-  // Its mana ability now makes red mana.
   const prism = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Prism' });
   await expect(prism).toBeVisible({ timeout: 10000 });
   await expect(prism.locator('.badge-chosen')).toHaveText('Chosen: Red');

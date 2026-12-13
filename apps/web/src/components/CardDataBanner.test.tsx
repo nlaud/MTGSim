@@ -35,8 +35,8 @@ describe('CardDataBanner', () => {
           lastCheckTime: null,
           progress: {
             phase: 'downloading',
-            bytesDone: 32925286n, // ~31.4 MB
-            bytesTotal: 85144371n, // ~81.2 MB
+            bytesDone: 32925286n,
+            bytesTotal: 85144371n,
             fileIndex: 2,
             fileCount: 3,
             currentFile: 'default-cards.jsonl.gz',

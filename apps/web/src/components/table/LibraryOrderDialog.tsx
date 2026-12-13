@@ -3,23 +3,16 @@ import { CardChoice } from './CardChoice';
 import { TableDialog } from './TableDialog';
 
 export interface LibraryOrderCard {
-  /** The group id of the card in the library. */
   id: number;
   name: string;
   imageUrl?: string | null | undefined;
 }
 
 interface LibraryOrderDialogProps {
-  /** The cards that were put into the library together, in the order they have now. */
   cards: readonly LibraryOrderCard[];
   onAnswer: (order: number[]) => void;
 }
 
-/**
- * Asks the owner of cards that were put into a library at the same time to arrange them
- * (rule 401.4). The player clicks the cards in the order they want them, top card first, as
- * when ordering cards on Arena. The other players never see the order.
- */
 export function LibraryOrderDialog({ cards, onAnswer }: LibraryOrderDialogProps) {
   const [picked, setPicked] = useState<number[]>([]);
   const done = picked.length === cards.length;

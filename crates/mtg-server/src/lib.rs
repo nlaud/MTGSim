@@ -1,5 +1,3 @@
-//! MTGSim local server router and API handlers.
-
 pub mod games;
 pub mod replays;
 pub mod run_jobs;
@@ -25,7 +23,6 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeader;
 pub use types::*;
 
-/// The largest replay or pack upload: a pack of a large run is a few hundred megabytes.
 const MAX_UPLOAD_BYTES: usize = 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
@@ -34,7 +31,6 @@ pub struct ServerOptions {
     pub cache_dir: PathBuf,
     pub data_dir: PathBuf,
     pub scryfall_api_base: Option<String>,
-    /// The only folder the server opens runs from.
     pub runs_dir: PathBuf,
 }
 
@@ -74,7 +70,6 @@ pub struct AppState {
     pub run_jobs: run_jobs::RunJobs,
 }
 
-/// A JSON error body with the given status.
 pub(crate) fn error_response(status: StatusCode, message: &str) -> Response {
     (status, Json(serde_json::json!({"error": message}))).into_response()
 }
@@ -116,7 +111,6 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         run_jobs: run_jobs::RunJobs::default(),
     };
 
-    // Card data from an older import version is rebuilt from the cached bulk files, with no network.
     if BulkImporter::new(&state.scryfall_client, &state.db, &options.cache_dir)
         .needs_local_rebuild()
     {
@@ -124,8 +118,6 @@ pub fn app_with_options(options: ServerOptions) -> Router {
     }
 
     let index_file = options.web_dir.join("index.html");
-    // The browser asks whether a file changed before it uses its copy, so an updated app shows at
-    // once.
     let static_service = SetResponseHeader::overriding(
         ServeDir::new(&options.web_dir).fallback(ServeFile::new(index_file)),
         header::CACHE_CONTROL,
@@ -199,8 +191,6 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         .fallback_service(static_service)
 }
 
-/// Rebuilds the card database from the cached bulk files on a background thread. The card data
-/// status shows an update while it runs.
 fn start_local_rebuild(state: &AppState) {
     if let Ok(mut guard) = state.status.lock() {
         guard.is_updating = true;
@@ -226,7 +216,6 @@ async fn api_not_found() -> StatusCode {
     StatusCode::NOT_FOUND
 }
 
-/// The formats a game can use, with their seat counts, life and deck rules.
 async fn handle_formats() -> Json<Vec<mtg_cards::FormatInfo>> {
     Json(mtg_cards::FormatInfo::all())
 }
@@ -385,7 +374,6 @@ async fn handle_card_detail(
     }
 }
 
-/// Finds the printing whose art shows a token, from the token's definition.
 async fn handle_token_art(
     State(state): State<AppState>,
     Json(token): Json<mtg_core::TokenDef>,
@@ -405,8 +393,6 @@ struct CardSearchQuery {
     #[serde(default)]
     q: String,
     limit: Option<usize>,
-    /// The `Filter` of a card name choice as JSON (rule 201.4). Only names that it accepts
-    /// are listed.
     filter: Option<String>,
 }
 
@@ -533,7 +519,6 @@ async fn handle_card_image(
             return Err(StatusCode::FORBIDDEN);
         }
 
-        // Download image
         match client.download_image_bytes(&remote_url) {
             Ok(bytes) => {
                 store_cached_image(&images_dir, &cached_path, &bytes);
@@ -563,20 +548,13 @@ async fn handle_card_image(
     }
 }
 
-/// Counts the temporary image files of this process, so that no two downloads share a name.
 static TEMP_IMAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Returns a temporary file name that no other download uses. A clock reading is not enough:
-/// two downloads that finish in the same clock tick would write one file and swap their
-/// images in the cache.
 fn temp_image_path(images_dir: &Path) -> PathBuf {
     let n = TEMP_IMAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
     images_dir.join(format!(".tmp-{}-{n}.img", std::process::id()))
 }
 
-/// Writes a downloaded image to its cache file. The bytes go to a file of their own first,
-/// and the file moves into place whole, so a reader never sees a part of an image or the
-/// bytes of another image.
 fn store_cached_image(images_dir: &Path, cached_path: &Path, bytes: &[u8]) {
     let temp_path = temp_image_path(images_dir);
     let written = std::fs::OpenOptions::new()
@@ -593,8 +571,6 @@ fn store_cached_image(images_dir: &Path, cached_path: &Path, bytes: &[u8]) {
     let _ = std::fs::remove_file(&temp_path);
 }
 
-/// Returns the media type of an image from its file signature.
-/// Scryfall serves the `grid` and `display` sizes as WebP and the fallback sizes as JPEG.
 fn image_content_type(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         "image/png"
@@ -949,7 +925,6 @@ mod tests {
 
         let server_app = app_with_options(opts.clone());
 
-        // 1. Initial status: none
         let req = Request::builder()
             .uri("/api/cards/status")
             .body(Body::empty())
@@ -960,7 +935,6 @@ mod tests {
         let json: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["state"], "none");
 
-        // 2. Trigger update
         let req = Request::builder()
             .method("POST")
             .uri("/api/cards/update")
@@ -969,7 +943,6 @@ mod tests {
         let res = server_app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::ACCEPTED);
 
-        // Wait for update to complete
         let mut ready = false;
         for _ in 0..50 {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -988,7 +961,6 @@ mod tests {
         }
         assert!(ready, "Card status did not become ready");
 
-        // 3. Decks validate
         let validate_body = serde_json::json!({
             "text": "4 Synthetic Bear\n1 Synthetic Knight",
             "format": "modern"
@@ -1005,7 +977,6 @@ mod tests {
         let json: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["totals"]["deckCount"], 5);
 
-        // 4. Create and list deck
         let create_body = serde_json::json!({
             "name": "Integration Deck",
             "format": "modern",
@@ -1030,7 +1001,6 @@ mod tests {
         let json: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json.as_array().unwrap().len(), 1);
 
-        // 5. Image serving from cache/download
         let req = Request::builder()
             .uri("/api/images/11111111-1111-1111-1111-111111111111/0/grid")
             .body(Body::empty())
@@ -1039,8 +1009,6 @@ mod tests {
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(res.headers()["content-type"], "image/png");
 
-        // 5b. Many different images at once. Each answer must be its own image, and a second
-        // request for it, now served from the cache, must return the same bytes.
         let mut uris = Vec::new();
         for digit in ['1', '2', '3'] {
             let id = |n: usize| digit.to_string().repeat(n);
@@ -1080,20 +1048,17 @@ mod tests {
             }
         }
 
-        // 6. Stop fake server and check that a NEW router over the same folders
-        // still lists decks, validates them and serves cached images with no network!
         drop(fake_server);
 
         let offline_opts = ServerOptions {
             web_dir: temp_web.path().to_path_buf(),
             cache_dir: temp_cache.path().to_path_buf(),
             data_dir: temp_data.path().to_path_buf(),
-            scryfall_api_base: Some("http://127.0.0.1:9".to_string()), // closed port
+            scryfall_api_base: Some("http://127.0.0.1:9".to_string()),
             ..Default::default()
         };
         let offline_app = app_with_options(offline_opts);
 
-        // Decks list works offline
         let req = Request::builder()
             .uri("/api/decks")
             .body(Body::empty())
@@ -1101,7 +1066,6 @@ mod tests {
         let res = offline_app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
 
-        // Validate works offline
         let req = Request::builder()
             .method("POST")
             .uri("/api/decks/validate")
@@ -1111,7 +1075,6 @@ mod tests {
         let res = offline_app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
 
-        // Image serves offline from local disk cache
         let req = Request::builder()
             .uri("/api/images/11111111-1111-1111-1111-111111111111/0/grid")
             .body(Body::empty())

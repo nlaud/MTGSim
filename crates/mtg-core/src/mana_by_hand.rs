@@ -1,14 +1,3 @@
-//! Whether a cost can be paid by activating mana abilities by hand (rules 601.2g and 605.3a).
-//!
-//! Auto pay only taps sources for which the tap is the whole cost. A player can do more: pay
-//! life, pay mana into an ability that makes other mana, or sacrifice and discard. Every such
-//! ability counts for what the player can do, or the table would pass priority for a player who
-//! still has a spell to cast.
-//!
-//! The search chooses an ability for each permanent that has a choice to make, and matches the
-//! symbols to pay with the mana that all of them make. Mana that an ability costs has to come
-//! from what was activated before it.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, PaidAction, PendingCast};
 use crate::mana_payment::{PHYREXIAN_LIFE, Pip, fixed_mana_units, pips_of};
@@ -21,35 +10,26 @@ use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 
-/// How many combinations of abilities one search tries. Real boards need a few.
 const SEARCH_LIMIT: usize = 600;
 
-/// How often one search uses an ability that neither taps nor sacrifices its source.
 const REPEATS: usize = 4;
 
-/// How often one search uses such an ability when each use takes something from the player.
 const MOST_PAID: usize = 16;
 
-/// One unit of mana that an ability makes, as the kinds it can be.
 #[derive(Clone, Debug)]
 struct Made {
     kinds: Vec<ManaColor>,
-    /// The mana can pay the cost that is asked for (rule 106.6).
     pays_cost: bool,
-    /// The mana can pay for another mana ability.
     pays_ability: bool,
 }
 
-/// What one use of an ability takes besides mana and life, and another use could want too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Want {
-    /// One permanent of these piles.
     Permanent(Vec<GroupId>),
     Cards(usize),
     Counters(CounterKind, Qty),
 }
 
-/// What the player has for the wants of all abilities together.
 struct Stock {
     permanents: Vec<(GroupId, usize)>,
     cards: usize,
@@ -116,17 +96,13 @@ impl Stock {
     }
 }
 
-/// One way to use a permanent for mana once.
 #[derive(Clone, Debug)]
 struct Way {
-    /// The mana the ability costs.
     input: Vec<Pip>,
     life: i64,
     wants: Vec<Want>,
-    /// The permanent is sacrificed, so nothing else can take it.
     sacrificed: bool,
     made: Vec<Made>,
-    /// The ability that makes each color.
     abilities: Vec<(ManaColor, usize)>,
 }
 
@@ -136,7 +112,6 @@ impl Way {
     }
 }
 
-/// A pile of permanents with their mana abilities.
 #[derive(Clone, Debug)]
 struct Source {
     group: GroupId,
@@ -145,8 +120,6 @@ struct Source {
     ways: Vec<Way>,
 }
 
-/// A symbol to pay. One that belongs to the cost of a mana ability takes only mana that was made
-/// before that ability.
 #[derive(Clone, Copy, Debug)]
 struct Due {
     pip: Pip,
@@ -157,18 +130,14 @@ struct Due {
 struct Unit {
     made: Made,
     snow: bool,
-    /// Zero for the pool and for free abilities, then one more for each chosen ability.
     stage: usize,
-    /// The use of an ability that makes this unit, or none for mana in the pool.
     from: Option<usize>,
 }
 
-/// The next mana ability to activate by hand for a cost that auto pay cannot pay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ManaStep {
     group: GroupId,
     ability_index: usize,
-    /// The colors to make, when the ability lets the player choose.
     colors: Vec<(ManaColor, Qty)>,
 }
 
@@ -178,7 +147,6 @@ struct Search<'a> {
     pool: Vec<Unit>,
     cost: Vec<Pip>,
     life: i64,
-    /// The abilities used so far, as a source and one of its ways. The free ones come first.
     used: Vec<(usize, usize)>,
     free: usize,
     left: Vec<usize>,
@@ -190,7 +158,6 @@ impl Search<'_> {
         &self.sources[source].ways[way]
     }
 
-    /// The mana of everything used so far, and the symbols that it has to pay.
     fn books(&self, with_cost: bool) -> (Vec<Due>, Vec<Unit>) {
         let mut units = self.pool.clone();
         let mut due = Vec::new();
@@ -214,8 +181,6 @@ impl Search<'_> {
         (due, units)
     }
 
-    /// Tries the abilities used so far, then one more. Abilities that cost no mana come in a
-    /// fixed order, because their order changes nothing.
     fn run(&mut self, from: (usize, usize), converting: bool) -> bool {
         if self.tries == 0 {
             return false;
@@ -259,7 +224,6 @@ impl Search<'_> {
         false
     }
 
-    /// The first ability to activate of those that a successful search uses.
     fn first_step(&self) -> Option<ManaStep> {
         let (due, units) = self.books(true);
         let matching = match_due(&due, &units)?;
@@ -292,8 +256,6 @@ impl Search<'_> {
                 colors: tally,
             }
         };
-        // Only an ability whose mana pays for something is worth activating. One that takes a
-        // permanent comes after those that cost nothing, which may tap that permanent first.
         let mut order: Vec<usize> = (0..self.used.len()).collect();
         order.sort_by_key(|&index| !self.way(self.used[index]).is_free());
         order
@@ -308,7 +270,6 @@ impl Search<'_> {
     }
 }
 
-/// Matches every symbol with a unit of mana, or none when one is left over.
 fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
     fn fits(due: Due, unit: &Unit) -> bool {
         let usable = match due.before {
@@ -357,8 +318,6 @@ fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
 }
 
 impl Game {
-    /// Whether the player can pay `cost` by activating mana abilities by hand, without one
-    /// object of `without`.
     pub(crate) fn payable_by_hand(
         &self,
         seat: usize,
@@ -370,8 +329,6 @@ impl Game {
             .is_some()
     }
 
-    /// The decision that activates the next mana ability for the cost that the player is paying
-    /// now, or none when nothing the player can activate pays it.
     pub fn next_mana_decision(&self) -> Option<Decision> {
         let step = self.next_mana_step()?;
         Some(Decision::ActivateAbility {
@@ -417,7 +374,6 @@ impl Game {
                 s.uses.saturating_mul(best)
             })
             .fold(pool.len(), usize::saturating_add);
-        // Each Phyrexian symbol is paid with mana or with life (rule 107.4f). Mana comes first.
         let mut choices: Vec<u32> = (0..1u32 << symbols.min(6)).collect();
         choices.sort_by_key(|with_life| with_life.count_ones());
         for with_life in choices {
@@ -447,7 +403,6 @@ impl Game {
                 continue;
             }
             let pips = pips_of(&rest);
-            // What is free to use and has nothing to choose is always used.
             let mut used = Vec::new();
             let mut left: Vec<usize> = Vec::with_capacity(sources.len());
             for (index, source) in sources.iter().enumerate() {
@@ -477,7 +432,6 @@ impl Game {
         None
     }
 
-    /// The mana in the pool, with what each unit can pay for.
     fn pool_units(&self, seat: usize, spell: Option<&ObjectState>) -> Vec<Unit> {
         const KINDS: [ManaColor; 6] = [
             ManaColor::Colorless,
@@ -487,7 +441,6 @@ impl Game {
             ManaColor::Red,
             ManaColor::Green,
         ];
-        /// More mana of one kind than any real cost needs.
         const MOST: usize = 64;
         let amount = |pool: &ManaPool, kind| pool.get(kind).to_usize().unwrap_or(MOST).min(MOST);
         let for_cost = self.spendable_pool(seat, spell);
@@ -522,7 +475,6 @@ impl Game {
     ) -> Stock {
         let mut stock = Stock {
             permanents: Vec::new(),
-            // The card that is being cast is still in the hand, and cannot be discarded.
             cards: self
                 .hand_cards(seat)
                 .len()
@@ -584,8 +536,6 @@ impl Game {
             if without == Some(group.id) {
                 uses -= 1;
             }
-            // Using up the permanent is one source, and each ability that leaves it as it was
-            // is a source of its own.
             let mut ways: Vec<Way> = Vec::new();
             for (index, ability) in abilities.iter().enumerate() {
                 let Ability::Activated {
@@ -661,7 +611,6 @@ impl Game {
                 }
             }
             if !ways.is_empty() && uses > 0 {
-                // What costs the least is tried first.
                 ways.sort_by_key(|w| (w.wants.len(), w.life, w.input.len()));
                 sources.push(Source {
                     group: group.id,
@@ -671,7 +620,6 @@ impl Game {
                 });
             }
         }
-        // A permanent that sacrifices itself cannot also be sacrificed for another ability.
         let wanted: Vec<GroupId> = sources
             .iter()
             .flat_map(|s| &s.ways)
@@ -693,8 +641,6 @@ impl Game {
         sources
     }
 
-    /// The mana and the life that activating a mana ability costs, and what else it takes. None
-    /// when the player cannot pay for it.
     fn cost_by_hand(
         &self,
         seat: usize,
@@ -743,8 +689,6 @@ impl Game {
         Some((input, life, wants))
     }
 
-    /// Each amount of mana that one activation can make, as the kinds of each unit. Mana that
-    /// has to be all of one color is one entry for each color.
     fn mana_by_hand(
         &self,
         seat: usize,
@@ -797,10 +741,6 @@ impl Game {
         }
     }
 
-    /// Pays for an action that is neither a spell nor an ability, such as turning a permanent
-    /// face up or attacking (rules 116.2 and 508.1h). Auto pay covers it when it can. If only
-    /// mana abilities activated by hand can, the player is asked to pay, and the action goes on
-    /// once they did. Returns whether the cost is paid now.
     pub(crate) fn pay_for_action(
         &mut self,
         seat: usize,
@@ -838,18 +778,15 @@ impl Game {
         Ok(false)
     }
 
-    /// Goes on with an action once its cost is paid.
     pub(crate) fn finish_paid_action(&mut self, paid: PaidAction) -> Result<(), DecisionError> {
         self.pending_cast = None;
         self.pending_request.clone_from(&paid.request);
         self.cost_prepaid = true;
-        // The decision is in the log since the player made it.
         let logged = self.decision_log.len();
         let result = self.apply_decision(paid.decision);
         self.cost_prepaid = false;
         self.decision_log.truncate(logged);
         if result.is_err() {
-            // Paying made the action illegal, so all of it is taken back (rule 733.1).
             return self.restore_cast_checkpoint();
         }
         if self.pending_request == paid.request {
@@ -859,8 +796,6 @@ impl Game {
     }
 }
 
-/// Adds a way to use up a permanent. Free abilities that make one mana each become one way that
-/// makes any of their colors, so the search has less to choose.
 fn merge_way(ways: &mut Vec<Way>, new: Way) {
     let single = |way: &Way| way.is_free() && way.made.len() == 1;
     if single(&new)

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Evergreen keyword abilities (rule 702).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -26,12 +25,10 @@ pub enum KeywordId {
     StartYourEngines,
     SpaceSculptor,
     ReadAhead,
-    /// "This creature enters prepared" (rule 723.3a).
     EntersPrepared,
 }
 
 impl KeywordId {
-    /// Comprehensive rules reference number for this keyword.
     pub const fn rule_number(self) -> &'static str {
         match self {
             Self::Deathtouch => "702.2",
@@ -57,7 +54,6 @@ impl KeywordId {
         }
     }
 
-    /// Canonical lowercase name for parsing and display.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Deathtouch => "deathtouch",
@@ -129,7 +125,6 @@ impl KeywordId {
     }
 }
 
-/// Returns true if the string is a recognized deck-building keyword or ability prefix (rule 702.124, rule 702.139).
 pub fn is_deckbuilding_keyword(s: &str) -> bool {
     let lower = s.trim().to_ascii_lowercase();
     matches!(

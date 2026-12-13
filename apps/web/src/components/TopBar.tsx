@@ -4,7 +4,6 @@ import { getMuted, setMuted, subscribeMute } from '../sound';
 import { SpeakerIcon, SpeakerMutedIcon } from './Icons';
 
 interface TopBarProps {
-  /** Receives the slot at the right end of the bar, for the screen's own controls. */
   slotRef?: ((el: HTMLDivElement | null) => void) | undefined;
 }
 

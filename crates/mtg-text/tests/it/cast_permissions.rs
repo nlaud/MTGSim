@@ -1,6 +1,3 @@
-//! Parser tests for prohibitions on casting and "as though it had flash" permissions.
-//! Every card here is invented, and its wording is invented too.
-
 use mtg_ir::continuous::{CastScope, ContinuousModification};
 use mtg_ir::filter::Filter;
 use mtg_ir::{Ability, CardFace};

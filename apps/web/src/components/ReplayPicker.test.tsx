@@ -83,7 +83,6 @@ describe('ReplayPicker', () => {
     expect(within(done).getByText('2,500')).toBeInTheDocument();
     expect(within(done).getByText('heuristic, search')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'done' })).toHaveAttribute('href', '/replays?run=done');
-    // The form to start a run comes first.
     const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
     expect(sections.indexOf('Start a run')).toBeLessThan(sections.indexOf('Runs on this server'));
   });

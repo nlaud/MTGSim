@@ -1,5 +1,3 @@
-//! Parser for the effects that add or skip turns, phases and steps (rules 500.7 to 500.11).
-
 use crate::ast::ReplacementKindAst;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
@@ -12,8 +10,6 @@ fn words(stream: &mut TokenStream, list: &[&str]) -> bool {
     })
 }
 
-/// "draw step", "upkeep step", "end step", "combat phase", "main phase" and so on, after the
-/// determiner. A bare "main phase" is the postcombat one.
 fn parse_part(stream: &mut TokenStream) -> Option<TurnPart> {
     let cp = stream.checkpoint();
     let part = if stream.match_word("draw") {
@@ -45,7 +41,6 @@ fn parse_part(stream: &mut TokenStream) -> Option<TurnPart> {
     None
 }
 
-/// A static ability that skips a step or phase (rules 614.1b and 614.10).
 pub(crate) fn parse_static_skip(stream: &mut TokenStream) -> Option<ReplacementKindAst> {
     let cp = stream.checkpoint();
     let parsed = (|| {
@@ -64,7 +59,6 @@ pub(crate) fn parse_static_skip(stream: &mut TokenStream) -> Option<ReplacementK
             });
         }
         stream.restore(cp);
-        // Only the draw step can be offered: it follows a step in which players get priority.
         if !words(
             stream,
             &["if", "you", "would", "begin", "your", "draw", "step"],
@@ -75,7 +69,6 @@ pub(crate) fn parse_static_skip(stream: &mut TokenStream) -> Option<ReplacementK
         if !words(stream, &["you", "may", "skip", "that"]) {
             return None;
         }
-        // "that step" or "that draw step".
         let _ = stream.match_word("draw");
         if !words(stream, &["step", "instead"]) {
             return None;
@@ -99,7 +92,6 @@ pub(crate) fn parse_static_skip(stream: &mut TokenStream) -> Option<ReplacementK
     parsed
 }
 
-/// One clause of the forms above. The subject, when there is one, was read already.
 pub(crate) fn parse_turn_structure(stream: &mut TokenStream) -> Option<TurnChange> {
     let cp = stream.checkpoint();
     let parsed = (|| {
@@ -118,7 +110,6 @@ pub(crate) fn parse_turn_structure(stream: &mut TokenStream) -> Option<TurnChang
             }
             return parse_part(stream).map(TurnChange::SkipNext);
         }
-        // "After this main phase, there is an additional ..." and the same for a step.
         let after = stream.match_word("after") && stream.match_word("this");
         let mut after_phase = false;
         if after {

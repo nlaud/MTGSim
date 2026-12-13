@@ -1,5 +1,3 @@
-//! MTGSim: Headless simulator, bot API, and batch game runner.
-
 pub mod bot;
 pub mod bots;
 pub mod cli;

@@ -1,20 +1,3 @@
-/*
- * Publishes the evidence of a verification run for a pull request, and prints the Markdown that
- * shows it in the pull request description.
- *
- *   node verify/publish.ts <run> --pr <number> [--dry-run]
- *
- * The files go to the orphan branch `verification-evidence` on origin, under
- * pr-<number>/<run>/<feature>/. The commit is made with git plumbing and a temporary index, so
- * the working tree, the index and the current branch do not change. The image links name the
- * commit, so they keep working when later runs add files.
- *
- * Only evidence made with the fake Scryfall is published. A run with real cards
- * (VERIFY_REAL_CARDS=1, named *-local-real-cards) shows card images that belong to Wizards of
- * the Coast, and this script refuses it.
- *
- * --dry-run prints the Markdown with placeholder links and publishes nothing.
- */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,7 +38,6 @@ function parseArgs(argv: string[]): { run: string; pr: number; dryRun: boolean }
   return { run, pr, dryRun: argv.includes('--dry-run') };
 }
 
-/** The features of a run, each with the captures its manifest lists, in the order taken. */
 function readRun(runDir: string): { feature: string; captures: Capture[] }[] {
   return fs
     .readdirSync(runDir, { withFileTypes: true })
@@ -75,7 +57,6 @@ function readRun(runDir: string): { feature: string; captures: Capture[] }[] {
     });
 }
 
-/** owner/name of the GitHub repository of origin. */
 function repoSlug(): string {
   const url = git(['remote', 'get-url', 'origin']);
   const match = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(url);
@@ -83,15 +64,12 @@ function repoSlug(): string {
   return match[1];
 }
 
-/** Commits the files on top of the evidence branch and pushes it. Returns the commit. */
 function commitEvidence(files: { repoPath: string; localPath: string }[], message: string): string {
   let parent: string | null = null;
   try {
     git(['fetch', '--quiet', 'origin', `+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}`]);
     parent = git(['rev-parse', `refs/remotes/origin/${BRANCH}`]);
-  } catch {
-    // The first run makes the branch.
-  }
+  } catch {}
   const index = path.join(os.tmpdir(), `verify-publish-${process.pid.toString()}.index`);
   const env = { GIT_INDEX_FILE: index };
   try {

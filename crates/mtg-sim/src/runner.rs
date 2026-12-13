@@ -1,5 +1,3 @@
-//! Single game runner and result records.
-
 use crate::bot::{Bot, BotContext};
 use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{Decision, DecisionRequest};
@@ -14,13 +12,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-/// Default and configurable caps for a simulated game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameCaps {
     pub max_turns: u32,
     pub max_decisions: u32,
-    /// Decisions one seat may make in one step before the runner counts a bot loop and passes
-    /// priority for it.
     pub max_step_decisions: u32,
 }
 
@@ -34,7 +29,6 @@ impl Default for GameCaps {
     }
 }
 
-/// The result and statistics of one completed or capped game.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameRecord {
     pub game: u64,
@@ -44,14 +38,12 @@ pub struct GameRecord {
     pub turns: u32,
     pub decisions: u32,
     pub capped: bool,
-    /// How many times a seat made too many decisions in one step and the runner passed for it.
     #[serde(default)]
     pub bot_loops: u32,
     pub engine_error: Option<String>,
     pub decision_list: Vec<Decision>,
 }
 
-/// The record of one seat in a game.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeatRecord {
     pub deck: usize,
@@ -61,7 +53,6 @@ pub struct SeatRecord {
     pub refused_decisions: u32,
 }
 
-/// Extra options for a simulated game.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameOptions {
     pub game_number: u64,
@@ -70,7 +61,6 @@ pub struct GameOptions {
     pub bot_names: Option<Vec<String>>,
 }
 
-/// Plays one game to completion, cap, or error with the provided bots and configuration.
 pub fn play_game(
     config: FormatConfig,
     decks: Vec<Vec<String>>,
@@ -90,7 +80,6 @@ pub fn play_game(
     play_game_with_options(config, decks, seed, bots, catalog, options)
 }
 
-/// Plays one game with explicit options (game index, deck table indices, caps).
 pub fn play_game_with_options(
     config: FormatConfig,
     decks: Vec<SeatDeck>,
@@ -136,7 +125,6 @@ pub fn play_game_with_options(
         starting_player = game.starting_player;
 
         loop {
-            // Check turn and decision caps
             if game.turn_number > caps.max_turns || decisions >= caps.max_decisions {
                 turns = game.turn_number;
                 for (s, p) in game.players.iter().enumerate() {
@@ -168,7 +156,6 @@ pub fn play_game_with_options(
                 }
             };
 
-            // Passing is the only choice when no action is available, so skip the bot.
             let only_pass = matches!(
                 &req,
                 DecisionRequest::Priority { actions, .. } if actions.is_empty()
@@ -180,7 +167,6 @@ pub fn play_game_with_options(
                 guard.bot_loops += 1;
                 guard.fired_in_window += 1;
                 if guard.fired_in_window >= MAX_LOOPS_PER_STEP {
-                    // Passing did not end it: the game itself loops, so stop the game.
                     turns = game.turn_number;
                     for (s, p) in game.players.iter().enumerate() {
                         mulligans[s] = p.mulligan_count;
@@ -202,7 +188,6 @@ pub fn play_game_with_options(
                 }
                 Err(_) => {
                     refused_decisions[seat] += 1;
-                    // Replace refused decision with legal decision generator
                     if let Some(legal) = generate_legal_decision(&game, &mut bot_rng) {
                         if let Err(e) = game.submit(legal.clone()) {
                             turns = game.turn_number;
@@ -286,25 +271,15 @@ pub fn play_game_with_options(
     }
 }
 
-/// How often the step limit may fire in one step before the game is stopped as looping.
 const MAX_LOOPS_PER_STEP: u32 = 3;
 
-/// Keeps a bot from looping inside one step of a game.
-///
-/// A seat that cancels a cast may not cast the same group again until the step changes or the
-/// seat does something else, and a seat that makes too many decisions in one step without the
-/// game moving on is made to pass.
 struct LoopGuard {
     window: Option<(u32, Phase, Step)>,
-    /// Per seat, the group of the last cast started in this window.
     last_cast: Vec<Option<GroupId>>,
-    /// Per seat, the groups whose cast was cancelled in this window.
     cancelled: Vec<Vec<GroupId>>,
-    /// Per seat, the decisions made in this window.
     step_decisions: Vec<u32>,
     max_step_decisions: u32,
     bot_loops: u32,
-    /// How often the step limit fired in this window.
     fired_in_window: u32,
 }
 
@@ -321,7 +296,6 @@ impl LoopGuard {
         }
     }
 
-    /// Starts a new window when the turn or the step changed.
     fn enter_window(&mut self, turn: u32, phase: Phase, step: Step) {
         let key = (turn, phase, step);
         if self.window != Some(key) {
@@ -343,7 +317,6 @@ impl LoopGuard {
         self.cancelled[seat].clone()
     }
 
-    /// Replaces a cast of a group that the seat already cancelled in this window with a pass.
     fn sanitize(&self, seat: usize, decision: Decision, req: &DecisionRequest) -> Decision {
         match &decision {
             Decision::CastSpell { group_id }
@@ -356,7 +329,6 @@ impl LoopGuard {
         }
     }
 
-    /// What the runner does for a seat that loops: pass priority, or back out of what it started.
     fn fallback_for_loop(&mut self, game: &Game, req: &DecisionRequest, rng: &mut Rng) -> Decision {
         self.step_decisions[req.seat().unwrap_or(0)] = 0;
         match req {
@@ -366,7 +338,6 @@ impl LoopGuard {
         }
     }
 
-    /// Notes a decision the game accepted.
     fn record(&mut self, seat: usize, decision: &Decision, req: &DecisionRequest) {
         self.step_decisions[seat] += 1;
         match decision {
@@ -379,8 +350,6 @@ impl LoopGuard {
                 }
             }
             _ => {
-                // Any other action at priority changes the game, so a cancelled spell may be
-                // worth casting again.
                 if matches!(req, DecisionRequest::Priority { .. }) {
                     self.cancelled[seat].clear();
                 }
@@ -389,10 +358,6 @@ impl LoopGuard {
     }
 }
 
-/// The order in which seats left a game, for placements.
-///
-/// Call [`EliminationOrder::observe`] after every `Game::advance`: seats that lost since the last
-/// call leave together, and the seats still in the game share first place.
 #[derive(Clone, Debug)]
 pub struct EliminationOrder {
     player_count: usize,
@@ -409,7 +374,6 @@ impl EliminationOrder {
         }
     }
 
-    /// Records the seats that have lost since the last call.
     pub fn observe(&mut self, game: &Game) {
         let mut newly_lost = Vec::new();
         for (seat, p) in game.players.iter().enumerate() {
@@ -422,8 +386,6 @@ impl EliminationOrder {
         }
     }
 
-    /// The placement of every seat: 1 for the seats still in the game, then one place more for
-    /// each seat or group of seats that left, the last to leave first.
     pub fn placements(&self) -> Vec<u8> {
         let alive: Vec<usize> = (0..self.player_count)
             .filter(|s| !self.eliminated.contains(s))
@@ -432,7 +394,6 @@ impl EliminationOrder {
     }
 }
 
-/// Calculates placements (1 = winner; by elimination order; seats alive at a cap or draw share a place).
 pub fn calculate_placements(
     player_count: usize,
     alive: &[usize],
@@ -456,7 +417,6 @@ pub fn calculate_placements(
             next_rank = next_rank.saturating_add(group.len() as u8);
         }
     } else {
-        // Draw / mutual elimination
         let mut next_rank = 1u8;
         for group in elimination_history.iter().rev() {
             for &seat in group {
@@ -471,7 +431,6 @@ pub fn calculate_placements(
     placements
 }
 
-/// Splits a 64-bit seed and game number using SplitMix64.
 pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
     let mut sm = mtg_core::rng::SplitMix64::new(
         seed.wrapping_add(game_number.wrapping_mul(0x9e3779b97f4a7c15)),
@@ -479,10 +438,8 @@ pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
     sm.next_u64()
 }
 
-/// Bot factory producing a boxed Bot.
 pub type BotFactory = Arc<dyn Fn() -> Box<dyn Bot> + Send + Sync>;
 
-/// An entrant in a tournament or batch run: a deck index, a bot factory, and a human-readable label.
 #[derive(Clone)]
 pub struct Entrant {
     pub deck: usize,
@@ -509,18 +466,12 @@ impl std::fmt::Debug for Entrant {
     }
 }
 
-/// Entrant assignment strategy for batch runs.
 #[derive(Clone, Debug)]
 pub enum EntrantSchedule {
-    /// Fixed entrants per seat (length >= player_count).
     Fixed(Vec<Entrant>),
-    /// Pool of entrants (pool.len() >= player_count).
-    /// Cycles through every combination of `player_count` distinct entrants (all pods),
-    /// and within each pod through every cyclic seat rotation.
     Pool(Vec<Entrant>),
 }
 
-/// Generates all combination index tuples of size k from n items in lexicographical order.
 fn combinations_indices(n: usize, k: usize) -> Vec<Vec<usize>> {
     let mut result = Vec::new();
     if k == 0 || k > n {
@@ -544,10 +495,6 @@ fn combinations_indices(n: usize, k: usize) -> Vec<Vec<usize>> {
     result
 }
 
-/// Builds the cyclic schedule of pods for the given entrant specification.
-/// For `Fixed(entrants)`, returns a single pod.
-/// For `Pool(entrants)`, returns all combinations of `player_count` distinct entrants,
-/// each expanded into all `player_count` cyclic seat rotations.
 pub fn build_entrant_schedule(
     entrants: &EntrantSchedule,
     player_count: usize,
@@ -589,7 +536,6 @@ pub fn build_entrant_schedule(
     }
 }
 
-/// Specification for a batch simulation run.
 #[derive(Clone)]
 pub struct BatchSpec {
     pub games: u64,
@@ -599,22 +545,15 @@ pub struct BatchSpec {
     pub caps: GameCaps,
     pub catalog: Arc<dyn CardCatalog>,
     pub deck_table: Vec<Vec<String>>,
-    /// The commanders of every deck of `deck_table` (rule 903.6). Empty when no deck has one.
     pub commander_table: Vec<Vec<String>>,
-    /// The companion of every deck of `deck_table` (rule 702.139a). Empty when no deck has one.
     pub companion_table: Vec<Option<String>>,
     pub entrants: EntrantSchedule,
 }
 
-/// Executes a batch of games across multiple worker threads, streaming results as they finish.
 pub fn run_batch(spec: BatchSpec, on_game: impl FnMut(GameRecord)) {
     run_batch_until(spec, &AtomicBool::new(false), on_game);
 }
 
-/// Runs a batch like [`run_batch`] until `stop` is set.
-///
-/// After `stop` is set, no worker starts a new game. The games already started still finish and
-/// reach `on_game`, so the games played are always complete.
 pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnMut(GameRecord)) {
     if spec.games == 0 {
         return;
@@ -690,7 +629,6 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                 }
             });
         }
-        // Drop the channel sender in the main thread so rx closes when all workers finish
         drop(tx);
 
         for record in rx {
@@ -731,7 +669,6 @@ mod elimination_tests {
         game.players[0].lost = true;
         order.observe(&game);
         assert_eq!(order.placements(), vec![2, 1, 3]);
-        // Seats that lose at the same time share a place.
         let mut game = three_seat_game();
         let mut order = EliminationOrder::new(3);
         game.players[0].lost = true;
@@ -776,7 +713,6 @@ mod loop_guard_tests {
             guard.sanitize(0, cast.clone(), &priority()),
             Decision::PassPriority
         );
-        // Another seat is not held back.
         assert_eq!(guard.sanitize(1, cast.clone(), &priority()), cast);
         guard.enter_window(1, Phase::Combat, Step::BeginningOfCombat);
         assert!(guard.excluded_casts(0).is_empty());

@@ -40,10 +40,6 @@ test.beforeAll(async ({ request }) => {
   await seedDeck(request, DECK, '40 Synthetic Plains');
 });
 
-/**
- * A game where the active seat has a hasty attacker and its opponent a full board, so the
- * charge to the defender's life total passes over the defender's cards.
- */
 async function boardsReady(page: Page) {
   const seats = await startSandboxGame(page, [DECK, DECK]);
   const { me, opp } = seats;
@@ -62,7 +58,6 @@ async function boardsReady(page: Page) {
   return seats;
 }
 
-/** The viewer's Raider attacks alone. */
 async function attackWithRaider(page: Page) {
   await page.locator('.viewer-seat-area .bf-tile', { hasText: 'Verify Raider' }).click();
   await page.getByRole('button', { name: /^Attack \(/ }).click();
@@ -105,7 +100,6 @@ test('attacking as the attacker: choose attackers, then the charge over the boar
     .poll(async () => ((await currentView(page))?.log ?? []).join(' | '), { timeout: 10000 })
     .toContain('attacks Seat');
 
-  // The defender declares no blockers, then the attacker passes into combat damage.
   await passUntil(page, (view) => view.step === 'declareBlockers');
   await switchPov(page, opp.toString());
   await page.getByRole('button', { name: 'No blockers' }).click();

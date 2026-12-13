@@ -1,14 +1,9 @@
 import type { SupportStatus } from '../generated/SupportStatus';
 
-/** How the deck screen and the card viewer show the engine support of a card. */
 export interface SupportFlag {
-  /** The short badge text under a deck tile. */
   short: string;
-  /** The longer text in the card viewer. */
   label: string;
-  /** The extra class of the `.flag` badge. */
   tone: 'ok' | 'warn' | 'missing' | 'planned-out';
-  /** Why the card is not fully supported, or null when it is. */
   reason: string | null;
 }
 

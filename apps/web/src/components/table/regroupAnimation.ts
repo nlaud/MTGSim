@@ -1,28 +1,16 @@
 import type { FullView } from '../../generated/FullView';
 import type { GroupId } from '../../generated/GroupId';
 
-/** How long a pile takes to split off another, or to fly onto the pile it joins. */
 export const REGROUP_MS = 340;
 
 type Group = FullView['battlefield'][number];
 
-/**
- * A change in how the battlefield groups its objects, with no object leaving it.
- * `split`: `group` is new, and came out of `from`, which shrank or went away.
- * `merge`: `group` went away into `into`, which was there before and grew.
- */
 export type Regroup =
   | { kind: 'split'; group: GroupId; from: GroupId }
   | { kind: 'merge'; group: GroupId; into: GroupId };
 
 const keyOf = (g: Group) => `${g.state.controller.toString()}|${JSON.stringify(g.state.kind)}`;
 
-/**
- * Finds the piles that split off or merged between two views. Objects of one card and
- * controller that move between groups are a regroup; objects that arrive from or leave for
- * another zone are not, since they fly between zones instead. A merge of tapped objects into
- * untapped ones, or the other way, turns as it flies and is left to the tap animation.
- */
 export function findRegroups(before: FullView, after: FullView): Regroup[] {
   const was = new Map(before.battlefield.map((g) => [g.id, g]));
   const now = new Map(after.battlefield.map((g) => [g.id, g]));
@@ -30,7 +18,6 @@ export function findRegroups(before: FullView, after: FullView): Regroup[] {
 
   for (const g of after.battlefield) {
     if (was.has(g.id)) continue;
-    // A new group came out of a group of the same card that shrank or went away.
     const sources = before.battlefield.filter((b) => {
       if (keyOf(b) !== keyOf(g)) return false;
       const later = now.get(b.id);
@@ -45,7 +32,6 @@ export function findRegroups(before: FullView, after: FullView): Regroup[] {
 
   for (const b of before.battlefield) {
     if (now.has(b.id)) continue;
-    // A group that went away joined a group of the same card that was there and grew.
     const into = after.battlefield.find((g) => {
       const old = was.get(g.id);
       return (
@@ -60,14 +46,12 @@ export function findRegroups(before: FullView, after: FullView): Regroup[] {
   return regroups;
 }
 
-/** A tile on screen before an update: its group, its part if it is one, and where it was. */
 interface ShownTile {
   group: GroupId;
   part: string | undefined;
   qty: string;
   tapped: boolean;
   rect: DOMRect;
-  /** The middle of its place in the layout, leaving out moves such as an attacker's push. */
   place: Point;
   el: HTMLElement;
 }
@@ -77,7 +61,6 @@ interface Point {
   y: number;
 }
 
-/** The middle of an element's place in the page layout, without its transforms. */
 function placeOf(el: HTMLElement): Point {
   let x = el.offsetWidth / 2;
   let y = el.offsetHeight / 2;
@@ -100,20 +83,12 @@ function shownTiles(): ShownTile[] {
   }));
 }
 
-/** What to play once the new view shows: measured, and copied, while the old one shows. */
 export interface RegroupPlan {
   splits: { group: GroupId; from: Point }[];
   merges: { into: GroupId; from: DOMRect; ghost: HTMLElement }[];
-  /** Where each pile showed, so a pile that keeps its tile but moves can slide there. */
   places: Map<GroupId, Point>;
 }
 
-/**
- * Measures the regroups on the board as it shows now, before the new view replaces it.
- * A split starts where its objects showed: a picked part of the pile, such as attackers or
- * blockers picked before the declaration, or else the pile they came from. A merge keeps a
- * copy of the tile that goes away, to fly it onto the pile it joins.
- */
 export function planRegroups(regroups: Regroup[], after: FullView): RegroupPlan {
   const tiles = shownTiles();
   const plan: RegroupPlan = { splits: [], merges: [], places: new Map() };
@@ -139,7 +114,6 @@ export function planRegroups(regroups: Regroup[], after: FullView): RegroupPlan 
   return plan;
 }
 
-/** A copy of a tile's card, sized like it, to show it while it flies after it is gone. */
 function leavingCopy(tile: HTMLElement): HTMLElement {
   const ghost = document.createElement('div');
   ghost.className = tile.classList.contains('tapped')
@@ -164,11 +138,6 @@ const tileOf = (group: GroupId) =>
     `.seat .bf-tile[data-group-id="${group.toString()}"]:not([data-part])`,
   );
 
-/**
- * Plays the regroups on the new board: a split pile slides out of where its objects were,
- * a pile that kept its tile slides to its new place, as when a split makes room beside it,
- * and a merged pile flies onto the pile it joined and goes into it.
- */
 export function playRegroups(plan: RegroupPlan): Promise<void> {
   const done: Promise<unknown>[] = [];
   const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)';

@@ -1,5 +1,3 @@
-//! Scryfall bulk data downloader and streaming importer.
-
 use crate::db::{CardDatabase, SCHEMA_VERSION};
 use crate::scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 use flate2::read::GzDecoder;
@@ -38,11 +36,6 @@ impl<'a> BulkImporter<'a> {
         self.cache_dir.join("bulk")
     }
 
-    /// Runs the check and update process:
-    /// 1. Fetches metadata from /bulk-data.
-    /// 2. Compares updated_at with values in SQLite meta table.
-    /// 3. Downloads changed files to .cache/bulk/ atomically.
-    /// 4. If files changed or DB empty/outdated, streams into SQLite in a single transaction.
     pub fn update<F>(&self, on_progress: F) -> Result<BulkImportSummary, String>
     where
         F: Fn(DownloadProgress),
@@ -52,7 +45,6 @@ impl<'a> BulkImporter<'a> {
         std::fs::create_dir_all(&bulk_dir)
             .map_err(|e| format!("Failed to create bulk cache dir: {e}"))?;
 
-        // 1. Get bulk metadata
         let bulk_items = self
             .client
             .get_bulk_data()
@@ -149,7 +141,6 @@ impl<'a> BulkImporter<'a> {
                 file_index: total_downloads,
                 file_count: total_downloads,
             });
-            // Rebuild database from bulk files in a single transaction
             self.import_files_into_db(
                 &oracle_file,
                 &default_file,
@@ -160,7 +151,6 @@ impl<'a> BulkImporter<'a> {
                 &now_str,
             )?;
         } else {
-            // Just update last check time
             self.db
                 .set_meta("last_check_time", &now_str)
                 .map_err(|e| e.to_string())?;
@@ -187,8 +177,6 @@ impl<'a> BulkImporter<'a> {
         })
     }
 
-    /// Returns true when the database holds card data from an older import version and the bulk
-    /// files to rebuild it are in the cache.
     pub fn needs_local_rebuild(&self) -> bool {
         let bulk_dir = self.bulk_dir();
         let files_present = ["oracle_cards", "default_cards", "rulings"]
@@ -198,8 +186,6 @@ impl<'a> BulkImporter<'a> {
         files_present && old_schema && !self.db.is_empty().unwrap_or(true)
     }
 
-    /// Rebuilds the database from the bulk files in the cache, with no network.
-    /// The stored `updated_at` values stay, so the next update still downloads only changed files.
     pub fn rebuild_from_local(&self) -> Result<(), String> {
         let bulk_dir = self.bulk_dir();
         let oracle_file = bulk_dir.join("oracle_cards.jsonl.gz");
@@ -246,7 +232,6 @@ impl<'a> BulkImporter<'a> {
             .transaction()
             .map_err(|e| format!("Failed to begin database transaction: {e}"))?;
 
-        // Clear existing card data for a clean rebuild
         tx.execute_batch(
             "DELETE FROM cards;
              DELETE FROM faces;
@@ -257,7 +242,6 @@ impl<'a> BulkImporter<'a> {
         )
         .map_err(|e| format!("Failed to clear tables: {e}"))?;
 
-        // 1. Stream oracle_cards.jsonl.gz
         {
             let file = File::open(oracle_path)
                 .map_err(|e| format!("Failed to open oracle_cards file: {e}"))?;
@@ -279,7 +263,6 @@ impl<'a> BulkImporter<'a> {
             }
         }
 
-        // 2. Stream default_cards.jsonl.gz for printings
         {
             let file = File::open(default_path)
                 .map_err(|e| format!("Failed to open default_cards file: {e}"))?;
@@ -295,13 +278,11 @@ impl<'a> BulkImporter<'a> {
                 let val: serde_json::Value = serde_json::from_str(&line_str)
                     .map_err(|e| format!("Invalid JSON in default cards line: {e}"))?;
 
-                // Printings only: the card data comes from oracle_cards alone.
                 crate::db::insert_printing(&tx, &val)
                     .map_err(|e| format!("Failed to insert printing from default cards: {e}"))?;
             }
         }
 
-        // 3. Stream rulings.jsonl.gz
         {
             let file = File::open(rulings_path)
                 .map_err(|e| format!("Failed to open rulings file: {e}"))?;
@@ -339,7 +320,6 @@ impl<'a> BulkImporter<'a> {
             }
         }
 
-        // 4. Update meta table
         tx.execute(
             "INSERT INTO meta (key, value) VALUES ('schema_version', ?1)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -391,14 +371,12 @@ fn chrono_like_now() -> String {
         .unwrap_or_default();
     let secs = duration.as_secs();
 
-    // Basic ISO 8601 formatting without extra external crate
     let days = secs / 86400;
     let rem_secs = secs % 86400;
     let hours = rem_secs / 3600;
     let mins = (rem_secs % 3600) / 60;
     let s = rem_secs % 60;
 
-    // Unix epoch day calculation (1970-01-01)
     let (year, month, day) = days_to_ymd(days as i64);
 
     format!("{year:04}-{month:02}-{day:02}T{hours:02}:{mins:02}:{s:02}Z")

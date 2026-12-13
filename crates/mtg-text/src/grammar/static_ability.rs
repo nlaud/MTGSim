@@ -1,5 +1,3 @@
-//! Parser for static abilities and their continuous modifications.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::condition::parse_condition;
@@ -31,8 +29,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         })));
     }
 
-    // Check if the stream contains "until end of turn"
-    // If it contains "until end", this is not a static ability
     let mut peek_idx = 0;
     while let Some(tok) = stream.peek_at(peek_idx) {
         if let Token::Word(w) = &tok.token {
@@ -49,7 +45,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         peek_idx += 1;
     }
 
-    // Check CDA: "~'s power and toughness are each equal to <value>."
     let cp_cda = stream.checkpoint();
     if stream.match_exact_token(&Token::SelfRef) || stream.match_word("this") {
         let _ = stream.match_word("'s")
@@ -78,7 +73,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_cda);
 
-    // 1. "Damage can't be prevented."
     let cp_dcbp = stream.checkpoint();
     if stream.match_word("damage")
         && (stream.match_word("can't") || stream.match_word("cannot"))
@@ -99,7 +93,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_dcbp);
 
-    // 1-life. "Players can't pay life." (rule 614.17)
     let cp_cant_life = stream.checkpoint();
     if stream.match_word("players")
         && (stream.match_word("can't") || stream.match_word("cannot"))
@@ -123,8 +116,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_cant_life);
 
-    // 1-gain. "Noncombat damage that would be dealt to you is prevented. You gain life equal to
-    // the amount of damage prevented." (rule 615.5)
     let cp_pgl = stream.checkpoint();
     if stream.match_word("noncombat")
         && stream.match_word("damage")
@@ -169,8 +160,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_pgl);
 
-    // 1-redirect. "All damage that would be dealt to you is dealt to the source of the effect instead."
-    // (rule 614.9)
     let cp_redirect = stream.checkpoint();
     if stream.match_word("all")
         && stream.match_word("damage")
@@ -207,7 +196,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_redirect);
 
-    // 1-enter. "<Type> cards in graveyards can't enter the battlefield." (rule 614.17d)
     let cp_cant_enter = stream.checkpoint();
     if let Some(card_type) = stream
         .peek_word()
@@ -242,7 +230,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_cant_enter);
 
-    // 1-prevent. "Prevent all damage that <color> sources would deal to you." (rule 609.7c)
     let cp_prevent = stream.checkpoint();
     if stream.match_word("prevent")
         && stream.match_word("all")
@@ -276,17 +263,14 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_prevent);
 
-    // 1a. "Cast this spell only during combat." (rule 604.6)
     if let Some(ability) = parse_cast_only_during(stream) {
         return Ok(Some(ability));
     }
 
-    // 1b. Permissions and prohibitions on casting (rules 601.3, 601.3b).
     if let Some(ability) = parse_cast_permission(stream)? {
         return Ok(Some(ability));
     }
 
-    // 1c. "Activated abilities of <permanents> can't be activated [unless they're mana abilities]."
     {
         let cp_act = stream.checkpoint();
         if stream.match_word("activated")
@@ -329,24 +313,17 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_act);
     }
 
-    // 1d. "Activated abilities [of <permanents>] cost {N} less/more to activate [unless
-    // they're mana abilities]." (rules 602.1e and 602.4)
     if let Some(ability) = parse_activation_cost_change(stream) {
         return Ok(Some(ability));
     }
 
-    // 1d2. "Loyalty abilities [of <permanents>] cost an additional [+N]/[-N] to activate."
-    // (rules 606.5 and 606.6)
     if let Some(ability) = parse_loyalty_cost_change(stream) {
         return Ok(Some(ability));
     }
 
-    // 1e. "If a triggered ability of <permanents> triggers, that ability triggers an additional
-    // time." (rule 603.2d)
     if let Some(ability) = parse_additional_trigger(stream) {
         return Ok(Some(ability));
     }
-    // 1b. "Before the game begins, choose a color for ~." (rule 903.4b)
     let cp_pregame = stream.checkpoint();
     if stream.match_word("before")
         && stream.match_word("the")
@@ -372,7 +349,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_pregame);
 
-    // 2. "As ~ enters [the battlefield], choose <a color / an opponent / a card type>."
     let cp_as = stream.checkpoint();
     if stream.match_word("as")
         && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
@@ -383,7 +359,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
         let _ = stream.match_exact_token(&Token::Comma);
         let cp_choice = stream.checkpoint();
-        // "pay any amount of life." (rule 607.2g)
         if stream.match_word("pay")
             && stream.match_word("any")
             && stream.match_word("amount")
@@ -404,7 +379,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                 }),
             })));
         }
-        // "exile any number of <cards> from your graveyard." (rule 614.13a)
         let cp_exile = stream.checkpoint();
         if stream.match_word("exile")
             && stream.match_word("any")
@@ -429,7 +403,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             })));
         }
         stream.restore(cp_exile);
-        // "you may pay N life. [If you don't, it enters tapped.]" (rule 607.2g)
         if stream.match_word("you")
             && stream.match_word("may")
             && stream.match_word("pay")
@@ -478,7 +451,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             let cp_name = stream.checkpoint();
             let named = parse_named_enter_choice(stream)?;
             if named.is_none() {
-                // "choose a <permanent>" (rule 707.2c)
                 stream.restore(cp_name);
                 if matches!(stream.peek_word(), Some("a" | "an"))
                     && let Ok(filter) = parse_noun_phrase(stream)
@@ -500,7 +472,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             let choice = if named.is_some() {
                 named
             } else {
-                // "choose <word> or <word>" (rule 607.2f)
                 stream.restore(cp_name);
                 let cp_words = stream.checkpoint();
                 let first = stream.peek_word().map(str::to_string);
@@ -541,9 +512,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_as);
 
-    // 2a. "As ~ is turned face up, put N counters on it." (rule 708.11),
-    // "As ~ is turned face up, choose <P/T> or <P/T>." (rule 208.2b) or
-    // "As this Aura is turned face up, [you may] attach it to <noun>." (rules 303.4k, 614.1e)
     let cp_up = stream.checkpoint();
     let is_turned_up_subject = stream.match_word("as")
         && (stream.match_exact_token(&Token::SelfRef)
@@ -623,7 +591,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_up);
 
-    // 2a2. "~ enters as a <P/T ...> or as a <P/T ...>." (rule 208.2b)
     let cp_enters_as = stream.checkpoint();
     if stream.match_exact_token(&Token::SelfRef)
         || (stream.match_word("this") && {
@@ -655,7 +622,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_enters_as);
 
-    // 2b. "You may have ~ enter [the battlefield] as a copy of [filter] [except ...]."
     let cp_clone = stream.checkpoint();
     let _ = stream.match_word("you");
     if stream.match_word("may")
@@ -673,7 +639,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         {
             let _ = stream.match_word("any");
             let filter = Some(parse_noun_phrase(stream)?);
-            // The only choice a clone has is among permanents on the battlefield.
             let cp_bf = stream.checkpoint();
             if !(stream.match_word("on")
                 && stream.match_word("the")
@@ -683,7 +648,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
             let mut exceptions = parse_copy_exceptions(stream)?;
             let _ = stream.match_exact_token(&Token::Period);
-            // A triggered ability in the same paragraph is linked to the copy (rule 707.9g).
             let cp_linked = stream.checkpoint();
             if stream.match_word("when") {
                 stream.restore(cp_linked);
@@ -710,7 +674,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_clone);
 
-    // "You may play an additional land each turn." (rule 305.2)
     let cp_land = stream.checkpoint();
     if stream.match_word("you")
         && stream.match_word("may")
@@ -735,8 +698,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_land);
 
-    // "Creatures can't block unless their controller pays {N} for each creature they control
-    // that's blocking." (rules 509.1d to 509.1f)
     let cp_block_tax = stream.checkpoint();
     if stream.match_word("creatures")
         && (stream.match_word("can't") || stream.match_word("cannot"))
@@ -768,8 +729,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_block_tax);
 
-    // "Creatures can't attack you [or planeswalkers you control] unless their controller pays
-    // {N} for each creature they control that's attacking [you]." (rules 508.1h to 508.1j)
     let cp_tax = stream.checkpoint();
     if stream.match_word("creatures")
         && (stream.match_word("can't") || stream.match_word("cannot"))
@@ -794,7 +753,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                 })
         {
             let generic = mana.generic;
-            // "for each creature they control that's attacking you ..."
             while stream.has_more() && stream.peek_token() != Some(&Token::Period) {
                 stream.next();
             }
@@ -809,8 +767,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_tax);
 
-    // "You may cast instant cards from your graveyard." (rule 400.7g) and "You may play land
-    // cards from your graveyard." (rule 400.7i)
     let cp_gy = stream.checkpoint();
     if stream.match_word("you")
         && stream.match_word("may")
@@ -839,8 +795,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_gy);
 
-    // The two statics of rule 401.5: the top card of the library is revealed, and its player
-    // may cast spells from there.
     for (words, modification) in [
         (
             &[
@@ -874,7 +828,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_top);
     }
 
-    // 3. "If ... would ..., ... instead."
     let cp_if = stream.checkpoint();
     if stream.match_word("if") {
         if stream.match_word("a")
@@ -950,8 +903,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
         }
         stream.restore(cp_if2);
-        // "If you tap a permanent for mana, it produces twice as much mana instead."
-        // (rules 106.6a and 106.12b)
         let cp_mana = stream.checkpoint();
         if stream.match_word("if") && stream.match_word("you") && stream.match_word("tap") {
             let np = crate::grammar::object_phrase::parse_noun_phrase(stream)?;
@@ -1058,7 +1009,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
         }
         stream.restore(cp_if3);
-        // "If you would draw one or more cards, you draw that many cards plus one instead."
         let cp_if3b = stream.checkpoint();
         stream.match_word("if");
         if stream.match_word("you")
@@ -1124,7 +1074,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
         }
         stream.restore(cp_if4);
-        // A replacement of paying life by exiling cards from the top of the library (rule 614.13b).
         let cp_pay = stream.checkpoint();
         stream.match_word("if");
         if stream.match_word("you")
@@ -1174,8 +1123,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_pay);
         let cp_if4b = stream.checkpoint();
         stream.match_word("if");
-        // "If one or more counters would be put on a permanent you control, twice that many of
-        // those counters are put on it instead." (rule 614.16)
         let is_one = stream.match_word("one") || stream.match_exact_token(&Token::Number(1));
         if is_one
             && stream.match_word("or")
@@ -1290,8 +1237,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             return Ok(Some(ability));
         }
         stream.restore(cp_if5b);
-        // "If a source you control would deal damage to <a player / an opponent>, it deals double
-        // that damage instead." A source can be in any zone (rule 109.2c).
         let cp_src = stream.checkpoint();
         stream.match_word("if");
         if stream.match_word("a") && stream.match_word("source") {
@@ -1346,7 +1291,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         let cp_if6 = stream.checkpoint();
         stream.match_word("if");
 
-        // "If ~ would die, exile it instead."
         if stream.match_exact_token(&Token::SelfRef) || stream.match_word("this") {
             if stream.match_word("would") && stream.match_word("die") {
                 let _ = stream.match_exact_token(&Token::Comma);
@@ -1376,7 +1320,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
         stream.restore(cp_if6);
 
-        // "If a card would be put into a graveyard from anywhere, exile it instead."
         let cp_card = stream.checkpoint();
         if stream.match_word("if")
             && stream.match_word("a")
@@ -1416,7 +1359,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         let cp_if7 = stream.checkpoint();
         stream.match_word("if");
 
-        // "If a creature would die, exile it instead."
         if let Ok(np) = parse_noun_phrase(stream) {
             if stream.match_word("would") && stream.match_word("die") {
                 let _ = stream.match_exact_token(&Token::Comma);
@@ -1449,7 +1391,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
         stream.restore(cp_if7);
 
-        // "If you/a player would flip a coin, ..." (rule 705.3)
         let cp_coin = stream.checkpoint();
         stream.match_word("if");
         let coin_player = if stream.match_word("you") {
@@ -1505,7 +1446,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_if);
 
-    // A static line that turns the life lost to rad counters into life gained (rule 729.1a).
     {
         let cp_rad = stream.checkpoint();
         if stream.match_word("you")
@@ -1536,15 +1476,10 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_rad);
     }
 
-    // 3a. Die roll modifiers (rule 706.2, 706.2a, 706.2b):
-    // - "You may [pay {N} to] reroll a die you roll."
-    // - "You may [pay {N} to] add/subtract K to/from the result of a/each die you roll."
-    // - "Add/Subtract K to/from the result of each die you roll."
     if let Some(ab) = parse_die_modifier_static(stream) {
         return Ok(Some(ab));
     }
 
-    // 3b. "If X is 2 or less, it enters tapped."
     let cp_cond_tapped = stream.checkpoint();
     if stream.match_word("if") && stream.match_exact_token(&Token::Variable('X')) {
         if stream.match_word("is") {
@@ -1588,7 +1523,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_cond_tapped);
 
-    // 4. "~ enters the battlefield tapped." / "~ enters tapped."
     let cp_et = stream.checkpoint();
     if stream.match_exact_token(&Token::SelfRef) || stream.match_word("this") {
         if stream.match_word("enters") {
@@ -1629,7 +1563,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_et);
 
-    // 5. "<filter> enters/enter [the battlefield] tapped."
     let cp_other_et = stream.checkpoint();
     if let Ok(np) = parse_noun_phrase(stream) {
         if stream.match_word("enters") || stream.match_word("enter") {
@@ -1653,7 +1586,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_other_et);
 
-    // "You may cast ~ from your graveyard [as long as <condition>]" (rule 113.6f)
     let cp_cast_gy = stream.checkpoint();
     if stream.match_word("you")
         && stream.match_word("may")
@@ -1682,8 +1614,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_cast_gy);
 
-    // "Players can't gain life", "You can't lose life", "Your opponents can't gain life"
-    // (rules 119.7, 119.8)
     let cp_life = stream.checkpoint();
     {
         use mtg_ir::continuous::PlayerScope;
@@ -1750,7 +1680,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_life);
 
-    // A static ability that lets the controller spend mana as any color (rule 118.14)
     let cp_any_color = stream.checkpoint();
     if stream.match_word("you")
         && (stream.match_word("may") || stream.match_word("can"))
@@ -1777,7 +1706,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_any_color);
 
-    // "You may reveal the first card you draw each turn as you draw it" (rule 121.9)
     let cp_reveal = stream.checkpoint();
     if stream.match_word("you")
         && stream.match_word("may")
@@ -1810,8 +1738,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_reveal);
 
-    // "If you would put one or more +1/+1 counters on a permanent, put twice that many
-    // instead" (rule 122.6a)
     let cp_double = stream.checkpoint();
     if stream.match_word("if")
         && stream.match_word("you")
@@ -1844,7 +1770,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_double);
 
-    // "You have <keyword>": an ability that the player has (rule 113.1b)
     let cp_you_have = stream.checkpoint();
     if stream.match_word("you")
         && stream.match_word("have")
@@ -1862,7 +1787,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_you_have);
 
-    // Check for "You control <noun phrase>" (static ability)
     let cp_you_ctrl = stream.checkpoint();
     if stream.match_word("you") && stream.match_word("control") {
         if let Ok(np) = parse_noun_phrase(stream) {
@@ -1879,7 +1803,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_you_ctrl);
     }
 
-    // "As long as you're the monarch, creatures you control get +1/+1."
     let mut leading_condition = None;
     let cp_leading = stream.checkpoint();
     if stream.match_word("as") && stream.match_word("long") && stream.match_word("as") {
@@ -1891,7 +1814,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_leading);
     }
 
-    // Try parsing the subject noun phrase
     let cp_subj = stream.checkpoint();
     let subject = match parse_noun_phrase(stream) {
         Ok(np) => np,
@@ -1908,7 +1830,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     let mut modifications = Vec::new();
     let mut condition = leading_condition;
 
-    // One or more clauses about the subject, joined by commas and "and".
     loop {
         if !parse_static_clause(stream, &mut modifications, &mut condition)? {
             break;
@@ -1925,7 +1846,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_start);
         return Ok(None);
     }
-    // "Creatures can't be blocked this turn" is a one-turn effect of a spell, not a static ability.
     if stream.peek_word() == Some("this")
         && matches!(stream.peek_at(1).map(|t| &t.token), Some(Token::Word(w)) if w == "turn")
     {
@@ -1933,7 +1853,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         return Ok(None);
     }
 
-    // Optional condition: "as long as <condition>"
     let cp_cond = stream.checkpoint();
     if stream.match_word("as") && stream.match_word("long") && stream.match_word("as") {
         match parse_condition(stream) {
@@ -1945,7 +1864,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
     } else {
         stream.restore(cp_cond);
-        // "costs {2} less to cast if you control a Vehicle"
         let is_cost = modifications.iter().all(|m| {
             matches!(
                 m,
@@ -1974,9 +1892,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     })))
 }
 
-/// Reads what happens instead of a life gain: "you gain that much life plus 1 instead", "you gain
-/// twice (or double) that much life instead", or "you draw that many cards instead" (rule
-/// 614.1a).
 fn parse_life_gain_change(
     stream: &mut TokenStream,
 ) -> Result<Option<LifeGainModificationAst>, ParseError> {
@@ -2010,16 +1925,12 @@ fn parse_life_gain_change(
     Ok(change)
 }
 
-/// Reads what follows "is": "an Angel in addition to its other types", "an artifact in addition
-/// to its other types", or "a blue Frog creature with base power and toughness 1/1". The first
-/// adds to the object, the second sets what it is (rules 205.1a, 205.1b, 613.1d to 613.1e).
 pub(crate) fn parse_type_change(
     stream: &mut TokenStream,
 ) -> Result<Option<Vec<ContinuousModificationAst>>, ParseError> {
     let cp = stream.checkpoint();
     let cp_article = stream.checkpoint();
     if !(stream.match_word("a") || stream.match_word("an")) {
-        // "is blue" / "is red and green": the object has just those colors (rule 613.1e).
         let mut colors = Vec::new();
         while let Some(word) = stream.peek_word() {
             let lower = word.to_lowercase();
@@ -2039,8 +1950,6 @@ pub(crate) fn parse_type_change(
         {
             return Ok(Some(vec![ContinuousModificationAst::SetColors(colors)]));
         }
-        // The article is missing when the subject is plural: "Creatures you control are
-        // Newts."
         stream.restore(cp_article);
     }
     let mut colors = Vec::new();
@@ -2061,7 +1970,6 @@ pub(crate) fn parse_type_change(
             .peek_source()
             .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
         {
-            // A creature type no loaded card has yet is written with a capital.
             let mut chars = lower.chars();
             let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
             subtypes.push(first.unwrap_or_default() + chars.as_str());
@@ -2081,7 +1989,6 @@ pub(crate) fn parse_type_change(
         && (stream.match_word("its") || stream.match_word("their"))
         && stream.match_word("other")
         && stream.match_word("types");
-    // "becomes an artifact creature" keeps the old types too (rule 205.1b).
     let artifact_creature = types.len() == 2
         && types.contains(&mtg_ir::card_type::CardType::Artifact)
         && types.contains(&mtg_ir::card_type::CardType::Creature)
@@ -2097,7 +2004,6 @@ pub(crate) fn parse_type_change(
         );
         return Ok(Some(mods));
     }
-    // Setting a land's types to basic land types (rule 305.7) needs no card type.
     let basic_land_types_only = !subtypes.is_empty()
         && colors.is_empty()
         && types.is_empty()
@@ -2114,8 +2020,6 @@ pub(crate) fn parse_type_change(
         }
         return Ok(Some(mods));
     }
-    // Setting what an object is needs a card type, so that the old ones are replaced. Colors
-    // alone ("is blue") set only the colors.
     if types.is_empty() && (colors.is_empty() || !subtypes.is_empty()) {
         stream.restore(cp);
         return Ok(None);
@@ -2130,7 +2034,6 @@ pub(crate) fn parse_type_change(
             ContinuousModificationAst::AddType(t)
         });
     }
-    // Setting the card type drops the old creature types too.
     for (i, st) in subtypes.into_iter().enumerate() {
         mods.push(if i == 0 {
             ContinuousModificationAst::SetSubtype(st)
@@ -2158,7 +2061,6 @@ pub(crate) fn parse_type_change(
     Ok(Some(mods))
 }
 
-/// Whether a double quote opens before the end of the sentence.
 pub(crate) fn quote_ahead(stream: &TokenStream) -> bool {
     let mut offset = 0;
     while let Some(tok) = stream.peek_at(offset) {
@@ -2171,7 +2073,6 @@ pub(crate) fn quote_ahead(stream: &TokenStream) -> bool {
     false
 }
 
-/// Whether another clause about the subject of a static ability starts here.
 pub(crate) fn static_clause_ahead(stream: &mut TokenStream) -> Result<bool, ParseError> {
     let cp = stream.checkpoint();
     let mut mods = Vec::new();
@@ -2181,9 +2082,6 @@ pub(crate) fn static_clause_ahead(stream: &mut TokenStream) -> Result<bool, Pars
     found
 }
 
-/// Parses one clause about the subject of a static ability ("gets +1/+1 for each Bear you
-/// control", "has flying", "can't attack unless you control a 1/1 creature", "is every creature
-/// type"). Returns false, with the stream unmoved, when no clause starts here.
 pub(crate) fn parse_static_clause(
     stream: &mut TokenStream,
     modifications: &mut Vec<ContinuousModificationAst>,
@@ -2191,7 +2089,6 @@ pub(crate) fn parse_static_clause(
 ) -> Result<bool, ParseError> {
     let cp = stream.checkpoint();
 
-    // "doesn't untap during your untap step" (rule 502.3)
     if stream.match_word("doesn't") {
         if stream.match_word("untap")
             && stream.match_word("during")
@@ -2206,7 +2103,6 @@ pub(crate) fn parse_static_clause(
         return Ok(false);
     }
 
-    // "can't" / "cannot"
     if stream.match_word("can't") || stream.match_word("cannot") {
         if stream.match_word("attack") {
             if stream.match_word("you") {
@@ -2268,10 +2164,8 @@ pub(crate) fn parse_static_clause(
             }
             return Ok(true);
         }
-        // "can't have counters put on it" and "can't have -1/-1 counters put on them" (rule 113.6i)
         let cp_counters = stream.checkpoint();
         if stream.match_word("have") {
-            // "can't have more than three +1/+1 counters on it" (rule 122.4)
             let cp_max = stream.checkpoint();
             if stream.match_word("more")
                 && stream.match_word("than")
@@ -2301,7 +2195,6 @@ pub(crate) fn parse_static_clause(
             }
         }
         stream.restore(cp_counters);
-        // "can't have <keyword>" and "can't have or gain <keyword>" (rule 113.11)
         if stream.match_word("have") {
             let _ = stream.match_word("or") && stream.match_word("gain");
             if let Some(kw) = crate::grammar::effect::pump::try_parse_next_keyword(stream) {
@@ -2313,7 +2206,6 @@ pub(crate) fn parse_static_clause(
         return Ok(false);
     }
 
-    // "blocks each combat if able" (rule 509.1c)
     if stream.match_word("blocks")
         && stream.match_word("each")
         && stream.match_word("combat")
@@ -2325,7 +2217,6 @@ pub(crate) fn parse_static_clause(
     }
     stream.restore(cp);
 
-    // "attacks each combat if able"
     if stream.match_word("attacks")
         && stream.match_word("each")
         && stream.match_word("combat")
@@ -2337,7 +2228,6 @@ pub(crate) fn parse_static_clause(
     }
     stream.restore(cp);
 
-    // "has all abilities of ability stickers on other permanents you own" (rule 123.7a)
     if (stream.match_word("has") || stream.match_word("have"))
         && stream.match_word("all")
         && stream.match_word("abilities")
@@ -2355,7 +2245,6 @@ pub(crate) fn parse_static_clause(
     }
     stream.restore(cp);
 
-    // "lose all abilities" / "loses all abilities"
     if (stream.match_word("lose") || stream.match_word("loses"))
         && stream.match_word("all")
         && stream.match_word("abilities")
@@ -2365,7 +2254,6 @@ pub(crate) fn parse_static_clause(
     }
     stream.restore(cp);
 
-    // "lose <keyword>" / "loses <keyword>"
     if (stream.match_word("lose") || stream.match_word("loses"))
         && let Some(kw) = crate::grammar::effect::pump::try_parse_next_keyword(stream)
     {
@@ -2374,7 +2262,6 @@ pub(crate) fn parse_static_clause(
     }
     stream.restore(cp);
 
-    // "get" / "gets" +P/+T [for each <noun phrase>]
     if stream.match_word("get") || stream.match_word("gets") {
         if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
             stream.next();
@@ -2399,7 +2286,6 @@ pub(crate) fn parse_static_clause(
         return Ok(false);
     }
 
-    // "has the full text of the creature card on top of your graveyard" (rule 612.6)
     {
         let cp_full = stream.checkpoint();
         if (stream.match_word("has") || stream.match_word("have"))
@@ -2420,7 +2306,6 @@ pub(crate) fn parse_static_clause(
             return Ok(true);
         }
         stream.restore(cp_full);
-        // "has all names of nonlegendary creature cards in addition to its name" (rule 612.7)
         if (stream.match_word("has") || stream.match_word("have"))
             && stream.match_word("all")
             && stream.match_word("names")
@@ -2438,7 +2323,6 @@ pub(crate) fn parse_static_clause(
             return Ok(true);
         }
         stream.restore(cp_full);
-        // "have base power and toughness 1/1" (rule 613.4b)
         if (stream.match_word("has") || stream.match_word("have"))
             && stream.match_word("base")
             && stream.match_word("power")
@@ -2455,7 +2339,6 @@ pub(crate) fn parse_static_clause(
         }
         stream.restore(cp_full);
     }
-    // "has base power and toughness 1/1" (rule 613.4b)
     {
         let cp_base = stream.checkpoint();
         if (stream.match_word("have") || stream.match_word("has"))
@@ -2474,7 +2357,6 @@ pub(crate) fn parse_static_clause(
             }
         }
         stream.restore(cp_base);
-        // The spelled-out form: "has base power 1 and base toughness 1".
         if (stream.match_word("have") || stream.match_word("has"))
             && stream.match_word("base")
             && stream.match_word("power")
@@ -2497,7 +2379,6 @@ pub(crate) fn parse_static_clause(
         stream.restore(cp_base);
     }
 
-    // "have" / "has" / "gain" / "gains": keywords and quoted abilities
     if stream.match_word("have")
         || stream.match_word("has")
         || stream.match_word("gain")
@@ -2509,8 +2390,6 @@ pub(crate) fn parse_static_clause(
                 modifications.extend(grants);
                 return Ok(true);
             }
-            // A quoted ability that does not parse is the failure to report, not a clause that
-            // merely is not there.
             Err(e) if quoted => return Err(e),
             Err(_) => {
                 stream.restore(cp);
@@ -2519,14 +2398,12 @@ pub(crate) fn parse_static_clause(
         }
     }
 
-    // "is" / "are" every creature type
     if stream.match_word("is") || stream.match_word("are") {
         if stream.match_word("every") && stream.match_word("creature") && stream.match_word("type")
         {
             modifications.push(ContinuousModificationAst::AllCreatureTypes);
             return Ok(true);
         }
-        // "is a copy of the chosen creature" / "are copies of the chosen creature" (rule 707.2c)
         {
             let cp_copy = stream.checkpoint();
             let is_copy = (stream.match_word("a") && stream.match_word("copy"))
@@ -2543,7 +2420,6 @@ pub(crate) fn parse_static_clause(
             }
             stream.restore(cp_copy);
         }
-        // "is white" / "are blue and red": the colors become exactly these (rule 613.1e)
         {
             let mut colors = Vec::new();
             while let Some(word) = stream.peek_word() {
@@ -2573,14 +2449,12 @@ pub(crate) fn parse_static_clause(
         return Ok(false);
     }
 
-    // "cost" / "costs" <mana> less / more [to cast]
     if stream.match_word("cost") || stream.match_word("costs") {
         if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
             stream.next();
             if stream.match_word("less") {
                 let _ = stream.match_word("to") && stream.match_word("cast");
                 if mc.x > 0 {
-                    // "costs {X} less to cast, where X is <value>"
                     if mc.x == 1
                         && mc.mana_value() == 0
                         && stream.match_exact_token(&Token::Comma)
@@ -2611,7 +2485,6 @@ pub(crate) fn parse_static_clause(
     Ok(false)
 }
 
-/// "an" or a number word before "additional": how many more lands a player may play.
 fn parse_additional_count(stream: &mut TokenStream) -> Option<u32> {
     if stream.match_word("an") || stream.match_word("one") {
         return Some(1);
@@ -2624,9 +2497,6 @@ fn parse_additional_count(stream: &mut TokenStream) -> Option<u32> {
     }
     None
 }
-/// A prohibition on casting spells (players, opponents or you "can't cast" some spells), or a
-/// permission to cast some spells "as though" they had flash (rules 601.3 and 601.3b). The filter
-/// of the ability is the spells it is about.
 fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     use mtg_ir::continuous::CastScope;
     let cp = stream.checkpoint();
@@ -2646,7 +2516,6 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         {
             if let Ok(np) = parse_noun_phrase(stream) {
                 if np.head == HeadNounAst::Spell {
-                    // "... as long as you control a creature"
                     let mut condition = None;
                     if stream.match_word("as")
                         && stream.match_word("long")
@@ -2674,7 +2543,6 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         return Ok(None);
     }
     stream.restore(cp);
-    // "You may spend mana as though it were mana of any type to cast <spells>." (rule 609.4b)
     if stream.match_word("you")
         && stream.match_word("may")
         && stream.match_word("spend")
@@ -2701,7 +2569,6 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         })));
     }
     stream.restore(cp);
-    // "<Spells> you cast have <keyword>." (rule 610.5)
     if let Ok(np) = parse_noun_phrase(stream)
         && np.head == HeadNounAst::Spell
         && (stream.match_word("have") || stream.match_word("has"))
@@ -2726,8 +2593,6 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                 .ok()
                 .filter(|np| np.head == HeadNounAst::Spell)
         };
-        // "You may cast <spells> from your graveyard. If you cast a spell this way, it gains
-        // "<triggered ability>"." (rule 611.3d)
         let cp_gy = stream.checkpoint();
         if let Some(np) = &np
             && np.head == HeadNounAst::Spell
@@ -2787,7 +2652,6 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             {
                 let _ = stream.match_exact_token(&Token::Period);
                 let mut modifications = vec![ContinuousModificationAst::CastFromFaceDownExile];
-                // "If you do, at the beginning of the next end step, ..." (rule 603.7g).
                 let cp_if_you_do = stream.checkpoint();
                 let mut delayed = None;
                 if stream.match_word("if") && stream.match_word("you") && stream.match_word("do") {
@@ -2835,7 +2699,6 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     Ok(None)
 }
 
-/// "Cast this spell only during combat / your turn / an opponent's turn."
 fn parse_cast_only_during(stream: &mut TokenStream) -> Option<AbilityAst> {
     use mtg_ir::continuous::CastTiming;
     let cp = stream.checkpoint();
@@ -2871,8 +2734,6 @@ fn parse_cast_only_during(stream: &mut TokenStream) -> Option<AbilityAst> {
     None
 }
 
-/// "Activated abilities [of <permanents>] cost {N} less/more to activate", with an optional
-/// mana-ability exception on increases and an optional minimum of one mana on reductions.
 fn parse_activation_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> {
     let (filter, modification, this_turn) = parse_activation_cost_clause(stream)?;
     (!this_turn).then_some(AbilityAst::Static(StaticAbilityAst {
@@ -2883,8 +2744,6 @@ fn parse_activation_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> 
     }))
 }
 
-/// The same clause as an effect: "Activated abilities of <permanents> cost {N} less to
-/// activate this turn." The permanents and the change.
 pub(crate) fn parse_activation_cost_effect(
     stream: &mut TokenStream,
 ) -> Option<(NounPhraseAst, ContinuousModificationAst)> {
@@ -2980,7 +2839,6 @@ fn parse_activation_cost_clause(
     parsed
 }
 
-/// "Loyalty abilities [of <permanents>] cost an additional [+N]/[-N] to activate."
 fn parse_loyalty_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> {
     let cp = stream.checkpoint();
     let parsed = (|| {
@@ -3035,8 +2893,6 @@ fn parse_loyalty_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> {
     }
     parsed
 }
-/// and "If <objects> entering [the battlefield] / dying causes a triggered ability of
-/// <permanents> to trigger, that ability triggers an additional time." (rule 603.2d)
 fn parse_additional_trigger(stream: &mut TokenStream) -> Option<AbilityAst> {
     let cp = stream.checkpoint();
     let parsed = (|| {
@@ -3110,8 +2966,6 @@ fn parse_additional_trigger(stream: &mut TokenStream) -> Option<AbilityAst> {
     parsed
 }
 
-/// The "At the beginning of the next end step, ..." sentence that follows a replacement
-/// effect and sets up a delayed triggered ability when the replacement applies (rule 603.7f).
 fn parse_replacement_delayed_trigger(stream: &mut TokenStream) -> Option<Box<TriggeredAbilityAst>> {
     let cp = stream.checkpoint();
     if let Ok(sentence) = crate::grammar::effect::parse_sentence(stream)
@@ -3122,10 +2976,6 @@ fn parse_replacement_delayed_trigger(stream: &mut TokenStream) -> Option<Box<Tri
     stream.restore(cp);
     None
 }
-/// Parses static die-roll modifiers (rules 706.2, 706.2a, 706.2b):
-/// - "You may [pay {N} to] reroll a die you roll."
-/// - "You may [pay {N} to] add/subtract K to/from the result of a/each die you roll."
-/// - "Add/Subtract K to/from the result of each die you roll."
 fn parse_die_modifier_static(stream: &mut TokenStream) -> Option<AbilityAst> {
     let cp = stream.checkpoint();
     let optional = stream.match_word("you") && stream.match_word("may");
@@ -3233,7 +3083,6 @@ fn parse_die_modifier_static(stream: &mut TokenStream) -> Option<AbilityAst> {
     }))
 }
 
-/// Parses "<a/an> <card adjectives> card name" after "choose" (rule 201.4a).
 fn parse_filtered_card_name_choice(
     stream: &mut TokenStream,
 ) -> Result<Option<AsEntersChoice>, ParseError> {
@@ -3253,8 +3102,6 @@ fn parse_filtered_card_name_choice(
     Ok(None)
 }
 
-/// Parses characteristic options after "choose", including optional "whether ~ enters as"
-/// or "whether it is" (rule 208.2b).
 fn parse_characteristic_options_after_choose(
     stream: &mut TokenStream,
 ) -> Option<Vec<mtg_ir::replacement::EnterCharacteristicOption>> {
@@ -3276,8 +3123,6 @@ fn parse_characteristic_options_after_choose(
     None
 }
 
-/// Parses two or more P/T (and optional color/subtype/keyword) options separated by "or"
-/// (rule 208.2b).
 fn parse_characteristic_options(
     stream: &mut TokenStream,
 ) -> Option<Vec<mtg_ir::replacement::EnterCharacteristicOption>> {
@@ -3376,8 +3221,6 @@ fn parse_one_characteristic_option(
     })
 }
 
-/// The kinds of thing "as this enters, choose ..." can name, apart from a list of words. The
-/// stream stays where it was when none of them follows.
 fn parse_named_enter_choice(
     stream: &mut TokenStream,
 ) -> Result<Option<AsEntersChoice>, ParseError> {

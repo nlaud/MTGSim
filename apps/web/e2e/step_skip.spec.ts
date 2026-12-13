@@ -27,10 +27,8 @@ test('a player may skip the draw step and take the action instead', async ({ pag
   await moveCard(page, CARD.abstinence, 'hand', 'battlefield', me);
   await takeSeat(page, me);
 
-  // The question comes before the draw step of the next turn of this seat.
   const dialog = page.getByRole('dialog', { name: 'Optional: Synthetic Abstinence' });
   await passUntil(page, (view) => view.turnNumber >= 3 && view.step === 'upkeep');
-  // The helper can leave the table on the other seat's view, so it goes back first.
   await switchPov(page, me.toString());
   await passOnce(page);
   await expect(dialog).toBeVisible({ timeout: 15000 });

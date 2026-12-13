@@ -2,7 +2,4 @@
 import type { Phase } from "./Phase";
 import type { Step } from "./Step";
 
-/**
- * One entry in the replay timeline.
- */
 export type TimelineEntry = { index: number, turn: number, phase: Phase, step: Step, activeSeat: number, decidingSeat: number, label: string, };

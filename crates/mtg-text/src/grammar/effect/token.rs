@@ -1,5 +1,3 @@
-//! Parser for the create-token verb family.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::effect::clause::capitalize;
@@ -17,12 +15,6 @@ pub(crate) fn parse_create_token(
     stream: &mut TokenStream,
     default_player: SubjectAst,
 ) -> Result<VerbAst, ParseError> {
-    // Examples:
-    // "a 3/3 green Beast creature token"
-    // "two 1/1 white Soldier creature tokens with vigilance"
-    // "a token that's a copy of target creature, except it has haste"
-    // "a Treasure token"
-    // A named legendary token: "Name, a legendary 2/2 white Human creature token" (rule 111.9).
     let mut token_name = None;
     let cp_named = stream.checkpoint();
     let mut name_words = Vec::new();
@@ -33,7 +25,6 @@ pub(crate) fn parse_create_token(
         name_words.push(stream.peek_source().unwrap_or_default().to_string());
         stream.next();
     }
-    // A token known only by its name: "Create Name." (rule 111.11)
     if !name_words.is_empty() && matches!(stream.peek_token(), None | Some(Token::Period)) {
         return Ok(VerbAst::CreateNamedToken {
             name: name_words.join(" "),
@@ -57,7 +48,6 @@ pub(crate) fn parse_create_token(
     if token_name.is_some() && stream.match_word("legendary") {
         supertypes.push(mtg_ir::card_type::SuperType::Legendary);
     }
-    // "a tapped and attacking 1/1 ... token"
     let leading_combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
 
     let cp_token_copy = stream.checkpoint();
@@ -94,8 +84,6 @@ pub(crate) fn parse_create_token(
     }
     stream.restore(cp_token_copy);
 
-    // A Role token: "a Monster Role token attached to target creature you control" (rule 111.10j
-    // and the rules after it).
     let cp_role = stream.checkpoint();
     let role_name = if stream.match_word("young") {
         stream.match_word("hero").then(|| "Young Hero".to_string())
@@ -141,12 +129,10 @@ pub(crate) fn parse_create_token(
     }
     stream.restore(cp_role);
 
-    // A predefined token: "a Treasure token"
     if let Some(word) = stream.peek_word().map(str::to_lowercase) {
         let cp = stream.checkpoint();
         stream.next();
         if matches!(stream.peek_word(), Some("token" | "tokens")) {
-            // A Walker token is a 2/2 black Zombie creature named Walker (rule 111.10d).
             if word == "walker" {
                 stream.next();
                 return Ok(VerbAst::CreateToken {
@@ -172,7 +158,6 @@ pub(crate) fn parse_create_token(
                     .map(|text| crate::grammar::sentence::parse_embedded_ability(text))
                     .collect::<Result<Vec<_>, _>>()?;
                 let subtype = lookup_subtype(&word).unwrap_or_else(|| capitalize(&word));
-                // A Heartwood token is red and green (rule 111.10x).
                 let colors = if word == "heartwood" {
                     vec![Color::Red, Color::Green]
                 } else {
@@ -187,7 +172,6 @@ pub(crate) fn parse_create_token(
                     colors,
                     subtypes: vec![subtype],
                     card_types: vec![CardType::Artifact],
-                    // A Vibranium token is indestructible (rule 111.10w).
                     keywords: if word == "vibranium" {
                         vec![mtg_ir::KeywordId::Indestructible]
                     } else {
@@ -206,8 +190,6 @@ pub(crate) fn parse_create_token(
         stream.restore(cp);
     }
 
-    // A creature token is written with its power and toughness: 3/3, 1/1. A token without them
-    // is a named token this parser does not know.
     let (power, toughness) = if let Some(Token::Pt(p, t)) = stream.peek_token() {
         let p_val = *p;
         let t_val = *t;
@@ -217,7 +199,6 @@ pub(crate) fn parse_create_token(
         return Err(ParseError::Unparsed(stream.remaining_span()));
     };
 
-    // Colors, card types and subtypes, in any order, joined by "and" or commas
     let mut colors = Vec::new();
     let mut subtypes = Vec::new();
     let mut card_types = Vec::new();
@@ -240,20 +221,17 @@ pub(crate) fn parse_create_token(
                 colors.push(c);
             }
         } else if w_lower == "colorless" {
-            // No colors.
         } else if let Some(ct) = parse_card_type(&w_lower) {
             if !card_types.contains(&ct) {
                 card_types.push(ct);
             }
         } else if let Some(st) = lookup_subtype(&w_lower) {
-            // Between the colors and the word "token" a word can only be a subtype.
             subtypes.push(st);
         } else if stream
             .peek_source()
             .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
             && w_lower.chars().all(|c| c.is_alphabetic() || c == '-')
         {
-            // A subtype that no loaded card has yet is written with a capital.
             subtypes.push(capitalize(&w_lower));
         } else {
             return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -265,7 +243,6 @@ pub(crate) fn parse_create_token(
         card_types.push(CardType::Creature);
     }
 
-    // Optional "with <keywords, quoted abilities>" joined by "and" and commas
     if stream.match_word("with") {
         for grant in parse_grants(stream)? {
             match grant {
@@ -276,7 +253,6 @@ pub(crate) fn parse_create_token(
         }
     }
 
-    // Optional "under its controller's control" or "under your control"
     let mut player = default_player;
     if stream.match_word("under") {
         if stream.match_word("its")
@@ -291,7 +267,6 @@ pub(crate) fn parse_create_token(
         }
     }
 
-    // "... token that's tapped and attacking"
     let combat = match leading_combat {
         Some(entry) => Some(entry),
         None => crate::grammar::effect::combat_entry::parse_combat_entry(stream),
@@ -314,8 +289,6 @@ pub(crate) fn parse_create_token(
     })
 }
 
-/// The abilities of a Role token (rules 111.10j to 111.10r): every Role is an Aura that enchants a
-/// creature.
 fn role_token_abilities(name: &str) -> Vec<&'static str> {
     let effect = match name {
         "Cursed" => "Enchanted creature has base power 1 and base toughness 1.",

@@ -1,5 +1,3 @@
-//! Parser for card layout lines: saga chapters and the like.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::effect::parse_sentences;
@@ -19,8 +17,6 @@ pub(crate) fn parse_roman_numeral(word: &str) -> Option<u32> {
     }
 }
 
-/// Parses a saga chapter line ("I, II - <effect>") into one triggered ability per chapter.
-/// Returns `None`, with the stream unmoved, when the line is not a chapter line.
 pub(crate) fn parse_saga_chapters(
     stream: &mut TokenStream,
 ) -> Result<Option<AbilityAst>, ParseError> {

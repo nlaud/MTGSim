@@ -1,13 +1,3 @@
-//! Shortcuts and loops (rules 733, 104.4b).
-//!
-//! - A player records the decisions of one iteration (`StartRecording`, `StopRecording`) and
-//!   repeats them any number of times (`RepeatRecorded`), even 10^30.
-//! - Fast path: run two iterations on clones. When the second one changes the state by exactly
-//!   the counted amounts the first one did, and nothing else differs, the change times the
-//!   remaining count is applied in one step. Otherwise the iterations run one by one, and the
-//!   shortcut stops with a clear message when an iteration becomes illegal.
-//! - A mandatory loop (a state that repeats through actions with no player choice) is a draw.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
 use crate::game::{Game, GameStage};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
@@ -16,49 +6,34 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 
-/// The most iterations the slow path runs one by one before it gives up.
 pub const SLOW_PATH_LIMIT: u64 = 1_000_000;
 
-/// A shortcut proposal that waits for the other players (rule 733.2).
 #[derive(Clone, Debug)]
 pub struct PendingShortcut {
     pub proposer: usize,
     pub times: Qty,
-    /// The players who have not answered yet, in turn order.
     pub responders: Vec<usize>,
     pub shortened: bool,
-    /// Where the proposal started in the decision log.
     pub log_start: usize,
-    /// The question that comes back when the shortcut is dropped.
     pub resume: Option<DecisionRequest>,
 }
 
-/// An action taken in a state, for fragmented loops (rule 733.3).
 #[derive(Clone, Debug)]
 pub struct TrailEntry {
     pub turn: u32,
-    /// The state, measured only once the same player repeats the same action.
     pub state: Option<u64>,
     pub seat: usize,
     pub decision: Decision,
 }
 
-/// The state of the decision recorder (rule 733).
 #[derive(Clone, Debug, Default)]
 pub struct LoopRecorder {
-    /// Whether decisions are being recorded now.
     pub recording: bool,
-    /// The index into the decision log where the recording started.
     pub start_index: usize,
-    /// The last finished recording.
     pub recorded: Vec<Decision>,
-    /// The groups of the game when the recording started. A repeat maps each of them to the
-    /// group that looks the same now, because the objects of an iteration may get new group
-    /// ids when they split or merge (rule 733).
     pub start_groups: Vec<(GroupId, ObjectState)>,
 }
 
-/// Every group in the game with its state, zone by zone.
 fn group_states(game: &Game) -> Vec<(GroupId, ObjectState)> {
     let mut all: Vec<(GroupId, ObjectState)> = game
         .battlefield
@@ -74,12 +49,10 @@ fn group_states(game: &Game) -> Vec<(GroupId, ObjectState)> {
     all
 }
 
-/// Maps the groups of the recording start to the groups that are in the same state now.
 fn map_groups(
     game: &Game,
     start_groups: &[(GroupId, ObjectState)],
 ) -> std::collections::HashMap<GroupId, GroupId> {
-    // What a player did this turn does not tell objects apart.
     let plain = |state: &ObjectState| {
         let mut s = state.clone();
         s.activations_this_turn.clear();
@@ -110,7 +83,6 @@ fn map_groups(
     map
 }
 
-/// The decision with its group ids replaced through `map`.
 fn remap_decision(
     decision: &Decision,
     map: &std::collections::HashMap<GroupId, GroupId>,
@@ -200,7 +172,6 @@ fn remap_decision(
     }
 }
 
-/// Why a shortcut stopped.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LoopError {
     #[error("Iteration {iteration} became illegal: {reason}")]
@@ -208,10 +179,6 @@ pub enum LoopError {
     #[error("The shortcut is too long to run one iteration at a time ({0} iterations)")]
     TooLongToRunOneByOne(Qty),
 }
-
-// ---------------------------------------------------------------------------------------
-// Census: the counted part of a game.
-// ---------------------------------------------------------------------------------------
 
 const ZONE_BATTLEFIELD: u8 = 0;
 const ZONE_STACK: u8 = 1;
@@ -221,7 +188,6 @@ const ZONE_HAND: u8 = 4;
 const ZONE_GRAVEYARD: u8 = 5;
 const ZONE_LIBRARY: u8 = 6;
 
-/// Zone tag, seat and the Debug text of the object state, with the per-turn counters removed.
 type Key = (u8, usize, String);
 
 fn zone_list(game: &Game) -> Vec<(u8, usize)> {
@@ -263,10 +229,8 @@ fn zone_groups_mut(game: &mut Game, tag: u8, seat: usize) -> &mut Vec<Group> {
     }
 }
 
-/// The per-turn counters of an object, which grow with every iteration.
 type TurnCounts = BTreeMap<usize, u32>;
 
-/// An object state with its per-turn counters taken out.
 fn normalize(state: &ObjectState) -> (ObjectState, TurnCounts, TurnCounts) {
     let mut s = state.clone();
     let acts = std::mem::take(&mut s.activations_this_turn);
@@ -281,13 +245,11 @@ struct Entry {
     trigs: TurnCounts,
 }
 
-/// A snapshot of every counted quantity of a game, plus a text of everything else (the shape).
 struct Census {
     life: Vec<Qty>,
     mana: Vec<[Qty; 6]>,
     turn_counters: Vec<(i64, i64)>,
     entries: BTreeMap<Key, Entry>,
-    /// Object states present in more than one group within a zone.
     ambiguous_keys: HashSet<Key>,
     shape: String,
 }
@@ -382,13 +344,11 @@ impl Census {
 
 type CountDelta = BTreeMap<usize, i64>;
 
-/// What one iteration changes, in counted amounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Delta {
     life: Vec<Qty>,
     mana: Vec<[Qty; 6]>,
     turn_counters: Vec<(i64, i64)>,
-    /// Quantity change and per-turn counter changes of every object state that changed.
     entries: BTreeMap<Key, (Qty, CountDelta, CountDelta)>,
 }
 
@@ -404,7 +364,6 @@ fn count_diff(after: &TurnCounts, before: &TurnCounts) -> CountDelta {
 }
 
 impl Delta {
-    /// `after - before`.
     fn between(before: &Census, after: &Census) -> Self {
         let mut entries = BTreeMap::new();
         let empty = Entry {
@@ -466,11 +425,7 @@ fn saturating_add_usize(base: usize, delta: i64, times: &Qty) -> usize {
     }
 }
 
-/// Applies `delta * times` to a game that already has the shape the delta was measured on.
-/// Returns `false` (leaving the game untouched) when the result would leave the range the two
-/// measured iterations prove legal, for example a quantity below zero or a player dying.
 fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) -> bool {
-    // Check first, so a refusal changes nothing.
     for (i, d) in delta.life.iter().enumerate() {
         if d.is_negative() && !(&current.life[i] + &(d * times)).is_positive() {
             return false;
@@ -534,18 +489,12 @@ fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) ->
     true
 }
 
-// ---------------------------------------------------------------------------------------
-// Replaying a recording.
-// ---------------------------------------------------------------------------------------
-
-/// Plays the recorded decisions once. Returns `Ok(true)` when the game ended during them.
 fn replay_once(
     game: &mut Game,
     seq: &[Decision],
     start_groups: &[(GroupId, ObjectState)],
     iteration: u64,
 ) -> Result<bool, LoopError> {
-    // The objects of this iteration are the ones that look like the recorded ones did.
     let map = map_groups(game, start_groups);
     for decision in seq {
         let decision = remap_decision(decision, &map);
@@ -564,13 +513,10 @@ fn replay_once(
     if matches!(game.stage, GameStage::Over(_)) {
         return Ok(true);
     }
-    // Reach the next decision, as the player would see it.
     game.advance();
     Ok(matches!(game.stage, GameStage::Over(_)))
 }
 
-/// Repeats the recorded decisions `times` times from the state of `start`.
-/// Returns the game after all iterations (or after the game ended).
 pub fn repeat_recorded(
     start: &Game,
     seq: &[Decision],
@@ -583,7 +529,6 @@ pub fn repeat_recorded(
         return Ok(game);
     }
 
-    // The first two iterations always run for real.
     let c0 = Census::take(&game);
     if replay_once(&mut game, seq, start_groups, 1)? || *times == Qty::ONE {
         return Ok(game);
@@ -609,7 +554,6 @@ pub fn repeat_recorded(
         }
     }
 
-    // Slow path: one iteration at a time.
     match remaining.to_i64() {
         Some(n) if n as u64 <= SLOW_PATH_LIMIT => {
             for i in 0..n as u64 {
@@ -624,7 +568,6 @@ pub fn repeat_recorded(
 }
 
 impl Game {
-    /// `Decision::StartRecording`.
     pub(crate) fn start_recording(&mut self) -> Result<(), DecisionError> {
         if self.loop_recorder.recording {
             return Err(DecisionError::InvalidDecision(
@@ -646,7 +589,6 @@ impl Game {
         Ok(())
     }
 
-    /// `Decision::StopRecording`.
     pub(crate) fn stop_recording(&mut self) -> Result<(), DecisionError> {
         if !self.loop_recorder.recording {
             return Err(DecisionError::InvalidDecision("Not recording".to_string()));
@@ -669,7 +611,6 @@ impl Game {
         Ok(())
     }
 
-    /// `Decision::RepeatRecorded`: proposes the shortcut to the other players (rule 733.2a).
     pub(crate) fn repeat_recorded(&mut self, times: Qty) -> Result<(), DecisionError> {
         if self.loop_recorder.recording {
             return Err(DecisionError::InvalidDecision(
@@ -698,7 +639,6 @@ impl Game {
             .or(self.priority_player)
             .unwrap_or(self.active_player);
         let n = self.players.len();
-        // The proposer gets the error right away when the sequence is not legal (rule 733.2a).
         {
             let mut dry = self.clone();
             dry.pending_shortcut = None;
@@ -740,7 +680,6 @@ impl Game {
         Ok(())
     }
 
-    /// `Decision::AcceptShortcut` and `Decision::ShortenShortcut` (rule 733.2b).
     pub(crate) fn answer_shortcut(&mut self, shorten: Option<Qty>) -> Result<(), DecisionError> {
         let Some(mut pending) = self.pending_shortcut.take() else {
             return Err(DecisionError::InvalidDecision(
@@ -765,7 +704,6 @@ impl Game {
         self.continue_shortcut(pending)
     }
 
-    /// Asks the next player, or takes the shortcut once everyone answered (rule 733.2c).
     fn continue_shortcut(&mut self, pending: PendingShortcut) -> Result<(), DecisionError> {
         if let Some(&next) = pending.responders.first() {
             self.pending_request = Some(DecisionRequest::ShortcutProposal {
@@ -781,7 +719,6 @@ impl Game {
         if pending.times.is_positive() {
             let log_len = self.decision_log.len();
             if let Err(e) = self.run_repeat(pending.times.clone(), true, log_len, None) {
-                // The shortcut is not legal after all: it is dropped as if never proposed.
                 self.decision_log.truncate(pending.log_start);
                 self.pending_request = pending.resume;
                 return Err(e);
@@ -791,8 +728,6 @@ impl Game {
         Ok(())
     }
 
-    /// Plays a decision of a saved replay. A replay saved before shortcuts were proposed has
-    /// a repeat with no answer after it: every other player accepts it.
     pub fn submit_replayed(&mut self, decision: Decision) -> Result<(), DecisionError> {
         while self.pending_shortcut.is_some()
             && !matches!(
@@ -808,7 +743,6 @@ impl Game {
         self.submit(decision)
     }
 
-    /// A player who conceded no longer answers; a conceding proposer drops the proposal.
     pub(crate) fn shortcut_after_concede(&mut self, seat: usize) {
         let Some(mut pending) = self.pending_shortcut.take() else {
             return;
@@ -822,7 +756,6 @@ impl Game {
         }
         if pending.responders.contains(&seat) {
             pending.responders.retain(|s| *s != seat);
-            // The table changed, so the recording may no longer fit: the shortcut is dropped.
             if self.continue_shortcut(pending).is_err() {
                 self.pending_request = None;
             }
@@ -831,7 +764,6 @@ impl Game {
         }
     }
 
-    /// Rules that limit what may be decided now (rules 733.2c and 733.3).
     pub(crate) fn check_shortcut_rules(
         &self,
         decision: &Decision,
@@ -865,7 +797,6 @@ impl Game {
         Ok(())
     }
 
-    /// The trail entry of an action that can be part of a fragmented loop.
     pub(crate) fn trail_entry_for(&self, decision: &Decision) -> Option<TrailEntry> {
         if self.players.len() < 2
             || !matches!(
@@ -876,7 +807,6 @@ impl Game {
             return None;
         }
         let seat = self.pending_request.as_ref().and_then(|r| r.seat())?;
-        // The state is measured only when this player already took this action this turn.
         let seen = self
             .choice_trail
             .iter()
@@ -929,7 +859,6 @@ impl Game {
         self.choice_trail.push(entry);
     }
 
-    /// Repeats the recording, with or without the fast path (tests compare both).
     pub fn repeat_recorded_with(
         &mut self,
         times: Qty,
@@ -954,8 +883,6 @@ impl Game {
         self.run_repeat(times.clone(), allow_fast_path, log_len, Some(times))
     }
 
-    /// Runs the recorded sequence. `log_entry` is logged afterwards (none when the proposal
-    /// was already logged).
     fn run_repeat(
         &mut self,
         times: Qty,
@@ -987,12 +914,6 @@ impl Game {
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Mandatory loops (rule 104.4b).
-// ---------------------------------------------------------------------------------------
-
-/// Replaces the numbers that name objects by their order of appearance, so the same state
-/// reached through different fresh ids has the same text.
 fn canonical(text: &str) -> String {
     const PREFIXES: [&str; 3] = ["GroupId(", "EffectId(", "timestamp: "];
     let mut out = String::with_capacity(text.len());
@@ -1019,8 +940,6 @@ fn canonical(text: &str) -> String {
     out
 }
 
-/// The state as it matters for what happens next: the per-turn counters only decide whether
-/// an ability was used this turn (a limit of once each turn), so they count as zero or one.
 fn behavior_state(state: &ObjectState) -> ObjectState {
     let mut s = state.clone();
     for v in s
@@ -1030,7 +949,6 @@ fn behavior_state(state: &ObjectState) -> ObjectState {
     {
         *v = (*v).min(1);
     }
-    // An ability on the stack carries the state of its source, with the same counters.
     if let ObjectKind::Ability(ab) = &mut s.kind
         && let Some(snapshot) = ab.source_snapshot.as_mut()
     {
@@ -1039,7 +957,6 @@ fn behavior_state(state: &ObjectState) -> ObjectState {
     s
 }
 
-/// A hash of everything that decides what the game does next, for mandatory loop detection.
 pub fn state_hash(game: &Game) -> u64 {
     use std::fmt::Write;
     let mut text = String::new();
@@ -1091,7 +1008,6 @@ pub fn state_hash(game: &Game) -> u64 {
     hasher.finish()
 }
 
-/// Remembers the states reached since the last player choice.
 #[derive(Clone, Debug, Default)]
 pub struct MandatoryLoopDetector {
     seen: HashSet<u64>,
@@ -1104,7 +1020,6 @@ impl MandatoryLoopDetector {
         Self::default()
     }
 
-    /// Notes a state. Returns `true` when this state was already reached since the last choice.
     pub fn record(&mut self, hash: u64) -> bool {
         if self.seen.len() >= Self::WINDOW {
             self.seen.clear();
@@ -1112,15 +1027,12 @@ impl MandatoryLoopDetector {
         !self.seen.insert(hash)
     }
 
-    /// A player made a choice, so earlier states cannot start a mandatory loop.
     pub fn reset(&mut self) {
         self.seen.clear();
     }
 }
 
 impl Game {
-    /// Called after an object resolved. When the game has returned to a state it was in since
-    /// the last player choice, nothing can change any more and the game is a draw (104.4b).
     pub(crate) fn check_mandatory_loop(&mut self) -> bool {
         let hash = state_hash(self);
         if !self.loop_detector.record(hash) {

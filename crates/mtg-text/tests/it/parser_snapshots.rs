@@ -703,7 +703,6 @@ fn test_invented_for_each_and_where_x() {
         }
     ));
 
-    // X with no "where X is" cannot be evaluated, so it must not silently become zero.
     assert!(first_spell("Draw X cards.", "Sorcery").is_err());
 }
 
@@ -840,7 +839,6 @@ fn test_loyalty_and_activation_restrictions() {
 
 #[test]
 fn test_triggered_abilities_parsing() {
-    // 1. ETB trigger
     let visionary = mtg_text::parse_card(
         "Test Visionary",
         Some("{1}{U}"),
@@ -871,7 +869,6 @@ fn test_triggered_abilities_parsing() {
         _ => panic!("expected triggered ability"),
     }
 
-    // 2. Dies trigger
     let phoenix = mtg_text::parse_card(
         "Test Phoenix",
         Some("{1}{R}"),
@@ -898,7 +895,6 @@ fn test_triggered_abilities_parsing() {
         _ => panic!("expected triggered ability"),
     }
 
-    // 3. Combat damage trigger with "you may"
     let scout = mtg_text::parse_card(
         "Test Scout",
         Some("{2}{G}"),
@@ -929,7 +925,6 @@ fn test_triggered_abilities_parsing() {
         _ => panic!("expected triggered ability"),
     }
 
-    // 4. Upkeep trigger with intervening "if"
     let warden = mtg_text::parse_card(
         "Test Warden",
         Some("{2}{W}"),
@@ -962,7 +957,6 @@ fn test_triggered_abilities_parsing() {
         _ => panic!("expected triggered ability"),
     }
 
-    // 5. Once each turn trigger limit
     let mentor = mtg_text::parse_card(
         "Test Mentor",
         Some("{1}{W}"),
@@ -990,7 +984,6 @@ fn test_triggered_abilities_parsing() {
         _ => panic!("expected triggered ability"),
     }
 
-    // 6. One or more batch trigger
     let captain = mtg_text::parse_card(
         "Test Captain",
         Some("{3}{R}"),
@@ -1020,7 +1013,6 @@ fn test_triggered_abilities_parsing() {
 
 #[test]
 fn test_phase4_all_trigger_patterns() {
-    // 1. "When ~ enters," (current Oracle wording without "the battlefield")
     let enters_short = mtg_text::parse_card(
         "Test Quick Enters",
         Some("{W}"),
@@ -1040,7 +1032,6 @@ fn test_phase4_all_trigger_patterns() {
         })
     ));
 
-    // 2. "When ~ enters the battlefield," (classic wording)
     let enters_long = mtg_text::parse_card(
         "Test Classic Enters",
         Some("{W}"),
@@ -1060,7 +1051,6 @@ fn test_phase4_all_trigger_patterns() {
         })
     ));
 
-    // 3. Delayed trigger: "At the beginning of the next end step, you gain 1 life."
     let delayed = mtg_text::parse_card(
         "Test Delayed Boon",
         Some("{1}{W}"),
@@ -1077,7 +1067,6 @@ fn test_phase4_all_trigger_patterns() {
         Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: true, until_end_of_turn: false, .. })
     ));
 
-    // 4. Delayed leaves trigger: "When that creature leaves the battlefield, you gain 1 life."
     let leaves_delayed = mtg_text::parse_card(
         "Test Delayed Leaves",
         Some("{1}{U}"),
@@ -1094,7 +1083,6 @@ fn test_phase4_all_trigger_patterns() {
         Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: true, until_end_of_turn: false, .. })
     ));
 
-    // 5. Duration trigger: "Until end of turn, whenever a creature dies, you gain 1 life."
     let duration_trig = mtg_text::parse_card(
         "Test Mortuary Song",
         Some("{B}"),
@@ -1111,7 +1099,6 @@ fn test_phase4_all_trigger_patterns() {
         Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: false, until_end_of_turn: true, .. })
     ));
 
-    // 6. Granted trigger: "<target> gains '<ability>' until end of turn"
     let grant_trig = mtg_text::parse_card(
         "Test Inspire Valor",
         Some("{1}{R}"),
@@ -1128,7 +1115,6 @@ fn test_phase4_all_trigger_patterns() {
         Ability::Spell(effects) if matches!(&effects[0], Effect::GrantTrigger { until_end_of_turn: true, .. })
     ));
 
-    // 7. Reflexive trigger: "When you do, you gain 1 life."
     let reflexive = mtg_text::parse_card(
         "Test Reflex Act",
         Some("{2}{B}"),
@@ -1145,7 +1131,6 @@ fn test_phase4_all_trigger_patterns() {
         Ability::Spell(effects) if matches!(&effects[0], Effect::ReflexiveTrigger { .. })
     ));
 
-    // 8. Trigger references: "its controller may draw a card"
     let combat_draw = mtg_text::parse_card(
         "Test Combat Boon",
         Some("{1}{G}{U}"),
@@ -1184,7 +1169,6 @@ fn test_phase4_all_trigger_patterns() {
         _ => panic!("expected triggered"),
     }
 
-    // 9. "that much life"
     let that_much = mtg_text::parse_card(
         "Test Echo Life",
         Some("{W}"),
@@ -1209,7 +1193,6 @@ fn test_phase4_all_trigger_patterns() {
         _ => panic!("expected triggered"),
     }
 
-    // 10. SpellCast with order & zone, and DrawCard with order
     let second_spell = mtg_text::parse_card(
         "Test Double Burst",
         Some("{1}{R}"),
@@ -1264,7 +1247,6 @@ fn test_phase4_static_ability_parsing() {
     mtg_text::registry::register_subtype("Plains");
     mtg_text::registry::register_subtype("Beast");
 
-    // 1. Mass pump
     let anthem = mtg_text::parse_card(
         "Test Glorious Anthem",
         Some("{1}{W}{W}"),
@@ -1290,7 +1272,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 2. Lord pump (other creatures)
     let lord = mtg_text::parse_card(
         "Test Elven Chief",
         Some("{1}{G}{G}"),
@@ -1319,7 +1300,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 3. Keyword grant
     let vigilance_grant = mtg_text::parse_card(
         "Test Brave Banner",
         Some("{2}{W}"),
@@ -1343,7 +1323,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 4. Condition: you control a Plains
     let conditional_pump = mtg_text::parse_card(
         "Test Plains Charger",
         Some("{1}{W}"),
@@ -1372,7 +1351,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 5. Condition: your turn
     let turn_pump = mtg_text::parse_card(
         "Test Sun Fighter",
         Some("{R}"),
@@ -1391,7 +1369,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 6. Rules modifications: can't attack, can't block, can't be blocked
     let pacifism_shape = mtg_text::parse_card(
         "Test Peace Ward",
         Some("{1}{W}"),
@@ -1437,7 +1414,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 7. Lose all abilities
     let humility_shape = mtg_text::parse_card(
         "Test Quiet Field",
         Some("{2}{W}{W}"),
@@ -1459,7 +1435,6 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 8. CDA
     let cda_beast = mtg_text::parse_card(
         "Test Collective Beast",
         Some("{3}{G}"),
@@ -1484,7 +1459,6 @@ fn test_phase4_static_ability_parsing() {
 
 #[test]
 fn test_phase4_replacement_ability_parsing() {
-    // 1. Enters tapped
     let card = mtg_text::parse_card(
         "Test Slumber Stone",
         Some("{1}"),
@@ -1508,7 +1482,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 2. Enters with counters
     let card = mtg_text::parse_card(
         "Test Sprouting Core",
         Some("{2}{G}"),
@@ -1537,7 +1510,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 3. As enters choose
     let card = mtg_text::parse_card(
         "Test Prism Banner",
         Some("{2}"),
@@ -1563,7 +1535,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 4. If ~ would die, exile it instead
     let card = mtg_text::parse_card(
         "Test Ephemeral Geist",
         Some("{1}{W}"),
@@ -1593,7 +1564,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 5. If a creature would die, exile it instead
     let card = mtg_text::parse_card(
         "Test Void Ward",
         Some("{2}{W}"),
@@ -1623,7 +1593,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 6. If a card would be put into a graveyard from anywhere, exile it instead
     let card = mtg_text::parse_card(
         "Test Complete Void",
         Some("{1}{W}"),
@@ -1653,7 +1622,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 7. If you would draw a card during your draw step, skip that draw instead
     let card = mtg_text::parse_card(
         "Test Stagnant Pool",
         Some("{2}{U}"),
@@ -1681,7 +1649,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 8. If you would draw a card, exile the top card of your library instead
     let card = mtg_text::parse_card(
         "Test Thought Sifter",
         Some("{1}{U}"),
@@ -1708,7 +1675,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 9. If a source would deal damage to ~, it deals double that damage instead
     let card = mtg_text::parse_card(
         "Test Fragile Giant",
         Some("{3}{R}"),
@@ -1737,7 +1703,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 10. If one or more tokens would be created, twice that many tokens are created instead
     let card = mtg_text::parse_card(
         "Test Multiplier Matrix",
         Some("{4}{G}"),
@@ -1763,7 +1728,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 11. If you would gain life, you gain that much life plus 5 instead
     let card = mtg_text::parse_card(
         "Test Vitality Font",
         Some("{1}{W}"),
@@ -1791,7 +1755,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 12. Damage can't be prevented
     let card = mtg_text::parse_card(
         "Test Unstoppable Surge",
         Some("{2}{R}"),
@@ -1814,7 +1777,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 13. Prevent all combat damage dealt this turn
     let card = mtg_text::parse_card(
         "Test Peaceful Fog",
         Some("{1}{G}"),
@@ -1851,7 +1813,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected spell"),
     }
 
-    // 14. Prevent the next 7 damage that would be dealt to you this turn
     let card = mtg_text::parse_card(
         "Test Shielding Light",
         Some("{W}"),
@@ -1889,7 +1850,6 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected spell"),
     }
 
-    // A shield for a chosen creature would hit every matching creature, so it is rejected.
     assert!(
         mtg_text::parse_card(
             "Test Shielding Light",
@@ -1907,7 +1867,6 @@ fn test_phase4_replacement_ability_parsing() {
 
 #[test]
 fn test_phase4_copy_effects_parsing() {
-    // 1. Create a token that's a copy of target artifact creature
     let card = mtg_text::parse_card(
         "Test Mirror Essence",
         Some("{2}{U}"),
@@ -1932,7 +1891,6 @@ fn test_phase4_copy_effects_parsing() {
         _ => panic!("expected spell"),
     }
 
-    // 2. Create two tokens that are copies of target creature, except it has haste
     let card = mtg_text::parse_card(
         "Test Twin Spark",
         Some("{3}{R}"),
@@ -1962,7 +1920,6 @@ fn test_phase4_copy_effects_parsing() {
         _ => panic!("expected spell"),
     }
 
-    // 3. You may have ~ enter the battlefield as a copy of any creature on the battlefield
     let card = mtg_text::parse_card(
         "Test Shape Shifter",
         Some("{3}{U}"),
@@ -1987,7 +1944,6 @@ fn test_phase4_copy_effects_parsing() {
         _ => panic!("expected static"),
     }
 
-    // 4. Copy target instant or sorcery spell. You may choose new targets for the copy.
     let card = mtg_text::parse_card(
         "Test Dual Cast",
         Some("{R}{R}"),
@@ -2011,7 +1967,6 @@ fn test_phase4_copy_effects_parsing() {
         _ => panic!("expected spell"),
     }
 
-    // 5. Copy target activated or triggered ability. You may choose new targets for the copy.
     let card = mtg_text::parse_card(
         "Test Echo Wave",
         Some("{1}{U}"),
@@ -2044,7 +1999,6 @@ fn test_phase4_m7_mechanics_parsing() {
     use mtg_ir::effect::Affected;
     use mtg_ir::{Cost, EventPattern, Trigger};
 
-    // 1. Aura: Enchant creature
     let card = mtg_text::parse_card(
         "Test Holy Armor",
         Some("{W}"),
@@ -2061,7 +2015,6 @@ fn test_phase4_m7_mechanics_parsing() {
         Some(Filter::HasType(CardType::Creature))
     );
 
-    // 2. Equipment: Equip {2}
     let card = mtg_text::parse_card(
         "Test Blade",
         Some("{1}"),
@@ -2090,7 +2043,6 @@ fn test_phase4_m7_mechanics_parsing() {
         _ => panic!("expected activated ability"),
     }
 
-    // 3. Vehicle: Crew 2
     let card = mtg_text::parse_card(
         "Test Skyship",
         Some("{3}"),
@@ -2117,7 +2069,6 @@ fn test_phase4_m7_mechanics_parsing() {
         _ => panic!("expected activated ability"),
     }
 
-    // 4. Saga: I, II - Draw a card.
     let card = mtg_text::parse_card(
         "Test Tale",
         Some("{1}{U}"),
@@ -2155,7 +2106,6 @@ fn test_phase4_m7_mechanics_parsing() {
         _ => panic!("expected triggered"),
     }
 
-    // 5. Battle: When ~ is defeated, draw a card.
     let card = mtg_text::parse_card(
         "Test Siege",
         Some("{2}{R}"),
@@ -2416,7 +2366,6 @@ fn test_keyword_cost_after_a_dash_is_not_a_flavor_word() {
 
 #[test]
 fn test_keyword_word_before_a_dash_is_not_a_flavor_word() {
-    // These keywords add rules to the ability after the dash, so it must not be read without them.
     for text in [
         "Boast - {1}: Draw a card.",
         "Exhaust - {1}: Draw a card.",

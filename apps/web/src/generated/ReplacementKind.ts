@@ -20,9 +20,6 @@ import type { TurnPart } from "./TurnPart";
 import type { Value } from "./Value";
 import type { ZoneKind } from "./ZoneKind";
 
-/**
- * Category of replacement or prevention effect (rules 614-616).
- */
 export type ReplacementKind = { "kind": "skipPart", player: PlayerFilter, part: TurnPart, optional: boolean, then: Array<Effect>, } | { "kind": "entersTapped", filter: Filter | null, } | { "kind": "entersWithCounters", filter: Filter | null, counter: CounterKind, count: Value, } | { "kind": "asTurnedFaceUp", counter: CounterKind, count: Value, } | { "kind": "asTurnedFaceUpAttach", filter: Filter | null, optional: boolean, } | { "kind": "asEntersChoose", choice: AsEntersChoice, } | { "kind": "entersAsCopy", filter: Filter | null, exceptions: Array<ContinuousModification>, } | { "kind": "zoneChange", filter: Filter | null, from: ZoneKind | null, to: ZoneKind, replacement_to: ZoneKind, 
 /**
  * A delayed triggered ability that applying the replacement creates. Its source is the

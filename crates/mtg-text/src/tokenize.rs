@@ -1,54 +1,32 @@
-//! Lexer and tokenizer for normalized Magic rules text.
-
 use mtg_ir::mana::ManaCost;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Token {
-    /// A regular word in lowercase (e.g. "destroy", "target", "creature").
     Word(String),
-    /// Self-reference token (~).
     SelfRef,
-    /// Reference to the object that granted an ability (~granter, rule 201.5a).
     GranterRef,
-    /// Mana symbol sequence or single symbol, e.g. {B}{B}{B} or {T}.
     Mana(ManaCost),
-    /// Tap symbol {T}.
     TapSymbol,
-    /// Untap symbol {Q}.
     UntapSymbol,
-    /// Power / Toughness modifier or base value, e.g. +3/+3, -1/-1, or 3/3.
     Pt(i32, i32),
-    /// A power and toughness modifier that uses X, such as +X/+X or -X/-0. Each part is its
-    /// sign (or its number) and whether it is X.
     PtX {
         power: i32,
         power_is_x: bool,
         toughness: i32,
         toughness_is_x: bool,
     },
-    /// Numeric constant (e.g. 1, 2, 20).
     Number(i64),
-    /// Variable identifier (e.g. 'X').
     Variable(char),
-    /// Plus symbol '+'.
     Plus,
-    /// Minus symbol '-'.
     Minus,
-    /// Comma ','.
     Comma,
-    /// Period '.'.
     Period,
-    /// Colon ':'.
     Colon,
-    /// Semicolon ';'.
     Semicolon,
-    /// Any other character the grammar has no use for, kept so the unparsed span is exact.
     Symbol(char),
 }
 
 impl Token {
-    /// Attempts to interpret the token as an integer amount.
-    /// Handles numeric tokens, digits, and number words ("one".."twenty", "a", "an").
     pub fn as_amount(&self) -> Option<i64> {
         match self {
             Token::Number(n) => Some(*n),
@@ -79,7 +57,6 @@ impl Token {
         }
     }
 
-    /// Returns the token's display or word representation.
     pub fn as_str(&self) -> &str {
         match self {
             Token::Word(s) => s.as_str(),
@@ -98,7 +75,6 @@ impl Token {
     }
 }
 
-/// Token accompanied by its byte span in the source text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpannedToken {
     pub token: Token,
@@ -106,7 +82,6 @@ pub struct SpannedToken {
     pub end: usize,
 }
 
-/// Tokenizes a normalized input string into a list of spanned tokens.
 pub fn tokenize(input: &str) -> Vec<SpannedToken> {
     let mut tokens = Vec::new();
     let bytes = input.as_bytes();
@@ -116,7 +91,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
     while i < len {
         let b = bytes[i];
 
-        // Whitespace
         if b.is_ascii_whitespace() {
             i += 1;
             continue;
@@ -124,7 +98,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
 
         let start = i;
 
-        // Punctuation
         match b {
             b'~' => {
                 if input[i..].starts_with("~granter")
@@ -188,7 +161,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             _ => {}
         }
 
-        // Mana symbols: {W}, {U}, {B}, {R}, {G}, {T}, etc.
         if b == b'{' {
             let mut j = i;
             let mut mana_str = String::new();
@@ -242,7 +214,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             continue;
         }
 
-        // Check for P/T pair: +X/+Y, -X/-Y, or X/Y (e.g. +3/+3, 1/1, -2/-2)
         if let Some((pt, consumed)) = try_parse_pt(&input[i..]) {
             tokens.push(SpannedToken {
                 token: pt,
@@ -253,7 +224,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             continue;
         }
 
-        // Check for variable X (isolated capital X)
         if (b == b'X' || b == b'Y')
             && (i + 1 >= len || !bytes[i + 1].is_ascii_alphanumeric())
             && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
@@ -267,7 +237,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             continue;
         }
 
-        // Numbers (digits)
         if b.is_ascii_digit() {
             let mut j = i;
             while j < len && bytes[j].is_ascii_digit() {
@@ -284,7 +253,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             }
         }
 
-        // Standalone plus or minus
         if b == b'+' {
             tokens.push(SpannedToken {
                 token: Token::Plus,
@@ -305,7 +273,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             continue;
         }
 
-        // "and/or" is one conjunction word.
         if input[i..].starts_with("and/or")
             && input[i + 6..]
                 .chars()
@@ -321,7 +288,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             continue;
         }
 
-        // Regular word (alphanumeric, apostrophes inside words like "can't", and hyphens like "non-outlaw")
         let mut j = i;
         while j < len {
             let cur = bytes[j];
@@ -348,7 +314,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
         }
 
         let word = input[i..j].to_lowercase();
-        // Check if the word is a number word
         let tok = match word.as_str() {
             "one" => Token::Number(1),
             "two" => Token::Number(2),
@@ -384,7 +349,6 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
     tokens
 }
 
-/// One signed part of a modifier such as +X/-1: its value and whether it is X.
 fn pt_x_part(slice: &str) -> Option<(i32, bool, usize)> {
     let bytes = slice.as_bytes();
     let (sign, used) = match bytes.first() {
@@ -406,7 +370,6 @@ fn pt_x_part(slice: &str) -> Option<(i32, bool, usize)> {
     Some((sign * value, false, used + digits))
 }
 
-/// Parses a modifier that uses X: +X/+X, -X/-X, +X/+0 and so on.
 fn try_parse_pt_x(slice: &str) -> Option<(Token, usize)> {
     let (power, power_is_x, used) = pt_x_part(slice)?;
     if slice.as_bytes().get(used) != Some(&b'/') {
@@ -435,17 +398,14 @@ fn try_parse_pt_x(slice: &str) -> Option<(Token, usize)> {
     ))
 }
 
-/// Adds a digit to a number, or gives none when the number gets too big.
 fn push_digit(number: i32, digit: char) -> Option<i32> {
     let digit = i32::try_from(digit.to_digit(10)?).ok()?;
     number.checked_mul(10)?.checked_add(digit)
 }
 
-/// Helper to parse P/T patterns like +3/+3, -1/-1, +1/+0, 3/3.
 fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     let mut chars = slice.char_indices().peekable();
 
-    // Power part: optional +/- then digits
     let mut sign_p: i32 = 1;
     let mut has_sign_p = false;
     if let Some(&(_, '+')) = chars.peek() {
@@ -473,14 +433,12 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
         return None;
     }
 
-    // Must be followed by '/'
     if let Some(&(_, '/')) = chars.peek() {
         chars.next();
     } else {
         return None;
     }
 
-    // Toughness part: optional +/- then digits
     let mut sign_t: i32 = 1;
     if let Some(&(_, '+')) = chars.peek() {
         chars.next();
@@ -507,7 +465,6 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
         return None;
     }
 
-    // Don't mistake a fraction like 1/2 followed by letters
     if let Some(&(_, next_ch)) = chars.peek() {
         if next_ch.is_alphanumeric() {
             return None;
@@ -517,8 +474,6 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     let p = power_val * sign_p;
     let t = tough_val * sign_t;
 
-    // If there was no sign on either, it's base P/T (e.g. 3/3 token)
-    // If there was a sign, it's pump (e.g. +3/+3)
     let _ = has_sign_p;
     Some((Token::Pt(p, t), end_idx))
 }

@@ -1,10 +1,3 @@
-//! Run folders and uploaded packs: listing games with filters and opening one as a replay session.
-//!
-//! A run is a folder in the server's runs directory with a `replays.mtgpack` file, written by the
-//! batch runner. An uploaded pack is held in memory for a while. Both use the same paged game list,
-//! so the list stays fast for a run of 100,000 games: the index is in memory and only one page of
-//! entries leaves the server.
-
 use crate::replays::{CreateReplayResponse, ReplaySession};
 use crate::run_jobs::RunProgress;
 use crate::{AppState, error_response};
@@ -21,23 +14,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// The pack file name inside a run folder.
 pub const RUN_PACK_FILE: &str = "replays.mtgpack";
 const PACK_TTL: Duration = Duration::from_secs(3600);
 const DEFAULT_PAGE_LIMIT: usize = 50;
 const MAX_PAGE_LIMIT: usize = 500;
 
-/// One run folder in the runs directory.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct RunSummary {
     pub name: String,
-    /// Milliseconds since the Unix epoch: the date of the pack file.
     #[ts(type = "number")]
     pub date: u64,
-    /// Games played in the run, from `summary.json`, else the kept games. While the server plays
-    /// the run, the games it is asked to play.
     #[ts(type = "number")]
     pub games: u64,
     #[ts(type = "number")]
@@ -45,40 +33,29 @@ pub struct RunSummary {
     pub decks: usize,
     pub player_count: usize,
     pub bots: Vec<String>,
-    /// The run has no `summary.json` and the server does not play it: another process plays it,
-    /// or it ended before it wrote its summary.
     pub unfinished: bool,
-    /// The run was stopped before it played all its games.
     pub stopped: bool,
-    /// Set while the server plays the run.
     pub progress: Option<RunProgress>,
 }
 
-/// The run header and index size of one pack, from a run folder or an upload.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct PackInfo {
-    /// Set for an uploaded pack: the id to list and open its games.
     pub pack_id: Option<String>,
-    /// Set for a run folder.
     pub run: Option<String>,
     pub engine_version: String,
     pub player_count: usize,
     #[ts(type = "number")]
     pub game_count: u64,
-    /// Number of cards of each deck of the run's deck table.
     pub deck_sizes: Vec<usize>,
-    /// The name of each deck of the run's deck table. Empty for a pack written without names.
     #[serde(default)]
     pub deck_names: Vec<String>,
     pub bot_names: Vec<String>,
-    /// The pack lost its index (a run cut short): the games found are listed.
     pub truncated: bool,
     pub truncation_reason: Option<String>,
 }
 
-/// One game of the paged list.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -116,12 +93,10 @@ impl From<&ReplayMeta> for GameListEntry {
     }
 }
 
-/// One page of the games that match a filter.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct GamePage {
-    /// Games that match the filter, over all pages.
     #[ts(type = "number")]
     pub total: u64,
     #[ts(type = "number")]
@@ -130,30 +105,24 @@ pub struct GamePage {
     pub games: Vec<GameListEntry>,
 }
 
-/// Query of the paged game list.
 #[derive(Debug, Default, Deserialize)]
 pub struct GamesQuery {
-    /// A seat number (from 0) that won, or `none` for games without one winner.
     pub winner: Option<String>,
     pub turns_min: Option<u32>,
     pub turns_max: Option<u32>,
     pub capped: Option<bool>,
-    /// A deck of the run's deck table that one of the seats played.
     pub deck: Option<u32>,
-    /// A deck that another seat played against `deck`: the games of one matchup.
     pub vs: Option<u32>,
     pub offset: Option<usize>,
     pub limit: Option<usize>,
 }
 
-/// The seat that won, when exactly one seat has the first place.
 fn sole_winner(placements: &[u8]) -> Option<usize> {
     let mut winners = placements.iter().enumerate().filter(|(_, p)| **p == 1);
     let first = winners.next()?;
     winners.next().is_none().then_some(first.0)
 }
 
-/// Whether a seat other than one seat of `deck` played `vs`. A mirror needs the deck twice.
 fn plays_against(decks: &[u32], deck: Option<u32>, vs: u32) -> bool {
     let count = |d: u32| decks.iter().filter(|&&x| x == d).count();
     match deck {
@@ -187,7 +156,6 @@ fn matches_filter(meta: &ReplayMeta, query: &GamesQuery, winner: WinnerFilter) -
     }
 }
 
-/// Pages through the index of a pack with the filters of the query.
 pub fn page_games(pack: &PackReader, query: &GamesQuery) -> Result<GamePage, String> {
     let winner = match query.winner.as_deref() {
         None | Some("") | Some("any") => WinnerFilter::Any,
@@ -221,7 +189,6 @@ pub fn page_games(pack: &PackReader, query: &GamesQuery) -> Result<GamePage, Str
     })
 }
 
-/// The header facts of a pack, for a run folder or an upload.
 pub fn pack_info(pack: &PackReader, pack_id: Option<String>, run: Option<String>) -> PackInfo {
     let header = pack.header();
     PackInfo {
@@ -238,7 +205,6 @@ pub fn pack_info(pack: &PackReader, pack_id: Option<String>, run: Option<String>
     }
 }
 
-/// Uploaded packs and the packs of run folders, opened once and shared.
 #[derive(Clone, Default)]
 pub struct PackRegistry {
     uploaded: Arc<Mutex<HashMap<String, UploadedPack>>>,
@@ -246,7 +212,6 @@ pub struct PackRegistry {
     counter: Arc<AtomicU64>,
 }
 
-/// An uploaded pack and when it was last used.
 type UploadedPack = (Arc<PackReader>, Instant);
 
 struct RunPack {
@@ -256,7 +221,6 @@ struct RunPack {
 }
 
 impl PackRegistry {
-    /// Keeps an uploaded pack and returns its id.
     pub fn insert_uploaded(&self, pack: PackReader) -> String {
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()
@@ -282,7 +246,6 @@ impl PackRegistry {
         Some(Arc::clone(&entry.0))
     }
 
-    /// Drops the open pack of a run folder, before the folder is deleted.
     pub fn forget_run(&self, name: &str) {
         self.runs
             .lock()
@@ -290,7 +253,6 @@ impl PackRegistry {
             .remove(name);
     }
 
-    /// The pack of a run folder, reopened when the file changed on disk.
     fn run_pack(&self, path: &Path, name: &str) -> Result<Arc<PackReader>, String> {
         let meta = std::fs::metadata(path).map_err(|e| format!("Run pack not readable: {e}"))?;
         let modified = meta.modified().unwrap_or(UNIX_EPOCH);
@@ -314,7 +276,6 @@ impl PackRegistry {
     }
 }
 
-/// Whether a run name is one plain folder name: it can never leave the runs directory.
 pub fn valid_run_name(name: &str) -> bool {
     !name.is_empty()
         && name != "."
@@ -325,7 +286,6 @@ pub fn valid_run_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '))
 }
 
-/// The pack path of a run, when the name is valid and the folder is inside the runs directory.
 fn run_pack_path(runs_dir: &Path, name: &str) -> Result<PathBuf, Box<Response>> {
     if !valid_run_name(name) {
         return Err(Box::new(error_response(
@@ -353,7 +313,6 @@ fn millis(time: SystemTime) -> u64 {
         .unwrap_or(0)
 }
 
-/// Games played and whether the run stopped early, from the run's `summary.json`.
 fn summary_facts(run_dir: &Path) -> Option<(u64, bool)> {
     let text = std::fs::read_to_string(run_dir.join(SUMMARY_FILE)).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -420,7 +379,6 @@ fn list_runs(state: &AppState) -> Vec<RunSummary> {
     runs
 }
 
-/// `GET /api/runs`: the runs in the runs directory, newest first.
 pub async fn handle_runs_list(State(state): State<AppState>) -> Response {
     match tokio::task::spawn_blocking(move || list_runs(&state)).await {
         Ok(runs) => Json(runs).into_response(),
@@ -448,7 +406,6 @@ fn uploaded(state: &AppState, id: &str) -> Result<Arc<PackReader>, Box<Response>
         .ok_or_else(|| Box::new(error_response(StatusCode::NOT_FOUND, "Pack not found")))
 }
 
-/// `GET /api/runs/{run}`: the header of one run.
 pub async fn handle_run_info(
     State(state): State<AppState>,
     AxumPath(run): AxumPath<String>,
@@ -466,7 +423,6 @@ fn games_response(pack: &PackReader, query: &GamesQuery) -> Response {
     }
 }
 
-/// `GET /api/runs/{run}/games`: one filtered page of the run's games.
 pub async fn handle_run_games(
     State(state): State<AppState>,
     AxumPath(run): AxumPath<String>,
@@ -478,7 +434,6 @@ pub async fn handle_run_games(
     }
 }
 
-/// `POST /api/runs/{run}/games/{n}/open`: a replay session of one game of the run.
 pub async fn handle_run_game_open(
     State(state): State<AppState>,
     AxumPath((run, game)): AxumPath<(String, u64)>,
@@ -489,7 +444,6 @@ pub async fn handle_run_game_open(
     }
 }
 
-/// `GET /api/packs/{id}`: the header of an uploaded pack.
 pub async fn handle_pack_info(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -500,7 +454,6 @@ pub async fn handle_pack_info(
     }
 }
 
-/// `GET /api/packs/{id}/games`: one filtered page of an uploaded pack's games.
 pub async fn handle_pack_games(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
@@ -512,7 +465,6 @@ pub async fn handle_pack_games(
     }
 }
 
-/// `POST /api/packs/{id}/games/{n}/open`: a replay session of one game of an uploaded pack.
 pub async fn handle_pack_game_open(
     State(state): State<AppState>,
     AxumPath((id, game)): AxumPath<(String, u64)>,
@@ -537,7 +489,6 @@ async fn open_pack_game(state: AppState, pack: Arc<PackReader>, game: u64) -> Re
     create_session(state, file).await
 }
 
-/// Checks a replay file and starts a session for it. Answers 201 with the session.
 pub async fn create_session(state: AppState, file: ReplayFile) -> Response {
     if file.format_version != 1 {
         return error_response(StatusCode::BAD_REQUEST, "Unsupported replay format version");

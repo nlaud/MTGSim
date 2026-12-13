@@ -33,11 +33,9 @@ test('a shield that names a source of damage is answered by clicking the source 
 
   await clickHandCard(page, 'Synthetic Screen');
   await passOnce(page);
-  // The opponent holds priority too, with its own instants, and passes as well.
   await takeSeat(page, opp);
   await passOnce(page);
   await takeSeat(page, me);
-  // No dialog: the status line asks, and the creature on the table is the answer.
   await expect(page.locator('.pass-status')).toContainText('Choose a source of damage', {
     timeout: 10000,
   });

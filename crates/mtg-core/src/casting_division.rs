@@ -1,5 +1,3 @@
-//! Dividing an amount among the targets of a spell as it is cast (rule 601.2d).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::resolution::ResolutionContext;
@@ -7,9 +5,6 @@ use mtg_ir::Effect;
 use mtg_ir::card_face::CardFace;
 
 impl Game {
-    /// The question that divides the amount of the spell being cast among its chosen targets,
-    /// when the spell has such an amount and the player has not divided it yet. Each target
-    /// receives at least 1 of it.
     pub(crate) fn division_request(
         &self,
         seat: usize,
@@ -82,8 +77,6 @@ impl Game {
     }
 }
 
-/// A legal division of `total` among `count` targets, as even as it can be, or `None` when
-/// there is not enough to give each target 1 (rule 601.2d).
 pub fn even_division(total: u32, count: usize) -> Option<Vec<u32>> {
     let count_u32 = u32::try_from(count).ok()?;
     if count_u32 == 0 || total < count_u32 {
