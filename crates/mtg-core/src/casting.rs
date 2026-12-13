@@ -1048,7 +1048,11 @@ impl Game {
             .spendable_pool(seat, spell.as_ref())
             .pay_with_life(&cost)
             == Some(0);
-        if pool_covers && self.pay_pool_for(seat, &cost, spell.as_ref()).is_some() {
+        if pool_covers
+            && self
+                .pay_pool_with_life_for(seat, &cost, spell.as_ref())
+                .is_some()
+        {
             if let Some(paid) = pending.action {
                 return self.finish_paid_action(*paid);
             }
@@ -1339,7 +1343,7 @@ impl Game {
         }
         self.resolve_mana_triggers();
         let before = self.players[seat].mana_pool.total();
-        let Some(life) = self.pay_pool_for(seat, cost, spell) else {
+        let Some(life) = self.pay_pool_with_life_for(seat, cost, spell) else {
             return Err(DecisionError::InvalidDecision(
                 "Could not pay mana cost".to_string(),
             ));

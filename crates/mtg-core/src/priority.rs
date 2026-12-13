@@ -948,16 +948,7 @@ impl Game {
                             p.mana_pool.empty();
                         }
 
-                        if self.step == Step::DeclareBlockers {
-                            if self.has_first_strike_combatants() {
-                                self.step = Step::FirstStrikeCombatDamage;
-                            } else {
-                                self.step = Step::CombatDamage;
-                            }
-                            self.phase = self.step.phase();
-                            self.check_step_triggers(self.step);
-                            self.priority_player = Some(self.active_player);
-                        } else if let Some(offer) = self.offer_step_skip() {
+                        if let Some(offer) = self.offer_step_skip() {
                             self.pending_request = Some(offer);
                         } else {
                             self.go_to_next_step();

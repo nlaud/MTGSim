@@ -33,8 +33,7 @@ impl Game {
                         .any(|(id, _)| arrived.iter().any(|(a, _)| a == id))
             });
             if let Some(job) = waiting {
-                job.then_return = true;
-                job.return_under = under;
+                job.then_return = Some(crate::mutate::ReturnToBattlefield { under });
                 continue;
             }
             for (id, qty) in arrived {

@@ -931,12 +931,18 @@ impl Game {
                 .collect();
             let mut stamps = Vec::with_capacity(now.len());
             for (kw, count) in now {
-                let old = self.battlefield.groups[index].state.counter_stamps.get(kw);
-                let stamp = match old {
-                    Some((had, stamp)) if count <= had => stamp,
-                    _ => self.gen_timestamp(),
-                };
-                stamps.push((kw, count, stamp));
+                let old = self.battlefield.groups[index]
+                    .state
+                    .counter_stamps
+                    .get(kw)
+                    .filter(|old| count <= old.count)
+                    .map(|old| old.stamp);
+                let stamp = old.unwrap_or_else(|| self.gen_timestamp());
+                stamps.push(crate::object::CounterStamp {
+                    keyword: kw,
+                    count,
+                    stamp,
+                });
             }
             self.battlefield.groups[index].state.counter_stamps.0 = stamps;
         }

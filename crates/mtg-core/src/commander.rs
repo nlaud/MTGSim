@@ -606,7 +606,7 @@ impl Game {
                     if move_it {
                         self.log_commander_to_command_zone(pending.seat, &name);
                     }
-                    self.execute_final_event_inner(PendingEvent::ZoneChange {
+                    self.execute_event_after_command_zone_choice(PendingEvent::ZoneChange {
                         object,
                         from,
                         to,
@@ -614,7 +614,7 @@ impl Game {
                     });
                 }
             }
-            Some(other) => self.execute_final_event_inner(other),
+            Some(other) => self.execute_event_after_command_zone_choice(other),
             None => {
                 if move_it {
                     self.log_commander_to_command_zone(pending.seat, &name);

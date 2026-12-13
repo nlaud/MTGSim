@@ -17,8 +17,14 @@ pub struct Arrangement {
     pub remaining: Vec<(GroupId, ObjectState)>,
     pub placed: Vec<(GroupId, ObjectState)>,
     pub asking: bool,
-    pub then_return: bool,
-    pub return_under: Option<usize>,
+    pub then_return: Option<ReturnToBattlefield>,
+}
+
+/// A flicker effect waits for the exiled cards to be ordered, then returns them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReturnToBattlefield {
+    /// The player who controls the returned permanents, when it is not their owner.
+    pub under: Option<usize>,
 }
 
 impl Game {
@@ -173,8 +179,7 @@ impl Game {
             remaining: cards,
             placed: Vec::new(),
             asking: false,
-            then_return: false,
-            return_under: None,
+            then_return: None,
         });
     }
 
@@ -194,8 +199,7 @@ impl Game {
                 remaining: cards,
                 placed: Vec::new(),
                 asking: false,
-                then_return: false,
-                return_under: None,
+                then_return: None,
             },
         );
     }
@@ -314,9 +318,9 @@ impl Game {
                     group.state.timestamp = timestamp;
                 }
             }
-            if job.then_return {
+            if let Some(back) = job.then_return {
                 let ids: Vec<GroupId> = order.iter().map(|(gid, _)| *gid).collect();
-                self.return_flickered(&ids, job.return_under);
+                self.return_flickered(&ids, back.under);
             }
             return;
         }

@@ -516,7 +516,7 @@ impl Game {
         } else {
             let before = self.players[seat].mana_pool.total();
             let life = self
-                .pay_pool_for(seat, &cost, spell.as_ref())
+                .pay_pool_with_life_for(seat, &cost, spell.as_ref())
                 .filter(|l| self.players[seat].life >= Qty::from(i64::from(*l)))
                 .ok_or_else(|| {
                     DecisionError::InvalidDecision("Insufficient mana in pool".to_string())

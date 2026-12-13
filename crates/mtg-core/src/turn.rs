@@ -76,7 +76,7 @@ impl Step {
             Step::PreCombatMain => Some(Step::BeginningOfCombat),
             Step::BeginningOfCombat => Some(Step::DeclareAttackers),
             Step::DeclareAttackers => Some(Step::DeclareBlockers),
-            Step::DeclareBlockers => Some(Step::CombatDamage),
+            Step::DeclareBlockers => Some(Step::FirstStrikeCombatDamage),
             Step::FirstStrikeCombatDamage => Some(Step::CombatDamage),
             Step::CombatDamage => Some(Step::EndOfCombat),
             Step::EndOfCombat => Some(Step::PostCombatMain),

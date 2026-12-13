@@ -92,7 +92,7 @@ impl Game {
         ObjectState::new_card(card_id, PlayerId(seat))
     }
 
-    pub(crate) fn pay_pool_for(
+    pub(crate) fn pay_pool_with_life_for(
         &mut self,
         seat: usize,
         cost: &ManaCost,

@@ -110,7 +110,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, times: Qty) {
+    pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, event_qty: Qty) {
         if self.player_cant_lose_life(seat) {
             return;
         }
@@ -120,7 +120,7 @@ impl Game {
                 player: seat,
                 delta: -amount.to_i64().unwrap_or(0),
             },
-            qty: times,
+            qty: event_qty,
         });
     }
 

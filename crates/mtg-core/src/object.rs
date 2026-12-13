@@ -25,19 +25,27 @@ impl ObjectState {
         self.stickers.extend(stickers);
         self.stickers.sort_by_key(|placed| placed.stamp.0);
         for placed in &mut self.stickers {
-            placed.stamp = Stamp::default();
+            placed.stamp = Stamp::UNSTAMPED;
         }
     }
 }
 
+/// The timestamp of the keyword counters of one kind on a permanent, and how many there were
+/// when it was given (rule 613.7k).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CounterStamp {
+    pub keyword: mtg_ir::keyword::KeywordId,
+    pub count: Qty,
+    pub stamp: u64,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct CounterStamps(pub Vec<(mtg_ir::keyword::KeywordId, Qty, u64)>);
+pub struct CounterStamps(pub Vec<CounterStamp>);
 
 impl CounterStamps {
-    pub fn get(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<(Qty, u64)> {
-        let entry = self.0.iter().find(|e| e.0 == keyword)?;
-        Some((entry.1.clone(), entry.2))
+    pub fn get(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<&CounterStamp> {
+        self.0.iter().find(|e| e.keyword == keyword)
     }
 }
 

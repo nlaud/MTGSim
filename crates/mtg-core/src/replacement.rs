@@ -1178,11 +1178,11 @@ impl Game {
         }
         let event = self.astrotorium_redirect(event);
         if let Some(event) = self.intercept_commander_zone_change(event) {
-            self.execute_final_event_inner(event);
+            self.execute_event_after_command_zone_choice(event);
         }
     }
 
-    pub(crate) fn execute_final_event_inner(&mut self, event: PendingEvent) {
+    pub(crate) fn execute_event_after_command_zone_choice(&mut self, event: PendingEvent) {
         match event {
             PendingEvent::EntersBattlefield {
                 object,

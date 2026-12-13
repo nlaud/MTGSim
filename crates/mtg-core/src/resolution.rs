@@ -168,94 +168,6 @@ impl ResolutionContext {
             }
         }
     }
-
-    pub fn eval_value<F>(&self, val: &Value, prop_lookup: &F, count_matching: usize) -> Qty
-    where
-        F: Fn(&ObjRef, ObjProperty) -> i64,
-    {
-        match val {
-            Value::Fixed(q) => q.clone(),
-            Value::X => self.x_value.clone().unwrap_or(Qty::ZERO),
-            Value::EventAmount => self
-                .trigger_context
-                .as_ref()
-                .and_then(|tc| tc.amount.clone())
-                .unwrap_or(Qty::ZERO),
-            Value::Count(obj_ref) => self.eval_count(obj_ref),
-            Value::CountMatching(_) => Qty::from(count_matching),
-            Value::OtherSpellsCastThisTurn
-            | Value::CreaturesAttackedThisTurn
-            | Value::GreatestPower(_)
-            | Value::ChosenAmount
-            | Value::PlayerStat { .. }
-            | Value::CardsDrawnThisTurn(_)
-            | Value::DieResult
-            | Value::StoredDieSum
-            | Value::CommanderProperty { .. }
-            | Value::CommanderColorIdentityCount(_)
-            | Value::CardsInHand
-            | Value::StickerStat(_)
-            | Value::ColorPairs(_)
-            | Value::LinkedExiled(_) => Qty::ZERO,
-            Value::ExcessDamage => self.excess_damage.clone(),
-            Value::Property { of, prop } => {
-                let v = prop_lookup(of, prop.clone());
-                Qty::from(v)
-            }
-            Value::Sum(a, b) => {
-                let va = self.eval_value(a, prop_lookup, count_matching);
-                let vb = self.eval_value(b, prop_lookup, count_matching);
-                &va + &vb
-            }
-            Value::Product(a, b) => {
-                let va = self.eval_value(a, prop_lookup, count_matching);
-                let vb = self.eval_value(b, prop_lookup, count_matching);
-                &va * &vb
-            }
-            Value::Difference(a, b) => {
-                let va = self.eval_value(a, prop_lookup, count_matching);
-                let vb = self.eval_value(b, prop_lookup, count_matching);
-                &va - &vb
-            }
-        }
-    }
-
-    pub fn eval_player<F, G>(
-        &self,
-        pref: &PlayerRef,
-        controller: usize,
-        controller_lookup: &F,
-        owner_lookup: &G,
-    ) -> Vec<usize>
-    where
-        F: Fn(&ObjRef) -> Vec<usize>,
-        G: Fn(&ObjRef) -> Vec<usize>,
-    {
-        match pref {
-            PlayerRef::You => vec![controller],
-            PlayerRef::Target(_) => self
-                .current_targets
-                .iter()
-                .filter_map(|t| match t {
-                    TargetChoice::Player(p) => Some(p.0),
-                    TargetChoice::Object(_) => None,
-                })
-                .collect(),
-            PlayerRef::TriggeringPlayer => {
-                if let Some(ref tc) = self.trigger_context
-                    && let Some(p) = tc.triggering_player
-                {
-                    vec![p]
-                } else {
-                    vec![]
-                }
-            }
-            PlayerRef::Controller(obj_ref) => controller_lookup(obj_ref),
-            PlayerRef::Owner(obj_ref) => owner_lookup(obj_ref),
-            PlayerRef::Each(_) => vec![],
-            PlayerRef::DefendingPlayer(_) => vec![],
-        }
-    }
 }
 
 impl Game {
@@ -563,6 +475,24 @@ impl Game {
             effects: spell_effects,
         });
         self.continue_resolution();
+    }
+
+    /// Goes on with the spell or ability that stopped for a player's choice, once no spell is
+    /// being cast. When it is done, the triggered abilities go on the stack and the active
+    /// player gets priority.
+    pub(crate) fn resume_resolution_after_choice(&mut self) {
+        if self.pending_cast.is_some() || self.pending_resolution.is_none() {
+            return;
+        }
+        self.continue_resolution();
+        self.release_pins();
+        if self.pending_request.is_none() && self.pending_resolution.is_none() {
+            self.collect_triggers();
+            if let Some(req) = self.process_pending_triggers_apnap() {
+                self.pending_request = Some(req);
+            }
+            self.priority_player = Some(self.active_player);
+        }
     }
 
     pub(crate) fn continue_resolution(&mut self) {
@@ -891,7 +821,7 @@ impl Game {
                 for (target, qty) in self.damage_recipients(target, controller, context) {
                     let excess = self.excess_over_lethal(&target, &amt, deathtouch);
                     context.excess_damage = &context.excess_damage + &excess;
-                    let owner_of_damage = match target {
+                    let controller_before_damage = match target {
                         TargetChoice::Object(gid) => self
                             .battlefield
                             .find(gid)
@@ -906,7 +836,7 @@ impl Game {
                         is_combat: false,
                         qty: qty.clone(),
                     });
-                    if let Some(seat) = owner_of_damage
+                    if let Some(seat) = controller_before_damage
                         && excess.is_positive()
                     {
                         self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
@@ -2502,53 +2432,6 @@ impl Game {
     }
 
     pub(crate) fn eval_context_value(&self, val: &Value, context: &ResolutionContext) -> Qty {
-        let prop_lookup = |obj_ref: &ObjRef, prop: ObjProperty| -> i64 {
-            match obj_ref {
-                ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            return self.get_object_property(&g.state, prop);
-                        }
-                        if let Some(g) = self.stack.find(*gid) {
-                            return self.get_object_property(&g.state, prop);
-                        }
-                        if let Some(snap) = self.lki.get(*gid) {
-                            return self.get_object_property(&snap.state, prop);
-                        }
-                    }
-                    0
-                }
-                ObjRef::Result(step) => {
-                    if let Some(res) = context.steps.get(*step) {
-                        let mut sum = 0i64;
-                        for item in &res.objects {
-                            sum += self.get_object_property(&item.snapshot.state, prop.clone());
-                        }
-                        return sum;
-                    }
-                    0
-                }
-                ObjRef::Source => {
-                    if let Some(ref snap) = context.source_snapshot {
-                        return self.get_object_property(&snap.state, prop);
-                    }
-                    0
-                }
-                ObjRef::Triggering => {
-                    if let Some(ref tc) = context.trigger_context
-                        && let Some(ref snap) = tc.triggering_object
-                    {
-                        return self.get_object_property(&snap.state, prop);
-                    }
-                    0
-                }
-                ObjRef::Granter => context
-                    .granter
-                    .and_then(|g| self.granter_state(g))
-                    .map_or(0, |state| self.get_object_property(&state, prop)),
-            }
-        };
-
         match val {
             Value::CountMatching(filter) => {
                 let controller = self.context_controller(context);
@@ -2620,11 +2503,69 @@ impl Game {
                 let controller = self.context_controller(context);
                 self.count_color_pairs(filter, controller, context.source_permanent())
             }
-            Value::Fixed(_)
-            | Value::X
-            | Value::EventAmount
-            | Value::Property { .. }
-            | Value::Count(_) => context.eval_value(val, &prop_lookup, 0),
+            Value::Fixed(q) => q.clone(),
+            Value::X => context.x_value.clone().unwrap_or(Qty::ZERO),
+            Value::EventAmount => context
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.amount.clone())
+                .unwrap_or(Qty::ZERO),
+            Value::Count(obj_ref) => context.eval_count(obj_ref),
+            Value::Property { of, prop } => {
+                Qty::from(self.context_object_property(of, prop.clone(), context))
+            }
+        }
+    }
+
+    fn context_object_property(
+        &self,
+        obj_ref: &ObjRef,
+        prop: ObjProperty,
+        context: &ResolutionContext,
+    ) -> i64 {
+        match obj_ref {
+            ObjRef::Target(i) => {
+                if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                    if let Some(g) = self.battlefield.find(*gid) {
+                        return self.get_object_property(&g.state, prop);
+                    }
+                    if let Some(g) = self.stack.find(*gid) {
+                        return self.get_object_property(&g.state, prop);
+                    }
+                    if let Some(snap) = self.lki.get(*gid) {
+                        return self.get_object_property(&snap.state, prop);
+                    }
+                }
+                0
+            }
+            ObjRef::Result(step) => {
+                if let Some(res) = context.steps.get(*step) {
+                    let mut sum = 0i64;
+                    for item in &res.objects {
+                        sum += self.get_object_property(&item.snapshot.state, prop.clone());
+                    }
+                    return sum;
+                }
+                0
+            }
+            ObjRef::Source => {
+                if let Some(ref snap) = context.source_snapshot {
+                    return self.get_object_property(&snap.state, prop);
+                }
+                0
+            }
+            ObjRef::Triggering => {
+                if let Some(ref tc) = context.trigger_context
+                    && let Some(ref snap) = tc.triggering_object
+                {
+                    return self.get_object_property(&snap.state, prop);
+                }
+                0
+            }
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .map_or(0, |state| self.get_object_property(&state, prop)),
         }
     }
 
@@ -2837,131 +2778,161 @@ impl Game {
         controller: usize,
         context: &ResolutionContext,
     ) -> Vec<usize> {
-        let controller_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
-            match obj_ref {
-                ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            return vec![self.effective_controller(g)];
-                        }
-                        if let Some(snap) = self.lki.get(*gid) {
-                            return vec![snap.state.controller.0];
-                        }
-                    }
-                    if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
-                        return vec![p.0];
-                    }
-                    vec![]
+        match pref {
+            PlayerRef::You => vec![controller],
+            PlayerRef::Target(_) => context
+                .current_targets
+                .iter()
+                .filter_map(|t| match t {
+                    TargetChoice::Player(p) => Some(p.0),
+                    TargetChoice::Object(_) => None,
+                })
+                .collect(),
+            PlayerRef::TriggeringPlayer => context
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.triggering_player)
+                .into_iter()
+                .collect(),
+            PlayerRef::Controller(obj_ref) => {
+                self.context_controllers(obj_ref, controller, context)
+            }
+            PlayerRef::Owner(obj_ref) => self.context_owners(obj_ref, controller, context),
+            PlayerRef::DefendingPlayer(_) => {
+                let named = self.defending_player_ref(pref, context);
+                if named.is_empty() {
+                    self.resolve_defending_player(context)
+                } else {
+                    named
                 }
-                ObjRef::Result(step) => {
-                    if let Some(res) = context.steps.get(*step) {
-                        let mut seats = Vec::new();
-                        for item in &res.objects {
-                            let s = item.snapshot.state.controller.0;
-                            if !seats.contains(&s) {
-                                seats.push(s);
-                            }
+            }
+            PlayerRef::Each(filter) => {
+                let n = self.players.len();
+                (0..n)
+                    .map(|offset| (self.active_player + offset) % n)
+                    .filter(|&seat| !self.players[seat].lost)
+                    .filter(|&seat| match filter {
+                        Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
+                            seat != controller
                         }
-                        return seats;
+                        Filter::Controller(mtg_ir::filter::TargetController::You) => {
+                            seat == controller
+                        }
+                        _ => true,
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    fn context_controllers(
+        &self,
+        obj_ref: &ObjRef,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<usize> {
+        match obj_ref {
+            ObjRef::Target(i) => {
+                if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                    if let Some(g) = self.battlefield.find(*gid) {
+                        return vec![self.effective_controller(g)];
                     }
-                    vec![]
-                }
-                ObjRef::Source => vec![controller],
-                ObjRef::Triggering => {
-                    if let Some(ref tc) = context.trigger_context
-                        && let Some(ref snap) = tc.triggering_object
-                    {
+                    if let Some(snap) = self.lki.get(*gid) {
                         return vec![snap.state.controller.0];
                     }
-                    vec![]
                 }
-                ObjRef::Granter => context
-                    .granter
-                    .and_then(|g| self.granter_state(g))
-                    .map(|state| vec![state.controller.0])
-                    .unwrap_or_default(),
+                if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
+                    return vec![p.0];
+                }
+                vec![]
             }
-        };
+            ObjRef::Result(step) => {
+                if let Some(res) = context.steps.get(*step) {
+                    let mut seats = Vec::new();
+                    for item in &res.objects {
+                        let s = item.snapshot.state.controller.0;
+                        if !seats.contains(&s) {
+                            seats.push(s);
+                        }
+                    }
+                    return seats;
+                }
+                vec![]
+            }
+            ObjRef::Source => vec![controller],
+            ObjRef::Triggering => {
+                if let Some(ref tc) = context.trigger_context
+                    && let Some(ref snap) = tc.triggering_object
+                {
+                    return vec![snap.state.controller.0];
+                }
+                vec![]
+            }
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .map(|state| vec![state.controller.0])
+                .unwrap_or_default(),
+        }
+    }
 
-        let owner_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
-            match obj_ref {
-                ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            return vec![g.state.owner.0];
-                        }
-                        if let Some(snap) = self.lki.get(*gid) {
-                            return vec![snap.state.owner.0];
-                        }
+    fn context_owners(
+        &self,
+        obj_ref: &ObjRef,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<usize> {
+        match obj_ref {
+            ObjRef::Target(i) => {
+                if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                    if let Some(g) = self.battlefield.find(*gid) {
+                        return vec![g.state.owner.0];
                     }
-                    if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
-                        return vec![p.0];
-                    }
-                    vec![]
-                }
-                ObjRef::Result(step) => {
-                    if let Some(res) = context.steps.get(*step) {
-                        let mut seats = Vec::new();
-                        for item in &res.objects {
-                            let s = item.snapshot.state.owner.0;
-                            if !seats.contains(&s) {
-                                seats.push(s);
-                            }
-                        }
-                        return seats;
-                    }
-                    vec![]
-                }
-                ObjRef::Source => {
-                    if let Some(snap) = &context.source_snapshot {
-                        vec![snap.state.owner.0]
-                    } else if let Some(g) = self.battlefield.find(context.source) {
-                        vec![g.state.owner.0]
-                    } else {
-                        vec![controller]
-                    }
-                }
-                ObjRef::Triggering => {
-                    if let Some(ref tc) = context.trigger_context
-                        && let Some(ref snap) = tc.triggering_object
-                    {
+                    if let Some(snap) = self.lki.get(*gid) {
                         return vec![snap.state.owner.0];
                     }
-                    vec![]
                 }
-                ObjRef::Granter => context
-                    .granter
-                    .and_then(|g| self.granter_state(g))
-                    .map(|state| vec![state.owner.0])
-                    .unwrap_or_default(),
+                if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
+                    return vec![p.0];
+                }
+                vec![]
             }
-        };
-
-        if let PlayerRef::DefendingPlayer(_) = pref {
-            let named = self.defending_player_ref(pref, context);
-            return if named.is_empty() {
-                self.resolve_defending_player(context)
-            } else {
-                named
-            };
-        }
-
-        if let PlayerRef::Each(filter) = pref {
-            let n = self.players.len();
-            return (0..n)
-                .map(|offset| (self.active_player + offset) % n)
-                .filter(|&seat| !self.players[seat].lost)
-                .filter(|&seat| match filter {
-                    Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
-                        seat != controller
+            ObjRef::Result(step) => {
+                if let Some(res) = context.steps.get(*step) {
+                    let mut seats = Vec::new();
+                    for item in &res.objects {
+                        let s = item.snapshot.state.owner.0;
+                        if !seats.contains(&s) {
+                            seats.push(s);
+                        }
                     }
-                    Filter::Controller(mtg_ir::filter::TargetController::You) => seat == controller,
-                    _ => true,
-                })
-                .collect();
+                    return seats;
+                }
+                vec![]
+            }
+            ObjRef::Source => {
+                if let Some(snap) = &context.source_snapshot {
+                    vec![snap.state.owner.0]
+                } else if let Some(g) = self.battlefield.find(context.source) {
+                    vec![g.state.owner.0]
+                } else {
+                    vec![controller]
+                }
+            }
+            ObjRef::Triggering => {
+                if let Some(ref tc) = context.trigger_context
+                    && let Some(ref snap) = tc.triggering_object
+                {
+                    return vec![snap.state.owner.0];
+                }
+                vec![]
+            }
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .map(|state| vec![state.owner.0])
+                .unwrap_or_default(),
         }
-
-        context.eval_player(pref, controller, &controller_lookup, &owner_lookup)
     }
 
     pub(crate) fn resolve_defending_player(&self, context: &ResolutionContext) -> Vec<usize> {

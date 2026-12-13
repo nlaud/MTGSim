@@ -8,8 +8,16 @@ use mtg_ir::effect::Effect;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingRestart {
     pub controller: usize,
-    pub exempt: Vec<(String, usize, Option<usize>)>,
+    pub exempt: Vec<ExemptCard>,
     pub then_battlefield: bool,
+}
+
+/// A card the restart leaves in exile instead of shuffling it into its owner's new deck.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExemptCard {
+    pub card_id: String,
+    pub owner: usize,
+    pub commander: Option<usize>,
 }
 
 impl Game {
@@ -34,7 +42,11 @@ impl Game {
                 };
                 if self.state_matches_filter(&group.state, filter, controller) {
                     for _ in 0..group.qty.to_usize().unwrap_or(1) {
-                        exempt.push((id.clone(), group.state.owner.0, group.state.commander));
+                        exempt.push(ExemptCard {
+                            card_id: id.clone(),
+                            owner: group.state.owner.0,
+                            commander: group.state.commander,
+                        });
                     }
                 }
             }
@@ -126,9 +138,9 @@ impl Game {
             }
             let mut main = self.decks[seat].clone();
             main.extend(added);
-            for (id, owner, _) in &restart.exempt {
-                if *owner == seat
-                    && let Some(pos) = main.iter().position(|c| c == id)
+            for exempt in &restart.exempt {
+                if exempt.owner == seat
+                    && let Some(pos) = main.iter().position(|c| *c == exempt.card_id)
                 {
                     main.remove(pos);
                 }
@@ -153,13 +165,7 @@ impl Game {
         ) else {
             return;
         };
-        game.seed = self.seed;
-        game.decks = self.decks.clone();
-        game.sideboards = self.sideboards.clone();
-        game.decision_log = std::mem::take(&mut self.decision_log);
-        game.log_events = std::mem::take(&mut self.log_events);
-        game.log_events
-            .push(LogEvent::Note("The game is restarted".to_string()));
+        self.carry_replay_record_into(&mut game);
         game.starting_player = restart.controller;
         game.active_player = restart.controller;
         game.next_group_id = game.next_group_id.max(self.next_group_id);
@@ -176,7 +182,12 @@ impl Game {
         }
 
         let mut returning = Vec::new();
-        for (id, owner, commander) in &restart.exempt {
+        for ExemptCard {
+            card_id,
+            owner,
+            commander,
+        } in &restart.exempt
+        {
             if let Some(slot) = commander {
                 let doomed: Vec<GroupId> = game
                     .command
@@ -187,7 +198,7 @@ impl Game {
                     .collect();
                 game.command.groups.retain(|g| !doomed.contains(&g.id));
             }
-            let mut state = ObjectState::new_card(id.clone(), PlayerId(*owner));
+            let mut state = ObjectState::new_card(card_id.clone(), PlayerId(*owner));
             state.commander = *commander;
             let gid = game.gen_group_id();
             let gid = game.exile.insert(state, Qty::ONE, true, gid);
@@ -198,6 +209,18 @@ impl Game {
         }
         game.stage = GameStage::Mulligan;
         *self = game;
+    }
+
+    /// Moves what a replay of the whole match needs into the restarted game: the first seed,
+    /// the decks, the decisions and the log.
+    fn carry_replay_record_into(&mut self, game: &mut Game) {
+        game.seed = self.seed;
+        game.decks = self.decks.clone();
+        game.sideboards = self.sideboards.clone();
+        game.decision_log = std::mem::take(&mut self.decision_log);
+        game.log_events = std::mem::take(&mut self.log_events);
+        game.log_events
+            .push(LogEvent::Note("The game is restarted".to_string()));
     }
 
     pub(crate) fn put_restart_cards_onto_battlefield(&mut self) {

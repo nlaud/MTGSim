@@ -59,6 +59,27 @@ pub struct PendingTrigger {
     pub copy_link: Option<u64>,
 }
 
+impl PendingTrigger {
+    /// A triggered ability that only adds mana and has no targets is a mana ability (rule 605.1b).
+    pub(crate) fn is_mana_ability(&self) -> bool {
+        !self.ability.effects.is_empty()
+            && self
+                .ability
+                .effects
+                .iter()
+                .all(|e| e.added_mana().is_some() && e.target_spec().is_none())
+    }
+}
+
+/// A triggered ability of a permanent, with the object that granted it and the copy effect
+/// that gave it, when there is one.
+pub(crate) struct BattlefieldTrigger {
+    pub index: usize,
+    pub ability: TriggeredAbility,
+    pub granter: Option<crate::granter::Granter>,
+    pub copy_link: Option<u64>,
+}
+
 impl Game {
     fn trigger_granter(
         &self,
@@ -70,21 +91,35 @@ impl Game {
             .map(|id| self.granter_of_source(id))
     }
 
-    pub(crate) fn battlefield_abilities_with_links(
-        &self,
-        index: usize,
-    ) -> (Vec<mtg_ir::Ability>, Vec<Option<GroupId>>, Vec<Option<u64>>) {
+    pub(crate) fn battlefield_triggered_abilities(&self, index: usize) -> Vec<BattlefieldTrigger> {
         let group = &self.battlefield.groups[index];
         if !self.has_card_def(&group.state.kind) {
-            return (Vec::new(), Vec::new(), Vec::new());
+            return Vec::new();
         }
-        self.with_characteristics(group, |c| {
-            (
-                c.abilities.clone(),
-                c.ability_granters.clone(),
-                c.ability_copies.clone(),
-            )
-        })
+        let linked = self.with_characteristics(group, |c| {
+            c.abilities
+                .iter()
+                .enumerate()
+                .filter_map(|(index, ability)| match ability {
+                    mtg_ir::Ability::Triggered(ta) => Some((
+                        index,
+                        ta.clone(),
+                        c.ability_granter(index),
+                        c.ability_copy(index),
+                    )),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        linked
+            .into_iter()
+            .map(|(index, ability, granter, copy_link)| BattlefieldTrigger {
+                granter: self.trigger_granter(&ability, granter),
+                index,
+                ability,
+                copy_link,
+            })
+            .collect()
     }
 
     pub fn collect_triggers(&mut self) {
@@ -213,25 +248,23 @@ impl Game {
         self.collect_triggers();
         let mut index = 0;
         while index < self.pending_triggers.len() {
-            let pt = &self.pending_triggers[index];
-            let is_mana_trigger = !pt.ability.effects.is_empty()
-                && pt
-                    .ability
-                    .effects
-                    .iter()
-                    .all(|e| e.added_mana().is_some() && e.target_spec().is_none());
-            if !is_mana_trigger {
+            if !self.pending_triggers[index].is_mana_ability() {
                 index += 1;
                 continue;
             }
             let pt = self.pending_triggers.remove(index);
-            let times = pt.qty.to_i64().unwrap_or(1).max(1);
-            for _ in 0..times {
-                let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
-                ctx.trigger_context = Some(pt.trigger_context.clone());
-                for eff in &pt.ability.effects {
-                    self.execute_effect(eff, pt.controller, &mut ctx);
-                }
+            self.resolve_triggered_mana_ability(&pt);
+        }
+    }
+
+    /// Resolves a triggered mana ability at once, without the stack (rule 605.4a).
+    fn resolve_triggered_mana_ability(&mut self, pt: &PendingTrigger) {
+        let times = pt.qty.to_i64().unwrap_or(1).max(1);
+        for _ in 0..times {
+            let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
+            ctx.trigger_context = Some(pt.trigger_context.clone());
+            for eff in &pt.ability.effects {
+                self.execute_effect(eff, pt.controller, &mut ctx);
             }
         }
     }
@@ -246,11 +279,8 @@ impl Game {
                 };
                 (g.id, self.effective_controller(g), cid, g.qty.clone())
             };
-            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
-            for (ab_idx, ab) in abilities.iter().enumerate() {
-                let mtg_ir::Ability::Triggered(ta) = ab else {
-                    continue;
-                };
+            for trigger in self.battlefield_triggered_abilities(g_idx) {
+                let (ab_idx, ta) = (trigger.index, &trigger.ability);
                 let Trigger::State(cond) = &ta.trigger else {
                     continue;
                 };
@@ -285,8 +315,8 @@ impl Game {
                     ctrl,
                     TriggerContext::default(),
                     pile.clone(),
-                    self.trigger_granter(ta, granters.get(ab_idx).copied().flatten()),
-                    copy_links.get(ab_idx).copied().flatten(),
+                    trigger.granter,
+                    trigger.copy_link,
                 );
             }
         }
@@ -368,14 +398,9 @@ impl Game {
                 (g.id, self.effective_controller(g), cid, g.qty.clone())
             };
 
-            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
-
-            for (ab_idx, ab) in abilities.iter().enumerate() {
-                let mtg_ir::Ability::Triggered(ta) = ab else {
-                    continue;
-                };
-                let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
-                let copy_link = copy_links.get(ab_idx).copied().flatten();
+            for trigger in self.battlefield_triggered_abilities(g_idx) {
+                let (ab_idx, ta) = (trigger.index, &trigger.ability);
+                let (granter, copy_link) = (trigger.granter, trigger.copy_link);
 
                 if let Trigger::Phase {
                     step: p_step,
@@ -528,14 +553,9 @@ impl Game {
                 (g.id, ctrl, cid, self.state_in_play(g), g.qty.clone())
             };
 
-            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
-
-            for (ab_idx, ab) in abilities.iter().enumerate() {
-                let mtg_ir::Ability::Triggered(ta) = ab else {
-                    continue;
-                };
-                let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
-                let copy_link = copy_links.get(ab_idx).copied().flatten();
+            for trigger in self.battlefield_triggered_abilities(g_idx) {
+                let (ab_idx, ta) = (trigger.index, &trigger.ability);
+                let (granter, copy_link) = (trigger.granter, trigger.copy_link);
 
                 if let Some((ctx, trigger_qty)) =
                     self.pile_event_triggers(ta, gid, &qty, ctrl, &state, event)
@@ -2971,13 +2991,8 @@ impl Game {
                 return self.begin_modal_trigger(pt);
             }
 
-            let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
-            if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
-                let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
-                ctx.trigger_context = Some(pt.trigger_context);
-                for eff in &pt.ability.effects {
-                    self.execute_effect(eff, pt.controller, &mut ctx);
-                }
+            if pt.is_mana_ability() {
+                self.resolve_triggered_mana_ability(&pt);
                 return self.process_pending_triggers_apnap();
             }
 
@@ -3051,13 +3066,8 @@ impl Game {
         pt: PendingTrigger,
         chosen_targets: Vec<TargetChoice>,
     ) {
-        let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
-        if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
-            let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
-            ctx.trigger_context = Some(pt.trigger_context);
-            for eff in &pt.ability.effects {
-                self.execute_effect(eff, pt.controller, &mut ctx);
-            }
+        if pt.is_mana_ability() {
+            self.resolve_triggered_mana_ability(&pt);
             return;
         }
 

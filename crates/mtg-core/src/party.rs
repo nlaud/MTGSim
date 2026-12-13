@@ -1,7 +1,7 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::GroupId;
-use crate::player_stats::{PARTY_TYPES, party_size};
+use crate::player_stats::{PARTY_TYPES, PartyCandidate, party_size};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
@@ -14,14 +14,14 @@ pub struct PartyState {
 }
 
 impl Game {
-    pub(crate) fn party_candidates(&self, seat: usize) -> Vec<(GroupId, Vec<usize>, usize)> {
+    pub(crate) fn party_candidates(&self, seat: usize) -> Vec<PartyCandidate> {
         let mut out = Vec::new();
         for group in &self.battlefield.groups {
             let chars = self.compute_characteristics(group);
             if chars.controller != seat || !chars.card_types.contains(&CardType::Creature) {
                 continue;
             }
-            let types: Vec<usize> = PARTY_TYPES
+            let party_types: Vec<usize> = PARTY_TYPES
                 .iter()
                 .enumerate()
                 .filter(|(_, t)| {
@@ -31,14 +31,18 @@ impl Game {
                 })
                 .map(|(i, _)| i)
                 .collect();
-            if types.is_empty() {
+            if party_types.is_empty() {
                 continue;
             }
-            let qty = group
+            let count = group
                 .qty
                 .to_usize()
                 .map_or(PARTY_TYPES.len(), |n| n.min(PARTY_TYPES.len()));
-            out.push((group.id, types, qty));
+            out.push(PartyCandidate {
+                group: group.id,
+                party_types,
+                count,
+            });
         }
         out
     }
@@ -72,7 +76,7 @@ impl Game {
             }
             self.pending_request = Some(DecisionRequest::ChooseParty {
                 seat,
-                options: candidates.iter().map(|(id, _, _)| *id).collect(),
+                options: candidates.iter().map(|c| c.group).collect(),
             });
             return;
         }
@@ -122,20 +126,23 @@ impl Game {
             ));
         };
         let candidates = self.party_candidates(seat);
-        let mut wanted: Vec<(Vec<usize>, usize)> = Vec::new();
+        let mut wanted: Vec<PartyCandidate> = Vec::new();
         for gid in creatures.iter().collect::<std::collections::BTreeSet<_>>() {
             let times = creatures.iter().filter(|c| *c == gid).count();
-            let Some((_, types, qty)) = candidates.iter().find(|(id, _, _)| id == gid) else {
+            let Some(candidate) = candidates.iter().find(|c| c.group == *gid) else {
                 return Err(DecisionError::InvalidDecision(
                     "That creature cannot be in the party".to_string(),
                 ));
             };
-            if !options.contains(gid) || times > *qty {
+            if !options.contains(gid) || times > candidate.count {
                 return Err(DecisionError::InvalidDecision(
                     "That creature cannot be in the party".to_string(),
                 ));
             }
-            wanted.push((types.clone(), times));
+            wanted.push(PartyCandidate {
+                count: times,
+                ..candidate.clone()
+            });
         }
         if party_size(&wanted) != creatures.len() {
             return Err(DecisionError::InvalidDecision(

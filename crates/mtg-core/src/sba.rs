@@ -870,25 +870,25 @@ impl Game {
         {
             return;
         }
-        let mut attached_targets = std::collections::HashSet::new();
+        let mut stay_pinned = std::collections::HashSet::new();
         for g in &self.battlefield.groups {
             if let Some(target) = g.state.attached_to {
-                attached_targets.insert(target);
+                stay_pinned.insert(target);
             }
         }
         for g in &self.exile.groups {
             if let Some(holder) = g.state.held_by {
-                attached_targets.insert(holder);
+                stay_pinned.insert(holder);
             }
         }
         for g in &self.battlefield.groups {
             if self.shield_watches(g.id) {
-                attached_targets.insert(g.id);
+                stay_pinned.insert(g.id);
             }
         }
         let granters = self.lasting_granters();
         for g in &mut self.battlefield.groups {
-            if !attached_targets.contains(&g.id) && !granters.contains(&g.id) {
+            if !stay_pinned.contains(&g.id) && !granters.contains(&g.id) {
                 g.pinned = false;
             }
         }

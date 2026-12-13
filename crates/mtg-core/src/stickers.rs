@@ -385,7 +385,7 @@ impl Game {
             state.stickers.push(PlacedSticker {
                 sticker,
                 position,
-                stamp: crate::object::Stamp::default(),
+                stamp: crate::object::Stamp::UNSTAMPED,
             });
         });
         self.bump_characteristics_generation();
@@ -394,17 +394,7 @@ impl Game {
     fn finish_sticker_choice(&mut self) {
         self.pending_sticker = None;
         self.pending_request = None;
-        if self.pending_cast.is_none() && self.pending_resolution.is_some() {
-            self.continue_resolution();
-            self.release_pins();
-            if self.pending_request.is_none() && self.pending_resolution.is_none() {
-                self.collect_triggers();
-                if let Some(req) = self.process_pending_triggers_apnap() {
-                    self.pending_request = Some(req);
-                }
-                self.priority_player = Some(self.active_player);
-            }
-        }
+        self.resume_resolution_after_choice();
     }
 }
 

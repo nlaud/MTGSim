@@ -4,7 +4,7 @@ use crate::object::{ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use mtg_ir::filter::TargetController;
 use mtg_ir::mana::{Color, ManaColor, ManaCost};
-use mtg_ir::{CardType, Filter, PlayerRef, PlayerStat};
+use mtg_ir::{Filter, PlayerRef, PlayerStat};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnTally {
@@ -15,6 +15,15 @@ pub struct TurnTally {
 }
 
 pub const PARTY_TYPES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+
+/// The creatures of one pile that could be in a party (rule 700.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartyCandidate {
+    pub group: crate::object::GroupId,
+    /// The indexes in `PARTY_TYPES` of the party types these creatures have.
+    pub party_types: Vec<usize>,
+    pub count: usize,
+}
 
 pub fn devotion_in_cost(cost: &ManaCost, colors: &[Color]) -> u32 {
     let wants = |c: ManaColor| c.to_color().is_some_and(|c| colors.contains(&c));
@@ -38,24 +47,24 @@ pub fn devotion_in_cost(cost: &ManaCost, colors: &[Color]) -> u32 {
             .count() as u32
 }
 
-pub fn party_size(creatures: &[(Vec<usize>, usize)]) -> usize {
-    fn fill(slot: usize, creatures: &mut [(Vec<usize>, usize)]) -> usize {
+pub fn party_size(creatures: &[PartyCandidate]) -> usize {
+    fn fill(slot: usize, creatures: &mut [PartyCandidate]) -> usize {
         if slot == PARTY_TYPES.len() {
             return 0;
         }
         let mut best = fill(slot + 1, creatures);
         for i in 0..creatures.len() {
-            if creatures[i].1 > 0 && creatures[i].0.contains(&slot) {
-                creatures[i].1 -= 1;
+            if creatures[i].count > 0 && creatures[i].party_types.contains(&slot) {
+                creatures[i].count -= 1;
                 best = best.max(1 + fill(slot + 1, creatures));
-                creatures[i].1 += 1;
+                creatures[i].count += 1;
             }
         }
         best
     }
-    let mut pool: Vec<(Vec<usize>, usize)> = creatures
+    let mut pool: Vec<PartyCandidate> = creatures
         .iter()
-        .filter(|(types, qty)| !types.is_empty() && *qty > 0)
+        .filter(|c| !c.party_types.is_empty() && c.count > 0)
         .cloned()
         .collect();
     fill(0, &mut pool)
@@ -127,29 +136,7 @@ impl Game {
     }
 
     pub(crate) fn party_size_of(&self, seat: usize) -> usize {
-        let mut creatures: Vec<(Vec<usize>, usize)> = Vec::new();
-        for group in &self.battlefield.groups {
-            let chars = self.compute_characteristics(group);
-            if chars.controller != seat || !chars.card_types.contains(&CardType::Creature) {
-                continue;
-            }
-            let types: Vec<usize> = PARTY_TYPES
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| {
-                    chars.subtypes.iter().any(|s| {
-                        s.eq_ignore_ascii_case(t) || s == mtg_ir::continuous::ALL_CREATURE_TYPES
-                    })
-                })
-                .map(|(i, _)| i)
-                .collect();
-            let qty = group
-                .qty
-                .to_usize()
-                .map_or(PARTY_TYPES.len(), |n| n.min(PARTY_TYPES.len()));
-            creatures.push((types, qty));
-        }
-        party_size(&creatures)
+        party_size(&self.party_candidates(seat))
     }
 
     pub(crate) fn note_graveyard_entry(&mut self, owner: usize, state: &ObjectState, qty: &Qty) {
@@ -223,16 +210,24 @@ impl Game {
 mod tests {
     use super::*;
 
+    fn pile(party_types: Vec<usize>, count: usize) -> PartyCandidate {
+        PartyCandidate {
+            group: crate::object::GroupId(0),
+            party_types,
+            count,
+        }
+    }
+
     #[test]
     fn a_creature_with_two_types_fills_only_one_slot() {
-        assert_eq!(party_size(&[(vec![0, 1], 1)]), 1);
+        assert_eq!(party_size(&[pile(vec![0, 1], 1)]), 1);
     }
 
     #[test]
     fn creatures_are_counted_so_that_the_party_is_as_large_as_possible() {
-        assert_eq!(party_size(&[(vec![0, 1], 1), (vec![1], 1)]), 2);
-        assert_eq!(party_size(&[(vec![2], 4)]), 1);
-        assert_eq!(party_size(&[(vec![2, 3], 2)]), 2);
+        assert_eq!(party_size(&[pile(vec![0, 1], 1), pile(vec![1], 1)]), 2);
+        assert_eq!(party_size(&[pile(vec![2], 4)]), 1);
+        assert_eq!(party_size(&[pile(vec![2, 3], 2)]), 2);
     }
 
     #[test]

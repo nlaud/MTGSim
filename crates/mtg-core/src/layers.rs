@@ -570,7 +570,7 @@ fn mark_records(
             if let CounterKind::Keyword(kw) = kind
                 && count.is_positive()
             {
-                let stamp = g.state.counter_stamps.get(*kw).map(|(_, stamp)| stamp);
+                let stamp = g.state.counter_stamps.get(*kw).map(|entry| entry.stamp);
                 records.push(record(
                     RecordOrigin::KeywordCounter,
                     stamp,
