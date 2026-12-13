@@ -567,7 +567,7 @@ fn test_counted_dies_pile_500_and_one_or_more() {
 fn test_combat_damage_its_controller_draws() {
     let face = CardFace {
         name: "Test Shared Tactics".to_string(),
-        card_types: vec![CardType::Creature],
+        card_types: vec![CardType::Enchantment],
         abilities: vec![Ability::Triggered(TriggeredAbility {
             trigger: Trigger::Event {
                 event: EventPattern::DealsDamage {
@@ -597,6 +597,8 @@ fn test_combat_damage_its_controller_draws() {
         CardFace {
             name: "Test Attacker".to_string(),
             card_types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
             ..Default::default()
         },
     ));
@@ -609,13 +611,31 @@ fn test_combat_damage_its_controller_draws() {
         },
     ));
 
-    let mut game = setup_game(Arc::new(cat));
+    let config = FormatConfig {
+        player_count: 3,
+        starting_life: Qty::from(20),
+        starting_hand_size: 0,
+        ..FormatConfig::default()
+    };
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![], vec![]]),
+        42,
+        Arc::new(cat),
+    )
+    .expect("game new");
+    game.stage = mtg_core::GameStage::Play;
+    game.turn_number = 1;
+    game.active_player = 2;
+    game.phase = mtg_core::Phase::Combat;
+    game.step = mtg_core::Step::DeclareAttackers;
+    game.priority_player = None;
     for _ in 0..5 {
         let gid = game.gen_group_id();
-        game.players[1].library.push_top(Group::new(
+        game.players[2].library.push_top(Group::new(
             gid,
             Qty::ONE,
-            ObjectState::new_card("deck-filler", PlayerId(1)),
+            ObjectState::new_card("deck-filler", PlayerId(2)),
         ));
     }
 
@@ -627,36 +647,41 @@ fn test_combat_damage_its_controller_draws() {
         tactics_gid,
     );
 
-    let att_gid = game.gen_group_id();
-    game.battlefield.insert(
-        ObjectState::new_card("attacker-card", PlayerId(1)),
-        Qty::ONE,
-        false,
-        att_gid,
-    );
+    let attacker_gid = game.gen_group_id();
+    let mut attacker = ObjectState::new_card("attacker-card", PlayerId(2));
+    attacker.summoning_sick = false;
+    game.battlefield
+        .insert(attacker, Qty::ONE, false, attacker_gid);
 
-    game.game_events.push(mtg_core::events::GameEvent {
-        kind: mtg_core::events::GameEventKind::CombatDamage(mtg_core::events::CombatDamageEvent {
-            source: att_gid,
-            target: mtg_core::events::CombatDamageTarget::Player(1),
-            amount: Qty::from(2),
-        }),
-        qty: Qty::ONE,
-    });
+    let DecisionRequest::DeclareAttackers { .. } = game.advance() else {
+        panic!("expected Seat 3 to declare attackers");
+    };
+    game.submit(Decision::DeclareAttackers {
+        attacks: vec![(attacker_gid, Qty::ONE, mtg_core::AttackTarget::Player(1))],
+    })
+    .expect("Seat 3 attacks Seat 2");
 
-    game.collect_triggers();
-    assert_eq!(game.pending_triggers.len(), 1);
-    let pt = game.pending_triggers.remove(0);
-    assert_eq!(pt.controller, 0);
+    let tactics_hand = game.players[0].hand.total_count();
+    let attacker_hand = game.players[2].hand.total_count();
+    for _ in 0..40 {
+        if game.step == mtg_core::Step::EndOfCombat {
+            break;
+        }
+        match game.advance() {
+            DecisionRequest::Priority { .. } => {
+                game.submit(Decision::PassPriority).expect("pass");
+            }
+            DecisionRequest::DeclareBlockers { .. } => {
+                game.submit(Decision::DeclareBlockers { blocks: Vec::new() })
+                    .expect("no blockers");
+            }
+            other => panic!("unexpected request {other:?}"),
+        }
+    }
 
-    game.put_triggered_ability_on_stack(pt);
-    assert_eq!(game.stack.runs.len(), 1);
-
-    let p1_hand_before = game.players[1].hand.total_count();
-    game.resolve_top_of_stack();
-    let p1_hand_after = game.players[1].hand.total_count();
-
-    assert_eq!(p1_hand_after, p1_hand_before + Qty::ONE);
+    assert_eq!(game.players[1].life, Qty::from(18));
+    assert_eq!(game.players[2].hand.total_count(), attacker_hand + Qty::ONE);
+    assert_eq!(game.players[0].hand.total_count(), tactics_hand);
 }
 
 #[test]
