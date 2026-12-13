@@ -186,7 +186,7 @@ impl Game {
             .zip(card_id)
             .map(|(def, id)| self.cast_face(def, id));
         let mut changes = CostChanges::default();
-        self.add_effect_cost_changes(&mut changes, seat, targets);
+        self.add_effect_cost_changes(&mut changes, seat, card_id, targets);
         if let Some(face) = cast_face {
             self.add_own_cost_changes(&mut changes, face, seat, targets);
         }
@@ -207,15 +207,19 @@ impl Game {
         &self,
         changes: &mut CostChanges,
         seat: usize,
+        card_id: Option<&str>,
         targets: Option<&[TargetChoice]>,
     ) {
+        let spell = ObjectState::new_card(card_id.unwrap_or_default(), PlayerId(seat));
         for rec in &self.continuous_effects {
             if let Some(ref cond) = rec.condition
                 && !self.cost_condition_holds(cond, rec.controller, targets)
             {
                 continue;
             }
-            if rec.controller != seat && rec.filter.is_some() {
+            if let Some(filter) = &rec.filter
+                && !self.state_matches_filter(&spell, filter, seat)
+            {
                 continue;
             }
             match &rec.modification {

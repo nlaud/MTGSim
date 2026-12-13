@@ -383,10 +383,10 @@ impl Game {
         state.attached_to = aura_target;
         let is_saga = self.prepare_entering_state(&mut state, controller);
         let new_gid = self.gen_group_id();
-        let watched = self.shield_watches(spell_group.id);
-        let actual_gid = self
-            .battlefield
-            .insert(state, spell_group.qty.clone(), watched, new_gid);
+        let stay_pinned = self.shield_watches(spell_group.id);
+        let actual_gid =
+            self.battlefield
+                .insert(state, spell_group.qty.clone(), stay_pinned, new_gid);
         self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
         self.follow_exile_link(spell_group.id, actual_gid);
         self.bump_characteristics_generation();
@@ -1906,7 +1906,7 @@ impl Game {
                     controller,
                     duration: EffectDuration::UntilEndOfTurn,
                     modification: ContinuousModification::CostReduction(reduction.clone()),
-                    filter: Some(mtg_ir::filter::Filter::SelfRef),
+                    filter: Some(Filter::ControlledByPlayer(controller)),
                     condition: None,
                 });
                 self.next_spell_effects.push((controller, id));
@@ -3148,6 +3148,26 @@ impl Game {
         }
     }
 
+    fn targeted_objects(&self, targets: &[TargetChoice]) -> Vec<(GroupId, Qty, ObjectState)> {
+        let mut list: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
+        for target in targets {
+            let TargetChoice::Object(gid) = target else {
+                continue;
+            };
+            if let Some(pile) = self.battlefield.find(*gid) {
+                match list.iter_mut().find(|(id, _, _)| *id == pile.id) {
+                    Some((_, objects, _)) => {
+                        *objects = (&*objects + &Qty::ONE).min(pile.qty.clone())
+                    }
+                    None => list.push((pile.id, Qty::ONE, pile.state.clone())),
+                }
+            } else if let Some(entry) = self.get_stack_target_group(*gid) {
+                list.push(entry);
+            }
+        }
+        list
+    }
+
     pub(crate) fn get_affected_groups(
         &self,
         affected: &Affected,
@@ -3155,25 +3175,7 @@ impl Game {
         context: &ResolutionContext,
     ) -> Vec<(GroupId, Qty, ObjectState)> {
         match affected {
-            Affected::Target(_) => {
-                let mut list: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
-                for t in &context.current_targets {
-                    if let TargetChoice::Object(gid) = t {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            if let Some(entry) = list.iter_mut().find(|(id, _, _)| *id == g.id) {
-                                if entry.1 < g.qty {
-                                    entry.1 = &entry.1 + &Qty::ONE;
-                                }
-                            } else {
-                                list.push((g.id, Qty::ONE, g.state.clone()));
-                            }
-                        } else if let Some(entry) = self.get_stack_target_group(*gid) {
-                            list.push(entry);
-                        }
-                    }
-                }
-                list
-            }
+            Affected::Target(_) => self.targeted_objects(&context.current_targets),
             Affected::Ref(obj_ref) => {
                 let gid = match obj_ref {
                     mtg_ir::obj_ref::ObjRef::Target(i) => match context.target_at(*i) {
