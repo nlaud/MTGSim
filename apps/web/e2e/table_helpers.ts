@@ -12,6 +12,7 @@ declare global {
   interface Window {
     __sendDecision?: (decision: Decision, isSandbox?: boolean) => void;
     __currentView?: FullView | SeatView | null;
+    __activeRequest?: { kind: string } | null;
   }
 }
 
@@ -137,9 +138,11 @@ export function printingOf(number: number): string {
   return `ab1e0000-0000-0000-0000-${number.toString().padStart(12, '0')}`;
 }
 
+const FADE_IN_SETTLE_MS = 450;
+
 export async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(FADE_IN_SETTLE_MS);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
 }
 
@@ -389,25 +392,24 @@ async function discardOne(page: Page, seat: number) {
   await switchPov(page, before);
 }
 
-async function reachedByRequest(
-  page: Page,
-  view: SeatView | FullView,
-  reached: (view: SeatView | FullView) => boolean,
-) {
-  const asking = await page.evaluate(
-    () =>
-      (window as unknown as { __activeRequest?: { kind: string } | null }).__activeRequest?.kind,
+async function hasReached(page: Page, reached: (view: SeatView | FullView) => boolean) {
+  const { view, asking } = await page.evaluate(() => ({
+    view: window.__currentView ?? null,
+    asking: window.__activeRequest?.kind ?? null,
+  }));
+  if (!view) return false;
+  if (reached(view)) return true;
+  return (
+    (asking === 'declareAttackers' || asking === 'declareBlockers') &&
+    reached({ ...view, step: asking })
   );
-  if (asking === 'declareAttackers') return reached({ ...view, step: 'declareAttackers' });
-  if (asking === 'declareBlockers') return reached({ ...view, step: 'declareBlockers' });
-  return false;
 }
 
 export async function passUntil(page: Page, reached: (view: SeatView | FullView) => boolean) {
+  const combat = page.locator('.pass-btn.combat-btn');
   for (let i = 0; i < 150; i++) {
-    const view = await currentView(page);
-    if (view && reached(view)) return;
-    if (view && (await reachedByRequest(page, view, reached))) return;
+    const combatAsks = (await combat.count()) > 0;
+    if (await hasReached(page, reached)) return;
     const status = await page.locator('.pass-status').innerText();
     const discarding = /^Seat (\d) discards to hand size/.exec(status);
     if (discarding?.[1] !== undefined) {
@@ -420,10 +422,7 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
       await page.waitForTimeout(300);
       continue;
     }
-    const combat = page.locator('.pass-btn.combat-btn');
-    if (!reached(view as SeatView) && (await combat.count()) > 0) {
-      const fresh = await currentView(page);
-      if (fresh && (await reachedByRequest(page, fresh, reached))) return;
+    if (combatAsks) {
       await combat.click({ timeout: 2000 }).catch(() => undefined);
       continue;
     }
@@ -446,7 +445,7 @@ const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../../target
 export async function takeTargetScreenshot(page: Page, filename: string) {
   fs.mkdirSync(TARGET_SCREENSHOT_DIR, { recursive: true });
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(FADE_IN_SETTLE_MS);
   await page.screenshot({ path: path.join(TARGET_SCREENSHOT_DIR, filename) });
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
 }

@@ -33,7 +33,7 @@ async function createPlayedReplay(
     `ws://${new URL(serverUrl).host}/api/games/${encodeURIComponent(gameId)}/ws?view=full`,
   );
 
-  await new Promise<void>((resolve, reject) => {
+  const sent = await new Promise<number>((resolve, reject) => {
     let count = 0;
     const timeout = setTimeout(() => {
       ws.close();
@@ -54,7 +54,7 @@ async function createPlayedReplay(
           if (count >= targetDecisions) {
             clearTimeout(timeout);
             ws.close();
-            resolve();
+            resolve(count);
             return;
           }
           const req = msg.decisionRequest;
@@ -67,7 +67,7 @@ async function createPlayedReplay(
           } else {
             clearTimeout(timeout);
             ws.close();
-            resolve();
+            resolve(count);
           }
         }
       } catch (err) {
@@ -83,11 +83,16 @@ async function createPlayedReplay(
     };
   });
 
-  await new Promise((r) => setTimeout(r, 300));
-
-  const replayRes = await request.get(`/api/games/${encodeURIComponent(gameId)}/replay`);
-  expect(replayRes.ok()).toBeTruthy();
-  const replayData = await replayRes.text();
+  const replayUrl = `/api/games/${encodeURIComponent(gameId)}/replay`;
+  let replayData = '';
+  await expect
+    .poll(async () => {
+      const replayRes = await request.get(replayUrl);
+      expect(replayRes.ok()).toBeTruthy();
+      replayData = await replayRes.text();
+      return (JSON.parse(replayData) as { decisions: unknown[] }).decisions.length;
+    })
+    .toBeGreaterThanOrEqual(sent);
 
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   const filePath = path.join(serverDir, `replay-${seats.toString()}seat.json`);

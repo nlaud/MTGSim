@@ -13,13 +13,18 @@ interface WorkerFixtures {
   serverUrl: string;
 }
 
+function isListening(url: string): Promise<boolean> {
+  return fetch(url).then(
+    (response) => response.ok,
+    () => false,
+  );
+}
+
 async function waitFor(url: string, server: ChildProcess, log: string): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     if (server.exitCode !== null) break;
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch {}
+    if (await isListening(url)) return;
     await new Promise((resolve) => {
       setTimeout(resolve, 50);
     });
