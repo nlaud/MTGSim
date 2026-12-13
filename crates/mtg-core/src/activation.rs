@@ -97,8 +97,6 @@ impl Game {
                 "Not an activated ability".to_string(),
             ));
         };
-        let is_mana_ability =
-            is_mana_ability && !costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
         let costs = self.activation_costs(&group, &costs, is_mana_ability);
         let mut changed = ability.clone();
         if let Ability::Activated { costs: own, .. } = &mut changed {

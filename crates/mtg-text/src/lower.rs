@@ -181,10 +181,11 @@ pub fn lower_ability(
                 lower_sentence(sentence, &mut ctx)?;
             }
             let has_target = ctx.steps.iter().any(|e| e.target_spec().is_some());
+            let is_loyalty = ir_costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
             Ok(Ability::Activated {
                 costs: ir_costs,
                 effects: ctx.steps,
-                is_mana_ability: *is_mana_ability && !has_target,
+                is_mana_ability: *is_mana_ability && !has_target && !is_loyalty,
                 restrictions: restrictions.clone(),
             })
         }

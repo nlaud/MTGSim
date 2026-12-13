@@ -67,21 +67,21 @@ pub enum SpecialActionKind {
     EndEffect,
 }
 
-/// Why a card in the hand cannot be played or cast now. The variants run from the thing that
-/// stands furthest from legal to the one nearest to it, so for a card with two faces the
-/// greatest reason is the one of the face that came closest.
+/// Why a card in the hand cannot be played or cast now. The variants are in the order the
+/// checks run, from the thing that stands furthest from legal to the one nearest to it, so for
+/// a card with two faces the greatest reason is the one of the face that came closest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum CastBlock {
+    Prohibited,
     WrongTiming,
     LandAlreadyPlayed,
+    NeedsLegend,
     NotEnoughMana,
     NoLegalModes,
     NoLegalTargets,
     CannotPayCost,
-    Prohibited,
-    NeedsLegend,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]

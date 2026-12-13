@@ -90,6 +90,7 @@ pub enum Ability {
     Activated {
         costs: Vec<Cost>,
         effects: Vec<Effect>,
+        /// It could add mana, has no target and is no loyalty ability (rule 605.1a).
         is_mana_ability: bool,
         #[serde(default)]
         restrictions: Vec<ActivationRestriction>,

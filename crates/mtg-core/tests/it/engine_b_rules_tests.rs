@@ -152,7 +152,7 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
                         ..ManaCost::default()
                     }),
                 }],
-                is_mana_ability: true,
+                is_mana_ability: false,
                 restrictions: vec![],
             }],
             ..Default::default()

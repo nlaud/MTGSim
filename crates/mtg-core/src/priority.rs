@@ -53,22 +53,20 @@ impl Game {
         face: &CardFace,
     ) -> Option<CastBlock> {
         let costs = self.face_cast_costs(seat, face);
-        let face_up_block = self.spell_blocker(seat, group_id, card_id, face, &costs)?;
-        if face
+        let castable_face_down = face
             .alternative_costs
             .iter()
-            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
-        {
-            let fd_cost = crate::facedown::face_down_cast_cost();
-            return self.spell_blocker(
+            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)));
+        match self.spell_blocker(seat, group_id, card_id, face, &costs) {
+            Some(_) if castable_face_down => self.spell_blocker(
                 seat,
                 group_id,
                 card_id,
                 crate::facedown::face_down_face(),
-                &[fd_cost],
-            );
+                &[crate::facedown::face_down_cast_cost()],
+            ),
+            face_up => face_up,
         }
-        Some(face_up_block)
     }
 
     fn face_cast_costs(&self, seat: usize, face: &CardFace) -> Vec<ManaCost> {
@@ -189,6 +187,22 @@ impl Game {
 
     fn castable_outside_hand(&self, seat: usize) -> Vec<OutsideHandCast> {
         let mut cards = Vec::new();
+        cards.extend(self.adventures_in_exile(seat));
+        cards.extend(self.exiled_cards_player_may_cast(seat));
+        cards.extend(self.face_down_exiled_spells(seat));
+        cards.extend(self.prepared_spells(seat));
+        cards.extend(self.commanders_in_command_zone(seat));
+        cards.extend(self.library_top_spell(seat));
+        cards.extend(self.spells_castable_from_graveyard(seat));
+        cards.extend(self.flashback_spells(seat));
+        let given = self.graveyard_spells_given_permission(seat, &cards);
+        cards.extend(given);
+        cards
+    }
+
+    /// Adventurer cards the player owns that are on an adventure in exile (rule 715.4).
+    fn adventures_in_exile(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.exile.groups {
             if group.state.owner.0 == seat
                 && group.state.on_an_adventure
@@ -205,6 +219,12 @@ impl Game {
                 });
             }
         }
+        cards
+    }
+
+    /// Exiled cards an effect lets the player cast.
+    fn exiled_cards_player_may_cast(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.exile.groups {
             if group.state.may_cast_by == Some(seat)
                 && let ObjectKind::Card(ref card_id) = group.state.kind
@@ -220,6 +240,12 @@ impl Game {
                 });
             }
         }
+        cards
+    }
+
+    /// Cards the player exiled face down and may cast (rule 601.3f).
+    fn face_down_exiled_spells(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.exile.groups {
             if group.state.face_down
                 && group.state.face_down_viewer == Some(PlayerId(seat))
@@ -243,6 +269,12 @@ impl Game {
                 }
             }
         }
+        cards
+    }
+
+    /// The spell halves of prepared cards the player owns in exile.
+    fn prepared_spells(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.exile.groups {
             if group.state.owner.0 == seat
                 && group.state.prepare_copy
@@ -258,6 +290,12 @@ impl Game {
                 });
             }
         }
+        cards
+    }
+
+    /// The player's commanders in the command zone, with commander tax (rule 903.8).
+    fn commanders_in_command_zone(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.command.groups {
             if group.state.owner.0 == seat
                 && let Some(commander) = group.state.commander
@@ -278,6 +316,12 @@ impl Game {
                 });
             }
         }
+        cards
+    }
+
+    /// The top card of the player's library, when an effect lets the player cast it.
+    fn library_top_spell(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         if let Some(group) = self.players[seat].library.runs.first()
             && self.has_library_top_ability(
                 seat,
@@ -295,6 +339,12 @@ impl Game {
                 costs: vec![cost.clone()],
             });
         }
+        cards
+    }
+
+    /// Cards in the player's graveyard whose own ability lets them be cast from there.
+    fn spells_castable_from_graveyard(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
@@ -323,6 +373,12 @@ impl Game {
                 });
             }
         }
+        cards
+    }
+
+    /// Cards with flashback in the player's graveyard (rule 702.34a).
+    fn flashback_spells(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
@@ -340,11 +396,21 @@ impl Game {
                 });
             }
         }
+        cards
+    }
+
+    /// Other cards in the player's graveyard that an effect lets the player cast.
+    fn graveyard_spells_given_permission(
+        &self,
+        seat: usize,
+        listed: &[OutsideHandCast],
+    ) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
                 && !def.is_land()
-                && !cards.iter().any(|c| c.group_id == group.id)
+                && !listed.iter().any(|c| c.group_id == group.id)
                 && def.face.mana_cost.is_some()
                 && self
                     .graveyard_cast_gains(seat, card_id, &def.face)
@@ -653,14 +719,30 @@ impl Game {
         &self,
         seat: usize,
     ) -> (Vec<PriorityAction>, Vec<BlockedAbility>) {
+        let mut actions = self.land_plays(seat);
+        actions.extend(self.castable_hand_spells(seat));
+        actions.extend(self.castable_spells_outside_hand(seat));
+        if let Some(companion) = self.waiting_companion(seat)
+            && self.companion_action_legal(seat, companion)
+        {
+            actions.push(PriorityAction::TakeCompanion {
+                group_id: companion,
+            });
+        }
+        actions.extend(self.unlock_actions(seat));
+        actions.extend(self.face_up_actions(seat));
+        actions.extend(self.special_action_choices(seat));
+        let (abilities, blocked) = self.battlefield_ability_choices(seat);
+        actions.extend(abilities);
+        actions.extend(self.graveyard_activation_actions(seat));
+        actions.extend(self.mana_ability_actions(seat));
+        (actions, blocked)
+    }
+
+    /// The lands the player may play from the hand, and from the graveyard when an effect
+    /// allows it.
+    fn land_plays(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
-        let mut blocked = Vec::new();
-
-        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        let is_active = seat == self.active_player;
-        let stack_empty = self.stack.runs.is_empty();
-        let sorcery_time = main_phase && is_active && stack_empty;
-
         if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].hand.groups {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
@@ -685,7 +767,11 @@ impl Game {
                 }
             }
         }
+        actions
+    }
 
+    fn castable_hand_spells(&self, seat: usize) -> Vec<PriorityAction> {
+        let mut actions = Vec::new();
         for group in &self.players[seat].hand.groups {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
@@ -715,7 +801,11 @@ impl Game {
                 }
             }
         }
+        actions
+    }
 
+    fn castable_spells_outside_hand(&self, seat: usize) -> Vec<PriorityAction> {
+        let mut actions = Vec::new();
         for c in self.castable_outside_hand(seat) {
             if self
                 .spell_blocker(seat, c.group_id, &c.card_id, &c.face, &c.costs)
@@ -726,19 +816,19 @@ impl Game {
                 });
             }
         }
+        actions
+    }
 
-        if let Some(companion) = self.waiting_companion(seat)
-            && self.companion_action_legal(seat, companion)
-        {
-            actions.push(PriorityAction::TakeCompanion {
-                group_id: companion,
-            });
-        }
-
-        actions.extend(self.unlock_actions(seat));
-        actions.extend(self.face_up_actions(seat));
-        actions.extend(self.special_action_choices(seat));
-
+    /// The activated abilities of the player's permanents that can be activated now, and why
+    /// the others cannot. Mana abilities are listed apart.
+    fn battlefield_ability_choices(
+        &self,
+        seat: usize,
+    ) -> (Vec<PriorityAction>, Vec<BlockedAbility>) {
+        let mut actions = Vec::new();
+        let mut blocked = Vec::new();
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        let sorcery_time = main_phase && seat == self.active_player && self.stack.runs.is_empty();
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
                 continue;
@@ -758,7 +848,7 @@ impl Game {
                 };
 
                 let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
-                if *is_mana_ability && !is_loyalty {
+                if *is_mana_ability {
                     continue;
                 }
                 let costs = match self.ability_blocker(
@@ -789,11 +879,6 @@ impl Game {
                 });
             }
         }
-
-        actions.extend(self.graveyard_activation_actions(seat));
-
-        actions.extend(self.mana_ability_actions(seat));
-
         (actions, blocked)
     }
 

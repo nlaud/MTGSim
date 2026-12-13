@@ -383,6 +383,32 @@ fn test_invented_lotus_petal_shape() {
 }
 
 #[test]
+fn a_loyalty_ability_that_adds_mana_is_no_mana_ability() {
+    let face = parse_card(
+        "Test Seer",
+        Some("{2}{R}"),
+        "Legendary Planeswalker",
+        Some("+1: Add {R}{R}."),
+        None,
+        None,
+    )
+    .expect("parse seer");
+
+    let [
+        Ability::Activated {
+            costs,
+            is_mana_ability,
+            ..
+        },
+    ] = &face.abilities[..]
+    else {
+        panic!("one activated ability, got {:?}", face.abilities);
+    };
+    assert!(matches!(costs[..], [Cost::Loyalty(1)]));
+    assert!(!is_mana_ability);
+}
+
+#[test]
 fn test_invented_non_power_property() {
     let face = parse_card(
         "Test Knowledge",
