@@ -44,7 +44,7 @@ pub struct ResolutionContext {
     pub x_value: Option<Qty>,
     pub chosen_modes: Vec<usize>,
     pub batch_qty: Qty,
-    pub whole_pile: Option<(GroupId, Qty)>,
+    pub whole_pile: Option<crate::ability_piles::WholePile>,
     pub target_cursor: usize,
     pub target_base: usize,
     pub current_targets: Vec<TargetChoice>,
@@ -260,7 +260,7 @@ impl ResolutionContext {
 
 impl Game {
     pub fn resolve_top_of_stack(&mut self) {
-        let whole_pile = self.prepare_top_of_stack();
+        let whole_pile = self.ready_top_of_stack();
         let Some(spell_group) = self.stack.runs.first().cloned() else {
             return;
         };
@@ -3455,8 +3455,9 @@ impl Game {
             self.release_pins();
             return Ok(());
         }
-        if let Some(result) = self.answer_cast_copy(accept) {
-            return result;
+        if let Some(asked) = self.cast_copy_asked() {
+            self.answer_cast_copy(asked, accept);
+            return Ok(());
         }
         if self.answer_step_skip(accept) {
             return Ok(());

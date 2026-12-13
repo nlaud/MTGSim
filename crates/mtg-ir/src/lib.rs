@@ -11,6 +11,7 @@ pub mod keyword;
 pub mod layout;
 pub mod mana;
 pub mod mana_production;
+pub mod mentions;
 pub mod mode;
 pub mod obj_ref;
 pub mod player_stat;

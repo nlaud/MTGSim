@@ -1,4 +1,4 @@
-use crate::decision::{Decision, DecisionError, DecisionRequest};
+use crate::decision::{Decision, DecisionRequest};
 use crate::game::{Game, PendingCast};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
@@ -327,14 +327,18 @@ impl Game {
         }
     }
 
-    pub(crate) fn answer_cast_copy(&mut self, accept: bool) -> Option<Result<(), DecisionError>> {
-        let asked = self
-            .pending_resolution
+    pub(crate) fn cast_copy_asked(&self) -> Option<GroupId> {
+        self.pending_resolution
             .as_ref()
-            .and_then(|r| r.context.cast_copy_asked)?;
+            .and_then(|r| r.context.cast_copy_asked)
+    }
+
+    pub(crate) fn answer_cast_copy(&mut self, asked: GroupId, accept: bool) {
+        let Some(mut res) = self.pending_resolution.take() else {
+            return;
+        };
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
-        let mut res = self.pending_resolution.take()?;
         res.context.cast_copy_asked = None;
         let controller = res.controller;
         if !accept {
@@ -346,7 +350,7 @@ impl Game {
                 self.continue_resolution();
                 self.release_pins();
             }
-            return Some(Ok(()));
+            return;
         }
         res.context.cast_copy_in_progress = Some(res.context.cast_copy_free);
         let transformed_face = (res.context.cast_copy_transformed
@@ -366,7 +370,6 @@ impl Game {
             self.drop_card_copy(asked);
             self.after_copy_cast(controller);
         }
-        Some(Ok(()))
     }
 
     pub(crate) fn copy_cast_is_free(&self) -> bool {

@@ -2,9 +2,21 @@ use crate::game::Game;
 use crate::object::{ObjectKind, TargetChoice};
 use crate::resolution::predefined_artifact_token;
 use crate::resolution::{ResolutionContext, StepResult};
+use mtg_ir::ZoneKind;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::Effect;
-use mtg_ir::obj_ref::Value;
+use mtg_ir::mentions::{Variant, mentions};
+use mtg_ir::obj_ref::{ObjProperty, Value};
+
+fn refers_to_linked_exile(abilities: &[mtg_ir::Ability]) -> bool {
+    let linked = [
+        Variant::of(&Effect::ReturnExiledWith {
+            to: ZoneKind::Battlefield,
+        }),
+        Variant::of(&Value::LinkedExiled(ObjProperty::Power)),
+    ];
+    mentions(abilities, &linked)
+}
 
 impl Game {
     fn battlefield_group_ids(&self) -> std::collections::HashSet<crate::object::GroupId> {
@@ -16,7 +28,9 @@ impl Game {
         before: &std::collections::HashSet<crate::object::GroupId>,
         source: crate::object::GroupId,
     ) {
-        if !before.contains(&source) && !self.battlefield.groups.iter().any(|g| g.id == source) {
+        let source_is_permanent =
+            before.contains(&source) || self.battlefield.groups.iter().any(|g| g.id == source);
+        if !source_is_permanent {
             return;
         }
         for group in &mut self.battlefield.groups {
@@ -130,8 +144,7 @@ impl Game {
                 }
             }
             self.mark_created_with(&before, context.source_permanent());
-            let refers = format!("{abilities:?}");
-            if refers.contains("ReturnExiledWith") || refers.contains("LinkedExiled") {
+            if refers_to_linked_exile(abilities) {
                 let made = step_res.objects.last().map(|item| item.group_id);
                 if let Some(token) = made {
                     self.link_exiled_to_token(context, token, granter);

@@ -6,26 +6,59 @@ use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::triggers::PendingTrigger;
 use crate::zone::{ObjectSnapshot, ZoneId};
-use mtg_ir::effect::Effect;
-use mtg_ir::trigger::{EventPattern, Trigger, TriggeredAbility};
+use mtg_ir::effect::{Effect, ExileUntil};
+use mtg_ir::mentions::{Variant, mentions};
+use mtg_ir::target::{TargetFilter, TargetSpec};
+use mtg_ir::trigger::{Condition, EventPattern, PlayerFilter, Trigger, TriggeredAbility};
+use mtg_ir::{EffectDuration, Filter, ObjRef, PlayerRef, Value, ZoneKind};
+use std::sync::LazyLock;
+
+static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
+    let any = TargetSpec::single(TargetFilter::AnyTarget);
+    vec![
+        Variant::of(&ObjRef::Source),
+        Variant::of(&Filter::SelfRef),
+        Variant::of(&Filter::AttachedToSelf),
+        Variant::of(&Filter::CreatedWithSource),
+        Variant::of(&Effect::Attach { target: any }),
+        Variant::of(&Effect::Unattach),
+        Variant::of(&Effect::ReturnSource {
+            from: ZoneKind::Battlefield,
+            to: ZoneKind::Battlefield,
+        }),
+        Variant::of(&ExileUntil::SourceLeaves),
+        Variant::of(&EffectDuration::WhileSourceOnBattlefield),
+        Variant::of(&EffectDuration::UntilSourceLeaves),
+        Variant::of(&Condition::SourceInZone(ZoneKind::Battlefield)),
+        Variant::of(&Condition::SourceNotInZones(Vec::new())),
+    ]
+});
+
+static NAMES_TRIGGERING_OBJECT: LazyLock<[Variant; 1]> =
+    LazyLock::new(|| [Variant::of(&ObjRef::Triggering)]);
+
+static READS_EVENT: LazyLock<[Variant; 5]> = LazyLock::new(|| {
+    [
+        Variant::of(&ObjRef::Triggering),
+        Variant::of(&PlayerRef::TriggeringPlayer),
+        Variant::of(&PlayerFilter::Triggering),
+        Variant::of(&Value::EventAmount),
+        Variant::of(&PlayerRef::DefendingPlayer(ObjRef::Source)),
+    ]
+});
+
+static SELF_REF: LazyLock<[Variant; 1]> = LazyLock::new(|| [Variant::of(&Filter::SelfRef)]);
 
 fn names_source(effects: &[Effect]) -> bool {
-    let text = format!("{effects:?}");
-    ["Source", "SelfRef", "Attach", "Unattach"]
-        .iter()
-        .any(|word| text.contains(word))
+    mentions(effects, &NAMES_SOURCE)
 }
 
 fn names_triggering_object(effects: &[Effect]) -> bool {
-    let text = format!("{effects:?}");
-    text.matches("Triggering").count() > text.matches("TriggeringPlayer").count()
+    mentions(effects, &*NAMES_TRIGGERING_OBJECT)
 }
 
 fn reads_event(ability: &TriggeredAbility) -> bool {
-    let text = format!("{:?}{:?}", ability.effects, ability.intervening_if);
-    ["Triggering", "EventAmount", "DefendingPlayer"]
-        .iter()
-        .any(|word| text.contains(word))
+    mentions(&ability.effects, &*READS_EVENT) || mentions(&ability.intervening_if, &*READS_EVENT)
 }
 
 pub(crate) fn same_event_for(
@@ -36,7 +69,24 @@ pub(crate) fn same_event_for(
     a == b || !reads_event(ability)
 }
 
-pub(crate) type OnceKey = (GroupId, usize, Option<usize>);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct OnceKey {
+    source: GroupId,
+    ability_index: usize,
+    damaged_player: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WholePile {
+    pub group: GroupId,
+    pub qty: Qty,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunHandOff {
+    WholeRun,
+    SplitOff,
+}
 
 pub(crate) fn once_key(
     ability: &TriggeredAbility,
@@ -44,7 +94,7 @@ pub(crate) fn once_key(
     index: usize,
     event: &GameEvent,
 ) -> Option<OnceKey> {
-    let damaged = match &event.kind {
+    let damaged_player = match &event.kind {
         GameEventKind::Damage {
             target: TargetChoice::Player(player),
             ..
@@ -55,7 +105,11 @@ pub(crate) fn once_key(
         },
         _ => None,
     };
-    is_one_or_more(ability).then_some((source, index, damaged))
+    is_one_or_more(ability).then_some(OnceKey {
+        source,
+        ability_index: index,
+        damaged_player,
+    })
 }
 
 fn is_one_or_more(ability: &TriggeredAbility) -> bool {
@@ -168,8 +222,8 @@ fn share(abilities: &Qty, moved: &Qty, before: &Qty) -> Qty {
 impl ResolutionContext {
     pub(crate) fn times_on(&self, group: GroupId) -> Qty {
         match &self.whole_pile {
-            Some((pile, qty)) if *pile == group => {
-                self.batch_qty.div_whole(qty).unwrap_or(Qty::ONE)
+            Some(pile) if pile.group == group => {
+                self.batch_qty.div_whole(&pile.qty).unwrap_or(Qty::ONE)
             }
             _ => self.batch_qty.clone(),
         }
@@ -177,7 +231,7 @@ impl ResolutionContext {
 
     pub(crate) fn meant_objects(&self, group: GroupId) -> Qty {
         match &self.whole_pile {
-            Some((pile, qty)) if *pile == group => qty.clone(),
+            Some(pile) if pile.group == group => pile.qty.clone(),
             _ => Qty::ONE,
         }
     }
@@ -205,7 +259,7 @@ impl Game {
         );
         let (context, sources) = if always_itself || *pile <= Qty::ONE {
             (for_itself?, Qty::ONE)
-        } else if format!("{pattern:?}").contains("SelfRef") {
+        } else if mentions(pattern, &*SELF_REF) {
             let others = pile - &Qty::ONE;
             match (for_itself, matches(ANOTHER_OF_PILE)) {
                 (Some(context), Some(_)) => (context, pile.clone()),
@@ -258,7 +312,9 @@ impl Game {
                 && acted_on_by_stack_ability(ability).contains(&from)
             {
                 let qty = share(&run.qty, moved, before);
-                if qty.is_positive() && self.give_run_to(index, &qty, from, to) {
+                if qty.is_positive()
+                    && self.give_run_to(index, &qty, from, to) == RunHandOff::SplitOff
+                {
                     index += 1;
                 }
             }
@@ -297,10 +353,10 @@ impl Game {
         }
     }
 
-    fn give_run_to(&mut self, index: usize, qty: &Qty, from: GroupId, to: GroupId) -> bool {
+    fn give_run_to(&mut self, index: usize, qty: &Qty, from: GroupId, to: GroupId) -> RunHandOff {
         if *qty >= self.stack.runs[index].qty {
             rename_stack_ability(&mut self.stack.runs[index].state, from, to);
-            return false;
+            return RunHandOff::WholeRun;
         }
         let id = self.gen_group_id();
         let rest = &mut self.stack.runs[index];
@@ -310,7 +366,7 @@ impl Game {
         self.stack
             .runs
             .insert(index, Group::new(id, qty.clone(), state));
-        true
+        RunHandOff::SplitOff
     }
 
     fn piles_acted_on(&self, run: &Group) -> Vec<(GroupId, Qty)> {
@@ -328,7 +384,7 @@ impl Game {
             .collect()
     }
 
-    pub(crate) fn prepare_top_of_stack(&mut self) -> Option<(GroupId, Qty)> {
+    pub(crate) fn ready_top_of_stack(&mut self) -> Option<WholePile> {
         while let Some(top) = self.stack.runs.first().cloned() {
             let piles = self.piles_acted_on(&top);
             let Some((pile, qty)) = piles.first().cloned() else {
@@ -336,7 +392,7 @@ impl Game {
             };
             let spread = share(&top.qty, &qty, &qty) == top.qty;
             if piles.len() == 1 && spread && crate::batch::can_batch_effects(self, &top) {
-                return Some((pile, qty));
+                return Some(WholePile { group: pile, qty });
             }
             let Some(single) = self.pin(ZoneId::Battlefield, pile) else {
                 break;
