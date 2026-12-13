@@ -59,9 +59,14 @@ impl Game {
             .iter()
             .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
         {
-            let fd_face = crate::facedown::face_down_card_face();
             let fd_cost = crate::facedown::face_down_cast_cost();
-            return self.spell_blocker(seat, group_id, card_id, &fd_face, &[fd_cost]);
+            return self.spell_blocker(
+                seat,
+                group_id,
+                card_id,
+                crate::facedown::face_down_face(),
+                &[fd_cost],
+            );
         }
         Some(face_up_block)
     }
@@ -105,13 +110,13 @@ impl Game {
         face: &CardFace,
         costs: &[ManaCost],
     ) -> Option<CastBlock> {
-        let (prohibited, flash_allowed) = self.cast_permissions(seat, card_id, face);
-        if prohibited {
+        let permissions = self.cast_permissions(seat, card_id, face);
+        if permissions.prohibited {
             return Some(CastBlock::Prohibited);
         }
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let sorcery_timing = main_phase && seat == self.active_player && self.stack.runs.is_empty();
-        let is_instant_speed = face.is_instant() || face.has_flash() || flash_allowed;
+        let is_instant_speed = face.is_instant() || face.has_flash() || permissions.as_though_flash;
         if !(is_instant_speed || sorcery_timing) {
             return Some(CastBlock::WrongTiming);
         }

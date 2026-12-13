@@ -182,6 +182,14 @@ impl std::hash::Hash for Stamp {
     fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
 }
 
+impl Stamp {
+    pub const UNSTAMPED: Self = Self(0);
+
+    pub fn is_unstamped(self) -> bool {
+        self.0 == 0
+    }
+}
+
 pub const ROOM_PERMANENT: u8 = 4;
 
 /// The full state that decides whether two objects are identical.
@@ -419,6 +427,10 @@ pub struct MeldInfo {
 }
 
 impl ObjectState {
+    pub fn await_new_timestamp(&mut self) {
+        self.timestamp = Stamp::UNSTAMPED;
+    }
+
     pub fn has_counters(&self) -> bool {
         self.counters.values().any(|q| !q.is_zero())
     }
@@ -486,7 +498,7 @@ impl ObjectState {
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp(0),
+            timestamp: Stamp::UNSTAMPED,
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -555,7 +567,7 @@ impl ObjectState {
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp(0),
+            timestamp: Stamp::UNSTAMPED,
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -624,7 +636,7 @@ impl ObjectState {
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp(0),
+            timestamp: Stamp::UNSTAMPED,
             targets: Vec::new(),
             attacking: None,
             last_defender: None,

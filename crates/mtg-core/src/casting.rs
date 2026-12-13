@@ -22,6 +22,12 @@ use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CostChoice {
+    Settled,
+    Asked,
+}
+
 impl Game {
     pub(crate) fn legal_mode_indices(
         &self,
@@ -402,10 +408,8 @@ impl Game {
             return None;
         };
         let def = self.catalog.get(card_id)?;
-        let fd_face;
         let active_face = if pending.face_down {
-            fd_face = crate::facedown::face_down_card_face();
-            &fd_face
+            crate::facedown::face_down_face()
         } else if pending.is_fused && def.faces.len() >= 2 {
             &def.face
         } else {
@@ -658,7 +662,7 @@ impl Game {
                             self.may_cast_from_face_down_exile(
                                 seat,
                                 &def.card_id,
-                                &crate::facedown::face_down_card_face(),
+                                crate::facedown::face_down_face(),
                             )
                         } else if opt.is_fused {
                             self.may_cast_from_face_down_exile(seat, &def.card_id, &def.face)
@@ -738,12 +742,14 @@ impl Game {
                         }
                         true
                     } else if opt.is_face_down {
-                        let fd_face = crate::facedown::face_down_card_face();
-                        let (prohibited, flash_allowed) =
-                            self.cast_permissions(seat, &def.card_id, &fd_face);
-                        !prohibited
+                        let permissions = self.cast_permissions(
+                            seat,
+                            &def.card_id,
+                            crate::facedown::face_down_face(),
+                        );
+                        !permissions.prohibited
                             && (self.pending_resolution.is_some()
-                                || flash_allowed
+                                || permissions.as_though_flash
                                 || (main_phase && is_active && stack_empty))
                     } else {
                         let faces: Vec<&mtg_ir::card_face::CardFace> = if opt.is_fused {
@@ -800,10 +806,8 @@ impl Game {
         let chosen_face_idx = pending.face_index.unwrap_or(0);
         let is_fused = pending.is_fused;
 
-        let fd_face;
         let active_face = if pending.face_down {
-            fd_face = crate::facedown::face_down_card_face();
-            &fd_face
+            crate::facedown::face_down_face()
         } else if is_fused && def.faces.len() >= 2 {
             &def.face
         } else {
@@ -1854,15 +1858,15 @@ impl Game {
         costs: &[Cost],
         activation: crate::decision::Decision,
         asker: crate::ability_text::Asker,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<CostChoice, DecisionError> {
         if self.activation_sacrifice.is_some() {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let Some((filter, count)) = costs.iter().find_map(|c| match c {
             Cost::Sacrifice { filter, count } => Some((filter, count)),
             _ => None,
         }) else {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         };
         let options = self.sacrifice_options(seat, source, filter);
         let count_qty = match count {
@@ -1877,7 +1881,7 @@ impl Game {
         }
         if available == count_qty {
             self.activation_sacrifice = Some(options);
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let prior = self
             .pending_request
@@ -1893,7 +1897,7 @@ impl Game {
             source_name: asker.source_name,
             text: asker.text,
         });
-        Ok(true)
+        Ok(CostChoice::Asked)
     }
 
     pub(crate) fn take_sacrifice_choice(
@@ -1949,16 +1953,16 @@ impl Game {
         vehicle: GroupId,
         costs: &[Cost],
         activation: crate::decision::Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<CostChoice, DecisionError> {
         if self.activation_crew.is_some() {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let Some(power) = costs.iter().find_map(|c| match c {
             Cost::Crew(p) => Some(*p),
             Cost::Station => Some(1),
             _ => None,
         }) else {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         };
         let options = self.crew_options(seat, vehicle);
         let available = options.iter().fold(0i64, |acc, (_, q, p)| {
@@ -1981,7 +1985,7 @@ impl Game {
             options,
             cancellable: true,
         });
-        Ok(true)
+        Ok(CostChoice::Asked)
     }
 
     pub(crate) fn discard_cost_count(count: &Value) -> usize {
@@ -2009,18 +2013,18 @@ impl Game {
         seat: usize,
         costs: &[Cost],
         activation: crate::decision::Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<CostChoice, DecisionError> {
         if self.activation_discard.is_some() {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let Some(count) = costs.iter().find_map(|c| match c {
             Cost::DiscardCard(n) => Some(Self::discard_cost_count(n)),
             _ => None,
         }) else {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         };
         if count == 0 {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let cards = self.hand_cards(seat);
         if cards.len() < count {
@@ -2030,7 +2034,7 @@ impl Game {
         }
         if cards.len() == count {
             self.activation_discard = Some(cards);
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let prior = self
             .pending_request
@@ -2044,7 +2048,7 @@ impl Game {
             count,
             cards: distinct,
         });
-        Ok(true)
+        Ok(CostChoice::Asked)
     }
 
     fn pay_discard_cost(&mut self, seat: usize, count: &Value) -> Result<(), DecisionError> {

@@ -1,3 +1,4 @@
+use crate::casting::CostChoice;
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest, PriorityAction};
 use crate::game::validate_color_choices;
@@ -112,13 +113,15 @@ impl Game {
             color_choices: color_choices.clone(),
         };
         let asker = self.ability_asker(group.id, &group.state, ability, &[]);
-        if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone(), asker)? {
+        if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone(), asker)?
+            == CostChoice::Asked
+        {
             return Ok(());
         }
-        if self.begin_activation_crew(seat, group_id, &costs, again.clone())? {
+        if self.begin_activation_crew(seat, group_id, &costs, again.clone())? == CostChoice::Asked {
             return Ok(());
         }
-        if self.begin_activation_discard(seat, &costs, again)? {
+        if self.begin_activation_discard(seat, &costs, again)? == CostChoice::Asked {
             return Ok(());
         }
 

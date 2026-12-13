@@ -5,13 +5,19 @@ use mtg_ir::continuous::{CastScope, ContinuousModification};
 use mtg_ir::cost::Cost;
 use mtg_ir::mana::ManaCost;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CastPermissions {
+    pub prohibited: bool,
+    pub as_though_flash: bool,
+}
+
 impl Game {
     pub(crate) fn cast_permissions(
         &self,
         seat: usize,
         card_id: &str,
         face: &CardFace,
-    ) -> (bool, bool) {
+    ) -> CastPermissions {
         self.cast_permissions_with_x(seat, card_id, face, 0)
     }
 
@@ -42,7 +48,8 @@ impl Game {
             .faces
             .get(pending.face_index.unwrap_or(0))
             .unwrap_or(&def.face);
-        self.cast_permissions_with_x(seat, card_id, face, x).0
+        self.cast_permissions_with_x(seat, card_id, face, x)
+            .prohibited
     }
 
     pub(crate) fn activation_prohibited(
@@ -286,7 +293,7 @@ impl Game {
         });
         if has_face_down {
             spells.push((
-                crate::facedown::face_down_card_face(),
+                crate::facedown::face_down_face().clone(),
                 crate::facedown::face_down_cast_cost(),
             ));
         }
@@ -457,7 +464,7 @@ impl Game {
         card_id: &str,
         face: &CardFace,
         x: u32,
-    ) -> (bool, bool) {
+    ) -> CastPermissions {
         let mut prohibited = false;
         let mut flash = false;
         let colors = face.colors();
@@ -535,7 +542,10 @@ impl Game {
                 flash = true;
             }
         }
-        (prohibited, flash)
+        CastPermissions {
+            prohibited,
+            as_though_flash: flash,
+        }
     }
 }
 

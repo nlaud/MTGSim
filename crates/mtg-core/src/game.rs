@@ -846,6 +846,13 @@ impl Game {
         ts
     }
 
+    pub(crate) fn as_one_simultaneous_change(&mut self, change: impl FnOnce(&mut Self)) {
+        let outer = std::mem::replace(&mut self.stamping_held, true);
+        change(self);
+        self.stamping_held = outer;
+        self.bump_characteristics_generation();
+    }
+
     pub fn bump_characteristics_generation(&mut self) {
         if !self.stamping_held {
             self.stamp_new_permanents();
@@ -867,7 +874,7 @@ impl Game {
             .groups
             .iter()
             .enumerate()
-            .filter(|(_, g)| g.state.timestamp.0 == 0)
+            .filter(|(_, g)| g.state.timestamp.is_unstamped())
             .map(|(i, g)| {
                 let owner = self.effective_controller(g);
                 ((owner + players - active % players) % players, i)
@@ -891,7 +898,7 @@ impl Game {
                 .stickers
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| s.stamp.0 == 0 || s.stamp.0 < object)
+                .filter(|(_, s)| s.stamp.is_unstamped() || s.stamp.0 < object)
                 .map(|(i, s)| (s.stamp.0.checked_sub(1).unwrap_or(u64::MAX), i))
                 .collect();
             stale.sort_unstable();

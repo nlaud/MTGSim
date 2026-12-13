@@ -27,7 +27,7 @@ impl Game {
             state.attached_to = to;
             state.awaiting_attachment = false;
             if to.is_some() {
-                state.timestamp = crate::object::Stamp(0);
+                state.await_new_timestamp();
             }
         }) else {
             return;

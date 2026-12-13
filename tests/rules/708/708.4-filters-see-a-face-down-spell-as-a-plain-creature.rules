@@ -7,6 +7,7 @@ card "Test Hush" {0} Instant: Counter target white spell.
 card "Test Veto" {0} Instant: Counter target Angel spell.
 card "Test Snub" {0} Instant: Counter target spell with mana value 6 or greater.
 card "Test Dispel" {0} Instant: Counter target creature spell with mana value 0.
+card "Test Gag" {1} Enchantment: Your opponents can't cast spells with mana value 3 or greater.
 
 test "a filter for the hidden card does not match"
     given seat 1 battlefield: Test Plains x3
@@ -36,3 +37,13 @@ test "the same card cast face up matches"
     when seat 2 casts Test Hush targeting seat 1 "Test Seraph"
     and all pass
     then seat 1 graveyard has Test Seraph x1
+
+test "a prohibition by mana value sees a face-down spell's mana value of 0"
+    given seat 1 battlefield: Test Gag x1
+    and seat 2 battlefield: Test Plains x3
+    and seat 2 hand: Test Seraph x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Seraph (Face down)
+    and seat 2 pays automatically
+    and all pass
+    then Test Seraph is face down

@@ -23,25 +23,21 @@ pub fn face_down_cast_cost() -> ManaCost {
     }
 }
 
-pub fn face_down_card_face() -> CardFace {
-    CardFace {
-        mana_cost: Some(face_down_cast_cost()),
-        card_types: vec![CardType::Creature],
-        power: Some(2),
-        toughness: Some(2),
-        ..Default::default()
-    }
-}
-
-static SEEN_FACE_DOWN: LazyLock<CardFace> = LazyLock::new(|| CardFace {
-    mana_cost: None,
-    ..face_down_card_face()
+static FACE_DOWN: LazyLock<CardFace> = LazyLock::new(|| CardFace {
+    card_types: vec![CardType::Creature],
+    power: Some(2),
+    toughness: Some(2),
+    ..Default::default()
 });
+
+pub fn face_down_face() -> &'static CardFace {
+    &FACE_DOWN
+}
 
 impl CardDef {
     pub(crate) fn seen_face<'a>(&'a self, state: &ObjectState) -> &'a CardFace {
         if state.face_down {
-            &SEEN_FACE_DOWN
+            &FACE_DOWN
         } else {
             self.active_face(state)
         }
@@ -211,7 +207,7 @@ impl Game {
                     s.chosen = Some(c);
                 }
                 s.face_down = false;
-                s.timestamp = crate::object::Stamp(0);
+                s.await_new_timestamp();
                 for part in &mut s.merged {
                     part.face_down = false;
                 }
@@ -382,7 +378,7 @@ impl Game {
         let one = Qty::ONE;
         self.modify_battlefield_state(gid, &one, |s| {
             s.face_down = true;
-            s.timestamp = crate::object::Stamp(0);
+            s.await_new_timestamp();
             for part in &mut s.merged {
                 part.face_down = true;
             }
