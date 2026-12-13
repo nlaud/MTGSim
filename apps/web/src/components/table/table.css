@@ -1199,7 +1199,7 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 60;
+  z-index: var(--layer-moving-card);
   transition: none;
   pointer-events: none;
   filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.65));
@@ -1623,7 +1623,7 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .popover-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 55;
+  z-index: var(--layer-popover);
   background: transparent;
 }
 
@@ -1967,7 +1967,7 @@ html.vt-pov .hand-dock {
 
 .flying-card {
   position: fixed;
-  z-index: 60;
+  z-index: var(--layer-moving-card);
   margin: 0;
   overflow: hidden;
   border-radius: 5px;
@@ -2605,7 +2605,7 @@ html.vt-pov .hand-dock {
 .game-over-banner {
   position: absolute;
   inset: 0;
-  z-index: 70;
+  z-index: var(--layer-game-over);
   display: grid;
   place-items: center;
   pointer-events: none;
@@ -2658,7 +2658,7 @@ html.vt-pov .hand-dock {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  z-index: 50;
+  z-index: var(--layer-combat-arrows);
   pointer-events: none;
 }
 
@@ -2809,7 +2809,7 @@ html.vt-pov .hand-dock {
 
 .bf-tile.tap-ghost {
   position: fixed;
-  z-index: 60;
+  z-index: var(--layer-moving-card);
   margin: 0;
   pointer-events: none;
 }
@@ -4538,7 +4538,7 @@ html.vt-pov .hand-dock {
 
 .seat-menu {
   position: fixed;
-  z-index: 62;
+  z-index: var(--layer-seat-menu);
   display: flex;
   flex-direction: column;
   min-width: 260px;
