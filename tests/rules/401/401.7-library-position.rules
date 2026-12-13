@@ -37,6 +37,25 @@ test "a card put third from the top has two cards above it"
     then seat 1 hand has Test Alpha x1, Test Beta x1, Test Relic x1
     and seat 1 library has Test Gamma x1
 
+test "a card put third from the top leaves an identical top card where it was"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 library: Test Gamma x1, Test Beta x1, Test Relic x1
+    and seat 1 graveyard: Test Relic x1
+    and seat 1 hand: Test Tuck x1, Test Study x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tuck targeting seat 1 "Test Relic"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 library has Test Relic x2, Test Beta x1, Test Gamma x1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Relic x1, Test Beta x1
+    and seat 1 library has Test Relic x1, Test Gamma x1
+
 test "a library with fewer cards than the position takes the card on the bottom"
     given seat 1 battlefield: Test Island x2
     and seat 1 library: Test Gamma x1

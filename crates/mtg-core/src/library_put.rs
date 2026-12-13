@@ -1,5 +1,6 @@
 use crate::game::Game;
 use crate::object::{Group, GroupId, TargetChoice};
+use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
 use mtg_ir::effect::LibraryPosition;
@@ -52,15 +53,9 @@ impl Game {
         if from_top == 0 {
             return;
         }
-        let Some(idx) = self.players[seat]
-            .library
-            .runs
-            .iter()
-            .position(|g| g.id == landed)
-        else {
+        let Some(group) = self.take_one_card_from_library_run(seat, landed) else {
             return;
         };
-        let group: Group = self.players[seat].library.runs.remove(idx);
         let rest = self.players[seat].library.total_count();
         let rest = rest.to_usize().unwrap_or(usize::MAX);
         if from_top >= rest {
@@ -90,5 +85,17 @@ impl Game {
             seen += size;
         }
         self.players[seat].library.runs.insert(at, group);
+    }
+
+    fn take_one_card_from_library_run(&mut self, seat: usize, run: GroupId) -> Option<Group> {
+        let size = self.players[seat].library.find(run)?.qty.clone();
+        let split_id = if size == Qty::ONE {
+            run
+        } else {
+            self.gen_group_id()
+        };
+        self.players[seat]
+            .library
+            .split_off(run, &Qty::ONE, split_id)
     }
 }
