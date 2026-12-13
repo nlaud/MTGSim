@@ -857,45 +857,41 @@ function ActiveGameScreen({
     sockets.full = fullWs;
 
     fullWs.onmessage = (e) => {
-      try {
-        const msg = parseServerMessage(e.data as string);
-        if (msg.type === 'error') {
-          showRefusal(msg.message);
-          return;
-        }
-        if (msg.type !== 'fullView') {
-          return;
-        }
-        if (msg.decisionRequest?.kind !== 'chooseNamed') {
-          pendingNamedChoiceRef.current = false;
-          setNamedChoiceError(null);
-        }
-        receive('full', msg);
+      const msg = parseServerMessage(e.data as string);
+      if (msg.type === 'error') {
+        showRefusal(msg.message);
+        return;
+      }
+      if (msg.type !== 'fullView') {
+        return;
+      }
+      if (msg.decisionRequest?.kind !== 'chooseNamed') {
+        pendingNamedChoiceRef.current = false;
+        setNamedChoiceError(null);
+      }
+      receive('full', msg);
 
-        for (let s = 0; s < msg.view.players.length; s++) {
-          if (sockets.seats.has(s)) {
-            continue;
-          }
-          const seatWs = openGameSocket(gameId, s);
-          sockets.seats.set(s, seatWs);
-          seatWs.onmessage = (event) => {
-            try {
-              const sMsg = parseServerMessage(event.data as string);
-              if (sMsg.type === 'error') {
-                showRefusal(sMsg.message);
-                return;
-              }
-              if (sMsg.type === 'seatView') {
-                if (sMsg.decisionRequest?.kind !== 'chooseNamed') {
-                  pendingNamedChoiceRef.current = false;
-                  setNamedChoiceError(null);
-                }
-                receive(s, sMsg);
-              }
-            } catch {}
-          };
+      for (let s = 0; s < msg.view.players.length; s++) {
+        if (sockets.seats.has(s)) {
+          continue;
         }
-      } catch {}
+        const seatWs = openGameSocket(gameId, s);
+        sockets.seats.set(s, seatWs);
+        seatWs.onmessage = (event) => {
+          const sMsg = parseServerMessage(event.data as string);
+          if (sMsg.type === 'error') {
+            showRefusal(sMsg.message);
+            return;
+          }
+          if (sMsg.type === 'seatView') {
+            if (sMsg.decisionRequest?.kind !== 'chooseNamed') {
+              pendingNamedChoiceRef.current = false;
+              setNamedChoiceError(null);
+            }
+            receive(s, sMsg);
+          }
+        };
+      }
     };
 
     fullWs.onerror = () => {
