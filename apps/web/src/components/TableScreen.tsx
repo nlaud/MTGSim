@@ -63,7 +63,7 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
-import { DialogOpenContext } from './table/dialogOpen';
+import { CloseZoomOnDialogContext } from './table/closeZoomOnDialog';
 import { cardIdsOfRequest, cardPicture } from './table/cardPicture';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
@@ -1934,7 +1934,7 @@ function ActiveGameScreen({
   );
 
   return (
-    <DialogOpenContext value={closeZoom}>
+    <CloseZoomOnDialogContext value={closeZoom}>
       <div
         className="table-screen"
         role="region"
@@ -2701,7 +2701,7 @@ function ActiveGameScreen({
           />
         )}
       </div>
-    </DialogOpenContext>
+    </CloseZoomOnDialogContext>
   );
 }
 
