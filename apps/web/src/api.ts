@@ -1,3 +1,4 @@
+import { ignoreFailure } from './ignoreFailure';
 import type { TokenArtResponse } from './generated/TokenArtResponse';
 import type { TokenDef } from './generated/TokenDef';
 import type { ClientMessage } from './generated/ClientMessage';
@@ -195,7 +196,7 @@ export async function deleteDeck(slug: string): Promise<void> {
   }
 }
 
-const IMAGE_URL_VERSION = 2;
+const IMAGE_CACHE_BUST_VERSION = 2;
 
 export function cardImageUrl(
   printingId: string,
@@ -203,7 +204,7 @@ export function cardImageUrl(
   size: 'grid' | 'display' | 'full' | 'art',
 ): string {
   const path = `/api/images/${encodeURIComponent(printingId)}/${face.toString()}/${size}`;
-  return `${path}?v=${IMAGE_URL_VERSION.toString()}`;
+  return `${path}?v=${IMAGE_CACHE_BUST_VERSION.toString()}`;
 }
 
 export async function createGame(req: CreateGameRequest): Promise<string> {
@@ -272,11 +273,9 @@ export class ApiError extends Error {
 }
 
 async function failure(what: string, response: Response): Promise<ApiError> {
-  let detail = '';
-  try {
-    const body = (await response.json()) as { error?: string };
-    detail = body.error ? ` - ${body.error}` : '';
-  } catch {}
+  const body = (await response.json().catch(ignoreFailure)) as
+    { error?: string } | null | undefined;
+  const detail = body?.error ? ` - ${body.error}` : '';
   return new ApiError(`${what}: HTTP ${response.status.toString()}${detail}`, response.status);
 }
 
