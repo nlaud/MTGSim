@@ -112,7 +112,12 @@ import {
   useFullControl,
 } from './table/priority';
 import type { DoorAction } from './table/BattlefieldTile';
-import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
+import {
+  canShowEachCard,
+  orderMatchesHand,
+  reconcileHandOrder,
+  type HandCardKey,
+} from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
@@ -169,7 +174,7 @@ interface Batch {
 }
 
 interface PendingMove {
-  key: string;
+  key: HandCardKey;
   seat: number;
   cardId: string;
   afterIndex: number;
@@ -357,9 +362,9 @@ function ActiveGameScreen({
   };
   const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
 
-  const [handOrders, setHandOrders] = useState<ReadonlyMap<number, string[]>>(new Map());
-  const handOrdersRef = useRef<ReadonlyMap<number, string[]>>(new Map());
-  const leavingKeysRef = useRef<Record<number, Set<string>>>({});
+  const [handOrders, setHandOrders] = useState<ReadonlyMap<number, HandCardKey[]>>(new Map());
+  const handOrdersRef = useRef<ReadonlyMap<number, HandCardKey[]>>(new Map());
+  const leavingKeysRef = useRef<Record<number, Set<HandCardKey>>>({});
   const nextCardSerialRef = useRef(0);
 
   const syncHandOrders = useCallback((view: FullView | SeatView) => {
@@ -374,7 +379,7 @@ function ActiveGameScreen({
       if (orderMatchesHand(previous, groups)) {
         continue;
       }
-      const leaving = leavingKeysRef.current[player.seat] ?? new Set<string>();
+      const leaving = leavingKeysRef.current[player.seat] ?? new Set<HandCardKey>();
       const next = reconcileHandOrder(previous, groups, leaving, () => nextCardSerialRef.current++);
       if (next) {
         orders.set(player.seat, next);
@@ -390,12 +395,12 @@ function ActiveGameScreen({
     }
   }, []);
 
-  const reorderHand = (seat: number, order: string[]) => {
+  const reorderHand = (seat: number, order: HandCardKey[]) => {
     handOrdersRef.current = new Map(handOrdersRef.current).set(seat, order);
     setHandOrders(handOrdersRef.current);
   };
 
-  const markCardsLeaving = (seat: number, keys: string[]) => {
+  const markCardsLeaving = (seat: number, keys: HandCardKey[]) => {
     leavingKeysRef.current[seat] = new Set([...(leavingKeysRef.current[seat] ?? []), ...keys]);
   };
 
@@ -747,7 +752,7 @@ function ActiveGameScreen({
       if (before && after) {
         const draws = findDraws(before, after);
         if (draws.length > 0) {
-          const newKeys: Record<number, string[]> = {};
+          const newKeys: Record<number, HandCardKey[]> = {};
           for (const draw of draws) {
             const old = new Set(ordersBefore.get(draw.seat) ?? []);
             newKeys[draw.seat] = (handOrdersRef.current.get(draw.seat) ?? []).filter(
@@ -1018,7 +1023,7 @@ function ActiveGameScreen({
     sendDecision({ action: 'passPriority' });
   };
 
-  const handlePlayLand = (groupId: GroupId, cardKey: string | null) => {
+  const handlePlayLand = (groupId: GroupId, cardKey: HandCardKey | null) => {
     const kind = viewerHand?.find((g) => g.id === groupId)?.state.kind;
     if (cardKey !== null && kind?.kind === 'card' && fullView) {
       pendingMoveRef.current = {

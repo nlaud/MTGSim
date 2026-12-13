@@ -7,14 +7,14 @@ const SLIDE_MS = 150;
 const OUT_MARGIN_PX = 8;
 const DROPPED_MS = 500;
 
-interface DragState {
-  key: string;
-  draft: string[];
+interface DragState<K> {
+  key: K;
+  draft: K[];
   out: boolean;
 }
 
-interface PressState {
-  key: string;
+interface PressState<K> {
+  key: K;
   startX: number;
   startY: number;
   grabX: number;
@@ -22,11 +22,11 @@ interface PressState {
   handTop: number;
 }
 
-interface HandDragOptions {
-  order: string[] | null;
-  onReorder?: ((order: string[]) => void) | undefined;
+interface HandDragOptions<K> {
+  order: K[] | null;
+  onReorder?: ((order: K[]) => void) | undefined;
   onDragStart: () => void;
-  onDropOut: (key: string, timeStamp: number) => void;
+  onDropOut: (key: K, timeStamp: number) => void;
 }
 
 function openHandTop(card: HTMLElement): number {
@@ -37,25 +37,30 @@ function openHandTop(card: HTMLElement): number {
 
 // The pointer is followed on the window, not through pointer capture: the live reorder
 // moves the dragged card's element, and moving an element drops its capture.
-export function useHandDrag({ order, onReorder, onDragStart, onDropOut }: HandDragOptions) {
-  const [drag, setDragState] = useState<DragState | null>(null);
-  const dragRef = useRef<DragState | null>(null);
+export function useHandDrag<K extends string>({
+  order,
+  onReorder,
+  onDragStart,
+  onDropOut,
+}: HandDragOptions<K>) {
+  const [drag, setDragState] = useState<DragState<K> | null>(null);
+  const dragRef = useRef<DragState<K> | null>(null);
   const orderRef = useRef(order);
   const onReorderRef = useRef(onReorder);
   const onDragStartRef = useRef(onDragStart);
   const onDropOutRef = useRef(onDropOut);
-  const cardRefs = useRef(new Map<string, HTMLElement>());
-  const press = useRef<PressState | null>(null);
+  const cardRefs = useRef(new Map<K, HTMLElement>());
+  const press = useRef<PressState<K> | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const ghost = useRef<HTMLElement | null>(null);
   const suppressClick = useRef(false);
-  const firstLefts = useRef<Map<string, number> | null>(null);
-  const slides = useRef(new Map<string, Animation>());
-  const focusKey = useRef<string | null>(null);
+  const firstLefts = useRef<Map<K, number> | null>(null);
+  const slides = useRef(new Map<K, Animation>());
+  const focusKey = useRef<K | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
 
   const snapshotPositions = () => {
-    const lefts = new Map<string, number>();
+    const lefts = new Map<K, number>();
     for (const [key, el] of cardRefs.current) {
       lefts.set(key, el.getBoundingClientRect().left);
     }
@@ -92,12 +97,12 @@ export function useHandDrag({ order, onReorder, onDragStart, onDropOut }: HandDr
     ghost.current.style.transform = `translate(${x.toString()}px, ${y.toString()}px) scale(1.06)`;
   };
 
-  const setDrag = (next: DragState | null) => {
+  const setDrag = (next: DragState<K> | null) => {
     dragRef.current = next;
     setDragState(next);
   };
 
-  const placeDragged = (key: string) => {
+  const placeDragged = (key: K) => {
     const el = cardRefs.current.get(key);
     if (!el || !press.current) {
       return;
@@ -229,7 +234,7 @@ export function useHandDrag({ order, onReorder, onDragStart, onDropOut }: HandDr
     [],
   );
 
-  const cardProps = (key: string) => ({
+  const cardProps = (key: K) => ({
     ref: (el: HTMLElement | null) => {
       if (el) {
         cardRefs.current.set(key, el);
