@@ -71,6 +71,20 @@ impl PendingTrigger {
     }
 }
 
+/// The "at the beginning of" patterns a step matches: its own, and "first" or "second main
+/// phase" for a main phase.
+#[derive(Clone, Copy)]
+struct StepPatterns {
+    step: StepPattern,
+    ordinal: Option<StepPattern>,
+}
+
+impl StepPatterns {
+    fn matches(self, pattern: StepPattern) -> bool {
+        pattern == self.step || Some(pattern) == self.ordinal
+    }
+}
+
 /// A triggered ability of a permanent, with the object that granted it and the copy effect
 /// that gave it, when there is one.
 pub(crate) struct BattlefieldTrigger {
@@ -386,8 +400,17 @@ impl Game {
         } else {
             None
         };
-        let step_matches = |p: StepPattern| p == step_pattern || Some(p) == ordinal_pattern;
+        let patterns = StepPatterns {
+            step: step_pattern,
+            ordinal: ordinal_pattern,
+        };
+        self.battlefield_step_triggers(patterns);
+        self.off_battlefield_step_triggers(step_pattern);
+        self.delayed_step_triggers(patterns);
+        self.granted_step_triggers(patterns);
+    }
 
+    fn battlefield_step_triggers(&mut self, patterns: StepPatterns) {
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, pile) = {
                 let g = &self.battlefield.groups[g_idx];
@@ -407,7 +430,7 @@ impl Game {
                     whose,
                 } = &ta.trigger
                 {
-                    if step_matches(*p_step)
+                    if patterns.matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
                         self.try_add_pending_trigger(
@@ -425,7 +448,9 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn off_battlefield_step_triggers(&mut self, step_pattern: StepPattern) {
         for src in self.off_battlefield_trigger_sources() {
             for (ab_idx, ta) in &src.abilities {
                 if let Trigger::Phase {
@@ -449,7 +474,9 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn delayed_step_triggers(&mut self, patterns: StepPatterns) {
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
             if let Trigger::Phase {
@@ -457,7 +484,7 @@ impl Game {
                 whose,
             } = &dt.ability.trigger
             {
-                if step_matches(*p_step)
+                if patterns.matches(*p_step)
                     && self.matches_player_filter(whose, dt.controller, self.active_player)
                 {
                     fired_delayed.push((idx, dt.clone()));
@@ -486,7 +513,9 @@ impl Game {
                 pt.granter = dt.granter;
             }
         }
+    }
 
+    fn granted_step_triggers(&mut self, patterns: StepPatterns) {
         let mut fired_granted = Vec::new();
         for gt in &self.granted_triggers {
             if let Some(g) = self.battlefield.find(gt.target) {
@@ -500,7 +529,7 @@ impl Game {
                     whose,
                 } = &gt.ability.trigger
                 {
-                    if step_matches(*p_step)
+                    if patterns.matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
                         fired_granted.push((gt.target, cid, gt.ability.clone(), ctrl, gt.granter));
@@ -539,6 +568,13 @@ impl Game {
         left: &[(GroupId, Qty)],
         once: &mut HashSet<OnceKey>,
     ) {
+        self.battlefield_event_triggers(event, once);
+        self.off_battlefield_event_triggers(event, once);
+        self.left_battlefield_event_triggers(event, left, once);
+        self.delayed_event_triggers(event);
+    }
+
+    fn battlefield_event_triggers(&mut self, event: &GameEvent, once: &mut HashSet<OnceKey>) {
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, state, qty) = {
                 let g = &self.battlefield.groups[g_idx];
@@ -582,7 +618,9 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn off_battlefield_event_triggers(&mut self, event: &GameEvent, once: &mut HashSet<OnceKey>) {
         for src in self.off_battlefield_trigger_sources() {
             for (ab_idx, ta) in &src.abilities {
                 if src.zone == ZoneId::Stack
@@ -613,7 +651,16 @@ impl Game {
                 }
             }
         }
+    }
 
+    /// Leaves-the-battlefield abilities look back at the objects as they last existed on the
+    /// battlefield (rule 603.10a).
+    fn left_battlefield_event_triggers(
+        &mut self,
+        event: &GameEvent,
+        left: &[(GroupId, Qty)],
+        once: &mut HashSet<OnceKey>,
+    ) {
         let lki_object = match &event.kind {
             GameEventKind::ZoneChange { object, from, .. } if *from == ZoneId::Battlefield => {
                 Some(*object)
@@ -716,7 +763,9 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn delayed_event_triggers(&mut self, event: &GameEvent) {
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
             if self.players[dt.controller].lost {

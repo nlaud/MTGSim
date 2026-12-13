@@ -287,7 +287,7 @@ impl Game {
     }
 
     /// Exiles what is still controlled by a player who left the game (rule 800.4a).
-    fn exile_permanents_of_players_who_left(&mut self) -> bool {
+    pub(crate) fn exile_permanents_of_players_who_left(&mut self) -> bool {
         let leftover: Vec<GroupId> = self
             .battlefield
             .groups
