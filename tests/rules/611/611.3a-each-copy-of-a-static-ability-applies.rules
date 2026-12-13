@@ -8,6 +8,7 @@ card "Test Chief" {1}{G} Creature - Elf 1/1: Other creatures you control get +1/
 card "Test Elder" {1}{G} Creature - Elf 1/1: Creatures you control get +1/+1.
 card "Test Loner" {1}{G} Creature - Elf 1/1: ~ gets +2/+0.
 card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Kin" {1}{G} Creature - Elf 1/1: Other creatures you control with the same name as ~ get +1/+1.
 card "Test Guide" {1} Artifact: Giant spells you cast cost {1} less to cast.
 card "Test Toll" {1} Artifact: Creature spells cost {1} more to cast.
 card "Test Giant" {3}{G} Creature - Giant 4/4
@@ -25,6 +26,12 @@ test "two copies of a creature that helps other creatures help each other"
     given turn 1 main1, seat 1
     then seat 1 Test Chief is 2/2
     and seat 1 Test Bear is 4/4
+
+test "two copies of a creature that helps others with its name help each other"
+    given seat 1 battlefield: Test Kin x2, Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 Test Kin is 2/2
+    and seat 1 Test Bear is 2/2
 
 test "three copies of a creature that helps every creature also help themselves"
     given seat 1 battlefield: Test Elder x3

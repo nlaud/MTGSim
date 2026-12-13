@@ -1,5 +1,6 @@
 use crate::game::*;
 use crate::keywords::*;
+use crate::layers::FilterSource;
 use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use mtg_ir::obj_ref::Value;
 use mtg_ir::target::TargetFilter;
@@ -31,13 +32,14 @@ impl Game {
         chars: &crate::continuous::ComputedCharacteristics,
         group: &Group,
         filter: &Filter,
-        source: GroupId,
+        source: impl Into<FilterSource>,
         viewer: usize,
     ) -> bool {
-        let source_name = if source == group.id {
+        let source = source.into();
+        let source_name = if source.group() == group.id {
             chars.name_key()
         } else {
-            self.source_name_key(source)
+            self.source_name_key(source.group())
         };
         crate::layers::chars_match_filter(
             chars,
@@ -59,11 +61,11 @@ impl Game {
         &self,
         group: &Group,
         filter: &Filter,
-        source_id: GroupId,
+        source: impl Into<FilterSource>,
         viewer: usize,
     ) -> bool {
         let chars = self.compute_characteristics(group);
-        self.chars_match(&chars, group, filter, source_id, viewer)
+        self.chars_match(&chars, group, filter, source, viewer)
     }
 
     pub(crate) fn static_copies_on(
@@ -73,17 +75,22 @@ impl Game {
         source: &Group,
         viewer: usize,
     ) -> u32 {
-        let hits = |id| self.matches_static_ability_filter(group, filter, id, viewer);
+        let hits =
+            |from: FilterSource| self.matches_static_ability_filter(group, filter, from, viewer);
         let pile = source.copies() as u32;
         if group.id != source.id {
-            return if hits(source.id) { pile } else { 0 };
+            return if hits(FilterSource::Object(source.id)) {
+                pile
+            } else {
+                0
+            };
         }
-        let others = if pile > 1 && hits(crate::layers::ANOTHER_OF_PILE) {
+        let others = if pile > 1 && hits(FilterSource::OtherOfPile(source.id)) {
             pile - 1
         } else {
             0
         };
-        u32::from(hits(source.id)) + others
+        u32::from(hits(FilterSource::Object(source.id))) + others
     }
 
     pub fn state_matches_filter(

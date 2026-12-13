@@ -1,6 +1,5 @@
 use crate::events::{CombatDamageTarget, GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
-use crate::layers::ANOTHER_OF_PILE;
 use crate::object::{AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
@@ -236,6 +235,8 @@ impl ResolutionContext {
         }
     }
 }
+
+const ANOTHER_OF_PILE: GroupId = GroupId(u64::MAX);
 
 impl Game {
     pub(crate) fn pile_event_triggers(

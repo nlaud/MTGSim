@@ -1378,14 +1378,32 @@ pub fn matches_record_filter(
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
 ) -> bool {
+    record_filter_matches(
+        rec,
+        FilterSource::Object(rec.source),
+        group,
+        current_chars,
+        battlefield,
+    )
+}
+
+fn record_filter_matches(
+    rec: &ContinuousEffectRecord,
+    source: FilterSource,
+    group: &Group,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) -> bool {
     if let Some(ref filter) = rec.filter {
         if let Some(chars) = current_chars.get(&group.id) {
-            let src_key = current_chars.get(&rec.source).and_then(|s| s.name_key());
+            let src_key = current_chars
+                .get(&source.group())
+                .and_then(|s| s.name_key());
             chars_match_filter(
                 chars,
                 group,
                 filter,
-                rec.source,
+                source,
                 src_key.as_deref(),
                 rec.controller,
                 battlefield,
@@ -1417,11 +1435,13 @@ fn record_copies_on(
     if group.id != rec.source {
         return if matches { source_pile } else { 0 };
     }
-    let another = ContinuousEffectRecord {
-        source: ANOTHER_OF_PILE,
-        ..rec.clone()
-    };
-    let others = if matches_record_filter(&another, group, current_chars, battlefield) {
+    let others = if record_filter_matches(
+        rec,
+        FilterSource::OtherOfPile(rec.source),
+        group,
+        current_chars,
+        battlefield,
+    ) {
         source_pile - 1
     } else {
         0
@@ -1429,7 +1449,25 @@ fn record_copies_on(
     i32::from(matches) + others
 }
 
-pub(crate) const ANOTHER_OF_PILE: GroupId = GroupId(u64::MAX);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterSource {
+    Object(GroupId),
+    OtherOfPile(GroupId),
+}
+
+impl FilterSource {
+    pub fn group(self) -> GroupId {
+        match self {
+            Self::Object(id) | Self::OtherOfPile(id) => id,
+        }
+    }
+}
+
+impl From<GroupId> for FilterSource {
+    fn from(id: GroupId) -> Self {
+        Self::Object(id)
+    }
+}
 
 const MAX_GRANTED_COPIES: i32 = 64;
 
@@ -1470,13 +1508,15 @@ pub fn chars_match_filter(
     chars: &ComputedCharacteristics,
     group: &Group,
     filter: &Filter,
-    source_id: GroupId,
+    source: impl Into<FilterSource>,
     source_name_key: Option<&str>,
     viewer: usize,
     battlefield: &[Group],
 ) -> bool {
+    let source = source.into();
+    let source_id = source.group();
     match filter {
-        Filter::SelfRef => group.id == source_id,
+        Filter::SelfRef => source == FilterSource::Object(group.id),
         Filter::Attacking => group.state.attacking.is_some(),
         Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
         Filter::ChosenColor => match battlefield
@@ -1529,7 +1569,7 @@ pub fn chars_match_filter(
                 chars,
                 group,
                 f,
-                source_id,
+                source,
                 source_name_key,
                 viewer,
                 battlefield,
@@ -1540,7 +1580,7 @@ pub fn chars_match_filter(
                 chars,
                 group,
                 f,
-                source_id,
+                source,
                 source_name_key,
                 viewer,
                 battlefield,
@@ -1550,7 +1590,7 @@ pub fn chars_match_filter(
             chars,
             group,
             inner,
-            source_id,
+            source,
             source_name_key,
             viewer,
             battlefield,
