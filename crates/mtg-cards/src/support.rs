@@ -25,11 +25,12 @@ impl SupportStatus {
         }
     }
 
+    pub fn overridden() -> Self {
+        SupportStatus::Partial("Card uses an override".to_string())
+    }
+
     pub fn uses_override(&self) -> bool {
-        match self {
-            SupportStatus::Partial(reason) => reason.to_lowercase().contains("override"),
-            _ => false,
-        }
+        *self == Self::overridden()
     }
 }
 

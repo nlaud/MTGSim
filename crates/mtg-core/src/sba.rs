@@ -326,11 +326,10 @@ impl Game {
                 changed = true;
             }
 
-            if self.settle_combat_entries() {
-                if self.pending_request.is_some() {
-                    return None;
-                }
-                changed = true;
+            match self.settle_combat_entries() {
+                crate::combat_entry::CombatEntrySettling::Asked => return None,
+                crate::combat_entry::CombatEntrySettling::Changed => changed = true,
+                crate::combat_entry::CombatEntrySettling::Unchanged => {}
             }
 
             self.settle_library_top_identity();

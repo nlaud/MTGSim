@@ -317,6 +317,12 @@ fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
     Some(matching)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Payment {
+    Paid,
+    ByHand,
+}
+
 impl Game {
     pub(crate) fn payable_by_hand(
         &self,
@@ -746,13 +752,13 @@ impl Game {
         seat: usize,
         cost: &ManaCost,
         action: Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         if std::mem::take(&mut self.cost_prepaid) {
-            return Ok(true);
+            return Ok(Payment::Paid);
         }
         if self.can_auto_pay(seat, cost, None) {
             self.auto_pay_mana(seat, cost, &[])?;
-            return Ok(true);
+            return Ok(Payment::Paid);
         }
         if !self.can_afford(seat, cost) {
             return Err(DecisionError::InvalidDecision(
@@ -775,7 +781,7 @@ impl Game {
         });
         self.decision_log.push(action);
         self.continue_payment()?;
-        Ok(false)
+        Ok(Payment::ByHand)
     }
 
     pub(crate) fn finish_paid_action(&mut self, paid: PaidAction) -> Result<(), DecisionError> {

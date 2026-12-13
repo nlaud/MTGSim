@@ -2,6 +2,7 @@ use crate::catalog::CardDef;
 use crate::decision::{DecisionError, DecisionRequest, PriorityAction, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::mana_by_hand::Payment;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -13,6 +14,11 @@ use mtg_ir::effect::{Effect, ManifestKind};
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::CounterKind;
 use std::sync::LazyLock;
+
+pub(crate) struct TurnUpCost {
+    pub mana: ManaCost,
+    pub adds_p1p1_counter: bool,
+}
 
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down card";
 
@@ -45,7 +51,7 @@ impl CardDef {
 }
 
 impl Game {
-    pub(crate) fn turn_up_cost(&self, gid: GroupId) -> Option<(ManaCost, bool)> {
+    pub(crate) fn turn_up_cost(&self, gid: GroupId) -> Option<TurnUpCost> {
         let group = self.battlefield.find(gid)?;
         if !group.state.face_down {
             return None;
@@ -54,13 +60,26 @@ impl Game {
         let face = def.faces.first().unwrap_or(&def.face);
         for cost in &face.alternative_costs {
             match cost {
-                Cost::Morph(mc) | Cost::Disguise(mc) => return Some((mc.clone(), false)),
-                Cost::Megamorph(mc) => return Some((mc.clone(), true)),
+                Cost::Morph(mc) | Cost::Disguise(mc) => {
+                    return Some(TurnUpCost {
+                        mana: mc.clone(),
+                        adds_p1p1_counter: false,
+                    });
+                }
+                Cost::Megamorph(mc) => {
+                    return Some(TurnUpCost {
+                        mana: mc.clone(),
+                        adds_p1p1_counter: true,
+                    });
+                }
                 _ => {}
             }
         }
         if group.state.manifested && face.card_types.contains(&CardType::Creature) {
-            return face.mana_cost.clone().map(|c| (c, false));
+            return face.mana_cost.clone().map(|mana| TurnUpCost {
+                mana,
+                adds_p1p1_counter: false,
+            });
         }
         None
     }
@@ -72,7 +91,7 @@ impl Game {
             .filter(|g| g.state.face_down && self.effective_controller(g) == seat)
             .filter(|g| {
                 self.turn_up_cost(g.id)
-                    .is_some_and(|(cost, _)| self.can_afford(seat, &cost))
+                    .is_some_and(|cost| self.can_afford(seat, &cost.mana))
             })
             .map(|g| PriorityAction::Special {
                 group_id: g.id,
@@ -100,15 +119,17 @@ impl Game {
         &mut self,
         seat: usize,
         gid: GroupId,
-    ) -> Result<bool, DecisionError> {
-        let (cost, megamorph) = self
+    ) -> Result<Payment, DecisionError> {
+        let cost = self
             .turn_up_cost(gid)
             .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-        if !self.pay_for_special(seat, &cost, gid, SpecialActionKind::TurnFaceUp)? {
-            return Ok(false);
+        if self.pay_for_special(seat, &cost.mana, gid, SpecialActionKind::TurnFaceUp)?
+            == Payment::ByHand
+        {
+            return Ok(Payment::ByHand);
         }
-        self.turn_face_up(gid, &Qty::ONE, megamorph);
-        Ok(true)
+        self.turn_face_up(gid, &Qty::ONE, cost.adds_p1p1_counter);
+        Ok(Payment::Paid)
     }
 
     pub(crate) fn turn_face_up(&mut self, gid: GroupId, qty: &Qty, megamorph: bool) {

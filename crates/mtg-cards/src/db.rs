@@ -877,9 +877,9 @@ impl CardDatabase {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
                                 return Ok((
                                     face,
-                                    SupportStatus::Partial(
-                                        reason
-                                            .unwrap_or_else(|| "Card uses an override".to_string()),
+                                    reason.map_or_else(
+                                        SupportStatus::overridden,
+                                        SupportStatus::Partial,
                                     ),
                                 ));
                             }
@@ -895,10 +895,7 @@ impl CardDatabase {
                                     )
                                     .unwrap_or_else(|_| oracle_id.to_string());
                                 override_face.name = name;
-                                return Ok((
-                                    override_face,
-                                    SupportStatus::Partial("Card uses an override".to_string()),
-                                ));
+                                return Ok((override_face, SupportStatus::overridden()));
                             }
                             let face = serde_json::from_str::<mtg_ir::CardFace>(&face_json)
                                 .unwrap_or_else(|_| mtg_ir::CardFace::inert(oracle_id));
@@ -990,13 +987,9 @@ impl CardDatabase {
                 Err(e) => {
                     if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
                         override_face.name = detail.name.clone();
-                        let reason = "Card uses an override".to_string();
-                        (
-                            override_face,
-                            SupportStatus::Partial(reason.clone()),
-                            "partial",
-                            Some(reason),
-                        )
+                        let status = SupportStatus::overridden();
+                        let reason = status.reason().map(str::to_string);
+                        (override_face, status, "partial", reason)
                     } else {
                         let reason = readable_parse_error(&e);
                         let inert = inert_face_from_detail(&detail);
@@ -1223,7 +1216,7 @@ impl CardDatabase {
             } else if let Some(lack) = table_lack {
                 SupportStatus::Unimplemented(lack.message().to_string())
             } else if used_override {
-                SupportStatus::Partial("Card uses an override".to_string())
+                SupportStatus::overridden()
             } else {
                 SupportStatus::Implemented
             };

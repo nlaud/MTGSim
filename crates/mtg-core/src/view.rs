@@ -652,7 +652,7 @@ impl Game {
     fn show_face_down_to_controller(&self, g: &Group, viewer_seat: usize, view: &mut GroupView) {
         if g.state.face_down && self.effective_controller(g) == viewer_seat {
             view.state.kind = Some(g.state.kind.clone());
-            view.state.turn_up_cost = self.turn_up_cost(g.id).map(|(cost, _)| cost);
+            view.state.turn_up_cost = self.turn_up_cost(g.id).map(|cost| cost.mana);
         }
     }
 

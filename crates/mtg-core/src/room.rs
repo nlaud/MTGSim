@@ -1,6 +1,7 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::mana_by_hand::Payment;
 use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -115,16 +116,16 @@ impl Game {
                 "That special action is not legal now".to_string(),
             ));
         }
-        let done = match action {
+        let payment = match action {
             SpecialActionKind::UnlockDoor { door } => {
                 let cost = self
                     .unlock_cost(group_id, door)
                     .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-                let paid = self.pay_for_special(seat, &cost, group_id, action)?;
-                if paid {
+                let payment = self.pay_for_special(seat, &cost, group_id, action)?;
+                if payment == Payment::Paid {
                     self.unlock_door(group_id, door);
                 }
-                paid
+                payment
             }
             SpecialActionKind::TurnFaceUp => self.turn_face_up_by_cost(seat, group_id)?,
             SpecialActionKind::UseAbility { ability_index } => {
@@ -132,7 +133,7 @@ impl Game {
             }
             SpecialActionKind::EndEffect => self.end_effect_by_cost(seat, group_id)?,
         };
-        if done {
+        if payment == Payment::Paid {
             self.decision_log.push(Decision::Special {
                 group_id,
                 special: action,

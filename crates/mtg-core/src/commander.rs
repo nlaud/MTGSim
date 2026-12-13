@@ -1,6 +1,7 @@
 use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
+use crate::mana_by_hand::Payment;
 use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
@@ -277,7 +278,7 @@ impl Game {
         &mut self,
         seat: usize,
         group_id: GroupId,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         let card_id_check = self
             .outside_game
             .find(group_id)
@@ -293,8 +294,8 @@ impl Game {
             ));
         }
         let action = Decision::TakeCompanion { group_id };
-        if !self.pay_for_action(seat, &Self::companion_cost(), action)? {
-            return Ok(false);
+        if self.pay_for_action(seat, &Self::companion_cost(), action)? == Payment::ByHand {
+            return Ok(Payment::ByHand);
         }
         let Some(pos) = self
             .outside_game
@@ -318,7 +319,7 @@ impl Game {
             "Seat {} pays {{3}} and puts their companion {name} into their hand",
             seat + 1
         )));
-        Ok(true)
+        Ok(Payment::Paid)
     }
 
     pub fn commander_tax(&self, commander: usize) -> u32 {
@@ -851,7 +852,7 @@ impl Game {
                 "Cannot take the companion right now".to_string(),
             ));
         }
-        if self.take_companion(seat, group_id)? {
+        if self.take_companion(seat, group_id)? == Payment::Paid {
             self.decision_log.push(Decision::TakeCompanion { group_id });
         }
         Ok(())

@@ -3,6 +3,7 @@ use crate::decision::DecisionError;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest};
 use crate::game::*;
 use crate::keywords::{min_blockers, taps_on_attack};
+use crate::mana_by_hand::Payment;
 use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::turn::Step;
@@ -140,7 +141,7 @@ impl Game {
             }
         }
 
-        if !self.pay_attack_costs(&attacks)? {
+        if self.pay_attack_costs(&attacks)? == Payment::ByHand {
             return Ok(());
         }
 
@@ -349,7 +350,7 @@ impl Game {
         let action = Decision::DeclareBlockers {
             blocks: blocks.clone(),
         };
-        if !self.pay_block_costs(block_seat, block_cost, blocker_count, action)? {
+        if self.pay_block_costs(block_seat, block_cost, blocker_count, action)? == Payment::ByHand {
             return Ok(());
         }
 
