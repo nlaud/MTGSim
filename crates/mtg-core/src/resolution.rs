@@ -129,6 +129,28 @@ impl ResolutionContext {
         }
     }
 
+    fn claim_targets(&mut self, slots: usize) {
+        let start = self.target_cursor.min(self.targets.len());
+        let end = (start + slots).min(self.targets.len());
+        self.current_targets = (start..end)
+            .filter(|position| !self.is_illegal_target(*position))
+            .map(|position| self.targets[position])
+            .collect();
+        self.target_cursor += slots;
+    }
+
+    pub(crate) fn skip_targets(&mut self, slots: usize) {
+        self.target_cursor += slots;
+    }
+
+    pub(crate) fn unclaim_targets(&mut self, slots: usize) {
+        self.target_cursor = self.target_cursor.saturating_sub(slots);
+    }
+
+    pub(crate) fn claimed_from(&self, slots: usize) -> usize {
+        self.target_cursor.saturating_sub(slots)
+    }
+
     pub fn is_illegal_target(&self, position: usize) -> bool {
         self.illegal_targets.get(position).copied().unwrap_or(false)
     }
@@ -597,15 +619,8 @@ impl Game {
     ) {
         let mut step_res = StepResult::default();
 
-        if !matches!(eff, Effect::Modal(_) | Effect::UnlessPays { .. }) {
-            let slots = effect_target_slots(eff, self.players.len());
-            let start = context.target_cursor.min(context.targets.len());
-            let end = (start + slots).min(context.targets.len());
-            context.current_targets = (start..end)
-                .filter(|position| !context.is_illegal_target(*position))
-                .map(|position| context.targets[position])
-                .collect();
-            context.target_cursor += slots;
+        if !sub_effects_claim_targets(eff) {
+            context.claim_targets(effect_target_slots(eff, self.players.len()));
         }
 
         let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
@@ -670,7 +685,7 @@ impl Game {
             }
             Effect::DealDamageDivided { target, .. } => {
                 let slots = target.count.max(1) as usize;
-                let start = context.target_cursor.saturating_sub(slots);
+                let start = context.claimed_from(slots);
                 let source = context.source_permanent();
                 let deathtouch = self.source_has_deathtouch(source);
                 context.excess_damage = Qty::ZERO;
@@ -1170,7 +1185,7 @@ impl Game {
             } => {
                 let tc = context.trigger_context.clone().unwrap_or_default();
                 let after = context.target_cursor;
-                let start = after.saturating_sub(effect_target_slots(eff, self.players.len()));
+                let start = context.claimed_from(effect_target_slots(eff, self.players.len()));
                 if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
                     for sub in replacement {
                         context.target_cursor = start;
@@ -1264,7 +1279,7 @@ impl Game {
                         text: asker.text,
                     });
                 } else if *if_paid {
-                    context.target_cursor += effect_target_slots(effect, self.players.len());
+                    context.skip_targets(effect_target_slots(effect, self.players.len()));
                 } else {
                     self.execute_effect(effect, controller, context);
                 }
@@ -1855,8 +1870,7 @@ impl Game {
                             })
                             .collect();
                         let asker = self.stack_group_asker(context.source);
-                        let slots = effect_target_slots(eff, self.players.len());
-                        context.target_cursor = context.target_cursor.saturating_sub(slots);
+                        context.unclaim_targets(effect_target_slots(eff, self.players.len()));
                         self.pending_request = Some(DecisionRequest::ChooseNamed {
                             seat: controller,
                             object: context.source,
@@ -1939,8 +1953,7 @@ impl Game {
                     toughness_mod: i32::try_from(toughness_mod).unwrap_or(0),
                     keywords: Vec::new(),
                 };
-                let slots = effect_target_slots(&fixed, self.players.len());
-                context.target_cursor = context.target_cursor.saturating_sub(slots);
+                context.unclaim_targets(effect_target_slots(&fixed, self.players.len()));
                 self.execute_effect(&fixed, controller, context);
             }
             Effect::NoteAmount { value } => {
@@ -3248,6 +3261,10 @@ impl Game {
     }
 }
 
+fn sub_effects_claim_targets(effect: &Effect) -> bool {
+    matches!(effect, Effect::Modal(_) | Effect::UnlessPays { .. })
+}
+
 pub(crate) fn effect_target_slots(eff: &Effect, players: usize) -> usize {
     let Some(spec) = eff.target_spec() else {
         return 0;
@@ -3388,7 +3405,8 @@ impl Game {
                 if pay == res.context.unless_if_paid {
                     self.execute_effect(&effect, res.controller, &mut res.context);
                 } else {
-                    res.context.target_cursor += effect_target_slots(&effect, self.players.len());
+                    res.context
+                        .skip_targets(effect_target_slots(&effect, self.players.len()));
                 }
             }
             self.pending_resolution = Some(res);

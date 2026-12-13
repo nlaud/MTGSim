@@ -231,10 +231,7 @@ impl Game {
         let total_cnt = &cnt * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
         let chosen = if matches!(eff, Effect::CreateTokenCopyOfLastTarget { .. }) {
-            context
-                .targets
-                .get(context.target_cursor.saturating_sub(1))
-                .copied()
+            context.targets.get(context.claimed_from(1)).copied()
         } else {
             context.current_targets.first().copied()
         };
