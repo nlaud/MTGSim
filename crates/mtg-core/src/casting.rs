@@ -22,6 +22,18 @@ use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
+#[derive(Default)]
+struct CostChanges {
+    increases: ManaCost,
+    reductions: ManaCost,
+}
+
+pub(crate) struct CostSacrifices<'a> {
+    pub others: Vec<(GroupId, Qty)>,
+    pub granter: bool,
+    pub source: Option<(GroupId, &'a Qty)>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CostChoice {
     Settled,
@@ -168,136 +180,156 @@ impl Game {
             total = total.add(kc);
         }
 
-        let mut increases = ManaCost::default();
-        let mut reductions = ManaCost::default();
-
-        for rec in &self.continuous_effects {
-            if let Some(ref cond) = rec.condition
-                && !self.cost_condition_holds(cond, rec.controller, targets)
-            {
-                continue;
-            }
-            match &rec.modification {
-                ContinuousModification::CostIncrease(mc) => {
-                    if rec.controller == seat || rec.filter.is_none() {
-                        increases = increases.add(mc);
-                    }
-                }
-                ContinuousModification::CostReduction(mc) => {
-                    if rec.controller == seat || rec.filter.is_none() {
-                        reductions = reductions.add(mc);
-                    }
-                }
-                ContinuousModification::CostReductionGeneric(value) => {
-                    if rec.controller == seat || rec.filter.is_none() {
-                        reductions.generic +=
-                            self.generic_reduction(value, rec.controller, rec.source);
-                    }
-                }
-                _ => {}
-            }
-        }
-
         let cast_def = card_id.and_then(|id| self.catalog.get(id));
         let cast_face = cast_def
             .as_ref()
             .zip(card_id)
             .map(|(def, id)| self.cast_face(def, id));
-
+        let mut changes = CostChanges::default();
+        self.add_effect_cost_changes(&mut changes, seat, targets);
         if let Some(face) = cast_face {
-            for ab in &face.abilities {
-                let Ability::Static(sa) = ab else {
-                    continue;
-                };
-                if !matches!(sa.filter, Filter::SelfRef) {
-                    continue;
-                }
-                if let Some(ref cond) = sa.condition
-                    && !self.cost_condition_holds(cond, seat, targets)
-                {
-                    continue;
-                }
-                for m in &sa.modifications {
-                    match m {
-                        ContinuousModification::CostIncrease(mc) => {
-                            increases = increases.add(mc);
-                        }
-                        ContinuousModification::CostReduction(mc) => {
-                            reductions = reductions.add(mc);
-                        }
-                        ContinuousModification::CostReductionGeneric(value) => {
-                            reductions.generic += self.generic_reduction(value, seat, GroupId(0));
-                        }
-                        _ => {}
-                    }
-                }
-            }
+            self.add_own_cost_changes(&mut changes, face, seat, targets);
         }
+        let spell = card_id.zip(cast_face);
+        self.add_battlefield_cost_changes(&mut changes, seat, spell, x_val, targets);
 
-        for g in &self.battlefield.groups {
-            let ctrl = self.effective_controller(g);
-            let copies = g.copies() as u32;
-            if self.has_card_def(&g.state.kind) {
-                for ab in &self.abilities_in_play(g) {
-                    if let Ability::Static(sa) = ab {
-                        if let Some(ref cond) = sa.condition
-                            && !self.cost_condition_holds(cond, ctrl, targets)
-                        {
-                            continue;
-                        }
-                        let applies = match (card_id, cast_face, &sa.filter) {
-                            (Some(id), Some(face), filter)
-                                if !matches!(filter, Filter::SelfRef) =>
-                            {
-                                self.spell_matches(
-                                    id,
-                                    filter,
-                                    face,
-                                    &face.colors(),
-                                    ctrl == seat,
-                                    x_val,
-                                    g.state.chosen.as_ref(),
-                                )
-                            }
-                            _ => true,
-                        };
-                        if !applies {
-                            continue;
-                        }
-                        for m in &sa.modifications {
-                            match m {
-                                ContinuousModification::CostIncrease(mc) => {
-                                    increases = increases.add(&mc.times(copies));
-                                }
-                                ContinuousModification::CostReduction(mc) => {
-                                    if ctrl == seat {
-                                        reductions = reductions.add(&mc.times(copies));
-                                    }
-                                }
-                                ContinuousModification::CostReductionGeneric(value) => {
-                                    if ctrl == seat {
-                                        let each = self.generic_reduction(value, ctrl, g.id);
-                                        reductions.generic = reductions
-                                            .generic
-                                            .saturating_add(each.saturating_mul(copies));
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        total = total.add(&increases);
-        total = total.reduce(&reductions);
+        total = total.add(&changes.increases);
+        total = total.reduce(&changes.reductions);
         if let (Some(id), Some(face)) = (card_id, cast_face)
             && self.spends_mana_as_any_type(seat, id, face, x_val)
         {
             total = total.payable_with_any_type();
         }
         total
+    }
+
+    fn add_effect_cost_changes(
+        &self,
+        changes: &mut CostChanges,
+        seat: usize,
+        targets: Option<&[TargetChoice]>,
+    ) {
+        for rec in &self.continuous_effects {
+            if let Some(ref cond) = rec.condition
+                && !self.cost_condition_holds(cond, rec.controller, targets)
+            {
+                continue;
+            }
+            if rec.controller != seat && rec.filter.is_some() {
+                continue;
+            }
+            match &rec.modification {
+                ContinuousModification::CostIncrease(mc) => {
+                    changes.increases = changes.increases.add(mc);
+                }
+                ContinuousModification::CostReduction(mc) => {
+                    changes.reductions = changes.reductions.add(mc);
+                }
+                ContinuousModification::CostReductionGeneric(value) => {
+                    changes.reductions.generic +=
+                        self.generic_reduction(value, rec.controller, rec.source);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn add_own_cost_changes(
+        &self,
+        changes: &mut CostChanges,
+        face: &mtg_ir::card_face::CardFace,
+        seat: usize,
+        targets: Option<&[TargetChoice]>,
+    ) {
+        for ab in &face.abilities {
+            let Ability::Static(sa) = ab else {
+                continue;
+            };
+            if !matches!(sa.filter, Filter::SelfRef) {
+                continue;
+            }
+            if let Some(ref cond) = sa.condition
+                && !self.cost_condition_holds(cond, seat, targets)
+            {
+                continue;
+            }
+            for m in &sa.modifications {
+                match m {
+                    ContinuousModification::CostIncrease(mc) => {
+                        changes.increases = changes.increases.add(mc);
+                    }
+                    ContinuousModification::CostReduction(mc) => {
+                        changes.reductions = changes.reductions.add(mc);
+                    }
+                    ContinuousModification::CostReductionGeneric(value) => {
+                        changes.reductions.generic +=
+                            self.generic_reduction(value, seat, GroupId(0));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn add_battlefield_cost_changes(
+        &self,
+        changes: &mut CostChanges,
+        seat: usize,
+        spell: Option<(&str, &mtg_ir::card_face::CardFace)>,
+        x_val: u32,
+        targets: Option<&[TargetChoice]>,
+    ) {
+        for g in &self.battlefield.groups {
+            if !self.has_card_def(&g.state.kind) {
+                continue;
+            }
+            let ctrl = self.effective_controller(g);
+            let copies = g.copies() as u32;
+            for ab in &self.abilities_in_play(g) {
+                let Ability::Static(sa) = ab else {
+                    continue;
+                };
+                if let Some(ref cond) = sa.condition
+                    && !self.cost_condition_holds(cond, ctrl, targets)
+                {
+                    continue;
+                }
+                let applies = match spell {
+                    Some((id, face)) if !matches!(sa.filter, Filter::SelfRef) => self
+                        .spell_matches(
+                            id,
+                            &sa.filter,
+                            face,
+                            &face.colors(),
+                            ctrl == seat,
+                            x_val,
+                            g.state.chosen.as_ref(),
+                        ),
+                    _ => true,
+                };
+                if !applies {
+                    continue;
+                }
+                for m in &sa.modifications {
+                    match m {
+                        ContinuousModification::CostIncrease(mc) => {
+                            changes.increases = changes.increases.add(&mc.times(copies));
+                        }
+                        ContinuousModification::CostReduction(mc) if ctrl == seat => {
+                            changes.reductions = changes.reductions.add(&mc.times(copies));
+                        }
+                        ContinuousModification::CostReductionGeneric(value) if ctrl == seat => {
+                            let each = self.generic_reduction(value, ctrl, g.id);
+                            changes.reductions.generic = changes
+                                .reductions
+                                .generic
+                                .saturating_add(each.saturating_mul(copies));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
     }
 
     fn cost_condition_holds(
@@ -1737,16 +1769,7 @@ impl Game {
             }
         }
 
-        let keep_id = split_group.id;
-        let actual =
-            self.battlefield
-                .insert_at(place, split_group.state, qty.clone(), false, keep_id);
-        if tapped_for_cost {
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesTapped { object: actual },
-                qty: qty.clone(),
-            });
-        }
+        let actual = self.return_paying_source(split_group, place, &qty, tapped_for_cost);
         let mut station_power: Option<i64> = None;
         if let Some(power) = crew_power {
             let tapped_power = self.pay_crew(seat, actual, power)?;
@@ -1763,19 +1786,16 @@ impl Game {
             }
             other => self.bind_granter(other, &(&costs, &effects)),
         };
-        let mark = self.granter_move_mark(granter);
-        for (gid, q) in sacrifices {
-            self.sacrifice_permanent(gid, &q);
-        }
-        if sacrifices_granter && let Some(g) = granter {
-            self.sacrifice_permanent(g.group, &Qty::ONE);
-        }
         let source_group_id = actual;
         source_snapshot.old_group_id = actual;
-        if sacrificed {
-            self.sacrifice_permanent(actual, &qty);
-        }
-        self.follow_granter(&mut granter, mark);
+        self.sacrifice_for_costs(
+            &mut granter,
+            CostSacrifices {
+                others: sacrifices,
+                granter: sacrifices_granter,
+                source: sacrificed.then_some((actual, &qty)),
+            },
+        );
 
         let pending_activation = PendingActivation {
             source_group_id,
@@ -1814,6 +1834,46 @@ impl Game {
         }
 
         self.continue_payment()
+    }
+
+    pub(crate) fn return_paying_source(
+        &mut self,
+        source: crate::object::Group,
+        place: usize,
+        qty: &Qty,
+        tapped_for_cost: bool,
+    ) -> GroupId {
+        let keep_id = source.id;
+        let returned = self
+            .battlefield
+            .insert_at(place, source.state, qty.clone(), false, keep_id);
+        if tapped_for_cost {
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesTapped { object: returned },
+                qty: qty.clone(),
+            });
+        }
+        returned
+    }
+
+    pub(crate) fn sacrifice_for_costs(
+        &mut self,
+        granter: &mut Option<crate::granter::Granter>,
+        sacrifices: CostSacrifices,
+    ) {
+        let mark = self.granter_move_mark(*granter);
+        for (gid, q) in sacrifices.others {
+            self.sacrifice_permanent(gid, &q);
+        }
+        if sacrifices.granter
+            && let Some(g) = granter
+        {
+            self.sacrifice_permanent(g.group, &Qty::ONE);
+        }
+        if let Some((source, qty)) = sacrifices.source {
+            self.sacrifice_permanent(source, qty);
+        }
+        self.follow_granter(granter, mark);
     }
 
     pub(crate) fn sacrifice_options(

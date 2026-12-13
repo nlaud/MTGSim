@@ -1,4 +1,4 @@
-use crate::casting::CostChoice;
+use crate::casting::{CostChoice, CostSacrifices};
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest, PriorityAction};
 use crate::game::validate_color_choices;
@@ -316,16 +316,7 @@ impl Game {
             }
         }
 
-        let keep_id = split_group.id;
-        let source_now =
-            self.battlefield
-                .insert_at(place, split_group.state, qty.clone(), false, keep_id);
-        if tapped_for_cost {
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesTapped { object: source_now },
-                qty: qty.clone(),
-            });
-        }
+        let source_now = self.return_paying_source(split_group, place, &qty, tapped_for_cost);
         let mut granter = match granter {
             Some(g) if g.group == group_id => Some(crate::granter::Granter {
                 group: source_now,
@@ -333,17 +324,14 @@ impl Game {
             }),
             other => self.bind_granter(other, &effects),
         };
-        let mark = self.granter_move_mark(granter);
-        for (gid, q) in sacrifices {
-            self.sacrifice_permanent(gid, &q);
-        }
-        if sacrifices_granter && let Some(g) = granter {
-            self.sacrifice_permanent(g.group, &Qty::ONE);
-        }
-        if sacrificed {
-            self.sacrifice_permanent(source_now, &qty);
-        }
-        self.follow_granter(&mut granter, mark);
+        self.sacrifice_for_costs(
+            &mut granter,
+            CostSacrifices {
+                others: sacrifices,
+                granter: sacrifices_granter,
+                source: sacrificed.then_some((source_now, &qty)),
+            },
+        );
 
         let mut color_request = None;
         let mut extra_effects = Vec::new();
