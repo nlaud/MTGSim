@@ -24,6 +24,7 @@ impl Game {
                 continue;
             };
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Graveyard(owner),
                 to: ZoneId::Library(owner),

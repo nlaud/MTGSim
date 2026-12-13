@@ -592,6 +592,7 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     game.players[1].graveyard.push_top(grp);
 
     game.apply_and_execute_event(PendingEvent::ZoneChange {
+        under: None,
         object: card_id,
         from: ZoneId::Graveyard(1),
         to: ZoneId::Battlefield,

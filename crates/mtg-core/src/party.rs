@@ -106,6 +106,7 @@ impl Game {
                 let state_copy = group.state.clone();
                 self.record_battlefield_lki(gid, state_copy);
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
                     object: gid,
                     from: ZoneId::Battlefield,
                     to: ZoneId::Graveyard(owner),

@@ -590,6 +590,7 @@ impl Game {
                 from,
                 to,
                 qty,
+                ..
             }) => {
                 if move_it
                     && from == ZoneId::Battlefield
@@ -607,6 +608,7 @@ impl Game {
                         self.log_commander_to_command_zone(pending.seat, &name);
                     }
                     self.execute_event_after_command_zone_choice(PendingEvent::ZoneChange {
+                        under: None,
                         object,
                         from,
                         to,
@@ -619,6 +621,7 @@ impl Game {
                 if move_it {
                     self.log_commander_to_command_zone(pending.seat, &name);
                     self.apply_and_execute_event(PendingEvent::ZoneChange {
+                        under: None,
                         object: pending.object,
                         from: self.zone_of_object(pending.object),
                         to: ZoneId::Command,

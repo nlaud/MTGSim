@@ -229,6 +229,7 @@ impl Game {
         };
         for gid in cards {
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: crate::zone::ZoneId::Exile,
                 to: crate::zone::ZoneId::Battlefield,

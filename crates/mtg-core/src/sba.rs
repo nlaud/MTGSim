@@ -98,6 +98,7 @@ impl Game {
             let state = group.state.clone();
             self.record_battlefield_lki(gid, state.clone());
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: ZoneId::Graveyard(state.owner.0),
@@ -779,6 +780,7 @@ impl Game {
         for doomed in dying {
             outcome = SbaOutcome::Changed;
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: doomed.gid,
                 from: ZoneId::Battlefield,
                 to: ZoneId::Graveyard(doomed.state.owner.0),

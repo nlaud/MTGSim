@@ -178,6 +178,7 @@ fn rule_903_8_commander_tax_grows_with_each_cast() {
 
     let bf = battlefield_commander(&game, 0).unwrap();
     game.apply_and_execute_event(PendingEvent::ZoneChange {
+        under: None,
         object: bf,
         from: ZoneId::Battlefield,
         to: ZoneId::Hand(0),
@@ -211,6 +212,7 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
     cast_and_resolve(&mut game, gid);
     let bf = battlefield_commander(&game, 0).unwrap();
     game.apply_and_execute_event(PendingEvent::ZoneChange {
+        under: None,
         object: bf,
         from: ZoneId::Battlefield,
         to: ZoneId::Graveyard(0),
@@ -252,6 +254,7 @@ fn rule_903_9a_declining_leaves_the_commander_and_asks_once() {
     cast_and_resolve(&mut game, gid);
     let bf = battlefield_commander(&game, 0).unwrap();
     game.apply_and_execute_event(PendingEvent::ZoneChange {
+        under: None,
         object: bf,
         from: ZoneId::Battlefield,
         to: ZoneId::Exile,
@@ -288,6 +291,7 @@ fn rule_903_9b_commander_going_to_hand_or_library_may_go_to_the_command_zone() {
             ZoneId::Hand(0)
         };
         game.apply_and_execute_event(PendingEvent::ZoneChange {
+            under: None,
             object: bf,
             from: ZoneId::Battlefield,
             to,
@@ -326,6 +330,7 @@ fn rule_903_9b_commander_going_to_hand_or_library_may_go_to_the_command_zone() {
     cast_and_resolve(&mut game, gid);
     let bf = battlefield_commander(&game, 0).unwrap();
     game.apply_and_execute_event(PendingEvent::ZoneChange {
+        under: None,
         object: bf,
         from: ZoneId::Battlefield,
         to: ZoneId::Hand(0),

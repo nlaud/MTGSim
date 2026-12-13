@@ -44,6 +44,7 @@ impl Game {
         let gid = self.gen_group_id();
         self.command.insert(state, Qty::ONE, false, gid);
         self.apply_and_execute_event(PendingEvent::ZoneChange {
+            under: None,
             object: gid,
             from: ZoneId::Command,
             to: ZoneId::Battlefield,
@@ -57,6 +58,7 @@ impl Game {
             from,
             to,
             qty,
+            ..
         } = &event
         else {
             return event;
@@ -81,6 +83,7 @@ impl Game {
         });
         if is_attraction {
             PendingEvent::ZoneChange {
+                under: None,
                 object: *object,
                 from: *from,
                 to: ZoneId::Command,

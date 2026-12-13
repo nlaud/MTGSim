@@ -176,8 +176,18 @@ enum SpellExit {
     DidNotResolve,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MayAnswer {
+    NotAsked,
+    Accepted(GroupId),
+}
+
 impl Game {
     pub fn resolve_top_of_stack(&mut self) {
+        self.resolve_top_object(MayAnswer::NotAsked);
+    }
+
+    fn resolve_top_object(&mut self, may: MayAnswer) {
         let whole_pile = self.ready_top_of_stack();
         let Some(spell_group) = self.stack.runs.first().cloned() else {
             return;
@@ -186,7 +196,7 @@ impl Game {
         self.priority_player = Some(self.active_player);
 
         if matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
-            self.resolve_ability(spell_group, whole_pile);
+            self.resolve_ability(spell_group, whole_pile, may);
             return;
         }
 
@@ -234,6 +244,7 @@ impl Game {
         &mut self,
         spell_group: Group,
         whole_pile: Option<crate::ability_piles::WholePile>,
+        may: MayAnswer,
     ) {
         let ObjectKind::Ability(ref ab) = spell_group.state.kind else {
             return;
@@ -273,7 +284,7 @@ impl Game {
 
         if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
             && ta.optional
-            && self.optional_accepted.take() != Some(spell_group.id)
+            && may != MayAnswer::Accepted(spell_group.id)
         {
             let asker = self.stack_object_asker(&spell_group.state);
             self.pending_optional = Some(spell_group.id);
@@ -736,6 +747,7 @@ impl Game {
                     if let Some(gid) = found {
                         self.apply_and_execute_event(
                             crate::replacement::PendingEvent::ZoneChange {
+                                under: None,
                                 object: gid,
                                 from: ZoneId::Hand(p),
                                 to: ZoneId::Graveyard(p),
@@ -889,18 +901,15 @@ impl Game {
                                 types: None,
                             },
                         });
-                        if destination == ZoneId::Battlefield {
-                            self.entering_controller = Some(controller);
-                        }
                         self.apply_and_execute_event(
                             crate::replacement::PendingEvent::ZoneChange {
+                                under: (destination == ZoneId::Battlefield).then_some(controller),
                                 object: granter.group,
                                 from: granter.zone,
                                 to: destination,
                                 qty: Qty::ONE,
                             },
                         );
-                        self.entering_controller = None;
                     }
                 }
             }
@@ -951,10 +960,8 @@ impl Game {
                             types: None,
                         },
                     });
-                    if destination == ZoneId::Battlefield {
-                        self.entering_controller = Some(controller);
-                    }
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        under: (destination == ZoneId::Battlefield).then_some(controller),
                         object: gid,
                         from: ZoneId::Graveyard(owner),
                         to: destination,
@@ -966,7 +973,6 @@ impl Game {
                     {
                         self.modify_battlefield_state(landed, &Qty::ONE, |s| s.current_face = 1);
                     }
-                    self.entering_controller = None;
                 }
             }
             Effect::SetLife { player, value } => {
@@ -1007,34 +1013,36 @@ impl Game {
                     mtg_ir::zone::ZoneKind::Battlefield => ZoneId::Battlefield,
                     _ => ZoneId::Hand(seat),
                 };
-                self.enter_hold = destination == ZoneId::Battlefield;
-                for gid in ids {
-                    let Some((qty, state)) = self.players[seat]
-                        .graveyard
-                        .find(gid)
-                        .map(|g| (g.qty.clone(), g.state.clone()))
-                    else {
-                        continue;
-                    };
-                    step_res.objects.push(StepResultItem {
-                        group_id: gid,
-                        qty: qty.clone(),
-                        snapshot: ObjectSnapshot {
-                            old_group_id: gid,
-                            state,
-                            zone: ZoneId::Graveyard(seat),
-                            types: None,
-                        },
-                    });
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                        object: gid,
-                        from: ZoneId::Graveyard(seat),
-                        to: destination,
-                        qty,
-                    });
-                }
-                self.enter_hold = false;
-                self.resume_entering();
+                self.enter_together(|game| {
+                    for gid in ids {
+                        let Some((qty, state)) = game.players[seat]
+                            .graveyard
+                            .find(gid)
+                            .map(|g| (g.qty.clone(), g.state.clone()))
+                        else {
+                            continue;
+                        };
+                        step_res.objects.push(StepResultItem {
+                            group_id: gid,
+                            qty: qty.clone(),
+                            snapshot: ObjectSnapshot {
+                                old_group_id: gid,
+                                state,
+                                zone: ZoneId::Graveyard(seat),
+                                types: None,
+                            },
+                        });
+                        game.apply_and_execute_event(
+                            crate::replacement::PendingEvent::ZoneChange {
+                                under: None,
+                                object: gid,
+                                from: ZoneId::Graveyard(seat),
+                                to: destination,
+                                qty,
+                            },
+                        );
+                    }
+                });
             }
             Effect::PutTopOntoBattlefield { player } => {
                 for p in self.eval_context_player(player, controller, context) {
@@ -1042,6 +1050,7 @@ impl Game {
                         continue;
                     };
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        under: None,
                         object: top,
                         from: ZoneId::Library(p),
                         to: ZoneId::Battlefield,
@@ -3011,6 +3020,7 @@ impl Game {
                 snapshot: (**snap).clone(),
             });
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: zone,
                 to: ZoneId::Exile,
@@ -3066,6 +3076,7 @@ impl Game {
         if in_hand <= wanted {
             for (gid, qty) in groups {
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
                     object: gid,
                     from: ZoneId::Hand(seat),
                     to: ZoneId::Graveyard(seat),
@@ -3428,8 +3439,7 @@ impl Game {
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
         if accept {
-            self.optional_accepted = Some(ability);
-            self.resolve_top_of_stack();
+            self.resolve_top_object(MayAnswer::Accepted(ability));
         } else {
             self.stack.pop_top_group();
         }
@@ -3530,6 +3540,7 @@ impl Game {
         for (seat, cards) in chosen {
             for (gid, qty) in cards {
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
                     object: gid,
                     from: ZoneId::Hand(seat),
                     to: ZoneId::Graveyard(seat),

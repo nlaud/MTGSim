@@ -38,6 +38,7 @@ impl Game {
 
             let owner = state.owner.0;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: ZoneId::Graveyard(owner),

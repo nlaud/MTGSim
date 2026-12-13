@@ -156,6 +156,7 @@ impl Game {
                 Cost::PayLife(Value::Fixed(q)) => self.pay_life(seat, q),
                 Cost::ExileSelfFromGraveyard => {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        under: None,
                         object: activation.source_group_id,
                         from: ZoneId::Graveyard(seat),
                         to: ZoneId::Exile,

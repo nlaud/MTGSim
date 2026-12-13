@@ -49,6 +49,7 @@ impl Game {
             });
 
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: ZoneId::Exile,
@@ -73,6 +74,7 @@ impl Game {
             .collect();
         for (object, qty) in released {
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object,
                 from: ZoneId::Exile,
                 to: ZoneId::Battlefield,
@@ -179,6 +181,7 @@ impl Game {
         };
         let (object, owner) = candidates[idx];
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+            under: None,
             object,
             from: ZoneId::Exile,
             to: ZoneId::Graveyard(owner),

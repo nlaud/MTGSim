@@ -518,6 +518,7 @@ impl Game {
                     break;
                 };
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
                     object: top,
                     from: ZoneId::Library(seat),
                     to: ZoneId::Exile,

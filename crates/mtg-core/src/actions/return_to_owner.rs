@@ -44,6 +44,7 @@ impl Game {
             });
             let owner = state.owner.0;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: if to_library {
@@ -99,6 +100,7 @@ impl Game {
             snapshot,
         });
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+            under: None,
             object: gid,
             from,
             to: if to_library {

@@ -50,6 +50,7 @@ impl Game {
             .map(|g| (g.id, g.qty.clone()))
             .collect();
         self.apply_and_execute_event(PendingEvent::ZoneChange {
+            under: None,
             object: gid,
             from: ZoneId::Battlefield,
             to: ZoneId::Exile,
@@ -77,13 +78,12 @@ impl Game {
     }
 
     fn return_from_exile(&mut self, id: GroupId, qty: Qty, under: Option<usize>) {
-        self.entering_controller = under;
         self.apply_and_execute_event(PendingEvent::ZoneChange {
+            under,
             object: id,
             from: ZoneId::Exile,
             to: ZoneId::Battlefield,
             qty,
         });
-        self.entering_controller = None;
     }
 }

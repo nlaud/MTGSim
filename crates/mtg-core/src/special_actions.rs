@@ -172,6 +172,7 @@ impl Game {
         if self.players[seat].hand.find(group_id).is_some() {
             let qty = crate::qty::Qty::ONE;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: group_id,
                 from: ZoneId::Hand(seat),
                 to: ZoneId::Graveyard(seat),

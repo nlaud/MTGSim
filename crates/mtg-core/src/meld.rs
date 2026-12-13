@@ -75,6 +75,7 @@ impl Game {
         };
         for gid in [source, partner_gid] {
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: ZoneId::Exile,
@@ -119,6 +120,7 @@ impl Game {
             });
         }
         self.apply_and_execute_event(PendingEvent::ZoneChange {
+            under: None,
             object: front,
             from: ZoneId::Exile,
             to: ZoneId::Battlefield,

@@ -55,6 +55,7 @@ pub enum PendingEvent {
         from: ZoneId,
         to: ZoneId,
         qty: Qty,
+        under: Option<usize>,
     },
     Draw {
         player: usize,
@@ -141,6 +142,7 @@ impl PendingEvent {
                 from,
                 to,
                 qty,
+                ..
             } => GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: *object,
@@ -1246,6 +1248,7 @@ impl Game {
                 }
             }
             PendingEvent::ZoneChange {
+                under,
                 object,
                 from,
                 to,
@@ -1379,11 +1382,8 @@ impl Game {
                             landed = self.players[owner].library.runs.first().map(|r| r.id);
                         }
                         ZoneId::Battlefield => {
-                            if let Some(seat) = self.entering_controller.take() {
+                            if let Some(seat) = under {
                                 group.state.controller = crate::object::PlayerId(seat);
-                            }
-                            if let Some(c) = self.entering_controller.take() {
-                                group.state.controller = crate::object::PlayerId(c);
                             }
                             let ctrl = group.state.controller.0;
                             let cannot_enter = from != ZoneId::Stack
@@ -1867,6 +1867,13 @@ impl Game {
         self.continue_enters(ev);
     }
 
+    pub(crate) fn enter_together(&mut self, moves: impl FnOnce(&mut Self)) {
+        self.enter_hold = true;
+        moves(self);
+        self.enter_hold = false;
+        self.resume_entering();
+    }
+
     pub(crate) fn resume_entering(&mut self) {
         while self.pending_enter_copy.is_none() && !self.enter_hold && !self.enter_queue.is_empty()
         {
@@ -1944,6 +1951,7 @@ impl Game {
                 self.replacement_exiles.push((id, link));
             }
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: id,
                 from: ZoneId::Graveyard(controller),
                 to: ZoneId::Exile,

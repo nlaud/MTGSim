@@ -390,6 +390,7 @@ impl Game {
         let temp = self.gen_group_id();
         self.battlefield.insert(state, Qty::ONE, true, temp);
         let event = crate::replacement::PendingEvent::ZoneChange {
+            under: None,
             object: temp,
             from: ZoneId::Battlefield,
             to,

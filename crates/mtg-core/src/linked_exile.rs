@@ -151,6 +151,7 @@ impl Game {
             };
             self.replacement_exiles.push((*id, link));
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: *id,
                 from: ZoneId::Graveyard(seat),
                 to: ZoneId::Exile,

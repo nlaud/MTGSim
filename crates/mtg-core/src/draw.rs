@@ -47,6 +47,7 @@ impl Game {
             self.draw_plain(seat, found.cards_above);
             remaining -= found.cards_above;
             let event = PendingEvent::ZoneChange {
+                under: None,
                 object: found.group,
                 from: ZoneId::Library(seat),
                 to: ZoneId::Hand(seat),
