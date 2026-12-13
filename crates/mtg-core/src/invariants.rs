@@ -2811,6 +2811,7 @@ mod tests {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         };
         let state = ObjectState::new_token(def, PlayerId(0));
         let gid = game.gen_group_id();

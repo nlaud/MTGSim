@@ -39,6 +39,7 @@ impl Game {
         let mut def = crate::catalog::TokenDef::new("Emblem", Vec::new(), None, None);
         def.abilities = abilities.clone();
         def.source = source;
+        def.is_emblem = true;
         let mut state = ObjectState::new_token(def, PlayerId(seat));
         state.summoning_sick = false;
         let timestamp = self.gen_timestamp();
@@ -67,7 +68,7 @@ impl Game {
     }
 
     pub fn is_emblem(&self, state: &ObjectState) -> bool {
-        matches!(&state.kind, ObjectKind::Token(def) if def.name == "Emblem")
+        matches!(&state.kind, ObjectKind::Token(def) if def.is_emblem)
             && self.command.groups.iter().any(|g| g.state == *state)
     }
 }

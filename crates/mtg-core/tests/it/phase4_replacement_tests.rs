@@ -124,6 +124,7 @@ fn test_enters_tapped_replacement() {
         room: None,
         interchangeable_key: None,
         granter: None,
+        is_emblem: false,
     };
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 1,
@@ -446,6 +447,7 @@ fn test_damage_doubling_replacement() {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         },
         PlayerId(0),
     );
@@ -524,6 +526,7 @@ fn test_token_batch_doubling_counted() {
         room: None,
         interchangeable_key: None,
         granter: None,
+        is_emblem: false,
     };
 
     game.apply_and_execute_event(PendingEvent::CreateTokens {
@@ -780,6 +783,7 @@ fn test_prevent_all_combat_damage() {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         },
         PlayerId(1),
     );

@@ -155,6 +155,7 @@ impl Game {
                 granter: None,
                 back: None,
                 room: None,
+                is_emblem: false,
             }
         };
         let double_faced = def.layout == mtg_ir::CardLayout::Transform && def.faces.len() >= 2;

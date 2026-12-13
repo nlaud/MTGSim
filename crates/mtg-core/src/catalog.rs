@@ -304,6 +304,11 @@ pub struct TokenDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub granter: Option<crate::object::GroupId>,
+    /// An emblem is no token, but it is kept as one so that the command zone can show it
+    /// (rule 114).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(skip)]
+    pub is_emblem: bool,
 }
 
 impl TokenDef {
@@ -331,6 +336,7 @@ impl TokenDef {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         }
     }
 

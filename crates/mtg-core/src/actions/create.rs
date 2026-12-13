@@ -115,6 +115,7 @@ impl Game {
                 room: None,
                 interchangeable_key: None,
                 granter,
+                is_emblem: false,
             };
             if name.is_none() && subtypes == &["Incubator"] && card_types == &[CardType::Artifact] {
                 make_incubator(&mut token_def);
@@ -192,6 +193,7 @@ impl Game {
                 room: None,
                 interchangeable_key: None,
                 granter: None,
+                is_emblem: false,
             };
             if self.token_cant_enter(&token_def, p) {
                 continue;
@@ -327,6 +329,7 @@ impl Game {
                         room: room_card.clone(),
                         interchangeable_key: final_copiable.interchangeable_key.clone(),
                         granter: final_copiable.granter.map(crate::object::GroupId),
+                        is_emblem: false,
                     };
                     let ev_start = self.game_events.len();
                     let before = self.battlefield_group_ids();
