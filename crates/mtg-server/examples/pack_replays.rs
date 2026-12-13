@@ -28,6 +28,10 @@ fn main() {
     }
     let out = out.expect("usage: pack_replays OUT.mtgpack [--repeat N] FILE.json...");
     let first = files.first().expect("at least one replay file");
+    assert!(
+        files.iter().all(|file| file.config == first.config),
+        "every replay file must have the same format config"
+    );
 
     let mut deck_table: Vec<Vec<String>> = Vec::new();
     let mut deck_names: Vec<String> = Vec::new();
