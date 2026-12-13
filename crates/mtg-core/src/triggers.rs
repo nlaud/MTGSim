@@ -66,7 +66,7 @@ impl Game {
         source: Option<GroupId>,
     ) -> Option<crate::granter::Granter> {
         source
-            .filter(|_| crate::granter::names_granter(ability))
+            .filter(|_| crate::granter::needs_granter(ability))
             .map(|id| self.granter_of_source(id))
     }
 
@@ -3077,7 +3077,7 @@ impl Game {
                 .and_then(|s| s.state.x_value.clone())
         })
         .flatten();
-        let granter = self.bind_granter(pt.granter, &pt.ability);
+        let granter = self.pin_granter_if_needed(pt.granter, &pt.ability);
         let ab_on_stack = AbilityOnStack {
             source_group_id: pt.source_group_id,
             source_card_id: pt.source_card_id,

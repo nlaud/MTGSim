@@ -84,7 +84,7 @@ impl Game {
             .ability_with_link(&group, ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
         let granter = granter_id
-            .filter(|_| crate::granter::names_granter(&ability))
+            .filter(|_| crate::granter::needs_granter(&ability))
             .map(|id| self.granter_of_source(id));
         let Ability::Activated {
             costs,
@@ -322,7 +322,7 @@ impl Game {
                 group: source_now,
                 zone: ZoneId::Battlefield,
             }),
-            other => self.bind_granter(other, &effects),
+            other => self.pin_granter_if_needed(other, &effects),
         };
         self.sacrifice_for_costs(
             &mut granter,

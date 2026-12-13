@@ -89,7 +89,7 @@ impl Game {
         exile_pile: Option<u64>,
         context: &ResolutionContext,
     ) {
-        let link = self.new_exile_link(context);
+        let link = self.pin_exile_link(context);
         if !face_down && link.is_none() {
             return;
         }

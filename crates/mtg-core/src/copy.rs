@@ -245,7 +245,7 @@ impl Game {
             .abilities
             .iter()
             .zip(&chars.ability_granters)
-            .find_map(|(a, g)| g.filter(|_| crate::granter::names_granter(a)))
+            .find_map(|(a, g)| g.filter(|_| crate::granter::needs_granter(a)))
             .map(|g| g.0);
         Some(mtg_ir::CopiableValues {
             granter,

@@ -26,7 +26,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn new_exile_link(&mut self, context: &ResolutionContext) -> Option<ExileLink> {
+    pub(crate) fn pin_exile_link(&mut self, context: &ResolutionContext) -> Option<ExileLink> {
         let mut link = self.exile_link_of(context)?;
         if let Some(pinned) = self.pin(ZoneId::Battlefield, link.source) {
             link.source = pinned;

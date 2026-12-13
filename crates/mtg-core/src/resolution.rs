@@ -671,9 +671,11 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
-        let mark = self.granter_move_mark(context.granter);
-        self.execute_effect_step(eff, controller, context);
-        self.follow_granter(&mut context.granter, mark);
+        if let Some(moved) = self.where_act_moved_granter(context.granter, |game| {
+            game.execute_effect_step(eff, controller, context);
+        }) {
+            context.granter = Some(moved);
+        }
     }
 
     fn execute_effect_step(
@@ -1428,7 +1430,7 @@ impl Game {
                 let ts = self.gen_timestamp();
                 let granter = self.granter_of_source(context.source_permanent());
                 let source_gid = self
-                    .bind_granter(Some(granter), modifications)
+                    .pin_granter_if_needed(Some(granter), modifications)
                     .map_or(context.source, |g| g.group);
                 for m in modifications {
                     let eff_id = self.gen_effect_id();
@@ -1600,7 +1602,7 @@ impl Game {
                 let affected = self.get_affected_groups(target, controller, context);
                 let ts = self.gen_timestamp();
                 let granter = self.granter_of_source(context.source_permanent());
-                let granter = self.bind_granter(Some(granter), ability);
+                let granter = self.pin_granter_if_needed(Some(granter), ability);
                 let source_gid = granter.map_or(context.source, |g| g.group);
                 let eff_id = self.gen_effect_id();
                 let duration = if *until_end_of_turn {
@@ -1797,7 +1799,7 @@ impl Game {
                         state.face_down = *face_down;
                         state.face_down_viewer = look.then_some(PlayerId(controller));
                         state.exile_pile = pile_id;
-                        state.exiled_with = self.new_exile_link(context);
+                        state.exiled_with = self.pin_exile_link(context);
                         let actual = self.exile.insert(state, group.qty.clone(), false, new_gid);
                         step_res.objects.push(StepResultItem {
                             group_id: actual,

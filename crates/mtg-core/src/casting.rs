@@ -1782,9 +1782,9 @@ impl Game {
             granter_id.map(|id| self.granter_of_source(if id == group_id { actual } else { id }));
         let mut granter = match granter {
             Some(g) if g.group == actual => {
-                Some(g).filter(|_| crate::granter::names_granter(&effects))
+                Some(g).filter(|_| crate::granter::needs_granter(&effects))
             }
-            other => self.bind_granter(other, &(&costs, &effects)),
+            other => self.pin_granter_if_needed(other, &(&costs, &effects)),
         };
         let source_group_id = actual;
         source_snapshot.old_group_id = actual;
@@ -1861,19 +1861,22 @@ impl Game {
         granter: &mut Option<crate::granter::Granter>,
         sacrifices: CostSacrifices,
     ) {
-        let mark = self.granter_move_mark(*granter);
-        for (gid, q) in sacrifices.others {
-            self.sacrifice_permanent(gid, &q);
+        let named = *granter;
+        if let Some(moved) = self.where_act_moved_granter(named, |game| {
+            for (gid, q) in sacrifices.others {
+                game.sacrifice_permanent(gid, &q);
+            }
+            if sacrifices.granter
+                && let Some(g) = named
+            {
+                game.sacrifice_permanent(g.group, &Qty::ONE);
+            }
+            if let Some((source, qty)) = sacrifices.source {
+                game.sacrifice_permanent(source, qty);
+            }
+        }) {
+            *granter = Some(moved);
         }
-        if sacrifices.granter
-            && let Some(g) = granter
-        {
-            self.sacrifice_permanent(g.group, &Qty::ONE);
-        }
-        if let Some((source, qty)) = sacrifices.source {
-            self.sacrifice_permanent(source, qty);
-        }
-        self.follow_granter(granter, mark);
     }
 
     pub(crate) fn sacrifice_options(

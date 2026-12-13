@@ -67,7 +67,9 @@ impl Game {
         let recipients = self.eval_context_player(player, controller, context);
         let predefined = predefined_artifact_token(subtypes);
         let creator = self.granter_of_source(context.source_permanent());
-        let granter = self.bind_granter(Some(creator), abilities).map(|g| g.group);
+        let granter = self
+            .pin_granter_if_needed(Some(creator), abilities)
+            .map(|g| g.group);
         for p in recipients {
             let mut token_def = crate::catalog::TokenDef {
                 name: if let Some(name) = name {
@@ -277,7 +279,7 @@ impl Game {
                         mtg_ir::ContinuousModification::AddAbility(ability) => {
                             final_copiable.abilities.push((**ability).clone());
                             let creator = self.granter_of_source(context.source_permanent());
-                            if let Some(g) = self.bind_granter(Some(creator), ability) {
+                            if let Some(g) = self.pin_granter_if_needed(Some(creator), ability) {
                                 final_copiable.granter = Some(g.group.0);
                             }
                         }

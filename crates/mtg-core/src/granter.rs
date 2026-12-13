@@ -8,9 +8,18 @@
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectState};
 use crate::zone::ZoneId;
-use mtg_ir::Ability;
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::mentions::{Variant, mentions};
+use mtg_ir::replacement::AsEntersChoice;
+use mtg_ir::trigger::{PlayerFilter, Trigger, TriggeredAbility};
+use mtg_ir::{
+    Ability, ContinuousModification, Filter, ObjProperty, ObjRef, OpeningHandAbility, PlayerRef,
+    Value, ZoneKind,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -20,9 +29,66 @@ pub struct Granter {
     pub zone: ZoneId,
 }
 
-pub(crate) fn names_granter(ability: &impl std::fmt::Debug) -> bool {
-    let text = format!("{ability:?}");
-    text.contains("Granter") || text.contains("Exile")
+static NEEDS_GRANTER: LazyLock<Vec<Variant>> = LazyLock::new(|| {
+    let anything = Affected::Ref(ObjRef::Source);
+    vec![
+        Variant::of(&ObjRef::Granter),
+        Variant::of(&Cost::SacrificeGranter),
+        Variant::of(&Effect::ReturnGranter {
+            from: ZoneKind::Battlefield,
+            to: ZoneKind::Battlefield,
+        }),
+        Variant::of(&ZoneKind::Exile),
+        Variant::of(&Effect::Exile {
+            target: anything.clone(),
+            until: None,
+        }),
+        Variant::of(&Effect::ExileFaceDown { target: anything }),
+        Variant::of(&Effect::ExileTopOfLibrary {
+            count: Value::EventAmount,
+            player: PlayerRef::You,
+            face_down: false,
+            look: false,
+        }),
+        Variant::of(&Effect::ReturnExiledWith {
+            to: ZoneKind::Battlefield,
+        }),
+        Variant::of(&Effect::MayCastExiled {
+            object: ObjRef::Source,
+        }),
+        Variant::of(&Effect::CastExiled {
+            object: ObjRef::Source,
+            transformed: false,
+            without_paying: false,
+        }),
+        Variant::of(&Effect::PutExiledToGraveyard {
+            owner: PlayerFilter::Any,
+        }),
+        Variant::of(&Value::LinkedExiled(ObjProperty::Power)),
+        Variant::of(&Cost::ExileSelfFromGraveyard),
+        Variant::of(&Cost::MayExileFromGraveyard {
+            filter: Filter::SelfRef,
+            max: None,
+        }),
+        Variant::of(&AsEntersChoice::ExileFromGraveyard {
+            filter: Filter::SelfRef,
+        }),
+        Variant::of(&ContinuousModification::CastFromFaceDownExile),
+        Variant::of(&ContinuousModification::DelayedWhenCastFromFaceDownExile(
+            Box::new(TriggeredAbility {
+                trigger: Trigger::VenturedIntoRoom,
+                effects: Vec::new(),
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            }),
+        )),
+        Variant::of(&OpeningHandAbility::MulliganExileAndDraw),
+    ]
+});
+
+pub(crate) fn needs_granter(ability: &(impl Serialize + ?Sized)) -> bool {
+    mentions(ability, &NEEDS_GRANTER)
 }
 
 impl Game {
@@ -40,12 +106,12 @@ impl Game {
         }
     }
 
-    pub(crate) fn bind_granter(
+    pub(crate) fn pin_granter_if_needed(
         &mut self,
         granter: Option<Granter>,
-        ability: &impl std::fmt::Debug,
+        ability: &(impl Serialize + ?Sized),
     ) -> Option<Granter> {
-        let mut granter = granter.filter(|_| names_granter(ability))?;
+        let mut granter = granter.filter(|_| needs_granter(ability))?;
         if granter.zone == ZoneId::Battlefield
             && let Some(pinned) = self.pin(ZoneId::Battlefield, granter.group)
         {
@@ -80,21 +146,21 @@ impl Game {
         }
     }
 
-    pub(crate) fn granter_move_mark(&self, granter: Option<Granter>) -> Option<(ZoneId, GroupId)> {
+    fn granter_last_move(&self, granter: Option<Granter>) -> Option<(ZoneId, GroupId)> {
         granter.and_then(|g| self.lki.moved_to(g.group))
     }
 
-    pub(crate) fn follow_granter(
-        &self,
-        granter: &mut Option<Granter>,
-        mark: Option<(ZoneId, GroupId)>,
-    ) {
-        let moved = self.granter_move_mark(*granter);
-        if moved != mark
-            && let Some((zone, group)) = moved
-        {
-            *granter = Some(Granter { group, zone });
-        }
+    pub(crate) fn where_act_moved_granter(
+        &mut self,
+        granter: Option<Granter>,
+        act: impl FnOnce(&mut Self),
+    ) -> Option<Granter> {
+        let before = self.granter_last_move(granter);
+        act(self);
+        let after = self.granter_last_move(granter);
+        after
+            .filter(|_| after != before)
+            .map(|(zone, group)| Granter { group, zone })
     }
 
     pub(crate) fn can_sacrifice_granter(&self, seat: usize, source: Option<GroupId>) -> bool {
@@ -108,7 +174,7 @@ impl Game {
         let mut ids = HashSet::new();
         for rec in &self.continuous_effects {
             match &rec.modification {
-                Mod::AddAbility(ability) if names_granter(ability) => {
+                Mod::AddAbility(ability) if needs_granter(ability) => {
                     ids.insert(rec.source);
                 }
                 Mod::Copy { values, .. } => {
@@ -152,5 +218,28 @@ impl Game {
             .into_iter()
             .nth(index)
             .map(|a| (a, granter, copy))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ability_needs_its_granter_when_it_names_it_or_links_exiled_cards() {
+        let names = vec![Effect::ReturnGranter {
+            from: ZoneKind::Battlefield,
+            to: ZoneKind::Graveyard,
+        }];
+        let links = vec![Effect::ReturnExiledWith {
+            to: ZoneKind::Battlefield,
+        }];
+        let neither = vec![Effect::Draw {
+            count: Value::EventAmount,
+            player: PlayerRef::You,
+        }];
+        assert!(needs_granter(&names));
+        assert!(needs_granter(&links));
+        assert!(!needs_granter(&neither));
     }
 }
