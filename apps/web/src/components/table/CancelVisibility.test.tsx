@@ -93,9 +93,7 @@ describe('Cancel in the dialogs of mandatory choices', () => {
     [
       'ReplacementChoiceDialog',
       <ReplacementChoiceDialog
-        options={[
-          { effectId: 1n, sourceName: 'Test Void', description: 'Exile it instead.', source: null },
-        ]}
+        options={[{ sourceName: 'Test Void', description: 'Exile it instead.', source: null }]}
         onChoose={vi.fn()}
       />,
     ],

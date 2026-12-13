@@ -770,7 +770,6 @@ pub struct TriggerGroupView {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ReplacementOption {
-    pub effect_id: u64,
     pub description: String,
     pub source_name: String,
     /// The permanent or object that generates the effect when it is on the table, so that the

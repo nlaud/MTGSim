@@ -371,8 +371,11 @@ pub struct Game {
     /// effect that moves several at once has left its old zone before any choice is asked
     /// (rule 614.13a).
     pub enter_hold: bool,
-    pub shield_sources: Vec<(u64, crate::replacement::ShieldSource)>,
-    pub shield_targets: Vec<(u64, GroupId)>,
+    pub shield_sources: Vec<(
+        crate::replacement::ReplacementId,
+        crate::replacement::ShieldSource,
+    )>,
+    pub shield_targets: Vec<(crate::replacement::ReplacementId, GroupId)>,
     pub day_night: Option<crate::day_night::DayNight>,
     pub monarch: Option<usize>,
     pub initiative: Option<usize>,
@@ -953,10 +956,10 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    pub fn gen_replacement_id(&mut self) -> u64 {
+    pub fn gen_replacement_id(&mut self) -> crate::replacement::ReplacementId {
         let id = self.next_replacement_id;
         self.next_replacement_id += 1;
-        id
+        crate::replacement::ReplacementId::Created(id)
     }
 
     pub fn add_replacement_effect(&mut self, rec: crate::replacement::ReplacementEffectRecord) {
