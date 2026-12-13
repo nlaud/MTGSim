@@ -131,7 +131,7 @@ impl Game {
         loop {
             let mut changed = false;
             self.track_control_changes();
-            if self.check_game_end_actions() {
+            if !self.lose_poisoned_and_beaten_players().is_empty() {
                 changed = true;
             }
             if self.settle_new_land_creatures() {
@@ -334,7 +334,8 @@ impl Game {
 
             self.settle_library_top_identity();
 
-            if self.settle_library_order() {
+            if let Some(request) = self.take_library_order_request() {
+                self.pending_request = Some(request);
                 return None;
             }
             let worlds: Vec<_> = self
@@ -740,15 +741,13 @@ impl Game {
             .collect();
         let mut changed = false;
         for (gid, card_id, seat, qty) in candidates {
-            let Some(entry) = self
-                .lands_arrived_this_turn
-                .iter_mut()
-                .find(|(id, s, n)| *id == card_id && *s == seat && n.is_positive())
-            else {
+            let Some(entry) = self.lands_arrived_this_turn.iter_mut().find(|a| {
+                a.card_id == card_id && a.seat == seat && a.not_yet_creatures.is_positive()
+            }) else {
                 continue;
             };
-            let take = entry.2.clone().min(qty);
-            entry.2 = &entry.2 - &take;
+            let take = entry.not_yet_creatures.clone().min(qty);
+            entry.not_yet_creatures = &entry.not_yet_creatures - &take;
             self.modify_battlefield_state(gid, &take, |s| s.summoning_sick = true);
             changed = true;
         }

@@ -26,6 +26,13 @@ pub enum GameStage {
     Over(GameOver),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArrivedLands {
+    pub card_id: String,
+    pub seat: usize,
+    pub not_yet_creatures: Qty,
+}
+
 #[derive(Clone, Debug)]
 pub struct PendingActivation {
     pub source_group_id: GroupId,
@@ -300,7 +307,7 @@ pub struct Game {
     pub step: Step,
     pub consecutive_passes: usize,
     pub lands_played_this_turn: usize,
-    pub lands_arrived_this_turn: Vec<(String, usize, Qty)>,
+    pub lands_arrived_this_turn: Vec<ArrivedLands>,
     pub has_drawn_this_turn: bool,
     pub has_discarded_in_cleanup: bool,
     pub cleanup_priority: bool,
@@ -581,7 +588,7 @@ impl Game {
         }
 
         if std::mem::take(&mut config.random_seating) {
-            let mut seating = Rng::seed_from_u64(seed.rotate_left(32) ^ 0x5ea7);
+            let mut seating = Rng::seating_from_game_seed(seed);
             for i in (1..player_count).rev() {
                 let j = seating.next_bounded((i + 1) as u64) as usize;
                 seat_decks.swap(i, j);

@@ -15,10 +15,8 @@ impl Game {
         }
     }
 
-    pub(crate) fn settle_library_order(&mut self) -> bool {
-        let Some((seat, ids)) = self.pending_library_order.take() else {
-            return false;
-        };
+    pub(crate) fn take_library_order_request(&mut self) -> Option<DecisionRequest> {
+        let (seat, ids) = self.pending_library_order.take()?;
         let cards: Vec<GroupId> = self.players[seat]
             .library
             .runs
@@ -27,7 +25,7 @@ impl Game {
             .map(|g| g.id)
             .collect();
         if cards.len() < 2 {
-            return false;
+            return None;
         }
         let card_ids = cards
             .iter()
@@ -38,12 +36,11 @@ impl Game {
                 },
             )
             .collect();
-        self.pending_request = Some(DecisionRequest::OrderLibraryCards {
+        Some(DecisionRequest::OrderLibraryCards {
             seat,
             cards,
             card_ids,
-        });
-        true
+        })
     }
 
     pub(crate) fn apply_order_library_cards(

@@ -26,7 +26,7 @@ impl Game {
             }
             GameResultKind::Lose => self.lose_game(seats, "An effect said so".to_string()),
             GameResultKind::Draw => {
-                if matches!(self.stage, GameStage::Over(_)) {
+                if self.is_over() {
                     return;
                 }
                 self.end_game(GameOver {
@@ -56,8 +56,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn check_game_end_actions(&mut self) -> bool {
-        let mut changed = false;
+    pub(crate) fn lose_poisoned_and_beaten_players(&mut self) -> Vec<usize> {
         let poisoned: Vec<usize> = self
             .players
             .iter()
@@ -71,8 +70,8 @@ impl Game {
             .collect();
         if !poisoned.is_empty() {
             self.lose_game(&poisoned, "Ten or more poison counters".to_string());
-            changed = true;
         }
+        let mut losers = poisoned;
         let winners: Vec<usize> = self
             .players
             .iter()
@@ -92,9 +91,9 @@ impl Game {
                 .collect();
             if !others.is_empty() {
                 self.lose_game(&others, "Another player won".to_string());
-                changed = true;
+                losers.extend(others);
             }
         }
-        changed
+        losers
     }
 }

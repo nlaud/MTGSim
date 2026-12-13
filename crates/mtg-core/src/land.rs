@@ -145,15 +145,19 @@ impl Game {
     }
 
     pub(crate) fn note_land_arrival(&mut self, card_id: &str, seat: usize) {
-        if let Some((_, _, n)) = self
+        if let Some(arrived) = self
             .lands_arrived_this_turn
             .iter_mut()
-            .find(|(id, s, _)| id == card_id && *s == seat)
+            .find(|a| a.card_id == card_id && a.seat == seat)
         {
-            *n += &Qty::ONE;
+            arrived.not_yet_creatures += &Qty::ONE;
         } else {
             self.lands_arrived_this_turn
-                .push((card_id.to_string(), seat, Qty::ONE));
+                .push(crate::game::ArrivedLands {
+                    card_id: card_id.to_string(),
+                    seat,
+                    not_yet_creatures: Qty::ONE,
+                });
         }
     }
 }

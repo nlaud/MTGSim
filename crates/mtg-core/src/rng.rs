@@ -25,7 +25,13 @@ pub struct Rng {
     script: Vec<u32>,
 }
 
+const SEATING_STREAM: u64 = 0x5ea7;
+
 impl Rng {
+    pub fn seating_from_game_seed(seed: u64) -> Self {
+        Self::seed_from_u64(seed.rotate_left(32) ^ SEATING_STREAM)
+    }
+
     pub fn seed_from_u64(seed: u64) -> Self {
         let mut sm = SplitMix64::new(seed);
         let mut s = [0u64; 4];
