@@ -97,7 +97,7 @@ fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
     match &ta.trigger {
         Trigger::State(_) => true,
         Trigger::Event { event, .. } => classes.iter().any(|c| pattern_watches(event, *c)),
-        Trigger::Phase { .. } => false,
+        Trigger::Phase { .. } | Trigger::VenturedIntoRoom => false,
     }
 }
 

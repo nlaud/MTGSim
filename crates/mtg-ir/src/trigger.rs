@@ -41,6 +41,7 @@ pub enum Trigger {
         whose: PlayerFilter,
     },
     State(Condition),
+    VenturedIntoRoom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]

@@ -5,7 +5,7 @@ use crate::qty::Qty;
 use crate::triggers::PendingTrigger;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::card_type::CardType;
-use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
+use mtg_ir::trigger::{Trigger, TriggeredAbility};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -173,10 +173,7 @@ impl Game {
             })),
             ability_index: room,
             ability: TriggeredAbility {
-                trigger: Trigger::Phase {
-                    step: StepPattern::BeginningOfUpkeep,
-                    whose: PlayerFilter::You,
-                },
+                trigger: Trigger::VenturedIntoRoom,
                 effects,
                 optional: false,
                 intervening_if: None,

@@ -2031,6 +2031,7 @@ fn render_trigger(t: &Trigger) -> String {
             }
         }
         Trigger::State(c) => format!("when {}", render_condition(c)),
+        Trigger::VenturedIntoRoom => "when you move your venture marker into this room".to_string(),
     }
 }
 

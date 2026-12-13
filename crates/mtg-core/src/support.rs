@@ -246,6 +246,7 @@ fn check_trigger(trigger: &Trigger) -> Result<(), Unsupported> {
             check_variant("Trigger::State")?;
             check_condition(cond)?;
         }
+        Trigger::VenturedIntoRoom => check_variant("Trigger::VenturedIntoRoom")?,
     }
     Ok(())
 }
@@ -2315,12 +2316,14 @@ mod tests {
                 true,
             ),
             (Trigger::State(Condition::YourTurn), false),
+            (Trigger::VenturedIntoRoom, true),
         ];
         for (t, implemented) in &triggers {
             let name = match t {
                 Trigger::Event { .. } => "Trigger::Event",
                 Trigger::Phase { .. } => "Trigger::Phase",
                 Trigger::State(_) => "Trigger::State",
+                Trigger::VenturedIntoRoom => "Trigger::VenturedIntoRoom",
             };
             assert_classified(name, *implemented);
         }
