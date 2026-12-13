@@ -1292,6 +1292,10 @@ impl Game {
         });
     }
 
+    pub fn is_over(&self) -> bool {
+        matches!(self.stage, GameStage::Over(_))
+    }
+
     pub fn pin(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
         let new_id = self.gen_group_id();
         let pinned = match zone {
@@ -1354,7 +1358,7 @@ impl Game {
     }
 
     fn apply(&mut self, decision: Decision) -> Result<(), DecisionError> {
-        if matches!(self.stage, GameStage::Over(_)) {
+        if self.is_over() {
             return Err(DecisionError::GameAlreadyOver);
         }
 
