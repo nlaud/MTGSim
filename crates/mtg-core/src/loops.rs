@@ -1,9 +1,10 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
-use crate::game::{Game, GameStage};
+use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
+use crate::zone::ZoneId;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 pub const SLOW_PATH_LIMIT: u64 = 1_000_000;
@@ -21,7 +22,7 @@ pub struct PendingShortcut {
 #[derive(Clone, Debug)]
 pub struct TrailEntry {
     pub turn: u32,
-    pub state: Option<u64>,
+    pub state_hash_if_repeated: Option<u64>,
     pub seat: usize,
     pub decision: Decision,
 }
@@ -180,52 +181,44 @@ pub enum LoopError {
     TooLongToRunOneByOne(Qty),
 }
 
-const ZONE_BATTLEFIELD: u8 = 0;
-const ZONE_STACK: u8 = 1;
-const ZONE_EXILE: u8 = 2;
-const ZONE_COMMAND: u8 = 3;
-const ZONE_HAND: u8 = 4;
-const ZONE_GRAVEYARD: u8 = 5;
-const ZONE_LIBRARY: u8 = 6;
+type Key = (ZoneId, ObjectState);
 
-type Key = (u8, usize, String);
-
-fn zone_list(game: &Game) -> Vec<(u8, usize)> {
+fn zone_list(game: &Game) -> Vec<ZoneId> {
     let mut zones = vec![
-        (ZONE_BATTLEFIELD, 0),
-        (ZONE_STACK, 0),
-        (ZONE_EXILE, 0),
-        (ZONE_COMMAND, 0),
+        ZoneId::Battlefield,
+        ZoneId::Stack,
+        ZoneId::Exile,
+        ZoneId::Command,
     ];
     for seat in 0..game.players.len() {
-        zones.push((ZONE_HAND, seat));
-        zones.push((ZONE_GRAVEYARD, seat));
-        zones.push((ZONE_LIBRARY, seat));
+        zones.push(ZoneId::Hand(seat));
+        zones.push(ZoneId::Graveyard(seat));
+        zones.push(ZoneId::Library(seat));
     }
     zones
 }
 
-fn zone_groups(game: &Game, tag: u8, seat: usize) -> &Vec<Group> {
-    match tag {
-        ZONE_BATTLEFIELD => &game.battlefield.groups,
-        ZONE_STACK => &game.stack.runs,
-        ZONE_EXILE => &game.exile.groups,
-        ZONE_COMMAND => &game.command.groups,
-        ZONE_HAND => &game.players[seat].hand.groups,
-        ZONE_GRAVEYARD => &game.players[seat].graveyard.runs,
-        _ => &game.players[seat].library.runs,
+fn zone_groups(game: &Game, zone: ZoneId) -> &Vec<Group> {
+    match zone {
+        ZoneId::Battlefield => &game.battlefield.groups,
+        ZoneId::Stack => &game.stack.runs,
+        ZoneId::Exile => &game.exile.groups,
+        ZoneId::Command => &game.command.groups,
+        ZoneId::Hand(seat) => &game.players[seat].hand.groups,
+        ZoneId::Graveyard(seat) => &game.players[seat].graveyard.runs,
+        ZoneId::Library(seat) => &game.players[seat].library.runs,
     }
 }
 
-fn zone_groups_mut(game: &mut Game, tag: u8, seat: usize) -> &mut Vec<Group> {
-    match tag {
-        ZONE_BATTLEFIELD => &mut game.battlefield.groups,
-        ZONE_STACK => &mut game.stack.runs,
-        ZONE_EXILE => &mut game.exile.groups,
-        ZONE_COMMAND => &mut game.command.groups,
-        ZONE_HAND => &mut game.players[seat].hand.groups,
-        ZONE_GRAVEYARD => &mut game.players[seat].graveyard.runs,
-        _ => &mut game.players[seat].library.runs,
+fn zone_groups_mut(game: &mut Game, zone: ZoneId) -> &mut Vec<Group> {
+    match zone {
+        ZoneId::Battlefield => &mut game.battlefield.groups,
+        ZoneId::Stack => &mut game.stack.runs,
+        ZoneId::Exile => &mut game.exile.groups,
+        ZoneId::Command => &mut game.command.groups,
+        ZoneId::Hand(seat) => &mut game.players[seat].hand.groups,
+        ZoneId::Graveyard(seat) => &mut game.players[seat].graveyard.runs,
+        ZoneId::Library(seat) => &mut game.players[seat].library.runs,
     }
 }
 
@@ -249,7 +242,7 @@ struct Census {
     life: Vec<Qty>,
     mana: Vec<[Qty; 6]>,
     turn_counters: Vec<(i64, i64)>,
-    entries: BTreeMap<Key, Entry>,
+    entries: HashMap<Key, Entry>,
     ambiguous_keys: HashSet<Key>,
     shape: String,
 }
@@ -266,12 +259,12 @@ fn request_kind(req: &Option<DecisionRequest>) -> String {
 
 impl Census {
     fn take(game: &Game) -> Self {
-        let mut entries: BTreeMap<Key, Entry> = BTreeMap::new();
+        let mut entries: HashMap<Key, Entry> = HashMap::new();
         let mut ambiguous_keys: HashSet<Key> = HashSet::new();
-        for (tag, seat) in zone_list(game) {
-            for g in zone_groups(game, tag, seat) {
+        for zone in zone_list(game) {
+            for g in zone_groups(game, zone) {
                 let (state, acts, trigs) = normalize(&g.state);
-                let key = (tag, seat, format!("{state:?}"));
+                let key = (zone, state);
                 if entries.contains_key(&key) {
                     ambiguous_keys.insert(key);
                     continue;
@@ -349,7 +342,7 @@ struct Delta {
     life: Vec<Qty>,
     mana: Vec<[Qty; 6]>,
     turn_counters: Vec<(i64, i64)>,
-    entries: BTreeMap<Key, (Qty, CountDelta, CountDelta)>,
+    entries: HashMap<Key, (Qty, CountDelta, CountDelta)>,
 }
 
 fn count_diff(after: &TurnCounts, before: &TurnCounts) -> CountDelta {
@@ -365,7 +358,7 @@ fn count_diff(after: &TurnCounts, before: &TurnCounts) -> CountDelta {
 
 impl Delta {
     fn between(before: &Census, after: &Census) -> Self {
-        let mut entries = BTreeMap::new();
+        let mut entries = HashMap::new();
         let empty = Entry {
             qty: Qty::ZERO,
             acts: TurnCounts::new(),
@@ -425,28 +418,27 @@ fn saturating_add_usize(base: usize, delta: i64, times: &Qty) -> usize {
     }
 }
 
-fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) -> bool {
-    for (i, d) in delta.life.iter().enumerate() {
-        if d.is_negative() && !(&current.life[i] + &(d * times)).is_positive() {
-            return false;
-        }
-    }
-    for (i, ds) in delta.mana.iter().enumerate() {
-        for (c, d) in ds.iter().enumerate() {
-            if d.is_negative() && (&current.mana[i][c] + &(d * times)).is_negative() {
-                return false;
-            }
-        }
-    }
-    for (key, (dq, _, _)) in &delta.entries {
-        let Some(entry) = current.entries.get(key) else {
-            return false;
-        };
-        if dq.is_negative() && (&entry.qty + &(dq * times)).is_negative() {
-            return false;
-        }
-    }
+fn delta_stays_non_negative(current: &Census, delta: &Delta, times: &Qty) -> bool {
+    let life_ok = delta
+        .life
+        .iter()
+        .enumerate()
+        .all(|(i, d)| !d.is_negative() || (&current.life[i] + &(d * times)).is_positive());
+    let mana_ok = delta.mana.iter().enumerate().all(|(i, ds)| {
+        ds.iter()
+            .enumerate()
+            .all(|(c, d)| !d.is_negative() || !(&current.mana[i][c] + &(d * times)).is_negative())
+    });
+    let objects_ok = delta.entries.iter().all(|(key, (dq, _, _))| {
+        current
+            .entries
+            .get(key)
+            .is_some_and(|entry| !dq.is_negative() || !(&entry.qty + &(dq * times)).is_negative())
+    });
+    life_ok && mana_ok && objects_ok
+}
 
+fn apply_delta(game: &mut Game, delta: &Delta, times: &Qty) {
     for (i, d) in delta.life.iter().enumerate() {
         game.players[i].life += &(d * times);
     }
@@ -464,12 +456,9 @@ fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) ->
         p.spells_cast_this_turn = saturating_add_usize(p.spells_cast_this_turn, *spells, times);
         p.cards_drawn_this_turn = saturating_add_usize(p.cards_drawn_this_turn, *draws, times);
     }
-    for ((tag, seat, text), (dq, da, dt)) in &delta.entries {
-        let groups = zone_groups_mut(game, *tag, *seat);
-        let Some(g) = groups.iter_mut().find(|g| {
-            let (s, _, _) = normalize(&g.state);
-            format!("{s:?}") == *text
-        }) else {
+    for ((zone, state), (dq, da, dt)) in &delta.entries {
+        let groups = zone_groups_mut(game, *zone);
+        let Some(g) = groups.iter_mut().find(|g| normalize(&g.state).0 == *state) else {
             continue;
         };
         g.qty += &(dq * times);
@@ -482,11 +471,24 @@ fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) ->
             *slot = saturating_add_count(*slot, *d, times);
         }
     }
-    for (tag, seat) in zone_list(game) {
-        zone_groups_mut(game, tag, seat).retain(|g| g.qty.is_positive());
+    for zone in zone_list(game) {
+        zone_groups_mut(game, zone).retain(|g| g.qty.is_positive());
     }
     game.bump_characteristics_generation();
-    true
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterIteration {
+    GameOver,
+    GameGoesOn,
+}
+
+fn game_state_after(game: &Game) -> AfterIteration {
+    if game.is_over() {
+        AfterIteration::GameOver
+    } else {
+        AfterIteration::GameGoesOn
+    }
 }
 
 fn replay_once(
@@ -494,12 +496,12 @@ fn replay_once(
     seq: &[Decision],
     start_groups: &[(GroupId, ObjectState)],
     iteration: u64,
-) -> Result<bool, LoopError> {
+) -> Result<AfterIteration, LoopError> {
     let map = map_groups(game, start_groups);
     for decision in seq {
         let decision = remap_decision(decision, &map);
-        if matches!(game.stage, GameStage::Over(_)) {
-            return Ok(true);
+        if game.is_over() {
+            return Ok(AfterIteration::GameOver);
         }
         if game.pending_request.is_none() {
             game.advance();
@@ -510,11 +512,11 @@ fn replay_once(
                 reason: e.to_string(),
             })?;
     }
-    if matches!(game.stage, GameStage::Over(_)) {
-        return Ok(true);
+    if game.is_over() {
+        return Ok(AfterIteration::GameOver);
     }
     game.advance();
-    Ok(matches!(game.stage, GameStage::Over(_)))
+    Ok(game_state_after(game))
 }
 
 pub fn repeat_recorded(
@@ -530,18 +532,24 @@ pub fn repeat_recorded(
     }
 
     let c0 = Census::take(&game);
-    if replay_once(&mut game, seq, start_groups, 1)? || *times == Qty::ONE {
+    if replay_once(&mut game, seq, start_groups, 1)? == AfterIteration::GameOver
+        || *times == Qty::ONE
+    {
         return Ok(game);
     }
     let c1 = Census::take(&game);
-    if replay_once(&mut game, seq, start_groups, 2)? || *times == Qty::from(2) {
+    if replay_once(&mut game, seq, start_groups, 2)? == AfterIteration::GameOver
+        || *times == Qty::from(2)
+    {
         return Ok(game);
     }
     let c2 = Census::take(&game);
     let remaining = times - &Qty::from(2);
 
-    let same_shape =
-        allow_fast_path && c1.shape == c2.shape && c1.entries.keys().eq(c2.entries.keys());
+    let same_shape = allow_fast_path
+        && c1.shape == c2.shape
+        && c1.entries.len() == c2.entries.len()
+        && c1.entries.keys().all(|k| c2.entries.contains_key(k));
     if same_shape {
         let d1 = Delta::between(&c0, &c1);
         let d2 = Delta::between(&c1, &c2);
@@ -549,7 +557,8 @@ pub fn repeat_recorded(
             .entries
             .keys()
             .any(|k| c1.ambiguous_keys.contains(k) || c2.ambiguous_keys.contains(k));
-        if !delta_ambiguous && d1 == d2 && apply_delta(&mut game, &c2, &d2, &remaining) {
+        if !delta_ambiguous && d1 == d2 && delta_stays_non_negative(&c2, &d2, &remaining) {
+            apply_delta(&mut game, &d2, &remaining);
             return Ok(game);
         }
     }
@@ -557,7 +566,7 @@ pub fn repeat_recorded(
     match remaining.to_i64() {
         Some(n) if n as u64 <= SLOW_PATH_LIMIT => {
             for i in 0..n as u64 {
-                if replay_once(&mut game, seq, start_groups, 3 + i)? {
+                if replay_once(&mut game, seq, start_groups, 3 + i)? == AfterIteration::GameOver {
                     break;
                 }
             }
@@ -747,7 +756,7 @@ impl Game {
         let Some(mut pending) = self.pending_shortcut.take() else {
             return;
         };
-        if matches!(self.stage, GameStage::Over(_)) {
+        if self.is_over() {
             return;
         }
         if pending.proposer == seat {
@@ -813,7 +822,7 @@ impl Game {
             .any(|e| e.turn == self.turn_number && e.seat == seat && e.decision == *decision);
         Some(TrailEntry {
             turn: self.turn_number,
-            state: seen.then(|| state_hash(self)),
+            state_hash_if_repeated: seen.then(|| state_hash(self)),
             seat,
             decision: decision.clone(),
         })
@@ -823,12 +832,12 @@ impl Game {
     /// another player acting in between, and this player is the one who must choose
     /// differently (rule 733.3).
     fn repeats_fragmented_loop(&self, entry: &TrailEntry) -> bool {
-        if entry.state.is_none() {
+        if entry.state_hash_if_repeated.is_none() {
             return false;
         }
         let Some(i) = self.choice_trail.iter().rposition(|e| {
             e.turn == entry.turn
-                && e.state == entry.state
+                && e.state_hash_if_repeated == entry.state_hash_if_repeated
                 && e.seat == entry.seat
                 && e.decision == entry.decision
         }) else {
@@ -983,15 +992,15 @@ pub fn state_hash(game: &Game) -> u64 {
             p.cards_drawn_this_turn
         );
     }
-    for (tag, seat) in zone_list(game) {
-        let mut parts: Vec<String> = zone_groups(game, tag, seat)
+    for zone in zone_list(game) {
+        let mut parts: Vec<String> = zone_groups(game, zone)
             .iter()
             .map(|g| format!("{:?}x{}", behavior_state(&g.state), g.qty))
             .collect();
-        if tag != ZONE_STACK && tag != ZONE_LIBRARY && tag != ZONE_GRAVEYARD {
+        if !zone.is_ordered() {
             parts.sort();
         }
-        let _ = write!(text, "|{tag}:{seat}:{}", parts.join(","));
+        let _ = write!(text, "|{zone:?}:{}", parts.join(","));
     }
     let _ = write!(
         text,
