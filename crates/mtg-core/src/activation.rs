@@ -47,7 +47,7 @@ impl Game {
         ability_index: usize,
         qty: crate::qty::Qty,
         color_choices: Option<Vec<(mtg_ir::mana::ManaColor, crate::qty::Qty)>>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let (seat, resume_request) =
             self.validate_ability_activation_request(group_id, ability_index)?;
 
@@ -64,8 +64,8 @@ impl Game {
             qty: qty.clone(),
             color_choices: color_choices.clone(),
         };
-        if self.ask_activation_cost_choices(seat, &act, again)? == CostChoice::Asked {
-            return Ok(());
+        if let CostChoice::Asked(req) = self.ask_activation_cost_choices(seat, &act, again)? {
+            return Ok(DecisionOutcome::Ask(req));
         }
 
         if !act.is_mana_ability {
@@ -218,15 +218,15 @@ impl Game {
         again: Decision,
     ) -> Result<CostChoice, DecisionError> {
         let asker = self.ability_asker(act.group.id, &act.group.state, &act.ability, &[]);
-        if self.begin_activation_sacrifice(seat, act.group_id, &act.costs, again.clone(), asker)?
-            == CostChoice::Asked
+        if let CostChoice::Asked(req) =
+            self.begin_activation_sacrifice(seat, act.group_id, &act.costs, again.clone(), asker)?
         {
-            return Ok(CostChoice::Asked);
+            return Ok(CostChoice::Asked(req));
         }
-        if self.begin_activation_crew(seat, act.group_id, &act.costs, again.clone())?
-            == CostChoice::Asked
+        if let CostChoice::Asked(req) =
+            self.begin_activation_crew(seat, act.group_id, &act.costs, again.clone())?
         {
-            return Ok(CostChoice::Asked);
+            return Ok(CostChoice::Asked(req));
         }
         self.begin_activation_discard(seat, &act.costs, again)
     }
@@ -237,7 +237,7 @@ impl Game {
         act: BattlefieldActivation,
         qty: Qty,
         color_choices: Option<Vec<(ManaColor, Qty)>>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let mut checkpoint = self.clone();
         checkpoint.cast_checkpoint = None;
         checkpoint.decision_log = Vec::new();
@@ -263,14 +263,14 @@ impl Game {
             activation: Some(pending_act),
             ..PendingCast::new(seat, act.group_id)
         });
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log.push(Decision::ActivateAbility {
             group_id: act.group_id,
             ability_index: act.ability_index,
             qty,
             color_choices,
         });
-        Ok(())
+        Ok(outcome)
     }
 
     fn validate_mana_ability_color_choices(
@@ -651,7 +651,7 @@ impl Game {
         seat: usize,
         out: ManaAbilityOutput,
         resume_request: Option<DecisionRequest>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         if out.color_request.is_none() {
             self.resolve_mana_triggers();
             if let Some(mut ctx) = out.mana_context {
@@ -666,25 +666,27 @@ impl Game {
             self.cast_checkpoint = None;
             self.pending_mana_effects = Some((seat, ctx, out.extra_effects));
         }
-        self.pending_request = out.color_request;
-        if let Some(prev) = resume_request {
-            if self.pending_request.is_some() {
+        if let Some(req) = out.color_request {
+            if let Some(prev) = resume_request {
                 self.pending_after_color = Some(Box::new(prev));
-            } else {
-                self.pending_request = Some(prev);
             }
-        } else if self.pending_request.is_none()
-            && self
-                .pending_resolution
-                .as_ref()
-                .is_some_and(|r| r.context.has_die_roll())
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(prev) = resume_request {
+            return Ok(DecisionOutcome::Ask(prev));
+        }
+        self.pending_request = None;
+        if self
+            .pending_resolution
+            .as_ref()
+            .is_some_and(|r| r.context.has_die_roll())
         {
             self.resume_die_roll_after_mana();
         }
         if self.pending_request.is_none() && self.pending_cast.is_some() {
-            self.continue_payment()?;
+            return self.continue_payment();
         }
-        Ok(())
+        Ok(DecisionOutcome::Handled)
     }
 
     fn activation_taps_for_station(&self, activation: &Decision) -> bool {
@@ -709,7 +711,7 @@ impl Game {
     pub(crate) fn apply_choose_crew(
         &mut self,
         choices: Vec<(crate::object::GroupId, crate::qty::Qty)>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let Some(DecisionRequest::ChooseCrew { power, options, .. }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
@@ -759,12 +761,11 @@ impl Game {
         }
         self.activation_crew = Some(choices.clone());
         self.pending_request = Some(prior_request);
-        let result = self.submit(activation);
-        if result.is_err() {
+        if let Err(err) = self.submit(activation) {
             self.activation_crew = None;
-            return result;
+            return Err(err);
         }
         self.decision_log.push(Decision::ChooseCrew { choices });
-        Ok(())
+        Ok(DecisionOutcome::Handled)
     }
 }

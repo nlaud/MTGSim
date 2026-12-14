@@ -1,7 +1,7 @@
 use crate::catalog::CardDef;
 use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption, PriorityAction};
 use crate::facedown::FACE_DOWN_NAME;
-use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
+use crate::game::{DecisionOutcome, Game, LogEvent, PendingActivation, PendingCast};
 use crate::mana_by_hand::SpellToPay;
 use crate::mana_payment::{
     ManaSource, SourceMana, combine_mana_abilities, plan_payment, unpaid_part,
@@ -26,7 +26,7 @@ use mtg_ir::target::{TargetFilter, TargetSpec};
 use std::sync::Arc;
 
 enum CastFaceStep {
-    Asked,
+    Ask(DecisionRequest),
     PlayedLand,
     Ready,
 }
@@ -43,10 +43,10 @@ pub(crate) struct CostSacrifices<'a> {
     pub source: Option<(GroupId, &'a Qty)>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(crate) enum CostChoice {
     Settled,
-    Asked,
+    Asked(DecisionRequest),
 }
 
 impl Game {
@@ -538,7 +538,7 @@ impl Game {
         &mut self,
         seat: usize,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let Some(activation) = self
             .pending_cast
             .as_ref()
@@ -559,7 +559,7 @@ impl Game {
         self.finish_activation(seat, source, index, qty, targets)
     }
 
-    pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<(), DecisionError> {
+    pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<DecisionOutcome, DecisionError> {
         let (has_activation, group_id, is_flashback, face_chosen) = {
             let pending = self
                 .pending_cast
@@ -584,7 +584,8 @@ impl Game {
 
         if !face_chosen {
             match self.resolve_cast_face(seat, group_id, is_flashback, def)? {
-                CastFaceStep::Asked | CastFaceStep::PlayedLand => return Ok(()),
+                CastFaceStep::Ask(req) => return Ok(DecisionOutcome::Ask(req)),
+                CastFaceStep::PlayedLand => return Ok(DecisionOutcome::Handled),
                 CastFaceStep::Ready => {}
             }
         }
@@ -599,22 +600,19 @@ impl Game {
         if let Some(req) =
             self.spell_mode_request(seat, group_id, pending, active_face, cancellable)
         {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         if let Some(req) =
             self.spell_x_request(seat, group_id, pending, def, active_face, cancellable)
         {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
 
         let targets = self.spell_target_specs(seat, group_owner, pending, def, active_face);
         if let Some(req) =
             self.spell_targets_request(seat, group_id, def, active_face, &targets, cancellable)
         {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         let pending = self
             .pending_cast
@@ -623,38 +621,32 @@ impl Game {
         if !targets.is_empty()
             && let Some(req) = self.spell_division_request(seat, pending, def, active_face)
         {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         if let Some(req) =
             self.spell_sacrifice_request(seat, group_id, pending, def, active_face, cancellable)?
         {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         if let Some(req) =
             self.spell_exile_cost_request(seat, group_id, pending, def, active_face, cancellable)
         {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
 
         self.set_pending_spell_cost(seat, group_id, &card_id, def, active_face);
         self.continue_payment()
     }
 
-    fn advance_activation_cast(&mut self, seat: usize) -> Result<(), DecisionError> {
+    fn advance_activation_cast(&mut self, seat: usize) -> Result<DecisionOutcome, DecisionError> {
         if let Some(req) = self.activation_mode_request(seat) {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         if let Some(req) = self.activation_x_request(seat) {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         if let Some(req) = self.activation_targets_request(seat) {
-            self.pending_request = Some(req);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(req));
         }
         let targets = self
             .pending_cast
@@ -793,13 +785,12 @@ impl Game {
         if options.len() > 1 {
             let mut options = options;
             self.price_face_options(&mut options);
-            self.pending_request = Some(DecisionRequest::ChooseFace {
+            return Ok(CastFaceStep::Ask(DecisionRequest::ChooseFace {
                 seat,
                 spell_group_id: group_id,
                 options,
                 cancellable: true,
-            });
-            return Ok(CastFaceStep::Asked);
+            }));
         }
         let Some(opt) = options.first() else {
             return Err(DecisionError::InvalidDecision(
@@ -986,6 +977,7 @@ impl Game {
         if opt.is_land {
             self.pending_cast = None;
             self.cast_checkpoint = None;
+            self.pending_request = None;
             self.release_pins();
             self.execute_play_land(seat, group_id, opt.face_index)?;
             return Ok(CastFaceStep::PlayedLand);
@@ -1262,7 +1254,7 @@ impl Game {
         seat: usize,
         _spell_group_id: GroupId,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         if let Some(ref mut pending) = self.pending_cast {
             pending.chosen_targets = targets;
             pending.targets_chosen = true;
@@ -1270,7 +1262,7 @@ impl Game {
         self.advance_cast(seat)
     }
 
-    pub(crate) fn continue_payment(&mut self) -> Result<(), DecisionError> {
+    pub(crate) fn continue_payment(&mut self) -> Result<DecisionOutcome, DecisionError> {
         let pending = self
             .pending_cast
             .clone()
@@ -1306,10 +1298,10 @@ impl Game {
                 self.release_pins();
             }
             self.after_copy_cast(seat);
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
         let can_auto = self.can_auto_pay(seat, &cost, spell.as_ref());
-        self.pending_request = Some(DecisionRequest::PayMana {
+        Ok(DecisionOutcome::Ask(DecisionRequest::PayMana {
             seat,
             remaining: unpaid_part(&self.spendable_pool(seat, spell.as_ref()), &cost),
             cost,
@@ -1317,8 +1309,7 @@ impl Game {
             can_auto_pay: can_auto,
             mana_abilities: self.mana_ability_actions(seat),
             cancellable: self.pending_resolution.is_none(),
-        });
-        Ok(())
+        }))
     }
 
     pub(crate) fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
@@ -1850,7 +1841,7 @@ impl Game {
         ability_index: usize,
         qty: Qty,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         if let Some(ref mut pending) = self.pending_cast {
             pending.chosen_targets = targets.clone();
             pending.targets_chosen = true;
@@ -2189,7 +2180,7 @@ impl Game {
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
         self.pending_activation = Some((activation, prior));
-        self.pending_request = Some(DecisionRequest::ChooseSacrifice {
+        Ok(CostChoice::Asked(DecisionRequest::ChooseSacrifice {
             seat,
             filter: filter.clone(),
             count: count_qty,
@@ -2197,8 +2188,7 @@ impl Game {
             cancellable: true,
             source_name: asker.source_name,
             text: asker.text,
-        });
-        Ok(CostChoice::Asked)
+        }))
     }
 
     pub(crate) fn take_sacrifice_choice(
@@ -2279,14 +2269,13 @@ impl Game {
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
         self.pending_activation = Some((activation, prior));
-        self.pending_request = Some(DecisionRequest::ChooseCrew {
+        Ok(CostChoice::Asked(DecisionRequest::ChooseCrew {
             seat,
             vehicle,
             power,
             options,
             cancellable: true,
-        });
-        Ok(CostChoice::Asked)
+        }))
     }
 
     pub(crate) fn discard_cost_count(count: &Value) -> usize {
@@ -2344,12 +2333,11 @@ impl Game {
         self.pending_activation = Some((activation, prior));
         let mut distinct = cards;
         distinct.dedup();
-        self.pending_request = Some(DecisionRequest::DiscardToHandSize {
+        Ok(CostChoice::Asked(DecisionRequest::DiscardToHandSize {
             seat,
             count,
             cards: distinct,
-        });
-        Ok(CostChoice::Asked)
+        }))
     }
 
     pub(crate) fn pay_discard_cost(
@@ -2523,7 +2511,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn apply_cancel_cast(&mut self) -> Result<(), DecisionError> {
+    pub(crate) fn apply_cancel_cast(&mut self) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2534,12 +2522,11 @@ impl Game {
             ));
         }
         if let Some((_, prior_request)) = self.pending_activation.take() {
-            self.pending_request = Some(prior_request);
             self.activation_sacrifice = None;
             self.activation_crew = None;
             self.activation_discard = None;
             self.decision_log.push(Decision::CancelCast);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(prior_request));
         }
         if self.pending_cast.is_none() {
             return Err(DecisionError::InvalidDecision(
@@ -2548,7 +2535,7 @@ impl Game {
         }
         self.restore_cast_checkpoint()?;
         self.decision_log.push(Decision::CancelCast);
-        Ok(())
+        Ok(DecisionOutcome::Handled)
     }
 
     pub(crate) fn restore_cast_checkpoint(&mut self) -> Result<(), DecisionError> {
@@ -2568,7 +2555,7 @@ impl Game {
     pub(crate) fn apply_cast_spell(
         &mut self,
         group_id: crate::object::GroupId,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2639,15 +2626,15 @@ impl Game {
             is_flashback,
             ..PendingCast::new(seat, group_id)
         });
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log.push(Decision::CastSpell { group_id });
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn apply_choose_targets(
         &mut self,
         targets: Vec<crate::object::TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2724,7 +2711,7 @@ impl Game {
         });
         let targets = match self.advance_target_stage(&targets) {
             crate::target_choice::StageOutcome::NotStaged => targets,
-            crate::target_choice::StageOutcome::Asked => return Ok(()),
+            crate::target_choice::StageOutcome::Asked => return Ok(DecisionOutcome::Handled),
             crate::target_choice::StageOutcome::Done(controller, all) => {
                 seat = controller;
                 all
@@ -2742,14 +2729,14 @@ impl Game {
                 self.continue_resolution();
                 self.release_pins();
             }
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
         if let Some(pt) = self.pending_trigger.take() {
             self.put_triggered_ability_on_stack_with_targets(pt, targets);
             if let Some(req) = self.process_pending_triggers_apnap() {
                 self.pending_request = Some(req);
             }
-            return Ok(());
+            return Ok(DecisionOutcome::Legacy);
         }
         if self
             .pending_cast
@@ -2758,11 +2745,13 @@ impl Game {
         {
             return self.finish_pending_activation(seat, targets);
         }
-        self.finish_cast(seat, spell_group_id, targets)?;
-        Ok(())
+        self.finish_cast(seat, spell_group_id, targets)
     }
 
-    pub(crate) fn apply_choose_modes(&mut self, modes: Vec<usize>) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_modes(
+        &mut self,
+        modes: Vec<usize>,
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2799,7 +2788,8 @@ impl Game {
             return Err(DecisionError::InvalidDecision(why));
         }
         if self.pending_modal_trigger.is_some() && self.pending_cast.is_none() {
-            return self.finish_modal_trigger(modes);
+            self.finish_modal_trigger(modes)?;
+            return Ok(DecisionOutcome::Legacy);
         }
         if !modes.is_empty() {
             self.note_dilemma(seat);
@@ -2809,13 +2799,16 @@ impl Game {
             pending.modes_chosen = true;
         }
         self.decision_log.push(Decision::ChooseModes { modes });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 
-    pub(crate) fn apply_choose_x(&mut self, x_value: crate::qty::Qty) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_x(
+        &mut self,
+        x_value: crate::qty::Qty,
+    ) -> Result<DecisionOutcome, DecisionError> {
         if self.pending_enter_copy.is_some() {
-            return self.apply_enter_pay_amount(x_value);
+            self.apply_enter_pay_amount(x_value)?;
+            return Ok(DecisionOutcome::Legacy);
         }
         let req = self
             .pending_request
@@ -2845,14 +2838,13 @@ impl Game {
             pending.x_value = Some(x_value.clone());
         }
         self.decision_log.push(Decision::ChooseX { x_value });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 
     pub(crate) fn apply_choose_sacrifice(
         &mut self,
         choices: Vec<(crate::object::GroupId, crate::qty::Qty)>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2892,14 +2884,13 @@ impl Game {
         if let Some((activation, prior_request)) = self.pending_activation.take() {
             self.activation_sacrifice = Some(choices.clone());
             self.pending_request = Some(prior_request);
-            let result = self.submit(activation);
-            if result.is_err() {
+            if let Err(err) = self.submit(activation) {
                 self.activation_sacrifice = None;
-                return result;
+                return Err(err);
             }
             self.decision_log
                 .push(Decision::ChooseSacrifice { choices });
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
 
         for (gid, qty) in &choices {
@@ -2912,7 +2903,7 @@ impl Game {
             self.pending_request = None;
             self.continue_resolution();
             self.release_pins();
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
 
         if let Some(ref mut pending) = self.pending_cast {
@@ -2920,26 +2911,32 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseSacrifice { choices });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 
-    pub(crate) fn apply_choose_face(&mut self, choice_index: usize) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_face(
+        &mut self,
+        choice_index: usize,
+    ) -> Result<DecisionOutcome, DecisionError> {
         if self.pending_read_ahead.is_some() {
-            return self.apply_read_ahead_choice(choice_index);
+            self.apply_read_ahead_choice(choice_index)?;
+            return Ok(DecisionOutcome::Legacy);
         }
         if self.pending_mutate.is_some() {
-            return self.apply_mutate_choice(choice_index);
+            self.apply_mutate_choice(choice_index)?;
+            return Ok(DecisionOutcome::Legacy);
         }
         if self
             .pending_sticker_keepers
             .first()
             .is_some_and(|k| k.asking)
         {
-            return self.apply_sticker_keeper_choice(choice_index);
+            self.apply_sticker_keeper_choice(choice_index)?;
+            return Ok(DecisionOutcome::Legacy);
         }
         if self.pending_arrangements.first().is_some_and(|a| a.asking) {
-            return self.apply_arrangement_choice(choice_index);
+            self.apply_arrangement_choice(choice_index)?;
+            return Ok(DecisionOutcome::Legacy);
         }
         let (seat, opt) = {
             let req = self
@@ -2969,11 +2966,12 @@ impl Game {
                 })?;
             self.pending_cast = None;
             self.cast_checkpoint = None;
+            self.pending_request = None;
             self.release_pins();
             self.execute_play_land(seat, group_id, opt.face_index)?;
             self.decision_log
                 .push(Decision::ChooseFace { choice_index });
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
         if let Some(ref mut pending) = self.pending_cast {
             pending.face_index = Some(opt.face_index);
@@ -2988,7 +2986,6 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseFace { choice_index });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 }

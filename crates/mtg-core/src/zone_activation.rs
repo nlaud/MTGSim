@@ -1,5 +1,5 @@
 use crate::decision::{Decision, DecisionError, PriorityAction};
-use crate::game::{Game, PendingActivation, PendingCast};
+use crate::game::{DecisionOutcome, Game, PendingActivation, PendingCast};
 use crate::object::{GroupId, ObjectKind, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
@@ -79,7 +79,7 @@ impl Game {
         seat: usize,
         group_id: GroupId,
         ability_index: usize,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let group = self.players[seat]
             .graveyard
             .find(group_id)
@@ -119,26 +119,26 @@ impl Game {
             activation: Some(activation),
             ..PendingCast::new(seat, group_id)
         });
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log.push(Decision::ActivateAbility {
             group_id,
             ability_index,
             qty: Qty::ONE,
             color_choices: None,
         });
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn finish_zone_activation(
         &mut self,
         seat: usize,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let Some(pending) = self.pending_cast.as_ref() else {
-            return Ok(());
+            return Ok(DecisionOutcome::Clear);
         };
         let Some(activation) = pending.activation.clone() else {
-            return Ok(());
+            return Ok(DecisionOutcome::Clear);
         };
         let x = pending
             .x_value
@@ -147,7 +147,7 @@ impl Game {
             .unwrap_or(0)
             .max(0) as u32;
         let Ability::Activated { costs, .. } = &activation.ability else {
-            return Ok(());
+            return Ok(DecisionOutcome::Clear);
         };
         let mut mana = ManaCost::default();
         for cost in costs {

@@ -112,7 +112,10 @@ impl Game {
             .collect()
     }
 
-    pub(crate) fn apply_exile_cost(&mut self, choices: Vec<GroupId>) -> Result<(), DecisionError> {
+    pub(crate) fn apply_exile_cost(
+        &mut self,
+        choices: Vec<GroupId>,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let wrong = |why: &str| DecisionError::InvalidDecision(why.to_string());
         let Some(DecisionRequest::ChooseGraveyardCards {
             seat, options, max, ..
@@ -137,11 +140,10 @@ impl Game {
         if let Some(pending) = self.pending_cast.as_mut() {
             pending.exile_cost = Some(choices.clone());
         }
-        self.pending_request = None;
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log
             .push(Decision::ChooseGraveyardCards { choices });
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn pay_exile_cost(&mut self, seat: usize, spell: GroupId, cards: &[GroupId]) {

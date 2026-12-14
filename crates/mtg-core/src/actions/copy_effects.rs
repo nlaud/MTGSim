@@ -394,10 +394,13 @@ impl Game {
             ..PendingCast::new(controller, asked)
         });
         self.cast_checkpoint = None;
-        if let Err(_e) = self.advance_cast(controller) {
-            self.pending_cast = None;
-            self.drop_card_copy(asked);
-            self.after_copy_cast(controller);
+        match self.advance_cast(controller) {
+            Ok(outcome) => self.store_decision_outcome(outcome),
+            Err(_e) => {
+                self.pending_cast = None;
+                self.drop_card_copy(asked);
+                self.after_copy_cast(controller);
+            }
         }
     }
 

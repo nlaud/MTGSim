@@ -1,5 +1,5 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
-use crate::game::Game;
+use crate::game::{DecisionOutcome, Game};
 use crate::resolution::ResolutionContext;
 use mtg_ir::Effect;
 use mtg_ir::card_face::CardFace;
@@ -41,7 +41,10 @@ impl Game {
         })
     }
 
-    pub(crate) fn apply_choose_division(&mut self, parts: Vec<u32>) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_division(
+        &mut self,
+        parts: Vec<u32>,
+    ) -> Result<DecisionOutcome, DecisionError> {
         let Some(DecisionRequest::ChooseDivision {
             seat,
             total,

@@ -810,11 +810,15 @@ impl Game {
             ..PendingCast::new(seat, GroupId(0))
         });
         self.decision_log.push(action);
-        self.continue_payment()?;
+        let outcome = self.continue_payment()?;
+        self.store_decision_outcome(outcome);
         Ok(Payment::ByHand)
     }
 
-    pub(crate) fn finish_paid_action(&mut self, paid: PaidAction) -> Result<(), DecisionError> {
+    pub(crate) fn finish_paid_action(
+        &mut self,
+        paid: PaidAction,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         self.pending_cast = None;
         self.pending_request.clone_from(&paid.request);
         self.cost_prepaid = true;
@@ -822,13 +826,20 @@ impl Game {
         let result = self.apply_decision(paid.decision);
         self.cost_prepaid = false;
         self.decision_log.truncate(logged);
-        if result.is_err() {
-            return self.restore_cast_checkpoint();
+        match result {
+            Err(_) => {
+                self.restore_cast_checkpoint()?;
+                Ok(crate::game::DecisionOutcome::Handled)
+            }
+            Ok(crate::game::DecisionOutcome::Legacy) => {
+                if self.pending_request == paid.request {
+                    Ok(crate::game::DecisionOutcome::Clear)
+                } else {
+                    Ok(crate::game::DecisionOutcome::Handled)
+                }
+            }
+            Ok(other) => Ok(other),
         }
-        if self.pending_request == paid.request {
-            self.pending_request = None;
-        }
-        Ok(())
     }
 }
 

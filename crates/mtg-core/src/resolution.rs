@@ -3499,7 +3499,10 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn apply_choose_optional(&mut self, accept: bool) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_optional(
+        &mut self,
+        accept: bool,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let Some(DecisionRequest::ChooseOptional { ability, .. }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
@@ -3509,7 +3512,7 @@ impl Game {
         if let Some((seat, exiled_gid, without_paying)) = self.pending_resolution_cast.take() {
             self.pending_request = None;
             self.decision_log.push(Decision::ChooseOptional { accept });
-            if accept {
+            let outcome = if accept {
                 self.pending_cast = Some(crate::game::PendingCast {
                     alternative_cost: if without_paying {
                         Some(mtg_ir::mana::ManaCost::default())
@@ -3519,22 +3522,23 @@ impl Game {
                     face_index: Some(0),
                     ..crate::game::PendingCast::new(seat, exiled_gid)
                 });
-                self.advance_cast(seat)?;
+                self.advance_cast(seat)?
             } else {
                 self.continue_resolution();
-            }
+                crate::game::DecisionOutcome::Handled
+            };
             self.release_pins();
-            return Ok(());
+            return Ok(outcome);
         }
         if let Some(asked) = self.cast_copy_asked() {
             self.answer_cast_copy(asked, accept);
-            return Ok(());
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
         if self.answer_step_skip(accept) {
-            return Ok(());
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
         if self.answer_reveal_turn_up(accept) {
-            return Ok(());
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
         self.pending_optional = None;
         self.pending_request = None;
@@ -3545,7 +3549,7 @@ impl Game {
             self.stack.pop_top_group();
         }
         self.release_pins();
-        Ok(())
+        Ok(crate::game::DecisionOutcome::Handled)
     }
 
     fn answer_reveal_turn_up(&mut self, accept: bool) -> bool {
