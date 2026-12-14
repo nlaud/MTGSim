@@ -26,7 +26,7 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, seat: usize) {
-        let runs = std::mem::take(&mut self.players[seat].library.runs);
+        let runs = self.players[seat].library.drain_top_to_bottom();
         let counted: Vec<(crate::object::ObjectState, Qty)> =
             runs.into_iter().map(|g| (g.state, g.qty)).collect();
         for (state, qty) in self.rng.shuffle_multiset(counted) {

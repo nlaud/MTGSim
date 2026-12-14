@@ -45,7 +45,8 @@ impl Game {
         let timestamp = self.gen_timestamp();
         state.timestamp = crate::object::Stamp(timestamp);
         let gid = self.gen_group_id();
-        self.command.insert(state, crate::qty::Qty::ONE, false, gid);
+        self.command
+            .insert(state, crate::qty::Qty::ONE, crate::PilePin::Unpinned, gid);
         for ability in abilities {
             let Ability::Static(sa) = ability else {
                 continue;

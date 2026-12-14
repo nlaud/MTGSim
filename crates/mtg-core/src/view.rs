@@ -524,8 +524,7 @@ impl Game {
                 library_top: self.revealed_library_top(p.seat).map(GroupView::from_group),
                 graveyard: p
                     .graveyard
-                    .runs
-                    .iter()
+                    .iter_top_to_bottom()
                     .map(|g| {
                         let mut view = GroupView::from_group(g);
                         self.show_sticker_name(g, &mut view);
@@ -568,8 +567,7 @@ impl Game {
                 .collect(),
             stack: self
                 .stack
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .map(|g| {
                     let mut view = GroupView::from_group(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
@@ -664,8 +662,8 @@ impl Game {
                 life: p.life.clone(),
                 mana_pool: p.mana_pool.clone(),
                 hand: p.hand.groups.clone(),
-                library: p.library.runs.clone(),
-                graveyard: p.graveyard.runs.clone(),
+                library: p.library.clone_top_to_bottom(),
+                graveyard: p.graveyard.clone_top_to_bottom(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
@@ -716,7 +714,7 @@ impl Game {
                     }
                 })
                 .collect(),
-            stack: self.stack.runs.clone(),
+            stack: self.stack.clone_top_to_bottom(),
             stack_texts: self.stack_texts(),
             ability_texts: None,
             exile: self.exile.groups.clone(),
@@ -738,8 +736,7 @@ impl Game {
 
     fn stack_texts(&self) -> Vec<StackText> {
         self.stack
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .filter(|g| matches!(g.state.kind, ObjectKind::Ability(_)))
             .map(|g| {
                 let asker = self.stack_object_asker(&g.state);

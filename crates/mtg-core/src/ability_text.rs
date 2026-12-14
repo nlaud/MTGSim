@@ -23,9 +23,13 @@ impl Game {
             .battlefield
             .groups
             .iter()
-            .chain(self.stack.runs.iter())
+            .chain(self.stack.iter_top_to_bottom())
             .chain(self.exile.groups.iter())
-            .chain(self.players.iter().flat_map(|p| p.graveyard.runs.iter()))
+            .chain(
+                self.players
+                    .iter()
+                    .flat_map(|p| p.graveyard.iter_top_to_bottom()),
+            )
             .flat_map(|g| {
                 std::iter::once(&g.state.kind).chain(g.state.merged.iter().map(|part| &part.kind))
             })
@@ -83,7 +87,11 @@ impl Game {
                 });
             }
         }
-        for group in self.players.iter().flat_map(|p| &p.graveyard.runs) {
+        for group in self
+            .players
+            .iter()
+            .flat_map(|p| p.graveyard.iter_top_to_bottom())
+        {
             let Some(def) = self.get_card_def(&group.state.kind) else {
                 continue;
             };

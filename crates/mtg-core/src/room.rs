@@ -171,7 +171,7 @@ impl Game {
         self.effective_controller(group) == seat
             && seat == self.active_player
             && matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
-            && self.stack.runs.is_empty()
+            && self.stack.is_empty()
             && self.locked_doors(gid).contains(&door)
             && self
                 .unlock_cost(gid, door)

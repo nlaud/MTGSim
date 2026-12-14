@@ -64,7 +64,7 @@ impl Game {
         context: &mut ResolutionContext,
     ) {
         let mut cards: Vec<ObjectState> = Vec::new();
-        'outer: for run in &self.players[controller].library.runs {
+        'outer: for run in self.players[controller].library.iter_top_to_bottom() {
             let times = run.qty.to_usize().unwrap_or(1);
             for _ in 0..times {
                 if cards.len() >= count as usize {
@@ -258,7 +258,7 @@ impl Game {
             if to_hand {
                 self.players[owner]
                     .hand
-                    .insert(card, qty.clone(), false, gid);
+                    .insert(card, qty.clone(), crate::PilePin::Unpinned, gid);
             } else {
                 self.players[owner]
                     .graveyard

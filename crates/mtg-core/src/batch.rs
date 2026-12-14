@@ -184,7 +184,12 @@ pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
     {
         return false;
     }
-    for g in game.battlefield.groups.iter().chain(game.stack.runs.iter()) {
+    for g in game
+        .battlefield
+        .groups
+        .iter()
+        .chain(game.stack.iter_top_to_bottom())
+    {
         let Some(def) = game.get_card_def(&g.state.kind) else {
             continue;
         };

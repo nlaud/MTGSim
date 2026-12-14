@@ -44,7 +44,11 @@ fn group_states(game: &Game) -> Vec<(GroupId, ObjectState)> {
         .collect();
     for p in &game.players {
         all.extend(p.hand.groups.iter().map(|g| (g.id, g.state.clone())));
-        all.extend(p.graveyard.runs.iter().map(|g| (g.id, g.state.clone())));
+        all.extend(
+            p.graveyard
+                .iter_top_to_bottom()
+                .map(|g| (g.id, g.state.clone())),
+        );
     }
     all.extend(game.exile.groups.iter().map(|g| (g.id, g.state.clone())));
     all
@@ -198,27 +202,45 @@ fn zone_list(game: &Game) -> Vec<ZoneId> {
     zones
 }
 
-fn zone_groups(game: &Game, zone: ZoneId) -> &Vec<Group> {
+fn zone_groups(game: &Game, zone: ZoneId) -> &[Group] {
     match zone {
         ZoneId::Battlefield => &game.battlefield.groups,
-        ZoneId::Stack => &game.stack.runs,
+        ZoneId::Stack => game.stack.iter_top_to_bottom().as_slice(),
         ZoneId::Exile => &game.exile.groups,
         ZoneId::Command => &game.command.groups,
         ZoneId::Hand(seat) => &game.players[seat].hand.groups,
-        ZoneId::Graveyard(seat) => &game.players[seat].graveyard.runs,
-        ZoneId::Library(seat) => &game.players[seat].library.runs,
+        ZoneId::Graveyard(seat) => game.players[seat].graveyard.iter_top_to_bottom().as_slice(),
+        ZoneId::Library(seat) => game.players[seat].library.iter_top_to_bottom().as_slice(),
     }
 }
 
-fn zone_groups_mut(game: &mut Game, zone: ZoneId) -> &mut Vec<Group> {
+fn zone_groups_slice_mut(game: &mut Game, zone: ZoneId) -> &mut [Group] {
     match zone {
         ZoneId::Battlefield => &mut game.battlefield.groups,
-        ZoneId::Stack => &mut game.stack.runs,
+        ZoneId::Stack => game.stack.iter_top_to_bottom_mut().into_slice(),
         ZoneId::Exile => &mut game.exile.groups,
         ZoneId::Command => &mut game.command.groups,
         ZoneId::Hand(seat) => &mut game.players[seat].hand.groups,
-        ZoneId::Graveyard(seat) => &mut game.players[seat].graveyard.runs,
-        ZoneId::Library(seat) => &mut game.players[seat].library.runs,
+        ZoneId::Graveyard(seat) => game.players[seat]
+            .graveyard
+            .iter_top_to_bottom_mut()
+            .into_slice(),
+        ZoneId::Library(seat) => game.players[seat]
+            .library
+            .iter_top_to_bottom_mut()
+            .into_slice(),
+    }
+}
+
+fn retain_zone_groups(game: &mut Game, zone: ZoneId, keep: impl FnMut(&Group) -> bool) {
+    match zone {
+        ZoneId::Battlefield => game.battlefield.groups.retain(keep),
+        ZoneId::Stack => game.stack.retain(keep),
+        ZoneId::Exile => game.exile.groups.retain(keep),
+        ZoneId::Command => game.command.groups.retain(keep),
+        ZoneId::Hand(seat) => game.players[seat].hand.groups.retain(keep),
+        ZoneId::Graveyard(seat) => game.players[seat].graveyard.retain(keep),
+        ZoneId::Library(seat) => game.players[seat].library.retain(keep),
     }
 }
 
@@ -457,7 +479,7 @@ fn apply_delta(game: &mut Game, delta: &Delta, times: &Qty) {
         p.cards_drawn_this_turn = saturating_add_usize(p.cards_drawn_this_turn, *draws, times);
     }
     for ((zone, state), (dq, da, dt)) in &delta.entries {
-        let groups = zone_groups_mut(game, *zone);
+        let groups = zone_groups_slice_mut(game, *zone);
         let Some(g) = groups.iter_mut().find(|g| normalize(&g.state).0 == *state) else {
             continue;
         };
@@ -472,7 +494,7 @@ fn apply_delta(game: &mut Game, delta: &Delta, times: &Qty) {
         }
     }
     for zone in zone_list(game) {
-        zone_groups_mut(game, zone).retain(|g| g.qty.is_positive());
+        retain_zone_groups(game, zone, |g| g.qty.is_positive());
     }
     game.bump_characteristics_generation();
 }

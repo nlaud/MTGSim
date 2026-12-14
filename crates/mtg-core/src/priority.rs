@@ -36,7 +36,7 @@ impl Game {
 
     fn land_play_blocker(&self, seat: usize) -> Option<CastBlock> {
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        if !(main_phase && seat == self.active_player && self.stack.runs.is_empty()) {
+        if !(main_phase && seat == self.active_player && self.stack.is_empty()) {
             Some(CastBlock::WrongTiming)
         } else if self.lands_played_this_turn >= self.land_plays_allowed(seat) {
             Some(CastBlock::LandAlreadyPlayed)
@@ -113,7 +113,7 @@ impl Game {
             return Some(CastBlock::Prohibited);
         }
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        let sorcery_timing = main_phase && seat == self.active_player && self.stack.runs.is_empty();
+        let sorcery_timing = main_phase && seat == self.active_player && self.stack.is_empty();
         let is_instant_speed = face.is_instant() || face.has_flash() || permissions.as_though_flash;
         if !(is_instant_speed || sorcery_timing) {
             return Some(CastBlock::WrongTiming);
@@ -322,7 +322,7 @@ impl Game {
     /// The top card of the player's library, when an effect lets the player cast it.
     fn library_top_spell(&self, seat: usize) -> Vec<OutsideHandCast> {
         let mut cards = Vec::new();
-        if let Some(group) = self.players[seat].library.runs.first()
+        if let Some(group) = self.players[seat].library.top()
             && self.has_library_top_ability(
                 seat,
                 &mtg_ir::continuous::ContinuousModification::MayCastFromLibraryTop,
@@ -345,7 +345,7 @@ impl Game {
     /// Cards in the player's graveyard whose own ability lets them be cast from there.
     fn spells_castable_from_graveyard(&self, seat: usize) -> Vec<OutsideHandCast> {
         let mut cards = Vec::new();
-        for group in &self.players[seat].graveyard.runs {
+        for group in self.players[seat].graveyard.iter_top_to_bottom() {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
@@ -379,7 +379,7 @@ impl Game {
     /// Cards with flashback in the player's graveyard (rule 702.34a).
     fn flashback_spells(&self, seat: usize) -> Vec<OutsideHandCast> {
         let mut cards = Vec::new();
-        for group in &self.players[seat].graveyard.runs {
+        for group in self.players[seat].graveyard.iter_top_to_bottom() {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
@@ -406,7 +406,7 @@ impl Game {
         listed: &[OutsideHandCast],
     ) -> Vec<OutsideHandCast> {
         let mut cards = Vec::new();
-        for group in &self.players[seat].graveyard.runs {
+        for group in self.players[seat].graveyard.iter_top_to_bottom() {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
@@ -433,7 +433,7 @@ impl Game {
             .into_iter()
             .map(|c| c.group_id)
             .collect();
-        for group in &self.players[seat].graveyard.runs {
+        for group in self.players[seat].graveyard.iter_top_to_bottom() {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && def.is_land()
@@ -513,7 +513,7 @@ impl Game {
             && !usable(companion)
         {
             let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-            let reason = if main_phase && seat == self.active_player && self.stack.runs.is_empty() {
+            let reason = if main_phase && seat == self.active_player && self.stack.is_empty() {
                 CastBlock::NotEnoughMana
             } else {
                 CastBlock::WrongTiming
@@ -757,7 +757,7 @@ impl Game {
         }
 
         if self.land_play_blocker(seat).is_none() {
-            for group in &self.players[seat].graveyard.runs {
+            for group in self.players[seat].graveyard.iter_top_to_bottom() {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
                     && let Some(def) = self.catalog.peek(card_id)
                     && def.is_land()
@@ -828,7 +828,7 @@ impl Game {
         let mut actions = Vec::new();
         let mut blocked = Vec::new();
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        let sorcery_time = main_phase && seat == self.active_player && self.stack.runs.is_empty();
+        let sorcery_time = main_phase && seat == self.active_player && self.stack.is_empty();
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
                 continue;
@@ -1008,7 +1008,7 @@ impl Game {
                 if self.consecutive_passes >= alive {
                     self.consecutive_passes = 0;
 
-                    if !self.stack.runs.is_empty() {
+                    if !self.stack.is_empty() {
                         self.resolve_top_of_stack();
                         self.release_pins();
                         if let Some(go) = self.check_state_based_actions() {

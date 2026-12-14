@@ -129,7 +129,9 @@ pub use support::{Unsupported, engine_supports};
 pub use triggers::{DelayedTrigger, GrantedTrigger, PendingTrigger};
 pub use turn::{Phase, Step};
 pub use view::{FullView, GroupView, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView};
-pub use zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId, ZoneKind};
+pub use zone::{
+    LkiStore, ObjectSnapshot, OrderedZone, PilePin, TableSlot, UnorderedZone, ZoneId, ZoneKind,
+};
 
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 

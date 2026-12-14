@@ -57,7 +57,7 @@ impl Game {
         }
         self.pending_triggers.clear();
         self.game_events.clear();
-        let on_stack: Vec<_> = self.stack.runs.drain(..).collect();
+        let on_stack: Vec<_> = self.stack.drain_top_to_bottom();
         for group in on_stack {
             if group.state.is_copy
                 || matches!(group.state.kind, crate::object::ObjectKind::Ability(_))
@@ -67,7 +67,8 @@ impl Game {
             let mut state = group.state;
             state.become_new_object();
             let gid = self.gen_group_id();
-            self.exile.insert(state, group.qty, false, gid);
+            self.exile
+                .insert(state, group.qty, crate::PilePin::Unpinned, gid);
         }
         self.pending_resolution = None;
         for g in &mut self.battlefield.groups {

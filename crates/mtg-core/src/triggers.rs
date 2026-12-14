@@ -306,12 +306,15 @@ impl Game {
                         || self.pending_trigger.as_ref().is_some_and(|pt| {
                             pt.source_group_id == gid && pt.ability_index == ab_idx
                         })
-                        || self.stack.runs.iter().any(|run| match &run.state.kind {
-                            ObjectKind::Ability(a) => {
-                                a.source_group_id == gid && a.ability_index == Some(ab_idx)
-                            }
-                            _ => false,
-                        });
+                        || self
+                            .stack
+                            .iter_top_to_bottom()
+                            .any(|run| match &run.state.kind {
+                                ObjectKind::Ability(a) => {
+                                    a.source_group_id == gid && a.ability_index == Some(ab_idx)
+                                }
+                                _ => false,
+                            });
                 if waiting
                     || !self.evaluate_condition_from(
                         cond,
@@ -349,12 +352,15 @@ impl Game {
                     || self.pending_trigger.as_ref().is_some_and(|pt| {
                         pt.source_group_id == src.gid && pt.ability_index == ab_idx
                     })
-                    || self.stack.runs.iter().any(|run| match &run.state.kind {
-                        ObjectKind::Ability(a) => {
-                            a.source_group_id == src.gid && a.ability_index == Some(ab_idx)
-                        }
-                        _ => false,
-                    });
+                    || self
+                        .stack
+                        .iter_top_to_bottom()
+                        .any(|run| match &run.state.kind {
+                            ObjectKind::Ability(a) => {
+                                a.source_group_id == src.gid && a.ability_index == Some(ab_idx)
+                            }
+                            _ => false,
+                        });
                 if waiting
                     || !self.evaluate_condition_from(
                         cond,

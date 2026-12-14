@@ -280,7 +280,7 @@ impl Game {
                 }
             }
             TargetFilter::CardInYourGraveyard(f) => {
-                for g in &self.players[seat].graveyard.runs {
+                for g in self.players[seat].graveyard.iter_top_to_bottom() {
                     if matches!(g.state.kind, ObjectKind::Card(_))
                         && self.state_matches_filter(&g.state, f, seat)
                     {
@@ -290,7 +290,7 @@ impl Game {
             }
             TargetFilter::CardInAnyGraveyard(f) => {
                 for p in &self.players {
-                    for g in &p.graveyard.runs {
+                    for g in p.graveyard.iter_top_to_bottom() {
                         if matches!(g.state.kind, ObjectKind::Card(_))
                             && self.state_matches_filter(&g.state, f, seat)
                         {
@@ -300,7 +300,7 @@ impl Game {
                 }
             }
             TargetFilter::Spell(f) => {
-                for r in &self.stack.runs {
+                for r in self.stack.iter_top_to_bottom() {
                     if Some(r.id) != source
                         && !matches!(r.state.kind, ObjectKind::Ability(_))
                         && self.state_matches_filter(&r.state, f, seat)
@@ -310,7 +310,7 @@ impl Game {
                 }
             }
             TargetFilter::Ability(f) => {
-                for r in &self.stack.runs {
+                for r in self.stack.iter_top_to_bottom() {
                     if Some(r.id) != source
                         && matches!(r.state.kind, ObjectKind::Ability(_))
                         && self.stack_ability_matches(&r.state, f, seat)

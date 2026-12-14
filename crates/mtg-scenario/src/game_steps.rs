@@ -319,9 +319,12 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 game.next_group_id = next;
                 for group in drawn {
                     let gid = game.gen_group_id();
-                    game.players[seat]
-                        .hand
-                        .insert(group.state, group.qty, false, gid);
+                    game.players[seat].hand.insert(
+                        group.state,
+                        group.qty,
+                        mtg_core::PilePin::Unpinned,
+                        gid,
+                    );
                 }
             }
             game.pending_request = None;
@@ -566,8 +569,8 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 .exile
                 .groups
                 .iter()
-                .chain(&game.players[seat - 1].graveyard.runs)
-                .chain(&game.stack.runs)
+                .chain(game.players[seat - 1].graveyard.iter_top_to_bottom())
+                .chain(game.stack.iter_top_to_bottom())
                 .filter(|g| g.state.owner.0 == seat - 1);
             let actual: usize = game
                 .battlefield
@@ -596,7 +599,10 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                     .filter(|g| g.state.owner.0 == seat - 1)
                     .collect()
             } else {
-                game.players[seat - 1].graveyard.runs.iter().collect()
+                game.players[seat - 1]
+                    .graveyard
+                    .iter_top_to_bottom()
+                    .collect()
             };
             let cards: Vec<_> = groups
                 .into_iter()

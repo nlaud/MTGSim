@@ -70,7 +70,8 @@ fn test_etb_and_dies_triggers() {
     let mut game = setup_game(Arc::new(cat));
     let state = ObjectState::new_card("test-phoenix", PlayerId(0));
     let gid = game.gen_group_id();
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     if let Some(g) = game.battlefield.find_mut(gid) {
         g.state.marked_damage = 2;
@@ -121,7 +122,8 @@ fn test_intervening_if_evaluated_at_trigger_and_resolution() {
     let mut game = setup_game(Arc::new(cat));
     let state = ObjectState::new_card("test-warden", PlayerId(0));
     let gid = game.gen_group_id();
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     game.step = mtg_core::Step::Upkeep;
     game.check_step_triggers(mtg_core::Step::Upkeep);
@@ -132,13 +134,14 @@ fn test_intervening_if_evaluated_at_trigger_and_resolution() {
         TokenDef::new("Bear", vec![CardType::Creature], Some(2), Some(2)),
         PlayerId(0),
     );
-    game.battlefield.insert(state2, Qty::ONE, false, gid2);
+    game.battlefield
+        .insert(state2, Qty::ONE, mtg_core::PilePin::Unpinned, gid2);
 
     game.check_step_triggers(mtg_core::Step::Upkeep);
     assert_eq!(game.pending_triggers.len(), 1);
 
     let _ = game.process_pending_triggers_apnap();
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
 
     game.battlefield.groups.retain(|g| g.id != gid2);
 
@@ -211,14 +214,14 @@ fn test_apnap_trigger_ordering() {
     game.battlefield.insert(
         ObjectState::new_card("test-t1", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid1,
     );
     let gid2 = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-t2", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid2,
     );
 
@@ -251,7 +254,7 @@ fn test_apnap_trigger_ordering() {
         _ => panic!("Expected DecisionRequest::OrderTriggers"),
     }
 
-    assert_eq!(game.stack.runs.len(), 2);
+    assert_eq!(game.stack.len(), 2);
 }
 
 #[test]
@@ -293,7 +296,7 @@ fn test_rule_603_3d_legal_target_check() {
     let cat = SimpleCatalog::new();
     let mut game = setup_game(Arc::new(cat));
     game.put_triggered_ability_on_stack(pt);
-    assert_eq!(game.stack.runs.len(), 0);
+    assert_eq!(game.stack.len(), 0);
 }
 
 #[test]
@@ -335,7 +338,7 @@ fn test_rule_605_1b_mana_triggers() {
     let cat = SimpleCatalog::new();
     let mut game = setup_game(Arc::new(cat));
     game.put_triggered_ability_on_stack(pt);
-    assert_eq!(game.stack.runs.len(), 0);
+    assert_eq!(game.stack.len(), 0);
     assert_eq!(game.players[0].mana_pool.green, Qty::ONE);
 }
 
@@ -394,7 +397,7 @@ fn test_once_each_turn_limit() {
     game.battlefield.insert(
         ObjectState::new_card("test-mentor", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
 
@@ -458,7 +461,7 @@ fn test_counted_entering_tokens_1000() {
     game.battlefield.insert(
         ObjectState::new_card("test-soul", PlayerId(0)),
         Qty::from(1000),
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
 
@@ -476,8 +479,8 @@ fn test_counted_entering_tokens_1000() {
     assert_eq!(game.pending_triggers[0].qty, Qty::from(1000));
 
     game.process_pending_triggers_apnap();
-    assert_eq!(game.stack.runs.len(), 1);
-    assert_eq!(game.stack.runs[0].qty, Qty::from(1000));
+    assert_eq!(game.stack.len(), 1);
+    assert_eq!(game.stack.top().unwrap().qty, Qty::from(1000));
 
     let initial_life = game.players[0].life.clone();
     game.resolve_top_of_stack();
@@ -542,7 +545,7 @@ fn test_counted_dies_pile_500_and_one_or_more() {
     game.battlefield.insert(
         ObjectState::new_card("test-watcher", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         watcher_gid,
     );
 
@@ -654,15 +657,19 @@ fn test_combat_damage_its_controller_draws() {
     game.battlefield.insert(
         ObjectState::new_card("tactics", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         tactics_gid,
     );
 
     let attacker_gid = game.gen_group_id();
     let mut attacker = ObjectState::new_card("attacker-card", PlayerId(2));
     attacker.summoning_sick = false;
-    game.battlefield
-        .insert(attacker, Qty::ONE, false, attacker_gid);
+    game.battlefield.insert(
+        attacker,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        attacker_gid,
+    );
 
     let DecisionRequest::DeclareAttackers { .. } = game.advance() else {
         panic!("expected Seat 3 to declare attackers");
@@ -762,14 +769,14 @@ fn test_second_spell_and_second_draw_counts() {
     game.battlefield.insert(
         ObjectState::new_card("caster", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         c_gid,
     );
     let s_gid = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("seeker", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         s_gid,
     );
 
@@ -827,14 +834,16 @@ fn test_trigger_targeting_player_choice() {
         TokenDef::new("Bear 1", vec![CardType::Creature], Some(2), Some(2)),
         PlayerId(0),
     );
-    game.battlefield.insert(state1, Qty::ONE, false, gid1);
+    game.battlefield
+        .insert(state1, Qty::ONE, mtg_core::PilePin::Unpinned, gid1);
 
     let gid2 = game.gen_group_id();
     let state2 = ObjectState::new_token(
         TokenDef::new("Bear 2", vec![CardType::Creature], Some(2), Some(2)),
         PlayerId(0),
     );
-    game.battlefield.insert(state2, Qty::ONE, false, gid2);
+    game.battlefield
+        .insert(state2, Qty::ONE, mtg_core::PilePin::Unpinned, gid2);
 
     let pt = mtg_core::PendingTrigger {
         source_group_id: GroupId(10),
@@ -889,9 +898,9 @@ fn test_trigger_targeting_player_choice() {
         other => panic!("expected ChooseTargets request, got {other:?}"),
     }
 
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
     assert_eq!(
-        game.stack.runs[0].state.targets,
+        game.stack.top().unwrap().state.targets,
         vec![TargetChoice::Object(gid2)]
     );
 }
@@ -906,7 +915,8 @@ fn test_trigger_targeting_autopick_single_choice() {
         TokenDef::new("Bear 1", vec![CardType::Creature], Some(2), Some(2)),
         PlayerId(0),
     );
-    game.battlefield.insert(state1, Qty::ONE, false, gid1);
+    game.battlefield
+        .insert(state1, Qty::ONE, mtg_core::PilePin::Unpinned, gid1);
 
     let pt = mtg_core::PendingTrigger {
         source_group_id: GroupId(10),
@@ -944,9 +954,9 @@ fn test_trigger_targeting_autopick_single_choice() {
 
     let req = game.process_pending_triggers_apnap();
     assert!(req.is_none());
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
     assert_eq!(
-        game.stack.runs[0].state.targets,
+        game.stack.top().unwrap().state.targets,
         vec![TargetChoice::Object(gid1)]
     );
 }

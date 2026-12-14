@@ -106,7 +106,8 @@ impl Game {
             }
 
             let gid = self.gen_group_id();
-            self.command.insert(state, Qty::ONE, false, gid);
+            self.command
+                .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
         }
     }
 
@@ -190,7 +191,7 @@ impl Game {
             self.outside_game.insert(
                 ObjectState::new_card(card_id, PlayerId(seat)),
                 Qty::ONE,
-                false,
+                crate::PilePin::Unpinned,
                 gid,
             );
         }
@@ -240,13 +241,13 @@ impl Game {
             .iter()
             .chain(self.command.groups.iter())
             .chain(self.exile.groups.iter())
-            .chain(self.stack.runs.iter())
+            .chain(self.stack.iter_top_to_bottom())
             .chain(self.players.iter().flat_map(|p| {
                 p.hand
                     .groups
                     .iter()
-                    .chain(p.graveyard.runs.iter())
-                    .chain(p.library.runs.iter())
+                    .chain(p.graveyard.iter_top_to_bottom())
+                    .chain(p.library.iter_top_to_bottom())
             }))
             .any(|g| {
                 g.state.owner == owner
@@ -281,7 +282,7 @@ impl Game {
                 crate::turn::Step::PreCombatMain | crate::turn::Step::PostCombatMain
             )
             && seat == self.active_player
-            && self.stack.runs.is_empty()
+            && self.stack.is_empty()
             && self.can_afford(seat, &Self::companion_cost())
     }
 
@@ -325,7 +326,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.players[seat]
             .hand
-            .insert(group.state, group.qty, false, new_gid);
+            .insert(group.state, group.qty, crate::PilePin::Unpinned, new_gid);
         self.log_events.push(LogEvent::Note(format!(
             "Seat {} pays {{3}} and puts their companion {name} into their hand",
             seat + 1
@@ -423,8 +424,7 @@ impl Game {
             }
             let in_graveyard = self.players[seat]
                 .graveyard
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| g.state.owner.0 == seat)
                 .map(|g| (g, ZoneId::Graveyard(seat)));
             let in_exile = self
@@ -673,19 +673,23 @@ impl Game {
             match top_to {
                 ZoneId::Command => {
                     let gid = self.gen_group_id();
-                    Some(self.command.insert(group.state, group.qty, false, gid))
+                    Some(
+                        self.command
+                            .insert(group.state, group.qty, crate::PilePin::Unpinned, gid),
+                    )
                 }
                 ZoneId::Hand(s) => {
                     let gid = self.gen_group_id();
-                    Some(
-                        self.players[s]
-                            .hand
-                            .insert(group.state, group.qty, false, gid),
-                    )
+                    Some(self.players[s].hand.insert(
+                        group.state,
+                        group.qty,
+                        crate::PilePin::Unpinned,
+                        gid,
+                    ))
                 }
                 ZoneId::Library(s) => {
                     self.players[s].library.push_top(group);
-                    self.players[s].library.runs.first().map(|r| r.id)
+                    self.players[s].library.top().map(|r| r.id)
                 }
                 _ => None,
             }
@@ -730,7 +734,7 @@ impl Game {
     ) -> Option<CommanderInLibrary> {
         self.config.commander.as_ref()?;
         let mut above = 0usize;
-        for run in &self.players[seat].library.runs {
+        for run in self.players[seat].library.iter_top_to_bottom() {
             if above >= count {
                 break;
             }
@@ -782,11 +786,11 @@ impl Game {
             .command
             .groups
             .iter()
-            .chain(self.stack.runs.iter())
+            .chain(self.stack.iter_top_to_bottom())
             .chain(self.exile.groups.iter())
             .chain(zones.hand.groups.iter())
-            .chain(zones.graveyard.runs.iter())
-            .chain(zones.library.runs.iter());
+            .chain(zones.graveyard.iter_top_to_bottom())
+            .chain(zones.library.iter_top_to_bottom());
         let on_battlefield = self
             .battlefield
             .groups

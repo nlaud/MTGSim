@@ -293,7 +293,7 @@ impl Game {
             .battlefield
             .groups
             .iter()
-            .chain(&self.stack.runs)
+            .chain(self.stack.iter_top_to_bottom())
             .filter(|g| g.state.face_down && owner.is_none_or(|o| g.state.owner == o))
             .map(|g| g.state.clone())
             .collect();
@@ -494,7 +494,7 @@ impl Game {
     }
 
     fn begin_manifest(&mut self, seat: usize, kind: ManifestKind, context: &mut ResolutionContext) {
-        if self.players[seat].library.runs.is_empty() {
+        if self.players[seat].library.is_empty() {
             return;
         }
         if kind == ManifestKind::ManifestDread {
@@ -521,7 +521,7 @@ impl Game {
     }
 
     pub(crate) fn manifest_top_card(&mut self, seat: usize, cloak: bool) {
-        let Some(top) = self.players[seat].library.runs.first().map(|g| g.id) else {
+        let Some(top) = self.players[seat].library.top().map(|g| g.id) else {
             return;
         };
         let new_id = self.gen_group_id();
@@ -540,7 +540,9 @@ impl Game {
         state.controller = crate::object::PlayerId(seat);
         state.summoning_sick = true;
         let new_gid = self.gen_group_id();
-        let gid = self.battlefield.insert(state, Qty::ONE, false, new_gid);
+        let gid = self
+            .battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, new_gid);
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(gid, seat);
         self.game_events.push(GameEvent {
@@ -556,7 +558,7 @@ impl Game {
 
 fn expand_top(game: &Game, seat: usize, n: usize) -> Vec<crate::object::ObjectState> {
     let mut cards = Vec::new();
-    'outer: for run in &game.players[seat].library.runs {
+    'outer: for run in game.players[seat].library.iter_top_to_bottom() {
         let times = run.qty.to_usize().unwrap_or(1);
         for _ in 0..times {
             if cards.len() >= n {

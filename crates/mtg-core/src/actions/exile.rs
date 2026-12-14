@@ -24,7 +24,9 @@ impl Game {
                 return;
             }
             let holder = context.source_permanent();
-            self.exile_hold = self.pin(ZoneId::Battlefield, holder).or(Some(holder));
+            self.exile_hold = self
+                .split_and_pin_one(ZoneId::Battlefield, holder)
+                .or(Some(holder));
         }
         let followed = matches!(target, Affected::Ref(ObjRef::Triggering))
             && self.exile_triggering_object_from_its_new_zone(context, step_res);

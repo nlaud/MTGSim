@@ -376,7 +376,7 @@ fn build_game<'a>(
 
     if deck_of.is_none() {
         for p in &mut game.players {
-            p.library.runs.clear();
+            p.library.clear();
             p.hand.groups.clear();
         }
         game.stage = GameStage::Play;

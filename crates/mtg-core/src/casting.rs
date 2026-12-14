@@ -684,7 +684,7 @@ impl Game {
             }
             let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
             let is_active = seat == self.active_player;
-            let stack_empty = self.stack.runs.is_empty();
+            let stack_empty = self.stack.is_empty();
 
             let face_down_exile = group.state.face_down
                 && group.state.may_cast_by != Some(seat)
@@ -1319,7 +1319,11 @@ impl Game {
                 .split_off_in_place(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
-            let targeted_land = targeted.contains(&TargetChoice::Object(tap.group));
+            let targeted_land = if targeted.contains(&TargetChoice::Object(tap.group)) {
+                crate::zone::PilePin::Pinned
+            } else {
+                crate::zone::PilePin::Unpinned
+            };
             let keep_id = split.id;
             let tapped_id =
                 self.battlefield
@@ -1829,14 +1833,18 @@ impl Game {
     pub(crate) fn return_paying_source(
         &mut self,
         source: crate::object::Group,
-        place: usize,
+        place: crate::zone::TableSlot,
         qty: &Qty,
         tapped_for_cost: bool,
     ) -> GroupId {
         let keep_id = source.id;
-        let returned = self
-            .battlefield
-            .insert_at(place, source.state, qty.clone(), false, keep_id);
+        let returned = self.battlefield.insert_at(
+            place,
+            source.state,
+            qty.clone(),
+            crate::zone::PilePin::Unpinned,
+            keep_id,
+        );
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesTapped { object: returned },
@@ -2363,8 +2371,7 @@ impl Game {
                 .or_else(|| {
                     self.players[seat]
                         .library
-                        .runs
-                        .first()
+                        .top()
                         .filter(|g| g.id == group_id)
                 })
                 .and_then(|g| match &g.state.kind {
@@ -2481,7 +2488,7 @@ impl Game {
         };
         if let Some(copy) = self.pending_retarget.take() {
             self.pending_retarget_one = false;
-            if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+            if let Some(run) = self.stack.find_mut(copy) {
                 run.state.targets = targets;
             }
             self.pending_request = None;

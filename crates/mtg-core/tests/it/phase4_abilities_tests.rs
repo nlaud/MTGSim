@@ -140,14 +140,18 @@ fn test_activation_restrictions() {
     let gid_chrono = game.gen_group_id();
     let mut chrono_state = ObjectState::new_card("test-chrono", PlayerId(0));
     chrono_state.summoning_sick = false;
-    game.battlefield
-        .insert(chrono_state, Qty::ONE, false, gid_chrono);
+    game.battlefield.insert(
+        chrono_state,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        gid_chrono,
+    );
 
     let gid_once = game.gen_group_id();
     let mut once_state = ObjectState::new_card("test-once", PlayerId(0));
     once_state.summoning_sick = false;
     game.battlefield
-        .insert(once_state, Qty::ONE, false, gid_once);
+        .insert(once_state, Qty::ONE, mtg_core::PilePin::Unpinned, gid_once);
 
     let _ = game.advance();
 
@@ -221,7 +225,7 @@ fn test_planeswalker_loyalty_and_death() {
         .counters
         .insert(CounterKind::Loyalty, Qty::from(3));
     game.battlefield
-        .insert(sage_state, Qty::ONE, false, gid_sage);
+        .insert(sage_state, Qty::ONE, mtg_core::PilePin::Unpinned, gid_sage);
 
     let _ = game.advance();
 
@@ -291,7 +295,8 @@ fn test_activation_keeps_the_place_of_the_permanent() {
         let mut state = ObjectState::new_card(card, PlayerId(0));
         state.summoning_sick = false;
         state.tapped = ids.len() == 2;
-        game.battlefield.insert(state, Qty::ONE, false, gid);
+        game.battlefield
+            .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
         ids.push(gid);
     }
     let _ = game.advance();

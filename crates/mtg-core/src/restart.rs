@@ -74,13 +74,13 @@ impl Game {
             }
         };
         for player in &self.players {
-            for g in &player.library.runs {
+            for g in player.library.iter_top_to_bottom() {
                 count(&g.state, &g.qty);
             }
             for g in &player.hand.groups {
                 count(&g.state, &g.qty);
             }
-            for g in &player.graveyard.runs {
+            for g in player.graveyard.iter_top_to_bottom() {
                 count(&g.state, &g.qty);
             }
         }
@@ -93,7 +93,7 @@ impl Game {
         for g in &self.command.groups {
             count(&g.state, &g.qty);
         }
-        for g in &self.stack.runs {
+        for g in self.stack.iter_top_to_bottom() {
             count(&g.state, &g.qty);
         }
         for g in &self.outside_game.groups {
@@ -201,7 +201,9 @@ impl Game {
             let mut state = ObjectState::new_card(card_id.clone(), PlayerId(*owner));
             state.commander = *commander;
             let gid = game.gen_group_id();
-            let gid = game.exile.insert(state, Qty::ONE, true, gid);
+            let gid = game
+                .exile
+                .insert(state, Qty::ONE, crate::zone::PilePin::Pinned, gid);
             returning.push(gid);
         }
         if restart.then_battlefield {

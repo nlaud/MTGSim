@@ -134,7 +134,7 @@ impl Game {
             }
             let mut nonland = 0u32;
             for _ in 0..counters {
-                let Some(top) = self.players[p].library.runs.first() else {
+                let Some(top) = self.players[p].library.top() else {
                     break;
                 };
                 let is_land = self

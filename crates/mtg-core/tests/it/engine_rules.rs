@@ -194,7 +194,9 @@ fn sandbox_commands_replay_exactly_and_failures_leave_no_trace() {
         Qty::from(999_999_999_000i64)
     );
 
-    let pinned = game.pin(ZoneId::Battlefield, group).expect("pin one");
+    let pinned = game
+        .split_and_pin_one(ZoneId::Battlefield, group)
+        .expect("pin one");
     assert_ne!(pinned, group);
     assert_eq!(game.battlefield.groups.len(), 2);
 }

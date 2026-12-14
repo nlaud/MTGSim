@@ -301,8 +301,10 @@ impl Game {
         before: &Qty,
     ) {
         let mut index = 0;
-        while index < self.stack.runs.len() {
-            let run = &self.stack.runs[index];
+        while index < self.stack.len() {
+            let Some(run) = self.stack.get_from_top(index) else {
+                break;
+            };
             if let ObjectKind::Ability(ability) = &run.state.kind
                 && knows(
                     ability.source_group_id,
@@ -355,19 +357,14 @@ impl Game {
     }
 
     fn give_run_to(&mut self, index: usize, qty: &Qty, from: GroupId, to: GroupId) -> RunHandOff {
-        if *qty >= self.stack.runs[index].qty {
-            rename_stack_ability(&mut self.stack.runs[index].state, from, to);
-            return RunHandOff::WholeRun;
-        }
         let id = self.gen_group_id();
-        let rest = &mut self.stack.runs[index];
-        rest.qty -= qty;
-        let mut state = rest.state.clone();
-        rename_stack_ability(&mut state, from, to);
-        self.stack
-            .runs
-            .insert(index, Group::new(id, qty.clone(), state));
-        RunHandOff::SplitOff
+        if self.stack.split_run_at_from_top(index, qty, id, |state| {
+            rename_stack_ability(state, from, to);
+        }) {
+            RunHandOff::SplitOff
+        } else {
+            RunHandOff::WholeRun
+        }
     }
 
     fn piles_acted_on(&self, run: &Group) -> Vec<(GroupId, Qty)> {
@@ -386,7 +383,7 @@ impl Game {
     }
 
     pub(crate) fn ready_top_of_stack(&mut self) -> Option<WholePile> {
-        while let Some(top) = self.stack.runs.first().cloned() {
+        while let Some(top) = self.stack.top().cloned() {
             let piles = self.piles_acted_on(&top);
             let Some((pile, qty)) = piles.first().cloned() else {
                 break;
@@ -395,25 +392,24 @@ impl Game {
             if piles.len() == 1 && spread && crate::batch::can_batch_effects(self, &top) {
                 return Some(WholePile { group: pile, qty });
             }
-            let Some(single) = self.pin(ZoneId::Battlefield, pile) else {
+            let Some(single) = self.split_and_pin_one(ZoneId::Battlefield, pile) else {
                 break;
             };
             let still_means_pile = self
                 .stack
-                .runs
-                .first()
+                .top()
                 .is_some_and(|run| self.piles_acted_on(run).iter().any(|(id, _)| *id == pile));
             if still_means_pile {
                 self.give_run_to(0, &Qty::ONE, pile, single);
             }
         }
-        if let Some(top) = self.stack.runs.first().cloned()
+        if let Some(top) = self.stack.top().cloned()
             && top.qty > Qty::ONE
             && !crate::batch::can_batch_resolve(self, &top)
         {
             let single_id = self.gen_group_id();
             if let Some(single) = self.stack.split_off(top.id, &Qty::ONE, single_id) {
-                self.stack.runs.insert(0, single);
+                self.stack.push_top_unmerged(single);
             }
         }
         None

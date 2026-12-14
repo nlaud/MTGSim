@@ -144,7 +144,7 @@ impl InvariantsChecker {
                 );
             }
         }
-        for g in &game.stack.runs {
+        for g in game.stack.iter_top_to_bottom() {
             if let crate::object::ObjectKind::Ability(a) = &g.state.kind {
                 if let Some(mtg_ir::Ability::Triggered(t)) = &a.ability {
                     if t.optional {
@@ -262,7 +262,7 @@ impl InvariantsChecker {
 
     fn check_optional_triggers_were_asked(&self, game: &Game) -> Result<(), InvariantError> {
         for (id, name) in &self.prev_optional_stack {
-            if !game.stack.runs.iter().any(|g| g.id == *id) {
+            if !game.stack.iter_top_to_bottom().any(|g| g.id == *id) {
                 return Err(InvariantError::OptionalTriggerNotAsked {
                     source_name: name.clone(),
                 });
@@ -293,8 +293,7 @@ impl InvariantsChecker {
     ) -> Result<(), InvariantError> {
         let current_stack_size: usize = game
             .stack
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .map(|g| g.qty.to_i64().unwrap_or(1).max(1) as usize)
             .sum();
 
@@ -322,7 +321,7 @@ impl InvariantsChecker {
         self.last_step = Some(game.step);
         self.last_turn = Some(game.turn_number);
         self.last_stack_size = current_stack_size;
-        self.last_stack_top = game.stack.runs.first().map(|r| r.id);
+        self.last_stack_top = game.stack.top().map(|r| r.id);
 
         Ok(())
     }
@@ -422,7 +421,7 @@ fn all_groups_with_locations(game: &Game) -> Vec<(&Group, String)> {
     for g in &game.battlefield.groups {
         groups.push((g, "battlefield".to_string()));
     }
-    for g in &game.stack.runs {
+    for g in game.stack.iter_top_to_bottom() {
         groups.push((g, "stack".to_string()));
     }
     for g in &game.exile.groups {
@@ -440,10 +439,10 @@ fn all_groups_with_locations(game: &Game) -> Vec<(&Group, String)> {
         for g in &p.hand.groups {
             groups.push((g, format!("hand(seat {seat})")));
         }
-        for g in &p.library.runs {
+        for g in p.library.iter_top_to_bottom() {
             groups.push((g, format!("library(seat {seat})")));
         }
-        for g in &p.graveyard.runs {
+        for g in p.graveyard.iter_top_to_bottom() {
             groups.push((g, format!("graveyard(seat {seat})")));
         }
     }
@@ -680,11 +679,11 @@ fn check_view_summary_agrees(
             game.battlefield.groups.len()
         )));
     }
-    if view.stack != game.stack.runs.len() {
+    if view.stack != game.stack.len() {
         return Err(InvariantError::ViewDisagreement(format!(
             "{label} stack count {} != game {}",
             view.stack,
-            game.stack.runs.len()
+            game.stack.len()
         )));
     }
     if view.turn_number != game.turn_number {
@@ -2731,7 +2730,7 @@ mod tests {
             .groups
             .first()
             .map(|g| g.id)
-            .or_else(|| game.players[0].library.runs.first().map(|g| g.id))
+            .or_else(|| game.players[0].library.top().map(|g| g.id))
             .expect("should have at least one group in fresh game");
         game.exile.groups.push(Group::new(
             existing_id,
@@ -2752,7 +2751,8 @@ mod tests {
         let mut state = ObjectState::new_card("test-creature", PlayerId(0));
         state.attached_to = Some(GroupId(999999));
         let gid = game.gen_group_id();
-        game.battlefield.insert(state, Qty::ONE, false, gid);
+        game.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
 
         let res = check_game_invariants(&game);
         assert!(
@@ -2768,13 +2768,14 @@ mod tests {
         game.battlefield.insert(
             ObjectState::new_card("test-creature", PlayerId(0)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             host,
         );
         let att = game.gen_group_id();
         let mut state = ObjectState::new_card("test-land", PlayerId(0));
         state.attached_to = Some(host);
-        game.battlefield.insert(state, Qty::ONE, false, att);
+        game.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, att);
         let mut checker = InvariantsChecker::new();
         checker.seed_battlefield(&game);
         for g in &mut game.battlefield.groups {
@@ -2815,7 +2816,8 @@ mod tests {
         };
         let state = ObjectState::new_token(def, PlayerId(0));
         let gid = game.gen_group_id();
-        game.battlefield.insert(state, Qty::ONE, false, gid);
+        game.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
         let res = InvariantsChecker::new().check_after_decision(&game, None);
         assert!(
             matches!(res, Err(InvariantError::ArtifactTokenIsCreature { .. })),
@@ -2828,7 +2830,8 @@ mod tests {
         let mut game = make_test_game();
         let state = ObjectState::new_card("test-land", PlayerId(0));
         let gid = game.gen_group_id();
-        game.battlefield.insert(state, Qty::Small(-5), false, gid);
+        game.battlefield
+            .insert(state, Qty::Small(-5), crate::PilePin::Unpinned, gid);
 
         let res = check_game_invariants(&game);
         assert!(
@@ -2845,7 +2848,7 @@ mod tests {
 
         assert!(checker.check_after_decision(&game, None).is_ok());
 
-        game.stack.runs.push(Group::new(
+        game.stack.push_bottom(Group::new(
             GroupId(500),
             Qty::ONE,
             ObjectState::new_card("test-land", PlayerId(0)),
@@ -2921,13 +2924,13 @@ mod tests {
         game.players[0].hand.insert(
             ObjectState::new_card("test-card-a", PlayerId(0)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             gid1,
         );
         game.players[0].hand.insert(
             ObjectState::new_card("test-card-b", PlayerId(0)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             gid2,
         );
         let res = verify_effect(&game, &eff, 0, &ctx, &snap);
@@ -2938,7 +2941,7 @@ mod tests {
         game.players[0].hand.insert(
             ObjectState::new_card("test-card-c", PlayerId(0)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             gid3,
         );
         let mismatch_res = verify_effect(&game, &eff, 0, &ctx, &snap2);
@@ -2954,7 +2957,7 @@ mod tests {
         game.battlefield.insert(
             ObjectState::new_card("test-creature", PlayerId(1)),
             Qty::from(3),
-            false,
+            crate::PilePin::Unpinned,
             gid,
         );
         let mut ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Object(gid)]);
@@ -2989,7 +2992,7 @@ mod tests {
         game.battlefield.insert(
             ObjectState::new_card("test-creature", PlayerId(1)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             target,
         );
         let holder = game.gen_group_id();
@@ -3012,7 +3015,7 @@ mod tests {
         game.battlefield.insert(
             ObjectState::new_card("test-creature", PlayerId(0)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             holder,
         );
         let present = EffectSnapshot::take(&game, &eff, 0, &ctx);
@@ -3031,7 +3034,7 @@ mod tests {
         game.battlefield.insert(
             ObjectState::new_card("test-creature", PlayerId(0)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             gid,
         );
 
@@ -3063,7 +3066,7 @@ mod tests {
         game.battlefield.insert(
             ObjectState::new_card("test-creature", PlayerId(1)),
             Qty::ONE,
-            false,
+            crate::PilePin::Unpinned,
             gid,
         );
 

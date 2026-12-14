@@ -45,7 +45,7 @@ impl Game {
         {
             return None;
         }
-        self.players[seat].library.runs.first()
+        self.players[seat].library.top()
     }
 
     /// A top card that stops being revealed, even for a moment, is a new object when it is
@@ -58,7 +58,7 @@ impl Game {
             let now = self.has_library_top_ability(seat, &wanted);
             if self.top_was_revealed[seat] && !now {
                 let fresh = self.gen_group_id();
-                if let Some(top) = self.players[seat].library.runs.first_mut() {
+                if let Some(top) = self.players[seat].library.top_mut() {
                     top.id = fresh;
                 }
             }
@@ -115,9 +115,12 @@ impl Game {
         }
 
         let new_gid = self.gen_group_id();
-        let actual_gid = self
-            .battlefield
-            .insert(battlefield_state, Qty::ONE, false, new_gid);
+        let actual_gid = self.battlefield.insert(
+            battlefield_state,
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            new_gid,
+        );
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(actual_gid, seat);
 

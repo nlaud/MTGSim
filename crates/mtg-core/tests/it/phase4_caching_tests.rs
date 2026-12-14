@@ -50,14 +50,14 @@ fn make_game_with_permanents() -> (Game, GroupId, GroupId) {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid1,
     );
     let gid2 = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-wolf", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid2,
     );
 

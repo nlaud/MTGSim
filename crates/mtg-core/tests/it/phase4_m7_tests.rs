@@ -236,15 +236,15 @@ fn test_aura_attachment_and_sba_cleanup() {
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let aura_id = game.gen_group_id();
     let mut aura_state = ObjectState::new_card("test-aura", PlayerId(0));
     aura_state.attached_to = Some(bear_id);
     game.battlefield
-        .insert(aura_state, Qty::ONE, false, aura_id);
+        .insert(aura_state, Qty::ONE, mtg_core::PilePin::Unpinned, aura_id);
 
-    game.battlefield.pin(bear_id, bear_id);
+    game.battlefield.split_and_pin_one(bear_id, bear_id);
 
     let bear_group = game.battlefield.find(bear_id).unwrap().clone();
     let chars = game.compute_characteristics(&bear_group);
@@ -266,13 +266,13 @@ fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let equip_id = game.gen_group_id();
     let mut equip_state = ObjectState::new_card("test-equipment", PlayerId(0));
     equip_state.attached_to = Some(bear_id);
     game.battlefield
-        .insert(equip_state, Qty::ONE, false, equip_id);
+        .insert(equip_state, Qty::ONE, mtg_core::PilePin::Unpinned, equip_id);
 
     let bear_group = game.battlefield.find(bear_id).unwrap().clone();
     let chars = game.compute_characteristics(&bear_group);
@@ -289,7 +289,7 @@ fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
     let bear2_id = game.gen_group_id();
     let bear2_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear2_state, Qty::ONE, false, bear2_id);
+        .insert(bear2_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear2_id);
 
     game.battlefield
         .find_mut(equip_id)
@@ -319,12 +319,13 @@ fn test_vehicle_crew_and_combat() {
 
     let v_id = game.gen_group_id();
     let v_state = ObjectState::new_card("test-vehicle", PlayerId(0));
-    game.battlefield.insert(v_state, Qty::ONE, false, v_id);
+    game.battlefield
+        .insert(v_state, Qty::ONE, mtg_core::PilePin::Unpinned, v_id);
 
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let v_group = game.battlefield.find(v_id).unwrap().clone();
     let chars = game.compute_characteristics(&v_group);
@@ -356,12 +357,13 @@ fn test_planeswalker_combat_damage_and_death() {
     let pw_id = game.gen_group_id();
     let mut pw_state = ObjectState::new_card("test-walker", PlayerId(1));
     pw_state.counters.insert(CounterKind::Loyalty, Qty::from(3));
-    game.battlefield.insert(pw_state, Qty::ONE, false, pw_id);
+    game.battlefield
+        .insert(pw_state, Qty::ONE, mtg_core::PilePin::Unpinned, pw_id);
 
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     game.attacks = vec![AttackDeclaration {
         attacker_group: bear_id,
@@ -406,13 +408,17 @@ fn test_battle_siege_defense_and_defeated() {
         .counters
         .insert(CounterKind::Defense, Qty::from(4));
     battle_state.protector = Some(1);
-    game.battlefield
-        .insert(battle_state, Qty::ONE, false, battle_id);
+    game.battlefield.insert(
+        battle_state,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        battle_id,
+    );
 
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     game.attacks = vec![AttackDeclaration {
         attacker_group: bear_id,
@@ -460,7 +466,7 @@ fn test_battle_siege_defense_and_defeated() {
             }
             other => panic!("unexpected request {other:?}"),
         }
-        if game.battlefield.find(battle_id).is_none() && game.stack.runs.is_empty() {
+        if game.battlefield.find(battle_id).is_none() && game.stack.is_empty() {
             break;
         }
     }
@@ -477,7 +483,7 @@ fn test_saga_lore_counters_and_chapters_and_sba() {
     let mut saga_state = ObjectState::new_card("test-saga", PlayerId(0));
     saga_state.counters.insert(CounterKind::Lore, Qty::ONE);
     game.battlefield
-        .insert(saga_state, Qty::ONE, false, saga_id);
+        .insert(saga_state, Qty::ONE, mtg_core::PilePin::Unpinned, saga_id);
 
     let saga_g = game.battlefield.find(saga_id).unwrap();
     assert_eq!(

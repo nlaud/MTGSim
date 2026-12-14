@@ -93,11 +93,11 @@ impl Game {
                     abilities,
                 })
             };
-        for run in &self.stack.runs {
+        for run in self.stack.iter_top_to_bottom() {
             sources.extend(add_card(run, ZoneId::Stack, run.state.controller.0));
         }
         for p in &self.players {
-            for run in &p.graveyard.runs {
+            for run in p.graveyard.iter_top_to_bottom() {
                 sources.extend(add_card(run, ZoneId::Graveyard(p.seat), p.seat));
             }
             for run in &p.hand.groups {
@@ -105,7 +105,7 @@ impl Game {
                     sources.extend(add_card(run, ZoneId::Hand(p.seat), p.seat));
                 }
             }
-            for run in &p.library.runs {
+            for run in p.library.iter_top_to_bottom() {
                 sources.extend(add_card(run, ZoneId::Library(p.seat), p.seat));
             }
         }

@@ -93,7 +93,7 @@ impl Game {
         let Some(TargetChoice::Object(target)) = spell.state.targets.first().copied() else {
             return Ok(());
         };
-        self.stack.runs.retain(|r| r.id != spell_id);
+        self.stack.retain(|r| r.id != spell_id);
         self.merge_into(spell.state, target, choice_index == 0);
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
@@ -151,8 +151,8 @@ impl Game {
             .filter(|c| matches!(c.kind, ObjectKind::Card(_)))
             .count();
         let top_is_card = match to {
-            ZoneId::Graveyard(_) => self.players[seat].graveyard.runs.get(count),
-            _ => self.players[seat].library.runs.get(count),
+            ZoneId::Graveyard(_) => self.players[seat].graveyard.get_from_top(count),
+            _ => self.players[seat].library.get_from_top(count),
         }
         .is_some_and(|run| matches!(run.state.kind, ObjectKind::Card(_)));
         if top_is_card {
@@ -388,7 +388,8 @@ impl Game {
     fn component_destination(&mut self, card: &str, owner: usize, to: ZoneId) -> ZoneId {
         let state = ObjectState::new_card(card.to_string(), PlayerId(owner));
         let temp = self.gen_group_id();
-        self.battlefield.insert(state, Qty::ONE, true, temp);
+        self.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Pinned, temp);
         let event = crate::replacement::PendingEvent::ZoneChange {
             under: None,
             object: temp,
@@ -426,7 +427,9 @@ impl Game {
                         .push_top(Group::new(gid, Qty::ONE, state));
                 }
                 ZoneId::Hand(s) => {
-                    self.players[s].hand.insert(state, Qty::ONE, false, gid);
+                    self.players[s]
+                        .hand
+                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
                 }
                 ZoneId::Library(s) => {
                     self.players[s]
@@ -435,10 +438,14 @@ impl Game {
                 }
                 ZoneId::Exile => {
                     state.timestamp = crate::object::Stamp(self.gen_timestamp());
-                    placed.push(self.exile.insert(state, Qty::ONE, false, gid));
+                    placed.push(
+                        self.exile
+                            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid),
+                    );
                 }
                 ZoneId::Command => {
-                    self.command.insert(state, Qty::ONE, false, gid);
+                    self.command
+                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
                 }
                 ZoneId::Battlefield | ZoneId::Stack => {}
             }

@@ -48,8 +48,7 @@ impl Game {
         let source = context.source_permanent();
         let spells: Vec<GroupId> = self
             .stack
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .filter(|r| matches!(r.state.kind, ObjectKind::Card(_)))
             .filter(|r| !(*except_source && r.id == source))
             .map(|r| r.id)

@@ -811,7 +811,7 @@ pub fn apply_replacement_to_event(
                 let grant = replacement_granter(game, &rec);
                 let copy = replacement_copy_link(game, &rec);
                 let source = game
-                    .pin(ZoneId::Battlefield, rec.source)
+                    .split_and_pin_one(ZoneId::Battlefield, rec.source)
                     .unwrap_or(rec.source);
                 let link = crate::object::ExileLink {
                     source,
@@ -1261,16 +1261,13 @@ impl Game {
                         let g = self.battlefield.split_off(object, &qty, new_split_id);
                         if let Some(split) = &g {
                             mover = split.id;
-                            self.lki.record_split(object, mover);
+                            self.lki.copy_snapshot_to_split(object, mover);
                             self.bump_characteristics_generation();
                             self.move_combat_members(object, CombatMove::Left(new_split_id), &qty);
                         }
                         g
                     }
-                    ZoneId::Stack => {
-                        let pos = self.stack.runs.iter().position(|r| r.id == object);
-                        pos.map(|i| self.stack.runs.remove(i))
-                    }
+                    ZoneId::Stack => self.stack.remove_group(object),
                     ZoneId::Hand(s) => {
                         let new_split_id = self.gen_group_id();
                         self.players[s].hand.split_off(object, &qty, new_split_id)
@@ -1351,35 +1348,39 @@ impl Game {
                             }
                             let exile_gid = self.gen_group_id();
                             group.state.held_by = self.exile_hold;
-                            landed =
-                                Some(self.exile.insert(group.state, group.qty, false, exile_gid));
+                            landed = Some(self.exile.insert(
+                                group.state,
+                                group.qty,
+                                crate::PilePin::Unpinned,
+                                exile_gid,
+                            ));
                         }
                         ZoneId::Command => {
                             let command_gid = self.gen_group_id();
                             landed = Some(self.command.insert(
                                 group.state,
                                 group.qty,
-                                false,
+                                crate::PilePin::Unpinned,
                                 command_gid,
                             ));
                         }
                         ZoneId::Graveyard(owner) => {
                             self.note_graveyard_entry(owner, &group.state, &group.qty);
                             self.players[owner].graveyard.push_top(group);
-                            landed = self.players[owner].graveyard.runs.first().map(|r| r.id);
+                            landed = self.players[owner].graveyard.top().map(|r| r.id);
                         }
                         ZoneId::Hand(owner) => {
                             let new_gid = self.gen_group_id();
                             landed = Some(self.players[owner].hand.insert(
                                 group.state,
                                 group.qty,
-                                false,
+                                crate::PilePin::Unpinned,
                                 new_gid,
                             ));
                         }
                         ZoneId::Library(owner) => {
                             self.players[owner].library.push_top(group);
-                            landed = self.players[owner].library.runs.first().map(|r| r.id);
+                            landed = self.players[owner].library.top().map(|r| r.id);
                         }
                         ZoneId::Battlefield => {
                             if let Some(seat) = under {
@@ -1394,7 +1395,7 @@ impl Game {
                                         self.battlefield.insert(
                                             group.state,
                                             group.qty,
-                                            false,
+                                            crate::PilePin::Unpinned,
                                             object,
                                         );
                                     }
@@ -1405,7 +1406,7 @@ impl Game {
                                         self.players[s].hand.insert(
                                             group.state,
                                             group.qty,
-                                            false,
+                                            crate::PilePin::Unpinned,
                                             object,
                                         );
                                     }
@@ -1416,10 +1417,20 @@ impl Game {
                                         self.players[s].library.push_top(group);
                                     }
                                     ZoneId::Exile => {
-                                        self.exile.insert(group.state, group.qty, false, object);
+                                        self.exile.insert(
+                                            group.state,
+                                            group.qty,
+                                            crate::PilePin::Unpinned,
+                                            object,
+                                        );
                                     }
                                     ZoneId::Command => {
-                                        self.command.insert(group.state, group.qty, false, object);
+                                        self.command.insert(
+                                            group.state,
+                                            group.qty,
+                                            crate::PilePin::Unpinned,
+                                            object,
+                                        );
                                     }
                                 }
                                 return;
@@ -1428,9 +1439,12 @@ impl Game {
                             group.state.tapped = false;
                             let is_saga = self.prepare_entering_state(&mut group.state, ctrl);
                             let new_gid = self.gen_group_id();
-                            let actual_gid =
-                                self.battlefield
-                                    .insert(group.state, group.qty, false, new_gid);
+                            let actual_gid = self.battlefield.insert(
+                                group.state,
+                                group.qty,
+                                crate::PilePin::Unpinned,
+                                new_gid,
+                            );
                             self.bump_characteristics_generation();
                             landed = Some(actual_gid);
                             self.apply_enters_battlefield_replacements(actual_gid, ctrl);
@@ -1494,7 +1508,8 @@ impl Game {
                     self.next_group_id = next_gid;
                     for g in cards {
                         let gid = self.gen_group_id();
-                        self.exile.insert(g.state, g.qty, false, gid);
+                        self.exile
+                            .insert(g.state, g.qty, crate::PilePin::Unpinned, gid);
                     }
                 }
             },
@@ -1612,7 +1627,9 @@ impl Game {
                     state.counters.insert(CounterKind::Lore, Qty::ONE);
                 }
                 let gid = self.gen_group_id();
-                let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
+                let actual_gid =
+                    self.battlefield
+                        .insert(state, qty.clone(), crate::PilePin::Unpinned, gid);
                 self.bump_characteristics_generation();
                 self.apply_enters_battlefield_replacements(actual_gid, seat);
                 self.log_events.push(LogEvent::CreateTokens {
@@ -2031,8 +2048,7 @@ impl Game {
         {
             let options: Vec<GroupId> = self.players[controller]
                 .graveyard
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| {
                     matches!(g.state.kind, crate::ObjectKind::Card(_))
                         && self.state_matches_filter(&g.state, filter, controller)
@@ -2488,8 +2504,7 @@ impl Game {
         let mut options = Vec::new();
         let candidates = self.battlefield.groups.iter().chain(
             self.stack
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| !matches!(g.state.kind, crate::object::ObjectKind::Ability(_))),
         );
         for group in candidates {
@@ -2506,7 +2521,7 @@ impl Game {
         }
         if filter.is_none() {
             let mut gone = Vec::new();
-            for group in &self.stack.runs {
+            for group in self.stack.iter_top_to_bottom() {
                 let crate::object::ObjectKind::Ability(ability) = &group.state.kind else {
                     continue;
                 };
@@ -2550,7 +2565,9 @@ impl Game {
             _ => source,
         };
         if let Some(shield) = res.context.pending_shield.take() {
-            let source = self.pin(ZoneId::Battlefield, source).unwrap_or(source);
+            let source = self
+                .split_and_pin_one(ZoneId::Battlefield, source)
+                .unwrap_or(source);
             let id = self.gen_replacement_id();
             let single_use = shield.amount.is_none();
             self.add_replacement_effect(ReplacementEffectRecord {

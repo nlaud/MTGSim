@@ -314,7 +314,8 @@ impl Game {
                 let mut state = g.state;
                 self.reveal_if_face_down(&state);
                 state.become_new_object();
-                self.exile.insert(state, g.qty, false, gid);
+                self.exile
+                    .insert(state, g.qty, crate::PilePin::Unpinned, gid);
                 changed = true;
             }
         }
@@ -327,15 +328,15 @@ impl Game {
         let is_token = |kind: &ObjectKind| matches!(kind, ObjectKind::Token(_));
         for player in &mut self.players {
             player.hand.groups.retain(|g| !is_token(&g.state.kind));
-            player.library.runs.retain(|g| !is_token(&g.state.kind));
-            player.graveyard.runs.retain(|g| !is_token(&g.state.kind));
+            player.library.retain(|g| !is_token(&g.state.kind));
+            player.graveyard.retain(|g| !is_token(&g.state.kind));
         }
         self.exile.groups.retain(|g| !is_token(&g.state.kind));
         self.command.groups.retain(|g| match &g.state.kind {
             ObjectKind::Token(def) => def.is_emblem,
             _ => true,
         });
-        self.stack.runs.retain(|g| !is_token(&g.state.kind));
+        self.stack.retain(|g| !is_token(&g.state.kind));
     }
 
     /// +1/+1 and -1/-1 counters on one permanent cancel out in pairs (rule 704.5q).
@@ -665,7 +666,7 @@ impl Game {
     }
 
     fn has_abilities_in_flight(&self, battle: GroupId) -> bool {
-        self.stack.runs.iter().any(|item| {
+        self.stack.iter_top_to_bottom().any(|item| {
             matches!(&item.state.kind, ObjectKind::Ability(a) if a.source_group_id == battle)
         }) || self
             .pending_triggers
@@ -762,7 +763,7 @@ impl Game {
             if max_chapter == 0 || lore < Qty::Small(max_chapter as i64) {
                 continue;
             }
-            let has_stack = self.stack.runs.iter().any(|item| {
+            let has_stack = self.stack.iter_top_to_bottom().any(|item| {
                 matches!(&item.state.kind, ObjectKind::Ability(a) if a.source_group_id == group.id)
             });
             let has_pending = self
@@ -983,7 +984,7 @@ impl Game {
     }
 
     pub(crate) fn release_pins(&mut self) {
-        if !self.stack.runs.is_empty()
+        if !self.stack.is_empty()
             || !self.attacks.is_empty()
             || !self.blocks.is_empty()
             || !self.game_events.is_empty()
@@ -1073,7 +1074,7 @@ impl Game {
     /// Abilities the player controls leave the stack, and spells the player controls are exiled
     /// (rule 800.4a).
     fn exile_stack_objects_of(&mut self, seat: usize) {
-        self.stack.runs.retain(|r| {
+        self.stack.retain(|r| {
             let ctrl = match &r.state.kind {
                 ObjectKind::Ability(a) => a.controller.0,
                 _ => r.state.controller.0,
@@ -1083,8 +1084,7 @@ impl Game {
 
         let stack_to_exile: Vec<GroupId> = self
             .stack
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .filter(|r| {
                 let ctrl = match &r.state.kind {
                     ObjectKind::Ability(a) => a.controller.0,
@@ -1095,12 +1095,12 @@ impl Game {
             .map(|r| r.id)
             .collect();
         for gid in stack_to_exile {
-            if let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) {
-                let r = self.stack.runs.remove(pos);
+            if let Some(r) = self.stack.remove_group(gid) {
                 let mut state = r.state;
                 self.reveal_if_face_down(&state);
                 state.become_new_object();
-                self.exile.insert(state, r.qty, false, gid);
+                self.exile
+                    .insert(state, r.qty, crate::PilePin::Unpinned, gid);
             }
         }
     }
@@ -1123,7 +1123,8 @@ impl Game {
                 let mut state = g.state;
                 self.reveal_if_face_down(&state);
                 state.become_new_object();
-                self.exile.insert(state, g.qty, false, gid);
+                self.exile
+                    .insert(state, g.qty, crate::PilePin::Unpinned, gid);
             }
         }
         self.bump_characteristics_generation();
@@ -1348,13 +1349,13 @@ impl Game {
     pub(crate) fn remove_player_objects(&mut self, seat: usize) {
         let player = &mut self.players[seat];
         player.hand.groups.clear();
-        player.library.runs.clear();
-        player.graveyard.runs.clear();
+        player.library.clear();
+        player.graveyard.clear();
         let owner = PlayerId(seat);
         self.battlefield.groups.retain(|g| g.state.owner != owner);
         self.exile.groups.retain(|g| g.state.owner != owner);
         self.command.groups.retain(|g| g.state.owner != owner);
-        self.stack.runs.retain(|g| g.state.owner != owner);
+        self.stack.retain(|g| g.state.owner != owner);
         self.outside_game.groups.retain(|g| g.state.owner != owner);
     }
 }

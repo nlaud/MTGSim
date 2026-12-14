@@ -42,7 +42,7 @@ fn put_on_battlefield(game: &mut Game, card: &str, seat: usize) -> GroupId {
     game.battlefield.insert(
         ObjectState::new_card(card, PlayerId(seat)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         id,
     );
     id
@@ -344,7 +344,7 @@ fn affected_ref_names_the_source_and_a_target() {
     }
     for _ in 0..20 {
         match game.advance() {
-            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } if game.stack.is_empty() => break,
             DecisionRequest::Priority { .. } => {
                 game.submit(Decision::PassPriority).unwrap();
             }
@@ -432,7 +432,7 @@ fn creating_zero_tokens_makes_nothing() {
     .expect("activate");
     for _ in 0..6 {
         match game.advance() {
-            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } if game.stack.is_empty() => break,
             DecisionRequest::Priority { .. } => {
                 game.submit(Decision::PassPriority).unwrap();
             }
@@ -483,7 +483,7 @@ fn an_aura_in_the_graveyard_is_attached_to_nothing() {
     .expect("activate");
     for _ in 0..8 {
         match game.advance() {
-            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } if game.stack.is_empty() => break,
             DecisionRequest::Priority { .. } => {
                 game.submit(Decision::PassPriority).unwrap();
             }
@@ -496,7 +496,11 @@ fn an_aura_in_the_graveyard_is_attached_to_nothing() {
     );
     let graveyard = &game.players[0].graveyard;
     assert_eq!(graveyard.total_count(), Qty::from(2));
-    assert!(graveyard.runs.iter().all(|g| g.state.attached_to.is_none()));
+    assert!(
+        graveyard
+            .iter_top_to_bottom()
+            .all(|g| g.state.attached_to.is_none())
+    );
 }
 
 #[test]
@@ -624,7 +628,7 @@ fn a_land_can_pay_for_the_ability_that_sacrifices_it() {
     .expect("activate");
     for _ in 0..8 {
         match game.advance() {
-            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } if game.stack.is_empty() => break,
             DecisionRequest::Priority { .. } => {
                 game.submit(Decision::PassPriority).unwrap();
             }

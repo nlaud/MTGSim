@@ -55,7 +55,7 @@ fn setup_mid_game() -> Game {
             game.battlefield.insert(
                 ObjectState::new_card("forest", PlayerId(p)),
                 Qty::ONE,
-                false,
+                mtg_core::PilePin::Unpinned,
                 gid,
             );
         }
@@ -64,7 +64,7 @@ fn setup_mid_game() -> Game {
             game.battlefield.insert(
                 ObjectState::new_card("bear", PlayerId(p)),
                 Qty::ONE,
-                false,
+                mtg_core::PilePin::Unpinned,
                 gid,
             );
         }

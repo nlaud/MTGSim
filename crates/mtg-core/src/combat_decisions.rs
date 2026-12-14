@@ -158,7 +158,12 @@ impl Game {
             split.state.attacking = Some(*target);
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
-            let (keep_id, was_pinned) = (split.id, split.pinned);
+            let keep_id = split.id;
+            let was_pinned = if split.pinned {
+                crate::zone::PilePin::Pinned
+            } else {
+                crate::zone::PilePin::Unpinned
+            };
             let new_gid =
                 self.battlefield
                     .insert_at(place, split.state, qty.clone(), was_pinned, keep_id);
@@ -395,7 +400,7 @@ impl Game {
                 place,
                 split_att.state,
                 block.attackers.clone(),
-                true,
+                crate::zone::PilePin::Pinned,
                 new_att_gid,
             );
             self.bump_characteristics_generation();
@@ -425,8 +430,13 @@ impl Game {
             .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
         split.state.blocking = Some(target_att_gid);
         let new_gid = split.id;
-        self.battlefield
-            .insert_at(place, split.state, block.blockers.clone(), true, new_gid);
+        self.battlefield.insert_at(
+            place,
+            split.state,
+            block.blockers.clone(),
+            crate::zone::PilePin::Pinned,
+            new_gid,
+        );
         self.blocks.push(BlockDeclaration {
             blocker_group: new_gid,
             qty: block.blockers.clone(),

@@ -364,14 +364,14 @@ pub fn run_smoke_test_for_card_def(
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid_bear0,
     );
     let gid_knight0 = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-knight", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid_knight0,
     );
 
@@ -379,14 +379,14 @@ pub fn run_smoke_test_for_card_def(
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(1)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid_bear1,
     );
     let gid_knight1 = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-knight", PlayerId(1)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid_knight1,
     );
 
@@ -418,7 +418,7 @@ pub fn run_smoke_test_for_card_def(
         game.battlefield.insert(
             ObjectState::new_card(land_id, PlayerId(seat)),
             Qty::ONE,
-            false,
+            mtg_core::PilePin::Unpinned,
             gid,
         );
     }
@@ -427,7 +427,7 @@ pub fn run_smoke_test_for_card_def(
     game.players[0].hand.insert(
         ObjectState::new_card(&card_def.card_id, PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         card_gid,
     );
 
@@ -452,7 +452,8 @@ pub fn run_smoke_test_for_card_def(
                 .counters
                 .insert(CounterKind::Defense, Qty::from(d as i64));
         }
-        game.battlefield.insert(state, Qty::ONE, false, bf_gid);
+        game.battlefield
+            .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bf_gid);
     }
 
     game.pending_request = None;
@@ -514,8 +515,7 @@ pub fn run_smoke_test_for_card_def(
             asked.truncate(240);
             let stack: Vec<String> = game
                 .stack
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .map(|r| format!("{}:{:?}", r.id.0, r.state.targets))
                 .collect();
             eprintln!(

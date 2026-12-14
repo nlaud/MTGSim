@@ -104,7 +104,7 @@ impl SearchBot {
             }
         }
 
-        for run in &world.stack.runs {
+        for run in world.stack.iter_top_to_bottom() {
             if let mtg_core::object::ObjectKind::Card(cid) = &run.state.kind
                 && let Some(def) = world.catalog.peek(cid)
                 && def

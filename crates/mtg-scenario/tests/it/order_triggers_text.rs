@@ -55,14 +55,14 @@ fn order_triggers_request_names_each_ability_by_its_text() {
     game.battlefield.insert(
         ObjectState::new_card("test-twin", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         twin,
     );
     let mouse = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-mouse", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         mouse,
     );
     game.record_battlefield_lki(mouse, ObjectState::new_card("test-mouse", PlayerId(0)));
@@ -151,19 +151,19 @@ fn order_triggers_request_names_a_granted_trigger_by_its_text() {
     game.battlefield.insert(
         ObjectState::new_card("test-twin", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         twin,
     );
     let gift_id = game.gen_group_id();
     let mut gift_state = ObjectState::new_card("test-gift", PlayerId(0));
     gift_state.attached_to = Some(twin);
     game.battlefield
-        .insert(gift_state, Qty::ONE, false, gift_id);
+        .insert(gift_state, Qty::ONE, mtg_core::PilePin::Unpinned, gift_id);
     let mouse = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-mouse", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         mouse,
     );
     game.record_battlefield_lki(mouse, ObjectState::new_card("test-mouse", PlayerId(0)));

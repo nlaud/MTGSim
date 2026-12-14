@@ -146,7 +146,8 @@ impl Game {
         let mut state = ObjectState::new_card(card_id.to_string(), PlayerId(controller));
         state.is_copy = true;
         let gid = self.gen_group_id();
-        self.exile.insert(state, Qty::ONE, true, gid);
+        self.exile
+            .insert(state, Qty::ONE, crate::PilePin::Pinned, gid);
         gid
     }
 

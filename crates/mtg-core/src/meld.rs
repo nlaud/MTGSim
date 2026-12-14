@@ -137,7 +137,9 @@ impl Game {
                 .graveyard
                 .push_top(crate::object::Group::new(gid, Qty::ONE, state)),
             ZoneId::Hand(s) => {
-                self.players[s].hand.insert(state, Qty::ONE, false, gid);
+                self.players[s]
+                    .hand
+                    .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
             }
             ZoneId::Library(s) => {
                 self.players[s]
@@ -145,10 +147,12 @@ impl Game {
                     .push_top(crate::object::Group::new(gid, Qty::ONE, state))
             }
             ZoneId::Exile => {
-                self.exile.insert(state, Qty::ONE, false, gid);
+                self.exile
+                    .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
             }
             ZoneId::Command => {
-                self.command.insert(state, Qty::ONE, false, gid);
+                self.command
+                    .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
             }
             ZoneId::Battlefield | ZoneId::Stack => {}
         }

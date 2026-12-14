@@ -145,7 +145,7 @@ fn cast_and_resolve(game: &mut Game, gid: GroupId) {
         match game.advance() {
             DecisionRequest::Priority { .. } => {
                 game.submit(Decision::PassPriority).expect("pass");
-                if game.stack.runs.is_empty() {
+                if game.stack.is_empty() {
                     break;
                 }
             }
@@ -156,7 +156,7 @@ fn cast_and_resolve(game: &mut Game, gid: GroupId) {
         }
     }
     fresh_request(game);
-    assert!(game.stack.runs.is_empty());
+    assert!(game.stack.is_empty());
 }
 
 fn battlefield_commander(game: &Game, commander: usize) -> Option<GroupId> {
@@ -261,7 +261,10 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
         qty: Qty::ONE,
     });
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
-    assert_eq!(game.players[0].graveyard.runs[0].state.commander, Some(0));
+    assert_eq!(
+        game.players[0].graveyard.top().unwrap().state.commander,
+        Some(0)
+    );
 
     let req = fresh_request(&mut game);
     let DecisionRequest::ChooseCommandZone {
@@ -355,8 +358,7 @@ fn rule_903_9b_commander_going_to_hand_or_library_may_go_to_the_command_zone() {
         let kept = if to_library {
             game.players[0]
                 .library
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .any(|g| g.state.commander == Some(0))
         } else {
             game.players[0]
@@ -403,7 +405,7 @@ fn rule_903_3_a_plain_copy_of_a_commander_card_never_merges_with_it() {
     game.battlefield.insert(
         ObjectState::new_card("test-captain", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         copy,
     );
     assert_eq!(game.battlefield.groups.len(), 2);
@@ -424,7 +426,7 @@ fn commander_on_battlefield(game: &mut Game, seat: usize) -> GroupId {
     let group = game.command.split_off(gid, &Qty::ONE, split_id).unwrap();
     let new_gid = game.gen_group_id();
     game.battlefield
-        .insert(group.state, Qty::ONE, false, new_gid)
+        .insert(group.state, Qty::ONE, mtg_core::PilePin::Unpinned, new_gid)
 }
 
 fn deal(game: &mut Game, source: GroupId, amount: i64, is_combat: bool) {
@@ -635,7 +637,7 @@ fn rule_702_139a_companion_stays_outside_the_game_until_taken() {
     assert_eq!(game.players[0].hand.total_count(), Qty::from(8));
     assert_eq!(game.players[0].mana_pool.total(), Qty::ZERO);
     assert!(
-        game.stack.runs.is_empty(),
+        game.stack.is_empty(),
         "a special action does not use the stack"
     );
     assert!(
@@ -704,7 +706,8 @@ fn invariants_catch_a_broken_commander_designation() {
     let gid = game.gen_group_id();
     let mut state = ObjectState::new_card("test-captain", PlayerId(0));
     state.commander = Some(0);
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
     assert!(check_game_invariants(&game).is_err());
 }
 
@@ -717,7 +720,7 @@ fn invariants_catch_a_player_who_left_but_still_owns_objects() {
     game.battlefield.insert(
         ObjectState::new_card("test-forest", PlayerId(2)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
     assert!(check_game_invariants(&game).is_err());
@@ -880,7 +883,7 @@ fn rule_704_5j_the_legend_rule_puts_away_every_other_legend_after_a_replacement_
         game.battlefield.insert(
             ObjectState::new_card(redirect, PlayerId(0)),
             Qty::ONE,
-            false,
+            mtg_core::PilePin::Unpinned,
             gid,
         );
     }
@@ -888,7 +891,7 @@ fn rule_704_5j_the_legend_rule_puts_away_every_other_legend_after_a_replacement_
     game.battlefield.insert(
         ObjectState::new_card("test-hero", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         keep,
     );
     let mut legends = Vec::new();
@@ -897,7 +900,10 @@ fn rule_704_5j_the_legend_rule_puts_away_every_other_legend_after_a_replacement_
         state.tapped = tapped;
         state.summoning_sick = !tapped;
         let gid = game.gen_group_id();
-        legends.push(game.battlefield.insert(state, Qty::ONE, false, gid));
+        legends.push(
+            game.battlefield
+                .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid),
+        );
     }
 
     let DecisionRequest::ChooseLegend { options, .. } = fresh_request(&mut game) else {

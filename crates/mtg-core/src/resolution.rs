@@ -211,7 +211,7 @@ impl Game {
 
     fn resolve_top_object(&mut self, may: MayAnswer) {
         let whole_pile = self.ready_top_of_stack();
-        let Some(spell_group) = self.stack.runs.first().cloned() else {
+        let Some(spell_group) = self.stack.top().cloned() else {
             return;
         };
         self.stack_just_resolved = true;
@@ -398,9 +398,10 @@ impl Game {
         state.controller = PlayerId(controller);
         let aura_target = if is_aura {
             state.targets.first().and_then(|t| match t {
-                TargetChoice::Object(gid) => {
-                    Some(self.pin(ZoneId::Battlefield, *gid).unwrap_or(*gid))
-                }
+                TargetChoice::Object(gid) => Some(
+                    self.split_and_pin_one(ZoneId::Battlefield, *gid)
+                        .unwrap_or(*gid),
+                ),
                 _ => None,
             })
         } else {
@@ -416,7 +417,11 @@ impl Game {
         state.attached_to = aura_target;
         let is_saga = self.prepare_entering_state(&mut state, controller);
         let new_gid = self.gen_group_id();
-        let stay_pinned = self.shield_watches(spell_group.id);
+        let stay_pinned = if self.shield_watches(spell_group.id) {
+            crate::zone::PilePin::Pinned
+        } else {
+            crate::zone::PilePin::Unpinned
+        };
         let actual_gid =
             self.battlefield
                 .insert(state, spell_group.qty.clone(), stay_pinned, new_gid);
@@ -572,8 +577,7 @@ impl Game {
         }
 
         let is_spell_card = !res.card_id.is_empty();
-        if let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) {
-            let spell_group = self.stack.runs.remove(pos);
+        if let Some(spell_group) = self.stack.remove_group(res.spell) {
             let removed_is_ability = matches!(spell_group.state.kind, ObjectKind::Ability(_));
             self.put_away_spell(spell_group, SpellExit::Resolved);
             if !removed_is_ability {
@@ -645,13 +649,13 @@ impl Game {
                 .find(context.source)
                 .is_some_and(|g| !matches!(g.state.kind, ObjectKind::Ability(_))) =>
             {
-                if let Some(pos) = self.stack.runs.iter().position(|g| g.id == context.source) {
-                    let removed = self.stack.runs.remove(pos);
+                if let Some(removed) = self.stack.remove_group(context.source) {
                     if !removed.state.is_copy {
                         let new_gid = self.gen_group_id();
                         let mut state = removed.state;
                         state.become_new_object();
-                        self.exile.insert(state, removed.qty, false, new_gid);
+                        self.exile
+                            .insert(state, removed.qty, crate::PilePin::Unpinned, new_gid);
                     }
                 }
                 true
@@ -1016,8 +1020,7 @@ impl Game {
                 let seat = controller;
                 let ids: Vec<GroupId> = self.players[seat]
                     .graveyard
-                    .runs
-                    .iter()
+                    .iter_top_to_bottom()
                     .filter(|g| {
                         matches!(g.state.kind, ObjectKind::Card(_))
                             && self.state_matches_filter(&g.state, filter, seat)
@@ -1061,7 +1064,7 @@ impl Game {
             }
             Effect::PutTopOntoBattlefield { player } => {
                 for p in self.eval_context_player(player, controller, context) {
-                    let Some(top) = self.players[p].library.runs.first().map(|g| g.id) else {
+                    let Some(top) = self.players[p].library.top().map(|g| g.id) else {
                         continue;
                     };
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
@@ -1724,7 +1727,12 @@ impl Game {
                         state.face_down_viewer = look.then_some(PlayerId(controller));
                         state.exile_pile = pile_id;
                         state.exiled_with = self.pin_exile_link(context);
-                        let actual = self.exile.insert(state, group.qty.clone(), false, new_gid);
+                        let actual = self.exile.insert(
+                            state,
+                            group.qty.clone(),
+                            crate::PilePin::Unpinned,
+                            new_gid,
+                        );
                         step_res.objects.push(StepResultItem {
                             group_id: actual,
                             qty: group.qty.clone(),
@@ -2080,19 +2088,21 @@ impl Game {
     }
 
     pub(crate) fn counter_stack_object(&mut self, gid: GroupId) {
-        let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) else {
+        let Some(group) = self.stack.find(gid) else {
             return;
         };
-        if let ObjectKind::Ability(ref ab) = self.stack.runs[pos].state.kind
+        if let ObjectKind::Ability(ref ab) = group.state.kind
             && let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
             && ta.limit.is_some_and(|l| l.is_cant_be_countered())
         {
             return;
         }
-        if self.stack_object_cant_be_countered(&self.stack.runs[pos].state) {
+        if self.stack_object_cant_be_countered(&group.state) {
             return;
         }
-        let object = self.stack.runs.remove(pos);
+        let Some(object) = self.stack.remove_group(gid) else {
+            return;
+        };
         if matches!(object.state.kind, ObjectKind::Ability(_)) {
             return;
         }
@@ -2116,7 +2126,8 @@ impl Game {
         state.become_new_object();
         let omen = adventure && self.get_card_def(&state.kind).is_some_and(|d| d.has_omen());
         if flashback {
-            self.exile.insert(state, spell.qty, false, new_gid);
+            self.exile
+                .insert(state, spell.qty, crate::PilePin::Unpinned, new_gid);
         } else if omen {
             state.stickers.clear();
             self.players[owner]
@@ -2125,7 +2136,8 @@ impl Game {
             self.shuffle_library(owner);
         } else if adventure {
             state.on_an_adventure = true;
-            self.exile.insert(state, spell.qty, false, new_gid);
+            self.exile
+                .insert(state, spell.qty, crate::PilePin::Unpinned, new_gid);
         } else {
             self.note_graveyard_entry(owner, &state, &spell.qty);
             self.players[owner]
@@ -2291,7 +2303,7 @@ impl Game {
                     .zip(&original_targets)
                     .map(|(choices, orig)| choices.first().copied().unwrap_or(*orig))
                     .collect();
-                if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+                if let Some(run) = self.stack.find_mut(copy) {
                     run.state.targets = changed;
                 }
             }

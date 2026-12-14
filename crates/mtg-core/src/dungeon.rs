@@ -136,7 +136,8 @@ impl Game {
         let mut state = ObjectState::new_card(card_id, PlayerId(seat));
         state.venture_room = Some(0);
         let gid = self.gen_group_id();
-        self.command.insert(state, Qty::ONE, false, gid);
+        self.command
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
         self.queue_room_ability(seat, gid, 0);
     }
 
@@ -221,7 +222,7 @@ impl Game {
         self.pending_triggers
             .iter()
             .any(|t| t.source_group_id == dungeon)
-            || self.stack.runs.iter().any(|g| {
+            || self.stack.iter_top_to_bottom().any(|g| {
                 matches!(&g.state.kind, ObjectKind::Ability(ab) if ab.source_group_id == dungeon)
             })
     }

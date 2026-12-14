@@ -51,7 +51,9 @@ impl Game {
         let card_id = self.players[seat].sideboard.remove(index);
         let state = ObjectState::new_card(card_id, PlayerId(seat));
         let gid = self.gen_group_id();
-        self.players[seat].hand.insert(state, Qty::ONE, false, gid);
+        self.players[seat]
+            .hand
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
     }
 
     pub(crate) fn outside_card_choice(&mut self, seat: usize, filter: &Filter) {

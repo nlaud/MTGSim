@@ -657,7 +657,9 @@ impl Game {
             for group in drawn {
                 let gid = GroupId(next_group_id);
                 next_group_id += 1;
-                player.hand.insert(group.state, group.qty, false, gid);
+                player
+                    .hand
+                    .insert(group.state, group.qty, crate::PilePin::Unpinned, gid);
             }
         }
 
@@ -991,7 +993,7 @@ impl Game {
                 .players
                 .iter()
                 .map(|p| {
-                    p.graveyard.runs.first().map(|g| {
+                    p.graveyard.top().map(|g| {
                         ComputedCharacteristics::from_base(&g.state, self.catalog.as_ref())
                     })
                 })
@@ -1311,13 +1313,17 @@ impl Game {
         matches!(self.stage, GameStage::Over(_))
     }
 
-    pub fn pin(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
+    pub fn split_and_pin_one(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
         let new_id = self.gen_group_id();
         let pinned = match zone {
-            ZoneId::Battlefield => self.battlefield.pin(group_id, new_id),
-            ZoneId::Exile => self.exile.pin(group_id, new_id),
-            ZoneId::Command => self.command.pin(group_id, new_id),
-            ZoneId::Hand(s) => self.players.get_mut(s)?.hand.pin(group_id, new_id),
+            ZoneId::Battlefield => self.battlefield.split_and_pin_one(group_id, new_id),
+            ZoneId::Exile => self.exile.split_and_pin_one(group_id, new_id),
+            ZoneId::Command => self.command.split_and_pin_one(group_id, new_id),
+            ZoneId::Hand(s) => self
+                .players
+                .get_mut(s)?
+                .hand
+                .split_and_pin_one(group_id, new_id),
             _ => None,
         };
         if pinned.is_none() {

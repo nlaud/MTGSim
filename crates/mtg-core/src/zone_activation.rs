@@ -13,9 +13,9 @@ impl Game {
         use crate::turn::Step;
         let sorcery_timing = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
             && seat == self.active_player
-            && self.stack.runs.is_empty();
+            && self.stack.is_empty();
         let mut actions = Vec::new();
-        for run in &self.players[seat].graveyard.runs {
+        for run in self.players[seat].graveyard.iter_top_to_bottom() {
             let ObjectKind::Card(card_id) = &run.state.kind else {
                 continue;
             };

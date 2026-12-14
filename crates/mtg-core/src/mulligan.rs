@@ -56,7 +56,7 @@ impl Game {
     }
     pub(crate) fn redraw_opening_hand(&mut self, seat: usize) {
         let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
-        let library_runs = std::mem::take(&mut self.players[seat].library.runs);
+        let library_runs = self.players[seat].library.drain_top_to_bottom();
         let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
         let all = hand_groups
             .into_iter()
@@ -280,7 +280,8 @@ impl Game {
         for g in hand_groups {
             self.lki.record(g.id, g.state.clone(), ZoneId::Hand(seat));
             let new_gid = self.gen_group_id();
-            self.exile.insert(g.state, g.qty, false, new_gid);
+            self.exile
+                .insert(g.state, g.qty, crate::PilePin::Unpinned, new_gid);
         }
 
         self.draw_cards(seat, count);
@@ -344,7 +345,7 @@ impl Game {
                 split.state.timestamp = crate::object::Stamp(self.gen_timestamp());
                 let bf_gid = self.gen_group_id();
                 self.battlefield
-                    .insert(split.state, Qty::ONE, false, bf_gid);
+                    .insert(split.state, Qty::ONE, crate::PilePin::Unpinned, bf_gid);
                 self.bump_characteristics_generation();
                 self.log_events.push(LogEvent::Note(format!(
                     "Seat {} begins the game with {name} on the battlefield",
@@ -359,9 +360,12 @@ impl Game {
                         .split_off(gid, &Qty::ONE, new_split_id)
                         .ok_or(DecisionError::ObjectNotFound(gid.0))?;
                     let pin_gid = self.gen_group_id();
-                    self.players[seat]
-                        .hand
-                        .insert(split.state, Qty::ONE, true, pin_gid);
+                    self.players[seat].hand.insert(
+                        split.state,
+                        Qty::ONE,
+                        crate::PilePin::Pinned,
+                        pin_gid,
+                    );
                     pin_gid
                 } else {
                     gid

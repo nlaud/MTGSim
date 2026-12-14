@@ -65,7 +65,9 @@ impl Game {
     }
 
     pub(crate) fn reveal_hand_card(&mut self, seat: usize, group: GroupId) {
-        let group = self.pin(ZoneId::Hand(seat), group).unwrap_or(group);
+        let group = self
+            .split_and_pin_one(ZoneId::Hand(seat), group)
+            .unwrap_or(group);
         self.players[seat].revealed_draw_cards.push(group);
         if let Some(state) = self.players[seat].hand.find(group).map(|g| g.state.clone())
             && let crate::object::ObjectKind::Card(card_id) = &state.kind

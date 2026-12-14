@@ -514,7 +514,7 @@ impl Game {
             && self.players[seat].library.total_count() >= *amount;
         if replaced {
             for _ in 0..amount.to_i64().unwrap_or(0) {
-                let Some(top) = self.players[seat].library.runs.first().map(|g| g.id) else {
+                let Some(top) = self.players[seat].library.top().map(|g| g.id) else {
                     break;
                 };
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {

@@ -1,6 +1,6 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption, StickerOption};
 use crate::game::Game;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlacedSticker};
+use crate::object::{GroupId, ObjectKind, ObjectState, PlacedSticker};
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use crate::zone::ZoneId;
@@ -120,16 +120,11 @@ impl Game {
         match zone {
             ZoneId::Graveyard(seat) => {
                 let spare = self.gen_group_id();
-                let runs = &mut self.players[seat].graveyard.runs;
-                let Some(at) = runs.iter().position(|run| is_card(&run.state)) else {
-                    return;
-                };
-                if runs[at].qty > Qty::ONE {
-                    runs[at].qty -= &Qty::ONE;
-                    let one = Group::new(spare, Qty::ONE, runs[at].state.clone());
-                    runs.insert(at, one);
-                }
-                runs[at].state.stickers = stickers;
+                self.players[seat]
+                    .graveyard
+                    .split_and_modify_first(is_card, spare, |state| {
+                        state.stickers = stickers;
+                    });
             }
             ZoneId::Exile | ZoneId::Command => {
                 let spare = self.gen_group_id();
@@ -191,7 +186,7 @@ impl Game {
             || self
                 .players
                 .iter()
-                .any(|p| p.graveyard.runs.iter().any(has))
+                .any(|p| p.graveyard.iter_top_to_bottom().any(has))
             || self.exile.groups.iter().any(has)
     }
 

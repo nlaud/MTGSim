@@ -157,7 +157,7 @@ fn put_card(game: &mut Game, card: &str) -> GroupId {
     game.battlefield.insert(
         ObjectState::new_card(card, PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         id,
     );
     id
@@ -174,7 +174,7 @@ fn put_token(game: &mut Game, token: TokenDef) -> GroupId {
     game.battlefield.insert(
         ObjectState::new_token(token, PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         id,
     );
     id
@@ -407,8 +407,8 @@ fn a_copy_of_a_permanent_spell_becomes_a_token_that_shows_the_card_art() {
         ObjectState::new_card("test-bear", PlayerId(0)),
     ));
     cast_at(&mut game, "test-fork", spell);
-    assert_eq!(game.stack.runs.len(), 2);
-    assert!(game.stack.runs[0].state.is_copy);
+    assert_eq!(game.stack.len(), 2);
+    assert!(game.stack.top().unwrap().state.is_copy);
     game.resolve_top_of_stack();
     let made = tokens(&game);
     assert_eq!(made.len(), 1, "the copy became a token");

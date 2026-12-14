@@ -73,7 +73,7 @@ fn test_copiable_values_rule_707_2() {
     game.battlefield.insert(
         ObjectState::new_card("test-monument", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         mon_id,
     );
 
@@ -81,7 +81,7 @@ fn test_copiable_values_rule_707_2() {
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     bear_state.counters.insert(CounterKind::P1P1, Qty::from(2));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
     game.bump_characteristics_generation();
 
     let bear_group = game.battlefield.find(bear_id).unwrap();
@@ -97,7 +97,8 @@ fn test_copiable_values_rule_707_2() {
     let fd_id = game.gen_group_id();
     let mut fd_state = ObjectState::new_card("test-bear", PlayerId(0));
     fd_state.face_down = true;
-    game.battlefield.insert(fd_state, Qty::ONE, false, fd_id);
+    game.battlefield
+        .insert(fd_state, Qty::ONE, mtg_core::PilePin::Unpinned, fd_id);
     game.bump_characteristics_generation();
 
     let fd_copiable = game.copiable_values_of(fd_id).expect("fd copiable");
@@ -146,7 +147,7 @@ fn test_create_token_copy_with_exceptions() {
     game.battlefield.insert(
         ObjectState::new_card("test-gargoyle", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         targ_id,
     );
 
@@ -223,7 +224,7 @@ fn test_enters_as_copy_clone() {
     game.battlefield.insert(
         ObjectState::new_card("test-colossus", PlayerId(1)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         col_id,
     );
 
@@ -325,23 +326,22 @@ fn test_copy_spell_on_stack() {
     })
     .expect("keep the target");
     assert_eq!(
-        game.stack.runs.len(),
+        game.stack.len(),
         2,
         "Stack has copy of shock and original shock"
     );
 
-    let top = &game.stack.runs[0];
+    let top = &game.stack.top().unwrap();
     assert!(top.state.is_copy, "Top spell is a copy");
     assert_eq!(top.state.targets, vec![TargetChoice::Player(PlayerId(1))]);
 
     game.resolve_top_of_stack();
     assert_eq!(game.players[1].life, Qty::from(17));
-    assert_eq!(game.stack.runs.len(), 1, "Only original shock remains");
+    assert_eq!(game.stack.len(), 1, "Only original shock remains");
     assert_eq!(
         game.players[0]
             .graveyard
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .filter(|g| {
                 if let ObjectKind::Card(id) = &g.state.kind {
                     id == "test-shock"
@@ -356,12 +356,11 @@ fn test_copy_spell_on_stack() {
 
     game.resolve_top_of_stack();
     assert_eq!(game.players[1].life, Qty::from(14));
-    assert!(game.stack.runs.is_empty());
+    assert!(game.stack.is_empty());
     assert_eq!(
         game.players[0]
             .graveyard
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .filter(|g| {
                 if let ObjectKind::Card(id) = &g.state.kind {
                     id == "test-shock"
@@ -430,14 +429,14 @@ fn test_copy_ability_on_stack() {
 
     game.resolve_top_of_stack();
 
-    assert_eq!(game.stack.runs.len(), 2);
+    assert_eq!(game.stack.len(), 2);
 
     game.resolve_top_of_stack();
     assert_eq!(game.players[0].life, Qty::from(25));
 
     game.resolve_top_of_stack();
     assert_eq!(game.players[0].life, Qty::from(30));
-    assert!(game.stack.runs.is_empty());
+    assert!(game.stack.is_empty());
 }
 
 #[test]
@@ -478,7 +477,7 @@ fn test_copy_creature_k_times_makes_one_counted_pile() {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         bear_id,
     );
 
@@ -558,7 +557,7 @@ fn test_copy_shows_art_of_latest_copy_effect() {
         game.battlefield.insert(
             ObjectState::new_card(card, PlayerId(1)),
             Qty::ONE,
-            false,
+            mtg_core::PilePin::Unpinned,
             id,
         );
         id

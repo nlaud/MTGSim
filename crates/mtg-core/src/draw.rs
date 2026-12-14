@@ -100,9 +100,12 @@ impl Game {
                 let copies = group.qty.to_usize().unwrap_or(1);
                 card_ids.extend(std::iter::repeat_n(cid.clone(), copies));
             }
-            let inserted = self.players[seat]
-                .hand
-                .insert(group.state, group.qty, false, gid);
+            let inserted = self.players[seat].hand.insert(
+                group.state,
+                group.qty,
+                crate::PilePin::Unpinned,
+                gid,
+            );
             first_group.get_or_insert(inserted);
         }
         if first_of_turn && let Some(group) = first_group {

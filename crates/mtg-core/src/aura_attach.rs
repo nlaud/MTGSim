@@ -12,7 +12,10 @@ impl Game {
     }
 
     pub(crate) fn set_attachment(&mut self, attachment: GroupId, qty: &Qty, to: Option<GroupId>) {
-        let to = to.map(|to| self.pin(ZoneId::Battlefield, to).unwrap_or(to));
+        let to = to.map(|to| {
+            self.split_and_pin_one(ZoneId::Battlefield, to)
+                .unwrap_or(to)
+        });
         let Some(from) = self
             .battlefield
             .find(attachment)

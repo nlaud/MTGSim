@@ -114,7 +114,7 @@ impl Game {
     ) -> Option<Granter> {
         let mut granter = granter.filter(|_| needs_granter(ability))?;
         if granter.zone == ZoneId::Battlefield
-            && let Some(pinned) = self.pin(ZoneId::Battlefield, granter.group)
+            && let Some(pinned) = self.split_and_pin_one(ZoneId::Battlefield, granter.group)
         {
             granter.group = pinned;
         }
