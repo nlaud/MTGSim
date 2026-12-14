@@ -541,6 +541,12 @@ pub fn parse_line(
             let mut all = vec![first];
             while stream.has_more() {
                 let cp_next = stream.checkpoint();
+                let _ = stream.match_exact_token(&Token::Period);
+                if let Some(special) = try_parse_special_action(stream)? {
+                    all.push(special);
+                    break;
+                }
+                stream.restore(cp_next);
                 if matches!(
                     stream.peek_word().map(str::to_lowercase).as_deref(),
                     Some("when" | "whenever" | "at")

@@ -31,6 +31,9 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
 
     let mut peek_idx = 0;
     while let Some(tok) = stream.peek_at(peek_idx) {
+        if tok.token == Token::Period {
+            break;
+        }
         if let Token::Word(w) = &tok.token {
             if w.eq_ignore_ascii_case("until") {
                 if let Some(tok2) = stream.peek_at(peek_idx + 1) {

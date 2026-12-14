@@ -16,7 +16,7 @@ fn unsupported(what: &str) -> ParseError {
     ParseError::Unparsed(format!("{what} not supported"))
 }
 
-fn infer_trigger_zones(
+pub(crate) fn infer_trigger_zones(
     trigger: &mtg_ir::trigger::Trigger,
     effects: &[Effect],
     intervening_if: Option<&mtg_ir::trigger::Condition>,

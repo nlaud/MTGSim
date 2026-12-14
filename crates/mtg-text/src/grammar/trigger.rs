@@ -210,7 +210,10 @@ fn parse_counter_put_event(stream: &mut TokenStream) -> Option<EventPatternAst> 
     })
 }
 
-pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
+pub(crate) fn parse_trigger_head(
+    stream: &mut TokenStream,
+    require_trailing_comma: bool,
+) -> Result<Option<(TriggerAst, Option<ConditionAst>)>, ParseError> {
     let Some(first_word) = stream.peek_word().map(|w| w.to_lowercase()) else {
         return Ok(None);
     };
@@ -507,16 +510,25 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         _ => return Ok(None),
     };
 
-    if !stream.match_exact_token(&Token::Comma) {
+    let has_comma = stream.match_exact_token(&Token::Comma);
+    if require_trailing_comma && !has_comma {
         return Ok(None);
     }
 
     let mut intervening_if = None;
-    if stream.match_word("if") {
+    if has_comma && stream.match_word("if") {
         intervening_if = Some(parse_condition(stream)?);
         let _ = stream.match_exact_token(&Token::Comma);
     }
 
+    Ok(Some((trigger, intervening_if)))
+}
+
+pub(crate) fn parse_triggered_body(
+    stream: &mut TokenStream,
+    trigger: TriggerAst,
+    intervening_if: Option<ConditionAst>,
+) -> Result<AbilityAst, ParseError> {
     enum TriggerOptionality {
         Mandatory,
         YouMayConsumed,
@@ -653,7 +665,14 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         }
     };
 
-    Ok(Some(AbilityAst::Triggered(ability)))
+    Ok(AbilityAst::Triggered(ability))
+}
+
+pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
+    let Some((trigger, intervening_if)) = parse_trigger_head(stream, true)? else {
+        return Ok(None);
+    };
+    parse_triggered_body(stream, trigger, intervening_if).map(Some)
 }
 
 fn parse_whenever_body(

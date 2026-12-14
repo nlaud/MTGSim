@@ -16,10 +16,7 @@ pub use mana::parse_mana_cost;
 pub use normalize::normalize_oracle_text;
 pub use type_line::{ParsedTypeLine, parse_type_line};
 
-pub use grammar::{
-    parse_costs as parse_cost, parse_line as parse_oracle_line, parse_noun_phrase, parse_sentence,
-    try_parse_keyword_line as parse_keyword_line,
-};
+pub use grammar::{parse_noun_phrase, parse_sentence};
 
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
@@ -60,12 +57,7 @@ fn parse_name_choice_line(line: &str) -> Option<(Option<String>, Effect)> {
         "" => None,
         p => Some(p.strip_suffix(':')?.trim().to_string()),
     };
-    let lower_body = body.to_lowercase();
-    let from = lower_body.find(" from among ")?;
-    if from != "choose a card name".len() {
-        return None;
-    }
-    let rest = &body[from + " from among ".len()..];
+    let rest = strip_prefix_ignore_case(body, "choose a card name from among ")?;
     let (names_text, tail) = rest.split_once(". ")?;
     let tail = tail.trim().trim_end_matches('.');
     let tail_lower = tail.to_lowercase();
@@ -306,8 +298,13 @@ fn parse_die_table_row(line: &str) -> Result<Option<mtg_ir::DieResultRow>, Parse
     }))
 }
 
+enum MeldPrefix {
+    Cost(String),
+    Trigger(String),
+}
+
 struct MeldLine {
-    prefix: String,
+    prefix: MeldPrefix,
     partner: String,
     into: String,
     checks_partner: bool,
@@ -341,8 +338,13 @@ fn parse_meld_line(line: &str) -> Option<MeldLine> {
     if prefix.is_empty() {
         return None;
     }
+    let prefix = if let Some(cost) = prefix.strip_suffix(':') {
+        MeldPrefix::Cost(cost.trim().to_string())
+    } else {
+        MeldPrefix::Trigger(prefix.to_string())
+    };
     Some(MeldLine {
-        prefix: prefix.to_string(),
+        prefix,
         partner: partner.trim().to_string(),
         into: into.trim_end().trim_end_matches('.').trim().to_string(),
         checks_partner,
@@ -367,13 +369,60 @@ fn strip_prefix_ignore_case<'a>(line: &'a str, prefix: &str) -> Option<&'a str> 
     (!rest.is_empty() && head.eq_ignore_ascii_case(prefix)).then_some(rest)
 }
 
-fn parse_to_solve_line(line: &str) -> Option<String> {
+fn parse_to_solve_line(line: &str) -> Option<&str> {
     let condition = strip_prefix_ignore_case(line, "to solve - ")?
         .trim()
         .trim_end_matches('.');
-    let mut chars = condition.chars();
-    let first = chars.next()?;
-    Some(format!("{}{}", first.to_lowercase(), chars.as_str()))
+    (!condition.is_empty()).then_some(condition)
+}
+
+fn parse_cost_prefix(cost_text: &str, scope: lower::LowerScope) -> Result<Vec<Cost>, ParseError> {
+    let tokens = tokenize::tokenize(cost_text);
+    if tokens.is_empty() {
+        return Err(ParseError::Unparsed(cost_text.to_string()));
+    }
+    let mut stream = grammar::TokenStream::new(&tokens, cost_text);
+    let cost_asts = grammar::cost::parse_costs(&mut stream)?;
+    ensure_line_consumed(&mut stream)?;
+    if cost_asts.is_empty() {
+        return Err(ParseError::Unparsed(cost_text.to_string()));
+    }
+    let mut ctx = lower::LoweringContext::with_scope(scope);
+    cost_asts
+        .iter()
+        .map(|c| lower::lower_cost(c, &mut ctx))
+        .collect()
+}
+
+fn parse_trigger_header(
+    prefix: &str,
+    scope: lower::LowerScope,
+    effects: &[Effect],
+) -> Result<
+    (
+        mtg_ir::trigger::Trigger,
+        Option<Condition>,
+        Option<mtg_ir::trigger::TriggerZones>,
+    ),
+    ParseError,
+> {
+    let tokens = tokenize::tokenize(prefix);
+    let mut stream = grammar::TokenStream::new(&tokens, prefix);
+    let Some((trigger_ast, intervening_ast)) =
+        grammar::trigger::parse_trigger_head(&mut stream, false)?
+    else {
+        return Err(ParseError::Unparsed(prefix.to_string()));
+    };
+    ensure_line_consumed(&mut stream)?;
+    let mut ctx = lower::LoweringContext::with_scope(scope);
+    ctx.is_triggered = true;
+    let trigger = lower::lower_trigger(&trigger_ast, &mut ctx)?;
+    let intervening_if = intervening_ast
+        .as_ref()
+        .map(|c| lower::lower_condition(c, &mut ctx))
+        .transpose()?;
+    let functions_in = lower::infer_trigger_zones(&trigger, effects, intervening_if.as_ref());
+    Ok((trigger, intervening_if, functions_in))
 }
 
 #[derive(Clone, Copy)]
@@ -981,11 +1030,7 @@ pub fn parse_single_face(
     let scope = lower::LowerScope::for_card(parsed_cost.as_ref().is_some_and(|c| c.x > 0));
 
     if let Some(text) = oracle_text {
-        let normalized = normalize_oracle_text(text, name).replace(
-            ". Any player may pay",
-            ".
-Any player may pay",
-        );
+        let normalized = normalize_oracle_text(text, name);
 
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {
@@ -1055,33 +1100,30 @@ Any player may pay",
             }
 
             if let Some(condition) = parse_to_solve_line(line) {
-                let shell =
-                    format!("At the beginning of your end step, if {condition}, you gain 1 life.");
-                let tokens = tokenize::tokenize(&shell);
-                let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                let mut extra = Vec::new();
-                let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                let Some(ast) = parsed else {
-                    return Err(ParseError::Unparsed(line.to_string()));
+                let tokens = tokenize::tokenize(condition);
+                let mut stream = grammar::TokenStream::new(&tokens, condition);
+                let cond_ast = grammar::condition::parse_condition(&mut stream)?;
+                ensure_line_consumed(&mut stream)?;
+                let mut ctx = lower::LoweringContext::with_scope(scope);
+                ctx.is_triggered = true;
+                let cond = lower::lower_condition(&cond_ast, &mut ctx)?;
+                let not_solved = Condition::Not(Box::new(Condition::Solved));
+                let trigger = mtg_ir::trigger::Trigger::Phase {
+                    step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
+                    whose: mtg_ir::trigger::PlayerFilter::You,
                 };
-                for a in ast.flatten() {
-                    match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
-                        Ability::Triggered(mut t) => {
-                            let not_solved = mtg_ir::trigger::Condition::Not(Box::new(
-                                mtg_ir::trigger::Condition::Solved,
-                            ));
-                            t.intervening_if = Some(match t.intervening_if.take() {
-                                Some(cond) => {
-                                    mtg_ir::trigger::Condition::All(vec![cond, not_solved])
-                                }
-                                None => not_solved,
-                            });
-                            t.effects = vec![Effect::BecomeSolved];
-                            abilities.push(Ability::Triggered(t));
-                        }
-                        _ => return Err(ParseError::Unparsed(line.to_string())),
-                    }
-                }
+                let effects = vec![Effect::BecomeSolved];
+                let intervening_if = Condition::All(vec![cond, not_solved]);
+                let functions_in =
+                    lower::infer_trigger_zones(&trigger, &effects, Some(&intervening_if));
+                abilities.push(Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
+                    trigger,
+                    effects,
+                    optional: false,
+                    intervening_if: Some(intervening_if),
+                    limit: None,
+                    functions_in,
+                }));
                 continue;
             }
 
@@ -1098,87 +1140,49 @@ Any player may pay",
                 match prefix {
                     None => abilities.push(Ability::Spell(vec![modal])),
                     Some(cost) => {
-                        let shell = format!("{cost}: you gain 1 life.");
-                        let tokens = tokenize::tokenize(&shell);
-                        let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                        let mut extra = Vec::new();
-                        let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                        let Some(ast) = parsed else {
-                            return Err(ParseError::Unparsed(line.to_string()));
-                        };
-                        let mut done = false;
-                        for a in ast.flatten() {
-                            match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
-                                Ability::Activated {
-                                    costs,
-                                    is_mana_ability,
-                                    restrictions,
-                                    ..
-                                } if !done => {
-                                    abilities.push(Ability::Activated {
-                                        costs,
-                                        effects: vec![modal.clone()],
-                                        is_mana_ability,
-                                        restrictions,
-                                    });
-                                    done = true;
-                                }
-                                _ => return Err(ParseError::Unparsed(line.to_string())),
-                            }
-                        }
-                        if !done {
-                            return Err(ParseError::Unparsed(line.to_string()));
-                        }
+                        abilities.push(Ability::Activated {
+                            costs: parse_cost_prefix(&cost, scope)?,
+                            effects: vec![modal],
+                            is_mana_ability: false,
+                            restrictions: Vec::new(),
+                        });
                     }
                 }
                 continue;
             }
             if let Some(line_parts) = parse_meld_line(line) {
-                let meld = Effect::Meld {
+                let effects = vec![Effect::Meld {
                     partner: line_parts.partner.clone(),
                     into: line_parts.into,
-                };
-                let shell = format!("{} you gain 1 life.", line_parts.prefix);
-                let tokens = tokenize::tokenize(&shell);
-                let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                let mut extra = Vec::new();
-                let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                let Some(ast) = parsed else {
-                    return Err(ParseError::Unparsed(line.to_string()));
-                };
-                let mut done = false;
-                for a in ast.flatten() {
-                    match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
-                        Ability::Activated {
-                            costs,
-                            is_mana_ability,
-                            restrictions,
-                            ..
-                        } if !done => {
-                            abilities.push(Ability::Activated {
-                                costs,
-                                effects: vec![meld.clone()],
-                                is_mana_ability,
-                                restrictions,
-                            });
-                            done = true;
-                        }
-                        Ability::Triggered(mut t) if !done => {
-                            t.effects = vec![meld.clone()];
-                            if line_parts.checks_partner {
-                                t.intervening_if = Some(Condition::CanMeldWith {
-                                    partner: line_parts.partner.clone(),
-                                });
-                            }
-                            abilities.push(Ability::Triggered(t));
-                            done = true;
-                        }
-                        _ => return Err(ParseError::Unparsed(line.to_string())),
+                }];
+                let ability = match &line_parts.prefix {
+                    MeldPrefix::Cost(cost) => Ability::Activated {
+                        costs: parse_cost_prefix(cost, scope)?,
+                        effects,
+                        is_mana_ability: false,
+                        restrictions: Vec::new(),
+                    },
+                    MeldPrefix::Trigger(prefix) => {
+                        let (trigger, parsed_if, functions_in) =
+                            parse_trigger_header(prefix, scope, &effects)?;
+                        let intervening_if = if line_parts.checks_partner {
+                            Some(Condition::CanMeldWith {
+                                partner: line_parts.partner,
+                            })
+                        } else {
+                            parsed_if
+                        };
+                        Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
+                            trigger,
+                            effects,
+                            optional: false,
+                            intervening_if,
+                            limit: None,
+                            functions_in,
+                        })
                     }
-                }
-                if !done {
-                    return Err(ParseError::Unparsed(line.to_string()));
-                }
+                };
+                abilities.push(ability);
                 continue;
             }
             if let Some(eff) = parse_pile_line(line) {
@@ -1232,82 +1236,51 @@ Any player may pay",
                 match header.trigger_prefix {
                     None => abilities.push(Ability::Spell(vec![modal])),
                     Some(prefix) => {
-                        let shell = format!("{prefix}, you gain 1 life.");
-                        let tokens = tokenize::tokenize(&shell);
-                        let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                        let mut extra = Vec::new();
-                        let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                        let Some(ast) = parsed else {
-                            return Err(ParseError::Unparsed(line.to_string()));
-                        };
-                        let mut done = false;
-                        for a in ast.flatten() {
-                            match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
-                                Ability::Triggered(mut t) if !done => {
-                                    t.effects = vec![modal.clone()];
-                                    abilities.push(Ability::Triggered(t));
-                                    done = true;
-                                }
-                                _ => return Err(ParseError::Unparsed(line.to_string())),
-                            }
-                        }
-                        if !done {
-                            return Err(ParseError::Unparsed(line.to_string()));
-                        }
+                        let effects = vec![modal];
+                        let (trigger, intervening_if, functions_in) =
+                            parse_trigger_header(&prefix, scope, &effects)?;
+                        abilities.push(Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
+                            trigger,
+                            effects,
+                            optional: false,
+                            intervening_if,
+                            limit: None,
+                            functions_in,
+                        }));
                     }
                 }
                 continue;
             }
 
             if let Some((lit, body)) = parse_visit_line(line) {
-                let shell = format!("Whenever you roll to visit your Attractions, {body}");
-                let tokens = tokenize::tokenize(&shell);
-                let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                let mut extra = Vec::new();
-                let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                let Some(ast) = parsed else {
-                    return Err(ParseError::Unparsed(line.to_string()));
-                };
-                for a in ast.flatten() {
-                    let mut ability = lower::lower_ability_in(&a, scope, &mut additional_costs)?;
-                    if let Ability::Triggered(t) = &mut ability
-                        && let mtg_ir::trigger::Trigger::Event {
-                            event: mtg_ir::trigger::EventPattern::RollsToVisit { lit: l, .. },
-                            ..
-                        } = &mut t.trigger
-                    {
-                        l.clone_from(&lit);
-                    }
-                    abilities.push(ability);
-                }
+                let tokens = tokenize::tokenize(body);
+                let mut stream = grammar::TokenStream::new(&tokens, body);
+                let ast = grammar::trigger::parse_triggered_body(
+                    &mut stream,
+                    ast::TriggerAst::Whenever {
+                        pattern: ast::EventPatternAst::RollsToVisit {
+                            player: mtg_ir::trigger::PlayerFilter::You,
+                            lit,
+                        },
+                        one_or_more: false,
+                    },
+                    None,
+                )?;
+                ensure_line_consumed(&mut stream)?;
+                abilities.push(lower::lower_ability_in(&ast, scope, &mut additional_costs)?);
                 continue;
             }
 
             if let Some((cost, level)) = parse_class_bar(line) {
-                let shell = format!("{cost}: you gain 1 life.");
-                let tokens = tokenize::tokenize(&shell);
-                let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                let mut extra = Vec::new();
-                let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                let Some(ast) = parsed else {
-                    return Err(ParseError::Unparsed(line.to_string()));
-                };
-                for a in ast.flatten() {
-                    let Ability::Activated { costs, .. } =
-                        lower::lower_ability_in(&a, scope, &mut additional_costs)?
-                    else {
-                        return Err(ParseError::Unparsed(line.to_string()));
-                    };
-                    abilities.push(Ability::Activated {
-                        costs,
-                        effects: vec![Effect::SetClassLevel { level }],
-                        is_mana_ability: false,
-                        restrictions: vec![
-                            mtg_ir::ability::ActivationRestriction::SorcerySpeed,
-                            mtg_ir::ability::ActivationRestriction::ClassLevelIs(level - 1),
-                        ],
-                    });
-                }
+                abilities.push(Ability::Activated {
+                    costs: parse_cost_prefix(cost, scope)?,
+                    effects: vec![Effect::SetClassLevel { level }],
+                    is_mana_ability: false,
+                    restrictions: vec![
+                        mtg_ir::ability::ActivationRestriction::SorcerySpeed,
+                        mtg_ir::ability::ActivationRestriction::ClassLevelIs(level - 1),
+                    ],
+                });
                 continue;
             }
 
@@ -1352,18 +1325,16 @@ Any player may pay",
                 .filter(|p| p.eq_ignore_ascii_case("level up "))
                 .map(|_| line[9..].trim())
             {
-                let shell =
-                    format!("{cost}: put a level counter on ~. Activate only as a sorcery.");
-                let tokens = tokenize::tokenize(&shell);
-                let mut stream = grammar::TokenStream::new(&tokens, &shell);
-                let mut extra = Vec::new();
-                let parsed = grammar::parse_line(&mut stream, &mut extra)?;
-                let Some(ast) = parsed else {
-                    return Err(ParseError::Unparsed(line.to_string()));
-                };
-                for a in ast.flatten() {
-                    abilities.push(lower::lower_ability_in(&a, scope, &mut additional_costs)?);
-                }
+                abilities.push(Ability::Activated {
+                    costs: parse_cost_prefix(cost, scope)?,
+                    effects: vec![Effect::PutCounters {
+                        target: mtg_ir::effect::Affected::Ref(mtg_ir::obj_ref::ObjRef::Source),
+                        counter: mtg_ir::obj_ref::CounterKind::Level,
+                        count: mtg_ir::Value::Fixed(mtg_ir::Qty::ONE),
+                    }],
+                    is_mana_ability: false,
+                    restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
+                });
                 continue;
             }
 
@@ -1449,25 +1420,12 @@ Any player may pay",
 
     let mut parsed_power = parsed_power;
     let mut parsed_toughness = parsed_toughness;
-    if let (Some(min), Some(power), Some(toughness)) = (
-        station_striations.iter().copied().max(),
-        parsed_power,
-        parsed_toughness,
+    if let Some(ability) = station_creature_ability(
+        &station_striations,
+        &mut parsed_power,
+        &mut parsed_toughness,
     ) {
-        abilities.push(Ability::Static(mtg_ir::ability::StaticAbility {
-            filter: mtg_ir::Filter::SelfRef,
-            modifications: vec![
-                mtg_ir::ContinuousModification::AddType(CardType::Creature),
-                mtg_ir::ContinuousModification::SetPt {
-                    power: mtg_ir::Value::Fixed(power.into()),
-                    toughness: mtg_ir::Value::Fixed(toughness.into()),
-                },
-            ],
-            condition: Some(LineGate::Charge(min).condition()),
-            replacement: None,
-        }));
-        parsed_power = None;
-        parsed_toughness = None;
+        abilities.push(ability);
     }
 
     let mut real_additional = Vec::new();
@@ -1513,6 +1471,34 @@ Any player may pay",
         ability_texts,
         rooms: Vec::new(),
     })
+}
+
+fn station_creature_ability(
+    station_striations: &[u32],
+    parsed_power: &mut Option<i32>,
+    parsed_toughness: &mut Option<i32>,
+) -> Option<Ability> {
+    let (Some(min), Some(power), Some(toughness)) = (
+        station_striations.iter().copied().max(),
+        *parsed_power,
+        *parsed_toughness,
+    ) else {
+        return None;
+    };
+    *parsed_power = None;
+    *parsed_toughness = None;
+    Some(Ability::Static(mtg_ir::ability::StaticAbility {
+        filter: mtg_ir::Filter::SelfRef,
+        modifications: vec![
+            mtg_ir::ContinuousModification::AddType(CardType::Creature),
+            mtg_ir::ContinuousModification::SetPt {
+                power: mtg_ir::Value::Fixed(power.into()),
+                toughness: mtg_ir::Value::Fixed(toughness.into()),
+            },
+        ],
+        condition: Some(LineGate::Charge(min).condition()),
+        replacement: None,
+    }))
 }
 
 fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseError> {
