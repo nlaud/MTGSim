@@ -21,7 +21,6 @@ test.beforeAll(async ({ request }) => {
   await seedDeck(request, DECK, ['24 Synthetic Forest', '16 Synthetic Veil'].join('\n'));
 });
 
-/** Casts the Aura face down for {3}, then turns it face up, which asks what it enchants. */
 async function turnVeilFaceUp(page: Page): Promise<number> {
   const { me } = await startSandboxGame(page, [DECK, DECK], {
     needs: [CARD.veil, [CARD.forest, 3]],

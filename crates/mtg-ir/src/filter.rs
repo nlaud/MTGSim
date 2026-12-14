@@ -4,7 +4,6 @@ use crate::obj_ref::{Cmp, ObjProperty, Value};
 use crate::replacement::ChosenValue;
 use serde::{Deserialize, Serialize};
 
-/// Relative controller specification for targeting and filtering.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -15,7 +14,6 @@ pub enum TargetController {
     Opponent,
 }
 
-/// Predefined batches of subtypes in the comprehensive rules.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -26,15 +24,12 @@ pub enum SubtypeBatchKind {
     Outlaw,
 }
 
-/// Object filter expression.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Filter {
     SelfRef,
-    /// An ability on the stack that is a triggered ability (rule 603).
     TriggeredAbility,
-    /// An ability on the stack that is an activated ability (rule 602).
     ActivatedAbility,
     AttachedToSelf,
     HasType(CardType),
@@ -45,9 +40,7 @@ pub enum Filter {
     ControlledByPlayer(usize),
     Color(Color),
     Tapped,
-    /// The object is attacking.
     Attacking,
-    /// The object was dealt damage this turn.
     DealtDamageThisTurn,
     /// Has the color the source of this ability chose as it entered (rule 607.2d). It matches
     /// nothing when no color was chosen (rule 607.5a).
@@ -68,31 +61,22 @@ pub enum Filter {
     And(Vec<Filter>),
     Or(Vec<Filter>),
     Not(Box<Filter>),
-    /// A spell cast matching the inner filter (rules 400.7b, 611.3d).
     SpellCast(Box<Filter>),
     /// A modified permanent: one with a counter, equipped, or enchanted by an Aura its
     /// controller controls (rule 700.9).
     Modified,
     /// A historic permanent: legendary, an artifact, or a Saga (rule 700.6).
     Historic,
-    /// A face-down permanent (rule 708.2).
     FaceDown,
-    /// An object that has the alternative characteristics of an Adventure (rule 716.2a).
     HasAdventure,
-    /// An object that has the alternative characteristics of an Omen (rule 721.2a).
     HasOmen,
-    /// An object that has the alternative characteristics of a prepare spell (rule 723.2a).
     HasPrepareSpell,
     /// A worthy creature: legendary, not a Villain, and red and/or white (rule 700.16).
     Worthy,
     /// A permanent that was the source of an activated ability this turn (rule 700.10).
     ActivatedThisTurn,
-    /// An object whose owner is this player (used for the target of a mutating creature spell,
-    /// rule 702.140a).
     OwnedByPlayer(usize),
-    /// The object is a token (rule 111.1).
     Token,
-    /// The object is a commander (rule 903.3).
     Commander,
     /// A spell or ability with a chosen target that matches the filter ("that targets a
     /// creature you control", rule 115.9b).
@@ -103,7 +87,6 @@ pub enum Filter {
     /// A spell or ability for which this many targets were chosen ("with a single target",
     /// rule 115.9a).
     TargetCount(u32),
-    /// The object has at least one sticker on it ("stickered", rule 123.4).
     Stickered,
     /// The object has the same name as the object the ability is on ("with the same name as
     /// this creature", rule 201.2a). An object with no name has the same name as nothing.
@@ -114,8 +97,6 @@ pub enum Filter {
 }
 
 impl Filter {
-    /// This filter with "of the chosen color" and "of the chosen type" replaced by what the
-    /// source chose, for an effect that outlives its source (rule 607.2d).
     pub fn with_chosen(&self, chosen: Option<&ChosenValue>) -> Self {
         let all = |filters: &[Filter]| filters.iter().map(|f| f.with_chosen(chosen)).collect();
         match (self, chosen) {
@@ -133,7 +114,6 @@ impl Filter {
         }
     }
 
-    /// Evaluates static characteristics if known.
     pub fn matches_static(
         &self,
         card_types: &[CardType],
@@ -145,7 +125,7 @@ impl Filter {
     ) -> bool {
         match self {
             Self::SelfRef => true,
-            Self::AttachedToSelf => true, // Resolved in engine
+            Self::AttachedToSelf => true,
             Self::TriggeredAbility
             | Self::ActivatedAbility
             | Self::Attacking
@@ -159,7 +139,7 @@ impl Filter {
             | Self::Stickered
             | Self::SameNameAsSelf
             | Self::DifferentNameThanSelf
-            | Self::TargetCount(_) => true, // Resolved in engine
+            | Self::TargetCount(_) => true,
             Self::SpellCast(_) => false,
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
@@ -181,7 +161,7 @@ impl Filter {
             | Self::HasAdventure
             | Self::HasOmen
             | Self::HasPrepareSpell
-            | Self::ActivatedThisTurn => true, // Resolved in engine
+            | Self::ActivatedThisTurn => true,
             Self::Worthy => {
                 supertypes.contains(&SuperType::Legendary)
                     && !subtypes.iter().any(|s| s.eq_ignore_ascii_case("Villain"))

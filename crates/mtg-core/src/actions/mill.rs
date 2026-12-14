@@ -1,5 +1,3 @@
-//! Mill (rule 701.17).
-
 use crate::game::Game;
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::effect::Effect;

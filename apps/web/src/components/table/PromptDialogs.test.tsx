@@ -26,7 +26,6 @@ describe('ModeChoiceDialog', () => {
     const confirm = screen.getByRole('button', { name: 'Confirm' });
     expect(confirm).toBeDisabled();
     fireEvent.click(screen.getByRole('radio', { name: /gain 3 life/ }));
-    // A second pick replaces the first.
     fireEvent.click(screen.getByRole('radio', { name: /Draw a card/ }));
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
@@ -40,7 +39,6 @@ describe('ModeChoiceDialog', () => {
     const confirm = screen.getByRole('button', { name: 'Confirm' });
     expect(confirm).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /Draw a card/ }));
-    // The two picks are in, so the third mode cannot be picked.
     expect(screen.getByRole('checkbox', { name: /gain 3 life/ })).toBeDisabled();
     fireEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledWith([0, 2]);
@@ -131,7 +129,6 @@ describe('ModeChoiceDialog', () => {
     expect(screen.getByRole('status')).toHaveTextContent('0 of 3 pawprints used');
     fireEvent.click(screen.getByRole('checkbox', { name: /You gain 3 life/ }));
     expect(screen.getByRole('status')).toHaveTextContent('2 of 3 pawprints used');
-    // The 3-pawprint mode exceeds the 1 remaining pawprint.
     expect(screen.getByRole('checkbox', { name: /loses 1 life/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /Draw a card/ }));
     expect(screen.getByRole('status')).toHaveTextContent('3 of 3 pawprints used');

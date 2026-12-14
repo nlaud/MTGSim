@@ -5,7 +5,4 @@ import type { ManaCost } from "./ManaCost";
 import type { ObjRef } from "./ObjRef";
 import type { Value } from "./Value";
 
-/**
- * Cost to cast a spell or activate an ability (rules 118, 601.2h).
- */
 export type Cost = { "mana": ManaCost } | "tap" | "sacrificeSelf" | { "sacrifice": { filter: Filter, count: Value, } } | { "payLife": Value } | { "loyalty": bigint } | { "crew": number } | { "discardCard": Value } | { "kicker": ManaCost } | { "flashback": ManaCost } | { "morph": ManaCost } | { "megamorph": ManaCost } | { "disguise": ManaCost } | "station" | { "mutate": ManaCost } | { "payPlayerCounters": { kind: CounterKind, count: Value, } } | "untap" | { "manaCostOf": ObjRef } | "exileSelfFromGraveyard" | "sacrificeGranter" | { "mayExileFromGraveyard": { filter: Filter, max: number | null, } };

@@ -32,10 +32,6 @@ function creature(name: string, keywords: KeywordId[] = ['haste']): TokenDef {
   };
 }
 
-/**
- * How far each attacking tile reaches past the box its row clips to, in pixels. A tile
- * counts its front card, the copies behind it in a pile, and its count badge.
- */
 async function attackerOverflow(page: Page, area: string): Promise<number[]> {
   return page.evaluate((selector) => {
     const tiles = Array.from(document.querySelectorAll(`${selector} .bf-tile.attacking`));
@@ -70,7 +66,6 @@ test.describe('An attacking card stays whole', () => {
       test.setTimeout(120_000);
       await page.setViewportSize(size);
       const { me, opp } = await startSandboxGame(page, [DECK, DECK]);
-      // A single creature and a pile of three, both with haste so they attack this turn.
       await sendDecision(
         page,
         { action: 'createTokens', seat: me, definition: creature('Lone Raider'), qty: '1' },
@@ -86,7 +81,6 @@ test.describe('An attacking card stays whole', () => {
       const mine = '.viewer-seat-area';
       await page.locator(`${mine} .bf-tile`, { hasText: 'Lone Raider' }).click();
       await page.locator(`${mine} .bf-tile`, { hasText: 'Raider Pack' }).click();
-      // The whole pile attacks, so it stays one tile with copies behind it.
       await page.getByRole('button', { name: 'Attack with 3' }).click();
       const attack = page.getByRole('button', { name: /^Attack \(/ });
       await expect(attack).toBeVisible({ timeout: 5000 });
@@ -95,12 +89,10 @@ test.describe('An attacking card stays whole', () => {
         .poll(async () => ((await currentView(page))?.log ?? []).join(' | '), { timeout: 10000 })
         .toContain('attacks Seat');
       await expect(page.locator(`${mine} .bf-tile.attacking`)).toHaveCount(2);
-      // Let the attack move and the quarter turn finish.
       await page.waitForTimeout(600);
       expect(await attackerOverflow(page, mine)).toEqual([0, 0]);
       await takeScreenshot(page, `attack-clip-mine-${size.width.toString()}.png`);
 
-      // The defender sees the attackers move toward it, and they stay whole there too.
       await switchPov(page, opp.toString());
       const theirs = '.other-seats';
       await expect(page.locator(`${theirs} .bf-tile.attacking`)).toHaveCount(2);

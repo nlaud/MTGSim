@@ -3,20 +3,11 @@ import type { GroupId } from '../../generated/GroupId';
 import { kindKey } from './zoneAnimation';
 
 export const TAP_DURATION_MS = 250;
-/** A card that joins a pile flies there while it turns, a little slower than a turn alone. */
 export const JOIN_DURATION_MS = 360;
 
-/**
- * A battlefield tile that tapped or untapped between two views without a tile of its own
- * to turn: a new group, or objects that joined a pile that was already there.
- */
 export interface TapChange {
   groupId: GroupId;
   toTapped: boolean;
-  /**
-   * When the objects joined an existing pile, the group they came from. Its tile flies onto
-   * the pile while it turns. Without it, the new tile turns in place.
-   */
   from?: GroupId;
 }
 
@@ -24,12 +15,6 @@ type Group = FullView['battlefield'][number];
 
 const keyOf = (g: Group) => `${g.state.controller.toString()}|${JSON.stringify(g.state.kind)}`;
 
-/**
- * Finds the tiles that tapped or untapped as new groups or by joining a pile. Tapping part
- * of a pile, or merging piles again, gives the objects a new group or moves them into an old
- * one, so there is no tile whose quarter turn shows it. A tile that keeps its id and its
- * objects turns with a CSS transition instead.
- */
 export function findTapChanges(
   before: FullView,
   after: FullView,
@@ -37,7 +22,6 @@ export function findTapChanges(
 ): TapChange[] {
   const oldById = new Map(before.battlefield.map((g) => [g.id, g]));
   const changes: TapChange[] = [];
-  // What the new state shows tapped and untapped, to compare with what the screen showed.
   const wanted = new Map<string, ShownTaps>();
   for (const g of after.battlefield) {
     const key = shownKey(g.state.controller, kindKey(g.state.kind));
@@ -46,7 +30,6 @@ export function findTapChanges(
     else counts.untapped += BigInt(g.qty);
     wanted.set(key, counts);
   }
-  // The screen already showed this, such as an attacker that turned when it was picked.
   const alreadyShown = (g: Group) => {
     const key = shownKey(g.state.controller, kindKey(g.state.kind));
     const was = shown?.get(key);
@@ -61,12 +44,9 @@ export function findTapChanges(
     const qty = BigInt(g.qty);
     const grewBy = old ? qty - BigInt(old.qty) : qty;
     if (old) {
-      // A tile that kept its id and turned uses its CSS transition, and one that did not
-      // turn and did not grow has nothing new to show.
       if (old.state.tapped !== g.state.tapped || grewBy <= 0n) continue;
     }
 
-    // The objects came from groups of the same card in the other state that shrank or left.
     const source = before.battlefield.find((b) => {
       if (keyOf(b) !== key || b.state.tapped === g.state.tapped) return false;
       const now = after.battlefield.find((a) => a.id === b.id);
@@ -83,7 +63,6 @@ export function findTapChanges(
   return changes;
 }
 
-/** How many creatures of one kind a seat shows tapped and untapped. */
 export interface ShownTaps {
   tapped: bigint;
   untapped: bigint;
@@ -91,10 +70,6 @@ export interface ShownTaps {
 
 const shownKey = (seat: number, kind: string | undefined) => `${seat.toString()}|${kind ?? ''}`;
 
-/**
- * How many objects of each kind each seat shows tapped and untapped now, by seat and kind.
- * The screen can show a tap before the game makes it, such as on a picked attacker.
- */
 export function measureShownTaps(): Map<string, ShownTaps> {
   const shown = new Map<string, ShownTaps>();
   for (const tile of document.querySelectorAll<HTMLElement>('.seat .bf-tile[data-qty]')) {
@@ -110,7 +85,6 @@ export function measureShownTaps(): Map<string, ShownTaps> {
   return shown;
 }
 
-/** The box of every battlefield tile, by group id, to fly a joining card from. */
 export function measureTiles(): Map<GroupId, DOMRect> {
   const rects = new Map<GroupId, DOMRect>();
   for (const tile of document.querySelectorAll<HTMLElement>('.bf-tile[data-group-id]')) {
@@ -120,10 +94,6 @@ export function measureTiles(): Map<GroupId, DOMRect> {
   return rects;
 }
 
-/**
- * Turns each changed tile a quarter turn from its old state to its new one. A card that
- * joined a pile flies from its old place onto the pile while it turns.
- */
 export function playTapChanges(changes: TapChange[], before: Map<GroupId, DOMRect>): void {
   const upright = '0deg';
   const turned = '90deg';
@@ -145,7 +115,6 @@ export function playTapChanges(changes: TapChange[], before: Map<GroupId, DOMRec
       continue;
     }
 
-    // A copy of the pile's front card, in the old tile's place, flies onto the pile.
     const ghost = document.createElement('div');
     ghost.className = 'bf-tile tap-ghost';
     const style = getComputedStyle(tile);

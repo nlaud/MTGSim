@@ -37,7 +37,6 @@ test('a spell that divides damage asks for the parts while it is cast', async ({
   await takeSeat(page, me);
 
   await clickHandCard(page, 'Synthetic Splitting Flare');
-  // Both targets are creatures on the table: a click on each picks it.
   const cub = page.locator('.other-seats .bf-tile.target-legal', { hasText: 'Synthetic Cub' });
   const brute = page.locator('.other-seats .bf-tile.target-legal', {
     hasText: 'Synthetic Brute',
@@ -45,7 +44,6 @@ test('a spell that divides damage asks for the parts while it is cast', async ({
   await cub.click();
   await brute.click();
 
-  // The amount is divided on the target tiles before the cost is paid, and confirmed in the panel.
   await expect(page.locator('.pass-status')).toContainText('Divide 4: all divided');
   await expect(page.getByLabel('Amount for Synthetic Cub')).toHaveText('2');
   await expect(page.getByLabel('Amount for Synthetic Brute')).toHaveText('2');
@@ -61,7 +59,6 @@ test('a spell that divides damage asks for the parts while it is cast', async ({
 
   await page.getByRole('button', { name: 'Auto pay' }).click();
   await passOnce(page);
-  // The Cub took 3 and died, and the Brute took 1 and lives.
   await expect(page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Cub' })).toHaveCount(0);
   await expect(page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Brute' })).toHaveCount(
     1,

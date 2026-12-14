@@ -1,11 +1,3 @@
-//! Invented cards for the table UI tests: attachments, a Vehicle, a Saga, a battle, modes, X,
-//! kicker, flashback, an Adventure, a sacrifice cost, control, per-opponent targets, and a
-//! "you may" trigger.
-//! Most cost {0}, so a test can cast them without lands.
-//! Synthetic Surge has X in its cost, which asks for the value of X, and gains a fixed life.
-
-/// One invented card. `number` makes its ids: 41 gives the card id
-/// `ab1e0000-0000-0000-0000-000000000041` and the oracle id `...000000000041`.
 fn table_ui_card(
     base_url: &str,
     number: u32,
@@ -130,7 +122,6 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
             "You gain 3 life.",
             serde_json::json!({ "colors": ["G"], "color_identity": ["G"] }),
         ),
-        // Damage divided among two targets, to divide it while casting (rule 601.2d).
         card(
             408,
             "Synthetic Splitting Flare",
@@ -298,7 +289,6 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "Create a 1/1 red Goblin creature token with haste.",
             serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
         ),
-        // Two triggered abilities on one event, for the dialog that orders triggers.
         card(
             80,
             "Synthetic Twinflame",
@@ -307,7 +297,6 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "When Synthetic Twinflame enters, you gain 2 life.\nWhen Synthetic Twinflame enters, draw a card and you gain 3 life.",
             serde_json::json!({ "power": "1", "toughness": "1", "colors": ["R"], "color_identity": ["R"] }),
         ),
-        // A loyalty ability with two targets of one kind, to target two objects of one pile.
         card(
             81,
             "Synthetic Groundskeeper",
@@ -316,7 +305,6 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "+1: Untap two target lands. You gain 1 life.",
             serde_json::json!({ "loyalty": "3", "colors": ["G"], "color_identity": ["G"] }),
         ),
-        // An Adventure card, to cast its creature from exile after the adventure.
         card(
             82,
             "Synthetic Wanderer // Synthetic Detour",
@@ -348,7 +336,6 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
                 ]
             }),
         ),
-        // A "you may" trigger, for the question that shows the text of the ability.
         card(
             83,
             "Synthetic Spiritcaller",
@@ -362,7 +349,6 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
                 "color_identity": ["W"]
             }),
         ),
-        // A land that enters tapped, for the flight of a played land onto a tapped tile.
         card(
             84,
             "Synthetic Slow Marsh",
@@ -372,7 +358,6 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
 {T}: Add {B}.",
             serde_json::json!({ "color_identity": ["B"] }),
         ),
-        // A venture, and a dungeon card with a fork, to choose the next room on the dungeon card.
         card(
             85,
             "Synthetic Delver",
@@ -401,7 +386,6 @@ Synthetic Depths: You gain 4 life.",
 Synthetic Pool: You gain 6 life.",
             serde_json::json!({}),
         ),
-        // Choices that are typed or searched as a permanent enters (rules 201.4, 205.3e).
         card(
             470,
             "Synthetic Censor",
@@ -420,7 +404,6 @@ Activated abilities of permanents with the chosen name can't be activated.",
 Creatures you control of the chosen type get +3/+2.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // Takes the initiative, which moves into the dungeon of that type (rule 727.2).
         card(
             472,
             "Synthetic Pathfinder",
@@ -448,7 +431,6 @@ Synthetic Sump: You gain 4 life.",
             "As Synthetic Shapeling enters, choose 3/3 or 1/5.",
             serde_json::json!({ "power": "0", "toughness": "0", "color_identity": [] }),
         ),
-        // Puts a creature onto the battlefield attacking, which its controller aims (rule 508.4).
         card(
             122,
             "Synthetic Ambusher",
@@ -457,8 +439,6 @@ Synthetic Sump: You gain 4 life.",
             "Create a 2/2 red Goblin creature token that's tapped and attacking.",
             serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
         ),
-        // Makes every blocker cost mana, which the blocking player pays as blockers are declared
-        // (rules 509.1d to 509.1f).
         card(
             550,
             "Synthetic Toll Gate",
@@ -467,7 +447,6 @@ Synthetic Sump: You gain 4 life.",
             "Creatures can't block unless their controller pays {1} for each creature they control that's blocking.",
             serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
         ),
-        // Puts two cards on top of a library at once, so the owner arranges them (rule 401.4).
         card(
             120,
             "Synthetic Reshelf",
@@ -476,7 +455,6 @@ Synthetic Sump: You gain 4 life.",
             "Put two target cards from your graveyard on top of your library.",
             serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
         ),
-        // Shows the top card of its player's library to everyone (rule 401.5).
         card(
             121,
             "Synthetic Crystal",
@@ -486,7 +464,6 @@ Synthetic Sump: You gain 4 life.",
 You may cast spells from the top of your library.",
             serde_json::json!({}),
         ),
-        // An artifact that chooses a color as it enters, for the dialog that asks for it.
         card(
             185,
             "Synthetic Prism",
@@ -495,7 +472,6 @@ You may cast spells from the top of your library.",
             "As Synthetic Prism enters, choose a color.\n{T}: Add one mana of the chosen color.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // An enchantment that chooses between two words as it enters (rule 607.2f).
         card(
             186,
             "Synthetic Banner",
@@ -505,8 +481,6 @@ You may cast spells from the top of your library.",
 Whenever you cast a spell, if you chose Sun, you gain 2 life.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // A creature that exiles creature cards of its controller's graveyard as it enters
-        // (rule 614.13a), and a plain creature card for it to exile.
         card(
             404,
             "Synthetic Ghoul",
@@ -523,7 +497,6 @@ Whenever you cast a spell, if you chose Sun, you gain 2 life.",
             "",
             serde_json::json!({ "color_identity": [], "power": "2", "toughness": "2" }),
         ),
-        // A land that may be paid for with life as it enters (rule 607.2g).
         card(
             400,
             "Synthetic Grotto",
@@ -532,7 +505,6 @@ Whenever you cast a spell, if you chose Sun, you gain 2 life.",
             "As Synthetic Grotto enters, you may pay 2 life. If you don't, it enters tapped.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // A creature as large as the life paid as it enters (rule 607.2g).
         card(
             401,
             "Synthetic Mass",
@@ -542,8 +514,6 @@ Whenever you cast a spell, if you chose Sun, you gain 2 life.",
 Synthetic Mass's power and toughness are each equal to the life paid as it entered.",
             serde_json::json!({ "color_identity": [], "power": "0", "toughness": "0" }),
         ),
-        // An instant that shields its controller from a source of damage they choose, which
-        // they click on the table (rule 609.7a).
         card(
             402,
             "Synthetic Screen",
@@ -552,8 +522,6 @@ Synthetic Mass's power and toughness are each equal to the life paid as it enter
             "Prevent the next 2 damage that a source of your choice would deal to you this turn.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // A sorcery that changes the text of a permanent: the player picks the word to replace
-        // and then the word to put in its place (rule 612.2).
         card(
             403,
             "Synthetic Dye",
@@ -562,7 +530,6 @@ Synthetic Mass's power and toughness are each equal to the life paid as it enter
             "Change the text of target permanent by replacing all instances of one color word with another.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // Opening-hand action cards (rules 103.5b, 103.6a, 103.6b) and player counter cards.
         card(
             460,
             "Synthetic Leyline",
@@ -712,7 +679,6 @@ Exile this card from your graveyard: You gain 3 life.",
                 "color_identity": []
             }),
         ),
-        // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(
             63,
             "Goblin",
@@ -728,7 +694,6 @@ Exile this card from your graveyard: You gain 3 life.",
                 "keywords": ["Haste"]
             }),
         ),
-        // M1 table UI cards: piles, party, pawprints, opponent-chosen modes, and sectors.
         card(
             301,
             "Synthetic Fork Rite",
@@ -814,7 +779,6 @@ Exile this card from your graveyard: You gain 3 life.",
                 "keywords": ["Space sculptor"]
             }),
         ),
-        // M2 table UI cards: coin flips and dice.
         card(
             309,
             "Synthetic Coin Call",
@@ -839,7 +803,6 @@ Exile this card from your graveyard: You gain 3 life.",
             "You may pay {1} to add 3 to the result of a die you roll.",
             serde_json::json!({}),
         ),
-        // M3 table UI cards: face-down creatures and levelers.
         card(
             500,
             "Synthetic Maskling",
@@ -871,7 +834,6 @@ Flying",
                 "keywords": ["Level up"]
             }),
         ),
-        // M4 table UI cards: a Class, a Saga with read ahead and a meld pair.
         card(
             502,
             "Synthetic Pennant",
@@ -935,7 +897,6 @@ III - You gain 100 life.",
                 "keywords": ["Trample"]
             }),
         ),
-        // M5 table UI cards: a Case, a Spacecraft with station and a plain creature.
         card(
             507,
             "Synthetic Casebook",
@@ -967,7 +928,6 @@ Solved - Creatures you control get +1/+1.",
                 "color_identity": ["W"]
             }),
         ),
-        // M6 table UI cards: the monarch and day and night.
         card(
             510,
             "Synthetic Crown",
@@ -992,7 +952,6 @@ Solved - Creatures you control get +1/+1.",
             "Restart the game.",
             serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
         ),
-        // M6 table UI cards: mutate.
         card(
             514,
             "Synthetic Gnawer",
@@ -1037,7 +996,6 @@ Whenever this creature mutates, you gain 2 life.",
             "It becomes night.",
             serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
         ),
-        // An Aura that may attach as it is turned face up (rule 303.4k).
         card(
             560,
             "Synthetic Veil",
@@ -1053,7 +1011,6 @@ As this Aura is turned face up, you may attach it to a creature you control.",
                 "keywords": ["Enchant", "Morph"]
             }),
         ),
-        // Exiles a card face down that its controller may look at and cast (rule 601.3f).
         card(
             561,
             "Synthetic Spyglass",
@@ -1063,7 +1020,6 @@ As this Aura is turned face up, you may attach it to a creature you control.",
 {0}: Exile the top card of your library face down and look at it.",
             serde_json::json!({}),
         ),
-        // A cost that exiles graveyard cards, which the permanent then finds (rule 607.2q).
         card(
             562,
             "Synthetic Ghast",
@@ -1078,7 +1034,6 @@ As this Aura is turned face up, you may attach it to a creature you control.",
                 "color_identity": ["B"]
             }),
         ),
-        // A draw step its controller may skip, with an action after (rule 614.10b).
         card(
             563,
             "Synthetic Abstinence",
@@ -1087,8 +1042,6 @@ As this Aura is turned face up, you may attach it to a creature you control.",
             "If you would begin your draw step, you may skip that draw step instead. If you do, you gain 3 life.",
             serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
         ),
-        // Face-down exile piles that nobody may look at, and an effect that chooses one
-        // (rule 406.4).
         card(
             564,
             "Synthetic Strongbox",
@@ -1105,7 +1058,6 @@ As this Aura is turned face up, you may attach it to a creature you control.",
             "When this creature enters, put a card an opponent owns from exile into that player's graveyard.",
             serde_json::json!({ "power": "3", "toughness": "3", "color_identity": [] }),
         ),
-        // An Aura that chooses a permanent as it enters (rule 707.2c).
         card(
             566,
             "Synthetic Likeness",
@@ -1120,9 +1072,6 @@ Enchanted creature is a copy of the chosen permanent.",
                 "keywords": ["Enchant"]
             }),
         ),
-        // Special actions: a card its owner may discard (rule 116.2e), a static ability any
-        // player may pay to ignore (rule 116.2d) and an effect its controller may pay to end
-        // (rule 116.2c).
         card(
             600,
             "Synthetic Vulture",
@@ -1155,7 +1104,6 @@ Enchanted creature is a copy of the chosen permanent.",
                 "keywords": ["Haste"]
             }),
         ),
-        // A creature with a prepare spell (rule 723.3a).
         card(
             603,
             "Synthetic Page // Synthetic Boon",
@@ -1186,7 +1134,6 @@ Enchanted creature is a copy of the chosen permanent.",
                 ]
             }),
         ),
-        // A Room, for unlocking a door on the battlefield (rules 709.5 and 116.2m).
         card(
             606,
             "Synthetic Parlor // Synthetic Vault",
@@ -1215,7 +1162,6 @@ When you unlock this door, you gain 1 life and draw a card.",
                 ]
             }),
         ),
-        // An attack trigger that makes the next spell cheaper, for a spell cast face down after it.
         card(
             605,
             "Synthetic Rager",

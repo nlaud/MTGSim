@@ -1,5 +1,3 @@
-//! Deck persistence in data/decks/ with atomic file writes and slug validation.
-
 use crate::db::CardDatabase;
 use crate::decklist::{DeckSection, parse_decklist};
 use crate::format::FormatKey;
@@ -52,8 +50,6 @@ pub struct DeckDetail {
     pub text: String,
 }
 
-/// Validates that a slug contains only lowercase letters, digits, and hyphens,
-/// with no leading, trailing, or double hyphens (matching ^[a-z0-9]+(-[a-z0-9]+)*$).
 pub fn is_valid_slug(slug: &str) -> bool {
     if slug.is_empty() {
         return false;
@@ -72,7 +68,6 @@ pub fn is_valid_slug(slug: &str) -> bool {
     true
 }
 
-/// Builds a slug from a display name.
 pub fn generate_base_slug(display_name: &str) -> String {
     let mut slug = String::new();
     let mut last_was_hyphen = false;
@@ -93,22 +88,16 @@ pub fn generate_base_slug(display_name: &str) -> String {
     }
 }
 
-/// A deck summary, kept until the deck's files or the card data change.
 struct CachedSummary {
-    /// The deck's text and metadata files, exactly as they were read.
     text: String,
     meta: String,
-    /// The card data the summary was checked against (see `CardDatabase::data_stamp`).
     data_stamp: String,
     summary: DeckSummary,
 }
 
 pub struct DeckStore {
     decks_dir: PathBuf,
-    /// Summaries by slug. Validating a deck is the costly part of listing decks, and the
-    /// list is asked for often, so each deck is checked again only when it changed.
     summaries: Mutex<HashMap<String, CachedSummary>>,
-    /// How many decks the list has validated, for tests.
     validations: AtomicUsize,
 }
 
@@ -121,7 +110,6 @@ impl DeckStore {
         }
     }
 
-    /// How many decks `list` has validated so far, for tests.
     pub fn validation_count(&self) -> usize {
         self.validations.load(Ordering::Relaxed)
     }
@@ -154,9 +142,6 @@ impl DeckStore {
         self.decks_dir.join(format!("{slug}.txt")).exists()
     }
 
-    /// Lists all decks in data/decks/, with card count, problems, and legality.
-    /// A deck is validated again only when its files or the card data changed since the
-    /// last list.
     pub fn list(&self, db: Option<&CardDatabase>) -> Result<Vec<DeckSummary>, String> {
         self.ensure_dir()?;
         let mut summaries = Vec::new();
@@ -209,14 +194,12 @@ impl DeckStore {
             );
         }
 
-        // Forget decks that were deleted.
         cache.retain(|slug, _| seen.contains(slug));
 
         summaries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         Ok(summaries)
     }
 
-    /// Validates one deck for the list.
     fn summarize(
         &self,
         slug: &str,
@@ -244,7 +227,6 @@ impl DeckStore {
         }
     }
 
-    /// Fetches a deck by slug.
     pub fn get(&self, slug: &str) -> Result<Option<DeckDetail>, String> {
         if !is_valid_slug(slug) {
             return Err(format!("Invalid slug format: '{slug}'"));
@@ -278,7 +260,6 @@ impl DeckStore {
         }))
     }
 
-    /// Creates a new deck with generated slug.
     pub fn create(
         &self,
         name: &str,
@@ -300,7 +281,6 @@ impl DeckStore {
         })
     }
 
-    /// Saves an existing deck.
     pub fn save(
         &self,
         slug: &str,
@@ -320,7 +300,6 @@ impl DeckStore {
 
         let name = new_name.unwrap_or(&current.name);
 
-        // If the name changed, rename the deck slug
         if name != current.name {
             return self.rename(slug, name, format, text, db);
         }
@@ -335,7 +314,6 @@ impl DeckStore {
         })
     }
 
-    /// Renames a deck, updating both slug and files.
     pub fn rename(
         &self,
         old_slug: &str,
@@ -370,7 +348,6 @@ impl DeckStore {
         })
     }
 
-    /// Duplicates a deck with name "<name> copy".
     pub fn duplicate(&self, slug: &str, db: Option<&CardDatabase>) -> Result<DeckDetail, String> {
         let current = self
             .get(slug)?
@@ -380,7 +357,6 @@ impl DeckStore {
         self.create(&copy_name, current.format, &current.text, db)
     }
 
-    /// Deletes a deck.
     pub fn delete(&self, slug: &str) -> Result<(), String> {
         if !is_valid_slug(slug) {
             return Err(format!("Invalid slug: '{slug}'"));
@@ -409,7 +385,6 @@ impl DeckStore {
         let txt_path = self.decks_dir.join(format!("{slug}.txt"));
         let json_path = self.decks_dir.join(format!("{slug}.json"));
 
-        // Validate to resolve cards for metadata
         let parsed = parse_decklist(text);
         let report = validate_deck(&parsed, format, db);
 
@@ -484,11 +459,9 @@ mod tests {
         assert_eq!(store.validation_count(), 2);
         assert_eq!(first[0].card_count, 4);
 
-        // Nothing changed, so nothing is validated again.
         assert_eq!(store.list(Some(&db)).expect("list"), first);
         assert_eq!(store.validation_count(), 2);
 
-        // A changed deck is validated again, and only that deck.
         store
             .save(
                 "alpha",
@@ -502,13 +475,11 @@ mod tests {
         assert_eq!(store.validation_count(), 3);
         assert_eq!(changed[0].card_count, 3);
 
-        // New card data can change any deck's problems, so every deck is validated again.
         db.set_meta("updated_at:oracle_cards", "2026-11-18T00:00:00Z")
             .expect("set");
         store.list(Some(&db)).expect("list");
         assert_eq!(store.validation_count(), 5);
 
-        // A deleted deck leaves the list.
         store.delete("beta").expect("delete");
         let remaining = store.list(Some(&db)).expect("list");
         assert_eq!(remaining.len(), 1);
@@ -533,7 +504,6 @@ mod tests {
         let tmp = tempdir().expect("temp dir");
         let store = DeckStore::new(tmp.path());
 
-        // Create
         let d1 = store
             .create(
                 "Synthetic Test",
@@ -545,12 +515,10 @@ mod tests {
         assert_eq!(d1.slug, "synthetic-test");
         assert_eq!(d1.name, "Synthetic Test");
 
-        // Duplicate
         let d2 = store.duplicate("synthetic-test", None).expect("duplicate");
         assert_eq!(d2.name, "Synthetic Test copy");
         assert_eq!(d2.slug, "synthetic-test-copy");
 
-        // Collision test
         let d3 = store
             .create(
                 "Synthetic Test",
@@ -561,7 +529,6 @@ mod tests {
             .expect("create another");
         assert_eq!(d3.slug, "synthetic-test-2");
 
-        // Rename
         let d_renamed = store
             .rename(
                 "synthetic-test-2",
@@ -575,7 +542,6 @@ mod tests {
         assert!(store.get("gruul-test-2").expect("get").is_none());
         assert!(store.get("new-name").expect("get").is_some());
 
-        // Delete
         store.delete("new-name").expect("delete");
         assert!(store.get("new-name").expect("get").is_none());
     }

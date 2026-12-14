@@ -45,7 +45,6 @@ fn setup_game(catalog: Arc<SimpleCatalog>) -> Game {
 fn test_enters_tapped_replacement() {
     let mut cat = SimpleCatalog::new();
 
-    // Self enters tapped
     cat.add(CardDef::from_face(
         "test-tapped-stone",
         CardFace {
@@ -65,7 +64,6 @@ fn test_enters_tapped_replacement() {
         },
     ));
 
-    // Opponent creatures enter tapped
     cat.add(CardDef::from_face(
         "test-suppressor-orb",
         CardFace {
@@ -92,7 +90,6 @@ fn test_enters_tapped_replacement() {
 
     let mut game = setup_game(Arc::new(cat));
 
-    // 1. Cast self-tapped permanent
     let gid1 = game.gen_group_id();
     let state1 = ObjectState::new_card("test-tapped-stone".to_string(), PlayerId(0));
     let act_id1 = game.battlefield.insert(state1, Qty::ONE, false, gid1);
@@ -104,13 +101,11 @@ fn test_enters_tapped_replacement() {
         "Self-enters-tapped permanent should be tapped"
     );
 
-    // 2. Put suppressor orb under seat 0's control
     let orb_gid = game.gen_group_id();
     let orb_state = ObjectState::new_card("test-suppressor-orb".to_string(), PlayerId(0));
     game.battlefield.insert(orb_state, Qty::ONE, false, orb_gid);
     game.bump_characteristics_generation();
 
-    // 3. Seat 1 creates a creature token
     let tok_def = TokenDef {
         name: "Test Goblin".to_string(),
         power: Some(1),
@@ -147,7 +142,6 @@ fn test_enters_tapped_replacement() {
         "Opponent creature should enter tapped due to suppressor orb"
     );
 
-    // 4. Seat 0 creates a creature token (should enter untapped)
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 0,
         definition: tok_def.clone(),
@@ -217,7 +211,6 @@ fn test_enters_with_counters_replacement() {
 fn test_dies_to_exile_replacement_prevents_death_triggers() {
     let mut cat = SimpleCatalog::new();
 
-    // Creature with both a dies trigger and "if this would die, exile it instead"
     cat.add(CardDef::from_face(
         "test-phoenix-spark",
         CardFace {
@@ -269,13 +262,11 @@ fn test_dies_to_exile_replacement_prevents_death_triggers() {
     let act_id = game.battlefield.insert(state, Qty::ONE, false, gid);
     game.bump_characteristics_generation();
 
-    // Mark lethal damage on the creature and run SBAs
     game.modify_battlefield_state(act_id, &Qty::ONE, |s| {
         s.marked_damage = 2;
     });
     game.check_state_based_actions();
 
-    // Verify: creature is in Exile, not Graveyard
     assert!(
         game.exile
             .groups
@@ -288,7 +279,6 @@ fn test_dies_to_exile_replacement_prevents_death_triggers() {
         "Graveyard should be empty"
     );
 
-    // Dies trigger must not fire when replacement exiles the creature
     assert!(
         game.pending_triggers.is_empty(),
         "Dies trigger must not fire when replacement exiles the creature"
@@ -338,13 +328,11 @@ fn test_rest_in_peace_style_zone_change_replacement() {
 
     let mut game = setup_game(Arc::new(cat));
 
-    // Place void on battlefield
     let void_gid = game.gen_group_id();
     let void_state = ObjectState::new_card("test-hallowed-void".to_string(), PlayerId(0));
     game.battlefield
         .insert(void_state, Qty::ONE, false, void_gid);
 
-    // Place creature on battlefield
     let bear_gid = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear".to_string(), PlayerId(1));
     let act_bear_gid = game
@@ -352,7 +340,6 @@ fn test_rest_in_peace_style_zone_change_replacement() {
         .insert(bear_state, Qty::ONE, false, bear_gid);
     game.bump_characteristics_generation();
 
-    // Destroy creature via SBA lethal damage
     game.modify_battlefield_state(act_bear_gid, &Qty::ONE, |s| {
         s.marked_damage = 2;
     });
@@ -376,7 +363,6 @@ fn test_draw_replacement_skip_and_exile() {
     let cat = Arc::new(SimpleCatalog::new());
     let mut game = setup_game(cat);
 
-    // 1. Skip draw replacement
     let rep_id = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
         id: rep_id,
@@ -396,16 +382,13 @@ fn test_draw_replacement_skip_and_exile() {
         remaining_shield: None,
     });
 
-    // Empty library
     game.players[0].library.runs.clear();
 
-    // Draw in draw step -> should skip, player does NOT lose!
     game.step = mtg_core::Step::Draw;
     game.draw_cards(0, 1);
     assert!(!game.players[0].lost);
     assert!(!game.players[0].drew_from_empty);
 
-    // 2. Exile top card replacement
     let rep_id2 = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
         id: rep_id2,
@@ -425,7 +408,6 @@ fn test_draw_replacement_skip_and_exile() {
         remaining_shield: None,
     });
 
-    // Add 2 cards to library
     let gid_lib = game.gen_group_id();
     let lib_card = ObjectState::new_card("test-card".to_string(), PlayerId(0));
     game.players[0]
@@ -489,7 +471,6 @@ fn test_damage_doubling_replacement() {
         remaining_shield: None,
     });
 
-    // Deal 2 damage to ogre -> should become 4
     game.apply_and_execute_event(PendingEvent::Damage {
         source: GroupId(99),
         target: mtg_core::TargetChoice::Object(act_id),
@@ -545,14 +526,12 @@ fn test_token_batch_doubling_counted() {
         granter: None,
     };
 
-    // Create 1,000 tokens in one batch
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 0,
         definition: tok_def,
         qty: Qty::from(1000),
     });
 
-    // Single group with qty 2,000
     assert_eq!(game.battlefield.groups.len(), 1);
     assert_eq!(game.battlefield.groups[0].qty, Qty::from(2000));
 }
@@ -580,7 +559,6 @@ fn test_life_gain_replacement() {
         remaining_shield: None,
     });
 
-    // Gain 3 life -> becomes 4
     game.apply_and_execute_event(PendingEvent::LifeGain {
         player: 0,
         amount: Qty::from(3),
@@ -614,7 +592,6 @@ fn test_damage_prevention_shields_countdown() {
         remaining_shield: Some(Qty::from(5)),
     });
 
-    // First hit: 3 damage -> 0 dealt, 2 shield remains
     game.apply_and_execute_event(PendingEvent::Damage {
         source: GroupId(99),
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
@@ -631,7 +608,6 @@ fn test_damage_prevention_shields_countdown() {
         .and_then(|r| r.remaining_shield.clone());
     assert_eq!(shield, Some(Qty::from(2)));
 
-    // Second hit: 4 damage -> 2 absorbed, 2 dealt!
     game.apply_and_execute_event(PendingEvent::Damage {
         source: GroupId(99),
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
@@ -647,7 +623,6 @@ fn test_damage_cant_be_prevented_overrides_prevention() {
     let cat = Arc::new(SimpleCatalog::new());
     let mut game = setup_game(cat);
 
-    // Prevention effect active
     let prev_id = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
         id: prev_id,
@@ -668,7 +643,6 @@ fn test_damage_cant_be_prevented_overrides_prevention() {
         remaining_shield: None,
     });
 
-    // "Damage can't be prevented" active
     let unprev_id = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
         id: unprev_id,
@@ -684,7 +658,6 @@ fn test_damage_cant_be_prevented_overrides_prevention() {
         remaining_shield: None,
     });
 
-    // Deal 4 damage to player 0 -> prevention bypassed!
     game.apply_and_execute_event(PendingEvent::Damage {
         source: GroupId(99),
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
@@ -701,7 +674,6 @@ fn test_affected_player_choice_rule_616_1() {
     let cat = Arc::new(SimpleCatalog::new());
     let mut game = setup_game(cat);
 
-    // Effect A: double damage dealt to seat 0
     let rep_a = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
         id: rep_a,
@@ -722,7 +694,6 @@ fn test_affected_player_choice_rule_616_1() {
         remaining_shield: None,
     });
 
-    // Effect B: add 1 damage dealt to seat 0
     let rep_b = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
         id: rep_b,
@@ -743,7 +714,6 @@ fn test_affected_player_choice_rule_616_1() {
         remaining_shield: None,
     });
 
-    // Start event: 2 damage to player 0
     game.apply_and_execute_event(PendingEvent::Damage {
         source: GroupId(99),
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
@@ -752,19 +722,16 @@ fn test_affected_player_choice_rule_616_1() {
         qty: mtg_core::Qty::ONE,
     });
 
-    // Game should pause with DecisionRequest::ChooseReplacement
     match game.pending_request.take() {
         Some(DecisionRequest::ChooseReplacement { seat, options, .. }) => {
             assert_eq!(seat, 0);
             assert_eq!(options.len(), 2);
-            // Player chooses option 0 (rep_a: double first: 2 * 2 = 4, then +1 = 5)
             game.submit(Decision::ChooseReplacement { option_index: 0 })
                 .expect("submit replacement choice");
         }
         _ => panic!("Expected DecisionRequest::ChooseReplacement"),
     }
 
-    // After applying both (double then +1): final damage is 5 -> life becomes 15
     assert_eq!(game.players[0].life, Qty::from(15));
 }
 

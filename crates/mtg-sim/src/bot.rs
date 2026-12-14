@@ -1,5 +1,3 @@
-//! Bot trait, context, and legal decision generation.
-
 use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{
     BlockAssignment, Decision, DecisionRequest, PriorityAction, SpecialActionKind,
@@ -16,16 +14,11 @@ use std::sync::Arc;
 pub use crate::bots::heuristic::HeuristicBot;
 pub use crate::bots::search::SearchBot;
 
-/// A bot that plays Magic: The Gathering seats.
 pub trait Bot: Send {
     fn name(&self) -> String;
     fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision;
 }
 
-/// Context provided to a bot when asked for a decision.
-///
-/// With [`BotContext::lazy`] the seat view and the candidate decisions are computed on first
-/// use, so a bot that does not read them does not pay for them.
 pub struct BotContext<'a> {
     seat: usize,
     view: Option<&'a SeatView>,
@@ -39,7 +32,6 @@ pub struct BotContext<'a> {
 }
 
 impl<'a> BotContext<'a> {
-    /// A context with a ready seat view and candidate list.
     pub fn new(
         seat: usize,
         view: &'a SeatView,
@@ -61,7 +53,6 @@ impl<'a> BotContext<'a> {
         }
     }
 
-    /// A context that builds the seat view and the candidates only when a bot asks for them.
     pub fn lazy(
         seat: usize,
         request: &'a DecisionRequest,
@@ -81,7 +72,6 @@ impl<'a> BotContext<'a> {
         }
     }
 
-    /// Removes casting these groups from the candidates the context computes itself.
     pub fn with_excluded_casts(mut self, groups: Vec<GroupId>) -> Self {
         self.excluded_casts = groups;
         self
@@ -139,16 +129,12 @@ impl<'a> BotContext<'a> {
         is_legal(self.game, decision)
     }
 
-    /// The declaration of attackers or blockers with only the creatures that must attack or
-    /// block, see [`Game::required_combat_decision`].
     pub fn required_combat_decision(&self) -> Decision {
         self.game
             .required_combat_decision()
             .unwrap_or(Decision::PassPriority)
     }
 
-    /// The largest X the seat can pay for while a cast asks for X, see
-    /// [`Game::max_affordable_x`].
     pub fn max_affordable_x(&self) -> Option<u32> {
         self.game.max_affordable_x()
     }
@@ -162,7 +148,6 @@ impl<'a> BotContext<'a> {
     }
 }
 
-/// A bot that chooses uniformly at random from legal candidate decisions.
 pub struct RandomBot {
     name: String,
 }
@@ -200,7 +185,6 @@ impl Bot for RandomBot {
     }
 }
 
-/// Checks whether a decision is legal in the current game state by submitting it to a clone.
 pub fn is_legal(game: &Game, decision: &Decision) -> bool {
     let mut clone = game.clone();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -209,10 +193,6 @@ pub fn is_legal(game: &Game, decision: &Decision) -> bool {
     .unwrap_or(false)
 }
 
-/// Generates a bounded subset of legal candidate decisions for bots.
-///
-/// Every returned candidate is verified legal, and the returned list is never empty
-/// while a decision request is pending.
 pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
     let Some(req) = &game.pending_request else {
         return Vec::new();
@@ -289,8 +269,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                             group_id: *group_id,
                         });
                     }
-                    // Bots never use special actions: discarding or ignoring a rule helps nobody
-                    // without a plan.
                     PriorityAction::Special {
                         action: SpecialActionKind::UseAbility { .. } | SpecialActionKind::EndEffect,
                         ..
@@ -378,7 +356,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                     targets: Vec::new(),
                 });
             } else if targets.len() == legal_choices.len() {
-                // Forward pick of distinct choices
                 let mut chosen = Vec::new();
                 for (i, spec) in targets.iter().enumerate() {
                     if spec.count == 0 {
@@ -402,7 +379,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                     raw.push(Decision::ChooseTargets { targets: chosen });
                 }
 
-                // Reverse pick of distinct choices
                 let mut rev_chosen = Vec::new();
                 for (i, spec) in targets.iter().enumerate() {
                     if spec.count == 0 {
@@ -475,7 +451,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         } => {
             raw.extend(game.required_combat_decision());
             for def in defenders {
-                // All out attack
                 if !legal_attackers.is_empty() {
                     raw.push(Decision::DeclareAttackers {
                         attacks: legal_attackers
@@ -484,7 +459,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                             .collect(),
                     });
                 }
-                // Single attacker
                 for &id in legal_attackers {
                     raw.push(Decision::DeclareAttackers {
                         attacks: vec![(id, Qty::ONE, *def)],
@@ -544,8 +518,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::CancelCast);
             }
             let mut tries: Vec<Vec<usize>> = Vec::new();
-            // A spell that may choose a mode more than once can choose more modes than are
-            // legal (rule 700.2d), so it cycles through them.
             let most = if *allow_repeat {
                 *max_modes
             } else {
@@ -554,7 +526,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             for len in [*min_modes, most] {
                 tries.push(legal_modes.iter().cycle().take(len).copied().collect());
             }
-            // A mode with pawprints may push a long choice over the budget, so try one mode too.
             tries.push(legal_modes.iter().take(1).copied().collect());
             for chosen in tries {
                 if req.allows_modes(&chosen) {
@@ -572,7 +543,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             ..
         } => {
             let min_i64 = min.to_i64().unwrap_or(0);
-            // The largest X the seat can pay for, within the bounds of the request.
             let mut best = i64::from(game.max_affordable_x().unwrap_or(0)).max(min_i64);
             if let Some(max_i64) = max.as_ref().and_then(|m| m.to_i64()) {
                 best = best.min(max_i64);
@@ -855,8 +825,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         }
     }
 
-    // Candidates built from the engine's own list of choices are legal by construction.
-    // The others are checked by submitting them to a clone of the game.
     let legal_by_construction = matches!(
         req,
         DecisionRequest::Priority { .. }
@@ -885,7 +853,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         raw.into_iter().filter(|d| is_legal(game, d)).collect()
     };
 
-    // Deduplicate
     let mut deduped = Vec::with_capacity(verified.len());
     for d in verified.drain(..) {
         if !deduped.contains(&d) {
@@ -893,10 +860,8 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         }
     }
 
-    // Cancelling a cast comes last, so a bot that takes the first candidate never undoes its cast.
     deduped.sort_by_key(|d| matches!(d, Decision::CancelCast));
 
-    // Ensure candidate list is never empty while a request is pending
     if deduped.is_empty() {
         let mut fallback_rng = Rng::seed_from_u64(1337);
         if let Some(legal) = generate_legal_decision(game, &mut fallback_rng)
@@ -905,7 +870,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             deduped.push(legal);
         }
         if deduped.is_empty() {
-            // Absolute last resort fallback
             if is_legal(game, &Decision::PassPriority) {
                 deduped.push(Decision::PassPriority);
             } else if is_legal(game, &Decision::Keep) {
@@ -917,9 +881,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
     deduped
 }
 
-/// Generates a lazy iterator over legal decisions for the pending request.
 pub fn all_legal_decisions(game: &Game) -> impl Iterator<Item = Decision> + '_ {
-    // Cancelling a cast comes last: it undoes work, so it is never the first thing to try.
     let mut raw_iter = generate_raw_decisions(game).peekable();
     let leading_cancel = raw_iter.next_if_eq(&Decision::CancelCast);
     raw_iter
@@ -1009,8 +971,6 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                             group_id: *group_id,
                         });
                     }
-                    // Bots never use special actions: discarding or ignoring a rule helps nobody
-                    // without a plan.
                     PriorityAction::Special {
                         action: SpecialActionKind::UseAbility { .. } | SpecialActionKind::EndEffect,
                         ..
@@ -1116,7 +1076,6 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                         per_slot.push(Vec::new());
                     }
                 }
-                // Generate cartesian product
                 let assignments = cartesian_product(&per_slot);
                 for assign in assignments {
                     list.push(Decision::ChooseTargets { targets: assign });
@@ -1172,7 +1131,6 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             defenders,
             ..
         } => {
-            // Lazy combinations of attackers
             let mut list: Vec<Decision> = game.required_combat_decision().into_iter().collect();
             for def in defenders {
                 for &id in legal_attackers {
@@ -1246,7 +1204,6 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             if *cancellable {
                 list.push(Decision::CancelCast);
             }
-            // A mode may be chosen more than once when the spell allows it (rule 700.2d).
             let most = if *allow_repeat {
                 *max_modes
             } else {
@@ -1583,7 +1540,6 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
     }
 }
 
-/// Every way to put `count` cards into a first pile, or a few of them when there are many.
 fn pile_splits(count: usize) -> Vec<Vec<usize>> {
     if count > 8 {
         return vec![Vec::new(), (0..count).collect(), (0..count / 2).collect()];
@@ -1593,8 +1549,6 @@ fn pile_splits(count: usize) -> Vec<Vec<usize>> {
         .collect()
 }
 
-/// Every choice of `k` items where an item may be chosen more than once, each in the order of
-/// `items`.
 fn multisets<T: Clone>(items: &[T], k: usize) -> Vec<Vec<T>> {
     if k == 0 {
         return vec![Vec::new()];
@@ -1660,7 +1614,6 @@ fn cartesian_product<T: Clone>(pools: &[Vec<T>]) -> Vec<Vec<T>> {
     result
 }
 
-/// As many of the offered graveyard cards as the request allows.
 fn most_cards(options: &[GroupId], max: Option<u32>) -> Vec<GroupId> {
     let max = max.map_or(options.len(), |max| max as usize);
     options.iter().copied().take(max).collect()

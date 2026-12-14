@@ -4,17 +4,12 @@ import { createPortal } from 'react-dom';
 
 interface SeatMenuProps {
   seatName: string;
-  /** Whether the seat has a commander, which shows the command zone toggle. */
   hasCommander: boolean;
   alwaysMoveToCommandZone: boolean;
   onToggleAlwaysMove: () => void;
   onConcede: () => void;
 }
 
-/**
- * The menu of the seat on view: the commander setting of the seat and Concede. It opens from a
- * button in the seat header, and the arrow keys, Home, End and Escape work as in any menu.
- */
 export function SeatMenu({
   seatName,
   hasCommander,
@@ -54,7 +49,6 @@ export function SeatMenu({
   const toggle = () => {
     if (!open && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
-      // The menu opens above the button, kept inside the window.
       setPos({
         left: Math.max(8, Math.min(rect.left, window.innerWidth - 300)),
         bottom: window.innerHeight - rect.top + 6,

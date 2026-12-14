@@ -2,7 +2,4 @@
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-/**
- * Block declaration: a blocker group, quantity, and attacker group being blocked.
- */
 export type BlockDeclaration = { blockerGroup: GroupId, qty: Qty, attackerGroup: GroupId, };

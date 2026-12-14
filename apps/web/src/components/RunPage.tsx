@@ -21,20 +21,17 @@ import { RunStats } from './RunStats';
 import { formatCount } from './runFormat';
 import './replayBrowser.css';
 
-/** How often the page asks for the progress of a run that plays. */
 const POLL_MS = 1000;
 
 export type RunView = 'stats' | 'games';
 
 interface RunPageProps {
   run: string;
-  /** The tab from the address, or null for the default: statistics when the run has them. */
   view: RunView | null;
   onViewChange: (view: RunView) => void;
   onClose: () => void;
   onOpen: (game: number) => void;
   onDeleted: () => void;
-  /** The run now has this name. */
   onRenamed: (name: string) => void;
 }
 
@@ -102,7 +99,6 @@ function ProgressPanel({ run, progress }: { run: string; progress: RunProgress }
   );
 }
 
-/** One run of the server: its statistics, its games, and its progress while it plays. */
 export function RunPage({
   run,
   view,
@@ -115,13 +111,10 @@ export function RunPage({
   const source = useMemo<GameSource>(() => ({ kind: 'run', name: run }), [run]);
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
-  // The server has no run of this name, for example one that was deleted.
   const [missing, setMissing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  // The run is being deleted or renamed.
   const [busy, setBusy] = useState(false);
   const [filters, setFilters] = useState<GameFilters>(NO_GAME_FILTERS);
-  // Bumped when a run that played has finished: its pack is complete now.
   const [finishedCount, setFinishedCount] = useState(0);
   const playing = status?.progress != null;
   const { info, error: infoError } = usePackInfo(
@@ -192,7 +185,6 @@ export function RunPage({
     }
   };
 
-  // The run is known and does not play: it can be renamed and deleted.
   const settled = (status !== null || statusError !== null) && !playing && !missing;
 
   if (missing) {

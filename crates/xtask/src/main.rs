@@ -1,5 +1,3 @@
-//! MTGSim xtask automation CLI.
-
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
@@ -14,7 +12,6 @@ mod real_scenario;
 mod rules;
 mod rules_coverage;
 
-/// Returns the repository root, so that every task works from any directory.
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()

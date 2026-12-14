@@ -1,20 +1,12 @@
 import type { CardDetail } from '../../generated/CardDetail';
 
-/** Where a room is on a card image: left, top, right and bottom, in percent of the card. */
 export type RoomBox = readonly [number, number, number, number];
 
-/** The printed card of a dungeon, with where each of its rooms is on the image. */
 export interface DungeonArt {
   printingId: string;
   boxes: readonly RoomBox[];
 }
 
-/**
- * Where the rooms are on the image of each dungeon card, by Oracle ID, in the order the card's
- * text lists the rooms. They were measured from the walls on the card images, so the venture
- * marker and the rooms a player may pick sit on the printed rooms. A dungeon that is not here
- * is drawn from its rooms instead.
- */
 const ROOM_BOXES: Readonly<Record<string, readonly RoomBox[]>> = {
   '30d0398c-bf5a-4b30-936f-afdb5a109b4b': [
     [8.9, 14.8, 91.2, 21.1],
@@ -56,10 +48,6 @@ const ROOM_BOXES: Readonly<Record<string, readonly RoomBox[]>> = {
   ],
 };
 
-/**
- * The printed card of a dungeon with its rooms, or null when the dungeon has no image or its
- * rooms have not been measured, so the table draws the card from its rooms.
- */
 export function dungeonArt(card: CardDetail | undefined, roomCount: number): DungeonArt | null {
   if (!card?.defaultPrintingId) return null;
   const boxes = ROOM_BOXES[card.oracleId];

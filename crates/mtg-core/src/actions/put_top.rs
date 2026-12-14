@@ -1,5 +1,3 @@
-//! Moving cards from the library to the hand without drawing them (rule 121.5).
-
 use crate::game::Game;
 use crate::object::GroupId;
 use crate::resolution::{ResolutionContext, StepResult};

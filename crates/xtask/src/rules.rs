@@ -1,5 +1,3 @@
-//! Rules parsing, diffing, and fetching.
-
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -18,7 +16,6 @@ static RULE_START_RE: LazyLock<Regex> = LazyLock::new(|| {
 static SORT_KEY_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\d+)(?:\.(\d+)([a-z]?))?").expect("invalid sort key regex"));
 
-/// Computes a natural sort key for a rule number (e.g. "100", "100.1", "100.1a", "100.10").
 pub fn natural_sort_key(s: &str) -> (u32, Option<u32>, Option<char>, String) {
     if let Some(caps) = SORT_KEY_RE.captures(s) {
         let section: u32 = caps
@@ -33,7 +30,6 @@ pub fn natural_sort_key(s: &str) -> (u32, Option<u32>, Option<char>, String) {
     }
 }
 
-/// Finds all rules download links and their dates from HTML text.
 pub fn find_rule_links(html: &str) -> Vec<(String, String)> {
     let mut links = Vec::new();
     for caps in LINK_RE.captures_iter(html) {
@@ -46,7 +42,6 @@ pub fn find_rule_links(html: &str) -> Vec<(String, String)> {
     links
 }
 
-/// Parses rules text bytes into a mapping of rule number to body SHA-256 hash.
 pub fn parse_rules(bytes: &[u8]) -> BTreeMap<String, String> {
     let raw_text = String::from_utf8_lossy(bytes);
     let text = raw_text.strip_prefix('\u{feff}').unwrap_or(&raw_text);
@@ -73,10 +68,8 @@ pub fn parse_rules(bytes: &[u8]) -> BTreeMap<String, String> {
 
         if trimmed == "Glossary" {
             if seen_subrules {
-                // End of numbered rules; stop before glossary
                 break;
             } else {
-                // Table of contents ended; discard TOC headings
                 current_rule = None;
                 current_body_lines.clear();
                 rules.clear();
@@ -115,7 +108,6 @@ pub struct DiffResult {
     pub unchanged: Vec<String>,
 }
 
-/// Compares two parsed rule maps and returns added, removed, changed, and unchanged rule numbers.
 pub fn diff_rules(
     old_rules: &BTreeMap<String, String>,
     new_rules: &BTreeMap<String, String>,
@@ -157,7 +149,6 @@ pub fn diff_rules(
     }
 }
 
-/// Prints diff report.
 pub fn print_diff_report(result: &DiffResult) {
     println!("Added ({}):", result.added.len());
     for r in &result.added {
@@ -173,7 +164,6 @@ pub fn print_diff_report(result: &DiffResult) {
     }
 }
 
-/// Diffs two local rules files and prints the report.
 pub fn run_rules_diff(old_path: &Path, new_path: &Path) -> anyhow::Result<DiffResult> {
     let old_bytes = std::fs::read(old_path)?;
     let new_bytes = std::fs::read(new_path)?;
@@ -186,7 +176,6 @@ pub fn run_rules_diff(old_path: &Path, new_path: &Path) -> anyhow::Result<DiffRe
     Ok(result)
 }
 
-/// Discovers and updates rules text or processes the given URL.
 pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()> {
     let rules_dir = root.join("docs").join("rules");
     std::fs::create_dir_all(&rules_dir)?;
@@ -214,7 +203,6 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
             );
         }
 
-        // Greatest date
         links.last().cloned().expect("non-empty links")
     };
 
@@ -237,7 +225,6 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
     let mut reader = dl_response.into_body().into_reader();
     std::io::Read::read_to_end(&mut reader, &mut dl_bytes)?;
 
-    // Refuse a download that is not a rules document, such as an error page.
     if parse_rules(&dl_bytes).is_empty() {
         anyhow::bail!("The download from {url} contains no numbered rules. Nothing was saved.");
     }
@@ -245,7 +232,6 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
     std::fs::write(&target_path, &dl_bytes)?;
     println!("Downloaded {} successfully.", target_path.display());
 
-    // Find newest earlier MagicCompRules-*.txt
     let mut earlier_files: Vec<(String, PathBuf)> = Vec::new();
     for entry in std::fs::read_dir(&rules_dir)? {
         let entry = entry?;
@@ -271,7 +257,6 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
         let _ = run_rules_diff(earlier_path, &target_path)?;
     }
 
-    // Check against manifest.toml
     let manifest_path = root.join("tests/rules/manifest.toml");
     if manifest_path.exists()
         && let Ok(manifest) = crate::rules_coverage::parse_manifest(&manifest_path)
@@ -304,7 +289,6 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
     Ok(())
 }
 
-/// Runs .rules test files against the scenario engine.
 pub fn run_rules_test(rules_dir: &Path, prefix: Option<&str>) -> anyhow::Result<()> {
     if !rules_dir.exists() {
         anyhow::bail!("Rules directory {:?} does not exist", rules_dir);

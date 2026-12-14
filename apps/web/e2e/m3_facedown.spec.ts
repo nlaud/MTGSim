@@ -59,12 +59,10 @@ test.describe('M3 table UI: face-down permanents and levelers', () => {
     await expect(tile).toHaveClass(/can-activate/);
     await expect(tile.getByRole('button')).toHaveCount(0);
     await expect(tile.locator('.facedown-back')).toBeVisible();
-    // The card back fills the tile like the art of any other permanent.
     const back = await tile.locator('.facedown-back').boundingBox();
     expect(back?.height ?? 0).toBeGreaterThan(50);
     await expect(tile.locator('.face img')).toHaveCount(0);
     await expect(tile.locator('.nm')).toHaveText('Face-down 2/2');
-    // The controller still gets the real card in the zoom.
     await expect(tile).toHaveAttribute('data-zoom', /.+/);
     await tile.hover();
     await expect(page.locator('.zoom-notes')).toContainText('Turns face up for {1}');

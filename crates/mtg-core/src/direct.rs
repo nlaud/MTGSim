@@ -1,5 +1,3 @@
-//! Decisions that change the game state directly, for setup and scenario tools.
-
 use crate::decision::Decision;
 use crate::decision::DecisionError;
 use crate::game::*;
@@ -100,7 +98,6 @@ impl Game {
                 .unwrap_or_else(|| "Ability".to_string()),
         };
 
-        // A card put in another zone by hand is a new object there too (rule 400.7).
         if from_zone != to_zone && to_zone != ZoneId::Stack {
             group.state.become_new_object();
             if matches!(to_zone, ZoneId::Hand(_) | ZoneId::Library(_)) {
@@ -110,7 +107,6 @@ impl Game {
         let new_gid = self.gen_group_id();
         match to_zone {
             ZoneId::Battlefield => {
-                // It enters like any permanent: with its loyalty, defense or lore.
                 let controller = group.state.controller.0;
                 let is_saga = from_zone != ZoneId::Battlefield
                     && self.prepare_entering_state(&mut group.state, controller);

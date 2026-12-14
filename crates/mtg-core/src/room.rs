@@ -1,5 +1,3 @@
-//! Rooms: split permanents with a shared type line and unlocked designations (rule 709.5).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -11,14 +9,12 @@ use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
 
 impl Game {
-    /// The unlocked designations of a Room permanent, or None when it is not one.
     fn room_mask(&self, gid: GroupId) -> Option<u8> {
         let group = self.battlefield.find(gid)?;
         let is_room = self.with_card_def(&group.state.kind, |def| def.is_room())?;
         is_room.then_some(group.state.unlocked & 3)
     }
 
-    /// The halves of a Room that are locked (0 left, 1 right).
     pub(crate) fn locked_doors(&self, gid: GroupId) -> Vec<usize> {
         match self.room_mask(gid) {
             Some(mask) => (0..2).filter(|d| mask & (1 << d) == 0).collect(),
@@ -26,7 +22,6 @@ impl Game {
         }
     }
 
-    /// The halves of a Room that are unlocked (0 left, 1 right).
     pub(crate) fn unlocked_doors(&self, gid: GroupId) -> Vec<usize> {
         match self.room_mask(gid) {
             Some(mask) => (0..2).filter(|d| mask & (1 << d) != 0).collect(),
@@ -34,15 +29,12 @@ impl Game {
         }
     }
 
-    /// The unlock cost of a half: its mana cost (rule 709.5e).
     pub(crate) fn unlock_cost(&self, gid: GroupId, door: usize) -> Option<ManaCost> {
         let group = self.battlefield.find(gid)?;
         let def = self.get_card_def(&group.state.kind)?;
         def.faces.get(door)?.mana_cost.clone()
     }
 
-    /// Whether a seat may pay the unlock cost of a half now: with priority and an empty stack
-    /// during a main phase of its own turn (rule 709.5e).
     pub(crate) fn unlock_action_legal(&self, seat: usize, gid: GroupId, door: usize) -> bool {
         let Some(group) = self.battlefield.find(gid) else {
             return false;
@@ -57,8 +49,6 @@ impl Game {
                 .is_some_and(|cost| self.can_afford(seat, &cost))
     }
 
-    /// Gives the unlocked designation to a half, with the events that abilities watch for
-    /// (rules 709.5f, 709.5h and 709.5i).
     pub(crate) fn unlock_door(&mut self, gid: GroupId, door: usize) {
         let Some(mask) = self.room_mask(gid) else {
             return;
@@ -83,7 +73,6 @@ impl Game {
         }
     }
 
-    /// Removes the unlocked designation from a half (rule 709.5g).
     pub(crate) fn lock_door(&mut self, gid: GroupId, door: usize) {
         let Some(mask) = self.room_mask(gid) else {
             return;
@@ -96,7 +85,6 @@ impl Game {
         self.modify_battlefield_state(gid, &one, |s| s.unlocked &= !bit);
     }
 
-    /// The events of a Room that entered with a half unlocked because it was cast (rule 709.5h).
     pub(crate) fn push_room_entry_events(&mut self, gid: GroupId) {
         let Some(mask) = self.room_mask(gid) else {
             return;
@@ -111,7 +99,6 @@ impl Game {
         }
     }
 
-    /// Takes a special action of a card or permanent (rule 116.2).
     pub(crate) fn apply_special_action(
         &mut self,
         group_id: GroupId,
@@ -154,8 +141,6 @@ impl Game {
         Ok(())
     }
 
-    /// An unlock or lock effect: the controller picks the half when both qualify (rules 709.5f
-    /// and 709.5g).
     pub(crate) fn action_room_door(
         &mut self,
         eff: &Effect,

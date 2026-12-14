@@ -1,5 +1,3 @@
-//! SQLite card database storage, schema management, and queries.
-
 use crate::names::{fold_name, is_ignored_layout};
 use crate::support::SupportStatus;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -10,18 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The version of the database layout and of how the import fills it. A change rebuilds the
-/// database from the bulk files in the cache.
 pub const SCHEMA_VERSION: i32 = 4;
 
-/// A fingerprint of the Oracle text parser and the IR, computed by the build script from their
-/// source. Any change to either one gives a new value, so cached parses are never stale.
 pub const PARSER_VERSION: i64 = match i64::from_str_radix(env!("MTG_PARSER_FINGERPRINT"), 10) {
     Ok(v) => v,
     Err(_) => panic!("MTG_PARSER_FINGERPRINT must be an integer"),
 };
 
-/// Computes the SHA-256 hex digest of oracle text.
 pub fn hash_oracle_text(text: &str) -> String {
     use std::fmt::Write;
     let mut hasher = Sha256::new();
@@ -201,16 +194,13 @@ pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
     )
 }
 
-/// What the effects of a card name outside the card itself.
 #[derive(Default)]
 struct RelatedCards {
     meld_into: std::collections::BTreeSet<String>,
-    /// The dungeon types the card ventures into, or none for a plain venture.
     dungeon_types: std::collections::BTreeSet<Option<String>>,
 }
 
 impl RelatedCards {
-    /// Walks a serialized card face, so an effect is found however deep it is nested.
     fn collect(&mut self, value: &serde_json::Value) {
         match value {
             serde_json::Value::Object(map) => {
@@ -234,7 +224,6 @@ impl RelatedCards {
                 }
             }
             serde_json::Value::Array(items) => items.iter().for_each(|i| self.collect(i)),
-            // `Effect::Venture` has no fields, so it is a plain string.
             serde_json::Value::String(text) if text == "venture" => {
                 self.dungeon_types.insert(None);
             }
@@ -243,29 +232,20 @@ impl RelatedCards {
     }
 }
 
-/// A dungeon card for casual play that is not one of the dungeons a venture normally offers. A
-/// deck can still list it.
 const CASUAL_DUNGEON: &str = "06b9590d-01bf-4fae-9837-352c9e04267a";
 
 #[derive(Clone)]
 pub struct CardDatabase {
     pub(crate) path: PathBuf,
-    /// The connection for writes, such as an import, which can hold it for a minute or more.
     pub(crate) conn: Arc<Mutex<Connection>>,
-    /// A read-only connection for queries. In WAL mode it reads the last committed data while
-    /// a write runs, so a status, card or image request never waits for an import.
     reader: Arc<Mutex<Connection>>,
 }
 
-/// Finds a printing by set code and collector number in any letter case. The
-/// `idx_printings_set_num_folded` index serves it, so it never scans every printing.
 pub(crate) const SET_NUMBER_QUERY: &str = "SELECT oracle_id, printing_id FROM printings
      WHERE lower(set_code) = ?1 AND lower(collector_number) = ?2 LIMIT 1";
 
-/// The size, in bytes, that the write-ahead log returns to after a checkpoint.
 const WAL_SIZE_LIMIT: i64 = 64 * 1024 * 1024;
 
-/// How long a connection waits for a lock that another connection holds.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl CardDatabase {
@@ -281,12 +261,10 @@ impl CardDatabase {
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;",
         )?;
-        // The write-ahead log shrinks back to this size after a checkpoint.
         conn.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT)?;
 
         let writer = Arc::new(Mutex::new(conn));
         Self::create_tables_on(&writer)?;
-        // Fold in a log that an earlier run left behind. No reader is open yet.
         Self::checkpoint_on(&writer.lock().unwrap());
 
         // The reader opens after the tables exist, because a read-only connection cannot create them.
@@ -305,7 +283,6 @@ impl CardDatabase {
         Ok(db)
     }
 
-    /// Opens an in-memory SQLite card database with no filesystem state.
     pub fn open_in_memory() -> Result<Self, rusqlite::Error> {
         let conn = Connection::open_in_memory()?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
@@ -321,7 +298,6 @@ impl CardDatabase {
         Ok(db)
     }
 
-    /// Inserts a synthetic [`CardDetail`] (such as from scenario definitions) via `insert_card_json`.
     pub fn insert_card_detail(&self, detail: &CardDetail) -> Result<(), rusqlite::Error> {
         let mut obj = serde_json::json!({
             "id": detail.default_printing_id,
@@ -367,8 +343,6 @@ impl CardDatabase {
         self.insert_card_json(&obj)
     }
 
-    /// Teaches the text parser every subtype word that appears on a type line in the database.
-    /// The parser has no committed list of subtypes, so it must be primed before it parses.
     pub fn prime_subtype_registry(&self) {
         let conn = self.reader.lock().unwrap();
         let Ok(mut stmt) = conn.prepare("SELECT DISTINCT type_line FROM cards") else {
@@ -386,8 +360,6 @@ impl CardDatabase {
         &self.path
     }
 
-    /// Copies the write-ahead log into the database and truncates the log. A reader that is
-    /// in the middle of a query can make it stop early; the next checkpoint finishes the job.
     pub fn checkpoint(&self) {
         Self::checkpoint_on(&self.conn.lock().unwrap());
     }
@@ -397,8 +369,6 @@ impl CardDatabase {
         let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
 
-    /// A value that changes whenever the card data changes: the import version and the date of
-    /// each imported file. Anything computed from card data can be kept until this changes.
     pub fn data_stamp(&self) -> String {
         [
             "schema_version",
@@ -513,8 +483,6 @@ impl CardDatabase {
                 PRIMARY KEY (oracle_id, token_printing_id)
             );",
         )?;
-        // A database from before import version 4 has no loyalty and defense of a face. The rows
-        // get their values when the import version makes the app import the cards again.
         for column in ["loyalty", "defense"] {
             let exists = conn
                 .prepare("SELECT 1 FROM pragma_table_info('faces') WHERE name = ?1")?
@@ -523,7 +491,6 @@ impl CardDatabase {
                 conn.execute(&format!("ALTER TABLE faces ADD COLUMN {column} TEXT"), [])?;
             }
         }
-        // Parses from any other parser build are stale.
         conn.execute(
             "DELETE FROM parse_cache WHERE parser_version != ?1",
             params![PARSER_VERSION],
@@ -567,10 +534,6 @@ impl CardDatabase {
         Ok(self.card_count()? == 0)
     }
 
-    /// Looks up oracle_ids matching a folded name.
-    /// Empty vector = unknown.
-    /// Single item = exact unique match.
-    /// Multiple items = ambiguous match.
     pub fn find_by_name(&self, query_name: &str) -> Result<Vec<String>, rusqlite::Error> {
         let conn = self.reader.lock().unwrap();
         let folded = fold_name(query_name);
@@ -582,7 +545,6 @@ impl CardDatabase {
             results.push(r?);
         }
 
-        // Filter out placeholder rows with type line 'Card // Card' and empty oracle text
         if results.len() > 1 {
             let mut non_placeholders = Vec::new();
             let mut check_stmt =
@@ -603,7 +565,6 @@ impl CardDatabase {
         }
 
         if results.len() > 1 {
-            // Check if exactly one card has its primary name matching the folded query
             let mut primary_matches = Vec::new();
             let mut card_stmt = conn.prepare("SELECT name FROM cards WHERE oracle_id = ?1")?;
             for oracle_id in &results {
@@ -622,17 +583,12 @@ impl CardDatabase {
         Ok(results)
     }
 
-    /// Searches choosable card/face names from the local card database for autocomplete
-    /// (rules 201.4, 201.4b-201.4f). Excludes ignored layouts (tokens, emblems, etc.) and
-    /// returns individual face names rather than combined `"A // B"` names. With a filter, only
-    /// the names that a choice limited by it would accept are returned (rule 201.4a).
     pub fn search_card_names(
         &self,
         query: &str,
         filter: Option<&mtg_ir::Filter>,
         limit: usize,
     ) -> Result<Vec<CardNameSearchResult>, rusqlite::Error> {
-        // With a filter every candidate has to be read, so the number of them is bounded.
         const FILTERED_CANDIDATES: usize = 4000;
         let fetch = if filter.is_some() {
             FILTERED_CANDIDATES
@@ -664,7 +620,6 @@ impl CardDatabase {
         Ok(results)
     }
 
-    /// The face names that contain `query`, those that start with it first.
     fn card_name_candidates(
         &self,
         query: &str,
@@ -674,7 +629,6 @@ impl CardDatabase {
         let conn = self.reader.lock().unwrap();
         let pattern_contains = format!("%{}%", trimmed.to_lowercase());
         let pattern_prefix = format!("{}%", trimmed.to_lowercase());
-        // The layouts are constants of this program, so they can be part of the statement text.
         let ignored = crate::names::IGNORED_LAYOUTS
             .iter()
             .map(|layout| format!("'{layout}'"))
@@ -706,7 +660,6 @@ impl CardDatabase {
         rows.collect()
     }
 
-    /// Looks up a card and its printing by set code and collector number.
     pub fn find_by_set_number(
         &self,
         set: &str,
@@ -722,7 +675,6 @@ impl CardDatabase {
             .optional()?;
 
         if let Some((oracle_id, printing_id)) = res {
-            // Check if placeholder row
             let placeholder_check: Option<(String, bool)> = conn.query_row(
                 "SELECT name, (type_line = 'Card // Card' AND (oracle_text IS NULL OR trim(oracle_text) = '')) FROM cards WHERE oracle_id = ?1",
                 params![oracle_id],
@@ -750,7 +702,6 @@ impl CardDatabase {
         Ok(None)
     }
 
-    /// Fetches a full card detail with faces and rulings by oracle_id.
     pub fn get_card(&self, oracle_id: &str) -> Result<Option<CardDetail>, rusqlite::Error> {
         let conn = self.reader.lock().unwrap();
         let mut card_stmt = conn.prepare(
@@ -814,7 +765,6 @@ impl CardDatabase {
             }
         }
 
-        // Query faces
         let mut faces_stmt = conn.prepare(
             "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness,
                     loyalty, defense
@@ -838,7 +788,6 @@ impl CardDatabase {
             card.faces.push(f?);
         }
 
-        // Query rulings
         let mut rulings_stmt = conn.prepare(
             "SELECT published_at, source, comment
              FROM rulings WHERE oracle_id = ?1 ORDER BY published_at ASC",
@@ -858,12 +807,10 @@ impl CardDatabase {
         Ok(Some(card))
     }
 
-    /// Looks up a card in the parse cache or parses it with mtg-text and stores the result.
     pub fn get_or_parse_card(
         &self,
         oracle_id: &str,
     ) -> Result<(mtg_ir::CardFace, SupportStatus), rusqlite::Error> {
-        // 1. Query the parse cache using reader
         {
             let conn = self.reader.lock().unwrap();
             let mut stmt = conn.prepare(
@@ -967,7 +914,6 @@ impl CardDatabase {
             }
         }
 
-        // 2. Not cached: fetch card detail and parse
         let detail = match self.get_card(oracle_id)? {
             Some(d) => d,
             None => {
@@ -993,7 +939,6 @@ impl CardDatabase {
 
         let oracle_hash = hash_oracle_text(&detail.oracle_text);
 
-        // Attempt parsing with mtg_text
         let parse_result = mtg_text::parse_card(
             &detail.name,
             if detail.mana_cost.is_empty() {
@@ -1066,7 +1011,6 @@ impl CardDatabase {
             }
         };
 
-        // Cache the result in SQLite
         let face_json = serde_json::to_string(&face).unwrap_or_default();
         {
             let conn = self.conn.lock().unwrap();
@@ -1080,8 +1024,6 @@ impl CardDatabase {
         Ok((face, status))
     }
 
-    /// Finds the oracle ids of the dungeon cards with the dungeon type, or of those without any
-    /// dungeon type (rule 205.3p).
     pub fn find_dungeons(&self, subtype: Option<&str>) -> Result<Vec<String>, rusqlite::Error> {
         let conn = self.reader.lock().unwrap();
         let pattern = match subtype {
@@ -1095,9 +1037,6 @@ impl CardDatabase {
         rows.collect()
     }
 
-    /// The catalog of a game with these cards: the cards, the cards they refer to, and the
-    /// database behind them for a card name that no deck holds (rule 201.4). Live games, runs
-    /// and replays all use it, because a replay must offer and accept the same names.
     pub fn game_catalog(
         &self,
         card_ids: &std::collections::BTreeSet<String>,
@@ -1115,10 +1054,6 @@ impl CardDatabase {
         Ok(DbCatalog::new(catalog, self.clone()))
     }
 
-    /// The cards a game needs besides the ones in the decks: the combined card that a meld
-    /// card melds into (rule 713.1a) and the dungeons that a card ventures into, with or without
-    /// a dungeon type (rules 701.49a, 701.49d and 727.2). The result holds the given ids and
-    /// those cards.
     pub fn with_related_cards(
         &self,
         card_ids: &std::collections::BTreeSet<String>,
@@ -1149,7 +1084,6 @@ impl CardDatabase {
         Ok(all)
     }
 
-    /// Looks up a card and returns its full engine `CardDef` with all parsed faces and layout.
     pub fn get_or_parse_card_def(
         &self,
         oracle_id: &str,
@@ -1301,7 +1235,6 @@ impl CardDatabase {
         Ok((card_def, status))
     }
 
-    /// Fetches the remote image URL for a printing, face index, and size.
     pub fn get_image_url(
         &self,
         printing_id: &str,
@@ -1350,7 +1283,6 @@ impl CardDatabase {
         Ok(url)
     }
 
-    /// Checks if a query is within the 24h negative lookup cache.
     pub fn is_miss(&self, query_key: &str) -> Result<bool, rusqlite::Error> {
         let conn = self.reader.lock().unwrap();
         let now_sec = SystemTime::now()
@@ -1374,7 +1306,6 @@ impl CardDatabase {
         Ok(false)
     }
 
-    /// Records a failed lookup in the 24h negative cache.
     pub fn record_miss(&self, query_key: &str) -> Result<(), rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         let now_sec = SystemTime::now()
@@ -1390,7 +1321,6 @@ impl CardDatabase {
         Ok(())
     }
 
-    /// Clears a lookup miss entry.
     pub fn clear_miss(&self, query_key: &str) -> Result<(), rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
@@ -1400,12 +1330,6 @@ impl CardDatabase {
         Ok(())
     }
 
-    /// Finds the Scryfall printing whose art fits a token.
-    ///
-    /// When the card that created the token lists a matching token in its `all_parts`, that
-    /// printing wins. Otherwise the default printing of any token card with the same name,
-    /// power, toughness, colors, types and keywords is used. Returns `None` when nothing fits,
-    /// for example for an invented token.
     pub fn find_token_printing(
         &self,
         token: &mtg_core::TokenDef,
@@ -1457,7 +1381,6 @@ impl CardDatabase {
         Ok(None)
     }
 
-    /// Inserts a single card object returned from Scryfall API.
     pub fn insert_card_json(&self, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction()?;
@@ -1469,7 +1392,6 @@ impl CardDatabase {
     }
 }
 
-/// The name a token card has on Scryfall: its subtypes, or the name the token was given.
 fn token_card_name(token: &mtg_core::TokenDef) -> String {
     if token.subtypes.is_empty() {
         token
@@ -1482,7 +1404,6 @@ fn token_card_name(token: &mtg_core::TokenDef) -> String {
     }
 }
 
-/// A token card from the database that may show a token's art.
 struct TokenCandidate {
     printing_id: String,
     name: String,
@@ -1494,7 +1415,6 @@ struct TokenCandidate {
 }
 
 impl TokenCandidate {
-    /// Whether this token card has the same characteristics as the token.
     fn fits(&self, token: &mtg_core::TokenDef) -> bool {
         let same_number = |text: &Option<String>, value: Option<i32>| {
             text.as_deref() == value.map(|v| v.to_string()).as_deref()
@@ -1531,7 +1451,6 @@ impl TokenCandidate {
             return false;
         }
 
-        // The rules text must be the token's keywords and nothing else.
         let squash = |s: &str| -> String {
             s.chars()
                 .filter(|c| c.is_alphanumeric())
@@ -1566,11 +1485,6 @@ fn color_letter(color: mtg_ir::mana::Color) -> &'static str {
     }
 }
 
-/// Returns the faces of a card that are different cards.
-///
-/// Some printings carry two faces that are the same card, such as a reversible printing with a
-/// second piece of art. Such a card keeps only its front face. Returns `None` for a card
-/// object without a face list.
 pub fn distinct_faces(card: &serde_json::Value) -> Option<&[serde_json::Value]> {
     let faces = card.get("card_faces")?.as_array()?;
     let first = faces.first()?;
@@ -1593,7 +1507,6 @@ fn json_field(value: &serde_json::Value, key: &str, default: serde_json::Value) 
     serde_json::to_string(value.get(key).unwrap_or(&default)).unwrap_or_default()
 }
 
-/// Returns the oracle id of a card object. Some reversible printings have it only on their faces.
 fn card_oracle_id(card: &serde_json::Value) -> Option<&str> {
     str_field(card, "oracle_id").or_else(|| {
         card.get("card_faces")
@@ -1603,18 +1516,12 @@ fn card_oracle_id(card: &serde_json::Value) -> Option<&str> {
     })
 }
 
-/// Inserts or replaces the card data of one card object: the card row, its faces and its names.
-///
-/// The bulk import calls this only for `oracle_cards` entries, so the card data never depends on
-/// which printing of a card happens to come last. The printing itself goes in with
-/// [`insert_printing`].
 pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
     let (Some(printing_id), Some(oracle_id)) = (str_field(card, "id"), card_oracle_id(card)) else {
         return Ok(());
     };
 
     let faces = distinct_faces(card);
-    // A card whose faces are all the same card is a one-face card.
     let single_face = faces.filter(|f| f.len() == 1).and_then(|f| f.first());
 
     let layout = str_field(card, "layout").unwrap_or("normal");
@@ -1622,7 +1529,6 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         Some(face) => str_field(face, "name").unwrap_or(""),
         None => str_field(card, "name").unwrap_or(""),
     };
-    // A field that the card object leaves out comes from its only face, if it has one.
     let field = |key: &str| -> Option<&str> {
         str_field(card, key).or_else(|| single_face.and_then(|f| str_field(f, key)))
     };
@@ -1690,8 +1596,6 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         ],
     )?;
 
-    // Replace the faces, names and token parts, so that an earlier copy of this card leaves
-    // nothing behind.
     conn.execute("DELETE FROM faces WHERE oracle_id = ?1", params![oracle_id])?;
     conn.execute("DELETE FROM names WHERE oracle_id = ?1", params![oracle_id])?;
     conn.execute(
@@ -1768,7 +1672,6 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         };
 
         add_name(name)?;
-        // The full name of a card whose faces are all the same card, for example "A // A".
         if let Some(full) = str_field(card, "name") {
             add_name(full)?;
         }
@@ -1785,8 +1688,6 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
     Ok(())
 }
 
-/// Inserts or replaces one printing of a card, with an image for each face that is a different
-/// card.
 pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
     let (Some(printing_id), Some(oracle_id)) = (str_field(card, "id"), card_oracle_id(card)) else {
         return Ok(());
@@ -1832,8 +1733,6 @@ pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<()
     Ok(())
 }
 
-/// Card catalog backed by an in-memory `SimpleCatalog` for deck cards and `CardDatabase` for
-/// the full Oracle card reference (rule 201.4) and creature subtypes (rule 205.3e).
 pub struct DbCatalog {
     inner: mtg_core::SimpleCatalog,
     db: CardDatabase,

@@ -87,7 +87,6 @@ describe('findZoneMoves', () => {
   });
 
   it('keeps a spell that draws a card of its own kind apart from the card it draws', () => {
-    // An Insight resolves and draws another Insight.
     const before = view({ stack: [obj(5, 'insight')], library: [obj(1, 'insight', '3')] });
     const after = view({
       graveyard: [obj(6, 'insight')],

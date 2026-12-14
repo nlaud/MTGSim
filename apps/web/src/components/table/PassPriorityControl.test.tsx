@@ -109,7 +109,6 @@ describe('PassPriorityControl', () => {
         <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={onPass} />
       </>,
     );
-    // Space in a number field confirms too, since a count has no spaces.
     fireEvent.keyDown(screen.getByLabelText('How many'), { code: 'Space', key: ' ' });
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onPass).not.toHaveBeenCalled();
@@ -127,7 +126,6 @@ describe('PassPriorityControl', () => {
       </>,
     );
     const other = screen.getByRole('button', { name: 'Other' });
-    // A click leaves focus on the button. Space passes and does not press it again.
     fireEvent.pointerDown(other);
     other.focus();
     const down = new KeyboardEvent('keydown', {
@@ -139,7 +137,6 @@ describe('PassPriorityControl', () => {
     other.dispatchEvent(down);
     expect(onPass).toHaveBeenCalledOnce();
     expect(down.defaultPrevented).toBe(true);
-    // Reached with Tab, the button keeps Space for itself.
     fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab' });
     const tabbed = new KeyboardEvent('keydown', {
       code: 'Space',

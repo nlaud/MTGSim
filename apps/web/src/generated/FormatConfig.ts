@@ -3,25 +3,11 @@ import type { CommanderRules } from "./CommanderRules";
 import type { FreeMulligan } from "./FreeMulligan";
 import type { Qty } from "./Qty";
 
-/**
- * Game format configuration: the rules a game is played with.
- *
- * Every field added after the first replay format has a serde default, so older replay files
- * and run packs still load.
- */
-export type FormatConfig = { startingLife: Qty, startingHandSize: number, maxHandSize: number, playerCount: number, 
-/**
- * When the first mulligan is free (rules 103.5c and 903.12g).
- */
-freeMulligan: FreeMulligan, 
+export type FormatConfig = { startingLife: Qty, startingHandSize: number, maxHandSize: number, playerCount: number, freeMulligan: FreeMulligan, 
 /**
  * Whether the active player may attack more than one player in a combat (rule 802).
  */
-attackMultiplePlayers: boolean, 
-/**
- * The Commander rules, when the game uses that variant (rule 903).
- */
-commander: CommanderRules | null, 
+attackMultiplePlayers: boolean, commander: CommanderRules | null, 
 /**
  * Whether seats are shuffled randomly around the table when the game begins (rule 806.3).
  */

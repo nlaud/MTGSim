@@ -5,7 +5,6 @@ import type { Value } from '../../generated/Value';
 import type { Ability } from '../../generated/Ability';
 import { formatManaCost } from './manaCost';
 
-/** How each counter kind reads in a sentence, such as "Put 1 -1/-1 counter". */
 const COUNTER_NAMES: Record<Exclude<CounterKind, `keyword:${string}`>, string> = {
   p1P1: '+1/+1',
   m1M1: '-1/-1',
@@ -31,7 +30,6 @@ function counterName(kind: CounterKind): string {
     : COUNTER_NAMES[kind as keyof typeof COUNTER_NAMES];
 }
 
-/** Formats an atomic value (fixed quantity or variable) for display in summaries. */
 export function formatValue(val: Value): string {
   if (typeof val === 'object' && 'fixed' in val) {
     return val.fixed;
@@ -45,7 +43,6 @@ export function formatValue(val: Value): string {
   return 'X';
 }
 
-/** Formats a single cost component ({T}, mana, loyalty [+1], sacrifice, pay life). */
 export function formatCost(cost: Cost): string {
   if (cost === 'tap') {
     return '{T}';
@@ -86,13 +83,11 @@ export function formatCost(cost: Cost): string {
   return 'Cost';
 }
 
-/** Formats a list of costs in a single line, separated by commas. */
 export function formatCosts(costs: Cost[]): string {
   if (costs.length === 0) return 'Free';
   return costs.map(formatCost).join(', ');
 }
 
-/** The effects that carry no details, in short, readable English. */
 const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
   unattach: 'Unattach',
   venture: 'Venture into the dungeon',
@@ -103,7 +98,6 @@ const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
   openAttraction: 'Open an Attraction',
 };
 
-/** Summarizes an effect in short, readable English. */
 export function summarizeEffect(eff: Effect): string {
   if (typeof eff === 'string') {
     return WORD_EFFECTS[eff];
@@ -221,24 +215,17 @@ export function summarizeEffect(eff: Effect): string {
   return describeVariant(eff);
 }
 
-/**
- * The name of a rules object that has no summary of its own, from the name of its kind:
- * `radiationCheck` reads "Radiation check". The view gives the rules text of every ability, so
- * this shows only for data from before that, such as an old replay.
- */
 function describeVariant(value: object | string): string {
   const key = typeof value === 'string' ? value : (Object.keys(value)[0] ?? '');
   const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Summarizes multiple effects joined by semicolons. */
 export function summarizeEffects(effects: Effect[]): string {
   if (effects.length === 0) return 'No effect';
   return effects.map(summarizeEffect).join('; ');
 }
 
-/** Describes the kind of an ability for labels/badges. */
 export function abilityKindLabel(ab: Ability): string {
   if ('spell' in ab) return 'Spell';
   if ('activated' in ab) {
@@ -257,7 +244,6 @@ export function abilityKindLabel(ab: Ability): string {
   return describeVariant(ab);
 }
 
-/** Replaces '~' card self-references with the card name. */
 export function formatCardText(text: string, cardName?: string | null): string {
   if (!text) return '';
   const name = cardName && cardName.trim() !== '' ? cardName.trim() : 'this card';

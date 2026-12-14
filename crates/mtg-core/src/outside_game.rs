@@ -1,5 +1,3 @@
-//! Cards from outside the game (rule 108.3b).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{ObjectState, PlayerId};
@@ -10,7 +8,6 @@ use mtg_ir::Filter;
 use mtg_ir::effect::Effect;
 use serde::{Deserialize, Serialize};
 
-/// A card of the sideboard that a player may take, as the table shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -21,7 +18,6 @@ pub struct OutsideCardOption {
 }
 
 impl Game {
-    /// The sideboard cards of `seat` that fit the filter, one of each card.
     fn outside_card_options(&self, seat: usize, filter: &Filter) -> Vec<OutsideCardOption> {
         let mut options: Vec<OutsideCardOption> = Vec::new();
         for card_id in &self.players[seat].sideboard {
@@ -58,8 +54,6 @@ impl Game {
         self.players[seat].hand.insert(state, Qty::ONE, false, gid);
     }
 
-    /// One player takes a card from outside the game: nothing when no card fits, the card
-    /// itself when only one fits, and a question when several do.
     pub(crate) fn outside_card_choice(&mut self, seat: usize, filter: &Filter) {
         let options = self.outside_card_options(seat, filter);
         match options.len() {
@@ -99,8 +93,6 @@ impl Game {
         Ok(())
     }
 
-    /// A player takes a card they own from outside the game into their hand. The card comes
-    /// from the sideboard the player started the game with, so that player owns it.
     pub(crate) fn action_take_from_outside_game(
         &mut self,
         eff: &Effect,

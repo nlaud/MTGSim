@@ -1,6 +1,3 @@
-//! A four seat Commander batch: the format preset, commanders in the deck files, and bots that
-//! play every request without a refused decision or an engine error (rule 903).
-
 use crate::common;
 
 use common::{TestContext, setup_test_environment};
@@ -19,8 +16,6 @@ const SLUGS: [&str; 4] = [
 ];
 
 fn write_commander_decks(ctx: &TestContext) {
-    // The fourth invented deck needs a Background, which the engine does not support yet, so the
-    // fourth seat plays the first deck again under its own name.
     let mut decks = fake_scryfall::four_invented_commander_decks();
     decks[3] = decks[0].clone();
     for (slug, text) in SLUGS.iter().zip(decks) {

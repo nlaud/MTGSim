@@ -7,15 +7,12 @@ import './replayBrowser.css';
 
 interface GameBrowserProps {
   source: GameSource;
-  /** Label of the button that leaves the list. */
   closeLabel: string;
   onClose: () => void;
   onOpen: (game: number) => void;
-  /** A game is being opened: the rows wait. */
   busy?: boolean;
 }
 
-/** The notice of a pack that lost its index. */
 export function TruncatedNotice({ info }: { info: PackInfo | null }) {
   if (!info?.truncated) return null;
   return (
@@ -29,14 +26,11 @@ export function TruncatedNotice({ info }: { info: PackInfo | null }) {
 interface BrowserHeadProps {
   backLabel: string;
   onBack: () => void;
-  /** The title, a heading of its own such as an editable title. */
   title: ReactNode;
   facts?: string | null;
-  /** Shown at the right, such as a delete button. */
   action?: ReactNode;
 }
 
-/** The head of a run or pack: a button back, the title with its facts below, and an action. */
 export function BrowserHead({ backLabel, onBack, title, facts, action }: BrowserHeadProps) {
   return (
     <div className="browser-head">
@@ -51,7 +45,6 @@ export function BrowserHead({ backLabel, onBack, title, facts, action }: Browser
   );
 }
 
-/** The paged, filtered list of the games of one run or uploaded pack. */
 export function GameBrowser({
   source,
   closeLabel,

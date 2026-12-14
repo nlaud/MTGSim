@@ -52,11 +52,7 @@ classLevel: number,
  * The solved designation of a Case (rule 720.3b): it stays until the permanent leaves the
  * battlefield and is not a copiable value.
  */
-solved: boolean, 
-/**
- * The prepared designation of a permanent with a prepare spell (rule 723.3a).
- */
-prepared: boolean, 
+solved: boolean, prepared: boolean, 
 /**
  * A copy of a prepare spell that waits in exile for as long as its permanent is prepared
  * (rule 723.3c).

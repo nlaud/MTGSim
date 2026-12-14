@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// The five colors in Magic (rule 105.1).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -27,7 +26,6 @@ impl Color {
     }
 }
 
-/// Mana colors including colorless mana (rules 105.1, 106.1b).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -43,7 +41,6 @@ pub enum ManaColor {
 }
 
 impl ManaColor {
-    /// The five colors, in the order White, Blue, Black, Red, Green.
     pub const FIVE: [ManaColor; 5] = [
         ManaColor::White,
         ManaColor::Blue,
@@ -75,7 +72,6 @@ impl ManaColor {
     }
 }
 
-/// Concrete mana cost components (rule 202.1).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -98,9 +94,6 @@ pub struct ManaCost {
 }
 
 impl ManaCost {
-    /// The same cost with every colored, colorless and hybrid symbol paid by mana of any type:
-    /// what the player owes when mana can be spent as though it were mana of any type
-    /// (rule 609.4b). The amount of mana stays the same.
     pub fn payable_with_any_type(&self) -> ManaCost {
         ManaCost {
             generic: self.generic
@@ -143,13 +136,10 @@ impl ManaCost {
             + self.snow
     }
 
-    /// Mana value accounting for X (rule 202.3e, on the stack X has its announced value).
     pub fn mana_value_with_x(&self, x: u32) -> u32 {
         self.mana_value() + self.x * x
     }
 
-    /// Adds another mana cost to this one.
-    /// This cost `n` times over.
     pub fn times(&self, n: u32) -> ManaCost {
         ManaCost {
             generic: self.generic.saturating_mul(n),
@@ -182,11 +172,9 @@ impl ManaCost {
         res
     }
 
-    /// Reduces this mana cost by another (Rule 601.2f, generic cost not below 0).
     pub fn reduce(&self, reduction: &ManaCost) -> ManaCost {
         let mut res = self.clone();
         let mut generic = reduction.generic;
-        // A colored reduction beyond the colored part takes generic mana (rules 118.7b, 118.7c).
         macro_rules! take {
             ($field:ident) => {
                 let used = res.$field.min(reduction.$field);
@@ -204,7 +192,6 @@ impl ManaCost {
         res
     }
 
-    /// Replaces X in the cost with an announced X value as generic mana (Rule 107.3).
     pub fn apply_x(&self, x: u32) -> ManaCost {
         let mut res = self.clone();
         res.generic += res.x * x;

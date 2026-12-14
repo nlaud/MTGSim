@@ -7,19 +7,12 @@ import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
 
 export interface FaceChoiceDialogProps {
-  /** The available face or casting options for the card. */
   options: FaceOption[];
-  /** The name of the card or spell whose face is being chosen. */
   sourceName?: string | undefined;
   onConfirm: (choiceIndex: number) => void;
-  /** Stops casting the spell or leaves the dialog. */
   onCancel?: (() => void) | undefined;
 }
 
-/**
- * Asks which face or characteristics of a multi-face, adventure, prototype,
- * or split card to cast or play (rule 709, 712, 715, 718).
- */
 export function FaceChoiceDialog({
   options,
   sourceName,
@@ -35,16 +28,11 @@ export function FaceChoiceDialog({
     }
   };
 
-  // A Saga with read ahead asks for its chapter (rule 715.3b).
   const chapters = isChapterChoice(options);
-  // A mutating creature spell goes over or under the creature it merges with (rule 702.140c).
   const mergeSide =
     options.length === 2 && options[0]?.name === 'Over' && options[1]?.name === 'Under';
-  // The owner of a merged permanent that left puts its cards in order (rule 731.3a).
   const arrangement = options.length > 1 && options.every((opt) => opt.isArrangement);
-  // The player who exiled it orders the timestamps of those cards instead (rule 731.3b).
   const timestamps = arrangement && options.every((opt) => opt.isTimestampOrder);
-  // Only one card of a melded or merged permanent that left keeps its stickers (rule 123.5c).
   const keeper = options.length > 0 && options.every((opt) => opt.isStickerKeeper);
   const noun = chapters ? 'chapter' : 'face';
   const plainTitle = mergeSide
@@ -91,8 +79,6 @@ export function FaceChoiceDialog({
         <div className="choice-list" role="radiogroup" aria-label={listName}>
           {options.map((opt, index) => {
             const isSelected = selected === index;
-            // The cost with the discounts and taxes in effect, and the printed cost beside it
-            // when they differ, so the player sees what the choice costs now.
             const cost = opt.costNow ?? opt.manaCost;
             const costStr = cost ? formatManaCost(cost) : opt.isLand ? 'Land' : null;
             const printed = opt.manaCost ? formatManaCost(opt.manaCost) : null;

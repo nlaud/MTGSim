@@ -13,7 +13,6 @@ interface BadgeSpec {
   short: string;
   symbol: string;
   lethalAt?: bigint;
-  /** What the counters do, when their name does not say it. */
   note?: string;
 }
 
@@ -31,10 +30,6 @@ const BADGES: readonly BadgeSpec[] = [
   },
 ];
 
-/**
- * Arena-style seat-header badges for the counters a player has (rule 122.1).
- * Only counter kinds with a positive count are shown.
- */
 export function SeatCounterBadges({ seatName, counters }: SeatCounterBadgesProps) {
   if (!counters) return null;
   const shown = BADGES.flatMap((spec) => {

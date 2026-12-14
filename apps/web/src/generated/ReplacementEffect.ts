@@ -2,19 +2,8 @@
 import type { Condition } from "./Condition";
 import type { ReplacementKind } from "./ReplacementKind";
 
-/**
- * A replacement or prevention effect (rules 614-616).
- */
 export type ReplacementEffect = { 
 /**
  * Rule 614.15: whether this is a self-replacement effect (always applied first).
  */
-isSelf: boolean, 
-/**
- * Optional condition required for the replacement to apply.
- */
-condition: Condition | null, 
-/**
- * The specific replacement effect kind.
- */
-kind: ReplacementKind, };
+isSelf: boolean, condition: Condition | null, kind: ReplacementKind, };

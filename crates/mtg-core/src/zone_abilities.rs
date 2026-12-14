@@ -1,9 +1,3 @@
-//! Abilities that work from a zone other than the battlefield (rule 113.6).
-//!
-//! An ability works on the battlefield, or on the stack for an instant or a sorcery, unless a
-//! rule says otherwise. This module finds the objects outside the battlefield whose triggered
-//! abilities work where the object is now.
-
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
@@ -13,23 +7,17 @@ use mtg_ir::effect::Effect;
 use mtg_ir::trigger::{Condition, EventPattern, Trigger, TriggeredAbility};
 use mtg_ir::zone::ZoneKind;
 
-/// An object outside the battlefield with abilities that work in its zone.
 pub(crate) struct OffBattlefieldSource {
     pub gid: GroupId,
     pub zone: ZoneId,
     pub controller: usize,
     pub card_id: Option<String>,
     pub state: ObjectState,
-    /// How many identical objects there are.
     pub qty: Qty,
-    /// The triggered abilities that work in the zone, each with its index among all abilities.
     pub abilities: Vec<(usize, TriggeredAbility)>,
 }
 
-/// The zone a triggered ability works in when it is not the battlefield (rules 113.6b, 113.6k
-/// and 113.6m).
 pub(crate) fn triggered_functions_in(ta: &TriggeredAbility) -> Option<ZoneKind> {
-    // A trigger condition that can only happen on the stack, such as casting the spell itself.
     if let Trigger::Event {
         event:
             EventPattern::SpellCast {
@@ -41,18 +29,15 @@ pub(crate) fn triggered_functions_in(ta: &TriggeredAbility) -> Option<ZoneKind> 
     {
         return Some(ZoneKind::Stack);
     }
-    // An ability that states the zone it works in.
     if let Some(Condition::SourceInZone(zone)) = &ta.intervening_if {
         return Some(*zone);
     }
-    // An effect that moves the card out of a zone works only there.
     ta.effects.iter().find_map(|e| match e {
         Effect::ReturnSource { from, .. } => Some(*from),
         _ => None,
     })
 }
 
-/// Whether `ta` works from `zone` outside the battlefield (rules 113.6b, 113.6c, 113.6k, 113.6m).
 pub(crate) fn triggered_functions_in_zone(ta: &TriggeredAbility, zone: ZoneKind) -> bool {
     if let Some(Condition::SourceNotInZones(excluded)) = &ta.intervening_if {
         return !excluded.contains(&zone);
@@ -61,7 +46,6 @@ pub(crate) fn triggered_functions_in_zone(ta: &TriggeredAbility, zone: ZoneKind)
 }
 
 impl Game {
-    /// The zone an object is in now, if it is anywhere.
     pub(crate) fn zone_of(&self, id: GroupId) -> Option<ZoneId> {
         if self.battlefield.find(id).is_some() {
             return Some(ZoneId::Battlefield);
@@ -89,7 +73,6 @@ impl Game {
         None
     }
 
-    /// Objects outside the battlefield that have a triggered ability working in their zone.
     pub(crate) fn off_battlefield_trigger_sources(&self) -> Vec<OffBattlefieldSource> {
         let mut sources = Vec::new();
         {
@@ -149,7 +132,6 @@ impl Game {
                 }
             }
 
-            // Cards in the command zone with abilities that say they work there (rule 113.6c).
             for run in &self.command.groups {
                 if !matches!(run.state.kind, ObjectKind::Token(_)) {
                     add(run, ZoneId::Command, run.state.owner.0);
@@ -157,7 +139,6 @@ impl Game {
             }
         }
 
-        // The abilities of an emblem work in the command zone (rule 113.6p).
         for run in &self.command.groups {
             if let ObjectKind::Token(def) = &run.state.kind {
                 let abilities: Vec<(usize, TriggeredAbility)> = def

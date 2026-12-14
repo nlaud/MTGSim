@@ -1,12 +1,9 @@
-//! Parser for the verbs that move cards into or out of a whole zone (rules 400.12 and 401.7).
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
 use mtg_ir::effect::LibraryPosition;
 
-/// "their hand" or "your hand" after "discard".
 pub(crate) fn parse_discard_hand(stream: &mut TokenStream, subject: SubjectAst) -> Option<VerbAst> {
     let cp = stream.checkpoint();
     if (stream.match_word("their") || stream.match_word("your")) && stream.match_word("hand") {
@@ -16,7 +13,6 @@ pub(crate) fn parse_discard_hand(stream: &mut TokenStream, subject: SubjectAst) 
     None
 }
 
-/// The tail of "put target card from your graveyard <position> your library".
 pub(crate) fn parse_put_in_library(stream: &mut TokenStream) -> Result<VerbAst, ParseError> {
     let target = parse_noun_phrase(stream)?;
     if !(stream.match_word("from") && stream.match_word("your") && stream.match_word("graveyard")) {

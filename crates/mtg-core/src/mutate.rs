@@ -1,5 +1,3 @@
-//! Mutate and merged permanents (rules 702.140 and 731).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -12,26 +10,18 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::filter::Filter;
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
-/// The cards of a merged permanent that left the battlefield, which a player puts in order one
-/// card at a time: the owner orders a graveyard or library pile from the top (rule 731.3a), and
-/// the player who exiled them orders their timestamps from the oldest (rule 731.3b).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrangement {
     pub zone: ZoneId,
     pub chooser: usize,
-    /// The cards not yet placed, each with its group while it waits in exile.
     pub remaining: Vec<(GroupId, ObjectState)>,
     pub placed: Vec<(GroupId, ObjectState)>,
     pub asking: bool,
-    /// The cards return to the battlefield in the chosen order once it is complete, under
-    /// their owner's control unless `return_under` names a player.
     pub then_return: bool,
     pub return_under: Option<usize>,
 }
 
 impl Game {
-    /// What a mutating creature spell targets: a non-Human creature with the same owner as the
-    /// spell (rule 702.140a).
     pub(crate) fn mutate_target_spec(owner: usize) -> TargetSpec {
         TargetSpec::single(TargetFilter::Permanent(Filter::And(vec![
             Filter::HasType(CardType::Creature),
@@ -40,8 +30,6 @@ impl Game {
         ])))
     }
 
-    /// Whether the target of a mutating creature spell on the stack is still legal as it begins
-    /// to resolve (rule 702.140b).
     pub(crate) fn mutate_target_is_legal(&self, spell: &Group) -> bool {
         let Some(TargetChoice::Object(target)) = spell.state.targets.first() else {
             return false;
@@ -54,8 +42,6 @@ impl Game {
                 .unwrap_or(true)
     }
 
-    /// Asks the controller of a mutating creature spell whether it goes over or under the
-    /// creature (rule 702.140c).
     pub(crate) fn ask_mutate_side(&mut self, spell: &Group) {
         let option = |index: usize, name: &str| FaceOption {
             face_index: index,
@@ -82,7 +68,6 @@ impl Game {
         });
     }
 
-    /// The choice of over or under: the spell merges with its target (rule 731.2).
     pub(crate) fn apply_mutate_choice(&mut self, choice_index: usize) -> Result<(), DecisionError> {
         let Some(spell_id) = self.pending_mutate else {
             return Err(DecisionError::InvalidDecision(
@@ -104,7 +89,6 @@ impl Game {
         };
         self.stack.runs.retain(|r| r.id != spell_id);
         self.merge_into(spell.state, target, choice_index == 0);
-        // The spell is done resolving: the active player gets priority (rule 117.3b).
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
         self.decision_log
@@ -112,9 +96,6 @@ impl Game {
         Ok(())
     }
 
-    /// Merges an object with a permanent: it goes on top of or under it, and the permanent
-    /// becomes one object represented by more than one card (rules 731.2, 731.2b, 731.2c).
-    /// It is not a new object and has not just entered the battlefield.
     pub(crate) fn merge_into(&mut self, object: ObjectState, target: GroupId, over: bool) {
         let new_gid = self.modify_battlefield_state(target, &Qty::ONE, |state| {
             let spell_part = MergedComponent {
@@ -123,11 +104,8 @@ impl Game {
                 face_down: false,
                 commander: object.commander,
             };
-            // The stickers of a component are on the merged permanent (rule 123.5b).
             state.add_stickers(object.stickers);
             if over {
-                // The permanent now has the status of the topmost component, which is face up
-                // (rule 731.2e).
                 let old = MergedComponent {
                     kind: std::mem::replace(&mut state.kind, spell_part.kind),
                     current_face: std::mem::replace(
@@ -153,8 +131,6 @@ impl Game {
         });
     }
 
-    /// A graveyard or library that took the cards of a merged permanent is arranged by its
-    /// owner, who may put them in any order (rule 731.3a). The cards wait for the choice.
     pub(crate) fn schedule_arrangement(
         &mut self,
         components: &[MergedComponent],
@@ -164,7 +140,6 @@ impl Game {
         let (ZoneId::Graveyard(seat) | ZoneId::Library(seat)) = to else {
             return;
         };
-        // The cards of the components, and the topmost card that moved before them.
         let mut count = components
             .iter()
             .filter(|c| matches!(c.kind, ObjectKind::Card(_)))
@@ -203,8 +178,6 @@ impl Game {
         });
     }
 
-    /// The cards of an exiled merged permanent get a timestamp order, which the player who
-    /// exiled it decides (rule 731.3b). The cards stay in exile while that player chooses.
     pub(crate) fn schedule_exile_order(&mut self, groups: &[GroupId], chooser: usize) {
         let cards: Vec<(GroupId, ObjectState)> = groups
             .iter()
@@ -227,8 +200,6 @@ impl Game {
         );
     }
 
-    /// Asks the controller of the resolving effect for the order of the cards it just exiled,
-    /// before anything else happens to them (rule 731.3b).
     pub(crate) fn ask_exile_order(&mut self, exiler: usize) {
         if self.pending_request.is_some() {
             return;
@@ -247,9 +218,7 @@ impl Game {
         }
     }
 
-    /// Asks for the next card of the arrangement, or puts the finished pile into its zone.
     pub(crate) fn advance_arrangements(&mut self) -> Option<DecisionRequest> {
-        // Stickers get their card before the cards are arranged (rule 123.5c).
         if let Some(request) = self.ask_sticker_keeper() {
             return Some(request);
         }
@@ -303,7 +272,6 @@ impl Game {
         }
     }
 
-    /// The choice of the card that goes next, from the top of the pile down.
     pub(crate) fn apply_arrangement_choice(
         &mut self,
         choice_index: usize,
@@ -325,7 +293,6 @@ impl Game {
         self.decision_log
             .push(Decision::ChooseFace { choice_index });
         if exile {
-            // The effect that exiled the cards waits for the whole order (rule 608.2c).
             self.pending_request = None;
             if let Some(request) = self.advance_arrangements() {
                 self.pending_request = Some(request);
@@ -337,8 +304,6 @@ impl Game {
         Ok(())
     }
 
-    /// Puts an arranged pile into the graveyard or library, the first card on top, or gives
-    /// the exiled cards their timestamps, the first card the oldest.
     fn finish_arrangement(&mut self, job: Arrangement) {
         let mut order = job.placed;
         order.extend(job.remaining);
@@ -366,8 +331,6 @@ impl Game {
         }
     }
 
-    /// Whether a merged permanent has an instant or sorcery card among its components
-    /// (rule 731.2g).
     pub(crate) fn merged_has_instant_or_sorcery(&self, state: &ObjectState) -> bool {
         if state.merged.is_empty() {
             return false;
@@ -383,10 +346,6 @@ impl Game {
             })
     }
 
-    /// Puts the other components of a merged permanent into the zone it went to, and lets its
-    /// owner arrange them (rules 731.3 and 731.3a). When the permanent is a token, a
-    /// replacement effect that applies to cards but not to tokens applies to its components
-    /// that are cards alone (rule 731.3e).
     pub(crate) fn place_merged(
         &mut self,
         components: &[MergedComponent],
@@ -410,7 +369,6 @@ impl Game {
             let mut placed = self.place_merged_components(&parts, owner, zone);
             self.schedule_arrangement(&parts, owner, zone);
             if zone == ZoneId::Exile {
-                // The topmost card went to exile ahead of the others.
                 if let Some(top) = top.filter(|gid| {
                     self.exile
                         .find(*gid)
@@ -423,8 +381,6 @@ impl Game {
         }
     }
 
-    /// Where a card component of a merged token goes, after the replacement effects that apply
-    /// to the card (rule 731.3e).
     fn component_destination(&mut self, card: &str, owner: usize, to: ZoneId) -> ZoneId {
         let state = ObjectState::new_card(card.to_string(), PlayerId(owner));
         let temp = self.gen_group_id();
@@ -443,8 +399,6 @@ impl Game {
         }
     }
 
-    /// The other components of a merged permanent that leaves the battlefield are put into
-    /// the same zone as the permanent (rule 731.3). Tokens among them cease to exist.
     pub(crate) fn place_merged_components(
         &mut self,
         components: &[MergedComponent],
@@ -475,7 +429,6 @@ impl Game {
                         .push_top(Group::new(gid, Qty::ONE, state));
                 }
                 ZoneId::Exile => {
-                    // A timestamp of its own keeps the card apart from others of its name.
                     state.timestamp = crate::object::Stamp(self.gen_timestamp());
                     placed.push(self.exile.insert(state, Qty::ONE, false, gid));
                 }

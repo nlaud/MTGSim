@@ -1,8 +1,3 @@
-//! One run of the simulator, from its options to a finished run folder.
-//!
-//! `mtg-sim run` and the server both start runs here. A run can be stopped: the games already
-//! started finish, and the run folder then holds the statistics and replays of the games played.
-
 use crate::cli::{PACK_FILE, RunArgs, RunPlan, plan_run};
 use crate::keep::{KeepPolicy, Keeper, PackSink};
 use crate::output::{self, RunInfo, RunReport, Timing};
@@ -12,7 +7,6 @@ use mtg_replay::PackHeader;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// Shared state of a run in progress: the games done so far, and a request to stop.
 #[derive(Debug, Default)]
 pub struct RunControl {
     stop: AtomicBool,
@@ -24,7 +18,6 @@ impl RunControl {
         Self::default()
     }
 
-    /// Asks the run to stop. Games already started still finish.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -33,13 +26,11 @@ impl RunControl {
         self.stop.load(Ordering::Relaxed)
     }
 
-    /// Games finished so far.
     pub fn games_done(&self) -> u64 {
         self.done.load(Ordering::Relaxed)
     }
 }
 
-/// A run with its decks loaded and its options checked, ready to execute.
 pub struct PreparedRun {
     args: RunArgs,
     plan: RunPlan,
@@ -52,12 +43,10 @@ impl PreparedRun {
         &self.args
     }
 
-    /// The slug of every deck of the run's deck table.
     pub fn deck_slugs(&self) -> &[String] {
         &self.plan.deck_slugs
     }
 
-    /// The distinct bot labels of the run, sorted.
     pub fn bot_names(&self) -> Vec<String> {
         let mut bots = self.plan.entrant_labels.clone();
         bots.sort();
@@ -66,7 +55,6 @@ impl PreparedRun {
     }
 }
 
-/// Checks the options of a run and loads its decks and bots.
 pub fn prepare(args: RunArgs) -> Result<PreparedRun, String> {
     let keep_text = args
         .keep
@@ -85,10 +73,6 @@ pub fn prepare(args: RunArgs) -> Result<PreparedRun, String> {
     })
 }
 
-/// Plays the games of a run and writes its run folder, when it has one.
-///
-/// `on_game` gets the games done and the time spent after every game. A stopped run is complete
-/// for the games it played: the report says that it stopped.
 pub fn execute(
     prepared: PreparedRun,
     control: &RunControl,

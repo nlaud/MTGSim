@@ -88,7 +88,6 @@ test('a spell with a target: the target, the payment by hand, and the stack', as
     page.locator('.viewer-seat-area'),
   );
 
-  // A click on a land taps it for the cost.
   await mountain.click();
   const entry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Flare' });
   await expect(entry).toBeVisible({ timeout: 10000 });

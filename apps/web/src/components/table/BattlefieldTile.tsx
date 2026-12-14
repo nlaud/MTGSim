@@ -23,54 +23,32 @@ import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
 import type { CardPinHandler, CardZoomHandler, PendingPart } from './types';
 
-/** How long the picked part of a pile takes to slide out of it. */
 export const SPLIT_DURATION_MS = 320;
 
 interface BattlefieldTileProps {
   group: GroupView | Group;
   cardCache: Record<string, CardDetail>;
-  /** Token art printings, by `tokenArtKey`. */
   tokenArt?: Record<string, string | null> | undefined;
   isSandbox: boolean;
   isAttacking?: boolean | undefined;
-  /** Picked as an attacker in the declaration that is not sent yet. */
   isDeclaredAttacker?: boolean | undefined;
-  /** This tile is a picked part of a pile: it attacks or blocks, or a block took it. */
   part?: PendingPart | undefined;
   isTargetCandidate?: boolean | undefined;
   isLegalAttacker?: boolean | undefined;
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
-  /** How many objects of this pile are picked for a cost on the board, if any. */
   pickedQty?: Qty | undefined;
-  /** Which board pick is active, so picked badges can name a sector or party slot. */
   boardPickKind?: BoardPick['kind'] | undefined;
   isManaClickable?: boolean | undefined;
-  /** This tile is a chosen target of a spell that divides an amount: its part and buttons. */
   division?: DivisionControl | undefined;
-  /** The player can activate a non-mana ability of this permanent now. */
   canActivate?: boolean | undefined;
-  /** The permanents with an ability to activate now, for the attachments under this one. */
   activatableIds?: readonly number[] | undefined;
-  /**
-   * The doors of this Room, by their index, that a click unlocks now, or that the player
-   * picks for an effect that unlocks or locks a door.
-   */
   pickableDoors?: readonly number[] | undefined;
-  /**
-   * What a click on a pickable door does: unlock it for its mana cost (a special action), or
-   * pick it for an effect that unlocks or locks it.
-   */
   doorAction?: DoorAction | undefined;
-  /** A click on the half of a Room whose door is pickable. */
   onDoorClick?: ((group: GroupView | Group, door: number) => void) | undefined;
-  /** The attacker being placed can attack this planeswalker or battle. */
   isAttackTarget?: boolean | undefined;
-  /** Auras, Equipment and other permanents attached to this one, drawn tucked under it. */
   attachments?: readonly (GroupView | Group)[] | undefined;
-  /** The ids of permanents that the spell or ability being cast can target. */
   legalTargetIds?: readonly number[] | undefined;
-  /** `part` tells the picked part of a pile from the rest of it. */
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
@@ -78,7 +56,6 @@ interface BattlefieldTileProps {
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
 }
 
-/** What a click on a door of a Room does: see `doorAction`. */
 export type DoorAction = 'payToUnlock' | 'unlock' | 'lock';
 
 const LOCK = (
@@ -88,13 +65,6 @@ const LOCK = (
   </svg>
 );
 
-/**
- * The two halves of a Room on its tile, as its art shows them: the first door at the left and
- * the second at the right. A locked half is dark with a lock. A half that the player can pick
- * glows, and a click on it unlocks it (rules 709.5 and 116.2m), or picks it for an effect that
- * unlocks or locks a door (rule 709.5f). A click on any other part of the tile does what a
- * click on the permanent does.
- */
 function RoomDoors({
   doors,
   pickable,
@@ -151,10 +121,6 @@ function RoomDoors({
   );
 }
 
-/**
- * Power and toughness, with damage marked this turn taken off the toughness and shown in red,
- * so a 3/3 with 2 damage reads 3/1 until the damage wears off (rule 514.2).
- */
 function PowerToughness({ text, damage }: { text: string; damage: number }) {
   const [power, toughness] = text.split('/');
   const left = Number(toughness) - damage;
@@ -199,14 +165,11 @@ export function BattlefieldTile({
   onMoveClick,
 }: BattlefieldTileProps) {
   const info = getGroupCardInfo(group, cardCache, tokenArt);
-  // An attacker without vigilance taps as it is declared (rule 508.1f), so a picked one shows tapped.
   const tapped = group.state.tapped || (isDeclaredAttacker && !info.vigilance);
   const layers = getStackLayers(group.qty, MAX_STACKED_COPIES);
   const faceIndex = info.faceIndex ?? 0;
   const zoomSrcs = zoomUrls(info);
   const displayUrl = zoomSrcs[0] ?? null;
-  // A face-down permanent always shows a card back on the table (rule 708.2a). Its controller
-  // still gets the real card in the hover zoom, since the seat view only sends it to them.
   const faceDown = group.state.faceDown;
   const artUrl =
     !faceDown && info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
@@ -260,16 +223,13 @@ export function BattlefieldTile({
     }
   };
 
-  /** The zoom follows the pointer between the tile and an attachment tucked under it. */
   const showHostZoom = () => {
     if (onHoverCard && (zoomSrcs.length > 0 || notes.length > 0)) {
       onHoverCard(zoomSrcs, rootRef.current?.getBoundingClientRect() ?? null, notes);
     }
   };
 
-  // A pile shows its count badge whenever it holds more than one copy.
   const showCount = isCountGreaterThan(group.qty, 1);
-  // The cards of a merged permanent below the topmost one (rule 731.2).
   const mergedParts = 'merged' in group.state ? group.state.merged : [];
 
   const isClickable =
@@ -282,18 +242,17 @@ export function BattlefieldTile({
     isAttacking ||
     Boolean(onTileClick);
 
-  // The picked part of a pile slides out of the pile when it appears, so it is clear where
-  // it came from.
   const rootRef = useRef<HTMLDivElement>(null);
+  const partKey = part?.key;
+  const groupId = group.id;
   useLayoutEffect(() => {
     const el = rootRef.current;
-    if (!part || !el) return;
+    if (partKey === undefined || !el) return;
     const rest = el.parentElement?.querySelector<HTMLElement>(
-      `.bf-tile[data-group-id="${group.id.toString()}"]:not([data-part])`,
+      `.bf-tile[data-group-id="${groupId.toString()}"]:not([data-part])`,
     );
     if (!rest) return;
     const timing = { duration: SPLIT_DURATION_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
-    // A picked attacker turns as it leaves the untapped pile, rather than appear turned.
     const rot = el.querySelector<HTMLElement>('.rot');
     const restRot = rest.querySelector<HTMLElement>('.rot');
     if (rot && restRot) {
@@ -314,9 +273,7 @@ export function BattlefieldTile({
       [{ translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }, { translate: '0 0' }],
       timing,
     );
-    // Only the part's first appearance slides; a new count keeps it in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [part?.key]);
+  }, [partKey, groupId]);
 
   const classes = [
     'bf-tile',
@@ -414,7 +371,6 @@ export function BattlefieldTile({
             ))}
           </div>
         )}
-        {/* The copies behind the front card, deepest first. Each shows the art too. */}
         {Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i).map((depth) => (
           <i
             key={depth}
@@ -505,20 +461,14 @@ export function BattlefieldTile({
 
 interface MergedStripProps {
   group: GroupView | Group;
-  /** The component of the merged permanent that this strip stands for. */
   part: NonNullable<GroupView['state']['kind']>;
   index: number;
   cardCache: Record<string, CardDetail>;
   tokenArt?: Record<string, string | null> | undefined;
   onHoverCard?: CardZoomHandler | undefined;
-  /** Puts the zoom back on the host when the pointer leaves the strip. */
   onHostHover: () => void;
 }
 
-/**
- * A card of a merged permanent below the topmost card, drawn as a strip of its art and name
- * under the tile, so the stack of cards shows on the table (rule 731.2).
- */
 function MergedStrip({
   group,
   part,
@@ -564,14 +514,9 @@ interface AttachedStripProps {
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
-  /** Puts the zoom back on the host when the pointer leaves the strip. */
   onHostHover: () => void;
 }
 
-/**
- * An Aura, Equipment or other permanent tucked under its host: a strip of its art and name
- * that shows below the host. A pile of them shows its count. Hovering it outlines the host.
- */
 function AttachedStrip({
   group,
   index,

@@ -80,14 +80,12 @@ fn test_gain_control_until_end_of_turn_summoning_sickness() {
 
     let mut game = make_test_game_n(vec![bear, threaten], 2);
 
-    // Player 1 controls a bear on battlefield (not sick)
     let bear_id = game.gen_group_id();
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     bear_state.summoning_sick = false;
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
 
-    // Player 0 has Test Threaten in hand and {R} mana
     let spell_id = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card("test-threaten", PlayerId(0)),
@@ -99,7 +97,6 @@ fn test_gain_control_until_end_of_turn_summoning_sickness() {
         .mana_pool
         .add(mtg_ir::mana::ManaColor::Red, &Qty::ONE);
 
-    // Cast Threaten targeting the bear
     game.advance();
     game.submit(Decision::CastSpell { group_id: spell_id })
         .expect("cast threaten");
@@ -108,26 +105,21 @@ fn test_gain_control_until_end_of_turn_summoning_sickness() {
     })
     .expect("choose target bear");
 
-    // Resolve spell
     pass_all_priority(&mut game);
 
-    // Layer 2: Player 0 is now the controller!
     assert_eq!(
         game.effective_controller(game.battlefield.find(bear_id).unwrap()),
         0
     );
 
-    // Rule 302.6: Creature is summoning sick for player 0!
     let bear_group = game.battlefield.find(bear_id).unwrap();
     assert!(bear_group.state.summoning_sick);
     assert!(!game.can_pay_tap_cost(bear_group));
 
-    // End of turn: cleanup step removes UntilEndOfTurn effects and transitions to turn 2
     game.step = Step::Cleanup;
     game.pending_request = None;
     game.advance();
 
-    // Now turn 2 (Player 1's turn), controller reverted back to Player 1 and untapped
     assert_eq!(
         game.effective_controller(game.battlefield.find(bear_id).unwrap()),
         1
@@ -201,12 +193,10 @@ fn test_gain_control_with_haste_can_attack() {
 
     pass_all_priority(&mut game);
 
-    // Stolen creature has haste, so it can attack and tap despite being newly controlled!
     let bear_group = game.battlefield.find(bear_id).unwrap();
     assert_eq!(game.effective_controller(bear_group), 0);
     assert!(game.can_pay_tap_cost(bear_group));
 
-    // Advance to DeclareAttackers
     game.step = Step::DeclareAttackers;
     game.pending_request = None;
     match game.advance() {
@@ -281,14 +271,12 @@ fn test_permanent_gain_control() {
 
     pass_all_priority(&mut game);
 
-    // Stolen permanently: controller is 0, sick on this turn
     assert_eq!(
         game.effective_controller(game.battlefield.find(bear_id).unwrap()),
         0
     );
     assert!(game.battlefield.find(bear_id).unwrap().state.summoning_sick);
 
-    // Advance through cleanup to next turn: permanent effect does NOT expire
     game.step = Step::Cleanup;
     game.pending_request = None;
     game.advance();
@@ -297,13 +285,11 @@ fn test_permanent_gain_control() {
         0
     );
 
-    // Now advance to Player 0's next turn untap:
     game.active_player = 0;
     game.step = Step::Untap;
     game.pending_request = None;
     game.advance();
 
-    // Now controlled since player 0's turn began -> loses summoning sickness!
     assert!(!game.battlefield.find(bear_id).unwrap().state.summoning_sick);
 }
 
@@ -332,7 +318,6 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
 
     let mut game = make_test_game_n(vec![bear, sword], 2);
 
-    // Player 1 controls Bear and Sword, Sword attached to Bear
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     game.battlefield
@@ -344,7 +329,6 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
     game.battlefield
         .insert(sword_state, Qty::ONE, false, sword_id);
 
-    // Change controller of bear to Player 0 via Layer 2 effect
     let eff_id = game.gen_effect_id();
     game.continuous_effects
         .push(mtg_core::continuous::ContinuousEffectRecord {
@@ -360,7 +344,6 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
     game.modify_battlefield_state(bear_id, &Qty::ONE, |s| s.applied_effects.push(eff_id));
     game.bump_characteristics_generation();
 
-    // Bear controller is now 0, Sword controller is 1
     assert_eq!(
         game.effective_controller(game.battlefield.find(bear_id).unwrap()),
         0
@@ -370,8 +353,6 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
         1
     );
 
-    // The creature is still a legal object for the Equipment, so nothing unattaches it
-    // (rules 301.5d and 704.5n).
     game.check_state_based_actions();
 
     let sword_group = game.battlefield.find(sword_id).unwrap();
@@ -409,22 +390,18 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
         },
     );
 
-    // 3-player game: Player 0 (you), Player 1 (opp), Player 2 (opp)
     let mut game = make_test_game_n(vec![bear, wipe], 3);
 
-    // Player 1 controls Bear 1
     let bear1_id = game.gen_group_id();
     let bear1_state = ObjectState::new_card("test-bear", PlayerId(1));
     game.battlefield
         .insert(bear1_state, Qty::ONE, false, bear1_id);
 
-    // Player 2 controls Bear 2
     let bear2_id = game.gen_group_id();
     let bear2_state = ObjectState::new_card("test-bear", PlayerId(2));
     game.battlefield
         .insert(bear2_state, Qty::ONE, false, bear2_id);
 
-    // Player 0 has Test Wipe and mana
     let wipe_id = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card("test-wipe", PlayerId(0)),
@@ -436,12 +413,10 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
         .mana_pool
         .add(mtg_ir::mana::ManaColor::Black, &Qty::from(2));
 
-    // Cast Test Wipe
     game.advance();
     game.submit(Decision::CastSpell { group_id: wipe_id })
         .expect("cast wipe");
 
-    // Engine asks for targets: exactly 2 target slots (one per opponent!)
     match game.pending_request {
         Some(DecisionRequest::ChooseTargets { ref targets, .. }) => {
             assert_eq!(targets.len(), 2);
@@ -449,7 +424,6 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
         ref other => panic!("expected ChooseTargets with 2 slots, got {:?}", other),
     }
 
-    // Choose Bear 1 for opponent 1 and Bear 2 for opponent 2
     game.submit(Decision::ChooseTargets {
         targets: vec![
             TargetChoice::Object(bear1_id),
@@ -458,10 +432,8 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
     })
     .expect("choose targets");
 
-    // Pass priority across all 3 players to resolve
     pass_all_priority(&mut game);
 
-    // Both chosen creatures controlled by the opponents were destroyed!
     assert!(game.battlefield.find(bear1_id).is_none());
     assert!(game.battlefield.find(bear2_id).is_none());
     assert_eq!(game.players[1].graveyard.runs.len(), 1);

@@ -1,7 +1,3 @@
-//! Parser for one-shot effects: sentences made of verb clauses.
-//!
-//! The verb families live in the sibling files.
-
 pub mod clause;
 pub mod combat_entry;
 pub mod combat_timing;
@@ -24,8 +20,6 @@ use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::parse_triggered_line;
 use crate::tokenize::Token;
 
-/// "at the beginning of the next end step" or "of your next upkeep": the step a delayed
-/// ability waits for, and whose it is.
 fn match_next_step(
     stream: &mut TokenStream,
 ) -> Option<(mtg_ir::trigger::StepPattern, mtg_ir::trigger::PlayerFilter)> {
@@ -50,7 +44,6 @@ fn match_next_step(
     None
 }
 
-/// Parses one or more sentences in the stream.
 pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, ParseError> {
     let mut sentences = Vec::new();
 
@@ -66,7 +59,6 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             break;
         }
 
-        // "It can't be regenerated." changes nothing here: the game has no regeneration.
         if skip_regeneration_rider(stream) {
             continue;
         }
@@ -77,8 +69,6 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             return Err(ParseError::Unparsed(stream.remaining_span()));
         }
 
-        // Attach coin-flip outcome clauses ("If you win the flip, ...", "If you lose the flip, ...",
-        // "If it comes up heads, ...", "If it comes up tails, ...") onto `FlipCoin`.
         if let Some(VerbAst::FlipCoin {
             check_face_only,
             on_win,
@@ -149,7 +139,6 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             }
         }
 
-        // Attach "If you rolled doubles, ..." onto `RollDie` (rule 706.5).
         if let Some(VerbAst::RollDie { on_doubles, .. }) = sentence.verbs.last_mut() {
             let cp_dbl = stream.checkpoint();
             while stream.peek_token() == Some(&Token::Period) {
@@ -167,7 +156,6 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             }
         }
 
-        // Attach "If it's a <type> card, [you may] turn it face up." onto `RevealFaceDown` (rule 708.12).
         if let Some(VerbAst::RevealFaceDown {
             if_type, optional, ..
         }) = sentence.verbs.last_mut()
@@ -287,13 +275,11 @@ pub(crate) fn skip_regeneration_rider(stream: &mut TokenStream) -> bool {
     false
 }
 
-/// Parses a single sentence: leading modifiers, verb clauses, trailing for-each, where X is.
 pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseError> {
     let mut for_each: Option<ForEachAst> = None;
     let mut where_x: Option<ValueAst> = None;
     let mut verbs = Vec::new();
 
-    // 1. Check for "At the beginning of the next end step," and "of your next upkeep,"
     let cp_delayed = stream.checkpoint();
     if let Some((step, whose)) = match_next_step(stream) {
         let _ = stream.match_exact_token(&Token::Comma);
@@ -308,8 +294,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         verbs.push(VerbAst::CreateDelayedTrigger {
             ability: Box::new(ability),
             one_shot: true,
-            // It waits for the first such step that happens, in whichever turn that is
-            // (rule 614.10a).
             until_end_of_turn: false,
         });
         return Ok(SentenceAst {
@@ -320,7 +304,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_delayed);
 
-    // 2. Check for "When that creature leaves the battlefield,"
     let cp_ltb = stream.checkpoint();
     if stream.match_word("when")
         && stream.match_word("that")
@@ -361,7 +344,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_ltb);
 
-    // 3. Check for "Until end of turn, whenever <event>, <effects>" or "Until end of turn, <effect>"
     let cp_dur = stream.checkpoint();
     if stream.match_word("until")
         && stream.match_word("end")
@@ -386,12 +368,10 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
                 }
             }
         }
-        // Duration "until end of turn," parsed fine. Continue attempting the clause after it.
     } else {
         stream.restore(cp_dur);
     }
 
-    // 3b. Check for "When you cast your next <spells> this turn, <effects>"
     let cp_next = stream.checkpoint();
     if stream.match_word("when")
         && stream.match_word("you")
@@ -431,7 +411,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_next);
 
-    // "This creature loses this ability and becomes an Aura enchantment with enchant creature."
     let cp_aura = stream.checkpoint();
     if stream.match_exact_token(&Token::SelfRef)
         && stream.match_word("loses")
@@ -455,7 +434,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_aura);
 
-    // "Attach it to <target>."
     let cp_attach_it = stream.checkpoint();
     if stream.match_word("attach") && stream.match_word("it") && stream.match_word("to") {
         if let Ok(np) = parse_noun_phrase(stream) {
@@ -469,7 +447,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_attach_it);
 
-    // "You may pay <cost> to end this effect." (rule 116.2c)
     let cp_end = stream.checkpoint();
     if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
         if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
@@ -492,7 +469,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_end);
 
-    // A sentence that sends the excess damage to the creature's controller (rule 120.4a)
     let cp_excess = stream.checkpoint();
     let _ = stream.match_word("the");
     if stream.match_word("excess")
@@ -517,7 +493,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_excess);
 
-    // "You may pay <cost>. If you do, <effect>." (rule 118.12)
     let cp_may_pay = stream.checkpoint();
     if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
         let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
@@ -552,7 +527,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_may_pay);
 
-    // 3z. "You may pay <cost> any number of times." (rule 603.12a)
     let cp_any = stream.checkpoint();
     if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
         if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
@@ -576,7 +550,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_any);
 
-    // 4. Check for "When you do, <effects>" and "When you pay this cost one or more times, ..."
     let cp_ref = stream.checkpoint();
     let reflexive_start = stream.match_word("when")
         && stream.match_word("you")
@@ -612,7 +585,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_ref);
 
-    // 4b. Check for "[Then] if <condition>, <sentence>"
     let cp_cond = stream.checkpoint();
     let _ = stream.match_word("then");
     if stream.match_word("if") {
@@ -635,7 +607,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_cond);
 
-    // Check for leading "For each opponent," or "For each player,"
     let cp_lead = stream.checkpoint();
     if stream.match_word("for") && stream.match_word("each") {
         if stream.match_word("opponent") {
@@ -649,11 +620,9 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         }
     }
 
-    // Parse main verb clause
     let verb = parse_verb_clause(stream)?;
     verbs.push(verb);
 
-    // "<effect> unless you pay <cost>"
     if verbs.len() == 1 {
         let cp_unless = stream.checkpoint();
         if stream.match_word("unless") && stream.match_word("you") && stream.match_word("pay") {
@@ -680,14 +649,12 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         }
     }
 
-    // More clauses about the same subject: "you draw a card and lose 1 life"
     loop {
         let cp_and = stream.checkpoint();
         if !stream.match_word("and") {
             break;
         }
         let inherited = verbs.last().and_then(verb_subject);
-        // Two clauses about a targeted player would each choose a target of their own.
         if matches!(
             inherited,
             Some(SubjectAst::TargetPlayer(_) | SubjectAst::TargetOpponent)
@@ -704,7 +671,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         }
     }
 
-    // Trailing clauses: "for each <noun phrase>", "where X is <value>"
     while stream.has_more() {
         if stream.peek_token() == Some(&Token::Period) {
             stream.next();
@@ -770,7 +736,6 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     })
 }
 
-/// Reads what follows "for each": a noun phrase, or "other spell cast this turn".
 pub fn parse_for_each_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let cp = stream.checkpoint();
     if stream.match_word("other")

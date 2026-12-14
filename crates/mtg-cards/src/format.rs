@@ -1,5 +1,3 @@
-//! Magic: The Gathering deck format rules, legality definitions, and copy limits.
-
 use crate::decklist::DeckSection;
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
@@ -283,8 +281,6 @@ impl FormatKey {
     }
 }
 
-/// Computes the copy limit for a card in a given format, applying basic land
-/// and Oracle text overrides.
 pub fn card_copy_limit(
     format: FormatKey,
     _card_name: &str,
@@ -296,19 +292,16 @@ pub fn card_copy_limit(
         return None;
     }
 
-    // Basic lands are exempt from copy limits (rules 100.2a, 903.5b)
     if type_line.split_whitespace().any(|word| word == "Basic") {
         return None;
     }
 
     let lower = oracle_text.to_lowercase();
 
-    // Check "a deck can have any number of cards named"
     if lower.contains("a deck can have any number of cards named") {
         return None;
     }
 
-    // Check "a deck can have up to <number> cards named"
     if let Some(pos) = lower.find("a deck can have up to ") {
         let after = &lower[pos + "a deck can have up to ".len()..];
         if let Some(end) = after.find(" cards named") {
@@ -319,7 +312,6 @@ pub fn card_copy_limit(
         }
     }
 
-    // Vintage restricted check
     if format == FormatKey::Vintage && is_restricted {
         return Some(1);
     }
@@ -433,7 +425,6 @@ mod tests {
 
     #[test]
     fn test_copy_limit_overrides() {
-        // Basic land is unlimited
         assert_eq!(
             card_copy_limit(
                 FormatKey::Modern,
@@ -445,7 +436,6 @@ mod tests {
             None
         );
 
-        // A card that allows any number of copies
         assert_eq!(
             card_copy_limit(
                 FormatKey::Modern,
@@ -457,7 +447,6 @@ mod tests {
             None
         );
 
-        // A card that sets its own copy limit
         assert_eq!(
             card_copy_limit(
                 FormatKey::Modern,
@@ -469,7 +458,6 @@ mod tests {
             Some(7)
         );
 
-        // Vintage restricted
         assert_eq!(
             card_copy_limit(
                 FormatKey::Vintage,

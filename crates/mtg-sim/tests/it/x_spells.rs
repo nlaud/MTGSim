@@ -1,5 +1,3 @@
-//! Bots and spells with X in the cost: a bot must announce an X it can pay and never loop.
-
 use mtg_core::decision::Decision;
 use mtg_core::{CardDef, CardType, FormatConfig, SimpleCatalog};
 use mtg_ir::cost::Cost;
@@ -36,7 +34,6 @@ fn catalog() -> Arc<SimpleCatalog> {
             ..Default::default()
         },
     ));
-    // {X}{R} instant: deals X damage to target player.
     cat.add(CardDef::from_face(
         "test-blaze",
         CardFace {
@@ -91,7 +88,6 @@ fn a_heuristic_bot_announces_x_and_does_not_cancel_casts() {
             !record.decision_list.contains(&Decision::CancelCast),
             "seed {seed} cancelled a cast"
         );
-        // A turn is a few dozen decisions at most: pass priority, a land, a cast and its payment.
         assert!(
             record.decisions <= record.turns.max(1) * 30,
             "seed {seed}: {} decisions in {} turns",
@@ -116,7 +112,6 @@ fn a_heuristic_bot_announces_x_and_does_not_cancel_casts() {
 
 #[test]
 fn the_runner_never_lets_a_bot_recast_a_cancelled_spell_forever() {
-    // The random bot cancels casts at random, so only the runner stops a cast and cancel loop.
     for seed in 1..=6 {
         let bots: Vec<Box<dyn Bot>> = vec![Box::new(RandomBot::new()), Box::new(RandomBot::new())];
         let record = play(bots, seed);
@@ -143,7 +138,6 @@ fn a_cancelled_cast_is_not_offered_again_in_the_same_step() {
         catalog(),
     )
     .expect("game");
-    // Play to the first priority with the blaze castable.
     let mut bots = [HeuristicBot::new(), HeuristicBot::new()];
     let mut rng = Rng::seed_from_u64(1);
     let mut group = None;

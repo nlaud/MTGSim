@@ -30,7 +30,6 @@ import type { CardPinHandler, CardZoomHandler, DungeonZoomHandler, PendingPart }
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
 
-/** A designation shown in a seat header. */
 export interface SeatTag {
   kind: 'controlled' | 'monarch' | 'initiative';
   text: string;
@@ -49,11 +48,9 @@ interface SeatBattlefieldProps {
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
   libraryCount: Qty;
-  /** The top card of the library when an effect has its player play with it revealed. */
   libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
-  /** Token art printings, by `tokenArtKey`. */
   tokenArt?: Record<string, string | null> | undefined;
   legalTargetIds?: GroupId[] | undefined;
   isSeatTargetCandidate?: boolean | undefined;
@@ -62,28 +59,18 @@ interface SeatBattlefieldProps {
   isMustDecide?: boolean | undefined;
   playerCount?: number | undefined;
   legalAttackerIds?: GroupId[] | undefined;
-  /** Parts of piles picked to attack or block but not declared yet. */
-  /** Parts of piles picked to attack or block, or taken by a block, shown as tiles of their own. */
   pendingParts?: ReadonlyMap<GroupId, readonly PendingPart[]> | undefined;
   legalBlockerIds?: GroupId[] | undefined;
-  /** The creature in hand, a blocker or an attacker about to be placed. */
   selectedBlockerId?: GroupId | null | undefined;
-  /** The permanents picked for a cost on the board, each pile with how many of it. */
   pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
-  /** Which board pick is active. */
   boardPickKind?: BoardPick['kind'] | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
-  /** The parts of a division among targets, on the tiles of the permanents that are targets. */
   divisionByGroup?: ReadonlyMap<GroupId, DivisionControl> | undefined;
-  /** The part of a division that this seat takes as a target. */
   seatDivision?: DivisionControl | undefined;
-  /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
-  /** The doors of Rooms that a click on their half picks: see `BattlefieldTile`. */
   doorPicks?: readonly { groupId: GroupId; door: number }[] | undefined;
   doorAction?: DoorAction | undefined;
   onDoorClick?: ((group: GroupView | Group, door: number) => void) | undefined;
-  /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onPlayerTargetClick?: ((seat: number) => void) | undefined;
@@ -93,24 +80,15 @@ interface SeatBattlefieldProps {
   onContextMenuCard?: CardPinHandler | undefined;
   onHoverDungeon?: DungeonZoomHandler | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
-  /** Every commander of the game, for the command zone and the commander damage of this seat. */
   commanders?: readonly CommanderView[] | undefined;
-  /** The command zone of the whole table. */
   command?: readonly (GroupView | Group)[] | undefined;
-  /** The combat damage from one commander that makes a player lose. */
   commanderDamageLimit?: Qty | null | undefined;
-  /** The dungeon cards of the command zone, of every seat. */
   dungeons?: readonly DungeonView[] | undefined;
-  /** The room choice that waits for a dungeon, answered by clicking a room on its card. */
   roomChoice?: { dungeon: number; options: readonly number[] } | null | undefined;
   onChooseRoom?: ((room: number) => void) | undefined;
   playerNames?: readonly string[] | undefined;
-  /** This seat left the game: it lost or conceded. */
   hasLeft?: boolean | undefined;
-  /** Designations of this seat that show in its header, such as being controlled by another
-   *  player (rule 724.1), the monarch (rule 726) or the initiative (rule 727). */
   seatTags?: readonly SeatTag[] | undefined;
-  /** The menu of the seat on view. It is left out for a seat that cannot act. */
   seatMenu?:
     | {
         alwaysMoveToCommandZone: boolean;
@@ -178,18 +156,15 @@ export function SeatBattlefield({
   const [editingLife, setEditingLife] = useState(false);
   const [lifeInput, setLifeInput] = useState(life);
 
-  // Filter permanents controlled by this seat
   const seatRef = useRef<HTMLDivElement>(null);
   usePartReturn(seatRef);
   const rowRef = useRowScroll();
-  // An attachment is drawn tucked under its host, whoever controls it.
   const attachments = attachmentsByHost(battlefield);
   const tucked = tuckedIds(attachments);
   const seatPermanents = battlefield.filter(
     (g) => g.state.controller === seatIndex && !tucked.has(g.id),
   );
 
-  // Group permanents into Creatures, Lands, Others
   const creatures: (GroupView | Group)[] = [];
   const lands: (GroupView | Group)[] = [];
   const others: (GroupView | Group)[] = [];
@@ -418,8 +393,6 @@ export function SeatBattlefield({
       <div className="seat-header-main">
         <div className="seat-identity">
           <b>{seatName}</b>
-          {/* The header's left bar marks the active player and its outline the seat that must
-              decide. Screen readers get the same as text. */}
           {isActivePlayer && <span className="sr-only">Active player</span>}
           {isMustDecide && <span className="sr-only">Must decide</span>}
           {leftBadge}
@@ -435,7 +408,6 @@ export function SeatBattlefield({
         {commanderDamage}
         {seatMenuButton}
       </div>
-      {/* A seat that left the game owns nothing (rule 800.4a), so its empty piles are left out. */}
       {!hasLeft && (
         <div className="seat-header-right">
           {commandZone}
@@ -491,16 +463,11 @@ export function SeatBattlefield({
     />
   );
 
-  // A pile with parts picked shows as several tiles: the rest that stays, and each part that
-  // attacks, blocks or is blocked, so the counts are clear before the declaration goes out.
   const renderTile = (g: GroupView | Group) => {
     const parts = pendingParts?.get(g.id) ?? [];
-    // Always a list, so a pile's tile stays the same element when a part is picked, and its
-    // turn shows instead of a new tile appearing turned.
     if (parts.length === 0) return [tile(g, null, g.id.toString())];
     const id = g.id.toString();
     const rest = BigInt(g.qty) - parts.reduce((sum, p) => sum + BigInt(p.qty), 0n);
-    // A pile picked whole keeps its tile, so the tile does not come and go.
     return [
       ...(rest > 0n ? [tile({ ...g, qty: rest.toString() }, null, id)] : []),
       ...parts.map((p, i) =>
@@ -512,7 +479,6 @@ export function SeatBattlefield({
   const creatureTiles = creatures.flatMap(renderTile);
   const landTiles = lands.flatMap(renderTile);
   const otherTiles = others.flatMap(renderTile);
-  // A lane gives its tiles the width it has, so --lane-n is how many tiles share it.
   const laneStyle = (count: number) => ({ '--lane-n': Math.max(1, count) }) as CSSProperties;
 
   const creaturesLane = (
@@ -621,16 +587,13 @@ export function SeatBattlefield({
       style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}
       aria-label={`${seatName} battlefield`}
     >
-      {/* For opponent seats, who is at top */}
       {!isViewer && whoHeader}
 
       <div className="lanes">
-        {/* For opponent: revealed hand row is top, edge lane (lands) is next, creature lane is bottom */}
         {!isViewer && revealedHandRow}
         {!isViewer && edgeLane}
         {!isViewer && creaturesLane}
 
-        {/* For viewer: creature lane is top (nearest middle), edge lane (lands) is bottom */}
         {isViewer && creaturesLane}
         {isViewer && edgeLane}
       </div>
@@ -646,7 +609,6 @@ export function SeatBattlefield({
         onContextMenuCard={onContextMenuCard}
       />
 
-      {/* For viewer seat, who is at bottom */}
       {isViewer && whoHeader}
     </div>
   );

@@ -7,8 +7,4 @@ import type { MulliganStats } from "./MulliganStats";
 import type { OrderRow } from "./OrderRow";
 import type { SubjectStats } from "./SubjectStats";
 
-export type Stats = { games: number, players: number, capped: GameSet, 
-/**
- * Games in which a bot looped and the runner passed for it.
- */
-bot_loops: GameSet, errors: GameSet, decks: Array<SubjectStats>, matchups: Array<MatchupRow>, matrix: Matrix | null, turn_order: Array<OrderRow>, length: LengthStats, mulligans: MulliganStats, };
+export type Stats = { games: number, players: number, capped: GameSet, bot_loops: GameSet, errors: GameSet, decks: Array<SubjectStats>, matchups: Array<MatchupRow>, matrix: Matrix | null, turn_order: Array<OrderRow>, length: LengthStats, mulligans: MulliganStats, };

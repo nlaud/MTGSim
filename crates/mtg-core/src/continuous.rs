@@ -9,14 +9,12 @@ use mtg_ir::mana::Color;
 use mtg_ir::trigger::Condition;
 use serde::{Deserialize, Serialize};
 
-/// Unique identifier for an active continuous effect record.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
 #[ts(export, type = "number")]
 pub struct EffectId(pub u64);
 
-/// An active continuous effect in the game state (Rule 611, 613).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -27,13 +25,10 @@ pub struct ContinuousEffectRecord {
     pub controller: usize,
     pub duration: EffectDuration,
     pub modification: ContinuousModification,
-    /// If Some, applies dynamically to objects matching this filter (Rule 611.3).
-    /// If None, applies to locked-in objects whose state.applied_effects contains this record's id (Rule 611.2c).
     pub filter: Option<Filter>,
     pub condition: Option<Condition>,
 }
 
-/// A single trace step in the layer computation for the "why" inspector (Rule 613).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -45,19 +40,15 @@ pub struct LayerTraceStep {
     pub timestamp: u64,
     pub characteristic: String,
     pub value_after: String,
-    /// How long the effect lasts; none for the printed values and for counters.
     pub duration: Option<mtg_ir::continuous::EffectDuration>,
-    /// The keywords this step added to the object.
     pub granted_keywords: Vec<KeywordId>,
 }
 
-/// The fully computed characteristics of an object after applying the Comprehensive Rules layer system (Rule 613).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ComputedCharacteristics {
     pub name: String,
-    /// Canonical key shared by cards with interchangeable names (rule 201.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
@@ -68,27 +59,20 @@ pub struct ComputedCharacteristics {
     pub controller: usize,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
-    /// For each ability in `abilities` (by index), the object that granted it (rule 201.5a).
-    /// Only the methods of this type change either list, so the two stay in step.
     #[serde(default)]
     pub ability_granters: Vec<Option<GroupId>>,
-    /// For each ability in `abilities` (by index), the copy effect id that created it (rule 707.7).
     #[serde(default)]
     #[ts(skip)]
     pub ability_copies: Vec<Option<u64>>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
-    /// The power and toughness as the setting effects left them, before the modifying effects
-    /// and counters (rule 208.4b).
     #[serde(default)]
     pub base_power: Option<i32>,
     #[serde(default)]
     pub base_toughness: Option<i32>,
     pub mana_value: u32,
-    /// The mana cost the object has, which devotion counts (rule 700.5).
     #[serde(default)]
     pub mana_cost: Option<mtg_ir::ManaCost>,
-    /// What the enchant ability of an Aura allows it to enchant (rule 702.5a).
     #[serde(skip)]
     #[ts(skip)]
     pub enchant: Option<Box<mtg_ir::Filter>>,
@@ -99,41 +83,28 @@ pub struct ComputedCharacteristics {
     pub cant_attack_players: Vec<usize>,
     pub cant_block: bool,
     pub cant_be_blocked: bool,
-    /// It can be blocked by at most one creature (rule 509.1b).
     #[serde(default)]
     pub cant_be_blocked_by_more_than_one: bool,
-    /// It does not untap during its controller's untap step (rule 502.3).
     #[serde(default)]
     pub doesnt_untap: bool,
-    /// How many more lands its controller may play each turn (rule 305.2).
     #[serde(default)]
     pub extra_land_plays: u32,
-    /// Generic mana each creature must cost to attack its controller (rule 508.1h).
     #[serde(default)]
     pub attack_tax_players: u32,
-    /// Generic mana each creature must cost to attack its controller's planeswalkers.
     #[serde(default)]
     pub attack_tax_walkers: u32,
-    /// Generic mana each creature must cost to block (rule 509.1d).
     #[serde(default)]
     pub block_tax: u32,
-    /// It must block if able (rule 509.1c).
     #[serde(default)]
     pub blocks_each_combat_if_able: bool,
-    /// Keyword abilities the object can't have (rule 113.11).
     #[serde(default)]
     pub cant_have: Vec<KeywordId>,
     pub attacks_each_combat_if_able: bool,
-    /// It has the name of every nonlegendary creature card besides its own (rule 612.7).
     #[serde(default)]
     pub all_creature_names: bool,
-    /// The timestamp of the effect that gave each ability in `abilities`, by index; missing or
-    /// zero means the ability is the object's own (rule 613.7a).
     #[serde(skip)]
     #[ts(skip)]
     pub ability_stamps: Vec<u64>,
-    /// True if an Equipment, or an Aura controlled by this permanent's controller, is attached
-    /// (rule 700.9). Computed during layer evaluation.
     #[serde(skip)]
     #[ts(skip)]
     pub modified_by_attachment: bool,
@@ -142,29 +113,24 @@ pub struct ComputedCharacteristics {
 }
 
 impl ComputedCharacteristics {
-    /// The object that granted the ability at `index`, if one did.
     pub fn ability_granter(&self, index: usize) -> Option<GroupId> {
         self.ability_granters.get(index).copied().flatten()
     }
 
-    /// The copy effect id that gave the ability at `index`, if a copy effect did (rule 707.7).
     pub fn ability_copy(&self, index: usize) -> Option<u64> {
         self.ability_copies.get(index).copied().flatten()
     }
 
-    /// Adds an ability that `granter` gave to the object.
     pub fn push_ability(&mut self, ability: Ability, granter: Option<GroupId>) {
         self.abilities.push(ability);
         self.ability_granters.push(granter);
         self.ability_copies.push(None);
     }
 
-    /// Replaces all abilities, as a copy effect does.
     pub fn set_abilities(&mut self, abilities: Vec<Ability>, granter: Option<GroupId>) {
         self.set_abilities_with_copy(abilities, granter, None);
     }
 
-    /// Replaces all abilities with those from a copy effect (rule 707.7).
     pub fn set_abilities_with_copy(
         &mut self,
         abilities: Vec<Ability>,
@@ -176,7 +142,6 @@ impl ComputedCharacteristics {
         self.abilities = abilities;
     }
 
-    /// Removes the abilities that `keep` rejects.
     pub fn retain_abilities(&mut self, keep: impl Fn(&Ability) -> bool) {
         let mut kept = self.abilities.iter().map(&keep);
         self.ability_granters
@@ -188,18 +153,14 @@ impl ComputedCharacteristics {
         self.abilities.retain(keep);
     }
 
-    /// Removes every ability.
     pub fn clear_abilities(&mut self) {
         self.abilities.clear();
         self.ability_granters.clear();
         self.ability_copies.clear();
     }
 
-    /// Initial base characteristics of an object before applying layers (Layer 1 / Copiable values).
     pub fn from_base(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
         let mut chars = Self::from_top_component(state, catalog);
-        // A merged permanent has all abilities of each component; its other characteristics
-        // come from the topmost one (rules 702.140e and 731.2a).
         if !state.merged.is_empty() && !state.face_down {
             for part in &state.merged {
                 let mut component = state.clone();
@@ -223,7 +184,6 @@ impl ComputedCharacteristics {
 
     fn from_top_component(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
         if state.face_down {
-            // Rule 707.2: Face-down permanent is a 2/2 colorless creature with no name, types, or abilities.
             return Self {
                 name: String::new(),
                 interchangeable_key: None,
@@ -273,8 +233,6 @@ impl ComputedCharacteristics {
             };
         }
 
-        // A melded permanent has only the characteristics of the combined back face, and its
-        // mana value is the sum of the mana values of its front faces (rule 713.5c).
         if let Some(meld) = &state.melded
             && let ObjectKind::Card(front) = &state.kind
         {
@@ -292,7 +250,6 @@ impl ComputedCharacteristics {
             return chars;
         }
 
-        // A token that is a copy of a Room has both halves like the card (rule 709.5b).
         if let ObjectKind::Token(token) = &state.kind
             && let Some(room) = &token.room
         {
@@ -314,9 +271,6 @@ impl ComputedCharacteristics {
                         }
                     }
 
-                    // Rule 712.8e: While a transforming double-faced card is on the stack or
-                    // battlefield with its back face up, it has no mana cost, but its mana value
-                    // is the mana value of its front face.
                     let mana_value =
                         if def.layout == mtg_ir::CardLayout::Transform && state.current_face == 1 {
                             def.faces
@@ -327,8 +281,6 @@ impl ComputedCharacteristics {
                             active.mana_cost.as_ref().map_or(0, |c| c.mana_value())
                         };
 
-                    // Rule 718.3 & 718.4: Prototyped card has prototype cost, colors, power, and toughness;
-                    // retains card types, supertypes, subtypes, and abilities from normal face.
                     let (card_types, supertypes, subtypes, abilities) = if def.layout
                         == mtg_ir::CardLayout::Prototype
                         && state.cast_prototyped
@@ -359,8 +311,6 @@ impl ComputedCharacteristics {
 
                     let (mut power, mut toughness) = (active.power, active.toughness);
                     let mut subtypes = subtypes;
-                    // Rule 208.2b: an "as this enters / is turned face up" P/T choice sets copiable
-                    // characteristics while on the battlefield, and is 0/0 off the battlefield.
                     if !state.face_down
                         && let Some(mtg_ir::ChosenValue::Characteristics { option, .. }) =
                             &state.chosen
@@ -433,7 +383,6 @@ impl ComputedCharacteristics {
                 }
             }
             ObjectKind::Token(token) => {
-                // A double-faced token shows the face that is up (rule 707.10g).
                 let token = match (&token.back, state.current_face) {
                     (Some(back), 1) => back.as_ref(),
                     _ => token,
@@ -452,7 +401,6 @@ impl ComputedCharacteristics {
                         }
                     }
                 }
-                // The names in a token's abilities mean the object that made it (rule 201.5a).
                 let ability_granters = vec![token.granter; abilities.len()];
                 let ability_copies = vec![None; abilities.len()];
                 Self {
@@ -576,8 +524,6 @@ impl ComputedCharacteristics {
         }
     }
 
-    /// The key that names this object for rules comparing names (rules 201.2, 201.3a, 704.5j).
-    /// Face-down objects have no name (rule 201.2a).
     pub fn name_key(&self) -> Option<String> {
         if self.name.is_empty() {
             return None;

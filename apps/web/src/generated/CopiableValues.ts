@@ -7,15 +7,6 @@ import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
-/**
- * Copiable values of an object (Comprehensive Rules Rule 707.2).
- *
- * The copiable values are the values derived from the text printed on the object,
- * as modified by other copy effects, by its face-down status, and by "as enters"
- * abilities that set characteristics. Other effects (such as type-changing,
- * color-changing, ability-granting, counters, and P/T modifications outside copy)
- * are not copiable.
- */
 export type CopiableValues = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, 
 /**
  * What the enchant ability of an Aura allows it to enchant (rule 702.5a).

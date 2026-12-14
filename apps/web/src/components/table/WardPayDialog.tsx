@@ -4,19 +4,12 @@ import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
 export interface WardPayDialogProps {
-  /** The cost of the ward ability. */
   cost: Cost[];
-  /** The name of the permanent with ward. */
   sourceName?: string | undefined;
-  /** The spell or ability that asks, with its rules text. */
   ability?: AskerText | undefined;
   onAnswer: (pay: boolean) => void;
 }
 
-/**
- * Asks whether to pay a ward cost, or have the spell or ability countered (rule 702.21a).
- * The game waits for the answer.
- */
 export function WardPayDialog({ cost, sourceName, ability, onAnswer }: WardPayDialogProps) {
   return (
     <TableDialog

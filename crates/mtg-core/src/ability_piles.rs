@@ -1,15 +1,3 @@
-//! Abilities of identical permanents that share one counted pile.
-//!
-//! Each permanent of a pile triggers on its own (rule 603.2c), and the abilities wait on the
-//! stack as one run with a count. An ability that acts on "this creature" or on "it" means one
-//! object of the pile. This module keeps the two together:
-//!
-//! - It counts how often a pile triggers for an event.
-//! - A pile that an ability on the stack acts on does not merge with other permanents.
-//! - When some permanents leave the pile, their share of the waiting abilities goes with them.
-//! - A run that acts on every permanent of the pile in the same way resolves in one step.
-//!   Otherwise, one permanent leaves the pile and the ability acts on that one.
-
 use crate::events::{CombatDamageTarget, GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
 use crate::layers::ANOTHER_OF_PILE;
@@ -21,10 +9,6 @@ use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::effect::Effect;
 use mtg_ir::trigger::{EventPattern, Trigger, TriggeredAbility};
 
-/// Whether the effects name the object that has the ability, or do something to it.
-///
-/// These checks read the debug form, so that they hold for every IR node that can hold such a
-/// reference, including ones added later. A false match only splits a pile for a while.
 fn names_source(effects: &[Effect]) -> bool {
     let text = format!("{effects:?}");
     ["Source", "SelfRef", "Attach", "Unattach"]
@@ -32,13 +16,11 @@ fn names_source(effects: &[Effect]) -> bool {
         .any(|word| text.contains(word))
 }
 
-/// Whether the effects name the object that triggered the ability.
 fn names_triggering_object(effects: &[Effect]) -> bool {
     let text = format!("{effects:?}");
     text.matches("Triggering").count() > text.matches("TriggeringPlayer").count()
 }
 
-/// Whether the ability reads anything from the event that triggered it.
 fn reads_event(ability: &TriggeredAbility) -> bool {
     let text = format!("{:?}{:?}", ability.effects, ability.intervening_if);
     ["Triggering", "EventAmount", "DefendingPlayer"]
@@ -46,7 +28,6 @@ fn reads_event(ability: &TriggeredAbility) -> bool {
         .any(|word| text.contains(word))
 }
 
-/// Whether two triggers of the same ability can wait as one with a count.
 pub(crate) fn same_event_for(
     ability: &TriggeredAbility,
     a: &TriggerContext,
@@ -55,12 +36,8 @@ pub(crate) fn same_event_for(
     a == b || !reads_event(ability)
 }
 
-/// A "one or more" ability that events at the same time trigger once: its source, its index and
-/// the player who was dealt damage, because it triggers for each such player.
 pub(crate) type OnceKey = (GroupId, usize, Option<usize>);
 
-/// The key of an ability that all the objects of several events at the same time trigger once.
-/// None for an ability that each of them triggers.
 pub(crate) fn once_key(
     ability: &TriggeredAbility,
     source: GroupId,
@@ -81,7 +58,6 @@ pub(crate) fn once_key(
     is_one_or_more(ability).then_some((source, index, damaged))
 }
 
-/// Whether the trigger condition happens once however many objects are in the event.
 fn is_one_or_more(ability: &TriggeredAbility) -> bool {
     matches!(
         ability.trigger,
@@ -99,7 +75,6 @@ fn snapshot_of(
     snapshot.as_deref_mut().filter(|s| s.old_group_id == from)
 }
 
-/// The parts of an ability that tell which objects it belongs to and is about.
 struct Names<'a> {
     source: &'a mut GroupId,
     source_snapshot: &'a mut Option<Box<ObjectSnapshot>>,
@@ -107,7 +82,6 @@ struct Names<'a> {
 }
 
 impl Names<'_> {
-    /// Makes the ability mean the object `to` where it meant `from`.
     fn replace(self, from: GroupId, to: GroupId) {
         if *self.source == from {
             *self.source = to;
@@ -136,7 +110,6 @@ fn rename_stack_ability(state: &mut ObjectState, from: GroupId, to: GroupId) {
     }
 }
 
-/// The objects that an ability acts on as one object each.
 fn acted_on(
     effects: &[Effect],
     source: GroupId,
@@ -156,8 +129,6 @@ fn acted_on(
     ids
 }
 
-/// Whether an ability comes from an object or was triggered by it. This is quick to answer, so it
-/// goes before the question whether the ability acts on the object.
 fn knows(
     source: GroupId,
     source_snapshot: Option<&ObjectSnapshot>,
@@ -189,16 +160,12 @@ fn acted_on_by_pending(trigger: &PendingTrigger) -> Vec<GroupId> {
     )
 }
 
-/// The abilities that go with `moved` of the `before` permanents of a pile. Each permanent of
-/// the pile has the same number of them.
 fn share(abilities: &Qty, moved: &Qty, before: &Qty) -> Qty {
     let each = abilities.div_whole(before).unwrap_or(Qty::ZERO);
     &each * moved
 }
 
 impl ResolutionContext {
-    /// How often the effects happen to each object of `group`: once for each ability that
-    /// resolves, spread over the pile when the abilities act on all of it.
     pub(crate) fn times_on(&self, group: GroupId) -> Qty {
         match &self.whole_pile {
             Some((pile, qty)) if *pile == group => {
@@ -208,7 +175,6 @@ impl ResolutionContext {
         }
     }
 
-    /// How many objects of `group` the abilities that resolve mean by "this" or "it".
     pub(crate) fn meant_objects(&self, group: GroupId) -> Qty {
         match &self.whole_pile {
             Some((pile, qty)) if *pile == group => qty.clone(),
@@ -218,11 +184,6 @@ impl ResolutionContext {
 }
 
 impl Game {
-    /// How often a triggered ability of a pile of `pile` permanents triggers for an event, with
-    /// what the ability knows about the event (rule 603.2c).
-    ///
-    /// "This creature" in the trigger condition is one permanent of the pile, and the rest of
-    /// the pile are "another creature" to it.
     pub(crate) fn pile_event_triggers(
         &self,
         ability: &TriggeredAbility,
@@ -265,8 +226,6 @@ impl Game {
         Some((context, qty))
     }
 
-    /// Keeps the permanents that a new ability on the stack acts on apart from others that are
-    /// or become equal to them, until the stack is empty.
     pub(crate) fn hold_acted_on(&mut self, stack_id: GroupId) {
         let Some(ObjectKind::Ability(ability)) = self.stack.find(stack_id).map(|r| &r.state.kind)
         else {
@@ -279,8 +238,6 @@ impl Game {
         }
     }
 
-    /// Moves the abilities that wait for `moved` permanents, which leave the pile `from` of
-    /// `before` permanents for the group `to`.
     pub(crate) fn move_waiting_abilities(
         &mut self,
         from: GroupId,
@@ -340,8 +297,6 @@ impl Game {
         }
     }
 
-    /// Makes `qty` abilities of a run on the stack mean `to` where they meant `from`. Returns
-    /// whether they became a run of their own, which goes above the rest.
     fn give_run_to(&mut self, index: usize, qty: &Qty, from: GroupId, to: GroupId) -> bool {
         if *qty >= self.stack.runs[index].qty {
             rename_stack_ability(&mut self.stack.runs[index].state, from, to);
@@ -358,7 +313,6 @@ impl Game {
         true
     }
 
-    /// The piles that the abilities of a run act on one permanent of.
     fn piles_acted_on(&self, run: &Group) -> Vec<(GroupId, Qty)> {
         let ObjectKind::Ability(ability) = &run.state.kind else {
             return Vec::new();
@@ -374,11 +328,6 @@ impl Game {
             .collect()
     }
 
-    /// Prepares the top of the stack, so that its first run can resolve as a whole. Identical
-    /// objects resolve in one step only when that provably equals one step for each of them.
-    /// Otherwise one object is split off the run, and the rest waits below it.
-    ///
-    /// Returns the pile that the run acts on as a whole, if there is one.
     pub(crate) fn prepare_top_of_stack(&mut self) -> Option<(GroupId, Qty)> {
         while let Some(top) = self.stack.runs.first().cloned() {
             let piles = self.piles_acted_on(&top);
@@ -389,7 +338,6 @@ impl Game {
             if piles.len() == 1 && spread && crate::batch::can_batch_effects(self, &top) {
                 return Some((pile, qty));
             }
-            // One permanent of the pile goes on alone, with its own abilities on top.
             let Some(single) = self.pin(ZoneId::Battlefield, pile) else {
                 break;
             };
@@ -399,7 +347,6 @@ impl Game {
                 .first()
                 .is_some_and(|run| self.piles_acted_on(run).iter().any(|(id, _)| *id == pile));
             if still_means_pile {
-                // Fewer abilities wait than the pile has permanents.
                 self.give_run_to(0, &Qty::ONE, pile, single);
             }
         }

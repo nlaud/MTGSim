@@ -36,9 +36,6 @@ import type { TurnChange } from "./TurnChange";
 import type { Value } from "./Value";
 import type { ZoneKind } from "./ZoneKind";
 
-/**
- * An atomic effect performed by a spell or ability (rules 608, 609).
- */
 export type Effect = { "dealDamage": { target: Affected, amount: Value, } } | { "draw": { count: Value, player: PlayerRef, } } | { "drawRevealDiscardUnlessLand": { player: PlayerRef, } } | { "gainLife": { amount: Value, player: PlayerRef, } } | { "mill": { count: Value, player: PlayerRef, } } | { "discard": { count: Value, player: PlayerRef, } } | { "returnCard": { target: TargetSpec, to: ZoneKind, 
 /**
  * A double-faced card enters the battlefield with its back face up (rule 712.11a).
@@ -51,32 +48,16 @@ until: ExileUntil | null, } } | { "createToken": { count: Value, power: number, 
 /**
  * Card types of the token. Empty means a plain creature token.
  */
-card_types: Array<CardType>, 
-/**
- * Keywords the token has.
- */
-keywords: Array<KeywordId>, 
-/**
- * Abilities the token has, such as "crew 2" or a quoted ability (rule 111.3).
- */
-abilities: Array<Ability>, player: PlayerRef, 
+card_types: Array<CardType>, keywords: Array<KeywordId>, abilities: Array<Ability>, player: PlayerRef, 
 /**
  * A name the effect gives the token, when it is not the subtypes (rule 111.3).
  */
-name: string | null, 
-/**
- * Supertypes of the token: "legendary" for a named token (rule 111.9).
- */
-supertypes: Array<SuperType>, } } | { "putCounters": { target: Affected, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "counterAllSpells": { except_source: boolean, } } | { "counterUnlessPays": { cost: Array<Cost>, } } | { "unlessPays": { cost: Array<Cost>, effect: Effect, 
+name: string | null, supertypes: Array<SuperType>, } } | { "putCounters": { target: Affected, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "counterAllSpells": { except_source: boolean, } } | { "counterUnlessPays": { cost: Array<Cost>, } } | { "unlessPays": { cost: Array<Cost>, effect: Effect, 
 /**
  * The effect happens only if the controller pays ("You may pay 2 life. If you do,
  * draw a card", rule 118.12).
  */
-if_paid: boolean, } } | { "sacrifice": { target: Affected, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "continuous": { affected: Affected, modifications: Array<ContinuousModification>, duration: EffectDuration, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } } | { "payAnyNumberOfTimes": { cost: Array<Cost>, } } | { "conditional": { condition: Condition, effects: Array<Effect>, } } | { "ifElse": { condition: Condition, effects: Array<Effect>, otherwise: Array<Effect>, } } | { "createReplacement": { replacement: ReplacementEffect, duration: EffectDuration, } } | { "createTokenCopy": { target: TargetSpec, count: Value, exceptions: Array<ContinuousModification>, player: PlayerRef, } } | { "copySpell": { target: Affected, choose_new_targets: boolean, } } | { "copyAbility": { target: Affected, choose_new_targets: boolean, } } | { "attach": { target: TargetSpec, } } | "unattach" | { "transform": { target: Affected, } } | { "flip": { target: Affected, } } | { "modal": Modes } | { "attachEntering": { object: ObjRef, target: TargetSpec, } } | "venture" | { "ventureInto": { subtype: string, } } | { "discardHand": { player: PlayerRef, } } | { "exileFaceDown": { target: Affected, } } | { "returnExiledWith": { to: ZoneKind, } } | { "mayCastExiled": { object: ObjRef, } } | { "putInLibrary": { target: TargetSpec, position: LibraryPosition, } } | { "turnStructure": { change: TurnChange, } } | { "preventAllDamageFrom": { target: TargetSpec, duration: EffectDuration, } } | { "enterCombat": { object: Affected, entry: CombatEntry, } } | { "reselectAttack": { target: Affected, } } | { "dealDamageDivided": { target: TargetSpec, amount: Value, } } | { "exileTopOfLibrary": { count: Value, player: PlayerRef, 
-/**
- * The cards are exiled face down (rule 406.3).
- */
-face_down: boolean, 
+if_paid: boolean, } } | { "sacrifice": { target: Affected, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "continuous": { affected: Affected, modifications: Array<ContinuousModification>, duration: EffectDuration, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } } | { "payAnyNumberOfTimes": { cost: Array<Cost>, } } | { "conditional": { condition: Condition, effects: Array<Effect>, } } | { "ifElse": { condition: Condition, effects: Array<Effect>, otherwise: Array<Effect>, } } | { "createReplacement": { replacement: ReplacementEffect, duration: EffectDuration, } } | { "createTokenCopy": { target: TargetSpec, count: Value, exceptions: Array<ContinuousModification>, player: PlayerRef, } } | { "copySpell": { target: Affected, choose_new_targets: boolean, } } | { "copyAbility": { target: Affected, choose_new_targets: boolean, } } | { "attach": { target: TargetSpec, } } | "unattach" | { "transform": { target: Affected, } } | { "flip": { target: Affected, } } | { "modal": Modes } | { "attachEntering": { object: ObjRef, target: TargetSpec, } } | "venture" | { "ventureInto": { subtype: string, } } | { "discardHand": { player: PlayerRef, } } | { "exileFaceDown": { target: Affected, } } | { "returnExiledWith": { to: ZoneKind, } } | { "mayCastExiled": { object: ObjRef, } } | { "putInLibrary": { target: TargetSpec, position: LibraryPosition, } } | { "turnStructure": { change: TurnChange, } } | { "preventAllDamageFrom": { target: TargetSpec, duration: EffectDuration, } } | { "enterCombat": { object: Affected, entry: CombatEntry, } } | { "reselectAttack": { target: Affected, } } | { "dealDamageDivided": { target: TargetSpec, amount: Value, } } | { "exileTopOfLibrary": { count: Value, player: PlayerRef, face_down: boolean, 
 /**
  * The controller of the effect may look at the cards that are exiled face down.
  */
@@ -88,19 +69,7 @@ check_face_only: boolean, on_win: Array<Effect>, on_lose: Array<Effect>, on_head
 /**
  * Side count of each die rolled (e.g. `[20]` for 1d20, `[6, 6]` for 2d6).
  */
-dice: Array<number>, 
-/**
- * Built-in instruction modifier (rule 706.2).
- */
-modifier: number, 
-/**
- * Ignore the lowest roll among the dice (rule 706.6).
- */
-ignore_lowest: boolean, 
-/**
- * Optional results table (rule 706.3).
- */
-results_table: Array<DieResultRow>, 
+dice: Array<number>, modifier: number, ignore_lowest: boolean, results_table: Array<DieResultRow>, 
 /**
  * Effects to run after rolling (using `Value::DieResult`).
  */
@@ -108,11 +77,7 @@ effects: Array<Effect>,
 /**
  * Effects to run if all kept dice rolled the same result (rule 706.5).
  */
-on_doubles: Array<Effect>, 
-/**
- * Store the kept results on the source permanent (rule 706.8a).
- */
-store_on_source: boolean, } } | { "rerollStoredDice": { any_number: boolean, } } | { "becomeCopy": { target: TargetSpec, duration: EffectDuration, 
+on_doubles: Array<Effect>, store_on_source: boolean, } } | { "rerollStoredDice": { any_number: boolean, } } | { "becomeCopy": { target: TargetSpec, duration: EffectDuration, 
 /**
  * The permanents that become the copy; the source permanent when absent.
  */
@@ -124,9 +89,4 @@ transformed: boolean, } } | { "noteCardName": { card: Affected, } } | { "castNot
 /**
  * The cards return under the control of the effect's controller, not their owners'.
  */
-under_your_control?: boolean, } } | "becomeSolved" | { "controlPlayer": { player: PlayerRef, } } | { "becomeDayNight": { night: boolean, from_other: boolean, } } | { "restartGame": { leave_in_exile: Filter | null, then_battlefield: boolean, } } | { "becomeMonarch": { player: PlayerRef, } } | { "takeInitiative": { player: PlayerRef, } } | { "radiationCheck": { player: PlayerRef, } } | { "increaseSpeed": { player: PlayerRef, } } | { "endTurnOrPhase": { combat_only: boolean, } } | { "setPrepared": { target: Affected, prepared: boolean, } } | "stationCounters" | "openAttraction" | { "setClassLevel": { level: number, } } | { "unlockDoor": { target: Affected, } } | { "lockDoor": { target: Affected, } } | { "manifest": { player: PlayerRef, kind: ManifestKind, } } | { "turnFaceDown": { target: Affected, } } | { "turnFaceUp": { target: Affected, } } | { "revealFaceDown": { target: Affected, if_type: CardType | null, optional: boolean, } } | { "putExiledToGraveyard": { owner: PlayerFilter, } } | { "returnToHand": { target: Affected, } } | { "putOnTopOfLibrary": { target: Affected, } } | { "gameResult": { player: PlayerRef, result: GameResultKind, } } | { "givePlayerCounters": { player: PlayerRef, counter: CounterKind, count: Value, } } | { "sacrificeChoice": { player: PlayerRef, filter: Filter, count: Value, } } | { "addRestrictedMana": { player: PlayerRef, mana: ManaProduction, restriction: ManaRestriction, } } | { "attachCreatedToken": { target: TargetSpec, } } | { "returnSource": { from: ZoneKind, to: ZoneKind, } } | { "createTokenCopyOfLastTarget": { count: Value, exceptions: Array<ContinuousModification>, player: PlayerRef, } } | { "createNamedToken": { name: string, player: PlayerRef, } } | { "takeFromOutsideGame": { filter: Filter, player: PlayerRef, } } | { "createEmblem": { player: PlayerRef, abilities: Array<Ability>, } } | { "retarget": { target: TargetSpec, must_change: boolean, 
-/**
- * How many targets may change: all or none, exactly one, or any number (rules
- * 115.7a to 115.7c).
- */
-limit: RetargetLimit, } } | { "setLife": { player: PlayerRef, value: Value, } } | { "dealDamageExcessToController": { target: Affected, amount: Value, } } | { "becomeAura": { end_cost: Array<Cost>, } } | { "putTopIntoHand": { count: Value, player: PlayerRef, } } | { "removeCounters": { target: Affected, counter: CounterKind, count: Value, } } | { "moveCounters": { from: Affected, to: Affected, counter: CounterKind, count: Value, } } | { "moveAllCounters": { from: ObjRef, to: Affected, } } | { "putSticker": { class: StickerClass, filter: Filter, } } | { "returnGranter": { from: ZoneKind, to: ZoneKind, } } | { "dealDamageFrom": { source: ObjRef, target: Affected, amount: Value, } };
+under_your_control?: boolean, } } | "becomeSolved" | { "controlPlayer": { player: PlayerRef, } } | { "becomeDayNight": { night: boolean, from_other: boolean, } } | { "restartGame": { leave_in_exile: Filter | null, then_battlefield: boolean, } } | { "becomeMonarch": { player: PlayerRef, } } | { "takeInitiative": { player: PlayerRef, } } | { "radiationCheck": { player: PlayerRef, } } | { "increaseSpeed": { player: PlayerRef, } } | { "endTurnOrPhase": { combat_only: boolean, } } | { "setPrepared": { target: Affected, prepared: boolean, } } | "stationCounters" | "openAttraction" | { "setClassLevel": { level: number, } } | { "unlockDoor": { target: Affected, } } | { "lockDoor": { target: Affected, } } | { "manifest": { player: PlayerRef, kind: ManifestKind, } } | { "turnFaceDown": { target: Affected, } } | { "turnFaceUp": { target: Affected, } } | { "revealFaceDown": { target: Affected, if_type: CardType | null, optional: boolean, } } | { "putExiledToGraveyard": { owner: PlayerFilter, } } | { "returnToHand": { target: Affected, } } | { "putOnTopOfLibrary": { target: Affected, } } | { "gameResult": { player: PlayerRef, result: GameResultKind, } } | { "givePlayerCounters": { player: PlayerRef, counter: CounterKind, count: Value, } } | { "sacrificeChoice": { player: PlayerRef, filter: Filter, count: Value, } } | { "addRestrictedMana": { player: PlayerRef, mana: ManaProduction, restriction: ManaRestriction, } } | { "attachCreatedToken": { target: TargetSpec, } } | { "returnSource": { from: ZoneKind, to: ZoneKind, } } | { "createTokenCopyOfLastTarget": { count: Value, exceptions: Array<ContinuousModification>, player: PlayerRef, } } | { "createNamedToken": { name: string, player: PlayerRef, } } | { "takeFromOutsideGame": { filter: Filter, player: PlayerRef, } } | { "createEmblem": { player: PlayerRef, abilities: Array<Ability>, } } | { "retarget": { target: TargetSpec, must_change: boolean, limit: RetargetLimit, } } | { "setLife": { player: PlayerRef, value: Value, } } | { "dealDamageExcessToController": { target: Affected, amount: Value, } } | { "becomeAura": { end_cost: Array<Cost>, } } | { "putTopIntoHand": { count: Value, player: PlayerRef, } } | { "removeCounters": { target: Affected, counter: CounterKind, count: Value, } } | { "moveCounters": { from: Affected, to: Affected, counter: CounterKind, count: Value, } } | { "moveAllCounters": { from: ObjRef, to: Affected, } } | { "putSticker": { class: StickerClass, filter: Filter, } } | { "returnGranter": { from: ZoneKind, to: ZoneKind, } } | { "dealDamageFrom": { source: ObjRef, target: Affected, amount: Value, } };

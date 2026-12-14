@@ -1,6 +1,3 @@
-//! Tests for replay sessions: timeline, frames, checkpoints, seat information hiding,
-//! multiplayer (3 and 4 seats), and HTTP API.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -84,10 +81,8 @@ fn timeline_length_equals_decision_count_and_frames_match_replay() {
     let session =
         ReplaySession::new("test-session".to_string(), file.clone(), catalog.clone()).unwrap();
 
-    // Timeline length equals decision count
     assert_eq!(session.timeline.len(), file.decisions.len());
 
-    // Frame at k equals replay(file, catalog, Some(k)) for full and every seat
     for k in 0..=file.decisions.len() {
         let frame_game = session.get_frame(k).unwrap();
         let expected_game = replay(&file, catalog.clone(), Some(k)).unwrap();
@@ -156,7 +151,6 @@ fn three_and_four_seat_replays_work_correctly() {
                 let seat_view = frame_game.seat_view(seat);
                 assert_eq!(seat_view, expected_game.seat_view(seat));
 
-                // Verify other seats' hands are hidden
                 for p in &seat_view.players {
                     if p.seat == seat {
                         assert!(p.hand.is_some());
@@ -221,7 +215,6 @@ fn checkpoints_make_frame_10000_answer_fast() {
     let duration = start.elapsed();
 
     assert_eq!(frame_game.full_view().decision_index, 10_000);
-    // In release mode this is well under 100 ms (typically < 10 ms).
     assert!(
         duration < Duration::from_millis(100),
         "Frame 10,000 took {:?}, expected < 100ms",
@@ -237,13 +230,11 @@ fn session_expires_after_one_hour_without_use() {
     let registry = ReplayRegistry::default();
     let id = registry.insert(session);
 
-    // A use within the hour finds the session and keeps it alive.
     let start = Instant::now();
     assert!(registry.get_at(&id, start).is_some());
     let later = start + Duration::from_secs(3599);
     assert!(registry.get_at(&id, later).is_some());
 
-    // An hour and a second after the last use, the session is gone, also for a later use.
     let expired = later + Duration::from_secs(3601);
     assert!(registry.get_at(&id, expired).is_none());
     assert!(registry.get_at(&id, later).is_none());
@@ -289,7 +280,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         ..Default::default()
     });
 
-    // Populate card data
     let (status, _) = call_api(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let mut ready = false;
@@ -303,7 +293,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
     }
     assert!(ready, "card data not ready");
 
-    // Create a 2-seat replay file using Synthetic Plains
     let config = FormatConfig {
         starting_life: Qty::from(20),
         starting_hand_size: 7,
@@ -335,7 +324,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         ],
     };
 
-    // 1. POST /api/replays
     let (status, resp) = call_api(
         &app,
         "POST",
@@ -348,7 +336,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
     assert_eq!(resp["playerCount"], 2);
     assert_eq!(resp["totalSteps"], 4);
 
-    // 2. GET /api/replays/{id}/timeline
     let (status, timeline) = call_api(
         &app,
         "GET",
@@ -362,7 +349,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
     assert_eq!(timeline_arr[0]["label"], "Keep hand");
     assert_eq!(timeline_arr[2]["label"], "Pass priority");
 
-    // 3. GET /api/replays/{id}/frame?at=2&view=full
     let (status, frame) = call_api(
         &app,
         "GET",
@@ -375,7 +361,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
     assert_eq!(frame["totalSteps"], 4);
     assert!(frame["decisionRequest"].is_object());
 
-    // 4. GET /api/replays/{id}/frame?at=2&view=0 vs view=1
     let (status, frame_seat0) = call_api(
         &app,
         "GET",
@@ -394,7 +379,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Only deciding seat receives the decision request
     let deciding_seat = timeline_arr[2]["decidingSeat"].as_u64().unwrap() as usize;
     if deciding_seat == 0 {
         assert!(frame_seat0["decisionRequest"].is_object());
@@ -404,7 +388,6 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         assert!(frame_seat1["decisionRequest"].is_object());
     }
 
-    // 5. Invalid queries
     let (status, _) = call_api(
         &app,
         "GET",

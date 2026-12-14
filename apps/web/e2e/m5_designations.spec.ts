@@ -64,9 +64,7 @@ test.describe('M5 table UI: Cases and stations', () => {
     await moveCard(page, CARD.scout, 'hand', 'battlefield', me);
     const ship = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Gunboat' });
     await expect(ship).toBeVisible({ timeout: 10000 });
-    // Station is its one ability, so the click starts it.
     await ship.click();
-    // The creature to tap is picked on the table.
     const scout = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Scout' });
     await scout.click();
     await takeScreenshot(page, 'm5-station-pick.png');

@@ -1,36 +1,9 @@
-//! Run statistics: win rates with Wilson intervals, matchups, turn order, game length and mulligans.
-//!
-//! Every row carries the game numbers behind it as ranges (`0-99,205`) and, when one of those
-//! games kept a replay, a link to the first kept game in the replay viewer.
-//!
-//! The unit of a row is a "subject": one deck played by one bot.
-//! A run where every seat uses the same bot labels its subjects by deck slug alone.
-//!
-//! Rules used for the numbers:
-//!
-//! - Games that ended in an engine error are left out of every statistic and listed separately.
-//! - A win is a sole first place.
-//!   Seats that share first place (a game stopped at a cap, or a draw) count as a draw.
-//! - A matchup counts one result for each pair of seats in a game.
-//!   The lower placement wins, equal placements tie.
-//!   In a 2 seat game this is the head to head result.
-//! - The win rate of a matchup row is the wins of the first subject over all games of the pair,
-//!   ties included in the games.
-//! - Two seats with the same deck are a mirror. Two seats with the same subject (the same deck
-//!   and bot) make a matchup row of their own, with the subject on both sides. Its first side is
-//!   the copy that plays first of the two, so its wins and win rate are those of the copy on the
-//!   play.
-//! - Every matchup row has the turns of the games of its pair, so a mirror shows how long the
-//!   games of a deck last against itself.
-
 use crate::runner::GameRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Two sided z value of a 95% interval.
 const Z95: f64 = 1.959_963_984_540_054;
 
-/// The Wilson score interval for `wins` of `n` at 95%. Returns `(0, 0)` for no games.
 pub fn wilson_interval(wins: u64, n: u64) -> (f64, f64) {
     if n == 0 {
         return (0.0, 0.0);
@@ -44,7 +17,6 @@ pub fn wilson_interval(wins: u64, n: u64) -> (f64, f64) {
     ((centre - half).max(0.0), (centre + half).min(1.0))
 }
 
-/// Formats sorted game numbers as ranges, for example `0-99,205`.
 pub fn format_ranges(games: &[u64]) -> String {
     let mut out = String::new();
     let mut i = 0;
@@ -68,7 +40,6 @@ pub fn format_ranges(games: &[u64]) -> String {
     out
 }
 
-/// The facts of one game that statistics need.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameRow {
     pub game: u64,
@@ -82,7 +53,6 @@ pub struct GameRow {
     pub decisions: u32,
     pub capped: bool,
     pub bot_loops: u32,
-    /// Why the engine stopped the game, if it did.
     pub error: Option<String>,
     pub kept: bool,
 }
@@ -106,7 +76,6 @@ impl GameRow {
         }
     }
 
-    /// The seat that won alone, if any.
     pub fn sole_winner(&self) -> Option<usize> {
         let mut winners = self
             .placements
@@ -121,14 +90,10 @@ impl GameRow {
     }
 }
 
-/// Names and links needed to label rows.
 #[derive(Clone, Debug)]
 pub struct StatsContext {
-    /// Slug of every deck table entry.
     pub deck_slugs: Vec<String>,
-    /// Name of the run folder, used in replay links.
     pub run_name: String,
-    /// Base of replay links, for example `http://127.0.0.1:7878`.
     pub server_url: String,
 }
 
@@ -150,7 +115,6 @@ impl StatsContext {
     }
 }
 
-/// A list of games as ranges and the link to the first kept one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct GameSet {
@@ -180,7 +144,6 @@ pub struct SubjectStats {
     pub win_ci_low: f64,
     pub win_ci_high: f64,
     pub avg_placement: f64,
-    /// Seats that finished in place 1, 2, 3 and so on.
     #[ts(type = "Array<number>")]
     pub placement_counts: Vec<u64>,
     pub mean_mulligans: f64,
@@ -205,17 +168,14 @@ pub struct MatchupRow {
     pub a_win_rate: f64,
     pub a_ci_low: f64,
     pub a_ci_high: f64,
-    /// Both sides play the same deck.
     #[serde(default)]
     pub mirror: bool,
-    /// Turns of the games of the pair. Zero in a summary written before matchups had turns.
     #[serde(default)]
     pub turns: Distribution,
     #[serde(flatten)]
     pub set: GameSet,
 }
 
-/// Win rate of the row subject against the column subject, in subject order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Matrix {
@@ -228,9 +188,7 @@ pub struct Matrix {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct OrderRow {
-    /// Turn position, 1 is the starting player.
     pub position: usize,
-    /// `play` and `draw` in 2 seat games, `position N` otherwise.
     pub label: String,
     #[ts(type = "number")]
     pub seats: u64,
@@ -276,7 +234,6 @@ pub struct Stats {
     pub games: u64,
     pub players: usize,
     pub capped: GameSet,
-    /// Games in which a bot looped and the runner passed for it.
     pub bot_loops: GameSet,
     pub errors: GameSet,
     pub decks: Vec<SubjectStats>,
@@ -287,13 +244,11 @@ pub struct Stats {
     pub mulligans: MulliganStats,
 }
 
-/// Collects finished games and turns them into [`Stats`].
 #[derive(Default)]
 pub struct Collector {
     rows: Vec<GameRow>,
 }
 
-/// Statistics together with the per game rows, sorted by game number.
 pub struct Finished {
     pub stats: Stats,
     pub rows: Vec<GameRow>,
@@ -365,7 +320,6 @@ impl Collector {
         let players = rows.iter().map(|r| r.placements.len()).max().unwrap_or(0);
         let counted: Vec<&GameRow> = rows.iter().filter(|r| r.error.is_none()).collect();
 
-        // Subjects in (deck, bot) order.
         let subjects: Vec<(usize, String)> = counted
             .iter()
             .flat_map(|r| r.decks.iter().copied().zip(r.bots.iter().cloned()))
@@ -466,7 +420,6 @@ impl Collector {
                         p.games.push(r.game);
                         p.turns.push(f64::from(r.turns));
                     }
-                    // Two copies of one subject: the first side is the copy that plays first.
                     let position = |seat: usize| (seat + n - r.starting_player % n) % n;
                     let (a_seat, b_seat) = if x == y && position(hi_seat) < position(lo_seat) {
                         (hi_seat, lo_seat)
@@ -624,7 +577,6 @@ fn distribution(values: &mut [f64]) -> Distribution {
     } else {
         (values[n / 2 - 1] + values[n / 2]) / 2.0
     };
-    // Nearest rank percentile.
     let rank = ((0.9 * n as f64).ceil() as usize).clamp(1, n);
     Distribution {
         mean: values.iter().sum::<f64>() / n as f64,
@@ -699,7 +651,6 @@ mod tests {
     #[test]
     fn two_seat_stats_split_play_and_draw() {
         let mut c = Collector::new();
-        // red starts and wins games 0-2, green starts and wins game 3, game 4 is a draw.
         for g in 0..3 {
             c.add_row(game(g, &[0, 1], &[1, 2], 0, g >= 1));
         }
@@ -722,7 +673,6 @@ mod tests {
         assert_eq!(s.matchups.len(), 1);
         let m = &s.matchups[0];
         assert_eq!((m.a_wins, m.b_wins, m.ties, m.games), (3, 1, 1, 5));
-        // Position 1 is the starting player and won games 0 to 3.
         let play = &s.turn_order[0];
         assert_eq!(play.label, "play");
         assert_eq!((play.seats, play.wins), (5, 4));
@@ -735,9 +685,6 @@ mod tests {
     #[test]
     fn a_deck_in_two_seats_makes_a_mirror_row_with_its_turns() {
         let mut c = Collector::new();
-        // Red sits twice next to green. Game 0: seat 0 starts, its red copy wins and green is
-        // second. Game 1: green wins and the red copies tie for second. Game 2 is a plain red
-        // mirror where seat 1 starts and wins.
         let mut g0 = game(0, &[0, 0, 1], &[1, 3, 2], 0, true);
         g0.turns = 8;
         let mut g1 = game(1, &[0, 0, 1], &[2, 2, 1], 0, true);
@@ -749,7 +696,6 @@ mod tests {
         }
         let s = c.finish(&ctx()).stats;
 
-        // Red counts each of its seats: 6 seats, 2 of them wins.
         let red = &s.decks[0];
         assert_eq!((red.games, red.wins), (6, 2));
         close(red.win_rate, 1.0 / 3.0);
@@ -759,7 +705,6 @@ mod tests {
         assert_eq!((mirror.a.as_str(), mirror.b.as_str()), ("red", "red"));
         assert!(mirror.mirror);
         assert_eq!(mirror.games, 3);
-        // The red copy that plays first wins games 0 and 2, and game 1 ties the pair.
         assert_eq!((mirror.a_wins, mirror.b_wins, mirror.ties), (2, 0, 1));
         close(mirror.a_win_rate, 2.0 / 3.0);
         close(mirror.turns.mean, 11.0);
@@ -768,7 +713,6 @@ mod tests {
 
         let red_green = &s.matchups[1];
         assert!(!red_green.mirror);
-        // Two red seats meet green in each of games 0 and 1.
         assert_eq!(
             (red_green.a_wins, red_green.b_wins, red_green.ties),
             (1, 3, 0)
@@ -779,9 +723,7 @@ mod tests {
 
     #[test]
     fn placement_ties_come_from_elimination_order() {
-        // Seat 2 eliminated first, then seat 0 and 1 together at the cap are both alive.
         assert_eq!(calculate_placements(3, &[0, 1], &[vec![2]]), vec![1, 1, 3]);
-        // Everyone eliminated together shares first place.
         assert_eq!(
             calculate_placements(3, &[], &[vec![0, 1, 2]]),
             vec![1, 1, 1]
@@ -803,7 +745,6 @@ mod tests {
     #[test]
     fn three_seat_run_has_positions_and_a_matrix() {
         let mut c = Collector::new();
-        // Rotations of red, green, blue; the first seat always wins, the last always loses.
         let decks = [[0, 1, 2], [1, 2, 0], [2, 0, 1]];
         let mut n = 0;
         for _ in 0..4 {
@@ -828,7 +769,6 @@ mod tests {
         let matrix = s.matrix.as_ref().expect("matrix for 3 decks");
         assert_eq!(matrix.labels, vec!["red", "green", "blue"]);
         assert_eq!(matrix.win_rates[0][0], None);
-        // In every game each pair of decks meets once; red beats green when red sits earlier.
         let rg = &s.matchups[0];
         assert_eq!(
             (rg.a.as_str(), rg.b.as_str(), rg.games),

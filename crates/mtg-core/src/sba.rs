@@ -1,5 +1,3 @@
-//! State-Based Actions (Rule 704) and cleanup.
-
 use crate::continuous::ComputedCharacteristics;
 use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, GameOver};
@@ -25,9 +23,6 @@ fn has_subtype(chars: &ComputedCharacteristics, subtype: &str) -> bool {
 }
 
 impl Game {
-    /// The legendary permanents that break the legend rule (rule 704.5j): for each player and
-    /// name, the piles of legendary permanents with that name the player controls, when they
-    /// hold two or more objects.
     fn legend_conflicts(&self) -> Vec<(usize, String, Vec<crate::object::GroupId>)> {
         type LegendPiles = (String, Vec<(crate::object::GroupId, Qty)>);
         let mut by_name: std::collections::BTreeMap<(usize, String), LegendPiles> =
@@ -58,8 +53,6 @@ impl Game {
             .collect()
     }
 
-    /// Puts every permanent of `options` into its owner's graveyard except one object of the
-    /// pile `keep` (rule 704.5j). This is not destruction, so indestructible does not stop it.
     pub(crate) fn apply_legend_rule(
         &mut self,
         options: &[crate::object::GroupId],
@@ -85,16 +78,12 @@ impl Game {
                 to: ZoneId::Graveyard(state.owner.0),
                 qty,
             });
-            // A replacement choice stops here; the next check asks about the rest again.
             if self.pending_request.is_some() {
                 return;
             }
         }
     }
 
-    /// A permanent that comes under another player's control, or returns to its controller,
-    /// has not been under that control since the turn began (rule 302.6). This covers every
-    /// way control changes, including an Aura that grants control.
     fn track_control_changes(&mut self) {
         let shifts: Vec<(crate::object::GroupId, bool)> = self
             .battlefield
@@ -117,9 +106,6 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// The players who may protect a battle its `controller` controls: the opponents of a
-    /// Siege's controller, and only the controller for a battle with no battle type
-    /// (rules 310.9a and 310.12a), in turn order after the controller.
     pub(crate) fn protector_candidates(&self, controller: usize, siege: bool) -> Vec<usize> {
         let n = self.players.len();
         if !siege {
@@ -135,14 +121,10 @@ impl Game {
             .collect()
     }
 
-    /// State-based actions check loop (rule 704).
     pub fn check_state_based_actions(&mut self) -> Option<GameOver> {
-        // A permanent that is still choosing what it copies is not a 0/0 yet (rule 614.12).
         if self.pending_enter_copy.is_some() {
             return None;
         }
-        // What happened before this check triggers abilities now, while the permanents that
-        // saw it are still there (rule 603.2), not after the checks have removed them.
         self.collect_triggers();
         let player_count = self.players.len();
 
@@ -162,8 +144,6 @@ impl Game {
                 changed = true;
             }
 
-            // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
-            // Rule 704.6c: a player dealt enough combat damage by one commander loses.
             let commander_losers = self.commander_damage_losers();
             let mut newly_lost = Vec::new();
             for player in &mut self.players {
@@ -185,15 +165,12 @@ impl Game {
                     newly_lost.push(seat);
                 }
             }
-            // Rule 800.4a: a player who loses leaves the game with everything they own, but only
-            // when the game goes on. When it ends (rule 104.2a), the table stays as it was.
             let still_playing = self.players.iter().filter(|p| !p.lost).count();
             if still_playing >= 2 {
                 for seat in newly_lost {
                     self.player_leaves_game(seat);
                 }
 
-                // Rule 800.4c: If a permanent on the battlefield is controlled by a player who has left, it is exiled.
                 let mut exiled_leftover = Vec::new();
                 for group in &self.battlefield.groups {
                     let ctrl = self.effective_controller(group);
@@ -213,7 +190,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.5d: Tokens in zones other than battlefield cease to exist
             for player in &mut self.players {
                 player
                     .hand
@@ -231,7 +207,6 @@ impl Game {
             self.exile
                 .groups
                 .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-            // An emblem is a token-like object that stays in the command zone (rule 114.4).
             self.command.groups.retain(|g| match &g.state.kind {
                 ObjectKind::Token(def) => def.name == "Emblem",
                 _ => true,
@@ -240,7 +215,6 @@ impl Game {
                 .runs
                 .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
 
-            // Rule 704.5q: +1/+1 and -1/-1 counter cancelation
             for group in &mut self.battlefield.groups {
                 let p1 = group
                     .state
@@ -268,8 +242,6 @@ impl Game {
                 }
             }
 
-            // Rules 122.4 and 704.5r: a permanent that can't have more than N counters of a kind loses
-            // the extra ones.
             let mut trims: Vec<(GroupId, CounterKind, i64)> = Vec::new();
             for group in &self.battlefield.groups {
                 self.with_characteristics(group, |chars| {
@@ -301,7 +273,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.5f & 704.5g & 704.5h: Creature death from toughness <= 0, lethal damage, or deathtouch damage
             let mut dead_groups = Vec::new();
             for group in &self.battlefield.groups {
                 let creature = self.with_characteristics(group, |chars| {
@@ -324,12 +295,10 @@ impl Game {
                 }
             }
 
-            // Rule 506.4: a permanent that is no longer a creature is removed from combat.
             if self.remove_non_creatures_from_combat() {
                 changed = true;
             }
 
-            // Rule 704.5i: Planeswalker with loyalty 0 is put into its owner's graveyard
             for group in &self.battlefield.groups {
                 if self
                     .with_characteristics(group, |c| c.card_types.contains(&CardType::Planeswalker))
@@ -346,12 +315,10 @@ impl Game {
                 }
             }
 
-            // Rule 309.6: a dungeon whose marker is on its bottommost room is removed.
             if self.remove_finished_dungeons() {
                 changed = true;
             }
 
-            // Rule 303.4f: an Aura that entered without being cast is attached as it enters.
             if self.settle_unattached_aura() {
                 if self.pending_request.is_some() {
                     return None;
@@ -359,8 +326,6 @@ impl Game {
                 changed = true;
             }
 
-            // Rules 508.4 and 508.7: creatures put onto the battlefield attacking, and
-            // attackers that reselect, choose what they attack.
             if self.settle_combat_entries() {
                 if self.pending_request.is_some() {
                     return None;
@@ -370,12 +335,9 @@ impl Game {
 
             self.settle_library_top_identity();
 
-            // Rule 401.4: the owner arranges cards put into a library together.
             if self.settle_library_order() {
                 return None;
             }
-            // Rule 704.5k: the world rule. Only the world permanent that has been one for the
-            // shortest time stays, and a tie sends them all. Group ids grow as permanents enter.
             let worlds: Vec<_> = self
                 .battlefield
                 .groups
@@ -402,8 +364,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.5u: creatures get a sector designation while a permanent with space
-            // sculptor is on the battlefield.
             if !changed {
                 if let Some(request) = self.sector_request() {
                     self.pending_request = Some(request);
@@ -411,8 +371,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.5aa: a player who controls a permanent with start your engines! and has
-            // no speed gets speed 1.
             {
                 let mut engines = vec![false; self.players.len()];
                 for g in &self.battlefield.groups {
@@ -434,8 +392,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.5z: when a permanent has more than one Role from the same controller,
-            // all but the newest go to the graveyard. Group ids grow as permanents enter.
             {
                 let mut roles: Vec<(crate::object::GroupId, crate::object::GroupId, usize)> =
                     Vec::new();
@@ -457,7 +413,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.5m: Aura not attached or attached to illegal object goes to graveyard
             for group in &self.battlefield.groups {
                 let enchant_filter = self.enchant_filter_of(group);
                 let is_aura = enchant_filter.is_some()
@@ -482,8 +437,6 @@ impl Game {
                 }
             }
 
-            // Rules 704.5n and 301.5c: Equipment on an illegal permanent becomes unattached. Who
-            // controls the creature does not matter once it is attached (rules 301.5b, 301.5d).
             let mut unattach_equip = Vec::new();
             for group in &self.battlefield.groups {
                 let (is_equipment, is_fortification, is_creature) =
@@ -496,7 +449,6 @@ impl Game {
                     });
                 if is_equipment || is_fortification {
                     if let Some(target_gid) = group.state.attached_to {
-                        // Rule 301.5c: an Equipment that is also a creature cannot stay attached.
                         let unattach = match self.battlefield.find(target_gid) {
                             None => true,
                             Some(_) if is_equipment && is_creature => true,
@@ -517,8 +469,6 @@ impl Game {
                     }
                 }
             }
-            // Rule 704.5p: a battle or creature is never attached to anything, and a permanent
-            // that is neither an Aura, Equipment nor Fortification does not stay attached either.
             for group in &self.battlefield.groups {
                 if group.state.attached_to.is_none()
                     || unattach_equip.iter().any(|(id, _)| *id == group.id)
@@ -535,8 +485,6 @@ impl Game {
                 });
                 let is_battle = chars.card_types.contains(&CardType::Battle);
                 let is_creature = chars.card_types.contains(&CardType::Creature);
-                // Rule 310.10: a battle can never be attached, even if it is also an Aura or
-                // Equipment.
                 if is_battle || (!is_aura && (is_creature || !is_equipment)) {
                     unattach_equip.push((group.id, group.qty.clone()));
                 }
@@ -546,9 +494,6 @@ impl Game {
                 changed = true;
             }
 
-            // Rules 704.5v and 704.5w: a battle with 0 defense is put into its owner's
-            // graveyard. A Siege first announces its defeat and waits while an ability it is
-            // the source of has triggered and not yet left the stack.
             let mut announce = Vec::new();
             for group in &self.battlefield.groups {
                 let (battle, siege) = self.with_characteristics(group, |c| {
@@ -604,9 +549,6 @@ impl Game {
                 }
             }
 
-            // Rules 310.11, 704.5x and 704.5y: a battle that is not being attacked and has no
-            // protector, or whose protector cannot be its protector, gets a new one. With no
-            // player to choose, it is put into its owner's graveyard.
             let mut reprotect: Vec<(GroupId, usize, Vec<usize>)> = Vec::new();
             for group in &self.battlefield.groups {
                 let (battle, siege) = self.with_characteristics(group, |c| {
@@ -650,7 +592,6 @@ impl Game {
                 }
             }
 
-            // Rule 714.4: Saga sacrificed after last chapter resolves
             for group in &self.battlefield.groups {
                 if self.with_characteristics(group, |c| has_subtype(c, "Saga"))
                     && let Some(def) = self.get_card_def(&group.state.kind)
@@ -689,8 +630,6 @@ impl Game {
                             .pending_triggers
                             .iter()
                             .any(|pt| pt.source_group_id == group.id);
-                        // The chapter event of the last lore counter may not have become a
-                        // trigger yet (rule 715.4: the saga stays until that ability is gone).
                         let has_event = self.game_events.iter().any(|ev| {
                             matches!(
                                 &ev.kind,
@@ -704,8 +643,6 @@ impl Game {
                 }
             }
 
-            // Rule 704.8: everything that leaves together is remembered as it was before any
-            // of them left.
             for (gid, _, state) in &dead_groups {
                 self.record_battlefield_lki(*gid, state.clone());
             }
@@ -723,14 +660,11 @@ impl Game {
                 }
             }
 
-            // Rule 903.9a: a commander in a graveyard or exile may go to the command zone.
             if !changed && let Some(request) = self.commander_zone_request() {
                 self.pending_request = Some(request);
                 return None;
             }
 
-            // Rule 704.5j: the legend rule. A pile of identical copies keeps one without a
-            // question; copies in different piles ask their controller which one stays.
             if !changed {
                 for (seat, name, options) in self.legend_conflicts() {
                     if let [only] = options[..] {
@@ -756,7 +690,6 @@ impl Game {
             }
         }
 
-        // Check victory / loss condition
         let alive: Vec<usize> = self
             .players
             .iter()
@@ -781,9 +714,6 @@ impl Game {
         }
     }
 
-    /// A land that arrived this turn and is a creature now has not been under its controller's
-    /// control since the turn began, so it is summoning sick (rule 302.6). The lands that
-    /// arrived this turn split off their pile as sick ones. Returns whether any did.
     fn settle_new_land_creatures(&mut self) -> bool {
         if self.lands_arrived_this_turn.is_empty() {
             return false;
@@ -827,8 +757,6 @@ impl Game {
         changed
     }
 
-    /// Captures what any static copy effect copies when it first applies to a permanent
-    /// (rule 707.2c). Returns whether any permanent fixed its values now.
     pub(crate) fn sync_static_copy_effects(&mut self) -> bool {
         let mut updates = Vec::new();
         for g in &self.battlefield.groups {
@@ -860,8 +788,6 @@ impl Game {
         true
     }
 
-    /// Takes every attacking or blocking permanent that is not a creature out of combat, using
-    /// the types it has now (rules 506.4 and 613.1d). Returns whether any was removed.
     fn remove_non_creatures_from_combat(&mut self) -> bool {
         let leaving: Vec<crate::object::GroupId> = self
             .battlefield
@@ -892,10 +818,7 @@ impl Game {
         true
     }
 
-    /// Rule 511.3: as the combat phase ends, creatures stop attacking and blocking, and the
-    /// combat damage of this combat is history.
     pub(crate) fn end_combat(&mut self) {
-        // Effects that last until end of combat end with the combat phase (rule 500.5a).
         use mtg_ir::continuous::{ContinuousModification, EffectDuration};
         let expired: Vec<(crate::continuous::EffectId, bool)> = self
             .continuous_effects
@@ -941,9 +864,6 @@ impl Game {
         self.release_pins();
     }
 
-    /// Pins keep a group's id while a spell on the stack or a combat refers to it, or while an
-    /// ability that just triggered might. Once nothing does, the pins go, and identical groups
-    /// merge into piles again.
     pub(crate) fn release_pins(&mut self) {
         if !self.stack.runs.is_empty()
             || !self.attacks.is_empty()
@@ -959,13 +879,11 @@ impl Game {
                 attached_targets.insert(target);
             }
         }
-        // A permanent that holds exiled cards stays one object (rule 610.3).
         for g in &self.exile.groups {
             if let Some(holder) = g.state.held_by {
                 attached_targets.insert(holder);
             }
         }
-        // So does a permanent that a shield chose as its source of damage (rule 609.7a).
         for g in &self.battlefield.groups {
             if self.shield_watches(g.id) {
                 attached_targets.insert(g.id);
@@ -980,30 +898,21 @@ impl Game {
         self.battlefield.merge_equal_unpinned();
     }
 
-    /// Handles a player leaving the game (rules 800.4a-m).
     pub(crate) fn player_leaves_game(&mut self, seat: usize) {
         let owner = PlayerId(seat);
 
-        // Abilities that watch for a player losing look back at the game as it was before that
-        // player's objects left (rules 603.9, 603.10f).
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::LosesGame { player: seat },
             qty: Qty::ONE,
         });
         self.collect_triggers();
-        // Rule 726.4: the monarch passes on as the player leaves.
         self.monarch_leaves_game(seat);
-        // Rule 727.4: the initiative passes on as the player leaves.
         self.initiative_leaves_game(seat);
 
         self.reveal_face_down_objects(Some(owner));
-        // Rule 800.4a, Step 1: All objects owned by that player leave the game.
         self.remove_player_objects(seat);
-        // Cards that a permanent of that player exiled "until it leaves the battlefield" come
-        // back, since that permanent left (rules 610.3c and 800.4a).
         self.release_held_exiles();
 
-        // Rule 800.4a, Step 2: Continuous effects that give that player control of any objects or players end.
         let control_effects_to_remove: Vec<crate::continuous::EffectId> = self
             .continuous_effects
             .iter()
@@ -1022,7 +931,6 @@ impl Game {
             self.bump_characteristics_generation();
         }
 
-        // Rule 800.4a, Step 3: Objects on the stack that the player controlled and that are not cards cease to exist.
         self.stack.runs.retain(|r| {
             let ctrl = match &r.state.kind {
                 ObjectKind::Ability(a) => a.controller.0,
@@ -1031,7 +939,6 @@ impl Game {
             ctrl != seat || matches!(r.state.kind, ObjectKind::Card(_))
         });
 
-        // Rule 800.4a, Step 4 & Rule 800.4c: Objects still controlled by that player (or whose default controller left) are exiled.
         let stack_to_exile: Vec<GroupId> = self
             .stack
             .runs
@@ -1076,7 +983,6 @@ impl Game {
         }
         self.bump_characteristics_generation();
 
-        // Rule 800.4e: Combat cleanup. Attackers attacking seat or permanents controlled/protected by seat are removed from combat.
         let mut attackers_removed = Vec::new();
         for a in &self.attacks {
             if a.defender_seat == seat {
@@ -1130,7 +1036,6 @@ impl Game {
             }
         }
 
-        // Rule 800.4d, 800.4f-h: Pending decisions, casts, triggers, and choices.
         self.pending_triggers.retain(|pt| pt.controller != seat);
         self.delayed_triggers.retain(|dt| dt.controller != seat);
         let granted_to_remove: Vec<GroupId> = self
@@ -1146,8 +1051,6 @@ impl Game {
         self.granted_triggers
             .retain(|gt| !granted_to_remove.contains(&gt.target));
 
-        // A choice of modes owed by the player who left is made by another player: the next
-        // opponent of the controller, or the controller when none is left (rule 800.4g).
         if matches!(
             self.pending_request,
             Some(DecisionRequest::ChooseModes { seat: s, .. }) if s == seat
@@ -1240,7 +1143,6 @@ impl Game {
             })
             .collect();
 
-        // If pending request was DeclareAttackers, remove targets belonging to the leaving player
         if let Some(DecisionRequest::DeclareAttackers {
             seat: att_seat,
             legal_attackers,
@@ -1269,12 +1171,10 @@ impl Game {
             });
         }
 
-        // Rule 800.4j: Priority passes to next alive player if active player or priority player left
         if self.active_player == seat || self.priority_player == Some(seat) {
             self.priority_player = Some(self.next_alive(seat));
         }
 
-        // Rule 800.4j: No declare attackers step occurs during a combat phase with no active player.
         if self.active_player == seat
             && matches!(self.step, Step::BeginningOfCombat | Step::DeclareAttackers)
         {
@@ -1283,7 +1183,6 @@ impl Game {
         }
     }
 
-    /// Removes every object that a player owns, when that player leaves the game (rule 800.4a).
     pub(crate) fn remove_player_objects(&mut self, seat: usize) {
         let player = &mut self.players[seat];
         player.hand.groups.clear();
@@ -1314,7 +1213,6 @@ impl Game {
 
         self.player_leaves_game(seat);
 
-        // Check victory condition
         let alive: Vec<usize> = self
             .players
             .iter()

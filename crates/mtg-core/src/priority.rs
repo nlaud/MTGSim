@@ -9,8 +9,6 @@ use mtg_ir::cost::Cost;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{CounterKind, Value};
 
-/// A card outside the hand that a seat has a way to cast: the face it is cast as, and the mana
-/// costs it may be cast for.
 struct OutsideHandCast {
     group_id: GroupId,
     card_id: String,
@@ -19,7 +17,6 @@ struct OutsideHandCast {
 }
 
 impl Game {
-    /// Whether the seat controls a legendary creature or a legendary planeswalker (rule 205.4e).
     fn controls_legendary_creature_or_walker(&self, seat: usize) -> bool {
         self.battlefield.groups.iter().any(|g| {
             g.state.controller.0 == seat && {
@@ -37,7 +34,6 @@ impl Game {
         })
     }
 
-    /// Why playing a land is not legal now, or None when it is (rule 305.1).
     fn land_play_blocker(&self, seat: usize) -> Option<CastBlock> {
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         if !(main_phase && seat == self.active_player && self.stack.runs.is_empty()) {
@@ -49,9 +45,6 @@ impl Game {
         }
     }
 
-    /// Why casting this spell face from the hand is not legal now, or None when it is
-    /// (rule 601.2). The checks run in the order of `CastBlock`, so the reason is the first
-    /// thing that stands in the way.
     fn spell_face_blocker(
         &self,
         seat: usize,
@@ -60,10 +53,7 @@ impl Game {
         face: &CardFace,
     ) -> Option<CastBlock> {
         let costs = self.face_cast_costs(seat, face);
-        // None when the card can be cast face up, so nothing else needs a look.
         let face_up_block = self.spell_blocker(seat, group_id, card_id, face, &costs)?;
-        // A morph, megamorph or disguise card may be cast face down for {3} as a 2/2 creature
-        // spell with no targets or other face characteristics (rules 708.2 and 708.4).
         if face
             .alternative_costs
             .iter()
@@ -76,8 +66,6 @@ impl Game {
         Some(face_up_block)
     }
 
-    /// The mana costs a spell face may be cast for from a zone that lets the seat cast it: its
-    /// printed cost and its alternative costs (rule 118.9).
     fn face_cast_costs(&self, seat: usize, face: &CardFace) -> Vec<ManaCost> {
         let mut costs: Vec<ManaCost> = face
             .mana_cost
@@ -88,8 +76,6 @@ impl Game {
             }))
             .cloned()
             .collect();
-        // A creature card with mutate may be cast for its mutate cost when a creature can be
-        // its target (rule 702.140a). Only such a card pays for the search for one.
         let mutate: Vec<ManaCost> = face
             .alternative_costs
             .iter()
@@ -111,9 +97,6 @@ impl Game {
         costs
     }
 
-    /// Why casting this spell face for one of `costs` is not legal now, or None when it is
-    /// (rule 601.2). The checks run in the order of `CastBlock`, so the reason is the first
-    /// thing that stands in the way.
     fn spell_blocker(
         &self,
         seat: usize,
@@ -122,13 +105,10 @@ impl Game {
         face: &CardFace,
         costs: &[ManaCost],
     ) -> Option<CastBlock> {
-        // A prohibition on casting (rule 601.3), and permission to cast as though with flash
-        // (rule 601.3b).
         let (prohibited, flash_allowed) = self.cast_permissions(seat, card_id, face);
         if prohibited {
             return Some(CastBlock::Prohibited);
         }
-        // Timing check
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let sorcery_timing = main_phase && seat == self.active_player && self.stack.runs.is_empty();
         let is_instant_speed = face.is_instant() || face.has_flash() || flash_allowed;
@@ -148,8 +128,6 @@ impl Game {
             }
         }
 
-        // A legendary instant or sorcery can only be cast by a player who controls a
-        // legendary creature or a legendary planeswalker (rule 205.4e).
         if face
             .supertypes
             .contains(&mtg_ir::card_type::SuperType::Legendary)
@@ -167,7 +145,6 @@ impl Game {
             return Some(CastBlock::NotEnoughMana);
         }
 
-        // A modal spell needs enough modes with legal targets (rule 700.2a)
         if let Some(modes) = face.modal_modes()
             && !modes.allow_repeat
             && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
@@ -181,7 +158,6 @@ impl Game {
             return Some(CastBlock::NoLegalModes);
         }
 
-        // Target check: each target must have >= 1 legal choice
         let targets = if face.modal_modes().is_some() {
             Vec::new()
         } else {
@@ -191,7 +167,6 @@ impl Game {
             return Some(CastBlock::NoLegalTargets);
         }
 
-        // Additional costs check
         for cost in &face.additional_costs {
             if let Cost::Sacrifice { filter, count } = cost
                 && !self.can_pay_sacrifice(seat, group_id, filter, count)
@@ -207,10 +182,6 @@ impl Game {
         None
     }
 
-    /// The cards outside the hand that a seat has a way to cast (rule 601.2a): a card with
-    /// flashback in its graveyard (rule 702.34a), and an Adventure card it owns that is on an
-    /// adventure in exile, as its creature (rule 715.3d). Each comes with the face it is cast
-    /// as and the mana costs it may be cast for.
     fn castable_outside_hand(&self, seat: usize) -> Vec<OutsideHandCast> {
         let mut cards = Vec::new();
         for group in &self.exile.groups {
@@ -229,8 +200,6 @@ impl Game {
                 });
             }
         }
-        // A card in exile that an effect lets this seat cast (rules 400.7h and 406.3a): a card
-        // that was exiled face down is cast for the cost of the card it is.
         for group in &self.exile.groups {
             if group.state.may_cast_by == Some(seat)
                 && let ObjectKind::Card(ref card_id) = group.state.kind
@@ -246,8 +215,6 @@ impl Game {
                 });
             }
         }
-        // A face-down card the seat exiled and may look at, when an effect lets it cast spells
-        // like it from among those cards (rule 601.3f).
         for group in &self.exile.groups {
             if group.state.face_down
                 && group.state.face_down_viewer == Some(PlayerId(seat))
@@ -255,7 +222,6 @@ impl Game {
                 && let Some(def) = self.catalog.get(card_id)
                 && !def.is_land()
             {
-                // The spell it can be cast as now, or else the first the effect allows.
                 let mut spells = self.face_down_exile_spells(seat, &def);
                 let now = spells.iter().position(|(face, cost)| {
                     self.spell_blocker(seat, group.id, card_id, face, std::slice::from_ref(cost))
@@ -272,8 +238,6 @@ impl Game {
                 }
             }
         }
-        // The copy of a prepare spell waits in exile while its permanent is prepared
-        // (rule 723.3c).
         for group in &self.exile.groups {
             if group.state.owner.0 == seat
                 && group.state.prepare_copy
@@ -289,7 +253,6 @@ impl Game {
                 });
             }
         }
-        // A commander in the command zone, for its mana cost plus its tax (rule 903.8).
         for group in &self.command.groups {
             if group.state.owner.0 == seat
                 && let Some(commander) = group.state.commander
@@ -310,8 +273,6 @@ impl Game {
                 });
             }
         }
-        // The top card of the library, when an effect lets the seat cast spells from there
-        // (rule 401.5).
         if let Some(group) = self.players[seat].library.runs.first()
             && self.has_library_top_ability(
                 seat,
@@ -329,7 +290,6 @@ impl Game {
                 costs: vec![cost.clone()],
             });
         }
-        // A card that says it may be cast from the graveyard (rule 113.6f).
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
@@ -375,8 +335,6 @@ impl Game {
                 });
             }
         }
-        // A card an effect lets the seat cast from its graveyard (rule 611.3d). A card with
-        // flashback is listed above.
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
@@ -398,15 +356,12 @@ impl Game {
         cards
     }
 
-    /// The groups of the cards outside the hand that a seat has a way to cast, whether it can
-    /// cast them now or not, so a client can show them with the hand.
     pub fn castable_outside_hand_ids(&self, seat: usize) -> Vec<GroupId> {
         let mut ids: Vec<GroupId> = self
             .castable_outside_hand(seat)
             .into_iter()
             .map(|c| c.group_id)
             .collect();
-        // A land card in the graveyard that an effect lets the seat play (rule 400.7i).
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
@@ -416,9 +371,7 @@ impl Game {
                 ids.push(group.id);
             }
         }
-        // The companion waits outside the game to be taken (rule 116.2g).
         ids.extend(self.waiting_companion(seat));
-        // A card in the graveyard whose ability works from there (rule 113.6j).
         for action in self.graveyard_activation_actions(seat) {
             if let PriorityAction::ActivateAbility { group_id, .. } = action
                 && !ids.contains(&group_id)
@@ -429,10 +382,6 @@ impl Game {
         ids
     }
 
-    /// The cards in the hand, and the cards outside it the seat has a way to cast, that
-    /// `actions` does not let the seat play or cast, each with the reason, so a client can say
-    /// why instead of guessing. A card whose faces fail for different reasons gets the reason
-    /// of the face that came closest to legal.
     pub fn blocked_cards(&self, seat: usize, actions: &[PriorityAction]) -> Vec<BlockedCard> {
         let usable = |id: GroupId| {
             actions.iter().any(|a| match a {
@@ -506,8 +455,6 @@ impl Game {
         blocked
     }
 
-    /// Why the seat cannot activate an activated ability of a permanent it controls now, or
-    /// the costs it pays with every increase and reduction (rule 602.1e) when it can.
     #[allow(clippy::too_many_arguments)]
     fn ability_blocker(
         &self,
@@ -522,7 +469,6 @@ impl Game {
     ) -> Result<Vec<Cost>, AbilityBlock> {
         use mtg_ir::ability::ActivationRestriction as R;
         let adjusted = self.activation_costs(group, costs, false);
-        // A player can't begin to activate a prohibited ability (rule 602.5).
         if self.activation_prohibited(group, false) {
             return Err(AbilityBlock::Prohibited);
         }
@@ -545,7 +491,6 @@ impl Game {
         if restrictions.contains(&R::OncePerTurn) && used {
             return Err(AbilityBlock::OncePerTurn);
         }
-        // Only one loyalty ability of a permanent each turn (rule 606.3).
         if is_loyalty && group.state.loyalty_activated_this_turn {
             return Err(AbilityBlock::OncePerTurn);
         }
@@ -578,7 +523,6 @@ impl Game {
         Ok(adjusted)
     }
 
-    /// Why one cost of an activated ability cannot be paid now, if it cannot.
     fn cost_blocker(
         &self,
         seat: usize,
@@ -638,10 +582,8 @@ impl Game {
                 }
                 true
             }
-            // Another untapped creature with power (rule 702.184a).
             Cost::Station => !self.crew_options(seat, group.id).is_empty(),
             Cost::Crew(power) => {
-                // A Vehicle can't crew itself (rule 702.122a).
                 let total_power =
                     self.crew_options(seat, group.id)
                         .iter()
@@ -694,8 +636,6 @@ impl Game {
         }
     }
 
-    /// The activated abilities of the seat's permanents that `legal_priority_actions` leaves
-    /// out, each with the reason, so the table can say why one cannot be used now.
     pub fn blocked_abilities(&self, seat: usize) -> Vec<BlockedAbility> {
         self.priority_choices(seat).1
     }
@@ -704,8 +644,6 @@ impl Game {
         self.priority_choices(seat).0
     }
 
-    /// What the seat can do with priority, and why each activated ability it cannot activate
-    /// is blocked. One pass gives both, as the checks that decide one also give the other.
     pub(crate) fn priority_choices(
         &self,
         seat: usize,
@@ -718,7 +656,6 @@ impl Game {
         let stack_empty = self.stack.runs.is_empty();
         let sorcery_time = main_phase && is_active && stack_empty;
 
-        // 1. Play Land (rule 305.1)
         if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].hand.groups {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
@@ -732,7 +669,6 @@ impl Game {
             }
         }
 
-        // A land card in the graveyard that an effect lets the seat play (rule 400.7i).
         if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].graveyard.runs {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
@@ -745,7 +681,6 @@ impl Game {
             }
         }
 
-        // 2. Cast Spell (rule 601.2)
         for group in &self.players[seat].hand.groups {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
@@ -776,8 +711,6 @@ impl Game {
             }
         }
 
-        // 2b. Cards outside the hand the seat has a way to cast: flashback (rule 702.34a) and
-        // an Adventure card on an adventure (rule 715.3d).
         for c in self.castable_outside_hand(seat) {
             if self
                 .spell_blocker(seat, c.group_id, &c.card_id, &c.face, &c.costs)
@@ -789,7 +722,6 @@ impl Game {
             }
         }
 
-        // 2c. The companion, a special action (rule 116.2g).
         if let Some(companion) = self.waiting_companion(seat)
             && self.companion_action_legal(seat, companion)
         {
@@ -798,13 +730,10 @@ impl Game {
             });
         }
 
-        // 2d. Special actions: unlocking a door and turning a permanent face up.
         actions.extend(self.unlock_actions(seat));
         actions.extend(self.face_up_actions(seat));
-        // 2d. Special actions of cards and permanents (rules 116.2d, 116.2e).
         actions.extend(self.special_action_choices(seat));
 
-        // 3. Activate non-mana ability (rule 602, 606)
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
                 continue;
@@ -823,7 +752,6 @@ impl Game {
                     continue;
                 };
 
-                // A loyalty ability is never a mana ability, whatever it produces (rule 605.1a).
                 let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
                 if *is_mana_ability && !is_loyalty {
                     continue;
@@ -857,16 +785,13 @@ impl Game {
             }
         }
 
-        // 3b. Abilities of cards in the graveyard (rule 113.6j)
         actions.extend(self.graveyard_activation_actions(seat));
 
-        // 4. Activate mana ability (rule 605)
         actions.extend(self.mana_ability_actions(seat));
 
         (actions, blocked)
     }
 
-    /// The mana abilities the player can activate now (rule 605), also while paying a cost.
     pub fn mana_ability_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
         for group in &self.battlefield.groups {
@@ -968,8 +893,6 @@ impl Game {
     }
 }
 
-/// How many of a pile can activate an ability at once. A pile has only one granting object to
-/// sacrifice, so its members then activate one at a time (rule 201.5a).
 fn activation_qty(costs: &[Cost], group: &crate::object::Group) -> crate::qty::Qty {
     if costs.contains(&Cost::SacrificeGranter) {
         crate::qty::Qty::ONE
@@ -995,7 +918,6 @@ impl Game {
                 if self.consecutive_passes >= alive {
                     self.consecutive_passes = 0;
 
-                    // Rule 117.4: If the stack is not empty, the top object resolves!
                     if !self.stack.runs.is_empty() {
                         self.resolve_top_of_stack();
                         self.release_pins();
@@ -1017,7 +939,6 @@ impl Game {
                             return Ok(());
                         }
                     } else {
-                        // Stack is empty: advance to next step
                         for p in &mut self.players {
                             p.mana_pool.empty();
                         }
@@ -1032,7 +953,6 @@ impl Game {
                             self.check_step_triggers(self.step);
                             self.priority_player = Some(self.active_player);
                         } else if let Some(offer) = self.offer_step_skip() {
-                            // The step ends once its next one is settled (rule 614.10).
                             self.pending_request = Some(offer);
                         } else {
                             self.go_to_next_step();

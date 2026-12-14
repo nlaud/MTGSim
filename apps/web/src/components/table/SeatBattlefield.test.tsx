@@ -23,7 +23,6 @@ describe('SeatBattlefield', () => {
     const { container } = render(<SeatBattlefield {...defaultProps} playerCount={2} />);
     const seatEl = container.querySelector('.seat');
     expect(seatEl).toBeInTheDocument();
-    // 2-seat layout renders traditional who and separate zones outside who
     expect(container.querySelector('.who')).toBeInTheDocument();
     expect(container.querySelector('.seat-header')).not.toBeInTheDocument();
     expect(container.querySelector('.zones')).toBeInTheDocument();
@@ -34,9 +33,7 @@ describe('SeatBattlefield', () => {
     const header = container.querySelector('.seat-header');
     expect(header).toBeInTheDocument();
     expect(header).toHaveClass('who');
-    // Zones (library & graveyard) are inside seat-header
     expect(header?.querySelector('.zones')).toBeInTheDocument();
-    // The commander parts of the header have their slots
     expect(header?.querySelector('.seat-commander-damage')).toBeInTheDocument();
     expect(header?.querySelector('.seat-command-zone')).toBeInTheDocument();
   });

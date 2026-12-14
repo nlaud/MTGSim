@@ -1,6 +1,3 @@
-//! The bots answer every request of a four seat Commander game with a legal decision, cast their
-//! commanders from the command zone and take their companions (rules 903.8 and 116.2g).
-
 use mtg_core::SeatDeck;
 use mtg_core::decision::{Decision, DecisionRequest};
 use mtg_core::game::Game;
@@ -10,7 +7,6 @@ use mtg_core::{Qty, check_game_invariants};
 use mtg_sim::bot::{Bot, BotContext, HeuristicBot, RandomBot, candidate_decisions, is_legal};
 use mtg_sim::workload::Workload;
 
-/// The first id of the deck whose cards are not lands, taken out of the deck.
 fn take_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> String {
     let position = deck
         .iter()
@@ -27,7 +23,6 @@ fn take_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> S
     deck.remove(position)
 }
 
-/// Removes and returns all copies of the `skip`-th non-land card from `deck` so it obeys 903.11a.
 fn take_unique_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> String {
     let id = take_spell(deck, game_catalog, skip);
     deck.retain(|card| card != &id);

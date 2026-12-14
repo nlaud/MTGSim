@@ -1,13 +1,3 @@
-//! Plans how to pay a mana cost from a mana pool and untapped mana sources (rules 106, 601.2g-h).
-//!
-//! Every mana symbol of the cost is a pip that accepts a set of colors.
-//! Every mana in the pool, and every mana that an untapped source can add, is a unit.
-//! A payment is a matching that gives each pip its own unit, found with augmenting paths.
-//! The search tries units in order of preference: mana already in the pool, then sources that
-//! make the fewest colors, then sources that the caller wants to keep untapped.
-//! Counted groups add at most as many units as the cost has pips, so a pile of a million lands
-//! costs no more than a pile of ten.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::*;
 use crate::mana_pool::ManaPool;
@@ -16,17 +6,13 @@ use crate::qty::Qty;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::ManaRestriction;
 
-/// The permanent that a mana ability came from, and how it was used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManaSourceTap {
     pub source: GroupId,
-    /// How many permanents of the pile were tapped for mana.
     pub tapped: Qty,
-    /// The source is snow, so its mana is snow mana (rule 107.4h).
     pub snow: bool,
 }
 
-/// The six kinds of mana, with colorless last.
 const ALL_KINDS: [ManaColor; 6] = [
     ManaColor::White,
     ManaColor::Blue,
@@ -36,54 +22,40 @@ const ALL_KINDS: [ManaColor; 6] = [
     ManaColor::Colorless,
 ];
 
-/// What one activation of a mana source adds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SourceMana {
-    /// Fixed symbols, such as {G} or {C}{C}.
     Fixed(ManaCost),
-    /// `amount` mana, each of a color the player chooses from `options`.
     Choice {
         amount: u32,
         options: Vec<ManaColor>,
     },
 }
 
-/// A group of identical untapped mana sources.
 #[derive(Clone, Debug)]
 pub struct ManaSource {
     pub group: GroupId,
     pub qty: Qty,
     pub mana: SourceMana,
-    /// The colors that this source makes only as mana with a spending limit (rule 106.6).
     pub limits: Vec<(ManaColor, ManaRestriction)>,
-    /// Tap this source only when nothing else can pay, for example because a spell targets it.
     pub keep_untapped: bool,
-    /// The source is a snow permanent, so its mana is snow mana (rule 107.4h).
     pub snow: bool,
 }
 
-/// One activation of one object of a source group, with the mana it adds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tap {
     pub group: GroupId,
-    /// Each mana with the spending limit that it may have.
     pub mana: Vec<(ManaColor, Option<ManaRestriction>)>,
 }
 
-/// How to pay a cost: mana spent from the pool, and sources to activate first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PaymentPlan {
-    /// Mana of each kind taken from the pool, in the order of `ALL_KINDS`.
     pub from_pool: [u32; 6],
     pub taps: Vec<Tap>,
-    /// Life paid for Phyrexian symbols that mana does not pay (rule 107.4f).
     pub life: u32,
-    /// Snow mana taken from the pool for {S} symbols.
     pub snow_from_pool: u32,
 }
 
 impl PaymentPlan {
-    /// The mana taken from the pool, as pairs of a kind and an amount.
     pub fn pool_spend(&self) -> impl Iterator<Item = (ManaColor, u32)> + '_ {
         ALL_KINDS
             .iter()
@@ -93,11 +65,9 @@ impl PaymentPlan {
     }
 }
 
-/// Where a unit of mana comes from.
 #[derive(Clone, Copy, Debug)]
 enum UnitOrigin {
     Pool,
-    /// The object with this index among all activations, and the unit's place in its mana.
     Activation(usize, usize),
 }
 
@@ -108,18 +78,13 @@ struct Unit {
     snow: bool,
 }
 
-/// Life paid for each Phyrexian symbol that is not paid with mana (rule 107.4f).
 pub(crate) const PHYREXIAN_LIFE: u32 = 2;
 
-/// Finds a way to pay `cost`, or `None` when the pool and the sources together cannot.
-/// A Phyrexian symbol is paid with mana of its color when the rest of the cost still can be
-/// paid, and with 2 life when it cannot (rule 107.4f).
 pub fn plan_payment(
     pool: &ManaPool,
     sources: &[ManaSource],
     cost: &ManaCost,
 ) -> Option<PaymentPlan> {
-    // Snow mana already in the pool pays {S} symbols first (rule 107.4h).
     if cost.snow > 0 && pool.snow.is_positive() {
         let used = pool
             .snow
@@ -188,7 +153,6 @@ fn plan_payment_plain(
     let cap = pips.len();
 
     let mut units: Vec<Unit> = Vec::new();
-    // Colorless pool mana first, so that generic costs spend it before colored mana.
     for kind in [ManaColor::Colorless].iter().chain(ManaColor::FIVE.iter()) {
         let have = pool_amount(pool, *kind).min(cap);
         for _ in 0..have {
@@ -200,7 +164,6 @@ fn plan_payment_plain(
         }
     }
 
-    // Activations: mana with a spending limit first, then the most specific sources.
     let mut ordered: Vec<&ManaSource> = sources.iter().collect();
     ordered.sort_by_key(|s| (s.keep_untapped, s.limits.is_empty(), color_count(&s.mana)));
     let mut activations: Vec<(&ManaSource, Vec<Vec<ManaColor>>)> = Vec::new();
@@ -263,8 +226,6 @@ fn plan_payment_plain(
     Some(plan)
 }
 
-/// The part of `cost` that the mana in `pool` cannot pay, as a cost of its own. Colored and
-/// hybrid symbols take pool mana first, so leftover mana goes to the generic part.
 pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
     let pips = pips_of(cost);
     let mut units = Vec::new();
@@ -298,13 +259,11 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
     unpaid
 }
 
-/// One mana symbol of a cost.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Pip {
     Exact(ManaColor),
     Hybrid(ManaColor, ManaColor),
     Generic,
-    /// A snow symbol: only mana of a snow source pays it.
     Snow,
 }
 
@@ -317,7 +276,6 @@ impl Pip {
         }
     }
 
-    /// The kind that a unit with these kinds pays this pip with.
     pub(crate) fn pick(self, kinds: &[ManaColor]) -> ManaColor {
         kinds
             .iter()
@@ -327,7 +285,6 @@ impl Pip {
     }
 }
 
-/// The pips of a cost, most constrained first. X is paid as zero.
 pub(crate) fn pips_of(cost: &ManaCost) -> Vec<Pip> {
     let mut pips = Vec::new();
     for kind in ALL_KINDS {
@@ -347,8 +304,6 @@ pub(crate) fn pips_of(cost: &ManaCost) -> Vec<Pip> {
     pips
 }
 
-/// Kuhn's augmenting path matching from pips to units.
-/// Returns the unit index for each pip, or `None` when some pip cannot be paid.
 fn match_pips(pips: &[Pip], units: &[Unit]) -> Option<Vec<usize>> {
     let mut owner: Vec<Option<usize>> = vec![None; units.len()];
     for pip in 0..pips.len() {
@@ -391,7 +346,6 @@ fn augment(
     false
 }
 
-/// The units of mana that fixed symbols such as {G} or {C}{C} add.
 pub(crate) fn fixed_mana_units(mana: &ManaCost) -> Vec<Vec<ManaColor>> {
     let mut units = Vec::new();
     for kind in ALL_KINDS {
@@ -408,7 +362,6 @@ pub(crate) fn fixed_mana_units(mana: &ManaCost) -> Vec<Vec<ManaColor>> {
     units
 }
 
-/// The units that one activation of a source adds, as the kinds each unit can be.
 fn activation_units(mana: &SourceMana) -> Vec<Vec<ManaColor>> {
     match mana {
         SourceMana::Fixed(cost) => fixed_mana_units(cost),
@@ -421,7 +374,6 @@ fn activation_units(mana: &SourceMana) -> Vec<Vec<ManaColor>> {
     }
 }
 
-/// The kinds of mana that one activation of a source can add.
 fn kinds_of(mana: &SourceMana) -> Vec<ManaColor> {
     match mana {
         SourceMana::Fixed(cost) => ALL_KINDS
@@ -444,13 +396,9 @@ fn adds_one_mana(mana: &SourceMana) -> bool {
     }
 }
 
-/// What a permanent adds when it is tapped for mana once, from its mana abilities and their
-/// limits. Abilities that each add one mana become one choice between all their colors, and else
-/// the first ability counts. The second value has the colors that only limited mana has.
 pub(crate) fn combine_mana_abilities(
     mut abilities: Vec<(SourceMana, Option<ManaRestriction>)>,
 ) -> Option<(SourceMana, Vec<(ManaColor, ManaRestriction)>)> {
-    // Most sources have one mana ability without a limit.
     if let [(_, None)] = abilities.as_slice() {
         return abilities.pop().map(|(mana, _)| (mana, Vec::new()));
     }
@@ -459,7 +407,6 @@ pub(crate) fn combine_mana_abilities(
     }
     let mut options: Vec<ManaColor> = Vec::new();
     let mut limits = Vec::new();
-    // Mana without a limit first: a color that it has needs no limited mana.
     abilities.sort_by_key(|(_, restriction)| restriction.is_some());
     for (mana, restriction) in &abilities {
         for color in kinds_of(mana) {
@@ -498,10 +445,6 @@ fn pool_amount(pool: &ManaPool, kind: ManaColor) -> usize {
 }
 
 impl Game {
-    /// Adds the mana that a mana ability makes. It goes through the effects that change how
-    /// much mana is made, and abilities that look for a permanent tapped for mana see it
-    /// (rules 106.12a and 106.12b). Those effects only multiply, so their order never matters
-    /// and nobody is asked for it.
     pub(crate) fn produce_mana(
         &mut self,
         seat: usize,
@@ -525,7 +468,6 @@ impl Game {
         self.execute_final_event(event);
     }
 
-    /// Whether a permanent is a snow permanent, so that its mana is snow mana (rule 107.4h).
     pub(crate) fn is_snow_permanent(&self, group: &crate::object::Group) -> bool {
         self.with_characteristics(group, |chars| {
             chars
@@ -575,7 +517,6 @@ impl Game {
             return self.finish_paid_action(*paid);
         }
 
-        // Life an additional cost of the spell asks for (rule 119.4).
         if pending.activation.is_none() {
             self.note_spell_mana_spent(seat, spent);
             if let Some(state) = &spell
@@ -627,7 +568,6 @@ impl Game {
         validate_color_choices(&choices, &options, &amount, mode)?;
         let restriction = self.color_choice_restriction.take();
         match self.color_choice_source.take() {
-            // The colors of a mana ability: the mana it makes is an event (rule 106.12b).
             Some(tap) => {
                 let mana = choices
                     .iter()
@@ -658,14 +598,12 @@ impl Game {
             .push(Decision::ChooseColorChoice { choices });
         self.pending_request = self.pending_after_color.take().map(|r| *r);
         if self.pending_request.is_some() {
-            // Restored PayUnless / PayWard after choosing mana colors (rule 608.2g).
         } else if self.pending_cast.is_some() {
             self.continue_payment()?;
         } else if let Some(ref res) = self.pending_resolution {
             if res.context.pending_die_roll.is_some() {
                 self.resume_die_roll_after_mana();
             } else {
-                // The spell that asked goes on with its next effect.
                 self.continue_resolution();
                 self.release_pins();
             }
@@ -731,7 +669,6 @@ mod tests {
 
     #[test]
     fn augmenting_paths_fix_a_greedy_choice() {
-        // {W/U}{U}: a greedy match could spend the only blue on the hybrid pip.
         let tricky = ManaCost {
             blue: 1,
             hybrid: vec![(ManaColor::White, ManaColor::Blue)],

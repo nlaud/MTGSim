@@ -2,13 +2,9 @@ import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
 interface OptionalAbilityDialogProps {
-  /** The name of the card with the "you may" ability. */
   sourceName?: string | undefined;
-  /** The spell or ability that asks, with its rules text. */
   ability?: AskerText | undefined;
-  /** The question is about the step that would begin now, not a resolving ability. */
   skipsStep?: boolean | undefined;
-  /** Says whether to do what the ability offers. */
   onAnswer: (accept: boolean) => void;
 }
 
@@ -17,10 +13,6 @@ function question(sourceName: string | undefined, skipsStep: boolean): string {
   return sourceName ? `Do what ${sourceName} says?` : 'Do it?';
 }
 
-/**
- * Asks whether to do what a "you may" ability offers (rule 603.5), or whether to skip a step
- * that a permanent lets its controller skip (rule 614.10b).
- */
 export function OptionalAbilityDialog({
   sourceName,
   ability,

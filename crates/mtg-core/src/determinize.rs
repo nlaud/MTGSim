@@ -1,15 +1,9 @@
-//! Hidden-information sampling for search.
-
 use crate::game::*;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::rng::Rng;
 
 impl Game {
-    /// Determinizes the game state from the perspective of `seat`:
-    /// keeps everything visible in `seat_view(seat)`, and redeals every hidden card
-    /// (other seats' hands, all library orders) from the pool of unseen cards for that seat's owner,
-    /// preserving the exact count of each zone.
     pub fn determinize(&self, seat: usize, rng: &mut Rng) -> Game {
         let mut det = self.clone();
         if seat >= det.players.len() {

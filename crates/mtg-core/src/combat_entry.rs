@@ -1,11 +1,3 @@
-//! Creatures that join combat without being declared, and attackers that reselect what they
-//! attack (rules 506.3, 508.4 and 508.7).
-//!
-//! An effect that puts a creature onto the battlefield attacking records it here. Once the
-//! effect has finished, its controller chooses what it attacks when there is a choice, and the
-//! creature becomes an attacking creature. A creature that cannot be one stays on the
-//! battlefield and is never considered attacking.
-
 use crate::combat::{AttackDeclaration, AttackTarget};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
@@ -17,16 +9,12 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, CombatEntry, DefenderSpec};
 use mtg_ir::obj_ref::{ObjRef, PlayerRef};
 
-/// What a creature that waits to join combat will do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingCombat {
-    /// It becomes an attacking creature. `fixed` is the defender the effect names.
     Attack { fixed: Option<AttackTarget> },
-    /// Its controller reselects what it attacks (rule 508.7).
     Reselect,
 }
 
-/// A creature waiting for its controller to choose what it attacks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingCombatEntry {
     pub group: GroupId,
@@ -35,7 +23,6 @@ pub struct PendingCombatEntry {
 }
 
 impl Game {
-    /// Whether the game is in a step of the combat phase after attackers are declared.
     fn combat_in_progress(&self) -> bool {
         matches!(
             self.step,
@@ -47,8 +34,6 @@ impl Game {
         )
     }
 
-    /// Whether a battlefield group can be an attacking or blocking creature now: it is a
-    /// creature that is not a battle (rule 506.3a and 506.3f).
     fn can_join_combat(&self, gid: GroupId) -> bool {
         let Some(group) = self.battlefield.find(gid) else {
             return false;
@@ -58,7 +43,6 @@ impl Game {
             && !chars.card_types.contains(&CardType::Battle)
     }
 
-    /// The seat that is defending when `target` is attacked (rule 508.5).
     pub(crate) fn defender_seat_of(&self, target: AttackTarget) -> Option<usize> {
         match target {
             AttackTarget::Player(seat) => Some(seat),
@@ -70,8 +54,6 @@ impl Game {
         }
     }
 
-    /// The defending player of a permanent: the player it attacks, or attacked before it left
-    /// combat (rule 508.5).
     pub(crate) fn defending_player_of(
         &self,
         obj: &ObjRef,
@@ -122,7 +104,6 @@ impl Game {
         }
     }
 
-    /// The groups an effect puts into combat, with how many of each.
     fn combat_entry_groups(
         &self,
         object: &Affected,
@@ -154,7 +135,6 @@ impl Game {
             .collect()
     }
 
-    /// Puts permanents into combat as an effect says (rules 506.3, 508.4).
     pub(crate) fn execute_enter_combat(
         &mut self,
         object: &Affected,
@@ -176,7 +156,6 @@ impl Game {
                     } else {
                         gid
                     };
-                    // Rule 506.3b: only a creature of the attacking player attacks.
                     let Some(group) = self.battlefield.find(gid) else {
                         continue;
                     };
@@ -190,8 +169,6 @@ impl Game {
                         DefenderSpec::Choose => None,
                         DefenderSpec::Player(player) => {
                             let seats = self.eval_context_player(player, controller, context);
-                            // Rules 506.3c, 508.4a and 508.4b: a player who left the game is
-                            // not attacked, and neither is the attacking player.
                             match seats.first() {
                                 Some(&seat)
                                     if seat != self.active_player && !self.players[seat].lost =>
@@ -219,8 +196,6 @@ impl Game {
                         continue;
                     };
                     let seat = self.effective_controller(group);
-                    // Rule 506.3e: it blocks an attacker that attacks its controller, a
-                    // planeswalker they control or a battle they protect.
                     let attacked = self
                         .attacks
                         .iter()
@@ -239,8 +214,6 @@ impl Game {
         }
     }
 
-    /// Lets the controller of the named attacking creatures reselect what they attack
-    /// (rule 508.7).
     pub(crate) fn execute_reselect_attack(
         &mut self,
         target: &Affected,
@@ -266,10 +239,6 @@ impl Game {
         }
     }
 
-    /// What a creature of `seat` can attack: the opponents still in the game, their
-    /// planeswalkers and the battles they protect. Without the option to attack several
-    /// players, the choice stays with the defending player of the attackers already declared
-    /// (rules 506.2a and 508.7d).
     fn attack_options(&self, seat: usize, locked_to: Option<usize>) -> Vec<AttackTarget> {
         let single = if self.config.attack_multiple_players {
             None
@@ -301,8 +270,6 @@ impl Game {
         options
     }
 
-    /// Settles the creatures that wait to join combat: asks their controller what they attack
-    /// when there is a choice. Returns true when something changed or a request is pending.
     pub(crate) fn settle_combat_entries(&mut self) -> bool {
         let mut changed = false;
         while let Some(entry) = self.pending_combat_entries.first().cloned() {
@@ -351,7 +318,6 @@ impl Game {
         changed
     }
 
-    /// Makes the creatures of an entry attack `target`.
     fn apply_attack_target(&mut self, entry: PendingCombatEntry, target: AttackTarget) {
         let Some(defender_seat) = self.defender_seat_of(target) else {
             return;
@@ -386,7 +352,6 @@ impl Game {
                 )));
             }
             PendingCombat::Reselect => {
-                // The attacker stays an attacker; only what it attacks changes (rule 508.7a).
                 if let Some(declaration) = self
                     .attacks
                     .iter_mut()
@@ -399,7 +364,6 @@ impl Game {
         }
     }
 
-    /// The controller's choice of what a creature attacks (rules 508.4 and 508.7).
     pub(crate) fn apply_choose_attack_target(
         &mut self,
         target: AttackTarget,
@@ -426,8 +390,6 @@ impl Game {
         Ok(())
     }
 
-    /// The generic mana each creature costs to attack `target`: the sum of what the permanents
-    /// of the defending player ask (rules 508.1h to 508.1j).
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> u32 {
         let Some(defender) = self.defender_seat_of(target) else {
             return 0;
@@ -453,10 +415,6 @@ impl Game {
             .fold(0u32, u32::saturating_add)
     }
 
-    /// Pays the cost of attacking with these creatures as they are declared. The total is fixed
-    /// once the attackers and their defenders are chosen (rule 508.1h), and a declaration the
-    /// player cannot pay for is illegal (rule 508.1). Returns false while the player still has to
-    /// pay.
     pub(crate) fn pay_attack_costs(
         &mut self,
         attacks: &[(GroupId, Qty, AttackTarget)],
@@ -492,7 +450,6 @@ impl Game {
             attacks: attacks.to_vec(),
         };
         let paid = self.pay_for_action(seat, &cost, action);
-        // While the player pays by hand, the attackers stay reserved.
         if !matches!(paid, Ok(false)) {
             self.declaring_attackers.clear();
         }
@@ -503,7 +460,6 @@ impl Game {
         })
     }
 
-    /// The defending player named by a player reference, for effects that refer to one.
     pub(crate) fn defending_player_ref(
         &self,
         pref: &PlayerRef,
@@ -519,8 +475,6 @@ impl Game {
         }
     }
 
-    /// The generic mana each blocking creature costs, summed over every permanent that asks
-    /// for one (rules 509.1d to 509.1f).
     pub(crate) fn block_tax(&self) -> u32 {
         self.battlefield
             .groups
@@ -535,9 +489,6 @@ impl Game {
             .fold(0u32, u32::saturating_add)
     }
 
-    /// Pays the cost of blocking with `count` creatures as they are declared. A declaration
-    /// the player cannot pay for is illegal (rule 509.1). Returns false while the player still has
-    /// to pay.
     pub(crate) fn pay_block_costs(
         &mut self,
         seat: usize,

@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
-/** How long a picked part takes to fly back onto its pile and turn back with it. */
 export const PART_RETURN_MS = 320;
 
 interface ShownPart {
@@ -21,12 +20,6 @@ const partsIn = (root: HTMLElement) =>
 const restOf = (root: HTMLElement, group: string) =>
   root.querySelector<HTMLElement>(`.bf-tile[data-group-id="${group}"]:not([data-part])`);
 
-/**
- * A part of a pile picked to attack or block, then put back before the declaration, flies
- * back onto the rest of its pile and turns as the pile does. Without this the part would
- * vanish and the pile would only grow. A part that leaves because the declaration went out
- * becomes a group of its own instead, so it is left alone: its pile does not grow back.
- */
 export function usePartReturn(rootRef: RefObject<HTMLElement | null>): void {
   const shown = useRef(new Map<string, ShownPart>());
   const restQty = useRef(new Map<string, bigint>());
@@ -40,7 +33,6 @@ export function usePartReturn(rootRef: RefObject<HTMLElement | null>): void {
       const group = key.split('|')[0] ?? '';
       const rest = restOf(root, group);
       const grew = rest ? BigInt(rest.dataset.qty ?? '0') - (restQty.current.get(group) ?? 0n) : 0n;
-      // A pile that keeps its group when it attacks or blocks is the declaration, not a return.
       if (!rest || rest.dataset.engaged || grew < part.qty) continue;
       flyBack(part, rest);
     }
@@ -53,7 +45,6 @@ export function usePartReturn(rootRef: RefObject<HTMLElement | null>): void {
   });
 }
 
-/** Flies a copy of the part that left from where it was onto its pile, turning to match. */
 function flyBack(part: ShownPart, rest: HTMLElement): void {
   const rot = part.el.querySelector('.rot');
   const restRot = rest.querySelector('.rot');
@@ -68,7 +59,6 @@ function flyBack(part: ShownPart, rest: HTMLElement): void {
   const card = rot.cloneNode(true) as HTMLElement;
   for (const layer of card.querySelectorAll('.ly')) layer.remove();
   ghost.appendChild(card);
-  // The copy keeps the part's place, measured before the part left, and its turn.
   const start = part.el.classList.contains('tapped') ? '90deg' : '0deg';
   const end =
     getComputedStyle(restRot).rotate === 'none' ? '0deg' : getComputedStyle(restRot).rotate;

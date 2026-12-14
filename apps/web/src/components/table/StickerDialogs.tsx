@@ -6,16 +6,10 @@ import { describeSticker } from './stickerText';
 import { TableDialog } from './TableDialog';
 
 export interface StickerSheetDialogProps {
-  /** The stickers of the player's sheet that fit and are not on an object yet. */
   options: StickerOption[];
-  /** The number of ticket counters the player has. */
   onConfirm: (stickerId: number) => void;
 }
 
-/**
- * The player's sticker sheet. The player picks a sticker here, then clicks the permanent
- * that gets it on the table (rule 123.3).
- */
 export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogProps) {
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -88,14 +82,11 @@ export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogPro
 }
 
 export interface StickerPositionDialogProps {
-  /** The sticker that goes on the permanent. */
   sticker: StickerDef;
-  /** The name the permanent gets for each position of the word. */
   names: string[];
   onConfirm: (position: number) => void;
 }
 
-/** Asks where the word of a name sticker goes in the name (rule 123.6a). */
 export function StickerPositionDialog({ sticker, names, onConfirm }: StickerPositionDialogProps) {
   const [selected, setSelected] = useState<number | null>(null);
 

@@ -1,17 +1,9 @@
-//! Effects that make several players choose in turn (rules 101.4, 701.9, 701.21).
-//!
-//! "Each player discards" and "each player sacrifices" make the players choose one after the
-//! other, starting with the active player.
-//! The choices wait in a queue on the resolution context; a choice that needs an answer stops
-//! the spell, and the answer lets the queue go on.
-
 use crate::decision::DecisionRequest;
 use crate::game::Game;
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use mtg_ir::Filter;
 
-/// One player's choice that waits for its turn.
 #[derive(Clone, Debug, PartialEq)]
 pub enum QueuedChoice {
     Discard {
@@ -23,12 +15,10 @@ pub enum QueuedChoice {
         filter: Filter,
         count: Qty,
     },
-    /// A card from outside the game (rule 108.3b).
     OutsideCard {
         seat: usize,
         filter: Filter,
     },
-    /// A sticker to put on a permanent (rule 123.3).
     Sticker {
         seat: usize,
         class: mtg_ir::sticker::StickerClass,
@@ -37,7 +27,6 @@ pub enum QueuedChoice {
 }
 
 impl Game {
-    /// The seats in turn order, starting with the active player (rule 101.4).
     pub(crate) fn apnap_order(&self, mut seats: Vec<usize>) -> Vec<usize> {
         let n = self.players.len().max(1);
         let active = self.active_player;
@@ -46,7 +35,6 @@ impl Game {
         seats
     }
 
-    /// Carries out the waiting choices until one needs an answer or none are left.
     pub(crate) fn run_queued_choices(&mut self, context: &mut ResolutionContext) {
         while !context.queued_choices.is_empty() {
             let choice = context.queued_choices.remove(0);

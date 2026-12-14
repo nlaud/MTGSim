@@ -2,7 +2,4 @@
 import type { GroupId } from "./GroupId";
 import type { PlayerId } from "./PlayerId";
 
-/**
- * A target chosen when casting a spell or activating an ability.
- */
 export type TargetChoice = { "kind": "object", "value": GroupId } | { "kind": "player", "value": PlayerId };

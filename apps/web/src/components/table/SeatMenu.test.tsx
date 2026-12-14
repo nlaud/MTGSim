@@ -20,7 +20,6 @@ describe('SeatMenu', () => {
     const menuButton = screen.getByRole('button', { name: 'Menu for Seat 1' });
     expect(menuButton).toHaveAttribute('aria-expanded', 'false');
 
-    // Click to open
     fireEvent.click(menuButton);
     expect(menuButton).toHaveAttribute('aria-expanded', 'true');
 

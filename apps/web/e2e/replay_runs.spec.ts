@@ -10,11 +10,9 @@ const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 const RUN_NAME = 'e2e-run';
 const DECK_NAME = 'Run Replay Deck';
 const SEAT_COUNTS = [2, 3, 4];
-/** The pack holds the three games (2, 3 and 4 seats) this many times: game n has n % 3 + 2 seats. */
 const REPEAT = 40;
 const GAMES = SEAT_COUNTS.length * REPEAT;
 
-/** Plays a game on the server with passes only and returns its replay as a JSON file. */
 async function playReplay(
   serverUrl: string,
   serverDir: string,
@@ -88,8 +86,6 @@ test.describe('Runs and packs in the replay viewer', () => {
     for (const seats of SEAT_COUNTS)
       files.push(await playReplay(serverUrl, serverDir, request, seats, 30));
 
-    // The fixture tool packs the games: a run folder in the server's runs folder, and one
-    // pack file to upload. The folder has no summary, like a run that ended before it wrote one.
     const runDir = path.join(serverDir, 'runs', RUN_NAME);
     fs.rmSync(runDir, { recursive: true, force: true });
     fs.mkdirSync(runDir, { recursive: true });
@@ -122,7 +118,6 @@ test.describe('Runs and packs in the replay viewer', () => {
     const rows = page.locator('tr[data-game]');
     await expect(rows).toHaveCount(50);
     await expect(page.locator('.pager-count')).toContainText(`1 - 50 of ${GAMES.toString()}`);
-    // Game 0 has 2 seats and game 1 has 3: the header shows the widest count of the run.
     await expect(rows.first()).toContainText('#0');
     await shot(page, 'runs-02-game-list.png');
 
@@ -132,7 +127,6 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.getByRole('button', { name: 'Previous' }).click();
     await expect(rows.first()).toContainText('#0');
 
-    // Winner: seat 1 wins the games whose number is 0 mod the seat count.
     await page.getByLabel('Winner', { exact: true }).selectOption('0');
     await expect(page.locator('.pager-count')).not.toContainText(`of ${GAMES.toString()}`);
     const total = async () => {
@@ -171,7 +165,6 @@ test.describe('Runs and packs in the replay viewer', () => {
   });
 
   test('a deep link opens a 3 seat game and steps through it from each seat', async ({ page }) => {
-    // Game 1 is the 3 seat game.
     await page.goto(`/replays?run=${RUN_NAME}&game=1`);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.table-screen[data-seats="3"]')).toBeVisible();
@@ -190,12 +183,10 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.locator('.replay-perspective-select').selectOption('full');
     await shot(page, 'runs-05-deep-link-3-seats.png');
 
-    // Take over continues the game by hand.
     await page.getByRole('button', { name: 'Take over here' }).click();
     await expect(page).toHaveURL(/\/\?game=/);
     await expect(page.locator('.table-screen[data-seats="3"]')).toBeVisible({ timeout: 10000 });
 
-    // Back from the game goes to the list of the run.
     await page.goto(`/replays?run=${RUN_NAME}&game=1`);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
     await page.getByRole('button', { name: 'Back to the games' }).click();

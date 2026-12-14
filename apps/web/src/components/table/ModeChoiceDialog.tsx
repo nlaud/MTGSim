@@ -6,33 +6,20 @@ import { pawprintsLeft, pawprintsUsed } from './modeChoice';
 import { TableDialog } from './TableDialog';
 
 interface ModeChoiceDialogProps {
-  /** What each mode does, in the order the card lists them. */
   modes: string[];
   minModes: number;
   maxModes: number;
-  /** The modes with a legal target; the others cannot be chosen (rules 700.2a, 601.2c). */
   legalModes?: number[] | undefined;
-  /** The name of the spell or ability that has the modes. */
   sourceName?: string | undefined;
-  /** The same mode may be chosen more than once (rule 700.2d). */
   allowRepeat?: boolean | undefined;
-  /** The most pawprint symbols the chosen modes add up to (rule 700.2i). */
   pawprintBudget?: number | null | undefined;
-  /** The pawprint symbols of each mode, empty when no mode has any. */
   modePawprints?: number[] | undefined;
-  /** The mana each mode adds to the cost of the spell, empty when none does (rule 700.2h). */
   modeCosts?: string[] | undefined;
-  /** Says that the player chooses for another player's ability (rule 700.2e). */
   chooserNote?: string | undefined;
   onConfirm: (modes: number[]) => void;
-  /** Stops casting the spell. */
   onCancel?: (() => void) | undefined;
 }
 
-/**
- * Asks which modes of a modal spell or ability to use (rule 700.2). The game waits for the
- * answer, so the dialog can only be left by cancelling the cast.
- */
 export function ModeChoiceDialog({
   modes,
   minModes,
@@ -70,7 +57,6 @@ export function ModeChoiceDialog({
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    // The modes of a card are used in the order it lists them (rule 700.2d).
     if (ready) onConfirm([...picked].sort((a, b) => a - b));
   };
 

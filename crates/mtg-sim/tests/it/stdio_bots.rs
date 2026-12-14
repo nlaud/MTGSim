@@ -1,5 +1,3 @@
-//! Stdio bots: an outside process plays seats through the line protocol.
-
 use crate::common;
 
 use common::{balanced_deck, catalog_for, setup_test_environment};
@@ -53,7 +51,6 @@ fn a_stdio_bot_plays_a_two_seat_game() {
         record.seats
     );
     assert!(record.decisions > 20);
-    // The line protocol keeps in step, so the process is not replaced by engine fallbacks.
     assert!(
         record.seats[0].refused_decisions * 4 < record.decisions,
         "{} of {} decisions refused",
@@ -78,7 +75,6 @@ fn stdio_bots_play_a_three_seat_game() {
 
 #[test]
 fn a_crashing_stdio_bot_is_refused_and_the_game_goes_on() {
-    // The process ends at once, so every decision of its seat is refused and replaced.
     let bots: Vec<Box<dyn Bot>> = vec![
         Box::new(ExternalBot::spawn("exit 0").expect("spawn")),
         Box::new(RandomBot::new()),

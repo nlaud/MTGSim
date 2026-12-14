@@ -1,5 +1,3 @@
-//! Counter (rule 701.6), for spells and abilities.
-
 use crate::decision::DecisionRequest;
 use crate::game::Game;
 use crate::object::{GroupId, ObjectKind, TargetChoice};

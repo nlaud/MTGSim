@@ -12,10 +12,6 @@ export interface CardStackProps {
   countBadge?: ReactNode;
 }
 
-/**
- * Shared card stacking component for deck view, battlefield piles, and hotseat hands.
- * Draws at most 4 overlapping copies. When a pile holds more than 4, shows the count number.
- */
 export function CardStack({
   count = 1,
   maxStackedCopies = MAX_STACKED_COPIES,

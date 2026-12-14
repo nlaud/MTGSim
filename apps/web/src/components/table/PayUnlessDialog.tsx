@@ -4,19 +4,12 @@ import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
 export interface PayUnlessDialogProps {
-  /** What must be paid to stop the effect. */
   cost: Cost[];
-  /** The name of the permanent whose ability asks. */
   sourceName?: string | undefined;
-  /** The spell or ability that asks, with its rules text. */
   ability?: AskerText | undefined;
   onAnswer: (pay: boolean) => void;
 }
 
-/**
- * Asks whether to pay a cost to stop an effect from happening (rule 118.12). The game waits for
- * the answer.
- */
 export function PayUnlessDialog({ cost, sourceName, ability, onAnswer }: PayUnlessDialogProps) {
   return (
     <TableDialog

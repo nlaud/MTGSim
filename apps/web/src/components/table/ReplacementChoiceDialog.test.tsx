@@ -31,10 +31,8 @@ describe('ReplacementChoiceDialog', () => {
     const onChoose = vi.fn();
     render(<ReplacementChoiceDialog options={testOptions} onChoose={onChoose} />);
 
-    // Click second option
     fireEvent.click(screen.getByText('Synthetic Purifier'));
 
-    // Confirm
     const btn = screen.getByRole('button', { name: /apply chosen replacement effect/i });
     fireEvent.click(btn);
 

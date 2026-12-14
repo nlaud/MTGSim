@@ -1,5 +1,3 @@
-//! Token art lookup over invented card data.
-
 use mtg_cards::CardDatabase;
 use mtg_core::TokenDef;
 use mtg_ir::KeywordId;
@@ -60,7 +58,6 @@ fn wombat(power: i32, keywords: Vec<KeywordId>, source: Option<&str>) -> TokenDe
 fn database() -> (tempfile::TempDir, CardDatabase) {
     let dir = tempfile::tempdir().expect("temp dir");
     let db = CardDatabase::open(&dir.path().join("cards.sqlite")).expect("open database");
-    // Two vanilla 2/2 Wombat token cards and one 2/2 Wombat with a keyword.
     db.insert_card_json(&token_card("p-plain-a", "o-plain-a", "2", "", "2020-01-01"))
         .expect("insert");
     db.insert_card_json(&token_card("p-plain-b", "o-plain-b", "2", "", "2024-01-01"))
@@ -73,7 +70,6 @@ fn database() -> (tempfile::TempDir, CardDatabase) {
         "2022-01-01",
     ))
     .expect("insert");
-    // A card that makes the second plain Wombat.
     db.insert_card_json(&json!({
         "id": "p-maker",
         "oracle_id": "o-maker",

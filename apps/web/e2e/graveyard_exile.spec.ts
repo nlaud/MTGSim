@@ -30,7 +30,6 @@ test('a creature that exiles cards from your graveyard as it enters asks which o
   const { me } = await startSandboxGame(page, [DECK, DECK], {
     needs: [CARD.ghoul, CARD.cub],
   });
-  // A creature card in the graveyard, for the Ghoul to exile.
   await moveCard(page, CARD.cub, 'hand', 'graveyard', me);
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
     timeout: 10000,

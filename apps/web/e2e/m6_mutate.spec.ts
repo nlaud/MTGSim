@@ -24,7 +24,6 @@ async function clickTarget(page: Page, name: string) {
   if (await confirm.isVisible()) await confirm.click();
 }
 
-/** Casts Synthetic Gnawer and merges Synthetic Mutant under it. */
 async function castMergedPermanent(page: Page) {
   await clickHandCard(page, 'Synthetic Gnawer');
   await passOnce(page);
@@ -42,7 +41,6 @@ async function castMergedPermanent(page: Page) {
   await expect(page.locator('.viewer-seat-area .bf-tile.merged')).toHaveCount(1, {
     timeout: 10000,
   });
-  // The mutate trigger resolves.
   await passOnce(page);
 }
 
@@ -92,14 +90,12 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     const gnawer = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Gnawer' });
     await expect(gnawer).toBeVisible({ timeout: 10000 });
 
-    // The card offers its mutate cost as a way to cast it.
     await clickHandCard(page, 'Synthetic Mutant');
     const faces = page.getByRole('dialog', { name: /Choose face/ });
     await expect(faces).toBeVisible({ timeout: 10000 });
     await faces.getByRole('radio', { name: /\(Mutate\)/ }).click();
     await faces.getByRole('button', { name: /confirm/i }).click();
 
-    // The target is a creature on the table: the player clicks it.
     const target = page.locator('.viewer-seat-area .bf-tile.target-legal', {
       hasText: 'Synthetic Gnawer',
     });
@@ -110,14 +106,12 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     if (await confirm.isVisible()) await confirm.click();
     await passOnce(page);
 
-    // Over or under is the only question that has no tile.
     const merge = page.getByRole('dialog', { name: /Merge/ });
     await expect(merge).toBeVisible({ timeout: 10000 });
     await takeScreenshot(page, 'm6-mutate-over-or-under.png');
     await merge.getByRole('radio', { name: /over the creature/ }).click();
     await merge.getByRole('button', { name: /confirm/i }).click();
 
-    // One permanent: the top card with the card under it on its tile.
     const merged = page.locator('.viewer-seat-area .bf-tile.merged');
     await expect(merged).toHaveCount(1, { timeout: 10000 });
     await expect(merged).toContainText('Synthetic Mutant');
@@ -126,7 +120,6 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     await expect(merged).toContainText('5/5');
     await takeScreenshot(page, 'm6-merged-permanent.png');
 
-    // Whenever it mutates: the trigger gains 2 life.
     await passOnce(page);
     await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('22');
   });
@@ -153,7 +146,6 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     const order = page.getByRole('dialog', { name: 'Order the exiled cards' });
     await expect(order).toBeVisible({ timeout: 10000 });
     await expect(order).toContainText('from oldest to newest');
-    // The table says what it waits for: nobody holds priority while a spell resolves.
     await expect(page.locator('.pass-status')).toContainText(
       `Seat ${(me + 1).toString()} orders the cards`,
     );
@@ -161,7 +153,6 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     await order.getByRole('radio', { name: /Synthetic Mutant/ }).click();
     await order.getByRole('button', { name: /confirm/i }).click();
 
-    // The two cards come back as two permanents.
     const mine = page.locator('.viewer-seat-area .bf-tile');
     await expect(mine.filter({ hasText: 'Synthetic Mutant' })).toHaveCount(1, { timeout: 10000 });
     await expect(mine.filter({ hasText: 'Synthetic Gnawer' })).toHaveCount(1);
@@ -210,7 +201,6 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     await order.getByRole('radio', { name: /Synthetic Mutant/ }).click();
     await order.getByRole('button', { name: /confirm/i }).click();
 
-    // The card that was picked comes back with the word in its name; the other does not.
     const mine = page.locator('.viewer-seat-area .bf-tile');
     await expect(mine.filter({ hasText: 'Synthetic Mighty Mutant' })).toHaveCount(1, {
       timeout: 10000,

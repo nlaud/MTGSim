@@ -18,7 +18,6 @@ interface ArrowLine {
 
 export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
   const [arrows, setArrows] = useState<ArrowLine[]>([]);
-  // A lane that scrolls moves its tiles, so the arrows are measured again after a scroll.
   const [scrolled, setScrolled] = useState(0);
 
   useEffect(() => {
@@ -55,14 +54,10 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
 
       const stackRect = stackEl.getBoundingClientRect();
 
-      // The stack sits in the side column, so every arrow meets the entry at the middle of
-      // its side that faces the battlefield: the source arrow ends there and the target
-      // arrows start there.
       const anchor = { x: stackRect.left, y: stackRect.top + stackRect.height / 2 };
       const newArrows: ArrowLine[] = [];
       outlinedEls = [];
 
-      // Source arrow: if item is an ability on stack, draw accent arrow from source permanent
       if (item.state.kind?.kind === 'ability') {
         const sourceGroupId = item.state.kind.value.sourceGroupId;
         const sourceEl = document.querySelector<HTMLElement>(
@@ -80,7 +75,6 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
         }
       }
 
-      // Target arrows: from the stack entry to each target
       if (item.state.targets.length > 0) {
         for (const target of item.state.targets) {
           let targetEl: HTMLElement | null = null;

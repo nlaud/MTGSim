@@ -48,7 +48,6 @@ test.beforeAll(async ({ request }) => {
 
 const view = async (page: Page) => (await currentView(page)) as FullView;
 
-/** Puts every card in the hand of seat 1 onto the battlefield with the Sandbox tools. */
 async function playWholeHand(page: Page) {
   for (const group of (await view(page)).players[0]?.hand ?? []) {
     await sendDecision(
@@ -65,7 +64,6 @@ async function playWholeHand(page: Page) {
   }
 }
 
-/** Pays and passes until the commander of seat 1 is on the battlefield. */
 async function resolveCommander(page: Page) {
   await expect(async () => {
     const autoPay = page.getByRole('button', { name: 'Auto pay' });
@@ -124,7 +122,6 @@ test('a Commander game: the form, the command zones, casting the commander, and 
   await expect.poll(async () => (await view(page)).players[0]?.hand.length).toBe(0);
   await switchPov(page, '0');
 
-  // The commander is cast from the second hand.
   const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
   const commander = secondHand.getByRole('button', {
     name: /^Synthetic Triarch Sovereign.*, in Command/,
@@ -143,7 +140,6 @@ test('a Commander game: the form, the command zones, casting the commander, and 
   await page.mouse.move(5, 5);
   await shot(page, FEATURE, 'commander-on-battlefield', 'The commander on the battlefield.');
 
-  // It dies: its owner may move it back to the command zone.
   await switchPov(page, 'sandbox');
   const onField = (await view(page)).battlefield.find((g) => g.state.commander === 0);
   if (!onField) throw new Error('the commander is not on the battlefield');

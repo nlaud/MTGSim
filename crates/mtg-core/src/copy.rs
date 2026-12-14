@@ -1,5 +1,3 @@
-//! Copiable values and Layer 1 copy effects (Rule 707).
-
 use crate::catalog::TokenDef;
 use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
@@ -8,7 +6,6 @@ use crate::object::{Group, GroupId, ObjectKind};
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use serde::{Deserialize, Serialize};
 
-/// The object whose art a copy shows (rule 707.2: a copy has the copiable values of what it copies).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
@@ -18,13 +15,10 @@ use serde::{Deserialize, Serialize};
 )]
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ArtSource {
-    /// A card, and the face of it that was copied.
     Card { oracle_id: String, face: usize },
-    /// A token, which has its own art.
     Token(Box<TokenDef>),
 }
 
-/// What a static copy effect copies, fixed when it first started to apply (rule 707.2c).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FixedCopy {
     pub values: mtg_ir::CopiableValues,
@@ -32,7 +26,6 @@ pub struct FixedCopy {
 }
 
 impl FixedCopy {
-    /// The copy effect with these values.
     pub(crate) fn modification(&self) -> ContinuousModification {
         ContinuousModification::Copy {
             values: Box::new(self.values.clone()),
@@ -42,7 +35,6 @@ impl FixedCopy {
 }
 
 impl Game {
-    /// Whether a static ability of `source` makes `target` a copy of what `source` chose.
     pub(crate) fn static_copy_applies(&self, source: &Group, target: &Group) -> bool {
         let chars = self.compute_characteristics(source);
         chars.abilities.iter().any(|ability| {
@@ -69,7 +61,6 @@ impl Game {
         })
     }
 
-    /// The permanents whose static copy effect applies to `target`.
     fn static_copy_sources<'a>(
         &'a self,
         target: &'a Group,
@@ -81,8 +72,6 @@ impl Game {
         })
     }
 
-    /// The art of the object a permanent or token shows when it is not a copy of anything:
-    /// the art of the object itself, or the art that a token copy was made to show.
     pub fn art_source_of_object(&self, group_id: GroupId) -> Option<ArtSource> {
         let group = self.battlefield.find(group_id)?;
         if group.state.face_down {
@@ -104,9 +93,6 @@ impl Game {
         }
     }
 
-    /// The art a view shows for a permanent that is a copy of another object: what a copy
-    /// effect on it copies, or what a token copy was made to show. None for a permanent that
-    /// shows its own art.
     pub fn displayed_copy_art(&self, group: &crate::object::Group) -> Option<ArtSource> {
         if group.state.face_down {
             return None;
@@ -120,9 +106,6 @@ impl Game {
         }
     }
 
-    /// The art of what the permanent is a copy of: the source of the layer 1 copy effect with
-    /// the latest timestamp that applies to it (rules 613.2 and 707.3). None when no copy
-    /// effect applies, or when the effect did not record what it copied.
     pub fn copy_effect_art(&self, group_id: GroupId) -> Option<ArtSource> {
         let group = self.battlefield.find(group_id)?;
         if group.state.face_down {
@@ -147,9 +130,6 @@ impl Game {
             .and_then(|(_, art)| art)
     }
 
-    /// A copy of a permanent spell that resolves, as the token it becomes (rule 707.10f). The
-    /// token has the copiable values of the spell and shows the art of the card that was
-    /// copied. None when the spell is not a card.
     pub(crate) fn token_from_spell_copy(
         &self,
         state: &crate::object::ObjectState,
@@ -186,9 +166,6 @@ impl Game {
         let double_faced = def.layout == mtg_ir::CardLayout::Transform && def.faces.len() >= 2;
         let mut token = make(state);
         if double_faced {
-            // The copy of a double-faced permanent spell has both faces, and the face that
-            // is up stays up (rule 707.10g). The token keeps the front face as its own
-            // characteristics and the other as its back.
             let mut front = state.clone();
             front.current_face = 0;
             let mut back = state.clone();
@@ -208,8 +185,6 @@ impl Game {
         Some(made)
     }
 
-    /// Extracts the copiable values of an object on the battlefield (Rule 707.2).
-    /// Copiable values include base characteristics modified ONLY by Layer 1 copy effects.
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
         let group = self.battlefield.find(group_id)?;
         let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
@@ -232,7 +207,6 @@ impl Game {
                 condition: None,
             }
         }));
-        // A face-down permanent that became a copy is still a face-down 2/2 (rule 708.10).
         if group.state.face_down {
             effects.retain(|rec| !matches!(rec.modification, ContinuousModification::Copy { .. }));
         }
@@ -264,9 +238,7 @@ impl Game {
             );
         }
         let mana_cost = match &group.state.kind {
-            // A copy has the mana cost that it copied, and so does a copy of it (rule 707.3).
             _ if is_copy => chars.mana_cost.clone(),
-            // A copy of a melded permanent has mana value 0 (rule 713.5c).
             ObjectKind::Card(_) if group.state.melded.is_some() => None,
             ObjectKind::Card(card_id) => self
                 .catalog
@@ -275,7 +247,6 @@ impl Game {
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,
         };
-        // An ability that names its granter keeps meaning that object on a copy (rule 201.5a).
         let granter = chars
             .abilities
             .iter()

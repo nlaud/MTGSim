@@ -3,7 +3,4 @@ import type { RunInfo } from "./RunInfo";
 import type { Stats } from "./Stats";
 import type { Timing } from "./Timing";
 
-/**
- * The summary of a finished run: the `summary.json` file of its folder.
- */
 export type RunReport = { run: RunInfo, timing: Timing, stats: Stats, };

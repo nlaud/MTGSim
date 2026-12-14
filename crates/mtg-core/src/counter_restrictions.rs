@@ -1,6 +1,3 @@
-//! Static abilities that keep counters off objects (rule 113.6i) and objects off the
-//! battlefield (rules 111.5 and 608.3e).
-
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectState};
 use mtg_ir::ability::Ability;
@@ -9,9 +6,6 @@ use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
-    /// Whether an ability says that counters of this kind can't be put on the object. The
-    /// object's own ability works as it enters and while it is on the battlefield; an ability of
-    /// another permanent works through its filter.
     pub(crate) fn counters_blocked(&self, state: &ObjectState, counter: CounterKind) -> bool {
         let blocks = |abilities: &[Ability], own: bool, viewer: usize| {
             abilities.iter().any(|a| {
@@ -40,8 +34,6 @@ impl Game {
         })
     }
 
-    /// Whether a token with these characteristics can't enter the battlefield because of a
-    /// static ability, or because it would be a copy of an instant or sorcery card (rule 111.5).
     pub(crate) fn token_cant_enter(
         &self,
         definition: &crate::catalog::TokenDef,
@@ -60,9 +52,6 @@ impl Game {
         self.cant_enter_battlefield(&token, seat)
     }
 
-    /// Whether a static ability says that the object can't enter the battlefield under the
-    /// control of `seat` (rules 111.5 and 608.3e). A player who paid to ignore the ability is
-    /// not held back by it (rule 116.2d).
     pub(crate) fn cant_enter_battlefield(&self, entering: &Group, seat: usize) -> bool {
         self.battlefield.groups.iter().any(|source| {
             let (controller, bars) = self.with_characteristics(source, |chars| {
@@ -98,7 +87,6 @@ impl Game {
         })
     }
 
-    /// Whether counters of this kind can be put on the permanent now.
     pub(crate) fn permanent_blocks_counters(
         &self,
         gid: crate::object::GroupId,
@@ -111,7 +99,6 @@ impl Game {
 }
 
 impl Game {
-    /// Removes up to `count` counters of one kind from a permanent. Returns how many were taken.
     pub(crate) fn remove_counters_from(
         &mut self,
         gid: crate::object::GroupId,
@@ -159,8 +146,6 @@ impl Game {
         removed
     }
 
-    /// Moves counters from one permanent to another. When either part can't be done, nothing
-    /// moves (rule 122.5).
     pub(crate) fn move_counters_between(
         &mut self,
         from: (crate::object::GroupId, &crate::qty::Qty),
@@ -209,8 +194,6 @@ impl Game {
 }
 
 impl Game {
-    /// The counters an object has, or had when it left the battlefield. A permanent that is
-    /// still there loses them as they move; one that is gone is not touched (rules 122.8, 122.9).
     pub(crate) fn counters_of_ref(
         &mut self,
         obj: &mtg_ir::obj_ref::ObjRef,
@@ -257,8 +240,6 @@ impl Game {
 }
 
 impl Game {
-    /// What the counters of this kind that `putter` puts on a permanent are multiplied by: two
-    /// for each permanent they control that doubles them (rules 122.6 and 122.6a).
     pub(crate) fn counters_put_factor(&self, putter: usize, counter: CounterKind) -> i64 {
         let mut factor = 1i64;
         for g in &self.battlefield.groups {
@@ -278,7 +259,6 @@ impl Game {
                     })
                     .count()
             });
-            // Each permanent of a pile doubles them once more.
             let copies = g.qty.to_usize().unwrap_or(1) * doublers;
             for _ in 0..copies {
                 factor = factor.saturating_mul(2);

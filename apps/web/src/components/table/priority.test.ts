@@ -124,7 +124,6 @@ describe('shouldAutoPass', () => {
   it('passes a priority with nothing to do unless that seat has full control', () => {
     expect(shouldAutoPass(priority([]), {}, at('preCombatMain'))).toBe(true);
     expect(shouldAutoPass(priority([]), { 0: true }, at('upkeep'))).toBe(false);
-    // Another seat's full control does not stop seat 0.
     expect(shouldAutoPass(priority([]), { 1: true }, at('upkeep'))).toBe(true);
   });
 
@@ -134,14 +133,12 @@ describe('shouldAutoPass', () => {
   });
 
   it('holds after a spell of its own resolves while an ability can be activated', () => {
-    // A planeswalker that just resolved, or a Vehicle that can be crewed, keeps the priority.
     expect(
       shouldAutoPass(priorityWith([activate(3, false)]), {}, at('preCombatMain', 0, [], true)),
     ).toBe(false);
     expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('postCombatMain'))).toBe(
       false,
     );
-    // On an opponent's turn, an ability that can be used at instant speed holds at its stops.
     expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('endStep', 1))).toBe(false);
     expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('declareAttackers', 1))).toBe(
       false,
@@ -197,7 +194,6 @@ describe('shouldAutoPass', () => {
     expect(shouldAutoPass(priority([7]), {}, at('preCombatMain', 0, [spellBy(0)]))).toBe(true);
     expect(shouldAutoPass(priority([7]), {}, at('upkeep', 1, [spellBy(1)]))).toBe(false);
     expect(shouldAutoPass(priority([7]), {}, at('upkeep', 0, [spellBy(0)], true))).toBe(false);
-    // With nothing to do, it passes whatever is on the stack.
     expect(shouldAutoPass(priority([]), {}, at('upkeep', 1, [spellBy(1)]))).toBe(true);
   });
 });
@@ -226,7 +222,6 @@ describe('useFullControl', () => {
     chord();
     expect(result.current[0]).toEqual({ 0: true, 1: true });
 
-    // Shift first, then Control, toggles too.
     press('keydown', { key: 'Shift', shiftKey: true });
     press('keydown', { key: 'Control', ctrlKey: true, shiftKey: true });
     press('keyup', { key: 'Control', shiftKey: true });

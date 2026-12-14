@@ -1,6 +1,3 @@
-//! Special actions an object gives its player (rules 116.2d and 116.2e): discarding a card any
-//! time the player has priority, and paying to ignore a static ability until end of turn.
-
 use crate::decision::{DecisionError, PriorityAction, SpecialActionKind};
 use crate::game::{Game, LogEvent};
 use crate::object::{GroupId, ObjectKind};
@@ -12,7 +9,6 @@ use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
 
 impl Game {
-    /// The cost to end the effect that made the permanent an Aura, while that effect lasts.
     pub(crate) fn end_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
         let ObjectKind::Card(ref card_id) = group.state.kind else {
             return None;
@@ -38,7 +34,6 @@ impl Game {
             })
     }
 
-    /// The mana a list of costs asks for, when it asks for nothing else.
     fn special_action_mana(cost: &[Cost]) -> Option<ManaCost> {
         let mut total = ManaCost::default();
         for c in cost {
@@ -50,8 +45,6 @@ impl Game {
         Some(total)
     }
 
-    /// The special actions `seat` may take now, from cards in its hand and from permanents
-    /// anyone controls.
     pub(crate) fn special_action_choices(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
         for group in &self.players[seat].hand.groups {
@@ -74,8 +67,6 @@ impl Game {
         }
         for group in &self.battlefield.groups {
             let controller = self.effective_controller(group);
-            // An effect the player may end by paying a cost, any time they have priority
-            // (rule 116.2c).
             if controller == seat
                 && let Some(cost) = self.end_effect_cost(group)
                 && self.can_afford(seat, &cost)
@@ -85,7 +76,6 @@ impl Game {
                     action: SpecialActionKind::EndEffect,
                 });
             }
-            // Only the special actions are copied out: most permanents have none.
             let offered: Vec<(usize, Vec<Cost>, bool)> =
                 self.with_characteristics(group, |chars| {
                     chars
@@ -120,14 +110,10 @@ impl Game {
         actions
     }
 
-    /// Whether `player` ignores the static ability of this source at this index this turn
-    /// (rule 116.2d).
     pub(crate) fn static_ignored(&self, source: GroupId, index: usize, player: usize) -> bool {
         self.ignored_statics.contains(&(source, index, player))
     }
 
-    /// Pays for a special action of a card or permanent (rule 116.2). Returns false while the
-    /// player still has to pay.
     pub(crate) fn pay_for_special(
         &mut self,
         seat: usize,
@@ -142,8 +128,6 @@ impl Game {
         )
     }
 
-    /// Pays to end an effect of the permanent, which is a creature again (rule 116.2c). Returns
-    /// false while the player still has to pay.
     pub(crate) fn end_effect_by_cost(
         &mut self,
         seat: usize,
@@ -176,8 +160,6 @@ impl Game {
         Ok(true)
     }
 
-    /// Takes the special action that an ability of the card or permanent allows. Returns false
-    /// while the player still has to pay.
     pub(crate) fn use_special_ability(
         &mut self,
         seat: usize,
@@ -185,7 +167,6 @@ impl Game {
         ability_index: usize,
     ) -> Result<bool, DecisionError> {
         if self.players[seat].hand.find(group_id).is_some() {
-            // Discarding the card, any time the player has priority (rule 116.2e).
             let qty = crate::qty::Qty::ONE;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                 object: group_id,

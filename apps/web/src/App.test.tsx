@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import * as api from './api';
 
-/** The footer status. The table can show a status of its own, such as loading decks. */
 function footer(): HTMLElement {
   const el = document.querySelector<HTMLElement>('footer.footer');
   if (!el) {
@@ -26,7 +25,6 @@ describe('App', () => {
   });
 
   it('renders loading state initially', () => {
-    // A promise that never settles keeps the app in the loading state without a timer.
     const pending = new Promise<string>(() => undefined);
     vi.spyOn(api, 'fetchEngineVersion').mockReturnValue(pending);
 

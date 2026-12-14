@@ -1,5 +1,3 @@
-//! Fake Scryfall server for testing card downloads, caching, and lookups.
-
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use std::io::Write;
@@ -34,9 +32,6 @@ pub fn create_png(width: u32, height: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
     buf
 }
 
-/// Builds a synthetic card image: a framed diagonal gradient whose hue comes from `seed`.
-/// Each card id gets its own colors, so a test or a person can tell a loaded image
-/// from an empty box and tell different cards apart.
 pub fn create_card_png(width: u32, height: u32, seed: u32) -> Vec<u8> {
     let hue = (seed.wrapping_mul(2_654_435_761) >> 8) % 360;
     let (r0, g0, b0) = hsv_to_rgb(hue as f32, 0.55, 0.85);
@@ -96,7 +91,6 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     cards.extend(table_ui_cards::build_table_ui_cards(base_url));
     cards.extend(commander_cards::build_commander_cards(base_url));
 
-    // Invented unsupported land (legal in formats, but has unparsed text)
     cards.push(serde_json::json!({
         "id": "99999999-9999-9999-9999-999999999991",
         "oracle_id": "00000000-0000-0000-0000-000000000091",
@@ -134,7 +128,6 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
         "artist": "Synthetic Artist Land"
     }));
 
-    // Invented card not legal in any supported format
     cards.push(serde_json::json!({
         "id": "99999999-9999-9999-9999-999999999992",
         "oracle_id": "00000000-0000-0000-0000-000000000092",
@@ -180,7 +173,6 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
 
 fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     vec![
-        // 1. Normal creature
         serde_json::json!({
             "id": "11111111-1111-1111-1111-111111111111",
             "oracle_id": "00000000-0000-0000-0000-000000000001",
@@ -219,7 +211,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "toughness": "2",
             "artist": "Synthetic Artist 1"
         }),
-        // 2. Basic land
         serde_json::json!({
             "id": "22222222-2222-2222-2222-222222222222",
             "oracle_id": "00000000-0000-0000-0000-000000000002",
@@ -256,7 +247,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 2"
         }),
-        // 3. Split card
         serde_json::json!({
             "id": "33333333-3333-3333-3333-333333333333",
             "oracle_id": "00000000-0000-0000-0000-000000000003",
@@ -309,7 +299,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             "artist": "Synthetic Artist 3"
         }),
-        // 4. Two-sided transform card
         serde_json::json!({
             "id": "44444444-4444-4444-4444-444444444444",
             "oracle_id": "00000000-0000-0000-0000-000000000004",
@@ -370,7 +359,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             "artist": "Synthetic Artist 4"
         }),
-        // 5. Adventure card
         serde_json::json!({
             "id": "55555555-5555-5555-5555-555555555555",
             "oracle_id": "00000000-0000-0000-0000-000000000005",
@@ -425,7 +413,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             "artist": "Synthetic Artist 5"
         }),
-        // 6. Banned in Modern card
         serde_json::json!({
             "id": "66666666-6666-6666-6666-666666666666",
             "oracle_id": "00000000-0000-0000-0000-000000000006",
@@ -462,7 +449,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 6"
         }),
-        // 7. Restricted in Vintage card
         serde_json::json!({
             "id": "77777777-7777-7777-7777-777777777777",
             "oracle_id": "00000000-0000-0000-0000-000000000007",
@@ -499,7 +485,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 7"
         }),
-        // 8. Not legal in Modern card
         serde_json::json!({
             "id": "88888888-8888-8888-8888-888888888888",
             "oracle_id": "00000000-0000-0000-0000-000000000008",
@@ -536,7 +521,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 8"
         }),
-        // 9. Card whose text says a deck can have any number of copies
         serde_json::json!({
             "id": "99999999-9999-9999-9999-999999999999",
             "oracle_id": "00000000-0000-0000-0000-000000000009",
@@ -575,7 +559,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "toughness": "2",
             "artist": "Synthetic Artist 9"
         }),
-        // 10. Token with a name that also exists as a card (token version)
         serde_json::json!({
             "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
             "oracle_id": "00000000-0000-0000-0000-00000000000a",
@@ -604,7 +587,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "toughness": "1",
             "artist": "Synthetic Artist Token"
         }),
-        // 10b. Real card version of Synthetic Goblin
         serde_json::json!({
             "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
             "oracle_id": "00000000-0000-0000-0000-00000000000b",
@@ -643,7 +625,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "toughness": "1",
             "artist": "Synthetic Artist 10"
         }),
-        // 12a. Card A for ambiguous folding: Synthetic Café
         serde_json::json!({
             "id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
             "oracle_id": "00000000-0000-0000-0000-00000000000c",
@@ -680,7 +661,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 12"
         }),
-        // 12b. Card B for ambiguous folding: Synthetic Cafe
         serde_json::json!({
             "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
             "oracle_id": "00000000-0000-0000-0000-00000000000d",
@@ -717,7 +697,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 13"
         }),
-        // 13. Card with "up to seven" in rules text
         serde_json::json!({
             "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
             "oracle_id": "00000000-0000-0000-0000-00000000000e",
@@ -756,7 +735,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "toughness": "1",
             "artist": "Synthetic Artist 14"
         }),
-        // 14. Reversible card with oracle_id only on faces
         serde_json::json!({
             "id": "ffffffff-ffff-ffff-ffff-ffffffffffff",
             "name": "Synthetic Reversible Face // Synthetic Reversible Invert",
@@ -814,7 +792,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             "artist": "Synthetic Artist 15"
         }),
-        // 16. Invented Burn: Synthetic Bolt
         serde_json::json!({
             "id": "16161616-1616-1616-1616-161616161616",
             "oracle_id": "00000000-0000-0000-0000-000000000016",
@@ -851,7 +828,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 16"
         }),
-        // 17. Basic land: Synthetic Mountain
         serde_json::json!({
             "id": "17171717-1717-1717-1717-171717171717",
             "oracle_id": "00000000-0000-0000-0000-000000000017",
@@ -888,7 +864,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 17"
         }),
-        // 18. Basic land: Synthetic Forest
         serde_json::json!({
             "id": "18181818-1818-1818-1818-181818181818",
             "oracle_id": "00000000-0000-0000-0000-000000000018",
@@ -925,7 +900,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 18"
         }),
-        // 19. Invented Exile spell: Synthetic Swords
         serde_json::json!({
             "id": "19191919-1919-1919-1919-191919191919",
             "oracle_id": "00000000-0000-0000-0000-000000000019",
@@ -962,7 +936,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 19"
         }),
-        // 20. Invented Destroy/Token spell: Synthetic Beast
         serde_json::json!({
             "id": "20202020-2020-2020-2020-202020202020",
             "oracle_id": "00000000-0000-0000-0000-000000000020",
@@ -1002,7 +975,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 20"
         }),
-        // 21. Invented Mana Petal: Synthetic Petal
         serde_json::json!({
             "id": "21212121-2121-2121-2121-212121212121",
             "oracle_id": "00000000-0000-0000-0000-000000000021",
@@ -1039,7 +1011,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 21"
         }),
-        // 22. Invented Creature: Synthetic Giant
         serde_json::json!({
             "id": "22222222-2222-2222-2222-222222222223",
             "oracle_id": "00000000-0000-0000-0000-000000000022",
@@ -1078,7 +1049,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 22"
         }),
-        // 23. Invented Creature: Synthetic Trampler
         serde_json::json!({
             "id": "23232323-2323-2323-2323-232323232323",
             "oracle_id": "00000000-0000-0000-0000-000000000023",
@@ -1117,7 +1087,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 23"
         }),
-        // 24. Invented Counterspell: Synthetic Counter
         serde_json::json!({
             "id": "24242424-2424-2424-2424-242424242424",
             "oracle_id": "00000000-0000-0000-0000-000000000024",
@@ -1154,7 +1123,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 24"
         }),
-        // 25. Invented token card: the Beast that Synthetic Beast makes
         serde_json::json!({
             "id": "25252525-2525-2525-2525-252525252525",
             "oracle_id": "00000000-0000-0000-0000-000000000025",
@@ -1185,7 +1153,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 25"
         }),
-        // 26. Invented cantrip: Synthetic Insight
         serde_json::json!({
             "id": "26262626-2626-2626-2626-262626262626",
             "oracle_id": "00000000-0000-0000-0000-000000000026",
@@ -1222,7 +1189,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 26"
         }),
-        // 27. Invented planeswalker: Synthetic Sage
         serde_json::json!({
             "id": "27272727-2727-2727-2727-272727272727",
             "oracle_id": "00000000-0000-0000-0000-000000000027",
@@ -1260,7 +1226,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 27"
         }),
-        // 28. Invented creature with timing restriction: Synthetic Chronomancer
         serde_json::json!({
             "id": "28282828-2828-2828-2828-282828282828",
             "oracle_id": "00000000-0000-0000-0000-000000000028",
@@ -1299,7 +1264,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 28"
         }),
-        // 29. Invented ETB trigger: Synthetic Visionary
         serde_json::json!({
             "id": "29292929-2929-2929-2929-292929292929",
             "oracle_id": "00000000-0000-0000-0000-000000000029",
@@ -1329,7 +1293,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 29"
         }),
-        // 30. Invented dies trigger: Synthetic Phoenix
         serde_json::json!({
             "id": "30303030-3030-3030-3030-303030303030",
             "oracle_id": "00000000-0000-0000-0000-000000000030",
@@ -1359,7 +1322,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 30"
         }),
-        // 31. Invented upkeep trigger: Synthetic Warden
         serde_json::json!({
             "id": "31313131-3131-3131-3131-313131313131",
             "oracle_id": "00000000-0000-0000-0000-000000000031",
@@ -1389,7 +1351,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 31"
         }),
-        // 32. Trigger ordering source 1: Synthetic Raider
         serde_json::json!({
             "id": "32323232-3232-3232-3232-323232323232",
             "oracle_id": "00000000-0000-0000-0000-000000000032",
@@ -1419,7 +1380,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 32"
         }),
-        // 33. Trigger ordering source 2: Synthetic Vanguard
         serde_json::json!({
             "id": "33333333-3333-3333-3333-000000000033",
             "oracle_id": "00000000-0000-0000-0000-000000000033",
@@ -1449,7 +1409,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 33"
         }),
-        // 34. Anthem source: Synthetic Anthem
         serde_json::json!({
             "id": "34343434-3434-3434-3434-343434343434",
             "oracle_id": "00000000-0000-0000-0000-000000000034",
@@ -1477,7 +1436,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 34"
         }),
-        // 35. Replacement effect source 1: Synthetic Void
         serde_json::json!({
             "id": "35353535-3535-3535-3535-353535353535",
             "oracle_id": "00000000-0000-0000-0000-000000000035",
@@ -1505,7 +1463,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 35"
         }),
-        // 36. Replacement effect source 2: Synthetic Purifier
         serde_json::json!({
             "id": "36363636-3636-3636-3636-363636363636",
             "oracle_id": "00000000-0000-0000-0000-000000000036",
@@ -1533,7 +1490,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 36"
         }),
-        // 37. Transforming card with a transform ability
         multiface_card(
             base_url,
             "37373737-3737-3737-3737-373737373737",
@@ -1560,7 +1516,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             true,
         ),
-        // 38. Modal double-faced card: a sorcery, or a land
         multiface_card(
             base_url,
             "38383838-3838-3838-3838-383838383838",
@@ -1583,7 +1538,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             true,
         ),
-        // 39. Split card with two instant halves
         multiface_card(
             base_url,
             "39393939-3939-3939-3939-393939393939",
@@ -1606,7 +1560,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             false,
         ),
-        // 40. Adventure card: a creature with an instant Adventure
         multiface_card(
             base_url,
             "40404040-4040-4040-4040-404040404040",
@@ -1634,8 +1587,6 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     ]
 }
 
-/// Builds a two-faced synthetic card. Cards with `face_images` have an image per face, like
-/// transforming cards; the others have one image on the card, like split and Adventure cards.
 fn multiface_card(
     base_url: &str,
     id: &str,
@@ -1701,7 +1652,6 @@ fn multiface_card(
     card
 }
 
-// 11. Secret single card (only through single card route)
 pub fn build_secret_single(base_url: &str) -> serde_json::Value {
     serde_json::json!({
         "id": "10101010-1010-1010-1010-101010101010",
@@ -1777,8 +1727,6 @@ mod tests {
     use super::build_synthetic_cards;
     use std::collections::{HashMap, HashSet};
 
-    /// Decks find cards by name and the browser tests find them by id, so two cards that share
-    /// either one hide each other.
     #[test]
     fn every_card_has_its_own_id_and_name() {
         let mut ids = HashSet::new();
@@ -1786,7 +1734,6 @@ mod tests {
         for card in build_synthetic_cards("http://localhost") {
             let text = |field: &str| card[field].as_str().unwrap_or_default().to_string();
             assert!(ids.insert(text("id")), "{} uses an id twice", text("name"));
-            // Printings of one card share its name and its oracle id. Tokens can share a name.
             if text("layout").contains("token") {
                 continue;
             }

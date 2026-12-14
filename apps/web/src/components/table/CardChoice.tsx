@@ -5,7 +5,6 @@ interface CardFaceProps {
   imageUrl?: string | null | undefined;
 }
 
-/** A card as a picture, or its name on a blank card when there is no picture. */
 export function CardFace({ name, imageUrl }: CardFaceProps) {
   return imageUrl ? (
     <img src={imageUrl} alt="" className="card-choice-img" draggable={false} />
@@ -18,22 +17,14 @@ export function CardFace({ name, imageUrl }: CardFaceProps) {
 
 interface CardChoiceProps extends CardFaceProps {
   selected?: boolean;
-  /** How the choice is announced: one of many, any number, or a plain button. */
   role?: 'radio' | 'checkbox' | undefined;
-  /** What a selected card shows in its corner. */
   mark?: string;
-  /** More text under the name, such as whose graveyard the card is in. */
   detail?: ReactNode;
-  /** The spoken name, when it says more than the text of the card. */
   label?: string | undefined;
   onClick: () => void;
   onDoubleClick?: (() => void) | undefined;
 }
 
-/**
- * A card to click in a dialog, shown as its picture with its name below. It is for cards that
- * have no tile on the table, such as cards in a graveyard, a library or a sideboard.
- */
 export function CardChoice({
   name,
   imageUrl,

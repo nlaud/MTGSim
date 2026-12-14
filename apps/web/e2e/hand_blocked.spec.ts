@@ -11,7 +11,6 @@ import {
 } from './table_helpers';
 
 const DECK = 'Blocked Hand Deck';
-// An invented creature that costs three mana, so it cannot be cast without lands.
 const WARDEN = 31;
 
 test.describe('Hand cards that cannot be cast', () => {
@@ -33,15 +32,12 @@ test.describe('Hand cards that cannot be cast', () => {
     const warden = page.locator('.hand .hand-card[aria-label^="Synthetic Warden"]').first();
     const stack = page.locator('.stack-panel .stk');
 
-    // No mana: the click says so and nothing is cast.
     await warden.click();
     await expect(note).toHaveText('Not enough mana');
     await takeScreenshot(page, 'hand-blocked-not-enough-mana.png');
     await expect(stack).toHaveCount(0);
 
-    // The same from the keyboard.
     await page.waitForTimeout(100);
-    // Tab and back, so the page knows the keyboard is in use and Space reaches the card.
     await warden.focus();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
@@ -52,7 +48,6 @@ test.describe('Hand cards that cannot be cast', () => {
     await expect(note).toHaveText('Not enough mana');
     await expect(stack).toHaveCount(0);
 
-    // One land is played, and the next one says the land drop is used.
     const forests = page.locator('.hand .hand-card[aria-label^="Synthetic Forest"]');
     await forests.first().click();
     await expect(
@@ -63,7 +58,6 @@ test.describe('Hand cards that cannot be cast', () => {
     await expect(note).toHaveText('You already played a land this turn');
     await takeScreenshot(page, 'hand-blocked-land-played.png');
 
-    // A seat that does not hold priority cannot cast anything either.
     await switchPov(page, opp.toString());
     await openHand(page);
     await page.locator('.hand .hand-card').first().click();

@@ -8,37 +8,29 @@ import {
 
 const STORAGE_KEY = 'mtgsim:muted';
 
-/** Read muted preference from localStorage, wrapped in try/catch. Default: false (sound is on). */
 export function loadMutedPreference(): boolean {
   try {
     const item = localStorage.getItem(STORAGE_KEY);
     if (item !== null) {
       return item === 'true';
     }
-  } catch {
-    // Ignore localStorage errors
-  }
+  } catch {}
   return false;
 }
 
-/** Save muted preference to localStorage, wrapped in try/catch. */
 export function saveMutedPreference(muted: boolean): void {
   try {
     localStorage.setItem(STORAGE_KEY, String(muted));
-  } catch {
-    // Ignore localStorage errors
-  }
+  } catch {}
 }
 
 let isMuted = loadMutedPreference();
 const muteListeners = new Set<(muted: boolean) => void>();
 
-/** Returns whether sound is currently muted. */
 export function getMuted(): boolean {
   return isMuted;
 }
 
-/** Sets whether sound is muted and updates localStorage and subscribers. */
 export function setMuted(muted: boolean): void {
   if (isMuted === muted) return;
   isMuted = muted;
@@ -48,13 +40,11 @@ export function setMuted(muted: boolean): void {
   }
 }
 
-/** Toggles muted state and returns the new muted state. */
 export function toggleMuted(): boolean {
   setMuted(!isMuted);
   return isMuted;
 }
 
-/** Subscribes to mute state changes. Returns an unsubscribe function. */
 export function subscribeMute(listener: (muted: boolean) => void): () => void {
   muteListeners.add(listener);
   return () => {
@@ -62,7 +52,6 @@ export function subscribeMute(listener: (muted: boolean) => void): () => void {
   };
 }
 
-/** Plays a sound if not muted. */
 export function playSound(kind: SoundKind): SoundParams | null {
   if (isMuted) return null;
   const ctx = getAudioContext();
@@ -73,7 +62,6 @@ export function playSound(kind: SoundKind): SoundParams | null {
   return synthesizeSound(ctx, kind);
 }
 
-/** Target selectors for interactive click sounds. */
 export const INTERACTIVE_SELECTOR = [
   'button',
   '[role="button"]',
@@ -89,7 +77,6 @@ export const INTERACTIVE_SELECTOR = [
   '[data-sound="confirm"]',
 ].join(', ');
 
-/** Returns whether an element is disabled. */
 export function isElementDisabled(el: Element): boolean {
   if (el.matches(':disabled') || (el as HTMLButtonElement).disabled) {
     return true;
@@ -103,12 +90,10 @@ export function isElementDisabled(el: Element): boolean {
   return false;
 }
 
-/** Returns whether an element corresponds to a confirm action. */
 export function isConfirmElement(el: Element): boolean {
   return el.closest('[data-sound="confirm"], [data-space-primary]') !== null;
 }
 
-/** Click handler to play confirm or click sound. */
 export function handleClick(e: MouseEvent): void {
   const target = e.target as Element | null;
   if (!target) return;
@@ -123,21 +108,15 @@ export function handleClick(e: MouseEvent): void {
   }
 }
 
-/** Resumes the AudioContext on first user gesture. */
 export function handleUserGesture(): void {
   resumeAudioContext();
 }
 
-/** Resets sound manager state, for unit tests. */
 export function resetSoundManagerStateForTesting(): void {
   isMuted = false;
   muteListeners.clear();
 }
 
-/**
- * Initializes delegated event listeners on the document.
- * Returns a cleanup function.
- */
 export function initSoundListeners(): () => void {
   const hasPointer = 'PointerEvent' in window;
   const downEvent = hasPointer ? 'pointerdown' : 'mousedown';

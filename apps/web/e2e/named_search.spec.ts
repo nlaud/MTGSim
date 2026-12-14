@@ -27,7 +27,6 @@ test.beforeAll(async ({ request }) => {
   );
 });
 
-/** Casts a permanent that costs nothing and returns the dialog that asks for its choice. */
 async function castAndWaitForChoice(page: Page, card: number, name: string) {
   const { me } = await startSandboxGame(page, [DECK, DECK], { needs: [card] });
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
@@ -50,18 +49,15 @@ test('a card name is searched in the card database, and an invented name is refu
   const field = dialog.getByRole('textbox', { name: 'Card name' });
   await expect(field).toBeFocused();
 
-  // A name that no card has: the server refuses it and the question stays.
   await field.fill('Synthetic Nonsense Name');
   await expect(dialog.getByRole('status')).toHaveText('No card name fits.');
   await field.press('Enter');
   await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 10000 });
   await expect(field).toHaveAttribute('aria-invalid', 'true');
-  // The game stays on the table: only the question says why.
   await expect(page.locator('.table-screen')).toBeVisible();
   await expect(page.locator('.table-notice-text')).toHaveCount(0);
   await takeScreenshot(page, 'named-search-refused.png');
 
-  // The choice asks for a creature card name, so lands are not offered.
   await field.fill('Synthetic Fo');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(dialog.getByRole('status')).toHaveText('No card name fits.');
@@ -74,7 +70,6 @@ test('a card name is searched in the card database, and an invented name is refu
   await expect(dialog).toBeHidden();
   const censor = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Censor' });
   await expect(censor).toBeVisible({ timeout: 10000 });
-  // The whole table can read the chosen name on the permanent, within its tile.
   const badge = censor.locator('.badge-chosen');
   await expect(badge).toHaveText('Chosen: Synthetic Ghoul');
   const tileBox = await censor.boundingBox();
@@ -111,7 +106,6 @@ test('a creature choosing characteristics on entry updates its power and toughne
   await expect(dialog).toContainText('Choose characteristics');
   await expect(dialog.getByRole('button', { name: '3/3' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '1/5' })).toBeVisible();
-  // The text sits in the middle of its button.
   const offset = await dialog.getByRole('button', { name: '3/3' }).evaluate((button) => {
     const range = document.createRange();
     range.selectNodeContents(button);

@@ -17,9 +17,6 @@ import type { Qty } from "./Qty";
 import type { SuperType } from "./SuperType";
 import type { TargetChoice } from "./TargetChoice";
 
-/**
- * Sanitized view of an object's state where hidden information is obscured.
- */
 export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, stickers: Array<PlacedSticker>, 
 /**
  * The name the object has now, when it is not the printed one: a copy has the name it
@@ -44,31 +41,7 @@ typesInPlay: boolean, supertypes: Array<SuperType>, subtypes: Array<string>, col
  * The object whose art the permanent shows when it is a copy of something (rule 707.2).
  * None for a permanent that shows its own art, and for a face-down one.
  */
-artSource?: ArtSource, 
-/**
- * The face in use, for a card with more than one face.
- */
-currentFace?: number, 
-/**
- * The value of X announced for a spell on the stack (rule 107.3).
- */
-xValue: Qty | null, 
-/**
- * The indexes of the modes chosen for a spell on the stack (rule 700.2).
- */
-chosenModes: Array<number>, 
-/**
- * Whether the spell on the stack was cast with its kicker paid (rule 702.33).
- */
-kickerPaid: boolean, 
-/**
- * Whether the spell on the stack was cast with flashback (rule 702.34).
- */
-castWithFlashback: boolean, 
-/**
- * Which commander this card is, when it is one (rule 903.3).
- */
-commander: number | null, 
+artSource?: ArtSource, currentFace?: number, xValue: Qty | null, chosenModes: Array<number>, kickerPaid: boolean, castWithFlashback: boolean, commander: number | null, 
 /**
  * For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
  * (rule 709.5c).
@@ -77,46 +50,16 @@ unlocked: number,
 /**
  * The level of a Class, or 0 when the permanent is not a Class (rule 717.2).
  */
-classLevel: number, 
-/**
- * Whether a Case is solved (rule 720.3b).
- */
-solved: boolean, 
-/**
- * Whether a permanent with a prepare spell is prepared (rule 723.3a).
- */
-prepared: boolean, 
+classLevel: number, solved: boolean, prepared: boolean, 
 /**
  * For a face-down permanent its controller sees: what turning it face up costs
  * (rules 708.5 and 708.7).
  */
-turnUpCost?: ManaCost, 
-/**
- * What its controller pays to end the effect that made the permanent an Aura, while that
- * effect lasts (rule 116.2c).
- */
-endEffectCost?: ManaCost, 
-/**
- * What the permanent chose, such as a color or a card name, for its other abilities
- * (rule 607.2d).
- */
-chosenText?: string, 
-/**
- * The name of the card the permanent noted (rule 707.14).
- */
-notedCardName?: string, 
+turnUpCost?: ManaCost, endEffectCost?: ManaCost, chosenText?: string, notedCardName?: string, 
 /**
  * Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
  */
-faceDownWard: boolean, 
-/**
- * A flip card that has flipped (rules 710.3 and 710.4): the table shows it turned over.
- */
-flipped: boolean, 
-/**
- * For a Room on the battlefield: its two doors, with the unlock cost of each (rule 709.5).
- */
-doors: Array<DoorView>, 
+faceDownWard: boolean, flipped: boolean, doors: Array<DoorView>, 
 /**
  * The components of a merged permanent below the topmost one, top first (rule 731.2).
  * Empty when the permanent is face down.

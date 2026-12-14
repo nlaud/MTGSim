@@ -6,7 +6,6 @@ interface ConcedeDialogProps {
   onCancel: () => void;
 }
 
-/** Asks to confirm that a seat gives up the game (rule 104.3a). */
 export function ConcedeDialog({ seatName, onConfirm, onCancel }: ConcedeDialogProps) {
   return (
     <TableDialog

@@ -1,6 +1,3 @@
-//! The monarch (rule 726) and rad counters (rule 729): designations of a player, each with
-//! inherent triggered abilities that have no source.
-
 use crate::events::{GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
 use crate::object::GroupId;
@@ -13,17 +10,11 @@ use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::obj_ref::{PlayerRef, Value};
 use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
 
-/// The stand-in source of the inherent triggered abilities of the monarch (rule 726.2).
 pub const MONARCH_SOURCE: GroupId = GroupId(u64::MAX - 1);
-/// The stand-in source of the inherent triggered ability of rad counters (rule 729.1).
 pub const RAD_SOURCE: GroupId = GroupId(u64::MAX - 2);
-/// The stand-in source of the inherent triggered abilities of the initiative (rule 727.2).
 pub const INITIATIVE_SOURCE: GroupId = GroupId(u64::MAX - 3);
-/// The stand-in source of the inherent triggered ability of speed (rule 702.179d).
 pub const SPEED_SOURCE: GroupId = GroupId(u64::MAX - 4);
 
-/// What an inherent triggered ability does, in words of its own, since no card prints it. Each
-/// one names the players by their part in the game, as every player reads the same words.
 pub(crate) fn inherent_trigger_text(
     source: GroupId,
     ability: &TriggeredAbility,
@@ -62,12 +53,10 @@ pub(crate) fn inherent_trigger_text(
 }
 
 impl Game {
-    /// The player who is the monarch, if there is one (rule 726.1).
     pub fn monarch_seat(&self) -> Option<usize> {
         self.monarch
     }
 
-    /// The name of a stand-in source of an inherent triggered ability.
     pub(crate) fn inherent_source_name(source: GroupId) -> Option<&'static str> {
         if source == MONARCH_SOURCE {
             Some("The monarch")
@@ -82,8 +71,6 @@ impl Game {
         }
     }
 
-    /// The player becomes the monarch; the one who was the monarch is not any more, since only
-    /// one player can be (rule 726.3).
     pub fn become_monarch(&mut self, seat: usize) {
         if self.players[seat].lost || self.monarch == Some(seat) {
             return;
@@ -92,7 +79,6 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// "Target player becomes the monarch" (rule 726.1).
     pub(crate) fn action_become_monarch(
         &mut self,
         eff: &Effect,
@@ -107,9 +93,6 @@ impl Game {
         }
     }
 
-    /// When the monarch leaves the game, the active player becomes the monarch; when the active
-    /// player is the one leaving, the next player in turn order does. With nobody left who can,
-    /// there is no monarch (rule 726.4).
     pub(crate) fn monarch_leaves_game(&mut self, seat: usize) {
         if self.monarch != Some(seat) {
             return;
@@ -127,7 +110,6 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// How many rad counters a player has (rule 122.1i).
     pub(crate) fn rad_counters(&self, seat: usize) -> u32 {
         self.players[seat]
             .counters
@@ -136,8 +118,6 @@ impl Game {
             .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX))
     }
 
-    /// The player mills a card for each rad counter they have; for each nonland card milled
-    /// they lose 1 life and remove a rad counter (rule 729.1).
     pub(crate) fn action_radiation_check(
         &mut self,
         eff: &Effect,
@@ -176,10 +156,8 @@ impl Game {
         }
     }
 
-    /// The life lost to rad counters (rule 729.1a).
     fn lose_life_from_radiation(&mut self, seat: usize, amount: u32) {
         let amount = Qty::from(i64::from(amount));
-        // A permanent can make the player gain that life instead (rule 729.1a).
         let gains = crate::replacement::collect_active_replacement_effects(self, None)
             .iter()
             .any(|rec| {
@@ -199,8 +177,6 @@ impl Game {
         }
     }
 
-    /// A triggered ability that comes from the rules and not from an object: it has no source,
-    /// and its controller is the player the rule names (rules 726.2 and 729.1).
     pub(crate) fn push_inherent_trigger(
         &mut self,
         source: GroupId,
@@ -234,9 +210,6 @@ impl Game {
         });
     }
 
-    /// The inherent triggers that fire as a step begins: the monarch draws a card at the
-    /// beginning of their end step (rule 726.2), and the active player with rad counters checks
-    /// them at the beginning of their precombat main phase (rule 729.1).
     pub(crate) fn check_inherent_step_triggers(&mut self, step: Step) {
         let active = self.active_player;
         match step {
@@ -273,8 +246,6 @@ impl Game {
         }
     }
 
-    /// Whenever a creature deals combat damage to the monarch, its controller becomes the
-    /// monarch (rule 726.2).
     pub(crate) fn collect_inherent_event_triggers(&mut self, event: &GameEvent) {
         let GameEventKind::CombatDamage(cde) = &event.kind else {
             return;
@@ -292,8 +263,6 @@ impl Game {
         let Some(controller) = controller else {
             return;
         };
-        // The ability is controlled by the player who was the monarch when it triggered, but it
-        // is the creature's controller who becomes the monarch.
         self.push_inherent_trigger(
             MONARCH_SOURCE,
             victim,

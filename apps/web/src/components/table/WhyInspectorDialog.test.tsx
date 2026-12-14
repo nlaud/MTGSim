@@ -64,7 +64,6 @@ describe('WhyInspectorDialog', () => {
     expect(
       screen.getByText('Rule 613 layer evaluation trace (3 steps recorded)'),
     ).toBeInTheDocument();
-    // Only the printed values are labelled printed: an effect without an id is still an effect.
     expect(screen.getAllByText('Printed')).toHaveLength(1);
     expect(
       screen.getAllByText('While Synthetic Anthem is on the battlefield').length,
@@ -79,7 +78,6 @@ describe('WhyInspectorDialog', () => {
       <WhyInspectorDialog group={sampleGroup()} cardName="Synthetic Bear" onClose={vi.fn()} />,
     );
 
-    // Click Abilities tab
     fireEvent.click(screen.getByRole('tab', { name: /abilities/i }));
     expect(screen.getByText('Layer 6 (Ability)')).toBeInTheDocument();
     expect(screen.queryByText('Layer 7c (Modify P/T)')).not.toBeInTheDocument();

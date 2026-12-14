@@ -1,6 +1,5 @@
 import type { RandomResult } from '../../generated/RandomResult';
 
-/** What a result says, for the screen reader and the tooltip. */
 export function describeRandomResult(r: RandomResult, name: string): string {
   if (r.kind === 'coin') {
     const side = r.coin === 'tails' ? 'tails' : 'heads';

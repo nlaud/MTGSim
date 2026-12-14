@@ -1,15 +1,8 @@
-//! Arranging cards that were put into a library at the same time (rule 401.4).
-//!
-//! The owner of the cards puts them in any order they like. The order is not revealed to the
-//! other players: the request goes only to the owner, and the other seats see only the count.
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::GroupId;
 
 impl Game {
-    /// Notes that `landed` cards just went into the library of `seat` as one block, so their
-    /// owner arranges them (rule 401.4). One card, or one pile of equal cards, has no order.
     pub(crate) fn note_library_block(&mut self, seat: usize, landed: &[GroupId]) {
         let mut ids: Vec<GroupId> = Vec::new();
         for id in landed {
@@ -22,13 +15,10 @@ impl Game {
         }
     }
 
-    /// Asks the owner of the block of cards put into a library to arrange them. Returns true
-    /// when a request is pending.
     pub(crate) fn settle_library_order(&mut self) -> bool {
         let Some((seat, ids)) = self.pending_library_order.take() else {
             return false;
         };
-        // The cards in the order they now have, top first.
         let cards: Vec<GroupId> = self.players[seat]
             .library
             .runs

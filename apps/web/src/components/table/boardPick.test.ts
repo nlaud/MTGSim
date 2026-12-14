@@ -74,7 +74,6 @@ describe('boardPickOf', () => {
       candidates: [4, 5],
       optional: false,
     });
-    // An Aura turned face up that may attach can also be left unattached (rule 303.4k).
     expect(
       boardPickOf({
         kind: 'chooseAttachment',
@@ -238,7 +237,6 @@ describe('a party picked on the board', () => {
     expect(pickReady(pick, new Map())).toBe(true);
     expect(canAddPartyMember(pick, new Map(), 1)).toBe(true);
     expect(canAddPartyMember(pick, new Map([[2, '1']]), 3)).toBe(false);
-    // Cleric+Rogue can fill Cleric when Rogue is already taken.
     expect(canAddPartyMember(pick, new Map([[2, '1']]), 4)).toBe(true);
     expect(
       pickStatus(

@@ -39,10 +39,6 @@ interface ColorChoiceDialogProps {
   onConfirm: (choices: [ManaColor, Qty][]) => void;
 }
 
-/**
- * Asks which colors of mana to add (rule 106.1).
- * The game waits for the answer, so the dialog has no cancel.
- */
 export function ColorChoiceDialog({ options, amount, mode, onConfirm }: ColorChoiceDialogProps) {
   const total = BigInt(amount);
   const oneColor = mode === 'same' || total === 1n;

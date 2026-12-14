@@ -1,5 +1,3 @@
-"""Fixtures: a card database imported from the invented cards of fake-scryfall."""
-
 import os
 import re
 import subprocess
@@ -24,7 +22,6 @@ DECK = """\
 
 
 def build(package: str) -> Path:
-    """Builds a workspace binary with cargo and returns its path."""
     target = Path(os.environ.get("CARGO_TARGET_DIR", REPO / "target"))
     subprocess.run(["cargo", "build", "-p", package], cwd=REPO, check=True)
     return target / "debug" / f"{package}{EXE}"
@@ -37,7 +34,6 @@ def mtg_sim() -> Path:
 
 @pytest.fixture(scope="session")
 def env_files(tmp_path_factory):
-    """Imports the invented cards and writes one deck; returns the database and data folders."""
     fake = build("fake-scryfall")
     root = tmp_path_factory.mktemp("mtgsim")
     server = subprocess.Popen([str(fake), "--port", "0"], stdout=subprocess.PIPE, text=True)

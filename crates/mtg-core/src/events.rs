@@ -4,7 +4,6 @@ use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 
-/// Context data carried with a triggered ability when it fires.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -19,7 +18,6 @@ pub struct TriggerContext {
     pub damaged_object: Option<Box<ObjectSnapshot>>,
 }
 
-/// Target of combat damage: either an object (creature) or a player seat.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -30,7 +28,6 @@ pub enum CombatDamageTarget {
     Player(usize),
 }
 
-/// A combat damage assignment event in assignment order (rule 510).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -40,7 +37,6 @@ pub struct CombatDamageEvent {
     pub amount: Qty,
 }
 
-/// Category of counted game event.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -54,14 +50,12 @@ pub enum GameEventKind {
         source: GroupId,
         target: TargetChoice,
         amount: Qty,
-        /// The part of the damage that was more than lethal (rule 120.10).
         excess: Qty,
     },
     LifeChange {
         player: usize,
         delta: i64,
     },
-    /// A prevention effect prevented damage that would have been dealt (rule 615.13).
     DamagePrevented {
         source: GroupId,
         target: TargetChoice,
@@ -72,7 +66,6 @@ pub enum GameEventKind {
         counter: CounterKind,
         count: Qty,
     },
-    /// Counters were removed from a permanent (rule 122.1).
     CountersRemoved {
         object: GroupId,
         counter: CounterKind,
@@ -87,11 +80,9 @@ pub enum GameEventKind {
         object: GroupId,
     },
     CombatDamage(CombatDamageEvent),
-    /// A permanent was dealt combat damage, by however many sources at once.
     TookCombatDamage {
         object: GroupId,
         amount: Qty,
-        /// The part of the damage that was more than lethal (rule 120.10).
         excess: Qty,
     },
     SpellCast {
@@ -119,7 +110,6 @@ pub enum GameEventKind {
     BecomesTapped {
         object: GroupId,
     },
-    /// A permanent was tapped for mana by this player (rule 106.12a).
     TappedForMana {
         object: GroupId,
         player: usize,
@@ -160,7 +150,6 @@ pub enum GameEventKind {
         attacker: GroupId,
         blocker: GroupId,
         first: bool,
-        /// How many creatures block the attacker in the declaration (rule 509.3e).
         blockers: u32,
     },
     CounterSpell {
@@ -181,21 +170,17 @@ pub enum GameEventKind {
     TurnedFaceUp {
         object: GroupId,
     },
-    /// A Class became a level (rule 717.2).
     ClassLevelUp {
         object: GroupId,
         level: u32,
     },
-    /// A half of a Room got its unlocked designation (rules 709.5c and 709.5h).
     DoorUnlocked {
         object: GroupId,
         door: usize,
     },
-    /// A mutating creature spell merged with a creature (rule 702.140d).
     Mutated {
         object: GroupId,
     },
-    /// A Room became fully unlocked (rule 709.5i).
     FullyUnlocked {
         object: GroupId,
     },
@@ -203,12 +188,10 @@ pub enum GameEventKind {
         attachment: GroupId,
         target: Option<GroupId>,
     },
-    /// An attachment is no longer attached to `from` (rule 701.3d).
     Unattached {
         attachment: GroupId,
         from: GroupId,
     },
-    /// A permanent changed controller from `from` to `to` (rule 603.10d).
     ControlLost {
         object: GroupId,
         from: usize,
@@ -246,7 +229,6 @@ pub enum GameEventKind {
     Proliferate {
         player: usize,
     },
-    /// A spell finished resolving (rule 608.2p).
     SpellResolved {
         spell: GroupId,
         card_id: Option<String>,
@@ -278,14 +260,12 @@ pub enum GameEventKind {
         natural: u32,
         result: u32,
     },
-    /// A player revealed a card of their hand as they drew it (rule 121.9).
     Reveal {
         player: usize,
         card: GroupId,
     },
 }
 
-/// A counted event emitted by the engine.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -294,7 +274,6 @@ pub struct GameEvent {
     pub qty: Qty,
 }
 
-/// A collection of identical triggers from one event batch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TriggerGroup {
     pub source: GroupId,
@@ -302,7 +281,6 @@ pub struct TriggerGroup {
     pub qty: Qty,
 }
 
-/// Collector that merges identical triggers from an event batch.
 #[derive(Clone, Debug, Default)]
 pub struct TriggerCollector {
     pub groups: Vec<TriggerGroup>,

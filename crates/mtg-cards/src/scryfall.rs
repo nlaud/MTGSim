@@ -1,5 +1,3 @@
-//! Scryfall HTTP client with rate limiting, backoff, and progress reporting.
-
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -23,8 +21,6 @@ impl EndpointClass {
     }
 }
 
-/// Spaces the requests of each endpoint class. The last request of a class is `None` until the
-/// first one, so the first request never waits.
 #[derive(Default)]
 pub struct RateLimiter {
     last_named: Option<Instant>,
@@ -75,14 +71,11 @@ impl RateLimiter {
     }
 }
 
-/// What a card data update is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum UpdatePhase {
-    /// Downloading the bulk files.
     Downloading,
-    /// Building the card database from the bulk files.
     Importing,
 }
 
@@ -95,14 +88,10 @@ pub struct DownloadProgress {
     pub file_count: usize,
 }
 
-/// How long a request may receive no data before it counts as stalled.
 pub const DEFAULT_STALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// How many times a bulk file download resumes after a stall or a dropped connection.
 pub const DOWNLOAD_RETRIES: u32 = 3;
-/// The pause before the first resume. Each later resume waits one more of it.
 const DEFAULT_RETRY_BACKOFF: Duration = Duration::from_secs(2);
 
-/// The position of one bulk file download, kept across resumes.
 struct DownloadState {
     bytes_done: u64,
     bytes_total: Option<u64>,
@@ -122,11 +111,8 @@ impl DownloadState {
     }
 }
 
-/// Why one download request did not finish the file.
 enum AttemptError {
-    /// A stall, a dropped connection or a server error. The download resumes.
     Retryable(String),
-    /// An error that a new request does not fix.
     Fatal(String),
 }
 
@@ -138,7 +124,6 @@ fn header_u64(response: &ureq::http::Response<ureq::Body>, name: &str) -> Option
         .and_then(|v| v.parse().ok())
 }
 
-/// An HTTP agent that gives up on a connection that sends no data for `stall_timeout`.
 fn build_agent(stall_timeout: Duration) -> ureq::Agent {
     let config = ureq::config::Config::builder()
         .http_status_as_error(false)
@@ -162,10 +147,8 @@ pub struct BulkDataItem {
     pub compressed_size: Option<u64>,
 }
 
-/// The most image downloads that run at the same time.
 pub const MAX_CONCURRENT_IMAGE_DOWNLOADS: usize = 4;
 
-/// A counting semaphore for blocking threads, which limits the image downloads that run at once.
 struct DownloadSlots {
     in_use: Mutex<usize>,
     freed: Condvar,
@@ -191,7 +174,6 @@ impl DownloadSlots {
     }
 }
 
-/// Releases its download slot when dropped.
 struct DownloadSlot<'a> {
     slots: &'a DownloadSlots,
 }
@@ -234,8 +216,6 @@ impl ScryfallClient {
         }
     }
 
-    /// Sets how long a request may receive no data before it counts as stalled, and the pause
-    /// before a download resumes. Tests use short values.
     pub fn with_stall_timeout(mut self, stall_timeout: Duration, retry_backoff: Duration) -> Self {
         self.agent = build_agent(stall_timeout);
         self.stall_timeout = stall_timeout;
@@ -265,7 +245,6 @@ impl ScryfallClient {
         }
     }
 
-    /// Fetches the list of bulk data files from /bulk-data.
     pub fn get_bulk_data(&self) -> Result<Vec<BulkDataItem>, String> {
         self.rate_limit(EndpointClass::General)?;
 
@@ -315,7 +294,6 @@ impl ScryfallClient {
         Ok(items)
     }
 
-    /// Looks up a card by exact name using /cards/named?exact=.
     pub fn lookup_named(&self, exact: &str) -> Result<Option<serde_json::Value>, String> {
         self.rate_limit(EndpointClass::NamedOrSearch)?;
 
@@ -359,7 +337,6 @@ impl ScryfallClient {
         Ok(Some(val))
     }
 
-    /// Looks up a card by set and collector number using /cards/{set}/{number}.
     pub fn lookup_set_number(
         &self,
         set: &str,
@@ -411,11 +388,6 @@ impl ScryfallClient {
         Ok(Some(val))
     }
 
-    /// Downloads a file from `url` to `dest_path`, reporting progress through the callback.
-    ///
-    /// The file goes to a temporary name and is renamed when it is complete. When the connection
-    /// stalls or closes early, the download resumes where it stopped, with an HTTP range request,
-    /// up to [`DOWNLOAD_RETRIES`] times.
     pub fn download_file<F>(
         &self,
         url: &str,
@@ -493,8 +465,6 @@ impl ScryfallClient {
             .map_err(|e| format!("Failed to flush download file: {e}"))
     }
 
-    /// One request for the rest of the file. Bytes already on disk are kept, and a range request
-    /// asks only for the bytes after them.
     fn download_attempt(
         &self,
         url: &str,
@@ -528,7 +498,6 @@ impl ScryfallClient {
                 state.bytes_total = header_u64(&response, "content-length");
             }
             206 => {
-                // "Content-Range: bytes 100-199/5422271" carries the size of the whole file.
                 if let Some(total) = response
                     .headers()
                     .get("content-range")
@@ -582,7 +551,6 @@ impl ScryfallClient {
         }
         on_progress(state.progress());
 
-        // A body that ends before the whole file means that the connection closed early.
         if let Some(total) = state.bytes_total
             && state.bytes_done < total
         {
@@ -593,8 +561,6 @@ impl ScryfallClient {
         Ok(())
     }
 
-    /// Downloads image bytes, with at most [`MAX_CONCURRENT_IMAGE_DOWNLOADS`] downloads at once
-    /// across all clones of this client.
     pub fn download_image_bytes(&self, url: &str) -> Result<Vec<u8>, String> {
         let _slot = self.image_slots.acquire();
         let mut response = self

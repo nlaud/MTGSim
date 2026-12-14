@@ -1,5 +1,3 @@
-/* Table UI styling matching .lavish/project-plan.html (#table-ui) and design tokens */
-
 .table-screen {
   display: flex;
   flex-direction: column;
@@ -12,7 +10,6 @@
   color: var(--t-text);
 }
 
-/* The turn and phase bar, at the right end of the top bar */
 .second-bar {
   display: flex;
   flex-wrap: wrap;
@@ -69,7 +66,6 @@
   animation: step-now 260ms ease-out;
 }
 
-/* A new phase, step or turn: each animation starts when its class or element appears. */
 .second-bar .turn-label {
   animation: phase-on 260ms ease-out;
 }
@@ -104,7 +100,6 @@
   display: none;
 }
 
-/* Day or night, shown while the game has either designation (rule 732.1). */
 .second-bar .day-night {
   display: inline-flex;
   align-items: center;
@@ -155,12 +150,10 @@
   font: inherit;
 }
 
-/* Main Table Layout */
 .table-screen {
   --side-w: 232px;
   --hand-w: 76px;
   --who-w: 84px;
-  /* How much of the hand shows while it is folded away below the battlefield. */
   --hand-peek: 46px;
 }
 
@@ -178,7 +171,6 @@
   }
 }
 
-/* The battlefield fills the screen under the top bar, beside the side column. */
 .table-main {
   position: relative;
   background: var(--t-bg);
@@ -199,10 +191,6 @@
   overflow: clip;
 }
 
-/*
- * The field is a size container, so tile and pile sizes follow the height each seat gets.
- * Its foot leaves room for the folded hand, so the hand covers no card until it opens.
- */
 .table-field {
   position: relative;
   display: flex;
@@ -215,17 +203,8 @@
   padding-bottom: var(--hand-peek);
   --seats: 2;
   --tile-min: 56px;
-  /*
-   * What one seat needs besides the cards of its two lanes: the name bar and the seat
-   * padding, the row padding above and below each lane, and the move of an attacker.
-   */
   --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push) + var(--seat-extra));
-  /* The row of an opponent's hand cards, when the point of view shows them. */
   --seat-extra: 0px;
-  /*
-   * The height each lane gives its cards. A tapped card is as tall as the tile is wide, and
-   * an untapped one is as tall as the tile, so the tile fits the lane either way.
-   */
   --lane-room: calc((100cqh / var(--seats) - var(--seat-fixed)) / 2);
   --tile-cap: clamp(32px, min(var(--lane-room), (var(--lane-room) - 20px) / 0.75), 124px);
   --tile-w: var(--tile-cap);
@@ -237,17 +216,11 @@
 .table-screen[data-seats='4'] .table-field {
   --seats: 2;
   --tile-min: 44px;
-  /* The seat bar is 49px tall, with 4px of seat padding above and below and a 2px gap. */
   --seat-fixed: calc(59px + 4 * var(--row-pad) + var(--attack-push) + var(--seat-extra));
   padding-bottom: calc(var(--hand-peek) + 12px);
 }
 
-/*
- * The Sandbox and a replay with full information show the hand cards of the opponents in a
- * row above their lanes. The lanes give it its height, so their cards still fit.
- */
 .table-field:has(.other-seats .revealed-hand-row) {
-  /* 50px cards, 4px of padding above and below, and a 2px margin. */
   --seat-extra: 60px;
 }
 
@@ -291,7 +264,6 @@
   flex: 1 1 0;
 }
 
-/* Side Column: the stack, the log and the sandbox scroll; the pass control stays at its foot. */
 .table-side {
   border-left: 1px solid var(--t-line);
   background: var(--t-surface);
@@ -334,7 +306,6 @@
   margin: 0 0 6px;
 }
 
-/* Seats & Battlefields */
 .seat {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -386,7 +357,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
-  /* Everything on the seat line, from the name to the dungeon card, sits on one center line. */
   align-items: center;
   color: var(--t-muted);
   min-width: 0;
@@ -442,7 +412,6 @@
   cursor: pointer;
 }
 
-/* Compact Seat Header for Multiplayer */
 .seat-header {
   display: flex;
   flex-direction: row;
@@ -454,8 +423,6 @@
   border: 1px solid var(--t-line);
   border-radius: 4px;
   min-width: 0;
-  /* The height of a header with its piles, so a seat that left the game, which shows no piles,
-     keeps its battlefield in line with the seats next to it. */
   min-height: 49px;
   flex-shrink: 0;
   color: var(--t-muted);
@@ -503,17 +470,14 @@
   white-space: nowrap;
 }
 
-/* Active player highlight */
 .seat-header.active-player {
   border-left: 3px solid var(--t-accent);
 }
 
-/* Must-decide highlight */
 .seat-header.must-decide {
   box-shadow: inset 0 0 0 1px #f59e0b;
 }
 
-/* Danger-colored outline on attackable seat headers */
 .seat-header.target-legal.attack-target,
 .who.target-legal.attack-target {
   outline: 3px solid var(--t-danger);
@@ -533,7 +497,6 @@
   }
 }
 
-/* Command zone, Library and Graveyard inside seat header */
 .seat-header-right {
   display: flex;
   flex-direction: row;
@@ -570,7 +533,6 @@
   line-height: 1;
 }
 
-/* Commander damage and command zone slots: empty when the game has no commanders */
 .seat-commander-damage:empty,
 .seat-command-zone:empty {
   display: none;
@@ -579,7 +541,6 @@
 .lanes {
   grid-area: lanes;
   position: relative;
-  /* Each lane sizes its tiles to the width of the lanes, so a full lane shrinks its tiles. */
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -594,13 +555,6 @@
   gap: 16px;
   flex: 1 1 0;
   min-height: 0;
-  /*
-   * A lane stays one row. Its tiles shrink from the size the height allows (--tile-cap) to
-   * a floor that keeps the name, the power and toughness and the badges readable, and past
-   * the floor the row scrolls. --lane-n is how many tiles the lane holds and --lane-rows
-   * how many rows share its width. A tile needs about 1.22 times its width with the gap
-   * to the next one, and 12px more when it is tapped.
-   */
   --lane-n: 1;
   --lane-rows: 1;
   --tile-w: clamp(
@@ -610,15 +564,9 @@
     var(--tile-cap)
   );
   --tile-h: calc(var(--tile-w) * 0.75 + 20px);
-  /* Cards may reach past their lane, in front of the rest of the board, rather than be cut. */
   overflow: visible;
 }
 
-/*
- * Creatures move and stack the most, so their lane draws in front of the lands and seats.
- * It is taller than the other lane by the room its row leaves for the move of an attacker,
- * so the cards of both lanes get the same height (--lane-room).
- */
 .creature-lane {
   z-index: 2;
   flex-basis: var(--attack-push);
@@ -633,28 +581,12 @@
   flex-wrap: nowrap;
   gap: 10px calc(var(--tile-w) * 0.22);
   align-items: center;
-  /*
-   * A row whose tiles fit does not clip them: a card that turns as it taps or untaps covers
-   * more room than its tile while it turns, and it shows whole, with no scroll bar.
-   */
   overflow: visible;
-  /*
-   * Room on each side for the copies behind a pile (above a card, and below it when the card
-   * is tapped) and the count badge, which a row that scrolls clips at its edges.
-   */
   padding: var(--row-pad) 18px;
   min-width: 0;
-  /*
-   * The row is as tall as its lane, not as its tiles: a tapped card is taller than its tile,
-   * and the row must not clip it.
-   */
   align-self: stretch;
 }
 
-/*
- * The row scrolls inside itself when its tiles are at the floor size and still do not fit
- * (rowScroll.ts measures it).
- */
 .row[data-scrolls] {
   overflow-x: auto;
   overflow-y: hidden;
@@ -667,7 +599,6 @@
   gap: 4px 12px;
 }
 
-/* The creature row also leaves room on the side an attacker moves to. */
 .viewer-seat-area .creature-lane .row:not(:empty) {
   padding-top: calc(var(--row-pad) + var(--attack-push));
 }
@@ -691,14 +622,11 @@
   flex: 1 1 auto;
 }
 
-/* The battlefield is centered: each lane centers its rows, and each row centers its cards.
-   Lands come first and other permanents after them. */
 .lane {
   justify-content: center;
 }
 
 .row {
-  /* safe: a row that overflows starts at its left edge, so no card is out of reach. */
   justify-content: safe center;
 }
 
@@ -711,7 +639,6 @@
   flex: 0 1 auto;
 }
 
-/* Zone Piles */
 .zones {
   grid-area: zones;
   display: flex;
@@ -793,7 +720,6 @@
 
 .gy-list {
   position: fixed;
-  /* Above the card zoom, which follows the pointer onto the pile and must not hide the list. */
   z-index: 40;
   width: 210px;
   max-height: 250px;
@@ -852,7 +778,6 @@
   color: var(--t-accent);
 }
 
-/* Battlefield Tiles. The size follows the height each seat gets. */
 .bf-tile {
   position: relative;
   width: var(--tile-w);
@@ -861,7 +786,6 @@
 }
 
 .bf-tile.tapped {
-  /* A quarter turn is as wide as the tile is tall. */
   margin-inline: max(0px, calc((var(--tile-h) - var(--tile-w)) / 2));
 }
 
@@ -876,7 +800,6 @@
   rotate: 90deg;
 }
 
-/* A copy behind the front card. --depth counts copies from the front (1 is right behind it). */
 .bf-tile .ly {
   position: absolute;
   inset: 0;
@@ -953,7 +876,6 @@
     monospace;
 }
 
-/* The badge grows to the right, away from the left edge of the battlefield. */
 .bf-tile .count {
   position: absolute;
   top: -9px;
@@ -971,19 +893,13 @@
   white-space: nowrap;
 }
 
-/* In the right-aligned row it grows to the left, away from the piles. */
 .others-row .bf-tile .count {
   left: auto;
   right: -4px;
 }
 
-/*
- * A tapped card shows its name down its left side, so the badge goes to the top right corner
- * of the turned card instead, clear of the name and of the copies behind it.
- */
 .bf-tile.tapped .count {
   left: auto;
-  /* The turned card is as wide as the tile is tall, centered on the tile. */
   right: calc(-4px + (var(--tile-w) - var(--tile-h)) / 2);
 }
 
@@ -991,7 +907,6 @@
   z-index: 4;
 }
 
-/* Floating Card Zoom */
 .zoom {
   position: absolute;
   z-index: 30;
@@ -1002,7 +917,6 @@
   object-fit: cover;
 }
 
-/* Stack Panel */
 .stack-panel {
   display: flex;
   flex-direction: column;
@@ -1021,7 +935,6 @@
   gap: 6px;
 }
 
-/* Room on the right for the arrows between entries, such as a counterspell and its spell */
 .stack-list.has-links {
   padding-right: 22px;
 }
@@ -1056,7 +969,6 @@
   background: var(--t-bg);
 }
 
-/* An ability with no card, such as the one of the monarch, has no art in front. */
 .stk.stk-no-art {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1092,7 +1004,6 @@
   font-size: 10px;
 }
 
-/* Log Panel. The list scrolls inside its own box. */
 .log-panel {
   display: flex;
   flex-direction: column;
@@ -1131,11 +1042,6 @@
   overflow-y: auto;
 }
 
-/*
- * The hand floats over the foot of the battlefield. Folded, only the top of its cards shows;
- * it opens while the pointer is over it, while a card in it is dragged or has focus from the
- * keyboard, and while the player chooses cards from it.
- */
 .hand-dock {
   position: absolute;
   left: 0;
@@ -1146,8 +1052,6 @@
   justify-content: center;
   align-items: flex-end;
   gap: 12px;
-  /* The folded part of the hand is cut off at the foot of the battlefield. Room above the
-     hand keeps its shadow and the lift of a hovered card whole. */
   padding-top: 40px;
   overflow: clip;
   pointer-events: none;
@@ -1157,7 +1061,6 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  /* A hand too wide for the table scrolls, and leaves room for the second hand. */
   min-width: 0;
   max-width: 100%;
   pointer-events: auto;
@@ -1178,12 +1081,10 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   transform: none;
 }
 
-/* A card dragged out of the hand: the hand folds, so the table shows where the card goes. */
 .hand-wrapper:has(.dragged-out) {
   transform: translateY(calc(100% - var(--hand-peek)));
 }
 
-/* A card just played or cast from the hand: it folds so the card is seen landing. */
 .hand-wrapper[data-resting]:not(:has(.hand-controls)) {
   transform: translateY(calc(100% - var(--hand-peek)));
 }
@@ -1272,8 +1173,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   cursor: grab;
 }
 
-/* The face carries the hover lift and the outlines. The card element only moves while
-   it is dragged, so hovering near its edge never pulls it out from under the pointer. */
 .hand-card-face {
   position: relative;
   border-radius: 5px;
@@ -1289,7 +1188,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   outline-offset: 2px;
 }
 
-/* The card being dragged follows the pointer, above the others, with no lag. */
 .hand-card.dragging {
   z-index: 20;
   transition: none;
@@ -1297,8 +1195,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   filter: drop-shadow(0 10px 16px rgb(0 0 0 / 0.6));
 }
 
-/* The copy of a card that is out of the hand. It is over the table, where the hand does not
-   cut it off. Letting go of it plays the card. */
 .hand-drag-ghost {
   position: fixed;
   left: 0;
@@ -1366,10 +1262,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   object-fit: cover;
 }
 
-/*
- * The second hand, right of the hand: the cards the player can cast from other zones. It folds
- * and opens like the hand, and each card says which zone it is in.
- */
 .outside-hand {
   flex-shrink: 0;
   max-width: 45%;
@@ -1384,7 +1276,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   bottom: 5px;
 }
 
-/* The tag sits at the top of the card, so it shows while the second hand is folded. */
 .zone-tag {
   position: absolute;
   left: 50%;
@@ -1430,7 +1321,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   z-index: 5;
 }
 
-/* Pass Priority Button */
 .pass {
   position: relative;
   display: flex;
@@ -1465,7 +1355,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   cursor: not-allowed;
 }
 
-/* The key that presses the button, as a quiet hint beside the label. */
 .pass-btn kbd,
 .auto-pay-btn kbd,
 .btn-confirm kbd,
@@ -1483,7 +1372,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   opacity: 0.7;
 }
 
-/* A dark button needs a light border around the key. */
 .modal-foot .btn2:not(.pri) kbd,
 .cancel-cast-btn kbd,
 .game-over-new:not(.pri) kbd {
@@ -1498,7 +1386,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   font-size: 12px;
 }
 
-/* The spell or ability that asks a question, with its rules text, as the stack shows it. */
 .ability-text-block {
   display: flex;
   flex-direction: column;
@@ -1584,7 +1471,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   text-decoration: underline;
 }
 
-/* Sandbox Panel */
 .sandbox-panel {
   display: flex;
   flex-direction: column;
@@ -1630,7 +1516,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   min-width: 0;
 }
 
-/* What is wrong with a field, under it. */
 .form-row .form-error {
   margin: 0;
   color: var(--t-danger);
@@ -1672,7 +1557,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   width: 52px;
 }
 
-/* Keyword toggles of a creature token */
 .form-row.token-keywords {
   margin: 0;
   padding: 0;
@@ -1736,7 +1620,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   width: 100%;
 }
 
-/* Popover for Move Objects */
 .popover-backdrop {
   position: fixed;
   inset: 0;
@@ -1799,7 +1682,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   cursor: pointer;
 }
 
-/* New Game Setup Form */
 .new-game-container {
   flex: 1;
   width: 100%;
@@ -1953,7 +1835,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   }
 }
 
-/* A short window gets a tighter sandbox form, so the form and the rewind slider stay in reach. */
 @media (max-height: 859px) {
   .sandbox-panel {
     gap: 6px;
@@ -1993,7 +1874,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
     order: 5;
   }
 
-  /* Power and toughness share half the form, so their boxes take the room that is left. */
   .sandbox-form .pt-row {
     gap: 4px;
   }
@@ -2026,8 +1906,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   }
 }
 
-/* View transitions (see viewTransition.ts). Names are given only while a transition of
-   that kind runs, so an unrelated element is never captured on its own. */
 ::view-transition {
   pointer-events: none;
 }
@@ -2037,12 +1915,10 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* A new point of view: each seat glides to its new place, the hand slides out and in. */
 html.vt-pov .seat {
   view-transition-name: var(--vt-seat);
 }
 
-/* A window that opens with the new point of view draws over the seats while they glide. */
 html.vt-pov .modal-backdrop {
   view-transition-name: table-dialog;
 }
@@ -2051,7 +1927,6 @@ html.vt-pov .modal-backdrop {
   z-index: 100;
 }
 
-/* The dock clips the folded hand, so its snapshot never reaches past the battlefield. */
 html.vt-pov .hand-dock {
   view-transition-name: hand;
 }
@@ -2064,7 +1939,6 @@ html.vt-pov .hand-dock {
   animation: 260ms 120ms ease-out both hand-slide-in;
 }
 
-/* The hand sinks into the foot of the battlefield: what moves down is cut off at the foot. */
 @keyframes hand-slide-out {
   from {
     opacity: 1;
@@ -2091,8 +1965,6 @@ html.vt-pov .hand-dock {
   }
 }
 
-/* A drawn card on its way from the library to the hand (see drawAnimation.ts).
-   It hangs off the body, so it carries its own look. */
 .flying-card {
   position: fixed;
   z-index: 60;
@@ -2110,14 +1982,11 @@ html.vt-pov .hand-dock {
   object-fit: cover;
 }
 
-/* A card that changes zones flies between them, its picture filling the box */
 .flying-card.flying-zone img {
   position: absolute;
   inset: 0;
 }
 
-/* The face of a battlefield tile on a flying card: drawn at the tile's size and scaled to
-   fill the flying box, so its name and power and toughness show the whole way. */
 .bf-tile.flying-tile-face {
   position: absolute;
   left: 0;
@@ -2132,7 +2001,6 @@ html.vt-pov .hand-dock {
   height: 100%;
 }
 
-/* A played card fades from the full card into the art its battlefield tile shows. */
 .flying-card.flying-play img {
   position: absolute;
   inset: 0;
@@ -2143,12 +2011,6 @@ html.vt-pov .hand-dock {
   background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
 }
 
-/*
- * An attacker moves toward the defender, in front of the rest of the board. --pile-step is
- * how far each copy behind a pile sits from the next (a pile shows up to 4 cards), and
- * --row-pad is the room a row leaves above and below its cards for those copies and for the
- * count badge.
- */
 .table-screen {
   --attack-push: 14px;
   --pile-step: 3px;
@@ -2162,7 +2024,6 @@ html.vt-pov .hand-dock {
   --row-pad: 7px;
 }
 
-/* An attacker moves up as it turns, and the room a turned card takes opens with the turn. */
 .bf-tile {
   transition:
     transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -2177,11 +2038,6 @@ html.vt-pov .hand-dock {
   transform: translateY(var(--attack-push));
 }
 
-/*
- * A creature that charges in combat damage leaves its row and passes in front of every seat
- * (combatAnimation.ts). A row scrolled sideways keeps showing the same cards, and clips only at
- * its sides.
- */
 .lanes.charging {
   z-index: 100;
 }
@@ -2198,11 +2054,6 @@ html.vt-pov .hand-dock {
   translate: calc(-1 * var(--charge-scroll, 0px)) 0;
 }
 
-/*
- * Tile highlights. The outline and the glow go on the front card and on each copy behind it,
- * so they follow the rounded corners and the shape of a pile, and turn with a tapped tile.
- * --hl is the outline color and --glow the glow color.
- */
 @property --hl {
   syntax: '<color>';
   inherits: true;
@@ -2221,7 +2072,6 @@ html.vt-pov .hand-dock {
   --hl: var(--t-playable);
 }
 
-/* A permanent with an ability the player can activate now, glowing like a playable card. */
 .bf-attach.can-activate {
   outline: 2px solid var(--t-playable);
   box-shadow: 0 0 10px var(--t-playable-glow);
@@ -2263,7 +2113,6 @@ html.vt-pov .hand-dock {
   }
 }
 
-/* A permanent picked for a cost on the board: it stops pulsing and glows like a held blocker. */
 .bf-tile.picked {
   animation: none;
   --hl: #60a5fa;
@@ -2286,7 +2135,6 @@ html.vt-pov .hand-dock {
     0 0 14px var(--glow);
 }
 
-/* Targeting outlines on players and stack entries */
 .who.target-legal,
 .stk.target-legal {
   outline: 3px solid #f59e0b;
@@ -2295,7 +2143,6 @@ html.vt-pov .hand-dock {
   animation: pulse-target 1s infinite alternate;
 }
 
-/* Inside the entry, because the side column cuts off anything past its edges. */
 .stk.target-legal {
   outline-offset: -3px;
 }
@@ -2321,13 +2168,11 @@ html.vt-pov .hand-dock {
   box-shadow: 0 4px 16px var(--t-playable-glow);
 }
 
-/* Stack hover arrow outline on a player */
 .who.stack-target-outline {
   outline: 3px solid var(--t-danger);
   box-shadow: 0 0 14px rgb(229 107 93 / 0.85);
 }
 
-/* Mana pool chips beside life */
 .mana-pool-display {
   display: inline-flex;
   gap: 4px;
@@ -2373,7 +2218,6 @@ html.vt-pov .hand-dock {
   color: #2a2624;
 }
 
-/* Pay panel group in PassPriorityControl */
 .pay-panel-group {
   display: flex;
   align-items: center;
@@ -2411,13 +2255,11 @@ html.vt-pov .hand-dock {
   cursor: not-allowed;
 }
 
-/* Dialogs over the table: the decklist editor window style, made narrow */
 .modal.table-dialog {
   width: min(360px, 100%);
   gap: 14px;
 }
 
-/* The window takes focus when it opens, so that no card or option in it looks picked. */
 .modal.table-dialog:focus {
   outline: none;
 }
@@ -2464,7 +2306,6 @@ html.vt-pov .hand-dock {
   margin-top: 6px;
 }
 
-/* A footer without a hint keeps its buttons on the right, where the others have them. */
 .table-dialog .table-dialog-buttons:only-child {
   margin-left: auto;
 }
@@ -2491,7 +2332,6 @@ html.vt-pov .hand-dock {
   font-variant-numeric: tabular-nums;
 }
 
-/* The block dialog: quick splits, then one group of fields per way the blockers split */
 .block-presets {
   display: flex;
   gap: 8px;
@@ -2543,7 +2383,6 @@ html.vt-pov .hand-dock {
   align-self: flex-start;
 }
 
-/* The damage dialog: one section per attacker, one block per creature or player it hits */
 .modal.table-dialog.damage-dialog {
   width: min(440px, 100%);
 }
@@ -2641,7 +2480,6 @@ html.vt-pov .hand-dock {
   text-align: right;
 }
 
-/* Mana symbols in the usual colors of the five colors and colorless */
 .mana-pip {
   display: inline-grid;
   flex-shrink: 0;
@@ -2706,7 +2544,6 @@ html.vt-pov .hand-dock {
   cursor: pointer;
 }
 
-/* A round mana symbol sits closer to the round end of the button than text does. */
 .color-pick:has(.mana-pip) {
   padding-left: 7px;
 }
@@ -2758,7 +2595,6 @@ html.vt-pov .hand-dock {
   color: var(--t-danger);
 }
 
-/* Says who won over the middle of the table, and lets clicks through to the board */
 @keyframes game-over-in {
   from {
     opacity: 0;
@@ -2766,7 +2602,6 @@ html.vt-pov .hand-dock {
   }
 }
 
-/* Above everything drawn on the board: arrows, flying cards and dialogs left open */
 .game-over-banner {
   position: absolute;
   inset: 0;
@@ -2803,7 +2638,6 @@ html.vt-pov .hand-dock {
   font-size: 13px;
 }
 
-/* The damage a creature or player takes, rising over it at the moment of the hit */
 .damage-float {
   position: fixed;
   z-index: 1000;
@@ -2819,7 +2653,6 @@ html.vt-pov .hand-dock {
     0 2px 4px rgb(0 0 0 / 0.8);
 }
 
-/* Combat arrows: attackers to the players they attack, blockers to the attackers they block */
 .combat-arrows {
   position: fixed;
   inset: 0;
@@ -2842,14 +2675,11 @@ html.vt-pov .hand-dock {
   stroke: var(--t-accent);
 }
 
-/* The seat's place in turn order beside the mulligan choice */
 .mulligan-info .turn-order {
   color: var(--t-muted);
   font-weight: 400;
 }
 
-/* The zoom and what is in effect on the permanent, over the bottom of the card */
-/* Above the hand, which floats over the battlefield. */
 .zoom-wrap {
   position: absolute;
   z-index: 40;
@@ -2871,7 +2701,6 @@ html.vt-pov .hand-dock {
   height: 100%;
 }
 
-/* What is in effect sits beside the card, so it never covers the text of the card. */
 .zoom-notes {
   position: absolute;
   right: calc(100% + 8px);
@@ -2899,7 +2728,6 @@ html.vt-pov .hand-dock {
   left: calc(100% + 8px);
 }
 
-/* The pinned zoom of a permanent leads to the list of its effects. */
 .zoom-why {
   width: 100%;
   padding: 4px 10px;
@@ -2927,7 +2755,6 @@ html.vt-pov .hand-dock {
   inset: auto 0 0 auto;
 }
 
-/* The part of a pile picked to block, before blockers are declared */
 .bf-tile.pending-block {
   --hl: var(--t-accent);
 }
@@ -2937,7 +2764,6 @@ html.vt-pov .hand-dock {
   pointer-events: auto;
 }
 
-/* Two choices side by side in the pass control, the main one first */
 .pass-choice {
   display: flex;
   gap: 8px;
@@ -2981,7 +2807,6 @@ html.vt-pov .hand-dock {
   font-weight: 600;
 }
 
-/* A card that taps or untaps onto an existing pile flies there while it turns */
 .bf-tile.tap-ghost {
   position: fixed;
   z-index: 60;
@@ -2989,7 +2814,6 @@ html.vt-pov .hand-dock {
   pointer-events: none;
 }
 
-/* Badges on battlefield tiles */
 .bf-badges {
   position: absolute;
   top: 4px;
@@ -3044,7 +2868,6 @@ html.vt-pov .hand-dock {
   border-color: #7c2d26;
 }
 
-/* Stack entry ability labels & styling */
 .stk-head-row {
   display: flex;
   align-items: center;
@@ -3084,7 +2907,6 @@ html.vt-pov .hand-dock {
   -webkit-box-orient: vertical;
 }
 
-/* Stack source outline and arrow */
 .stack-source-outline {
   outline: 2px solid var(--t-accent) !important;
   outline-offset: 2px;
@@ -3101,7 +2923,6 @@ html.vt-pov .hand-dock {
   }
 }
 
-/* Ability Menu Dialog */
 .ability-menu {
   display: flex;
   flex-direction: column;
@@ -3166,7 +2987,6 @@ html.vt-pov .hand-dock {
   cursor: pointer;
 }
 
-/* Only the pointer or the keyboard marks a row: a row never looks picked when the menu opens. */
 .ability-item.legal:hover,
 .ability-item.legal:focus-visible {
   border-color: var(--t-accent);
@@ -3243,7 +3063,6 @@ html.vt-pov .hand-dock {
   margin-top: 2px;
 }
 
-/* Trigger Ordering Dialog */
 .trigger-order-body {
   display: flex;
   flex-direction: column;
@@ -3330,7 +3149,6 @@ html.vt-pov .hand-dock {
   justify-content: flex-end;
 }
 
-/* Replacement Choice Dialog */
 .replacement-choice-body {
   display: flex;
   flex-direction: column;
@@ -3390,7 +3208,6 @@ html.vt-pov .hand-dock {
   justify-content: flex-end;
 }
 
-/* Why Inspector Dialog */
 .why-inspector-body {
   display: flex;
   flex-direction: column;
@@ -3489,9 +3306,7 @@ html.vt-pov .hand-dock {
   justify-content: flex-end;
 }
 
-/* Auras, Equipment and other attachments tucked under their host */
 .bf-tile.has-attachments {
-  /* Room under the host for one strip per attachment, so the next row stays clear. */
   margin-bottom: calc(var(--att-n, 0) * 1.55em + 2px);
   isolation: isolate;
 }
@@ -3510,7 +3325,6 @@ html.vt-pov .hand-dock {
   position: absolute;
   left: 4%;
   right: 4%;
-  /* The strip starts behind the foot of the host and peeks out below it. */
   top: calc(100% - 0.6em + var(--i, 0) * 1.55em);
   z-index: calc(-1 - var(--i, 0));
   height: 2.15em;
@@ -3581,7 +3395,6 @@ html.vt-pov .hand-dock {
   animation: pulse-target 1s infinite alternate;
 }
 
-/* Hovering an attachment outlines the permanent it is attached to */
 .bf-tile:has(.bf-attach:hover),
 .bf-tile:has(.bf-attach:focus-visible) {
   --hl: var(--t-accent);
@@ -3595,14 +3408,12 @@ html.vt-pov .hand-dock {
     0 0 14px var(--glow);
 }
 
-/* A planeswalker or battle that the attacker being placed can attack */
 .bf-tile.attack-target {
   --hl: var(--t-danger);
   --glow: rgb(229 107 93 / 0.7);
   animation: pulse-tile-target 1s infinite alternate;
 }
 
-/* More badges: defense, lore, protector and control */
 .badge-defense {
   background: #3d2a16;
   color: #f0c690;
@@ -3675,7 +3486,6 @@ html.vt-pov .hand-dock {
   border: 1px solid #2b7b89;
 }
 
-/* Prompts for modes, X, triggers and replacement choices */
 .modal.table-dialog.mode-choice-dialog,
 .modal.table-dialog.optional-ability-dialog,
 .modal.table-dialog.trigger-order-dialog,
@@ -3732,7 +3542,6 @@ html.vt-pov .hand-dock {
   line-height: 1.4;
 }
 
-/* Cards that have no tile on the table, shown as pictures to click */
 .modal.table-dialog.card-pick-dialog {
   width: min(560px, 100%);
 }
@@ -3751,7 +3560,6 @@ html.vt-pov .hand-dock {
   width: 118px;
 }
 
-/* A dungeon is chosen by its rooms, so its card is large enough to read them. */
 .modal.table-dialog.dungeon-choice-dialog {
   width: min(860px, 100%);
 }
@@ -3764,7 +3572,6 @@ html.vt-pov .hand-dock {
   width: 256px;
 }
 
-/* The card on the left, and what it can do on the right. */
 .outside-card-actions {
   display: flex;
   align-items: flex-start;
@@ -3844,7 +3651,6 @@ html.vt-pov .hand-dock {
   text-align: center;
 }
 
-/* A card that the player may not look at. */
 .card-choice-back {
   display: block;
   height: 100%;
@@ -3884,7 +3690,6 @@ html.vt-pov .hand-dock {
   white-space: nowrap;
 }
 
-/* Pile separation and pile choice dialog */
 .modal.table-dialog.pile-dialog {
   width: min(680px, 100%);
 }
@@ -3950,7 +3755,6 @@ html.vt-pov .hand-dock {
   text-align: right;
 }
 
-/* What was chosen as a spell was cast, on its stack entry */
 .stk-notes {
   display: flex;
   flex-wrap: wrap;
@@ -3979,7 +3783,6 @@ html.vt-pov .hand-dock {
   overflow-wrap: anywhere;
 }
 
-/* Face Choice Dialog */
 .face-choice-dialog .choice-list {
   display: flex;
   flex-direction: column;
@@ -3999,13 +3802,11 @@ html.vt-pov .hand-dock {
   margin-top: 2px;
 }
 
-/* The printed cost, struck through, when a discount or tax changes what the choice costs. */
 .face-option-printed {
   margin-right: 6px;
   opacity: 0.7;
 }
 
-/* Loop Controls (Floating shortcut panel in the bottom right corner of the battlefield) */
 .loop-controls {
   position: absolute;
   right: 12px;
@@ -4070,7 +3871,6 @@ html.vt-pov .hand-dock {
   width: 124px;
 }
 
-/* Hover bridge between trigger button and panel so moving pointer never closes it */
 .loop-panel::after {
   content: '';
   position: absolute;
@@ -4173,7 +3973,6 @@ html.vt-pov .hand-dock {
   white-space: nowrap;
 }
 
-/* Mandatory Loop Draw Banner */
 .game-over-loop-draw {
   font-size: 13px;
   font-weight: 600;
@@ -4186,10 +3985,6 @@ html.vt-pov .hand-dock {
   text-align: center;
 }
 
-/*
- * The one message line of the table, above the hand, where the player acts: why a card cannot
- * be played, why an action was refused, why a loop shortcut failed.
- */
 .table-notice {
   position: absolute;
   top: 6px;
@@ -4222,7 +4017,6 @@ html.vt-pov .hand-dock {
   }
 }
 
-/* --- Replay Viewer Screen and Controls Bar --- */
 .replay-screen {
   display: flex;
   flex-direction: column;
@@ -4395,8 +4189,6 @@ html.vt-pov .hand-dock {
   text-align: center;
 }
 
-/* The scrubber takes the room the other controls leave. It shrinks before anything else, so
-   the bar stays on one line with a wider font, as on Linux, at 1024 wide. */
 .replay-scrubber-wrap {
   position: relative;
   display: flex;
@@ -4488,7 +4280,6 @@ html.vt-pov .hand-dock {
   border-color: var(--t-accent);
 }
 
-/* The point of view shrinks after the scrubber, down to a short name. */
 .replay-perspective-control {
   display: flex;
   align-items: center;
@@ -4546,7 +4337,6 @@ html.vt-pov .hand-dock {
   overflow: clip;
 }
 
-/* Commander: the command zone, its tax, the commander damage a seat took, and the seat menu. */
 .seat-commander-damage,
 .seat-command-zone {
   display: flex;
@@ -4560,8 +4350,6 @@ html.vt-pov .hand-dock {
   margin-right: 8px;
 }
 
-/* A commander in a seat header: a small card over a caption, like the library and graveyard
-   piles next to it. */
 .command-pile {
   display: flex;
   flex-direction: column;
@@ -4618,7 +4406,6 @@ html.vt-pov .hand-dock {
   color: var(--t-text);
 }
 
-/* The extra mana a commander costs to cast from the command zone (rule 903.8). */
 .tax-badge {
   position: absolute;
   right: -7px;
@@ -4636,7 +4423,6 @@ html.vt-pov .hand-dock {
     monospace;
 }
 
-/* In a seat header the tax sits in the caption of the command pile. */
 .command-caption .tax-badge {
   position: static;
   padding: 0 3px;
@@ -4834,12 +4620,6 @@ html.vt-pov .hand-dock {
   font-size: 12px;
 }
 
-/*
- * A dungeon card of the command zone (rule 309), drawn from its rooms the way the card prints
- * them: a dark frame, a title bar and stone rooms with arrows down to the next rooms. A gold dot
- * is the venture marker. Every size comes from the width of the card, so the same card is the
- * small copy in the seat header, the zoom and the card the player picks the next room on.
- */
 .dungeon-face {
   container-type: inline-size;
   width: 100%;
@@ -4925,7 +4705,6 @@ html.vt-pov .hand-dock {
   background: linear-gradient(#d4d1cb, #b6b2a9);
 }
 
-/* An arrow to a next room, on the bottom edge of the room. */
 .dungeon-exit {
   position: absolute;
   bottom: 0.6cqw;
@@ -4942,7 +4721,6 @@ html.vt-pov .hand-dock {
   background: linear-gradient(#f6ecd0, #dcc794);
 }
 
-/* The venture marker. */
 .dungeon-marker {
   position: absolute;
   top: 1.4cqw;
@@ -4970,7 +4748,6 @@ button.dungeon-room.pickable:focus-visible {
   background: linear-gradient(#effbe9, #cfe9c4);
 }
 
-/* The small copy: the frame, the rooms and the marker, with no text. */
 .dungeon-face.mini .dungeon-face-card {
   gap: 4cqw;
   padding: 6cqw 6cqw 8cqw;
@@ -5009,10 +4786,6 @@ button.dungeon-room.pickable:focus-visible {
     0 0 14cqw rgb(245 179 1 / 90%);
 }
 
-/*
- * The printed dungeon card. Each room is a box over the printed room: the room of the venture
- * marker has a gold edge, and the rooms the player may move into glow like any legal target.
- */
 .dungeon-face.printed {
   position: relative;
   overflow: hidden;
@@ -5050,7 +4823,6 @@ button.dungeon-room.pickable:focus-visible {
   background: rgb(60 30 20 / 18%);
 }
 
-/* A room whose ability does nothing yet has a red mark in its corner, clear of the printed text. */
 .dungeon-spot-gap {
   position: absolute;
   top: 0.7cqw;
@@ -5083,7 +4855,6 @@ button.dungeon-spot.pickable:focus-visible {
   background: rgb(34 197 94 / 30%);
 }
 
-/* The small copy shows only the marker, large in the middle of its room. */
 .dungeon-face.printed.mini {
   border-radius: 8cqw;
 }
@@ -5097,7 +4868,6 @@ button.dungeon-spot.pickable:focus-visible {
   display: flex;
 }
 
-/* The small copy in the seat header, as tall as the command zone cards beside it. */
 .dungeon-badge {
   display: block;
   flex: none;
@@ -5114,7 +4884,6 @@ button.dungeon-spot.pickable:focus-visible {
   outline-offset: 1px;
 }
 
-/* The large card beside the small copy, open on a click or while the player picks a room. */
 .dungeon-card {
   position: absolute;
   top: 100%;
@@ -5126,26 +4895,21 @@ button.dungeon-spot.pickable:focus-visible {
   box-shadow: 0 10px 30px rgb(0 0 0 / 60%);
 }
 
-/* On the seat line at the left the card opens to the right of the small copy. */
 .who .dungeon-card {
   right: auto;
   left: 0;
 }
 
-/* With three or more seats the dungeon sits at the right end of the seat bar, next to the
-   log, so the card opens to the left, over the table. */
 .who .seat-header-right .dungeon-card {
   right: 0;
   left: auto;
 }
 
-/* The viewer's seat is at the bottom of the table, so its dungeon card opens upward. */
 .viewer-seat-area .dungeon-card {
   top: auto;
   bottom: 100%;
   margin: 0 0 6px;
 }
-/* The amount a chosen target takes while a spell divides damage or counters among targets. */
 .division-stepper {
   position: absolute;
   left: 50%;
@@ -5208,7 +4972,6 @@ button.dungeon-spot.pickable:focus-visible {
     0 0 0 2px #f59e0b,
     0 0 12px rgb(245 158 11 / 0.45);
 }
-/* Coin flips and die rolls (rules 705 and 706) */
 .coin-call-row,
 .die-row {
   display: flex;
@@ -5353,9 +5116,6 @@ button.die-tile {
   }
 }
 
-/* Rooms: the two halves of the card over its art, the first door at the left. A locked half is
-   dark with a lock. A half that a click unlocks, or that an effect asks to pick, glows like
-   anything else the player can use now (rules 709.5 and 116.2m). */
 .bf-doors {
   position: absolute;
   top: 0;
@@ -5401,7 +5161,6 @@ button.die-tile {
   fill: currentColor;
 }
 
-/* An unlocked half shows no lock until it can be picked to lock it. */
 .bf-door.unlocked .bf-door-lock {
   opacity: 0;
 }
@@ -5447,7 +5206,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
     inset 0 0 14px var(--t-playable-glow);
 }
 
-/* A face-down permanent shows a card back to everyone but its controller. */
 .bf-tile.face-down .face .nm {
   font-style: italic;
 }
@@ -5479,7 +5237,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   background: #7a4f2b;
   color: #fff;
 }
-/* A chosen card name can be longer than the tile is wide: it gets two lines. */
 .badge-chosen {
   display: -webkit-box;
   box-sizing: border-box;
@@ -5513,7 +5270,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   background: #14587a;
 }
 
-/* A flip card that has flipped is shown turned over (rule 710.3). */
 .bf-tile.flipped .face img {
   transform: rotate(180deg);
 }
@@ -5525,11 +5281,9 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   background: #2b6b6b;
   color: #fff;
 }
-/* A card merged into a permanent peeks out under the tile like an attachment (rule 731.2). */
 .bf-merged-part {
   border-color: #2b6b6b;
 }
-/* Seat-header player counter badges (poison, energy, experience) */
 .seat-counter-badges {
   display: inline-flex;
   flex-wrap: wrap;
@@ -5623,7 +5377,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   color: #bef264;
 }
 
-/* Opening-hand action cards */
 .hand-card.opening-action .hand-card-face {
   box-shadow:
     0 0 0 2px #f59e0b,
@@ -5637,7 +5390,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   gap: 8px;
 }
 
-/* Emblems (rule 114): a small tile in the seat's command zone. */
 .command-emblem {
   display: flex;
   align-items: center;
@@ -5650,7 +5402,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   color: var(--t-muted);
 }
 
-/* The emblem opens its zoom on hover, as the cards beside it do. */
 .command-emblem:hover,
 .command-emblem:focus-visible {
   border-color: var(--t-accent);
@@ -5662,7 +5413,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   line-height: 1;
 }
 
-/* The choice of a card name, a creature type or another named value (rules 201.4, 205.3e) */
 .named-choice-error {
   margin: 0;
   padding: 6px 10px;
@@ -5680,7 +5430,6 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   flex: 1;
 }
 
-/* Long lists scroll inside the window, which keeps the field in view. */
 .named-choice-suggestions,
 .named-choice-types {
   max-height: min(280px, 40vh);

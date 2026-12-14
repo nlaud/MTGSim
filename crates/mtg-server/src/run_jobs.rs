@@ -1,8 +1,3 @@
-//! Runs of the simulator that the server starts, stops and deletes.
-//!
-//! A run started here writes the same run folder as `mtg-sim run --out`, in the server's runs
-//! directory. One run plays at a time, on every core but one, so the server stays responsive.
-
 use crate::runs::{RUN_PACK_FILE, valid_run_name};
 use crate::{AppState, error_response};
 use axum::extract::{Path as AxumPath, State};
@@ -19,20 +14,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime};
 
-/// The most games one run started from the server may play.
 pub const MAX_RUN_GAMES: u64 = 10_000_000;
 
-/// A request to start a run.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct StartRunRequest {
-    /// The run folder name: letters, digits, `-`, `_`, `.` and spaces, starting and ending with a
-    /// letter or digit.
     pub name: String,
-    /// Deck slugs of the deck store. A pool with more decks than seats plays every pod.
     pub decks: Vec<String>,
-    /// A built-in bot for every deck, or one bot for all decks.
     pub bots: Vec<String>,
     pub players: usize,
     pub format: String,
@@ -40,19 +29,15 @@ pub struct StartRunRequest {
     pub games: u64,
     #[ts(type = "number")]
     pub seed: u64,
-    /// The keep policy of the replays: `all`, `none`, `sample:<n>` or `filter:<terms>`.
     pub keep: String,
 }
 
-/// A request to rename a run folder.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct RenameRunRequest {
-    /// The new folder name, with the rules of a new run name.
     pub name: String,
 }
 
-/// How far a run that the server plays has come.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -62,24 +47,18 @@ pub struct RunProgress {
     #[ts(type = "number")]
     pub total: u64,
     pub games_per_second: f64,
-    /// A stop was asked for: the games already started are finishing.
     pub stopping: bool,
 }
 
-/// The state of one run: its summary when it finished, or its progress while it plays.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct RunStatus {
-    /// The `summary.json` of a finished or stopped run.
     pub report: Option<RunReport>,
-    /// Set while the server plays the run.
     pub progress: Option<RunProgress>,
-    /// Why the run failed when the server played it, or why its summary is not readable.
     pub error: Option<String>,
 }
 
-/// The facts of a run that the server plays, for the run list.
 #[derive(Debug, Clone)]
 pub struct ActiveRun {
     pub started_at: SystemTime,
@@ -97,7 +76,6 @@ struct Job {
     decks: usize,
     players: usize,
     bots: Vec<String>,
-    /// Set when the run failed. A failed job stays until its run is deleted or started again.
     error: Option<String>,
 }
 
@@ -122,7 +100,6 @@ impl Job {
     }
 }
 
-/// The runs that the server plays or that failed, by run name.
 #[derive(Clone, Default)]
 pub struct RunJobs {
     jobs: Arc<Mutex<HashMap<String, Job>>>,
@@ -133,7 +110,6 @@ impl RunJobs {
         self.jobs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The run of this name while the server plays it.
     pub fn active(&self, name: &str) -> Option<ActiveRun> {
         let jobs = self.lock();
         let job = jobs.get(name).filter(|j| j.is_running())?;
@@ -146,7 +122,6 @@ impl RunJobs {
         })
     }
 
-    /// Every run that the server plays now, by name.
     pub fn active_names(&self) -> Vec<String> {
         self.lock()
             .iter()
@@ -173,7 +148,6 @@ fn valid_new_run_name(name: &str) -> bool {
         && name.ends_with(|c: char| c.is_ascii_alphanumeric())
 }
 
-/// Why a name is not a valid new run name.
 const RUN_NAME_RULE: &str = "Run names use letters, digits, '-', '_', '.' and spaces, and start and end with a letter or digit";
 
 fn check_request(req: &StartRunRequest) -> Result<(), String> {
@@ -229,7 +203,6 @@ fn run_args(req: &StartRunRequest, state: &AppState, out: PathBuf) -> RunArgs {
     }
 }
 
-/// `POST /api/runs`: starts a run in the runs directory. Answers 201 with the run's status.
 pub async fn handle_run_start(
     State(state): State<AppState>,
     Json(req): Json<StartRunRequest>,
@@ -335,7 +308,6 @@ fn start_run(state: &AppState, req: StartRunRequest) -> Result<RunStatus, (Statu
     })
 }
 
-/// The folder of a run, when the name is valid and the folder is a run inside the runs directory.
 fn run_dir(runs_dir: &Path, name: &str) -> Result<PathBuf, Box<Response>> {
     if !valid_run_name(name) {
         return Err(Box::new(error_response(
@@ -357,7 +329,6 @@ fn run_dir(runs_dir: &Path, name: &str) -> Result<PathBuf, Box<Response>> {
     Ok(dir)
 }
 
-/// `GET /api/runs/{run}/status`: the summary of a finished run, or the progress of a playing one.
 pub async fn handle_run_status(
     State(state): State<AppState>,
     AxumPath(run): AxumPath<String>,
@@ -377,8 +348,6 @@ pub async fn handle_run_status(
     .await;
     let report = match read {
         Ok(Ok(report)) => report,
-        // The games of a run stay readable when its summary is not, for example a summary of an
-        // older version.
         Ok(Err(e)) => {
             error = Some(format!("The summary of this run is not readable: {e}"));
             None
@@ -395,8 +364,6 @@ pub async fn handle_run_status(
     .into_response()
 }
 
-/// `POST /api/runs/{run}/stop`: asks a playing run to stop. The games already started finish,
-/// and the run folder then holds the games played.
 pub async fn handle_run_stop(
     State(state): State<AppState>,
     AxumPath(run): AxumPath<String>,
@@ -411,7 +378,6 @@ pub async fn handle_run_stop(
     }
 }
 
-/// `DELETE /api/runs/{run}`: deletes a run folder with its replays and statistics.
 pub async fn handle_run_delete(
     State(state): State<AppState>,
     AxumPath(run): AxumPath<String>,
@@ -428,7 +394,6 @@ pub async fn handle_run_delete(
                 "This run is playing. Stop it before you delete it",
             );
         }
-        // A failed run may have left a folder with no files in it.
         let failed = jobs.remove(&run).is_some();
         if !failed && !dir.join(RUN_PACK_FILE).is_file() && !dir.join(SUMMARY_FILE).is_file() {
             return error_response(StatusCode::NOT_FOUND, "Run not found");
@@ -445,7 +410,6 @@ pub async fn handle_run_delete(
     }
 }
 
-/// `PATCH /api/runs/{run}`: renames a run folder. A run that plays keeps its name until it ends.
 pub async fn handle_run_rename(
     State(state): State<AppState>,
     AxumPath(run): AxumPath<String>,
@@ -475,7 +439,6 @@ fn rename_run(
     name: &str,
 ) -> Result<(), (StatusCode, String)> {
     let target = state.options.runs_dir.join(name);
-    // The lock keeps a run from starting with the new name while the folder moves.
     let mut jobs = state.run_jobs.lock();
     if jobs.get(run).is_some_and(Job::is_running) {
         return Err((
@@ -495,8 +458,6 @@ fn rename_run(
     // The open pack holds the file, and Windows cannot move a folder with an open file in it.
     state.packs.forget_run(run);
     std::fs::rename(dir, &target).map_err(|e| {
-        // Windows cannot move a folder while another program, such as a second server on the
-        // same runs folder, has a file of it open.
         let hint = if e.kind() == std::io::ErrorKind::PermissionDenied {
             ". Another program may have a file of this run open"
         } else {
@@ -507,7 +468,6 @@ fn rename_run(
             format!("Cannot rename the run: {e}{hint}"),
         )
     })?;
-    // A failed run keeps its error under the new name.
     if let Some(job) = jobs.remove(run) {
         jobs.insert(name.to_string(), job);
     }

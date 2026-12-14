@@ -71,12 +71,10 @@ fn test_cache_hit_and_generation_counter() {
     let g1 = game.battlefield.find(gid1).unwrap();
     let g2 = game.battlefield.find(gid2).unwrap();
 
-    // 1. Initial query populates cache
     let chars1 = game.compute_characteristics(g1);
     assert_eq!(chars1.power, Some(2));
     assert_eq!(game.characteristics_cache.borrow().len(), 2);
 
-    // 2. Second query hits cache
     let chars1_cached = game.compute_characteristics(g1);
     assert_eq!(chars1_cached, chars1);
 
@@ -94,7 +92,6 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
 
     let gen0 = game.characteristics_generation;
 
-    // Change 1: Add +1/+1 counters
     game.modify_battlefield_state(gid1, &Qty::ONE, |state| {
         state.counters.insert(CounterKind::P1P1, Qty::ONE);
     });
@@ -105,7 +102,6 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
     assert_eq!(chars.power, Some(3));
     let gen1 = game.characteristics_generation;
 
-    // Change 2: Add continuous effect (e.g. anthem)
     let eff_id = game.gen_effect_id();
     game.add_continuous_effect(ContinuousEffectRecord {
         id: eff_id,
@@ -124,10 +120,9 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
     assert!(game.characteristics_cache.borrow().is_empty());
     let g1 = game.battlefield.find(gid1).unwrap();
     let chars = game.compute_characteristics(g1);
-    assert_eq!(chars.power, Some(5)); // 2 base + 1 counter + 2 anthem
+    assert_eq!(chars.power, Some(5));
     let gen2 = game.characteristics_generation;
 
-    // Change 3: Tap permanent
     game.modify_battlefield_state(gid1, &Qty::ONE, |state| {
         state.tapped = true;
     });
@@ -135,7 +130,6 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
     assert!(game.characteristics_cache.borrow().is_empty());
     let gen3 = game.characteristics_generation;
 
-    // Change 4: Create tokens on battlefield
     let _ = game.submit(mtg_core::Decision::CreateTokens {
         seat: 0,
         definition: mtg_core::TokenDef::new(
@@ -150,7 +144,6 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
     assert!(game.characteristics_cache.borrow().is_empty());
     let gen4 = game.characteristics_generation;
 
-    // Change 5: Destroy/remove permanent
     let bird_gid = game
         .battlefield
         .groups
@@ -172,23 +165,19 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
 fn test_random_actions_cached_equals_freshly_computed() {
     let (mut game, gid1, gid2) = make_game_with_permanents();
 
-    // Random actions loop: after each action, verify cached characteristics == fresh calculation
     for i in 1..=30 {
         match i % 5 {
             0 => {
-                // Add counter
                 game.modify_battlefield_state(gid1, &Qty::ONE, |s| {
                     *s.counters.entry(CounterKind::P1P1).or_insert(Qty::ZERO) += &Qty::ONE;
                 });
             }
             1 => {
-                // Tap/untap
                 game.modify_battlefield_state(gid2, &Qty::ONE, |s| {
                     s.tapped = !s.tapped;
                 });
             }
             2 => {
-                // Add continuous effect
                 let eff_id = game.gen_effect_id();
                 game.add_continuous_effect(ContinuousEffectRecord {
                     id: eff_id,
@@ -205,20 +194,17 @@ fn test_random_actions_cached_equals_freshly_computed() {
                 });
             }
             3 => {
-                // Change controller
                 game.modify_battlefield_state(gid2, &Qty::ONE, |s| {
                     s.controller = PlayerId(1 - s.controller.0);
                 });
             }
             _ => {
-                // Remove summoning sickness
                 game.modify_battlefield_state(gid1, &Qty::ONE, |s| {
                     s.summoning_sick = false;
                 });
             }
         }
 
-        // Compare cached with freshly computed
         let fresh_all = mtg_core::layers::compute_battlefield_characteristics(
             &game.battlefield.groups,
             &game.continuous_effects,

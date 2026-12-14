@@ -1,5 +1,3 @@
-//! Rolling to visit Attractions (rules 703.4g and 701.52).
-
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
@@ -8,9 +6,6 @@ use crate::object::{ObjectKind, ObjectState};
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
 
-/// What is wrong with an Attraction deck, when something is (rules 718.2a and 718.2b): in
-/// constructed play it holds at least ten cards with different English names, in limited play
-/// at least three cards of any names.
 pub fn attraction_deck_problem(names: &[String], limited: bool) -> Option<String> {
     if limited {
         return (names.len() < 3)
@@ -30,12 +25,10 @@ pub fn attraction_deck_problem(names: &[String], limited: bool) -> Option<String
 }
 
 impl Game {
-    /// What is wrong with a seat's Attraction deck, when something is (rule 718.2).
     pub fn attraction_deck_problem_of(&self, seat: usize, limited: bool) -> Option<String> {
         attraction_deck_problem(&self.attraction_deck_names(seat), limited)
     }
 
-    /// The English names of the cards of a seat's Attraction deck.
     pub fn attraction_deck_names(&self, seat: usize) -> Vec<String> {
         self.attraction_decks[seat]
             .iter()
@@ -43,8 +36,6 @@ impl Game {
             .collect()
     }
 
-    /// Opens an Attraction: the top card of the seat's Attraction deck is put onto the
-    /// battlefield (rule 718.3). Does nothing when the deck is empty.
     pub fn open_attraction(&mut self, seat: usize) {
         if self.attraction_decks[seat].is_empty() {
             return;
@@ -60,9 +51,6 @@ impl Game {
         });
     }
 
-    /// A card with an Astrotorium card back that would be put into a zone other than the
-    /// battlefield, exile or the command zone is put into the command zone instead, into its
-    /// owner's junkyard (rules 718.6 and 718.6a).
     pub(crate) fn astrotorium_redirect(&self, event: PendingEvent) -> PendingEvent {
         let PendingEvent::ZoneChange {
             object,
@@ -103,9 +91,6 @@ impl Game {
         }
     }
 
-    /// Rule 703.4g: the active player rolls a six-sided die when they control an Attraction.
-    /// Which Attractions are lit for the result is not in the card data, so the roll is only
-    /// reported as an event that abilities can watch for.
     pub(crate) fn roll_to_visit_attractions(&mut self) {
         let active = self.active_player;
         let has_attraction = self.battlefield.groups.iter().any(|g| {

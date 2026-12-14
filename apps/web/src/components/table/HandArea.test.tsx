@@ -180,10 +180,8 @@ describe('HandArea', () => {
     const cards = screen.getAllByRole('button', { name: /Test Forest/ });
     fireEvent.click(nth(cards, 2));
     fireEvent.click(nth(cards, 0));
-    // A third pick is refused: only two cards are owed.
     fireEvent.click(nth(cards, 1));
     expect(screen.getByText(/Discard 2 cards \(2\/2\)/)).toBeInTheDocument();
-    // The hand has no Confirm of its own: the pass control shows it, ready now.
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
     const ready = pick as HandPick | null;
     expect(ready?.ready).toBe(true);
@@ -211,7 +209,6 @@ describe('HandArea', () => {
     expect(many).toHaveAccessibleName('150 Test Forest (2 selected)');
     expect(many).toHaveTextContent('✓2');
     fireEvent.click(few);
-    // All three are picked, so a click on a tile puts its cards back.
     fireEvent.click(few);
     expect(few).toHaveAccessibleName('2 Test Forest');
     fireEvent.click(few);
@@ -327,16 +324,13 @@ describe('HandArea', () => {
     expect(card).toHaveClass('playable');
     expect(card).toHaveClass('castable');
 
-    // Click triggers onCastSpell (which opens the face choice dialog)
     fireEvent.click(card);
     expect(onCastSpell).toHaveBeenCalledWith(201);
     expect(props.onPlayLand).not.toHaveBeenCalled();
 
-    // Enter key also triggers onCastSpell
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onCastSpell).toHaveBeenCalledTimes(2);
 
-    // Space key also triggers onCastSpell
     fireEvent.keyDown(card, { key: ' ' });
     expect(onCastSpell).toHaveBeenCalledTimes(3);
   });
@@ -363,7 +357,6 @@ describe('HandArea', () => {
     fireEvent.mouseEnter(screen.getByLabelText(/Test Forest/));
     expect(onHoverCard).toHaveBeenCalled();
     expect(onLeaveCard).not.toHaveBeenCalled();
-    // The card is gone, and no mouseleave comes for it.
     rerender(<HandArea {...props} hand={[]} order={[]} />);
     expect(onLeaveCard).toHaveBeenCalledOnce();
   });

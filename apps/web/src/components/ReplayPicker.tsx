@@ -7,7 +7,6 @@ import { NewRunForm } from './NewRunForm';
 import { formatCount } from './runFormat';
 import './replayBrowser.css';
 
-/** How often the list asks for the progress of the runs that play. */
 const POLL_MS = 1000;
 
 interface ReplayPickerProps {
@@ -51,17 +50,12 @@ function RunTag({ run }: { run: RunSummary }) {
   return null;
 }
 
-/**
- * The start of the Replays screen: a new run, the runs on the server, and a file to open.
- * A file dropped anywhere on the page opens.
- */
 export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayPickerProps) {
   const [dragActive, setDragActive] = useState(false);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [runsError, setRunsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyRun, setBusyRun] = useState<string | null>(null);
-  // Bumped to list the runs again after a change.
   const [listCount, setListCount] = useState(0);
 
   useEffect(() => {
@@ -116,7 +110,6 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
         setDragActive(true);
       }}
       onDragLeave={(e) => {
-        // Moving between the children of the page is no leave.
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false);
       }}
       onDrop={(e) => {

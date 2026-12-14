@@ -2,7 +2,6 @@ import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 
-/** The picture of a card for a dialog that lists cards, or null while its details load. */
 export function cardPicture(
   cardId: string | null | undefined,
   cardCache: Record<string, CardDetail>,
@@ -11,7 +10,6 @@ export function cardPicture(
   return printing ? cardImageUrl(printing, 0, 'grid') : null;
 }
 
-/** The ids of the cards a choice names itself, because no zone the player sees holds them. */
 export function cardIdsOfRequest(request: DecisionRequest | null): string[] {
   switch (request?.kind) {
     case 'orderLibraryCards':

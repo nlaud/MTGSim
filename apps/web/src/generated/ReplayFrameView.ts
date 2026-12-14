@@ -2,7 +2,4 @@
 import type { FullView } from "./FullView";
 import type { SeatView } from "./SeatView";
 
-/**
- * The game state view in a frame: full information or one seat's perspective.
- */
 export type ReplayFrameView = FullView | SeatView;

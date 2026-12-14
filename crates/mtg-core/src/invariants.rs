@@ -1,15 +1,3 @@
-//! Invariants checker module for Magic: The Gathering game states.
-//!
-//! Validates structural and rules invariants of a Game after any decision:
-//! - Group IDs are unique across all zones.
-//! - Every attached_to reference points to a permanent that exists on the battlefield.
-//! - Every permanent has computed characteristics without panic.
-//! - No permanent that is not a creature died to zero toughness.
-//! - The stack and pending triggers make progress (detects soft locks).
-//! - Every DecisionRequest has at least one legal answer.
-//! - Counted quantities are never negative.
-//! - Seat view and full view build without panic and agree with the game state.
-
 use crate::combat::DamageAssignment;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
 use crate::game::{Game, LogEvent};
@@ -28,7 +16,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use thiserror::Error;
 
-/// Violations of game invariants.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum InvariantError {
     #[error("duplicate group id across zones: {id} found in {zone1} and {zone2}")]
@@ -76,14 +63,12 @@ pub enum InvariantError {
     LeftPlayerHoldsObjects(String),
 }
 
-/// Snapshot of a battlefield permanent to track across decisions.
 #[derive(Clone, Debug)]
 pub struct PermanentSnapshot {
     pub name: String,
     pub is_creature_in_def: bool,
 }
 
-/// Stateful invariants checker that tracks progress and zone transitions between decisions.
 #[derive(Clone, Debug, Default)]
 pub struct InvariantsChecker {
     pub prev_battlefield: HashMap<GroupId, PermanentSnapshot>,
@@ -91,16 +76,11 @@ pub struct InvariantsChecker {
     pub last_step: Option<Step>,
     pub last_turn: Option<u32>,
     pub last_stack_size: usize,
-    /// The top object of the stack after the last decision.
     pub last_stack_top: Option<GroupId>,
     pub seen_pass_trigger_fingerprints: HashMap<String, usize>,
-    /// Attachment group id to the group id it was attached to, before the last decision.
     pub prev_attachments: HashMap<GroupId, GroupId>,
-    /// Per permanent: (is creature, has haste) before the last decision.
     pub prev_traits: HashMap<GroupId, (bool, bool)>,
-    /// Stack objects that are optional triggered abilities, with the source name.
     pub prev_optional_stack: HashMap<GroupId, String>,
-    /// Number of log events already inspected.
     pub log_cursor: usize,
 }
 
@@ -121,7 +101,6 @@ impl InvariantsChecker {
         Self::default()
     }
 
-    /// Seeds the initial battlefield snapshot before the first decision is executed.
     pub fn seed_battlefield(&mut self, game: &Game) {
         self.snapshot_extra(game);
         self.prev_battlefield.clear();
@@ -181,13 +160,11 @@ impl InvariantsChecker {
         }
     }
 
-    /// Invariants that compare the state before and after a decision.
     fn check_transitions(
         &self,
         game: &Game,
         decision: Option<&Decision>,
     ) -> Result<(), InvariantError> {
-        // A noncreature artifact token (Treasure, Clue, Food, ...) is never a creature.
         for g in &game.battlefield.groups {
             let chars = game.compute_characteristics(g);
             if chars.card_types.contains(&CardType::Creature)
@@ -208,8 +185,6 @@ impl InvariantsChecker {
             }
         }
 
-        // A created artifact token (Treasure, Clue, ...) must still be on the battlefield:
-        // a 0/0 creature version dies at once and leaves nothing behind.
         for ev in game.log_events.iter().skip(self.log_cursor) {
             if let crate::game::LogEvent::CreateTokens { name, .. } = ev {
                 let first = name.split_whitespace().next().unwrap_or("");
@@ -233,7 +208,6 @@ impl InvariantsChecker {
             }
         }
 
-        // Equipment and Auras stay attached when their creature attacks or blocks.
         if matches!(
             decision,
             Some(Decision::DeclareAttackers { .. } | Decision::DeclareBlockers { .. })
@@ -251,8 +225,6 @@ impl InvariantsChecker {
             }
         }
 
-        // An effect with one target must not change other permanents: many noncreature
-        // permanents turning into creatures or gaining haste in one decision is a leak.
         let mut animated = Vec::new();
         let mut hasted = Vec::new();
         for g in &game.battlefield.groups {
@@ -288,7 +260,6 @@ impl InvariantsChecker {
             )));
         }
 
-        // A "you may" trigger leaves the stack only after the player was asked.
         if matches!(decision, Some(Decision::PassPriority)) {
             for (id, name) in &self.prev_optional_stack {
                 if !game.stack.runs.iter().any(|g| g.id == *id) {
@@ -301,23 +272,18 @@ impl InvariantsChecker {
         Ok(())
     }
 
-    /// Checks all game invariants after a decision has been submitted.
     pub fn check_after_decision(
         &mut self,
         game: &Game,
         decision: Option<&Decision>,
     ) -> Result<(), InvariantError> {
-        // Check for any effect execution mismatches recorded during resolution
         if let Some(err) = game.effect_mismatches.first() {
             return Err(InvariantError::EffectMismatch(err.clone()));
         }
 
-        // 1. Run all stateless invariants first.
         check_game_invariants(game)?;
         self.check_transitions(game, decision)?;
 
-        // 2. Check that no permanent that is not a creature died to zero toughness.
-        // Check current battlefield:
         for g in &game.battlefield.groups {
             let is_creature_in_def = game.get_card_def(&g.state.kind).is_some_and(|d| {
                 d.faces
@@ -338,10 +304,8 @@ impl InvariantsChecker {
             }
         }
 
-        // Update battlefield tracking for next check
         self.seed_battlefield(game);
 
-        // 3. Progress check (detect soft lock on priority passes)
         let current_stack_size: usize = game
             .stack
             .runs
@@ -354,17 +318,12 @@ impl InvariantsChecker {
             let step_changed =
                 self.last_step != Some(game.step) || self.last_turn != Some(game.turn_number);
 
-            if step_changed {
-                self.consecutive_priority_passes = 1;
-                self.seen_pass_trigger_fingerprints.clear();
-            } else if current_stack_size < self.last_stack_size
+            let stack_progressed = current_stack_size < self.last_stack_size
                 || self
                     .last_stack_top
-                    .is_some_and(|top| game.stack.find(top).is_none())
-            {
-                // Something on the stack resolved, which is progress: a stack of several
-                // objects takes two passes for each one. The object that resolved may leave
-                // triggers behind, so the stack can stay as large or grow.
+                    .is_some_and(|top| game.stack.find(top).is_none());
+
+            if step_changed || stack_progressed {
                 self.consecutive_priority_passes = 1;
                 self.seen_pass_trigger_fingerprints.clear();
             } else {
@@ -421,7 +380,6 @@ impl InvariantsChecker {
     }
 }
 
-/// Returns all groups across all zones in the game.
 fn all_groups_with_locations(game: &Game) -> Vec<(&Group, String)> {
     let mut groups = Vec::new();
 
@@ -457,8 +415,6 @@ fn all_groups_with_locations(game: &Game) -> Vec<(&Group, String)> {
     groups
 }
 
-/// Each commander is exactly one object across the zones of the game, or none when its owner
-/// left the game (rules 903.3 and 800.4a), and only a card owned by that seat carries it.
 fn check_commander_designations(
     game: &Game,
     all: &[(&Group, String)],
@@ -515,13 +471,10 @@ fn check_commander_designations(
     Ok(())
 }
 
-/// Whether the game goes on after a player left, so the objects of that player are gone.
 fn game_continues(game: &Game) -> bool {
     !matches!(game.stage, crate::game::GameStage::Over(_))
 }
 
-/// Once the game went on after a player left, that player owns nothing and controls nothing
-/// (rule 800.4a).
 fn check_left_players_hold_nothing(
     game: &Game,
     all: &[(&Group, String)],
@@ -544,11 +497,9 @@ fn check_left_players_hold_nothing(
     Ok(())
 }
 
-/// Checks all stateless invariants of a game state.
 pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
     let all = all_groups_with_locations(game);
 
-    // 1. Group IDs are unique across all zones
     let mut seen_ids: HashMap<GroupId, String> = HashMap::new();
     for (g, loc) in &all {
         if let Some(prev_loc) = seen_ids.insert(g.id, loc.clone()) {
@@ -560,9 +511,6 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
         }
     }
 
-    // 2. Every attached_to points to a permanent that exists on the battlefield. While a spell
-    // or ability is being cast or activated, no state-based action is checked (rules 117.5,
-    // 601.2), so an Aura whose creature was sacrificed for a cost stays attached until it ends.
     let battlefield_ids: HashSet<GroupId> = game.battlefield.groups.iter().map(|g| g.id).collect();
     for (g, _) in all.iter().filter(|_| game.pending_cast.is_none()) {
         if let Some(target_id) = g.state.attached_to {
@@ -575,7 +523,6 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
         }
     }
 
-    // 3. Every permanent has computed characteristics without panic
     for g in &game.battlefield.groups {
         let id = g.id;
         let res = catch_unwind(AssertUnwindSafe(|| game.compute_characteristics(g)));
@@ -584,7 +531,6 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
         }
     }
 
-    // 4. Counted quantities are never negative
     for (g, loc) in &all {
         if g.qty.is_negative() {
             return Err(InvariantError::NegativeQuantity {
@@ -646,12 +592,10 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
     check_commander_designations(game, &all)?;
     check_left_players_hold_nothing(game, &all)?;
 
-    // 5. Every DecisionRequest has at least one legal answer
     if let Some(req) = &game.pending_request {
         check_decision_request_has_legal_answer(game, req)?;
     }
 
-    // 6. Seat view and full view build without panic and agree with the game state
     let full_res = catch_unwind(AssertUnwindSafe(|| game.full_view()));
     let full_view =
         full_res.map_err(|e| InvariantError::ViewPanic(format!("full_view panicked: {e:?}")))?;
@@ -728,7 +672,6 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
         }
 
         for g_view in &seat_view.battlefield {
-            // A creature with haste is not shown as summoning sick
             if g_view.state.effective_keywords.contains(&KeywordId::Haste)
                 && g_view.state.summoning_sick
             {
@@ -761,7 +704,6 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
     Ok(())
 }
 
-/// Checks that a DecisionRequest can be answered legally by the player.
 pub fn check_decision_request_has_legal_answer(
     game: &Game,
     req: &DecisionRequest,
@@ -817,8 +759,6 @@ pub fn check_decision_request_has_legal_answer(
             mana_pool,
             ..
         } => {
-            // A payment that can't be finished can still be backed out of with CancelCast,
-            // which puts the game back as it was before the spell or ability was started.
             if *can_auto_pay
                 || !mana_abilities.is_empty()
                 || mana_pool.can_pay(remaining)
@@ -973,7 +913,6 @@ pub fn check_decision_request_has_legal_answer(
     }
 }
 
-/// The decision when the game accepts it, or else the other one.
 fn accepted_or(game: &Game, decision: Decision, other: Decision) -> Option<Decision> {
     if decision == other || game.clone().submit(decision.clone()).is_err() {
         Some(other)
@@ -982,9 +921,6 @@ fn accepted_or(game: &Game, decision: Decision, other: Decision) -> Option<Decis
     }
 }
 
-/// Generates a valid legal decision for the pending request, prioritizing active choices.
-/// How many cards of the seat's hand the offered groups hold. A group of identical cards counts
-/// each card, since an answer may name its group once for each card.
 fn hand_cards_offered(game: &Game, seat: usize, cards: &[GroupId]) -> usize {
     cards
         .iter()
@@ -993,7 +929,6 @@ fn hand_cards_offered(game: &Game, seat: usize, cards: &[GroupId]) -> usize {
         .fold(0, usize::saturating_add)
 }
 
-/// `count` cards from the offered groups of the seat's hand, naming a group once for each card.
 fn hand_picks(game: &Game, seat: usize, cards: &[GroupId], count: usize) -> Option<Vec<GroupId>> {
     let mut picks = Vec::with_capacity(count);
     for id in cards {
@@ -1046,7 +981,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 }
             }
 
-            // Weighted random selection: 75% action, 25% pass
             let take_action = rng.next_bounded(4) != 0;
             if take_action {
                 let chosen = if !casts.is_empty() && rng.next_bounded(2) == 0 {
@@ -1114,7 +1048,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                     }
                     return None;
                 }
-                // Each slot of a "two target" spell wants a different object (rule 115.3).
                 let fresh: Vec<_> = legal_choices[i]
                     .iter()
                     .filter(|c| !chosen.contains(*c))
@@ -1164,8 +1097,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             if options.is_empty() {
                 None
             } else {
-                // While paying, pick a color the cost still needs, as a player would: a random
-                // color can leave the cost unpayable.
                 let needed = game.pending_cast.as_ref().map(|p| {
                     crate::mana_payment::unpaid_part(&game.players[p.seat].mana_pool, &p.cost)
                 });
@@ -1190,7 +1121,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             defenders,
             ..
         } => {
-            // What must attack, and some of the other creatures when the game allows it.
             let required = game.required_combat_decision()?;
             let Decision::DeclareAttackers { attacks: base } = &required else {
                 return None;
@@ -1212,7 +1142,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             attackers,
             ..
         } => {
-            // What must block, and some of the other creatures when the game allows it.
             let required = game.required_combat_decision()?;
             let Decision::DeclareBlockers { blocks: base } = &required else {
                 return None;
@@ -1265,7 +1194,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 legal_modes.clone()
             };
             if *allow_repeat {
-                // A mode may be chosen more than once (rule 700.2d).
                 if pool.is_empty() {
                     None
                 } else {
@@ -1425,7 +1353,6 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
         DecisionRequest::ChooseAttachment {
             options, optional, ..
         } => {
-            // One more than the options when declining is allowed.
             let choices = options.len() + usize::from(*optional);
             let pick = rng.next_bounded(choices as u64) as usize;
             Some(Decision::ChooseAttachment {
@@ -1514,11 +1441,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
     }
 }
 
-/// Snapshot of a permanent on the battlefield before an effect executes.
 #[derive(Clone, Debug)]
 pub struct PermanentEffectState {
     pub id: GroupId,
-    /// How many equal objects the group holds (a pile).
     pub qty: Qty,
     pub kind: crate::object::ObjectKind,
     pub controller: usize,
@@ -1532,7 +1457,6 @@ pub struct PermanentEffectState {
     pub applied_effects_len: usize,
 }
 
-/// Snapshot of a player before an effect executes.
 #[derive(Clone, Debug)]
 pub struct PlayerEffectState {
     pub seat: usize,
@@ -1542,18 +1466,13 @@ pub struct PlayerEffectState {
     pub graveyard_count: usize,
 }
 
-/// Snapshot taken immediately before an effect executes in `execute_effect`.
 #[derive(Clone, Debug)]
 pub struct EffectSnapshot {
     pub players: Vec<PlayerEffectState>,
     pub battlefield: HashMap<GroupId, PermanentEffectState>,
     pub affected_groups: Vec<GroupId>,
-    /// How many objects of each affected group the effect acts on: a target is one object
-    /// of a pile, so the pile splits and only that object is affected.
     pub affected_qty: HashMap<GroupId, Qty>,
     pub token_count: usize,
-    /// How many tokens a create-token effect makes per recipient, counted before the effect
-    /// runs: a count such as "each Human you control" must not include the tokens it makes.
     pub tokens_per_recipient: Option<usize>,
     pub exile_count: usize,
     pub log_cursor: usize,
@@ -1665,11 +1584,9 @@ fn had_replacement_or_prevention(game: &Game, snap: &EffectSnapshot) -> bool {
             }
         }
     }
-    // A permanent with a static replacement or prevention ability counts as well.
     !crate::replacement::collect_active_replacement_effects(game, None).is_empty()
 }
 
-/// Whether the effect acted on only part of a pile at `gid`.
 fn is_pile_target(snap: &EffectSnapshot, gid: GroupId) -> bool {
     snap.battlefield.get(&gid).is_some_and(|s| {
         snap.affected_qty
@@ -1678,10 +1595,6 @@ fn is_pile_target(snap: &EffectSnapshot, gid: GroupId) -> bool {
     })
 }
 
-/// Whether the objects an effect tapped or untapped in the pile `gid` are now `tapped`. When the
-/// effect acts on part of a pile, that part splits off, and it may join another pile of the same
-/// object. So this counts objects: the same object in the new state grew by at least as many as
-/// the effect acted on.
 fn tapped_state_reached(game: &Game, snap: &EffectSnapshot, gid: GroupId, tapped: bool) -> bool {
     let (Some(before), Some(acted_on)) = (snap.battlefield.get(&gid), snap.affected_qty.get(&gid))
     else {
@@ -1707,8 +1620,6 @@ fn tapped_state_reached(game: &Game, snap: &EffectSnapshot, gid: GroupId, tapped
     count_after >= &count_before + acted_on
 }
 
-/// Whether a group that did not exist before the effect is a part split off an affected pile:
-/// it holds the same kind of object as a pile the effect acted on part of.
 fn split_from_affected_pile(snap: &EffectSnapshot, g: &Group) -> bool {
     !snap.battlefield.contains_key(&g.id)
         && snap.affected_groups.iter().any(|gid| {
@@ -1718,7 +1629,6 @@ fn split_from_affected_pile(snap: &EffectSnapshot, g: &Group) -> bool {
         })
 }
 
-/// How many targets of the effect are the same kind of object as the target `gid`.
 fn hits_on_kind(snap: &EffectSnapshot, context: &ResolutionContext, gid: GroupId) -> i64 {
     let kind_of = |id: &GroupId| snap.battlefield.get(id).map(|s| &s.kind);
     let kind = kind_of(&gid);
@@ -1729,7 +1639,6 @@ fn hits_on_kind(snap: &EffectSnapshot, context: &ResolutionContext, gid: GroupId
         .count() as i64
 }
 
-/// Compares the expected changes from an IR effect with actual state changes.
 pub fn verify_effect(
     game: &Game,
     eff: &Effect,
@@ -1737,14 +1646,10 @@ pub fn verify_effect(
     context: &ResolutionContext,
     snap: &EffectSnapshot,
 ) -> Result<(), String> {
-    // A modal effect only runs the modes that were chosen. Each effect of a mode is verified
-    // with its own targets, so the wrapper has no targets of its own to check.
     if matches!(eff, Effect::Modal(_)) {
         return Ok(());
     }
 
-    // A player who can't gain or lose life is not a failure of the effect (rules 119.7, 119.8), and
-    // neither is the life that a source with lifelink gives back (rule 702.15b).
     let replaced = had_replacement_or_prevention(game, snap)
         || game.source_has_lifelink(context.source_permanent())
         || (0..game.players.len())
@@ -1837,9 +1742,6 @@ pub fn verify_effect(
                                 } else if is_pile_target(snap, *gid)
                                     || hits_on_kind(snap, context, *gid) > 1
                                 {
-                                    // The damaged object split off the pile: the pile keeps its
-                                    // damage, and the damage shows on the part that split off.
-                                    // An effect with several targets can hit the pile again.
                                     let kind = &cur_g.state.kind;
                                     let expected_amt =
                                         expected_amt * hits_on_kind(snap, context, *gid);
@@ -1886,7 +1788,6 @@ pub fn verify_effect(
                 }
             }
 
-            // A redirection effect moves damage to an object that is not the target (rule 614.9).
             if !context.current_targets.is_empty() && !replaced {
                 for p in &game.players {
                     if !target_players.contains(&p.seat) && p.seat != controller {
@@ -2157,15 +2058,12 @@ pub fn verify_effect(
                         .get(counter)
                         .and_then(|q| q.to_i64())
                         .unwrap_or(0);
-                    // An object that can't have counters put on it keeps its count (rule 113.6i).
                     let expected = if game.permanent_blocks_counters(gid, *counter) {
                         snap_cnt
                     } else {
                         let times = context.times_on(gid).to_i64().unwrap_or(1);
                         snap_cnt + expected_cnt * times
                     };
-                    // A target that is one object of a pile splits off the pile, and the
-                    // counters are on the group that split off.
                     let on_split_off = game.battlefield.groups.iter().any(|g| {
                         split_from_affected_pile(snap, g)
                             && g.state
@@ -2223,7 +2121,6 @@ pub fn verify_effect(
 
             let actual_created = cur_token_count.saturating_sub(snap.token_count);
 
-            // A static ability may say the token can't enter the battlefield (rule 111.5).
             let barred = game.battlefield.groups.iter().any(|g| {
                 game.compute_characteristics(g).abilities.iter().any(|a| {
                     matches!(a, mtg_ir::Ability::Static(sa) if sa.modifications.iter().any(|m|
@@ -2248,7 +2145,6 @@ pub fn verify_effect(
                         .get(&CounterKind::Shield)
                         .is_some_and(|q| *q > Qty::ZERO);
                     if !indestructible && !had_shield {
-                        // A target of a pile is one object: the rest of the pile stays.
                         let still_whole =
                             match (game.battlefield.find(gid), snap.battlefield.get(&gid)) {
                                 (Some(cur), Some(before)) => {
@@ -2281,13 +2177,11 @@ pub fn verify_effect(
         Effect::Exile { until, .. } => {
             let target_set: HashSet<_> = snap.affected_groups.iter().copied().collect();
 
-            // An "exile until" effect whose holder already left does nothing (rule 610.3a).
             for &gid in &snap.affected_groups {
                 if until.is_some() {
                     break;
                 }
                 if let Some(cur) = game.battlefield.find(gid) {
-                    // A target of a pile is one object: the rest of the pile stays.
                     let left = snap.battlefield.get(&gid).map(|before| {
                         let acted_on = snap.affected_qty.get(&gid).unwrap_or(&before.qty);
                         &before.qty - acted_on
@@ -2312,8 +2206,6 @@ pub fn verify_effect(
         Effect::ReturnCard {
             to, transformed, ..
         } => {
-            // A target that is one card of a pile leaves the pile, which keeps its id with
-            // fewer cards: then a graveyard holds fewer cards than before.
             let left_its_pile = snap.players.iter().any(|before| {
                 game.players[before.seat]
                     .graveyard
@@ -2326,15 +2218,11 @@ pub fn verify_effect(
                 if let TargetChoice::Object(gid) = t {
                     match to {
                         mtg_ir::zone::ZoneKind::Battlefield => {
-                            // A card that changes zones is a new object (rule 400.7), so it
-                            // has a new id: it only must have left the zone it came from.
                             let still_in_graveyard = game
                                 .players
                                 .iter()
                                 .any(|p| p.graveyard.find(*gid).is_some());
                             let still_in_exile = game.exile.find(*gid).is_some();
-                            // An instant or sorcery card stays where it is (rule 400.4a), and so
-                            // does a card that cannot enter as instructed (rule 712.11).
                             let cannot_enter = game
                                 .players
                                 .iter()
@@ -2344,7 +2232,6 @@ pub fn verify_effect(
                                     game.card_cannot_enter_battlefield(&g.state)
                                         || !game.card_can_enter_battlefield(&g.state, *transformed)
                                 });
-                            // A card that is not a permanent card stays where it is (rule 110.4).
                             let is_permanent_card = game
                                 .players
                                 .iter()
@@ -2359,7 +2246,6 @@ pub fn verify_effect(
                                 && (still_in_graveyard || still_in_exile)
                                 && !left_its_pile
                                 && !cannot_enter
-                                // A "can't enter" effect keeps the card where it is (rule 614.17d).
                                 && !had_replacement_or_prevention(game, snap)
                                 && is_permanent_card
                             {
@@ -2376,8 +2262,6 @@ pub fn verify_effect(
                                 .iter()
                                 .any(|p| p.graveyard.find(*gid).is_some());
                             let still_in_exile = game.exile.find(*gid).is_some();
-                            // A card that changes zones is a new object (rule 400.7).
-                            // A commander's move waits for its owner's answer (rule 903.9b).
                             let waits = game
                                 .pending_command_zone
                                 .iter()
@@ -2484,7 +2368,6 @@ pub fn verify_effect(
         _ => {}
     }
 
-    // Universal targeted isolation check:
     if !context.current_targets.is_empty() {
         let mut target_objs = HashSet::new();
         let mut target_players = HashSet::new();
@@ -2605,7 +2488,6 @@ mod tests {
             .map(|g| g.id)
             .or_else(|| game.players[0].library.runs.first().map(|g| g.id))
             .expect("should have at least one group in fresh game");
-        // Force a duplicate group id into exile
         game.exile.groups.push(Group::new(
             existing_id,
             Qty::ONE,
@@ -2623,7 +2505,7 @@ mod tests {
     fn test_invariants_detect_dangling_attachment() {
         let mut game = make_test_game();
         let mut state = ObjectState::new_card("test-creature", PlayerId(0));
-        state.attached_to = Some(GroupId(999999)); // Non-existent target
+        state.attached_to = Some(GroupId(999999));
         let gid = game.gen_group_id();
         game.battlefield.insert(state, Qty::ONE, false, gid);
 
@@ -2650,7 +2532,6 @@ mod tests {
         game.battlefield.insert(state, Qty::ONE, false, att);
         let mut checker = InvariantsChecker::new();
         checker.seed_battlefield(&game);
-        // The attachment becomes unattached while attackers are declared.
         for g in &mut game.battlefield.groups {
             if g.id == att {
                 g.state.attached_to = None;
@@ -2716,10 +2597,8 @@ mod tests {
         let mut checker = InvariantsChecker::new();
         checker.seed_battlefield(&game);
 
-        // Initial check
         assert!(checker.check_after_decision(&game, None).is_ok());
 
-        // Player passes priority, but stack size grew
         game.stack.runs.push(Group::new(
             GroupId(500),
             Qty::ONE,
@@ -2753,12 +2632,10 @@ mod tests {
         };
 
         let snap = EffectSnapshot::take(&game, &eff, 0, &ctx);
-        // Apply damage correctly to player 1
         game.players[1].life -= Qty::from(3);
         let res = verify_effect(&game, &eff, 0, &ctx, &snap);
         assert!(res.is_ok(), "correct damage should pass: {res:?}");
 
-        // Now simulate leak to player 0
         let snap2 = EffectSnapshot::take(&game, &eff, 0, &ctx);
         game.players[0].life -= Qty::from(2);
         let leak_res = verify_effect(&game, &eff, 0, &ctx, &snap2);
@@ -2773,7 +2650,6 @@ mod tests {
         use mtg_ir::PlayerRef;
 
         let mut game = make_test_game();
-        // Give player 0 cards in library so they can draw
         let lib_gid1 = game.gen_group_id();
         let lib_gid2 = game.gen_group_id();
         game.players[0].library.push_top(Group::new(
@@ -2794,7 +2670,6 @@ mod tests {
         };
 
         let snap = EffectSnapshot::take(&game, &eff, 0, &ctx);
-        // Player 0 draws 2 cards
         let gid1 = game.gen_group_id();
         let gid2 = game.gen_group_id();
         game.players[0].hand.insert(
@@ -2812,7 +2687,6 @@ mod tests {
         let res = verify_effect(&game, &eff, 0, &ctx, &snap);
         assert!(res.is_ok(), "draw 2 cards should pass: {res:?}");
 
-        // If count is wrong
         let snap2 = EffectSnapshot::take(&game, &eff, 0, &ctx);
         let gid3 = game.gen_group_id();
         game.players[0].hand.insert(
@@ -2825,8 +2699,6 @@ mod tests {
         assert!(mismatch_res.is_err(), "draw count mismatch should fail");
     }
 
-    /// A target is one object of a pile: destroying it leaves the rest of the pile, and a destroy
-    /// that changed nothing is still caught.
     #[test]
     fn test_verify_effect_destroy_one_object_of_a_pile() {
         use mtg_ir::{Affected, Filter, TargetFilter, TargetSpec};

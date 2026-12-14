@@ -1,7 +1,3 @@
-//! Runs a scenario with real cards from the local card database, to reproduce a report about a
-//! real card. A `realcard "Name"` line loads that card under its name; the rest of the file is
-//! an ordinary scenario. These files name real cards, so they are never committed.
-
 use mtg_cards::CardDatabase;
 use std::path::Path;
 

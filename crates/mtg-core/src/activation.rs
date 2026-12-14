@@ -1,5 +1,3 @@
-//! Activating abilities and crewing (rules 602 and 702.122).
-
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest, PriorityAction};
 use crate::game::validate_color_choices;
@@ -47,8 +45,6 @@ impl Game {
                 }
                 *seat
             }
-            // A player given the option to pay mana during resolution may activate mana
-            // abilities before taking that action (rule 608.2g).
             DecisionRequest::PayUnless { seat, .. } | DecisionRequest::PayWard { seat, .. } => {
                 let seat = *seat;
                 let mana_abilities = self.mana_ability_actions(seat);
@@ -65,7 +61,6 @@ impl Game {
             }
         };
 
-        // An ability that works from the graveyard (rule 113.6j).
         if self.battlefield.find(group_id).is_none()
             && self.players[seat].graveyard.find(group_id).is_some()
         {
@@ -87,7 +82,6 @@ impl Game {
         let (ability, granter_id, copy_link) = self
             .ability_with_link(&group, ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
-        // What the ability means by its granter, until its costs fix the object (rule 201.5a).
         let granter = granter_id
             .filter(|_| crate::granter::names_granter(&ability))
             .map(|id| self.granter_of_source(id));
@@ -102,11 +96,8 @@ impl Game {
                 "Not an activated ability".to_string(),
             ));
         };
-        // A loyalty ability is never a mana ability (rule 605.1a).
         let is_mana_ability =
             is_mana_ability && !costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
-        // Effects that make activated abilities cost more or less change the cost now, and
-        // only for this activation (rules 602.1e and 602.4).
         let costs = self.activation_costs(&group, &costs, is_mana_ability);
         let mut changed = ability.clone();
         if let Ability::Activated { costs: own, .. } = &mut changed {
@@ -114,7 +105,6 @@ impl Game {
         }
         let ability = &changed;
 
-        // A sacrifice cost asks which permanent to sacrifice before anything is paid.
         let again = Decision::ActivateAbility {
             group_id,
             ability_index,
@@ -168,7 +158,6 @@ impl Game {
             return Ok(());
         }
 
-        // Check the player's color choices before anything is paid or moved.
         if is_mana_ability && let Some(choices) = &color_choices {
             for eff in &effects {
                 if let Some((_, mana, _)) = eff.added_mana() {
@@ -202,7 +191,6 @@ impl Game {
             }
         }
 
-        // Reject costs referencing undefined qualities before mutating state (rule 903.4f).
         for cost in &costs {
             if let Cost::PayLife(val) = cost
                 && self.has_undefined_commander_quality(val, seat)
@@ -213,7 +201,6 @@ impl Game {
             }
         }
 
-        // Split off qty. The part that acts comes back to the same place on the battlefield.
         let new_split_id = self.gen_group_id();
         let (mut split_group, place) = self
             .battlefield
@@ -221,7 +208,6 @@ impl Game {
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let source_state = split_group.state.clone();
 
-        // Pay costs
         let mut sacrificed = false;
         let mut tapped_for_cost = false;
         let mut sacrifices_granter = false;
@@ -329,14 +315,12 @@ impl Game {
         let source_now =
             self.battlefield
                 .insert_at(place, split_group.state, qty.clone(), false, keep_id);
-        // Tapping a permanent for a cost makes it become tapped (rule 603.2e).
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesTapped { object: source_now },
                 qty: qty.clone(),
             });
         }
-        // A permanent can grant an ability to itself, and then it is the source as it is now.
         let mut granter = match granter {
             Some(g) if g.group == group_id => Some(crate::granter::Granter {
                 group: source_now,
@@ -356,7 +340,6 @@ impl Game {
         }
         self.follow_granter(&mut granter, mark);
 
-        // If mana ability: resolve immediately
         let mut color_request = None;
         let mut extra_effects = Vec::new();
         let mut mana_context = None;
@@ -382,8 +365,6 @@ impl Game {
                                 .add_cost_times(cost, &qty, restriction);
                         }
                         ManaProduction::ChosenColor { amount } => {
-                            // Mana of the color this permanent chose as it entered (rule
-                            // 607.2d); with no choice made it makes none (rule 607.5a).
                             if let Some(mtg_ir::ChosenValue::Color { color }) = chosen
                                 && let Some(mana_color) = color.to_mana_color()
                             {
@@ -457,7 +438,6 @@ impl Game {
                                     restriction,
                                 );
                             } else if !options.is_empty() {
-                                // Several colors to choose from: ask the player next.
                                 color_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat,
                                     options: options.clone(),
@@ -509,8 +489,6 @@ impl Game {
                 let added = &self.players[seat].mana_pool.total() - &pool_before;
                 self.players[seat].mana_pool.snow += &added;
             }
-            // The mana is what the ability added: it goes through replacement effects and tells
-            // abilities that look for a permanent tapped for mana (rules 106.12a and 106.12b).
             let (mana, snow) =
                 crate::mana_pool::pool_difference(&pool_snapshot, &self.players[seat].mana_pool);
             self.players[seat].mana_pool = pool_snapshot;
@@ -538,7 +516,6 @@ impl Game {
         if is_mana_ability && color_request.is_none() {
             self.resolve_mana_triggers();
             if let Some(mut ctx) = mana_context {
-                // Non-mana effects of a mana ability resolve immediately and cannot be undone.
                 self.cast_checkpoint = None;
                 for eff in &extra_effects {
                     self.execute_effect(eff, seat, &mut ctx);
@@ -565,14 +542,12 @@ impl Game {
         {
             self.resume_die_roll_after_mana();
         }
-        // Mana added while paying counts toward the spell.
         if self.pending_request.is_none() && self.pending_cast.is_some() {
             self.continue_payment()?;
         }
         Ok(())
     }
 
-    /// Whether the activation waiting for a choice pays a station cost (rule 702.184a).
     fn activation_taps_for_station(&self, activation: &Decision) -> bool {
         let Decision::ActivateAbility {
             group_id,
@@ -638,7 +613,6 @@ impl Game {
                 .fold(Qty::ZERO, |acc, (_, q)| acc + q.clone())
                 != Qty::ONE
         {
-            // The station cost taps exactly one creature (rule 702.184a).
             self.pending_activation = Some((activation, prior_request));
             return Err(DecisionError::InvalidDecision(
                 "Station taps one creature".to_string(),

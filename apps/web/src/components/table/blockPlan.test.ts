@@ -21,8 +21,6 @@ const block = (
 ): PendingBlock => ({ id, blocker, blockers, attacker, attackers, joins });
 
 describe('blockPlan', () => {
-  // Four Squires (10) split three and one over two of three Ogres (20), and a Knight (30)
-  // joins the Squires on the first Ogre.
   const blocks = [
     block(1, 10, '3', 20, '1'),
     block(2, 10, '1', 20, '1'),
@@ -36,7 +34,6 @@ describe('blockPlan', () => {
   it('counts the blockers and attackers that are still free', () => {
     expect(freeBlockers(blocks, pile(10, '4'))).toBe(0n);
     expect(freeBlockers(blocks, pile(30, '2'))).toBe(1n);
-    // The joining Knight takes no Ogre of its own.
     expect(attackersLeft(blocks, pile(20, '3'))).toBe(1n);
     expect(attackersLeft(blocks, pile(40, '1'))).toBe(1n);
   });

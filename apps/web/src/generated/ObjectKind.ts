@@ -2,7 +2,4 @@
 import type { AbilityOnStack } from "./AbilityOnStack";
 import type { TokenDef } from "./TokenDef";
 
-/**
- * The nature of an object: a card from the catalog or a token definition.
- */
 export type ObjectKind = { "kind": "card", "value": string } | { "kind": "token", "value": TokenDef } | { "kind": "ability", "value": AbilityOnStack };

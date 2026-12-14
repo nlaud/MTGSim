@@ -16,70 +16,46 @@ import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo, zoomUrls } from './types';
 import { kindKey } from './zoneAnimation';
 
-/** How long the hand stays folded after a card leaves it, while the card lands. */
 const HAND_REST_MS = 700;
 
-/** Cards picked in hand for a choice, and the confirm that the pass control shows for it. */
 export interface HandPick {
-  /** The right number of cards is picked. */
   ready: boolean;
   confirm: () => void;
 }
 
 interface HandAreaProps {
-  /** The seat whose hand this is, so cards can fly in and out of it. */
   seat?: number | undefined;
-  /**
-   * Called when a choice of cards in hand starts, changes or ends (null), so the pass control
-   * can show its Confirm button where Pass priority usually is.
-   */
   onPickChange?: ((pick: HandPick | null) => void) | undefined;
   seatName?: string;
-  /** Where the seat plays in turn order, such as "1st, on the play", shown with the mulligan choice. */
   turnOrder?: string | undefined;
   hand: (GroupView | Group)[] | null;
-  /**
-   * The order of the cards, one key per card (see handOrder.ts). Null when the hand is
-   * too big to show card by card: then each group shows once with its count.
-   */
   order: string[] | null;
-  /** The player dragged the cards into a new order. */
   onReorder: (order: string[]) => void;
-  /** These cards are about to leave the hand (played, put on the bottom, discarded). */
   onCardsLeaving: (keys: string[]) => void;
   cardCache: Record<string, CardDetail>;
   decisionRequest: DecisionRequest | null;
   canAct: boolean;
-  /** Plays a land. `cardKey` names the clicked card, so it can glide to the battlefield. */
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
-  /** Casts a spell from hand. */
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
-  /** Takes a special action of a card in hand, such as discarding it (rule 116.2e). */
   onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
-  /** Exiles the opening hand and draws that many cards (rule 103.5b). */
   onMulliganExileAndDraw?: ((groupId: GroupId) => void) | undefined;
-  /** Performs an opening-hand action on a card after mulligans (rule 103.6). */
   onOpeningHandAction?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
-  /** Says why a clicked card cannot be played or cast now, in the message line of the table. */
   onNotice?: ((text: string) => void) | undefined;
 }
 
-/** The key of the `n`th card picked from a group that the hand shows as one tile. */
 function groupPickKey(group: GroupId, n: number): string {
   return `${group.toString()}:pick${n.toString()}`;
 }
 
-/** Whether a key is one of a card picked from a group shown as one tile. */
 function isGroupPickKey(key: string): boolean {
   return key.includes(':pick');
 }
 
-/** What the label of a card says about the picks: a tile counts the cards picked from it. */
 function selectedLabel(key: string | null, pickCount: number): string {
   if (pickCount === 0) return '';
   return key === null ? ` (${pickCount.toString()} selected)` : ' (selected)';
@@ -109,14 +85,10 @@ export function HandArea({
   onContextMenuCard,
   onNotice,
 }: HandAreaProps) {
-  // The cards picked for the bottom or the discard, one key per card.
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
-  // The clicked card that can also take a special action, while the player chooses.
   const [menuCard, setMenuCard] = useState<{ key: string | null; group: GroupView | Group } | null>(
     null,
   );
-  // A card played or cast from the hand folds it, so the card is seen landing on the board.
-  // The hand opens again when the pointer moves over it once the card is down, or comes back.
   const [resting, setResting] = useState(false);
   // The card under the pointer. A card that leaves the hand gets no mouseleave, so its zoom
   // is taken away here.
@@ -143,7 +115,6 @@ export function HandArea({
     : isMulligan
       ? (decisionRequest.exileAndDrawCards ?? [])
       : [];
-  // A click on a card the engine does not let the seat play or cast says why instead.
   const explainsBlocks = !isMulligan && !isLondon && !isDiscard && !isOpeningHand;
   const blockedReasons = new Map(
     decisionRequest?.kind === 'priority' && canAct
@@ -165,14 +136,9 @@ export function HandArea({
     }
   };
 
-  /** The cards picked from a group, counted for a tile that stands for the whole group. */
   const pickedFrom = (group: GroupView | Group) =>
     pickedKeys.filter((k) => groupIdOfKey(k) === group.id);
 
-  /**
-   * A click on a tile that stands for a whole group picks one more of its cards. Once no more
-   * can be picked from it, the click puts all of its cards back.
-   */
   const pickFromGroup = (group: GroupView | Group) => {
     const picked = pickedFrom(group);
     if (picked.length < Number(group.qty) && pickedKeys.length < neededPickCount) {
@@ -193,8 +159,6 @@ export function HandArea({
     setPickedKeys([]);
   };
 
-  // The pass control shows Confirm for a choice of cards. It confirms through a ref, so a new
-  // pick does not hand it a new callback each time.
   const confirmRef = useRef(handleConfirmPicks);
   useLayoutEffect(() => {
     confirmRef.current = handleConfirmPicks;
@@ -226,7 +190,6 @@ export function HandArea({
 
   const groupsById = new Map((hand ?? []).map((group) => [group.id, group]));
 
-  /** What the card can be used for now. */
   const optionsOf = (group: GroupView | Group) => ({
     isPlayableLand: legalLands.includes(group.id),
     isCastableSpell: castableSpellIds.includes(group.id),
@@ -235,7 +198,6 @@ export function HandArea({
     isPickable: (isLondon || isDiscard) && decisionRequest.cards.includes(group.id),
   });
 
-  /** What a click on a card does, or letting go of it over the table. */
   const triggerCardAction = (key: string | null, group: GroupView | Group, timeStamp: number) => {
     const { isPlayableLand, isCastableSpell, hasSpecial, isOpeningAction, isPickable } =
       optionsOf(group);
@@ -292,10 +254,6 @@ export function HandArea({
     },
   });
 
-  /**
-   * One card of the hand. `key` is null only for a hand too big to show card by card:
-   * then the tile stands for its whole group and shows the count.
-   */
   const renderCard = (
     key: string | null,
     group: GroupView | Group,
@@ -402,7 +360,6 @@ export function HandArea({
         }
         aria-label={`${label}${actionLabel}${selectedLabel(key, pickCount)}`}
       >
-        {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
         <div className="hand-card-face">
           {gridUrl ? (
             <img src={gridUrl} alt={info.name} className="hand-img" draggable={false} />
@@ -418,7 +375,6 @@ export function HandArea({
     );
   };
 
-  // What the clicked card can do, read from the request so a stale choice cannot be sent.
   const menuId = menuCard?.group.id;
   const menuInfo = menuCard ? getGroupCardInfo(menuCard.group, cardCache) : null;
   const menuPicture = menuInfo?.printingId ? cardImageUrl(menuInfo.printingId, 0, 'grid') : null;
@@ -456,7 +412,6 @@ export function HandArea({
         if (resting && e.timeStamp - restSince.current > HAND_REST_MS) setResting(false);
       }}
     >
-      {/* Action controls next to hand if mulligan/bottom/opening-hand/discard */}
       {(isMulligan || isLondon || isOpeningHand || isDiscard) && (
         <div className="hand-controls" aria-label="Decision controls">
           {isMulligan && (
@@ -514,7 +469,6 @@ export function HandArea({
         />
       )}
 
-      {/* Hand Cards */}
       <div className="hand" role="list" aria-label="Your hand">
         {!hand || hand.length === 0 ? (
           <div className="empty-hand">Empty hand</div>

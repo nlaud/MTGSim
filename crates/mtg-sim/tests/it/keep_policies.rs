@@ -70,7 +70,6 @@ fn write_pack(
         vec!["random".to_string()],
     );
     let sink = PackSink::spawn(&path, header).expect("spawn sink");
-    // Offer in reverse to prove the writer reorders by game number.
     let mut expected = Vec::new();
     for r in records.iter().rev() {
         let keep = keeper.keeps(r);
@@ -142,7 +141,6 @@ async fn keep_policies_keep_exactly_the_right_games() {
                 _ => {}
             }
         }
-        // The filter terms select exactly what a direct check selects.
         let long: Keeper = Keeper::new("filter:turns>=5".parse().unwrap(), 1, 40, slugs.clone());
         let direct: Vec<u64> = records
             .iter()

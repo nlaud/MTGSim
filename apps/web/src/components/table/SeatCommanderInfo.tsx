@@ -14,7 +14,6 @@ export interface SeatCommanderDamageProps {
   seatName: string;
   playerNames: readonly string[];
   commanders: readonly CommanderView[];
-  /** The combat damage from one commander that makes a player lose, when the format has it. */
   damageLimit: Qty | null;
   cardCache: Record<string, CardDetail>;
 }
@@ -70,7 +69,6 @@ export interface SeatCommandZoneProps {
   seatIndex: number;
   seatName: string;
   commanders: readonly CommanderView[];
-  /** Every group in the command zone, of every seat. */
   command: readonly (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
   onHoverCard?: CardZoomHandler | undefined;
@@ -99,7 +97,6 @@ export function SeatCommandZone({
       {emblems.map((emblem) => {
         const abilityCount =
           emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.abilities.length : 0;
-        // The zoom shows the card that made the emblem, whose text says what the emblem does.
         const sourceId =
           emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.source : null;
         const source = sourceId ? cardCache[sourceId] : undefined;
@@ -183,8 +180,6 @@ export function SeatCommandZone({
                   <span className="command-fallback">{name}</span>
                 ))}
             </div>
-            {/* Captioned like the library and graveyard piles beside it, with the tax in the
-              caption, so the badge never covers the next pile. */}
             <span className="command-caption">
               Command
               {tax > 0 && (
@@ -201,17 +196,12 @@ export function SeatCommandZone({
 }
 
 export interface SeatCommanderInfoProps extends SeatCommanderDamageProps {
-  /** Every group in the command zone, of every seat. */
   command: readonly (GroupView | Group)[];
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
 }
 
-/**
- * The commander part of a seat header: the command zone with the tax of each commander, and
- * the commander damage the seat has taken, a chip for each commander that dealt some.
- */
 export function SeatCommanderInfo(props: SeatCommanderInfoProps) {
   return (
     <>

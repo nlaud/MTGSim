@@ -6,18 +6,11 @@ interface CardImageProps {
   alt: string;
   className?: string;
   ariaHidden?: boolean;
-  /** Loads at once, ahead of the queue: the card the player is looking at. */
   priority?: boolean;
 }
 
-/** How far outside the screen a card asks for its image, so it is ready when it scrolls in. */
 const NEAR_SCREEN_MARGIN = '300px';
 
-/**
- * A card image that shows a shimmer in the card shape until the image arrives.
- * The first view of a card downloads the image from Scryfall, which can take a moment, so
- * images load a few at a time through the image queue, the cards near the screen first.
- */
 export function CardImage({ src, alt, className, ariaHidden, priority = false }: CardImageProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [grantedSrc, setGrantedSrc] = useState<string | null>(priority ? src : null);
@@ -38,8 +31,6 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
         setGrantedSrc(src);
       });
     };
-    // An image that was let through but never settled holds a slot of the queue. When the card
-    // goes away or shows another image, the load stops, so the slot must go back.
     const release = () => {
       withdraw?.();
       if (granted && !img.complete) {
@@ -91,7 +82,6 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
   );
 }
 
-/** A small spinning ring for buttons and labels while a request runs. */
 export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
 }

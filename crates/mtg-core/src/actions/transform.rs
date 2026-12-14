@@ -1,5 +1,3 @@
-//! Transform (rule 701.28) and flip.
-
 use crate::game::Game;
 use crate::object::GroupId;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -17,7 +15,6 @@ impl Game {
             return;
         };
         let affected = self.get_affected_groups(target, controller, context);
-        // The permanents that transform together get their new timestamps together (rule 613.7m).
         self.stamping_held = true;
         for (gid, _qty, _state) in affected {
             if self.transformed_since_put_on_stack(gid, context) {
@@ -29,8 +26,6 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// Whether an ability of a permanent tries to transform that permanent after it already
-    /// transformed since the ability was put on the stack, so it does nothing (rule 701.28g).
     fn transformed_since_put_on_stack(&self, gid: GroupId, context: &ResolutionContext) -> bool {
         let Some(snapshot) = context.source_snapshot.as_ref() else {
             return false;

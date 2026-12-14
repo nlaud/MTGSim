@@ -12,7 +12,6 @@ interface ReplayControlsBarProps {
   onStepChange: (newStep: number) => void;
   onPerspectiveChange: (newPov: 'full' | number) => void;
   onTakeOver: () => void;
-  /** Leaves the viewer for the list of games or files it came from. */
   onBack?: (() => void) | undefined;
   backLabel?: string;
   disabled?: boolean;
@@ -39,7 +38,6 @@ export function ReplayControlsBar({
     return last ? Math.max(1, last.turn) : 1;
   }, [timeline]);
 
-  // Current turn of the step
   const currentTurn = useMemo(() => {
     if (timeline.length === 0) return 1;
     const idx = Math.min(step, timeline.length - 1);

@@ -13,7 +13,6 @@ interface SecondBarProps {
   pov: PointOfView;
   onPovChange: (pov: PointOfView) => void;
   hidePov?: boolean | undefined;
-  /** Whether it is day or night; none while the game has neither (rule 732.1). */
   dayNight?: 'day' | 'night' | null | undefined;
 }
 
@@ -51,7 +50,6 @@ export function SecondBar({
       </span>
 
       <div className="phase" aria-label="Turn phases">
-        {/* Beginning */}
         <span className={phase === 'beginning' ? 'on' : ''}>
           Beginning
           {phase === 'beginning' && (
@@ -63,10 +61,8 @@ export function SecondBar({
           )}
         </span>
 
-        {/* Main 1 */}
         <span className={phase === 'preCombatMain' ? 'on' : ''}>Main 1</span>
 
-        {/* Combat */}
         <span className={phase === 'combat' ? 'on' : ''}>
           Combat
           {phase === 'combat' && (
@@ -80,10 +76,8 @@ export function SecondBar({
           )}
         </span>
 
-        {/* Main 2 */}
         <span className={phase === 'postCombatMain' ? 'on' : ''}>Main 2</span>
 
-        {/* Ending */}
         <span className={phase === 'ending' ? 'on' : ''}>
           Ending
           {phase === 'ending' && (

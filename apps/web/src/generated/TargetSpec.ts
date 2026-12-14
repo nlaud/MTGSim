@@ -2,9 +2,6 @@
 import type { TargetChooser } from "./TargetChooser";
 import type { TargetFilter } from "./TargetFilter";
 
-/**
- * A target specification for a spell or ability.
- */
 export type TargetSpec = { filter: TargetFilter, count: number, 
 /**
  * Who picks this target; an opponent when the text says "of an opponent's choice".

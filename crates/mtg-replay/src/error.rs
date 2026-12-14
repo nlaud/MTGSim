@@ -1,6 +1,5 @@
 use thiserror::Error;
 
-/// Errors that can occur during replay encoding, decoding, or pack operations.
 #[derive(Debug, Error)]
 pub enum ReplayError {
     #[error("I/O error: {0}")]

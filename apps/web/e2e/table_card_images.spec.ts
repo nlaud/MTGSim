@@ -18,7 +18,6 @@ import type { GroupView } from '../src/generated/GroupView';
 
 const ART_DECK = 'Card Images Deck';
 
-/** The printing ids that the table images of a seat point at, by the name on the tile. */
 async function tileImages(page: Page): Promise<{ name: string; src: string }[]> {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll('.viewer-seat-area .bf-tile')).flatMap((tile) => {
@@ -52,7 +51,6 @@ test.describe('Card images show the right card', () => {
     await moveCard(page, CARD.mirrorMage, 'hand', 'battlefield', me, '1');
     await takeSeat(page, me);
 
-    // Every image points at the printing of the card on its tile.
     await expect(page.locator('.viewer-seat-area .bf-tile img').first()).toBeAttached();
     const checkOwnArt = async () => {
       const images = await tileImages(page);
@@ -66,10 +64,8 @@ test.describe('Card images show the right card', () => {
     };
     await checkOwnArt();
 
-    // The clone enters as a copy of the squire: its tile shows the squire art.
     await clickHandCard(page, 'Synthetic Clone');
     await passOnce(page);
-    // The permanents it may copy glow on the table, and a click on one answers.
     const status = page.locator('.pass-status');
     await expect(status).toHaveText('Choose a permanent for Synthetic Clone to copy');
     await expect(page.getByLabel('Rules text')).toContainText(
@@ -95,7 +91,6 @@ test.describe('Card images show the right card', () => {
     expect(squireArt.length).toBeGreaterThanOrEqual(2);
     expect(squireTiles.some((src) => src.includes(printingOf(CARD.clone)))).toBe(false);
 
-    // A second clone copies the mage: it shows the mage art, and the first clone keeps the squire.
     await clickHandCard(page, 'Synthetic Clone');
     await passOnce(page);
     await expect(status).toHaveText('Choose a permanent for Synthetic Clone to copy');
@@ -119,7 +114,6 @@ test.describe('Card images show the right card', () => {
     ).toBeGreaterThanOrEqual(2);
     expect(sources.some((src) => src.includes(printingOf(CARD.clone)))).toBe(false);
 
-    // The Sandbox shows everything, and a copy there shows the copied art too.
     await switchPov(page, 'sandbox');
     const sandboxSources = await page
       .locator('.bf-tile img')

@@ -1,5 +1,3 @@
-//! Piles: some effects separate objects into piles that another player picks from (rule 700.3).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -9,13 +7,11 @@ use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
 use serde::{Deserialize, Serialize};
 
-/// A card in a pile, as the players who split and pick the piles see it (rule 700.3).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct PileCard {
     pub name: String,
-    /// The id of the card, so a client can show its picture.
     pub card_id: Option<String>,
 }
 
@@ -32,22 +28,16 @@ pub enum PilePurpose {
     ExileToGraveyard,
 }
 
-/// The cards of a pile effect while its players decide (rules 700.3, 700.3b, 700.3c).
-/// The cards stay in the library until the piles are put where the effect says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PileState {
     pub library_owner: usize,
     pub cards: Vec<ObjectState>,
-    /// The cards that the separating player put in the first pile, once they have.
     pub first_pile: Option<Vec<usize>>,
-    /// The player who separates the cards.
     pub separator: usize,
-    /// The player who picks a pile.
     pub picker: usize,
 }
 
 impl Game {
-    /// What the players see of a card that is in a pile.
     pub(crate) fn pile_card(&self, card: &ObjectState) -> PileCard {
         PileCard {
             name: self.object_name(card),
@@ -58,7 +48,6 @@ impl Game {
         }
     }
 
-    /// The next player after `seat` in turn order who has not lost.
     fn next_other_player(&self, seat: usize) -> usize {
         let count = self.players.len();
         (1..count)
@@ -67,8 +56,6 @@ impl Game {
             .unwrap_or(seat)
     }
 
-    /// Starts a pile effect: the top `count` cards of the controller's library are revealed and
-    /// the separating player is asked to split them into two piles (rule 700.3).
     pub(crate) fn begin_piles(
         &mut self,
         controller: usize,
@@ -109,8 +96,6 @@ impl Game {
         });
     }
 
-    /// The separating player says which revealed cards make up the first pile; the rest make up
-    /// the second (rules 700.3a, 700.3d). A pile can be empty.
     pub(crate) fn apply_separate_piles(
         &mut self,
         first_pile: Vec<usize>,
@@ -155,8 +140,6 @@ impl Game {
         Ok(())
     }
 
-    /// The picking player chooses a pile. It goes to the hand of the effect's controller and the
-    /// other pile goes to their graveyard.
     pub(crate) fn apply_choose_pile(&mut self, pile: usize) -> Result<(), DecisionError> {
         if !matches!(
             self.pending_request,
@@ -210,7 +193,6 @@ impl Game {
         self.decision_log.push(Decision::ChoosePile { pile });
         self.pending_request = None;
         if res.context.manifest_dread {
-            // The card in the chosen pile is manifested; the other goes to the graveyard.
             res.context.manifest_dread = false;
             let owner = state.library_owner;
             let mut next_gid = self.next_group_id;
@@ -253,7 +235,6 @@ impl Game {
         }
         let first = state.first_pile.clone().unwrap_or_default();
         let owner = state.library_owner;
-        // The cards leave the library together, then each goes where its pile says.
         let mut next_gid = self.next_group_id;
         let removed = self.players[owner].library.pop_top(state.cards.len(), || {
             let id = GroupId(next_gid);

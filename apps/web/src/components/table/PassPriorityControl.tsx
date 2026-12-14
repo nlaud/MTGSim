@@ -9,12 +9,9 @@ import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
 
-/** A shortcut that another player proposed: this player accepts it or shortens it (rule 733.2b). */
 export interface ShortcutPrompt {
   proposerName: string;
-  /** How many times the recorded choices repeat as proposed so far. */
   times: string;
-  /** True when an earlier player already shortened the proposal. */
   shortened: boolean;
   onAccept: () => void;
   onShorten: (times: string) => void;
@@ -71,70 +68,46 @@ function ShortcutAnswer({ shortcut }: { shortcut: ShortcutPrompt }) {
 }
 
 interface PassPriorityControlProps {
-  /** A proposed shortcut this player answers; it takes the place of Pass priority. */
   shortcut?: ShortcutPrompt | undefined;
   priorityPlayerName: string | null;
   canPass: boolean;
   onPass: () => void;
-  /** True once the game has ended. */
   gameOver?: boolean;
-  /** What the table waits for when nobody holds priority, such as a discard. */
   choiceText?: string | null;
-  /** The name of another seat that must decide before play goes on. */
   waitingFor?: string | null;
-  /** Switches the point of view to the seat in `waitingFor`. */
   onViewWaitingSeat?: (() => void) | undefined;
-  /** True when auto pass is off, so every priority stops for the player. */
   fullControl?: boolean;
-  /** The player the full control toggle belongs to. */
   controlSeatName?: string | null;
-  /** Turns full control on or off. Control+Shift does the same. */
   onToggleFullControl?: (() => void) | undefined;
   isPayMana?: boolean | undefined;
   payCost?: ManaCost | undefined;
   payPool?: ManaPool | undefined;
   canAutoPay?: boolean | undefined;
   onAutoPay?: (() => void) | undefined;
-  /** Stops casting the spell, while it waits for targets or payment. */
   onCancelCast?: (() => void) | undefined;
-  /** A choice of cards in hand: the main button confirms it instead of passing priority. */
   confirmPick?: { ready: boolean; confirm: () => void } | undefined;
-  /** The opening hand choice: Keep and Mulligan take the place of Pass priority. */
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
-  /** Opening-hand actions after mulligans: Done finishes them (rule 103.6). */
   openingHand?: { count: number; onDone: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
-  /** The generic mana the declared attackers cost in all, paid as they are declared. */
   attackCost?: number | undefined;
-  /** How many creatures are declared to attack, as an exact count. */
   attackCount?: string | undefined;
   onConfirmAttackers?: (() => void) | undefined;
   isDeclareBlockers?: boolean | undefined;
-  /** How many creatures are declared to block, as an exact count. */
   blockCount?: string | undefined;
-  /** Total generic mana to pay for the blockers declared so far. */
   blockCost?: number | undefined;
   onConfirmBlockers?: (() => void) | undefined;
   isTargeting?: boolean | undefined;
-  /** Ends the choice of targets early, for "up to" targets (rule 115.6). */
   onDoneTargets?: (() => void) | undefined;
   targetCount?: number | undefined;
   totalTargets?: number | undefined;
-  /** What the target to choose can be, such as "a creature controlled by Seat 2". */
   targetText?: string | undefined;
-  /** The spell or ability that asks for the targets, and its rules text. */
   targetAbility?: AskerText | undefined;
-  /**
-   * A question answered by clicking permanents on the board: what it asks, the rules text of
-   * what asks it, and its buttons.
-   */
   boardPick?:
     | {
         status: string;
         ability?: AskerText | undefined;
         confirm?: { label: string; ready: boolean; onConfirm: () => void };
         decline?: { label: string; onDecline: () => void };
-        /** The parts of a division whose target has no tile on the table, shown here. */
         extraParts?: DivisionControl[] | undefined;
       }
     | undefined;
@@ -423,10 +396,6 @@ export function PassPriorityControl({
   );
 }
 
-/**
- * Escape cancels the spell or ability that is being cast, like the Cancel button, while no
- * window is open over the table: a window closes on Escape itself.
- */
 function useEscapeCancels(cancel: (() => void) | null): void {
   useEffect(() => {
     if (!cancel) return undefined;

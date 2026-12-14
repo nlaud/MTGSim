@@ -6,12 +6,4 @@ import type { EffectId } from "./EffectId";
 import type { Filter } from "./Filter";
 import type { GroupId } from "./GroupId";
 
-/**
- * An active continuous effect in the game state (Rule 611, 613).
- */
-export type ContinuousEffectRecord = { id: EffectId, timestamp: bigint, source: GroupId, controller: number, duration: EffectDuration, modification: ContinuousModification, 
-/**
- * If Some, applies dynamically to objects matching this filter (Rule 611.3).
- * If None, applies to locked-in objects whose state.applied_effects contains this record's id (Rule 611.2c).
- */
-filter: Filter | null, condition: Condition | null, };
+export type ContinuousEffectRecord = { id: EffectId, timestamp: bigint, source: GroupId, controller: number, duration: EffectDuration, modification: ContinuousModification, filter: Filter | null, condition: Condition | null, };

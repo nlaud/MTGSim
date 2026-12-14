@@ -10,7 +10,6 @@ const LETTER: Record<ManaColor, string> = {
   colorless: 'C',
 };
 
-/** Writes a mana cost in the usual symbol order: X, generic, hybrid, then W, U, B, R, G and C. */
 export function formatManaCost(cost: ManaCost): string {
   const parts: string[] = [];
   parts.push('{X}'.repeat(cost.x));

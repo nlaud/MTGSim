@@ -26,7 +26,6 @@ export function MovePopover({
   >('graveyard');
   const [targetSeat, setTargetSeat] = useState<number>(popoverState.fromZone.seat ?? 0);
 
-  // Escape closes the form, as it closes every window over the table.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -41,7 +40,6 @@ export function MovePopover({
 
   const handleSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    // A wrong count keeps the form open and says what is wrong.
     const { qty: cleanQty, error } = checkTypedCount(qtyInput, popoverState.maxQty);
     if (cleanQty === null) {
       setQtyError(error);

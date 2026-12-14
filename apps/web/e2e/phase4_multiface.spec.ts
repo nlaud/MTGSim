@@ -57,7 +57,6 @@ async function startGame(page: Page, deckName: string) {
   await enableFullControl(page, 0);
 }
 
-/** Every image of the zoom lies inside the window, and the two faces do not overlap. */
 async function expectZoomInViewport(page: Page, viewport: { width: number; height: number }) {
   const boxes = await page.locator('.zoom-wrap img.zoom').evaluateAll((els) =>
     els.map((el) => {
@@ -135,26 +134,21 @@ test.describe('Phase 4: multi-face cards', () => {
     await startGame(page, 'Burst Deck');
     await openHand(page);
 
-    // Clicking the MDFC in hand opens the Choose face dialog offering both faces
     await page.locator('.hand .hand-card[aria-label*="Synthetic Burst"]').first().click();
     const dialog = page.getByRole('dialog', { name: /Choose face/i });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('radio', { name: /Synthetic Burst/i })).toBeVisible();
     await expect(dialog.getByRole('radio', { name: /Synthetic Haven/i })).toBeVisible();
 
-    // Select the land face and confirm
     await dialog.getByRole('radio', { name: /Synthetic Haven/i }).click();
     await dialog.getByRole('button', { name: 'Confirm' }).click();
 
-    // The land face enters the battlefield
     const tile = page.locator('.viewer-seat-area .bf-tile').first();
     await expect(tile).toContainText('Synthetic Haven', { timeout: 5000 });
     await expect(tile.locator('img[src*="/1/art"]').first()).toBeVisible();
 
-    // With land play already used for the turn, clicking another copy in hand casts the spell face directly
     await openHand(page);
     await page.locator('.hand .hand-card[aria-label*="Synthetic Burst"]').first().click();
-    // Spell face targets any target, so the target dialog appears directly without face choice dialog
     await expect(page.getByRole('dialog', { name: /Choose face/i })).not.toBeVisible();
   });
 
@@ -189,7 +183,6 @@ test.describe('Phase 4: multi-face cards', () => {
       await openHand(page);
       const zoomImages = page.locator('.zoom-wrap img.zoom');
 
-      // In hand: the front face first, then the back face.
       await page.locator('.hand .hand-card[aria-label^="Synthetic Dawn"]').first().hover();
       await expect(zoomImages).toHaveCount(2);
       await expect(zoomImages.nth(0)).toHaveAttribute('src', /\/0\/display/);
@@ -197,7 +190,6 @@ test.describe('Phase 4: multi-face cards', () => {
       await expectZoomInViewport(page, viewport);
       await takeScreenshot(page, `zoom-both-faces-hand-${viewport.width.toString()}.png`);
 
-      // On the battlefield: the face that is up comes first.
       await page.locator('.hand .hand-card[aria-label^="Synthetic Dawn"]').first().click();
       await passPriority(page);
       const tile = page.locator('.viewer-seat-area .bf-tile').first();

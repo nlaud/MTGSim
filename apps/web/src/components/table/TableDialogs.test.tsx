@@ -126,11 +126,9 @@ describe('BlockAssignDialog', () => {
         onCancel={vi.fn()}
       />,
     );
-    // It starts with one blocker on each of three attackers.
     expect(screen.getByLabelText('How many Ogre to block')).toHaveValue('3');
     expect(screen.getByLabelText('Squire on each Ogre')).toHaveValue('1');
     expect(screen.getByRole('status')).toHaveTextContent('Uses 3 of 4 Squire on 3 of 3 Ogre.');
-    // Three attackers with two each needs six blockers, more than there are.
     fireEvent.change(screen.getByLabelText('Squire on each Ogre'), { target: { value: '2' } });
     expect(screen.getByRole('status')).toHaveTextContent('That needs 6 Squire, and 4 are free.');
     expect(screen.getByRole('button', { name: 'Block' })).toBeDisabled();
@@ -173,12 +171,10 @@ describe('BlockAssignDialog', () => {
     expect(screen.getByLabelText('How many Ogre to block')).toHaveValue('1');
     expect(screen.getByLabelText('Squire on each Ogre')).toHaveValue('4');
     expect(screen.getByRole('status')).toHaveTextContent('Uses 4 of 4 Squire on 1 of 3 Ogre.');
-    // Three on one Ogre, and the last Squire on another.
     fireEvent.change(screen.getByLabelText('Squire on each Ogre'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add a group' }));
     expect(screen.getByLabelText('How many Ogre to block, group 2')).toHaveValue('1');
     expect(screen.getByLabelText('Squire on each Ogre, group 2')).toHaveValue('1');
-    // The groups together cannot block more Ogres than attack.
     fireEvent.change(screen.getByLabelText('How many Ogre to block, group 2'), {
       target: { value: '3' },
     });
@@ -220,8 +216,6 @@ describe('BlockAssignDialog', () => {
 });
 
 describe('DamageAssignDialog', () => {
-  // A 5/5 trampler blocked by two 0/1 Saplings and a 0/3 Wall. The game suggests lethal
-  // damage to each: 1 to each Sapling and 3 to the Wall.
   const choice: DamageChoice = {
     attacker: 1,
     attackers: '1',
@@ -258,7 +252,6 @@ describe('DamageAssignDialog', () => {
   it('starts from the suggestion and keeps the rules of trample', () => {
     const onConfirm = renderDialog();
     expect(screen.getByRole('status')).toHaveTextContent('All damage is assigned.');
-    // Less than lethal on the Wall cannot trample over.
     fireEvent.change(screen.getByLabelText('Damage to Wall'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Damage to Seat 2'), { target: { value: '2' } });
     expect(screen.getByRole('status')).toHaveTextContent(

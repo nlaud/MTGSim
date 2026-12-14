@@ -2,7 +2,4 @@
 import type { Filter } from "./Filter";
 import type { PlayerFilter } from "./PlayerFilter";
 
-/**
- * Target of damage in a damage event filter.
- */
 export type DamageTargetFilter = "any" | { "player": PlayerFilter } | "playerOrPlaneswalker" | { "creature": Filter | null } | "planeswalker" | "battle";

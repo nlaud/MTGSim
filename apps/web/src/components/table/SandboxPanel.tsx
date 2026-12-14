@@ -13,7 +13,6 @@ interface SandboxPanelProps {
   onRewind: (upto: number) => void;
 }
 
-/** The keywords a creature token can have, in the order the form lists them. */
 const TOKEN_KEYWORDS: [KeywordId, string][] = [
   ['flying', 'Flying'],
   ['reach', 'Reach'],
@@ -38,7 +37,6 @@ export function SandboxPanel({
   onCreateTokens,
   onRewind,
 }: SandboxPanelProps) {
-  // Token creation form state
   const [tokenName, setTokenName] = useState('Insect');
   const [tokenSeat, setTokenSeat] = useState(0);
   const [isCreature, setIsCreature] = useState(true);
@@ -48,9 +46,7 @@ export function SandboxPanel({
   const [qtyError, setQtyError] = useState<string | null>(null);
   const [keywords, setKeywords] = useState<KeywordId[]>([]);
 
-  // Rewind slider state
   const [sliderVal, setSliderVal] = useState<number>(decisionIndex);
-  // Keep slider in sync with decisionIndex when not dragging
   const [isDragging, setIsDragging] = useState(false);
 
   const displaySliderVal = isDragging ? sliderVal : decisionIndex;
@@ -100,7 +96,6 @@ export function SandboxPanel({
     <div className="sandbox-panel" aria-label="Sandbox tools">
       <h4>Sandbox tools</h4>
 
-      {/* Token Creator */}
       <form onSubmit={handleCreateSubmit} className="sandbox-form" aria-label="Create tokens">
         <div className="sandbox-section-title">Create Tokens</div>
 
@@ -225,7 +220,6 @@ export function SandboxPanel({
         </button>
       </form>
 
-      {/* Rewind Slider */}
       <div className="sandbox-rewind" aria-label="Rewind game">
         <div className="sandbox-section-title">
           Rewind ({displaySliderVal.toString()} / {decisionIndex.toString()})

@@ -1,5 +1,3 @@
-//! Rules coverage report and manifest verification.
-
 use crate::rules::natural_sort_key;
 use anyhow::{Result, anyhow, bail};
 use regex::Regex;
@@ -46,7 +44,6 @@ pub struct RulesCoverageReport {
     pub sections: Vec<SectionCoverage>,
 }
 
-/// Finds the newest MagicCompRules-*.txt file in docs/rules/.
 pub fn find_local_rules_text(repo_root: &Path) -> Option<PathBuf> {
     let rules_dir = repo_root.join("docs/rules");
     if !rules_dir.exists() {
@@ -65,7 +62,6 @@ pub fn find_local_rules_text(repo_root: &Path) -> Option<PathBuf> {
     files.pop().map(|(_, p)| p)
 }
 
-/// Extracts all subrule numbers (e.g. 100.1, 100.1a) from a rules text file.
 pub fn extract_rules_from_text(path: &Path) -> Result<BTreeSet<String>> {
     let bytes = fs::read(path)?;
     let raw = String::from_utf8_lossy(&bytes);
@@ -94,7 +90,6 @@ pub fn extract_rules_from_text(path: &Path) -> Result<BTreeSet<String>> {
     Ok(rules)
 }
 
-/// Parses the manifest.toml file into a map of rule -> (section, status_string).
 pub fn parse_manifest(manifest_path: &Path) -> Result<BTreeMap<String, (String, String)>> {
     let content = fs::read_to_string(manifest_path)
         .map_err(|e| anyhow!("Failed to read {}: {e}", manifest_path.display()))?;
@@ -135,7 +130,6 @@ pub fn parse_manifest(manifest_path: &Path) -> Result<BTreeMap<String, (String, 
     Ok(map)
 }
 
-/// Collects tested and pending rule numbers from all .rules files in tests/rules/.
 pub fn collect_test_statuses(rules_dir: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
     let mut tested = BTreeSet::new();
     let mut pending = BTreeSet::new();
@@ -188,7 +182,6 @@ fn collect_files_recursive(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// Runs cargo xtask rules-coverage.
 pub fn run_rules_coverage(
     repo_root: &Path,
     section_filter: Option<&str>,
@@ -217,7 +210,6 @@ pub fn run_rules_coverage(
     }
     let mut manifest = parse_manifest(&manifest_path)?;
 
-    // 1. Verify numbers in rules text vs manifest
     let mut missing_in_manifest = Vec::new();
     for r in &rules_in_text {
         if !manifest.contains_key(r) {
@@ -242,11 +234,9 @@ pub fn run_rules_coverage(
         );
     }
 
-    // 2. Collect tested and pending rules from .rules files
     let rules_dir = repo_root.join("tests/rules");
     let (tested_rules, pending_rules) = collect_test_statuses(&rules_dir)?;
 
-    // 3. Compare manifest status vs test files
     let mut discrepancies = Vec::new();
     for (rule, (_sec, status)) in &manifest {
         let is_tested = tested_rules.contains(rule);
@@ -295,7 +285,6 @@ pub fn run_rules_coverage(
         }
     }
 
-    // 4. Compute coverage report
     let mut by_section: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for (rule, (sec, status)) in &manifest {
         by_section
@@ -387,7 +376,6 @@ pub fn run_rules_coverage(
         sections: section_reports.clone(),
     };
 
-    // Print table
     println!("\nRules Coverage Report:");
     println!(
         "{:<8} | {:>6} | {:>7} | {:>8} | {:>10} | {:>12} | {:>6}",
@@ -431,7 +419,6 @@ pub fn run_rules_coverage(
         overall_percent
     );
 
-    // If section filter was requested, list its untested and pending rules
     if let Some(filter) = section_filter {
         if let Some(sec) = section_reports.iter().find(|s| s.section == filter) {
             println!("\nSection {} details:", sec.section);
@@ -459,7 +446,6 @@ pub fn run_rules_coverage(
         }
     }
 
-    // Write JSON if requested
     if let Some(path) = json_path {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;

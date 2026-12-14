@@ -33,12 +33,10 @@ test('the legend rule asks which legendary permanent to keep', async ({ page }) 
   });
   await takeSeat(page, me);
 
-  // Cast the first one and use its +1, so it has more loyalty than a new one.
   await clickHandCard(page, 'Synthetic Groundskeeper');
   await passOnce(page);
   const walker = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Groundskeeper' });
   await expect(walker).toBeVisible({ timeout: 10000 });
-  // Its one loyalty ability starts at the click.
   await walker.click();
   const forest = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Forest' });
   await forest.first().click();
@@ -46,9 +44,7 @@ test('the legend rule asks which legendary permanent to keep', async ({ page }) 
   await passOnce(page);
   await expect(walker.locator('.badge-loyalty')).toHaveText('Loyalty 4', { timeout: 10000 });
 
-  // The second one breaks the legend rule: its controller keeps one of the two.
   await moveCard(page, CARD.groundskeeper, 'hand', 'battlefield', me);
-  // Both glow on the table, and a click on one keeps it.
   const status = page.locator('.pass-status');
   await expect(status).toHaveText('Legend rule: choose the Synthetic Groundskeeper to keep', {
     timeout: 10000,

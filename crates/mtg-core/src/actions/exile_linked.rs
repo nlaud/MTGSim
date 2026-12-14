@@ -1,5 +1,3 @@
-//! The linked ability of exile (rule 406.6): it finds the cards the same object exiled.
-
 use crate::game::Game;
 use crate::resolution::{ResolutionContext, StepResult};
 use crate::zone::ZoneId;

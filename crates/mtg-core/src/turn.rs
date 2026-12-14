@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Main phases of a turn (rules 500-514).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -14,7 +13,6 @@ pub enum Phase {
     Ending,
 }
 
-/// Individual steps and phases within a turn (rules 501-514).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -37,7 +35,6 @@ pub enum Step {
 }
 
 impl Step {
-    /// Returns true if players receive priority during this step under normal conditions.
     pub fn receives_priority(&self) -> bool {
         match self {
             Step::Untap => false,
@@ -56,7 +53,6 @@ impl Step {
         }
     }
 
-    /// The phase to which this step belongs.
     pub fn phase(&self) -> Phase {
         match self {
             Step::Untap | Step::Upkeep | Step::Draw => Phase::Beginning,
@@ -72,7 +68,6 @@ impl Step {
         }
     }
 
-    /// The step that follows this one in turn sequence.
     pub fn next(&self) -> Option<Step> {
         match self {
             Step::Untap => Some(Step::Upkeep),
@@ -81,13 +76,13 @@ impl Step {
             Step::PreCombatMain => Some(Step::BeginningOfCombat),
             Step::BeginningOfCombat => Some(Step::DeclareAttackers),
             Step::DeclareAttackers => Some(Step::DeclareBlockers),
-            Step::DeclareBlockers => Some(Step::CombatDamage), // or FirstStrikeDamage if applicable
+            Step::DeclareBlockers => Some(Step::CombatDamage),
             Step::FirstStrikeCombatDamage => Some(Step::CombatDamage),
             Step::CombatDamage => Some(Step::EndOfCombat),
             Step::EndOfCombat => Some(Step::PostCombatMain),
             Step::PostCombatMain => Some(Step::EndStep),
             Step::EndStep => Some(Step::Cleanup),
-            Step::Cleanup => None, // Signals end of turn
+            Step::Cleanup => None,
         }
     }
 }

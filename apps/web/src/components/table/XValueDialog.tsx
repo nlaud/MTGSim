@@ -6,25 +6,15 @@ import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
 interface XValueDialogProps {
-  /** The smallest value of X the game allows. */
   min: Qty;
-  /** The largest value of X, or null when there is no limit. */
   max: Qty | null;
-  /** The name of the spell or ability with X in its cost. */
   sourceName?: string | undefined;
-  /** The spell or ability that asks, with its rules text. */
   ability?: AskerText | undefined;
-  /** The amount is life that a permanent pays as it enters, not a value of X (rule 607.2g). */
   paysLife?: boolean | undefined;
   onConfirm: (x: Qty) => void;
-  /** Stops casting the spell. */
   onCancel?: (() => void) | undefined;
 }
 
-/**
- * Asks for the value of X (rule 107.3). The number can be as large as the game allows, so it
- * is read as a whole number of any size, and shown with digit grouping.
- */
 export function XValueDialog({
   min,
   max,
@@ -85,7 +75,6 @@ export function XValueDialog({
             setText(e.target.value);
           }}
         />
-        {/* A long number is shown with digit grouping, wrapped to fit the window. */}
         <output className="x-preview" htmlFor="x-value">
           {valid ? `${paysLife ? 'Pay' : 'X ='} ${formatQty(value.toString())}` : range}
         </output>

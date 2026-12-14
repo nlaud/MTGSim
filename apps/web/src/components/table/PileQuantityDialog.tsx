@@ -6,26 +6,19 @@ import { formatQty, parseCount } from '../cardStackUtils';
 import { TableDialog } from './TableDialog';
 
 interface PileQuantityDialogProps {
-  /** What the pile does, such as "Attack" or "Block". */
   verb: string;
-  /** The pile's card name. */
   groupName: string;
-  /** What the pile acts on, such as the name of the attacker it blocks. */
   objectName?: string;
   maxQty: Qty;
   initialQty?: Qty;
-  /** The targets the pile can attack. A choice appears only when there is more than one. */
   defenders?: AttackTarget[];
   playerNames?: string[];
-  /** The name of a planeswalker or battle by its group, to say which one is attacked. */
   defenderName?: ((groupId: number) => string | undefined) | undefined;
-  /** The confirm button for a valid count, such as "Sacrifice 2"; "{verb} with {count}" otherwise. */
   confirmLabel?: ((count: string) => string) | undefined;
   onConfirm: (qty: Qty, defender: AttackTarget) => void;
   onCancel: () => void;
 }
 
-/** Asks how many objects of a counted pile attack or block. */
 export function PileQuantityDialog({
   verb,
   groupName,

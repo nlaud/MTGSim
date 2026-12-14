@@ -71,7 +71,6 @@ fn greedy_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             Some(Decision::LondonMulliganBottom { card_ids })
         }
         DecisionRequest::Priority { actions, .. } => {
-            // Greedy: play land, cast creature, else pass
             for a in actions {
                 if let PriorityAction::PlayLand { group_id } = a {
                     return Some(Decision::PlayLand {
@@ -246,7 +245,6 @@ fn test_index_lists_all_games_without_decoding_records() {
 
     let mut writer = PackWriter::create(&pack_path, header).expect("create writer");
 
-    // Write games in arbitrary order: 42, 7, 99
     let arbitrary_order = [42u64, 7, 99];
     for &game_id in &arbitrary_order {
         let meta = ReplayMeta {
@@ -276,7 +274,6 @@ fn test_index_lists_all_games_without_decoding_records() {
     assert_eq!(index[1].game, 7);
     assert_eq!(index[2].game, 99);
 
-    // Lookup by game id
     let g7 = reader.game(7).expect("find game 7");
     assert_eq!(g7.seed, 700);
 
@@ -334,7 +331,6 @@ fn test_size_budget_200_games() {
         num_games, total_file_size, mean_record_size
     );
 
-    // Budget requirement: mean pack record at most 2 KB (2048 bytes)
     assert!(
         mean_record_size <= 2048.0,
         "Mean pack record size must be at most 2 KB (2048 bytes), was {:.2} bytes",
@@ -354,7 +350,6 @@ fn test_truncated_pack_read_up_to_last_whole_record() {
         vec!["bot1".into(), "bot2".into()],
     );
 
-    // 1. Pack where finish() was not called (crash cut short before index footer)
     {
         let mut writer = PackWriter::create(&pack_path, header.clone()).expect("create writer");
         for i in 0..5 {
@@ -378,7 +373,6 @@ fn test_truncated_pack_read_up_to_last_whole_record() {
             ];
             writer.write_game(&meta, &decisions).expect("write game");
         }
-        // Explicitly drop writer without calling finish()
         drop(writer);
     }
 
@@ -399,9 +393,7 @@ fn test_truncated_pack_read_up_to_last_whole_record() {
         assert_eq!(game.seed, i * 50);
     }
 
-    // 2. Pack truncated mid-record
     let bytes = std::fs::read(&pack_path).expect("read file bytes");
-    // Cut 20 bytes off the end of the last record
     let truncated_bytes = &bytes[..bytes.len() - 20];
 
     let partial_reader = PackReader::from_bytes(truncated_bytes).expect("open from partial bytes");
@@ -435,9 +427,7 @@ fn test_pack_handles_100k_games_metadata() {
 
     let sample_decisions = vec![Decision::PassPriority, Decision::PassPriority];
 
-    // Write in pseudo-random / permuted order to verify handling arbitrary game order
     for i in 0..num_games {
-        // Linear congruential generator step for permutation
         let game_id = (i.wrapping_mul(48271)) % num_games;
         let meta = ReplayMeta {
             game: game_id,
@@ -463,7 +453,6 @@ fn test_pack_handles_100k_games_metadata() {
     assert_eq!(reader.record_count(), 100_000);
     assert!(!reader.is_truncated());
 
-    // Verify O(1) lookups for arbitrary game IDs
     for test_id in [0, 1, 42, 1337, 50_000, 99_999] {
         let game = reader.game(test_id).expect("retrieve game by id");
         assert_eq!(game.seed, test_id);
@@ -489,7 +478,6 @@ fn test_deck_names_are_kept_and_old_headers_have_none() {
     let reader = PackReader::open(&named).expect("open named pack");
     assert_eq!(reader.header().deck_names, vec!["red", "green"]);
 
-    // A header written before deck names existed has no such field.
     let mut json = serde_json::to_value(reader.header()).expect("header json");
     json.as_object_mut().expect("object").remove("deckNames");
     let old: PackHeader = serde_json::from_value(json).expect("old header reads");

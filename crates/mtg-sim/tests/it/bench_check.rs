@@ -1,5 +1,3 @@
-//! The invented workload and the `bench-check` budget gate.
-
 use mtg_sim::workload::{Workload, WorkloadBot};
 use std::process::Command;
 

@@ -128,7 +128,6 @@ describe('NewRunForm', () => {
     });
     expect(posted[0]).toMatchObject({ decks: ['red', 'red'], bots: ['heuristic', 'search'] });
 
-    // Removing one copy leaves the other, without a number.
     fireEvent.click(screen.getByRole('button', { name: 'Remove Red Aggro (1)' }));
     expect(screen.getByText('Red Aggro', { selector: '.entrant-name' })).toBeInTheDocument();
     expect(screen.getByLabelText('Bot for Red Aggro')).toHaveValue('search');
@@ -165,7 +164,6 @@ describe('NewRunForm', () => {
     });
     expect(screen.getByLabelText('Seats')).toHaveValue('4');
 
-    // Another format keeps the seats it can, and a seat count outside its range is replaced.
     fireEvent.change(screen.getByLabelText('Seats'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'freeform' } });
     expect(screen.getByLabelText('Seats')).toHaveValue('6');

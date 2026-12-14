@@ -6,14 +6,9 @@ import './replayBrowser.css';
 
 interface RunStatsProps {
   report: RunReport;
-  /** Shows the games of the run with these filters. */
   onShowGames: (filters: Partial<GameFilters>) => void;
 }
 
-/**
- * A win rate with its 95% interval on a 0 to 100% track. The band is the interval, the tick is
- * the rate, and the faint line marks 50%. The stylesheet draws all three from the variables.
- */
 function RateBar({ rate, low, high }: { rate: number; low: number; high: number }) {
   const pct = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`;
   const style = { '--low': pct(low), '--high': pct(high), '--rate': pct(rate) } as CSSProperties;
@@ -40,7 +35,6 @@ function interval(low: number, high: number): string {
   return `${formatPercent(low)} - ${formatPercent(high)}`;
 }
 
-/** One headline number of the run, with its name above and a detail below. */
 function Figure({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="figure">
@@ -51,20 +45,15 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
   );
 }
 
-/** The statistics of a finished or stopped run: decks, matchups, turn order and game length. */
 export function RunStats({ report, onShowGames }: RunStatsProps) {
   const { run, stats } = report;
   const deckIndex = (slug: string) => run.decks.indexOf(slug);
   const deckOfLabel = new Map(stats.decks.map((d) => [d.label, d.deck]));
-  // The statistics name a deck by its slug. The run keeps the name to show, such as the name
-  // of a saved deck. A subject label is the slug, with the bot after it when the bots differ.
   const deckName = (slug: string) => run.deck_names[deckIndex(slug)] ?? slug;
   const subjectName = (label: string) => {
     const slug = deckOfLabel.get(label) ?? label;
     return label.startsWith(slug) ? deckName(slug) + label.slice(slug.length) : label;
   };
-  // In a game where a deck sits more than once, each pair of seats counts, so the results of a
-  // matchup can be more than its games.
   const pairsPassGames = stats.matchups.some((m) => m.a_wins + m.b_wins + m.ties > m.games);
   const places = Math.max(stats.players, ...stats.decks.map((d) => d.placement_counts.length));
   const showBot = new Set(stats.decks.map((d) => d.bot)).size > 1;
@@ -198,8 +187,6 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
             </thead>
             <tbody>
               {stats.matchups.map((m) => {
-                // The same deck and bot on both sides: the sides are the copy that plays first
-                // of the two and the copy that plays later.
                 const self = m.a === m.b;
                 return (
                   <tr key={`${m.a}|${m.b}`} data-matchup={`${m.a}|${m.b}`}>

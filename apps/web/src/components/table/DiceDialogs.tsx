@@ -10,7 +10,6 @@ interface CoinCallDialogProps {
   onCall: (side: CoinSide) => void;
 }
 
-/** Asks for the call of a coin flip: two coins to click (rule 705.2). */
 export function CoinCallDialog({ sourceName, ability, onCall }: CoinCallDialogProps) {
   return (
     <TableDialog
@@ -48,7 +47,6 @@ interface DieTileProps {
   onClick?: (() => void) | undefined;
 }
 
-/** One die, shown as a tile with its number. */
 export function DieTile({ sides, value, selected, label, onClick }: DieTileProps) {
   const className = selected ? 'die-tile selected' : 'die-tile';
   const inner = (
@@ -75,14 +73,12 @@ function dieLabel(prefix: string, i: number, sides: number, value: number): stri
 interface ModifyDieRollDialogProps {
   rolls: [number, number][];
   options: DieModifierOption[];
-  /** Whether permanents can be tapped for mana: the table stays clickable behind the dialog. */
   canTapMana?: boolean;
   sourceName?: string | undefined;
   ability?: AskerText | undefined;
   onChoose: (optionIndex: number | null, dieIndex: number) => void;
 }
 
-/** Offers die roll modifiers: click a die, then the effect to use on it (rule 706.2). */
 export function ModifyDieRollDialog({
   rolls,
   options,
@@ -165,7 +161,6 @@ interface IgnoreDieRollDialogProps {
   onChoose: (dieIndex: number) => void;
 }
 
-/** Asks which of the tied lowest dice to ignore: click that die (rule 706.6). */
 export function IgnoreDieRollDialog({
   rolls,
   tiedIndices,
@@ -208,7 +203,6 @@ interface StoredDieRollsDialogProps {
   onConfirm: (indices: number[]) => void;
 }
 
-/** Asks which of the die results stored on a permanent to reroll (rule 706.8b). */
 export function StoredDieRollsDialog({
   rolls,
   sourceName,

@@ -1,5 +1,3 @@
-//! Rules tests for the Commander variant (rule 903). Every card here is invented.
-
 use mtg_core::{
     AttackTarget, CardDef, CommanderRules, Decision, DecisionRequest, FormatConfig, Game,
     GameStage, GroupId, ObjectState, PendingEvent, Phase, PlayerId, Qty, SeatDeck, SimpleCatalog,
@@ -64,7 +62,6 @@ fn seat(commanders: &[&str]) -> SeatDeck {
     }
 }
 
-/// A game in the first main phase of seat 0 with a commander for every seat.
 fn game_with(players: usize, seat0: &[&str]) -> Game {
     let mut decks = vec![seat(seat0)];
     decks.extend((1..players).map(|_| seat(&["test-warden"])));
@@ -93,14 +90,11 @@ fn give_mana(game: &mut Game, amount: u32) {
         .add(ManaColor::Green, &Qty::from(amount as i64));
 }
 
-/// Asks for the next request again after the test changed the game from outside, so the state-based
-/// actions and the legal actions are worked out afresh.
 fn fresh(game: &mut Game) -> DecisionRequest {
     game.pending_request = None;
     game.advance()
 }
 
-/// Casts the commander from the command zone and passes priority until the stack is empty.
 fn cast_and_resolve(game: &mut Game, gid: GroupId) {
     fresh(game);
     game.submit(Decision::CastSpell { group_id: gid })
@@ -146,7 +140,6 @@ fn rule_903_6_commanders_start_face_up_in_the_command_zone() {
         assert_eq!(group.state.commander, Some(seat));
         assert!(!group.state.face_down);
     }
-    // The commander is not in the library or the opening hand.
     for player in &game.players {
         assert_eq!(player.library.total_count(), Qty::from(53));
         assert_eq!(player.hand.total_count(), Qty::from(7));
@@ -175,7 +168,6 @@ fn rule_903_8_commander_tax_grows_with_each_cast() {
         "the command zone card shows with the hand"
     );
 
-    // First cast: the printed cost. One mana is not enough.
     give_mana(&mut game, 1);
     assert!(!can_cast(&mut game, gid));
     give_mana(&mut game, 1);
@@ -184,7 +176,6 @@ fn rule_903_8_commander_tax_grows_with_each_cast() {
     assert_eq!(game.commander_tax(0), 2);
     assert_eq!(game.seat_view(1).commanders[0].cast_count, 1);
 
-    // Send it back to the command zone, then cast it again for the cost plus the tax.
     let bf = battlefield_commander(&game, 0).unwrap();
     game.apply_and_execute_event(PendingEvent::ZoneChange {
         object: bf,
@@ -228,7 +219,6 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
     assert_eq!(game.players[0].graveyard.runs[0].state.commander, Some(0));
 
-    // The state-based action check asks the owner.
     let req = fresh(&mut game);
     let DecisionRequest::ChooseCommandZone {
         seat, commander, ..
@@ -309,7 +299,6 @@ fn rule_903_9b_commander_going_to_hand_or_library_may_go_to_the_command_zone() {
             panic!("expected a command zone question");
         };
         assert_eq!((seat, zone), (0, to));
-        // Nothing moved yet.
         assert!(battlefield_commander(&game, 0).is_some());
         game.submit(Decision::ChooseCommandZone { move_it: false })
             .expect("decline");
@@ -402,7 +391,6 @@ fn deal(game: &mut Game, source: GroupId, amount: i64, is_combat: bool) {
 fn rule_903_10a_twenty_one_commander_damage_from_one_commander_loses() {
     let mut game = game_with(3, &["test-captain"]);
     let source = commander_on_battlefield(&mut game, 0);
-    // Damage that is not combat damage does not count.
     deal(&mut game, source, 5, false);
     deal(&mut game, source, 20, true);
     fresh(&mut game);
@@ -419,7 +407,6 @@ fn rule_903_10a_twenty_one_commander_damage_from_one_commander_loses() {
             .iter()
             .any(|l| l.contains("Seat 2 lost") && l.contains("commander"))
     );
-    // The game goes on with two players.
     assert!(!game.players[0].lost && !game.players[2].lost);
     check_game_invariants(&game).unwrap();
 }
@@ -495,7 +482,6 @@ fn a_format_without_commander_rules_has_no_commander_damage_loss() {
 #[test]
 fn rule_702_124d_partner_commanders_have_their_own_tax_and_damage() {
     let mut game = game_with(2, &["test-captain", "test-warden"]);
-    // Seat 0 has commanders 0 and 1, seat 1 has commander 2.
     assert_eq!(game.command.groups.len(), 3);
     let first = command_zone_gid(&game, 0);
     let second = command_zone_gid(&game, 1);
@@ -509,13 +495,11 @@ fn rule_702_124d_partner_commanders_have_their_own_tax_and_damage() {
         "the other commander ignores how often this one was cast"
     );
 
-    // The partner still costs its printed cost.
     give_mana(&mut game, 2);
     cast_and_resolve(&mut game, second);
     assert_eq!(game.players[0].mana_pool.total(), Qty::ZERO);
     assert_eq!(game.commander_tax(1), 2);
 
-    // Damage from each commander is counted apart (rule 903.10a).
     let a = battlefield_commander(&game, 0).unwrap();
     let b = battlefield_commander(&game, 1).unwrap();
     deal(&mut game, a, 12, true);
@@ -568,7 +552,6 @@ fn rule_702_139a_companion_stays_outside_the_game_until_taken() {
     assert_eq!(game.outside_game.groups.len(), 1);
     assert!(game.battlefield.groups.is_empty());
     assert_eq!(game.players[0].hand.total_count(), Qty::from(7));
-    // It is public: every seat sees it, and it shows with the hand.
     assert_eq!(game.seat_view(1).outside_game.len(), 1);
     let companion = game.outside_game.groups[0].id;
     assert!(
@@ -578,7 +561,6 @@ fn rule_702_139a_companion_stays_outside_the_game_until_taken() {
     );
     check_game_invariants(&game).unwrap();
 
-    // Without {3} the action is not offered, and the card says why.
     assert!(companion_actions(&mut game).is_empty());
     let actions = game.legal_priority_actions(0);
     assert!(
@@ -613,7 +595,6 @@ fn rule_702_139a_companion_stays_outside_the_game_until_taken() {
     );
     check_game_invariants(&game).unwrap();
 
-    // Once per game: it is not offered again.
     give_mana(&mut game, 3);
     assert!(companion_actions(&mut game).is_empty());
     assert!(
@@ -643,7 +624,6 @@ fn rule_116_2g_companion_only_in_a_main_phase_with_an_empty_stack_on_your_turn()
     game.phase = Phase::PostCombatMain;
     assert_eq!(companion_actions(&mut game).len(), 1);
 
-    // With an object on the stack the player cannot take it.
     let id = game.gen_group_id();
     game.stack.push_top(mtg_core::Group::new(
         id,
@@ -671,7 +651,6 @@ fn rule_116_2g_a_companion_decision_without_the_action_is_refused() {
 fn invariants_catch_a_broken_commander_designation() {
     let mut game = game_with(2, &["test-captain"]);
     check_game_invariants(&game).unwrap();
-    // A second object that claims to be commander 0.
     let gid = game.gen_group_id();
     let mut state = ObjectState::new_card("test-captain", PlayerId(0));
     state.commander = Some(0);
@@ -696,7 +675,6 @@ fn invariants_catch_a_player_who_left_but_still_owns_objects() {
 
 #[test]
 fn a_replay_file_without_the_new_fields_still_replays() {
-    // Play a short game, then write its replay as the engine wrote files before commanders.
     let mut game = Game::new(
         FormatConfig::default(),
         SeatDeck::from_mains(vec![vec!["test-forest".to_string(); 40]; 2]),
@@ -753,7 +731,6 @@ fn a_replay_file_with_commanders_and_a_companion_replays() {
 fn rule_903_9b_a_commander_drawn_from_the_library_may_go_to_the_command_zone() {
     for move_it in [false, true] {
         let mut game = game_with(2, &["test-captain"]);
-        // Put the commander on top of the library, with two plain cards below it.
         let gid = command_zone_gid(&game, 0);
         let group = game
             .command
@@ -773,7 +750,6 @@ fn rule_903_9b_a_commander_drawn_from_the_library_may_go_to_the_command_zone() {
             );
         };
         assert_eq!((seat, zone), (0, ZoneId::Hand(0)));
-        // The draw waits for the answer: nothing moved yet.
         assert_eq!(game.players[0].library.total_count(), library_before);
 
         game.submit(Decision::ChooseCommandZone { move_it })
@@ -790,7 +766,6 @@ fn rule_903_9b_a_commander_drawn_from_the_library_may_go_to_the_command_zone() {
             .any(|g| g.state.commander == Some(0));
         assert_eq!(in_hand, !move_it);
         assert_eq!(in_command, move_it);
-        // The second card of the draw is drawn after the answer.
         let drawn = if move_it { 1 } else { 2 };
         assert_eq!(
             game.players[0].hand.total_count(),

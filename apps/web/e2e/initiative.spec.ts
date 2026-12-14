@@ -16,7 +16,6 @@ const DECK = 'F1 Initiative Deck';
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
-  // No dungeon card in the sideboard: taking the initiative brings its own.
   await seedDeck(request, DECK, ['10 Synthetic Pathfinder', '30 Synthetic Forest'].join('\n'));
 });
 
@@ -32,7 +31,6 @@ test('the player who takes the initiative is tagged and moves into its dungeon',
   await expect(page.locator('.seat-tag.initiative')).toHaveCount(0);
 
   await clickHandCard(page, 'Synthetic Pathfinder');
-  // The creature resolves, then its trigger, then the venture of the initiative.
   const badge = page.locator('.viewer-seat-area .dungeon-badge');
   for (let i = 0; i < 6; i++) {
     const view = (await currentView(page)) as SeatView | null;
@@ -48,7 +46,6 @@ test('the player who takes the initiative is tagged and moves into its dungeon',
     'Synthetic Undercroft, the venture marker is in Synthetic Stair',
     { timeout: 10000 },
   );
-  // The preview of the cast card went with it out of the hand.
   await expect(page.locator('.zoom-wrap')).toHaveCount(0);
   await takeScreenshot(page, 'initiative-tag.png');
 

@@ -1,6 +1,3 @@
-//! Verbs that change the state of the game itself: winning, losing and drawing the game
-//! (rule 104), and getting counters that a player keeps (rule 122.1).
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::object_phrase::parse_value;
@@ -9,8 +6,6 @@ use crate::tokenize::Token;
 use mtg_ir::effect::GameResultKind;
 use mtg_ir::obj_ref::CounterKind;
 
-/// Parses "win the game", "lose the game", "the game is a draw" and "get N poison counters".
-/// Returns `None` and leaves the stream alone when the clause is none of these.
 pub fn parse_game_state_verb(
     stream: &mut TokenStream,
     subject: &SubjectAst,
@@ -47,7 +42,6 @@ pub fn parse_game_state_verb(
     stream.restore(cp);
 
     if stream.match_word("get") || stream.match_word("gets") {
-        // `you get an emblem with "<ability>"` (rule 114.1)
         let cp_emblem = stream.checkpoint();
         if stream.match_word("an")
             && stream.match_word("emblem")
@@ -61,7 +55,6 @@ pub fn parse_game_state_verb(
             }));
         }
         stream.restore(cp_emblem);
-        // "you get {E}{E}": one energy counter for each symbol.
         if let Some(Token::Word(w)) = stream.peek_token() {
             let symbols = w.to_lowercase();
             let (kind, symbol) = if symbols.starts_with("{tk}") {

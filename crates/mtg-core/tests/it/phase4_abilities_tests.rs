@@ -13,7 +13,6 @@ use std::sync::Arc;
 fn test_catalog() -> Arc<SimpleCatalog> {
     let mut cat = SimpleCatalog::new();
 
-    // 1. Creature with {T}: Draw a card. Activate only as a sorcery.
     cat.add(CardDef::from_face(
         "test-chrono",
         CardFace {
@@ -34,7 +33,6 @@ fn test_catalog() -> Arc<SimpleCatalog> {
         },
     ));
 
-    // 2. Creature with {0}: Draw a card. Activate only once each turn.
     cat.add(CardDef::from_face(
         "test-once",
         CardFace {
@@ -55,7 +53,6 @@ fn test_catalog() -> Arc<SimpleCatalog> {
         },
     ));
 
-    // 3. Planeswalker with +1: Draw a card, -2: Deal 2 damage to any target
     cat.add(CardDef::from_face(
         "test-sage",
         CardFace {
@@ -91,7 +88,6 @@ fn test_catalog() -> Arc<SimpleCatalog> {
         },
     ));
 
-    // 4. Token card for library
     cat.add(CardDef::from_face(
         "test-card",
         CardFace {
@@ -125,7 +121,6 @@ fn setup_game(catalog: Arc<SimpleCatalog>) -> Game {
     game.active_player = 0;
     game.priority_player = Some(0);
 
-    // Give library cards to seat 0
     for _ in 0..10 {
         let gid = game.gen_group_id();
         game.players[0].library.push_top(Group::new(
@@ -142,7 +137,6 @@ fn test_activation_restrictions() {
     let cat = test_catalog();
     let mut game = setup_game(cat);
 
-    // Put Test Chrono and Test Once on battlefield
     let gid_chrono = game.gen_group_id();
     let mut chrono_state = ObjectState::new_card("test-chrono", PlayerId(0));
     chrono_state.summoning_sick = false;
@@ -171,7 +165,6 @@ fn test_activation_restrictions() {
         is_mana_ability: false,
     }));
 
-    // Activate OncePerTurn ability
     game.submit(Decision::ActivateAbility {
         group_id: gid_once,
         ability_index: 0,
@@ -180,7 +173,6 @@ fn test_activation_restrictions() {
     })
     .expect("activate once");
 
-    // Once activated, cannot activate again this turn, and the request says why.
     assert!(game.blocked_abilities(0).contains(&BlockedAbility {
         group_id: gid_once,
         ability_index: 0,
@@ -194,7 +186,6 @@ fn test_activation_restrictions() {
     });
     assert!(matches!(err, Err(DecisionError::InvalidDecision(_))));
 
-    // Also, SorcerySpeed ability cannot activate when stack is not empty!
     let actions_with_stack = game.legal_priority_actions(0);
     assert!(
         !actions_with_stack.contains(&PriorityAction::ActivateAbility {
@@ -234,7 +225,6 @@ fn test_planeswalker_loyalty_and_death() {
 
     let _ = game.advance();
 
-    // Seat 0 activates +1 ability
     game.submit(Decision::ActivateAbility {
         group_id: gid_sage,
         ability_index: 0,
@@ -243,14 +233,12 @@ fn test_planeswalker_loyalty_and_death() {
     })
     .expect("activate +1");
 
-    // Loyalty is now 4
     let sage_group = game.battlefield.find(gid_sage).expect("sage exists");
     assert_eq!(
         sage_group.state.counters.get(&CounterKind::Loyalty),
         Some(&Qty::from(4))
     );
 
-    // Cannot activate loyalty ability twice in the same turn
     let err = game.submit(Decision::ActivateAbility {
         group_id: gid_sage,
         ability_index: 0,
@@ -259,7 +247,6 @@ fn test_planeswalker_loyalty_and_death() {
     });
     assert!(matches!(err, Err(DecisionError::InvalidDecision(_))));
 
-    // Resolve stack ability
     let _ = game.advance();
     game.submit(Decision::PassPriority).unwrap();
     let _ = game.advance();
@@ -267,12 +254,10 @@ fn test_planeswalker_loyalty_and_death() {
     let _ = game.advance();
     assert_eq!(game.players[0].hand.total_count(), Qty::ONE);
 
-    // Simulate next turn: reset loyalty_activated_this_turn and deal 4 damage to planeswalker
     for g in &mut game.battlefield.groups {
         g.state.loyalty_activated_this_turn = false;
     }
 
-    // Damage removes loyalty counters
     let current_l = game
         .battlefield
         .find(gid_sage)
@@ -284,7 +269,6 @@ fn test_planeswalker_loyalty_and_death() {
         .unwrap();
     assert_eq!(current_l, Qty::from(4));
 
-    // Reduce loyalty to 0
     game.battlefield
         .find_mut(gid_sage)
         .unwrap()
@@ -292,14 +276,11 @@ fn test_planeswalker_loyalty_and_death() {
         .counters
         .insert(CounterKind::Loyalty, Qty::ZERO);
 
-    // SBAs run on advance -> planeswalker with 0 loyalty dies (SBA 704.5i)
     game.check_state_based_actions();
     assert!(game.battlefield.find(gid_sage).is_none());
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
 }
 
-/// A permanent whose ability is activated keeps its place among the other permanents: the
-/// table shows the battlefield in this order, so a permanent that moved would jump on screen.
 #[test]
 fn test_activation_keeps_the_place_of_the_permanent() {
     let cat = test_catalog();
@@ -309,7 +290,6 @@ fn test_activation_keeps_the_place_of_the_permanent() {
         let gid = game.gen_group_id();
         let mut state = ObjectState::new_card(card, PlayerId(0));
         state.summoning_sick = false;
-        // The two Chronos differ, so they stay two groups around the one in the middle.
         state.tapped = ids.len() == 2;
         game.battlefield.insert(state, Qty::ONE, false, gid);
         ids.push(gid);
@@ -334,7 +314,6 @@ fn test_activation_keeps_the_place_of_the_permanent() {
     })
     .expect("activate");
     assert_eq!(order(&game), before);
-    // The first Chrono taps for its ability and stays first.
     game.submit(Decision::ActivateAbility {
         group_id: ids[0],
         ability_index: 0,

@@ -1,6 +1,3 @@
-//! Preparation cards (rule 723): the prepared designation and the copy of the prepare spell
-//! that waits in exile while its permanent is prepared.
-
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
@@ -9,15 +6,11 @@ use mtg_ir::effect::Effect;
 use std::collections::HashMap;
 
 impl Game {
-    /// Whether this card has a prepare spell (rule 723.2a).
     pub(crate) fn has_prepare_spell(&self, kind: &ObjectKind) -> bool {
         self.get_card_def(kind)
             .is_some_and(|d| d.layout == mtg_ir::CardLayout::Prepare && d.faces.len() > 1)
     }
 
-    /// "Becomes prepared" and "becomes unprepared" (rules 723.3a and 723.3b). A permanent
-    /// without a prepare spell cannot become prepared, and one that is prepared already stays
-    /// as it is.
     pub(crate) fn action_set_prepared(
         &mut self,
         eff: &Effect,
@@ -42,9 +35,6 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// Keeps one copy of the prepare spell in exile for every prepared permanent, under the
-    /// control of its controller, and removes the copies of permanents that left the
-    /// battlefield or are not prepared any more (rule 723.3c). Returns whether anything changed.
     pub(crate) fn sync_prepare_copies(&mut self) -> bool {
         let mut wanted: HashMap<(usize, String), i64> = HashMap::new();
         for group in &self.battlefield.groups {
@@ -120,8 +110,6 @@ impl Game {
         changed
     }
 
-    /// Casting the copy of a prepare spell removes the prepared designation from one of the
-    /// permanents it came from (rule 723.3c).
     pub(crate) fn unprepare_for_cast(&mut self, seat: usize, card_id: &str) {
         let found = self.battlefield.groups.iter().find_map(|g| {
             (g.state.prepared

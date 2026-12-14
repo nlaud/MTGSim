@@ -1,13 +1,9 @@
-//! Parser for granted abilities, ward, and copy exceptions.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::effect::pump::try_parse_next_keyword;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 
-/// The rules text of a predefined token's ability (rule 111.10), `None` for a token whose
-/// ability this game cannot express.
 pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "treasure" => Some(&["{T}, Sacrifice ~: Add one mana of any color."]),
@@ -18,7 +14,6 @@ pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'stati
         ]),
         "gold" => Some(&["Sacrifice ~: Add one mana of any color."]),
         "heartwood" => Some(&["{T}: Add {R} or {G}."]),
-        // The front face of the double-faced token (rule 111.10i).
         "incubator" => Some(&["{2}: Transform ~."]),
         "blood" => Some(&["{1}, {T}, Discard a card, Sacrifice ~: Draw a card."]),
         "powerstone" => Some(&["{T}: Add {C}. Spend this mana only on artifact spells."]),
@@ -27,7 +22,6 @@ pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'stati
     }
 }
 
-/// Reads a quoted ability, or "crew N", that a token or an object is given.
 pub fn try_parse_granted_ability(
     stream: &mut TokenStream,
 ) -> Result<Option<AbilityAst>, ParseError> {
@@ -48,8 +42,6 @@ pub fn try_parse_granted_ability(
     Ok(None)
 }
 
-/// Reads what an object gains: keywords, quoted abilities and "crew N", joined by "and" and
-/// commas, as in `flying, "Whenever ~ attacks, draw a card," and crew 2`.
 pub fn parse_grants(
     stream: &mut TokenStream,
 ) -> Result<Vec<ContinuousModificationAst>, ParseError> {
@@ -66,7 +58,6 @@ pub fn parse_grants(
         } else {
             break;
         }
-        // Another grant follows after a comma, "and", or both.
         let cp = stream.checkpoint();
         let comma = stream.match_exact_token(&Token::Comma);
         let and = stream.match_word("and");
@@ -81,7 +72,6 @@ pub fn parse_grants(
     Ok(grants)
 }
 
-/// Reads "ward {4}" or "ward - pay 3 life" that an object is given.
 pub(crate) fn try_parse_ward(stream: &mut TokenStream) -> Option<Vec<CostAst>> {
     let cp = stream.checkpoint();
     if stream.match_word("ward") {
@@ -94,7 +84,6 @@ pub(crate) fn try_parse_ward(stream: &mut TokenStream) -> Option<Vec<CostAst>> {
     None
 }
 
-/// Whether a keyword, quoted ability or "crew" follows.
 pub(crate) fn has_grant_ahead(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     let found = try_parse_next_keyword(stream).is_some()
@@ -105,14 +94,12 @@ pub(crate) fn has_grant_ahead(stream: &mut TokenStream) -> bool {
     found
 }
 
-/// Reads ", except it has <grants>" after a copy.
 pub fn parse_copy_exceptions(
     stream: &mut TokenStream,
 ) -> Result<Vec<ContinuousModificationAst>, ParseError> {
     let cp = stream.checkpoint();
     let _ = stream.match_exact_token(&Token::Comma);
     if stream.match_word("except") {
-        // "if it's a creature, it has haste": only when the copy is of that type (rule 707.9f).
         let cp_if = stream.checkpoint();
         if stream.match_word("if")
             && (stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")))
@@ -142,7 +129,6 @@ pub fn parse_copy_exceptions(
     Ok(Vec::new())
 }
 
-/// What an exception says about the copy, after "except".
 fn parse_copy_exceptions_body(
     stream: &mut TokenStream,
 ) -> Result<Vec<ContinuousModificationAst>, ParseError> {
@@ -152,7 +138,6 @@ fn parse_copy_exceptions_body(
             return parse_grants(stream);
         }
         stream.restore(cp_has);
-        // "it enters with two additional +1/+1 counters on it" (rule 707.9e)
         let cp_enters = stream.checkpoint();
         if stream.match_word("it") && stream.match_word("enters") {
             if stream.match_word("the") {
@@ -170,10 +155,8 @@ fn parse_copy_exceptions_body(
             }
         }
         stream.restore(cp_enters);
-        // "it's an artifact in addition to its other types"
         let cp_is = stream.checkpoint();
         if stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")) {
-            // Rule 707.9b: "it's 1/1" or "it's blue" sets that characteristic of the copy.
             if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
                 stream.next();
                 return Ok(vec![ContinuousModificationAst::SetPt {

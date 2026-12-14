@@ -1,5 +1,3 @@
-//! Drawing cards (rule 121).
-
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::*;
 use crate::object::{GroupId, ObjectKind};
@@ -32,8 +30,6 @@ impl Game {
         }
         let mut remaining = count;
         while remaining > 0 {
-            // A commander that would be drawn into its owner's hand may go to the command zone
-            // instead, which its owner chooses (rule 903.9b). The rest of the draw waits.
             let Some((above, commander)) = self.commander_in_top_of_library(seat, remaining) else {
                 break;
             };
@@ -58,9 +54,7 @@ impl Game {
         self.draw_plain(seat, remaining);
     }
 
-    /// Draws cards from the top of a library into a hand, with no commander question.
     pub(crate) fn draw_plain(&mut self, seat: usize, count: usize) {
-        // An ability may stop the draw or allow one card a turn (rules 121.2b, 121.3).
         let count = count.min(self.draws_allowed(seat));
         if count == 0 {
             return;
@@ -99,13 +93,11 @@ impl Game {
             self.note_first_draw(seat, group);
         }
 
-        // A counted group of equal cards still counts every card in it.
         let total = total_drawn.to_usize().unwrap_or(card_ids.len());
         self.note_drawn(seat, card_ids, total);
         self.offer_pending_reveal();
     }
 
-    /// Records that cards were drawn: the count of the turn, the log and the draw event.
     pub(crate) fn note_drawn(&mut self, seat: usize, card_ids: Vec<String>, total: usize) {
         if total > 0 {
             self.players[seat].cards_drawn_this_turn += total;

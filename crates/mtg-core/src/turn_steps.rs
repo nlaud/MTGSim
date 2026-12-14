@@ -1,5 +1,3 @@
-//! What each step of the turn does when the game advances to it (rules 500 to 514).
-
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
@@ -27,7 +25,6 @@ impl Game {
                 let cards = cards.clone();
                 self.validate_hand_picks(seat, &card_ids, &cards, count)?;
 
-                // Discarding to pay an activation's cost goes on with the activation.
                 if let Some((activation, prior_request)) = self.pending_activation.take() {
                     self.activation_discard = Some(card_ids.clone());
                     self.pending_request = Some(prior_request);
@@ -42,7 +39,6 @@ impl Game {
                 self.discard_hand_cards(seat, &card_ids)?;
                 self.decision_log.push(Decision::Discard { card_ids });
                 if self.pending_resolution.is_some() {
-                    // The spell or ability that made the player discard goes on.
                     self.pending_request = None;
                     self.continue_resolution();
                     self.release_pins();
@@ -61,7 +57,6 @@ impl Game {
 impl Game {
     pub(crate) fn step_untap(&mut self) -> Option<DecisionRequest> {
         let active = self.active_player;
-        // Rule 703.4b: after the phasing action, the day or night designation may change.
         self.check_day_night_change();
         let matching_ids: Vec<GroupId> = self
             .battlefield
@@ -81,7 +76,6 @@ impl Game {
             .collect();
         for group in &mut self.battlefield.groups {
             if matching_ids.contains(&group.id) {
-                // A stun counter is removed instead of untapping (rule 122.1d).
                 let stun = group
                     .state
                     .counters
@@ -102,7 +96,6 @@ impl Game {
                                 .insert(mtg_ir::obj_ref::CounterKind::Stun, next);
                         }
                     }
-                    // Rule 502.3: an effect can keep a permanent from untapping.
                     _ if doesnt_untap.contains(&group.id) => {}
                     _ => group.state.tapped = false,
                 }
@@ -110,7 +103,6 @@ impl Game {
             }
         }
         self.battlefield.merge_equal_unpinned();
-        // The upkeep step is skipped when an effect says so (rule 500.11).
         let next = self.next_step_after(Step::Untap).unwrap_or(Step::Upkeep);
         self.step = next;
         self.phase = next.phase();
@@ -170,7 +162,6 @@ impl Game {
     pub(crate) fn step_declare_attackers(&mut self) -> Option<DecisionRequest> {
         let player_count = self.players.len();
         if self.players[self.active_player].lost {
-            // Rule 800.4j: No declare attackers step occurs during a combat phase with no active player.
             self.declared_attackers_this_step = true;
             self.step = Step::EndOfCombat;
             self.priority_player = None;
@@ -194,8 +185,6 @@ impl Game {
             }
 
             if legal_attackers.is_empty() {
-                // Rule 508.8: If no creatures are declared as attackers, skip the declare blockers
-                // and combat damage steps, and proceed to the end of combat step.
                 self.declared_attackers_this_step = true;
                 self.step = Step::EndOfCombat;
                 self.priority_player = None;
@@ -264,8 +253,6 @@ impl Game {
 
     pub(crate) fn step_declare_blockers(&mut self) -> Option<DecisionRequest> {
         if !self.declared_blockers_this_step {
-            // Each player being attacked declares blockers in turn, starting after
-            // the active player (rules 509.1 and 802.4).
             if let Some(req) = self.next_block_request() {
                 self.pending_request = Some(req.clone());
                 return Some(req);
@@ -280,9 +267,6 @@ impl Game {
         Some(self.priority_request_or_triggers(seat))
     }
 
-    /// Notes which creatures have first strike or double strike as the first-strike combat
-    /// damage step begins: the second step leaves them out unless they have double strike
-    /// (rule 510.4).
     fn note_first_strikers(&mut self) {
         let strikers: Vec<bool> = self
             .battlefield
@@ -344,8 +328,6 @@ impl Game {
     }
 
     pub(crate) fn step_cleanup(&mut self) -> Option<DecisionRequest> {
-        // Rule 514.3a: players hold priority in this cleanup step only when something happened
-        // in it, and another cleanup step begins once they all pass with an empty stack.
         if self.cleanup_priority
             && let Some(seat) = self.priority_player
         {
@@ -361,7 +343,6 @@ impl Game {
                 .to_usize()
                 .unwrap_or(0)
         };
-        // Rule 402.2: the maximum hand size comes from the game configuration.
         let max_hand = self.config.max_hand_size;
         if hand_count > max_hand && !self.has_discarded_in_cleanup {
             let excess = hand_count - max_hand;
@@ -380,7 +361,6 @@ impl Game {
             return Some(req);
         }
 
-        // Rule 514.2: Damage wears off and until end of turn effects end
         let expired_control_effects: std::collections::HashSet<crate::continuous::EffectId> = self
             .continuous_effects
             .iter()
@@ -407,7 +387,6 @@ impl Game {
             self.bump_characteristics_generation();
         }
 
-        // Rule 800.4c: when a control effect ends and the default controller left, the object is exiled.
         let exiled_ids: Vec<GroupId> = self
             .battlefield
             .groups
@@ -453,9 +432,6 @@ impl Game {
         self.blocks.clear();
         self.blocked_attackers.clear();
 
-        // Rule 514.3a: state-based actions are checked and triggered abilities are put on the
-        // stack. If any happened, the active player gets priority and another cleanup step
-        // begins afterwards.
         let carried_events = self.game_events.len();
         if let Some(go) = self.check_state_based_actions() {
             return Some(self.end_game(go));
@@ -472,11 +448,8 @@ impl Game {
             self.priority_player = Some(seat);
             return Some(self.priority_request_or_triggers(seat));
         }
-        // The spells the turn's active player cast decide the next day or night check
-        // (rule 732.2).
         self.last_turn_spells = self.players[self.active_player].spells_cast_this_turn;
 
-        // Empty all mana pools and reset per-turn counters
         for p in &mut self.players {
             p.mana_pool.empty();
             p.spells_cast_this_turn = 0;
@@ -485,12 +458,10 @@ impl Game {
             p.revealed_draw_cards.clear();
         }
 
-        // Turn transition
         let old_active = self.active_player;
         let new_active = self.seat_of_next_turn(old_active);
         self.active_player = new_active;
 
-        // Rule 800.4m: Expire UntilYourNextTurn effects for skipped players who left, and for the new active player
         let mut expired_seats = Vec::new();
         let player_count = self.players.len();
         let mut curr = (old_active + 1) % player_count;
@@ -522,7 +493,6 @@ impl Game {
         if !expired_turn_ids.is_empty() {
             self.bump_characteristics_generation();
         }
-        // Every turn has its own number (rule 500.1), not every round.
         self.turn_number += 1;
         self.begin_player_control();
         self.step = Step::Untap;
@@ -549,7 +519,6 @@ impl Game {
 }
 
 impl Game {
-    /// Moves the chosen cards from a hand to the graveyard as a discard (rule 701.9).
     pub(crate) fn discard_hand_cards(
         &mut self,
         seat: usize,

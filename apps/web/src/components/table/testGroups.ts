@@ -4,7 +4,6 @@ import type { GroupView } from '../../generated/GroupView';
 import type { ObjectState } from '../../generated/ObjectState';
 import type { ObjectViewState } from '../../generated/ObjectViewState';
 
-/** Creates a default ObjectState with any overrides applied. */
 export function makeObjectState(overrides: Partial<ObjectState> = {}): ObjectState {
   return {
     kind: { kind: 'card', value: 'default-card-id' },
@@ -47,7 +46,6 @@ export function makeObjectState(overrides: Partial<ObjectState> = {}): ObjectSta
   };
 }
 
-/** Creates a default ObjectViewState with any overrides applied. */
 export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): ObjectViewState {
   return {
     kind: { kind: 'card', value: 'default-card-id' },
@@ -95,7 +93,6 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
   };
 }
 
-/** Creates a CardDetail fixture with sensible defaults and type-safe overrides. */
 export function makeCardDetail(name: string, overrides: Partial<CardDetail> = {}): CardDetail {
   return {
     oracleId: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-oracle-id`,
@@ -120,7 +117,6 @@ export function makeCardDetail(name: string, overrides: Partial<CardDetail> = {}
   };
 }
 
-/** A battlefield permanent for tests: an invented card, with the state overridden as needed. */
 export function permanent(
   id: number,
   cardId: string,
@@ -138,7 +134,6 @@ export function permanent(
   };
 }
 
-/** A GroupView fixture for tests. */
 export function makeGroupView(id: number, overrides: Partial<GroupView> = {}): GroupView {
   return {
     id,
@@ -149,7 +144,6 @@ export function makeGroupView(id: number, overrides: Partial<GroupView> = {}): G
   };
 }
 
-/** A token GroupView fixture. */
 export function tokenGroup(overrides: Partial<ObjectViewState> = {}, qty = '1'): GroupView {
   return {
     id: 1,

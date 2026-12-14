@@ -11,10 +11,6 @@ interface OutsideCardActionDialogProps {
   onClose: () => void;
 }
 
-/**
- * Asks what to do with a card outside the hand that can do more than one thing, such as a card
- * in the graveyard that can be cast and has an ability to activate there.
- */
 export function OutsideCardActionDialog({
   cardName,
   imageUrl,

@@ -11,7 +11,6 @@ import { describeFilter } from './targetPrompt';
 const PARTY_TYPES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'] as const;
 const SECTOR_NAMES = ['Alpha', 'Beta', 'Gamma'] as const;
 
-/** Human-readable name of a sector index (0 alpha, 1 beta, 2 gamma). */
 export function sectorName(sector: number): string {
   return SECTOR_NAMES[sector] ?? `Sector ${(sector + 1).toString()}`;
 }
@@ -43,12 +42,6 @@ function maxPartyAssign(masks: readonly number[], idx = 0, used = 0): number {
   return best;
 }
 
-/**
- * A question whose answer is permanents on the battlefield, which the player picks by
- * clicking them on the table: what a permanent enters as a copy of, which legendary
- * permanent stays, the permanents a cost sacrifices or taps to crew, the creatures of a
- * party, or the sector designation of each creature.
- */
 export type BoardPick =
   | { kind: 'copy'; candidates: GroupId[]; optional: boolean }
   | { kind: 'damageSource'; candidates: GroupId[] }
@@ -79,10 +72,8 @@ export type BoardPick =
       counts: Map<GroupId, number>;
     };
 
-/** The permanents picked so far, each pile with how many of its objects (or 1..3 for sector). */
 export type Picked = ReadonlyMap<GroupId, Qty>;
 
-/** The pick a request asks for, or `null` when it is not answered on the board. */
 export function boardPickOf(
   request: DecisionRequest | null | undefined,
   battlefield: readonly (GroupView | Group)[] = [],
@@ -97,17 +88,14 @@ export function boardPickOf(
     case 'chooseAttachment':
       return { kind: 'attachment', candidates: request.options, optional: request.optional };
     case 'chooseAttackTarget':
-      // The players are picked on their own panels, the planeswalkers and battles on the table.
       return {
         kind: 'attackTarget',
         candidates: request.options.flatMap((o) => (o.kind === 'player' ? [] : [o.value])),
         seats: request.options.flatMap((o) => (o.kind === 'player' ? [o.value] : [])),
       };
     case 'chooseRoom':
-      // The rooms are on the dungeon card, not battlefield permanents, so nothing is a candidate.
       return { kind: 'room', candidates: [], dungeon: request.dungeon, rooms: request.options };
     case 'chooseDoor':
-      // The doors are halves of the Room's tile: a click on the tile itself picks nothing.
       return {
         kind: 'door',
         candidates: [],
@@ -116,8 +104,6 @@ export function boardPickOf(
         unlock: request.unlock,
       };
     case 'chooseReplacement': {
-      // The effects are picked by clicking their sources on the table (rule 616.1). A source with
-      // no tile, or one source that has two of the effects, is listed in a dialog instead.
       const sources = request.options.map((option) => option.source);
       const tiles = sources.filter((source): source is GroupId => source != null);
       if (tiles.length !== sources.length || new Set(tiles).size !== tiles.length) return null;
@@ -175,10 +161,6 @@ export function boardPickOf(
   }
 }
 
-/**
- * The generic mana the declared attackers cost in all: each creature pays what attacking its
- * defender asks (rules 508.1h to 508.1j).
- */
 export function attackCostOf(
   costs: readonly (readonly [AttackTarget, number])[],
   attacks: ReadonlyMap<GroupId, { qty: Qty; defender: AttackTarget }>,
@@ -197,12 +179,10 @@ const sameTarget = (a: AttackTarget, b: AttackTarget): boolean =>
 const sum = (picked: Picked, weight: (id: GroupId) => bigint = () => 1n): bigint =>
   [...picked].reduce((total, [id, qty]) => total + BigInt(qty) * weight(id), 0n);
 
-/** The total power of the creatures picked to crew. */
 export function crewPower(pick: Extract<BoardPick, { kind: 'crew' }>, picked: Picked): bigint {
   return sum(picked, (id) => BigInt(pick.powerOf.get(id) ?? 0));
 }
 
-/** Whether adding one creature from `id` keeps a valid party (up to one per party type). */
 export function canAddPartyMember(
   pick: Extract<BoardPick, { kind: 'party' }>,
   picked: Picked,
@@ -222,7 +202,6 @@ export function canAddPartyMember(
   return maxPartyAssign(masks) === masks.length;
 }
 
-/** Whether the picked permanents answer the question: the exact count, or enough power. */
 export function pickReady(pick: BoardPick, picked: Picked): boolean {
   if (pick.kind === 'sacrifice') return sum(picked) === BigInt(pick.count);
   if (pick.kind === 'crew') return crewPower(pick, picked) >= BigInt(pick.power);
@@ -231,10 +210,6 @@ export function pickReady(pick: BoardPick, picked: Picked): boolean {
   return false;
 }
 
-/**
- * How many objects of a pile to pick by default when it is clicked: what the cost still
- * needs, at most the whole pile.
- */
 export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bigint {
   const max = BigInt(
     pick.kind === 'sacrifice' || pick.kind === 'crew' ? (pick.max.get(id) ?? '1') : '1',
@@ -250,11 +225,9 @@ export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bi
   return wanted < max ? wanted : max;
 }
 
-/** What the table asks while the player picks, for the status line. */
 export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): string {
   switch (pick.kind) {
     case 'copy':
-      // "Choose a permanent" always needs an answer, and "have it enter as a copy" never does.
       return pick.optional
         ? `Choose a permanent for ${sourceName || 'it'} to copy`
         : `Choose a permanent for ${sourceName || 'it'}`;

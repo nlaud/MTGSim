@@ -1,5 +1,3 @@
-//! Filters and legal targets (rules 115 and 608.2b).
-
 use crate::game::*;
 use crate::keywords::*;
 use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
@@ -28,8 +26,6 @@ impl Game {
         })
     }
 
-    /// Whether an object with these characteristics matches a filter, as an ability of `source`
-    /// that `viewer` controls sees it.
     pub(crate) fn chars_match(
         &self,
         chars: &crate::continuous::ComputedCharacteristics,
@@ -70,9 +66,6 @@ impl Game {
         self.chars_match(&chars, group, filter, source_id, viewer)
     }
 
-    /// How many permanents of the pile `source` have a static ability with this filter that
-    /// affects one permanent of `group`. For a permanent of that same pile, the rest of the pile
-    /// are other permanents.
     pub(crate) fn static_copies_on(
         &self,
         group: &Group,
@@ -93,8 +86,6 @@ impl Game {
         u32::from(hits(source.id)) + others
     }
 
-    /// Evaluates a filter against one object, including mana value, power and toughness
-    /// comparisons. `viewer` is the seat that "you control" refers to.
     pub fn state_matches_filter(
         &self,
         state: &ObjectState,
@@ -104,15 +95,12 @@ impl Game {
         match filter {
             Filter::SelfRef => true,
             Filter::DealtDamageThisTurn => state.marked_damage > 0,
-            // Needs the source that chose; callers that know it use `chars_match_filter`.
             Filter::ChosenColor
             | Filter::ChosenName
             | Filter::ChosenType
             | Filter::CreatedWithSource => false,
             Filter::Stickered => !state.stickers.is_empty(),
-            // Compared with the object the ability is on, where that object is known.
             Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => true,
-            // What a spell or ability targets, as it was chosen (rule 115.9).
             Filter::TargetCount(n) => state.targets.len() == *n as usize,
             Filter::Targets(inner) => state
                 .targets
@@ -131,8 +119,6 @@ impl Game {
             Filter::Commander => !state.commander_ids().is_empty(),
             Filter::FaceDown => state.face_down,
             Filter::ActivatedThisTurn => state.activations_this_turn.values().any(|n| *n > 0),
-            // Only a permanent can be modified (rule 700.9); one that left the battlefield is
-            // judged by its last known information instead.
             Filter::Modified => false,
             Filter::And(filters) => filters
                 .iter()
@@ -184,8 +170,6 @@ impl Game {
         }
     }
 
-    /// Whether an ability on the stack matches a filter. "Triggered ability" and "activated
-    /// ability" are told apart here, because they depend on how the ability got on the stack.
     pub(crate) fn stack_ability_matches(
         &self,
         state: &ObjectState,
@@ -211,8 +195,6 @@ impl Game {
         }
     }
 
-    /// Whether a chosen target is an object that matches the filter now, or a player when the
-    /// filter names no object kind (rule 115.9b).
     fn target_matches_filter(&self, target: &TargetChoice, filter: &Filter, viewer: usize) -> bool {
         match target {
             TargetChoice::Object(gid) => self
@@ -237,8 +219,6 @@ impl Game {
         self.get_legal_target_choices_from(seat, filter, None)
     }
 
-    /// Legal targets for a spell or ability. `source` is the object the target is chosen for,
-    /// which "another" in the filter excludes; without it every object is its own source.
     pub fn get_legal_target_choices_from(
         &self,
         seat: usize,
@@ -312,8 +292,6 @@ impl Game {
                 }
             }
             TargetFilter::Spell(f) => {
-                // A spell on the stack, not an ability, and never the spell that targets
-                // (rule 115.5).
                 for r in &self.stack.runs {
                     if Some(r.id) != source
                         && !matches!(r.state.kind, ObjectKind::Ability(_))
@@ -354,7 +332,6 @@ impl Game {
                 }
             }
         }
-        // A player with hexproof or shroud can't be chosen (rule 113.1b).
         choices.retain(|c| match c {
             TargetChoice::Player(p) => !self.player_untargetable_by(p.0, seat),
             TargetChoice::Object(_) => true,

@@ -29,39 +29,18 @@ import type { TargetSpec } from "./TargetSpec";
 import type { TriggerGroupView } from "./TriggerGroupView";
 import type { ZoneId } from "./ZoneId";
 
-/**
- * A request from the engine for a player to make a choice.
- */
-export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, 
-/**
- * Cards in this seat's opening hand that may exile the hand and draw that many cards
- * any time a mulligan could be taken (rule 103.5b).
- */
-exileAndDrawCards?: Array<GroupId>, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "openingHandActions", seat: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, 
+export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, exileAndDrawCards?: Array<GroupId>, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "openingHandActions", seat: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, 
 /**
  * The cards in the hand, and the cards outside it the seat has a way to cast, that are
  * not in `actions`, each with the reason, so the table can say why a click on one does
  * nothing. A card with no known reason is not listed.
  */
-blocked: Array<BlockedCard>, 
-/**
- * The activated abilities of the seat's permanents that are not in `actions`, each with
- * the reason.
- */
-blockedAbilities?: Array<BlockedAbility>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, 
+blocked: Array<BlockedCard>, blockedAbilities?: Array<BlockedAbility>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, 
 /**
  * The targets a copy has now, when the question is about choosing new targets for it:
  * choosing the same target again leaves it unchanged (rule 707.10c). Empty otherwise.
  */
-current: Array<TargetChoice>, 
-/**
- * Whether the player may cancel (undo the cast or activation) instead of choosing.
- */
-cancellable: boolean, 
-/**
- * The name of the spell, or of the source of the ability, that asks for the targets.
- */
-sourceName: string, 
+current: Array<TargetChoice>, cancellable: boolean, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks for the targets, one ability or
  * chosen mode a line, so the player sees what the targets are for. Empty when unknown.
@@ -71,23 +50,7 @@ text: string,
  * The controller of the spell or ability, when the question is put to an opponent
  * who picks some of its targets (rules 601.7 and 602.3).
  */
-askedFor: number | null, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
-/**
- * The part of `cost` that the mana pool does not cover yet.
- */
-remaining: ManaCost, canAutoPay: boolean, 
-/**
- * The mana abilities the player can activate to pay by hand.
- */
-manaAbilities: Array<PriorityAction>, 
-/**
- * Whether the player may cancel (undo the cast or activation) instead of paying.
- */
-cancellable: boolean, } | { "kind": "chooseColorChoice", seat: number, options: Array<ManaColor>, amount: Qty, 
-/**
- * Whether each mana is chosen on its own or all of it must be one color.
- */
-mode: ChoiceMode, } | { "kind": "declareAttackers", seat: number, legalAttackers: Array<GroupId>, defenders: Array<AttackTarget>, 
+askedFor: number | null, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, remaining: ManaCost, canAutoPay: boolean, manaAbilities: Array<PriorityAction>, cancellable: boolean, } | { "kind": "chooseColorChoice", seat: number, options: Array<ManaColor>, amount: Qty, mode: ChoiceMode, } | { "kind": "declareAttackers", seat: number, legalAttackers: Array<GroupId>, defenders: Array<AttackTarget>, 
 /**
  * The generic mana each creature costs to attack a defender, when it costs any. The
  * total is paid as the attackers are declared (rules 508.1h to 508.1j).
@@ -97,28 +60,7 @@ attackCosts: Array<[AttackTarget, number]>, } | { "kind": "declareBlockers", sea
  * The generic mana each creature costs to block, when it costs any (rules 509.1d to
  * 509.1f).
  */
-blockCost: number, } | { "kind": "assignCombatDamage", seat: number, 
-/**
- * The first strike damage step, rather than the regular one (rule 510.4).
- */
-firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "orderTriggers", seat: number, groups: Array<TriggerGroupView>, } | { "kind": "chooseReplacement", seat: number, event: GameEvent, options: Array<ReplacementOption>, } | { "kind": "chooseModes", seat: number, spellGroupId: GroupId, minModes: number, maxModes: number, modes: Array<string>, 
-/**
- * The modes that can be chosen: a mode whose targets have no legal choice cannot
- * be chosen (rules 700.2a, 601.2c).
- */
-legalModes: Array<number>, 
-/**
- * Whether the player may cancel (undo the cast or activation) instead of choosing.
- */
-cancellable: boolean, 
-/**
- * Whether the same mode may be chosen more than once (rule 700.2d).
- */
-allowRepeat: boolean, 
-/**
- * The most pawprint symbols the chosen modes may add up to (rule 700.2i).
- */
-pawprintBudget: number | null, 
+blockCost: number, } | { "kind": "assignCombatDamage", seat: number, firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "orderTriggers", seat: number, groups: Array<TriggerGroupView>, } | { "kind": "chooseReplacement", seat: number, event: GameEvent, options: Array<ReplacementOption>, } | { "kind": "chooseModes", seat: number, spellGroupId: GroupId, minModes: number, maxModes: number, modes: Array<string>, legalModes: Array<number>, cancellable: boolean, allowRepeat: boolean, pawprintBudget: number | null, 
 /**
  * The pawprint symbols of each mode, empty when no mode has any.
  */
@@ -127,15 +69,7 @@ modePawprints: Array<number>,
  * The mana each mode adds to the cost of the spell, as text, empty when none does
  * (rule 700.2h).
  */
-modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<PileCard>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<PileCard>>, purpose: PilePurpose, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
-/**
- * Whether the player may cancel (undo the cast or activation) instead of choosing.
- */
-cancellable: boolean, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<PileCard>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<PileCard>>, purpose: PilePurpose, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, cancellable: boolean, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
@@ -145,36 +79,16 @@ text: string,
  * Whether the amount is life that a permanent pays as it enters the battlefield
  * (rule 607.2g), not a value of X.
  */
-paysLife: boolean, } | { "kind": "chooseDivision", seat: number, spellGroupId: GroupId, 
-/**
- * The amount to divide.
- */
-total: number, 
+paysLife: boolean, } | { "kind": "chooseDivision", seat: number, spellGroupId: GroupId, total: number, 
 /**
  * The targets that share it, in the order of the parts of the answer.
  */
-targets: Array<TargetChoice>, cancellable: boolean, sourceName: string, text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, 
-/**
- * Whether the player may cancel (undo the cast or activation) instead of choosing.
- */
-cancellable: boolean, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+targets: Array<TargetChoice>, cancellable: boolean, sourceName: string, text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, cancellable: boolean, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseCrew", seat: number, vehicle: GroupId, power: number, options: Array<[GroupId, Qty, number]>, 
-/**
- * Whether the player may cancel (undo the cast or activation) instead of choosing.
- */
-cancellable: boolean, } | { "kind": "chooseOptional", seat: number, ability: GroupId, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+text: string, } | { "kind": "chooseCrew", seat: number, vehicle: GroupId, power: number, options: Array<[GroupId, Qty, number]>, cancellable: boolean, } | { "kind": "chooseOptional", seat: number, ability: GroupId, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
@@ -184,32 +98,12 @@ text: string,
  * The question is whether to skip the step that would begin (rule 614.10b), not
  * whether to do part of a resolving ability.
  */
-skipsStep: boolean, } | { "kind": "chooseOutsideGameCard", seat: number, cards: Array<OutsideCardOption>, } | { "kind": "revealDrawnCard", seat: number, group: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
-/**
- * Whether the player may cancel (undo the cast) instead of choosing.
- */
-cancellable: boolean, } | { "kind": "payWard", seat: number, 
-/**
- * The spell or ability on the stack that is countered unless the cost is paid.
- */
-spell: GroupId, wardSource: GroupId, cost: Array<Cost>, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+skipsStep: boolean, } | { "kind": "chooseOutsideGameCard", seat: number, cards: Array<OutsideCardOption>, } | { "kind": "revealDrawnCard", seat: number, group: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, cancellable: boolean, } | { "kind": "payWard", seat: number, spell: GroupId, wardSource: GroupId, cost: Array<Cost>, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "payUnless", seat: number, 
-/**
- * The permanent the ability is on.
- */
-source: GroupId, cost: Array<Cost>, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+text: string, } | { "kind": "payUnless", seat: number, source: GroupId, cost: Array<Cost>, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
@@ -218,90 +112,29 @@ text: string, } | { "kind": "chooseLegend", seat: number, name: string, options:
 /**
  * The card id of each of `cards`, so a client can show what they are.
  */
-cardIds: Array<string>, } | { "kind": "chooseSticker", seat: number, options: Array<StickerOption>, } | { "kind": "chooseStickerTarget", seat: number, sticker: StickerDef, candidates: Array<GroupId>, } | { "kind": "chooseStickerPosition", seat: number, sticker: StickerDef, object: GroupId, names: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, 
-/**
- * Which commander it is.
- */
-commander: number, 
+cardIds: Array<string>, } | { "kind": "chooseSticker", seat: number, options: Array<StickerOption>, } | { "kind": "chooseStickerTarget", seat: number, sticker: StickerDef, candidates: Array<GroupId>, } | { "kind": "chooseStickerPosition", seat: number, sticker: StickerDef, object: GroupId, names: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, commander: number, 
 /**
  * The zone it is in now, or is about to go to when it would go to a hand or library.
  */
-zone: ZoneId, } | { "kind": "shortcutProposal", 
-/**
- * The player who answers now.
- */
-seat: number, 
-/**
- * The player who proposed the shortcut.
- */
-proposer: number, 
-/**
- * How many times the sequence repeats as proposed so far.
- */
-times: Qty, 
-/**
- * True when an earlier player already shortened the proposal.
- */
-shortened: boolean, } | { "kind": "chooseCopy", seat: number, 
-/**
- * The permanent that is entering.
- */
-object: GroupId, candidates: Array<GroupId>, 
-/**
- * Whether the player may decline to choose ("you may have..." vs "choose a...").
- */
-optional: boolean, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+zone: ZoneId, } | { "kind": "shortcutProposal", seat: number, proposer: number, times: Qty, shortened: boolean, } | { "kind": "chooseCopy", seat: number, object: GroupId, candidates: Array<GroupId>, optional: boolean, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseDungeon", seat: number, options: Array<string>, } | { "kind": "chooseRoom", seat: number, dungeon: GroupId, options: Array<number>, } | { "kind": "chooseDamageSource", seat: number, 
-/**
- * The permanents and spells that can be chosen.
- */
-options: Array<GroupId>, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+text: string, } | { "kind": "chooseDungeon", seat: number, options: Array<string>, } | { "kind": "chooseRoom", seat: number, dungeon: GroupId, options: Array<number>, } | { "kind": "chooseDamageSource", seat: number, options: Array<GroupId>, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  */
-text: string, } | { "kind": "chooseNamed", seat: number, 
-/**
- * The permanent that is entering.
- */
-object: GroupId, options: Array<ChosenValue>, 
+text: string, } | { "kind": "chooseNamed", seat: number, object: GroupId, options: Array<ChosenValue>, 
 /**
  * The words of a choice between words, in the order of the options (rule 607.2f).
  */
-words: Array<string>, 
-/**
- * For open-ended named choices (card name, creature type), what kind of choice this is
- * (rules 201.4, 205.3e).
- */
-choiceKind: NamedChoiceKind | null, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+words: Array<string>, choiceKind: NamedChoiceKind | null, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseGraveyardCards", seat: number, 
-/**
- * The permanent that is entering.
- */
-object: GroupId, 
-/**
- * The cards that can be chosen: never one that enters the battlefield with it.
- */
-options: Array<GroupId>, 
+text: string, } | { "kind": "chooseGraveyardCards", seat: number, object: GroupId, options: Array<GroupId>, 
 /**
  * The most cards that can be chosen. Any number when there is none.
  */
@@ -309,15 +142,7 @@ max: number | null,
 /**
  * The cards are a cost of the spell being cast, not part of a permanent entering.
  */
-cost: boolean, 
-/**
- * A cost chosen while casting can be given up with the whole cast.
- */
-cancellable: boolean, 
-/**
- * The name of the spell, or of the source of the ability, that asks.
- */
-sourceName: string, 
+cost: boolean, cancellable: boolean, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.

@@ -1,6 +1,5 @@
 import type { PileCard } from '../../generated/PileCard';
 
-/** Toggles a revealed card between the first pile and the second pile (rule 700.3). */
 export function togglePileCard(firstPile: ReadonlySet<number>, index: number): Set<number> {
   const next = new Set(firstPile);
   if (next.has(index)) {
@@ -11,7 +10,6 @@ export function togglePileCard(firstPile: ReadonlySet<number>, index: number): S
   return next;
 }
 
-/** The sorted card indices in the first pile, as `separatePiles` expects them. */
 export function firstPileIndices(firstPile: ReadonlySet<number>): number[] {
   return [...firstPile].sort((a, b) => a - b);
 }
@@ -21,7 +19,6 @@ export interface PileCardEntry {
   card: PileCard;
 }
 
-/** Splits the revealed cards into Pile 1 and Pile 2 while keeping each card's original index. */
 export function partitionPileCards(
   cards: readonly PileCard[],
   firstPile: ReadonlySet<number>,

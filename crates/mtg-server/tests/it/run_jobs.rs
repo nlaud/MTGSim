@@ -1,6 +1,3 @@
-//! Runs that the server starts: a three seat run to its summary, stopping a run, renaming and
-//! deleting a run, and the requests the server refuses.
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -46,7 +43,6 @@ struct TestApp {
 
 const DECKS: [&str; 3] = ["Forest One", "Forest Two", "Forest Three"];
 
-/// A server with card data and three decks of invented cards.
 async fn start() -> TestApp {
     let fake = FakeScryfallServer::start(0).await.expect("fake server");
     let web = tempfile::tempdir().unwrap();
@@ -108,7 +104,6 @@ fn run_request(name: &str, games: u64) -> Value {
     })
 }
 
-/// Waits until the run has a summary, and returns its status.
 async fn wait_for_report(app: &axum::Router, name: &str) -> Value {
     let deadline = Instant::now() + Duration::from_secs(120);
     loop {
@@ -141,7 +136,6 @@ async fn a_three_seat_run_plays_to_its_summary_and_can_be_deleted() {
     for deck in decks {
         let place = deck["avg_placement"].as_f64().unwrap();
         assert!((1.0..=3.0).contains(&place), "{deck}");
-        // Every seat finishes first, second or third.
         let counts: Vec<u64> = deck["placement_counts"]
             .as_array()
             .unwrap()
@@ -152,7 +146,6 @@ async fn a_three_seat_run_plays_to_its_summary_and_can_be_deleted() {
         seats += counts.iter().sum::<u64>();
     }
     assert_eq!(seats, 27, "9 games of 3 seats");
-    // Three decks make three pairs.
     assert_eq!(report["stats"]["matchups"].as_array().unwrap().len(), 3);
     assert_eq!(report["stats"]["turn_order"].as_array().unwrap().len(), 3);
 
@@ -167,11 +160,9 @@ async fn a_three_seat_run_plays_to_its_summary_and_can_be_deleted() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["total"], 9);
 
-    // A name can be used once.
     let (status, _) = call(&t.app, "POST", "/api/runs", Some(run_request("pod", 9))).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    // A rename moves the folder, and the games follow it, also after the pack was opened.
     let rename = |name: &str| Some(json!({ "name": name }));
     let (status, _) = call(&t.app, "PATCH", "/api/runs/pod", rename("pod-2")).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -184,13 +175,11 @@ async fn a_three_seat_run_plays_to_its_summary_and_can_be_deleted() {
     assert_eq!(page["total"], 9);
     let (status, _) = call(&t.app, "GET", "/api/runs/pod/games?limit=50", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    // A change of case only is a rename too, on every file system.
     let (status, body) = call(&t.app, "PATCH", "/api/runs/pod-2", rename("Pod-2")).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
     assert_eq!(list[0]["name"], "Pod-2");
 
-    // A name that is taken or not valid keeps the run where it is.
     std::fs::create_dir(t.runs.path().join("taken")).unwrap();
     let (status, body) = call(&t.app, "PATCH", "/api/runs/Pod-2", rename("taken")).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
@@ -233,7 +222,6 @@ async fn a_stopped_run_keeps_the_games_it_played() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // While it plays, the run is in the list with its progress, and cannot be deleted.
     let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
     assert_eq!(list[0]["name"], "long");
     assert_eq!(list[0]["progress"]["total"], 1_000_000);
@@ -248,7 +236,6 @@ async fn a_stopped_run_keeps_the_games_it_played() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    // One run plays at a time.
     let (status, _) = call(&t.app, "POST", "/api/runs", Some(run_request("second", 5))).await;
     assert_eq!(status, StatusCode::CONFLICT);
 

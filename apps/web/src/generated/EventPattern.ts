@@ -7,9 +7,6 @@ import type { Filter } from "./Filter";
 import type { PlayerFilter } from "./PlayerFilter";
 import type { ZoneKind } from "./ZoneKind";
 
-/**
- * Pattern matching a game event.
- */
 export type EventPattern = { "zoneChange": { filter: Filter, from: ZoneKind | null, to: ZoneKind | null, } } | { "dies": { filter: Filter, } } | { "spellCast": { filter: Filter, caster: PlayerFilter, order: number | null, from_zone: ZoneKind | null, } } | { "spellCopied": { filter: Filter, } } | { "abilityActivated": { filter: Filter, not_mana: boolean, } } | { "attacks": { filter: Filter, alone: boolean, } } | { "attacksTarget": { attacker: Filter, target: AttackTargetFilter, } } | { "blocks": { blocker: Filter, attacker: Filter | null, } } | { "becomesBlocked": { attacker: Filter, blocker: Filter | null, 
 /**
  * How many creatures must block it for the ability to trigger (rule 509.3e).

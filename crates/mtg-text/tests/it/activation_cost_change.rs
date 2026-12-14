@@ -1,6 +1,3 @@
-//! Parser tests for effects that make activated abilities cost more or less to activate
-//! (rules 602.1e and 602.4). Every card here is invented, and its wording is invented too.
-
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::effect::Effect;
 use mtg_ir::{Ability, CardFace};

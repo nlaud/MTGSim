@@ -7,8 +7,6 @@ import {
 } from './e2e/servers';
 import type { CardData } from './e2e/servers';
 
-// The tests use environment ports when set to avoid clashes with other worktrees. The workers
-// of a run listen on the ports from E2E_SERVER_PORT up, one for each worker.
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT ?? '7900');
 const FAKE_SCRYFALL_PORT = Number(process.env.E2E_FAKE_SCRYFALL_PORT ?? '7899');
 
@@ -22,7 +20,6 @@ const serverOptions: ServerOptions = {
 
 export default defineConfig<{ serverOptions: ServerOptions; cardData: CardData }>({
   testDir: './e2e',
-  // Every worker has its own mtg-server (e2e/fixtures.ts), so tests share nothing across workers.
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,

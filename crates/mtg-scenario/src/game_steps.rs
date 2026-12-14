@@ -1,6 +1,3 @@
-//! Steps about the game as a whole: opening hands and mulligans (rule 103), players' counters
-//! (rule 122.1) and whether the game is over (rule 104).
-
 use crate::rules::StepKind;
 use crate::runner::find_card_in_hand;
 use anyhow::{Result, anyhow};
@@ -11,11 +8,8 @@ use std::sync::LazyLock;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GameStep {
-    /// Every library is dealt into opening hands of this size and the mulligan stage starts.
     OpeningHands(usize),
-    /// The seat takes the first turn.
     StartingPlayer(usize),
-    /// The game uses a named format, which sets the starting life total.
     Format(String),
     Keep(usize),
     Mulligan(usize),
@@ -32,19 +26,13 @@ pub enum GameStep {
     ExpectRevealedOpening(usize, String),
     ExpectNoRevealedOpening(usize),
     ExpectRefusedRevealOpening(usize, String),
-    /// The player picks the sticker with this number (rule 123.3).
     StickerChoose(usize, u32),
-    /// The player puts the chosen sticker on the permanent with this name.
     StickerTarget(usize, String),
-    /// The player puts the word of a name sticker after this many words of the name.
     StickerPosition(usize, usize),
-    /// A permanent of the seat has this name now (rule 123.6).
     ExpectNamed(usize, String),
     ExpectGraveyardNamed(usize, String),
     ExpectKeyword(usize, String, String, bool),
-    /// The named object of the seat, in any public zone, has this many stickers (rule 123.4).
     ExpectStickers(usize, String, usize),
-    /// The stickers on the cards of a name in a seat's graveyard, or among its exiled cards.
     ExpectCardStickers {
         seat: usize,
         exile: bool,
@@ -54,7 +42,6 @@ pub enum GameStep {
 }
 
 impl GameStep {
-    /// The seat the step names, so that the game has enough seats.
     pub fn seat(&self) -> Option<usize> {
         match self {
             Self::StartingPlayer(s)
@@ -532,7 +519,6 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             }
         }
         GameStep::ExpectGraveyardNamed(seat, name) => {
-            // The name as the seat's view shows it: with the words of its name stickers.
             let view = game.seat_view(seat - 1);
             let found = view.players[seat - 1].graveyard.iter().any(|g| {
                 let printed = match &g.state.kind {

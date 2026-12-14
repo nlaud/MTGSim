@@ -38,12 +38,10 @@ describe('useSidewaysWheel', () => {
   });
 
   it('scrolls a row of tiles only when its tiles do not fit', () => {
-    // A card that turns reaches past a row whose tiles fit. That row does not scroll.
     render(<Strip cards={9} className="row" />);
     const card = screen.getByText('Card');
     expect(fireEvent.wheel(card, { deltaY: 120 })).toBe(true);
     expect(screen.getByTestId('strip').scrollLeft).toBe(0);
-    // rowScroll.ts marks a row whose tiles do not fit.
     screen.getByTestId('strip').setAttribute('data-scrolls', '');
     expect(fireEvent.wheel(card, { deltaY: 120 })).toBe(false);
     expect(screen.getByTestId('strip').scrollLeft).toBe(120);

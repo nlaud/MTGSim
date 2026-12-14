@@ -1,9 +1,3 @@
-//! Runtime registry of creature, land, artifact and other subtype words.
-//!
-//! The words are never committed. They are learned at run time from the type lines of the
-//! cards that were loaded (the local card database, or the card being parsed), so adding a
-//! new subtype to the game needs no change here.
-
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
@@ -33,18 +27,14 @@ fn insert_into(map: &RwLock<HashMap<String, String>>, name: &str) {
     }
 }
 
-/// Registers one subtype by its capitalized name, e.g. "Elf".
 pub fn register_subtype(name: &str) {
     insert_into(store(), name);
 }
 
-/// Registers one creature subtype by its capitalized name, e.g. "Elf" (rule 205.3m).
 pub fn register_creature_subtype(name: &str) {
     insert_into(creature_store(), name);
 }
 
-/// Registers every subtype named on a type line such as "Legendary Creature - Elf Druid".
-/// A type line of a multi-face card ("A // B") is handled face by face.
 pub fn register_type_line(type_line: &str) {
     for face in type_line.split("//") {
         let mut halves = face.split(['-', '\u{2014}']);
@@ -78,13 +68,11 @@ pub fn register_type_line(type_line: &str) {
     }
 }
 
-/// Looks up an exact single creature subtype, case-insensitively (rule 205.3e).
 pub fn lookup_creature_subtype(word: &str) -> Option<String> {
     let key = word.trim().to_lowercase();
     creature_store().read().ok()?.get(&key).cloned()
 }
 
-/// All registered creature subtypes, sorted alphabetically (rule 205.3m).
 pub fn all_creature_subtypes() -> Vec<String> {
     let Ok(read) = creature_store().read() else {
         return Vec::new();
@@ -94,12 +82,10 @@ pub fn all_creature_subtypes() -> Vec<String> {
     all
 }
 
-/// Number of registered subtypes.
 pub fn subtype_count() -> usize {
     store().read().map(|m| m.len()).unwrap_or(0)
 }
 
-/// Looks up a (possibly plural) word and returns the registered subtype name.
 pub fn lookup_subtype(word: &str) -> Option<String> {
     let lower = word.to_lowercase();
     let read = store().read().ok()?;

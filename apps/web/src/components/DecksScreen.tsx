@@ -30,28 +30,24 @@ import { EditableTitle } from './EditableTitle';
 import { supportFlag } from './supportFlag';
 import { DeleteIcon, DuplicateIcon, EditIcon, ExportIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
+import { ignoreFailure } from '../ignoreFailure';
 
-/** A deck action that is waiting for the server. */
 type PendingAction = 'create' | 'duplicate' | 'delete';
 
-/** The state of the automatic save of the open deck. */
 type SaveState =
   | { status: 'idle' }
   | { status: 'saving' }
   | { status: 'saved' }
   | { status: 'error'; message: string };
 
-/** The parts of a deck that the user edits and the server stores. */
 interface DeckContent {
   name: string;
   format: FormatKey;
   text: string;
 }
 
-/** How long the "Saved" note stays after a save, in milliseconds. */
 const SAVED_NOTE_MS = 2000;
 
-/** The number of shimmering placeholder cards while the first report for a deck loads. */
 const PLACEHOLDER_TILES = 8;
 
 interface DeckGroup {
@@ -59,7 +55,6 @@ interface DeckGroup {
   decks: DeckSummary[];
 }
 
-/** Groups decks by format, in the order of the format list, and sorts each group by name. */
 function groupDecksByFormat(decks: DeckSummary[]): DeckGroup[] {
   return ALL_FORMATS.map((format) => ({
     format,
@@ -69,7 +64,6 @@ function groupDecksByFormat(decks: DeckSummary[]): DeckGroup[] {
   })).filter((group) => group.decks.length > 0);
 }
 
-/** The deck at the top of the deck list. */
 function firstDeckInList(decks: DeckSummary[]): DeckSummary | undefined {
   return groupDecksByFormat(decks)[0]?.decks[0];
 }
@@ -89,16 +83,13 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [lookupName, setLookupName] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
-  // The decklist editor, and the 1-based line to select when it opens.
   const [editor, setEditor] = useState<{ open: boolean; line: number | null }>({
     open: false,
     line: null,
   });
-  // The slug whose deck text is in the editor. A different slug in the URL means a deck is loading.
   const [loadedDeckSlug, setLoadedDeckSlug] = useState<string | null>(null);
 
   const [validationReport, setValidationReport] = useState<ValidationReport | null>(null);
-  // The input that produced the current report. A different input means the report is out of date.
   const [validatedInput, setValidatedInput] = useState<string | null>(null);
   const validationRequestRef = useRef(0);
   const [selectedEntry, setSelectedEntry] = useState<ResolvedDeckEntry | null>(null);
@@ -107,12 +98,8 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const editButtonRef = useRef<HTMLButtonElement | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const loadedSlugRef = useRef<string | null>(null);
-  // What the server holds for the open deck, so that a save only runs when something changed.
   const savedContentRef = useRef<DeckContent | null>(null);
-  // The last validation and the exact input it checked, so a save can update its deck's
-  // list entry without loading the whole list again.
   const lastValidationRef = useRef<{ input: string; report: ValidationReport } | null>(null);
-  // Saves run one after another, so that a later save never finishes before an earlier one.
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const savedNoteTimerRef = useRef<number | null>(null);
 
@@ -126,7 +113,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     }
   }, []);
 
-  // Initial load: fetch deck list
   useEffect(() => {
     let ignore = false;
     listDecks()
@@ -146,7 +132,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     };
   }, [slug, navigate]);
 
-  // Load specific deck when slug changes
   useEffect(() => {
     if (!slug) {
       loadedSlugRef.current = null;
@@ -170,16 +155,13 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           setSaveState({ status: 'idle' });
         }
       })
-      .catch(() => {
-        // Deck not found or server error
-      });
+      .catch(ignoreFailure);
 
     return () => {
       ignore = true;
     };
   }, [slug]);
 
-  // Debounced validation (300 ms after typing stops)
   useEffect(() => {
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
@@ -190,14 +172,12 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       const input = validationInputKey(deckText, currentFormat);
       validateDeck({ text: deckText, format: currentFormat })
         .then((report) => {
-          // A reply to an older request must not replace the report of a newer one.
           if (requestId !== validationRequestRef.current) {
             return;
           }
           setValidationReport(report);
           setValidatedInput(input);
           lastValidationRef.current = { input, report };
-          // If no entry is currently selected or current selection is gone, select first
           setSelectedEntry((prev) => {
             if (!prev) {
               return report.entries[0] ?? null;
@@ -209,9 +189,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
             return match ?? report.entries[0] ?? null;
           });
         })
-        .catch(() => {
-          // ignore validation fetch error while typing
-        });
+        .catch(ignoreFailure);
     }, 300);
 
     return () => {
@@ -221,7 +199,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     };
   }, [deckText, currentFormat]);
 
-  // Fetch card detail for selected entry if it has an oracle_id
   useEffect(() => {
     const oracleId = selectedEntry?.oracleId;
     if (!oracleId) {
@@ -258,7 +235,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const showPlaceholderGrid =
     validationReport === null && (deckText.trim() !== '' || isLoadingDeck);
 
-  // Actions
   const handleNewDeck = async () => {
     if (pendingAction) {
       return;
@@ -279,7 +255,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       setSaveState({ status: 'idle' });
       void navigate(`/decks/${newDeck.slug}`);
       await refreshDeckList();
-      // A new deck is empty, so it starts in the decklist editor.
       setEditor({ open: true, line: null });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create deck';
@@ -289,10 +264,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     }
   };
 
-  /**
-   * Saves the open deck when its content differs from what the server holds.
-   * A rename can change the slug, and the URL follows it.
-   */
   const persistDeck = (content: DeckContent) => {
     if (!slug) {
       return;
@@ -318,8 +289,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         savedNoteTimerRef.current = window.setTimeout(() => {
           setSaveState({ status: 'idle' });
         }, SAVED_NOTE_MS);
-        // The list entry of the saved deck comes from the validation of the text it saved,
-        // which is what the server computes too. Without one, the list reloads.
         const validated = lastValidationRef.current;
         if (validated?.input === validationInputKey(content.text, content.format)) {
           const summary = deckSummaryFromReport(result, validated.report);
@@ -440,7 +409,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     try {
       const result = await lookupCard({ name: cardName, set: null, number: null });
       if (result) {
-        // Revalidate deck immediately
         const requestId = ++validationRequestRef.current;
         const report = await validateDeck({ text: deckText, format: currentFormat });
         if (requestId === validationRequestRef.current) {
@@ -458,7 +426,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     }
   };
 
-  // Group resolved entries by section for grid
   const groupedEntries = useMemo(() => {
     if (!validationReport) {
       return { commander: [], deck: [], attractions: [], sideboard: [] };
@@ -480,7 +447,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       }
     }
 
-    // Largest piles first. The sort is stable, so equal quantities keep the decklist order.
     const byQuantity = (a: ResolvedDeckEntry, b: ResolvedDeckEntry) => b.quantity - a.quantity;
     return {
       commander: commander.sort(byQuantity),
@@ -506,7 +472,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       />
 
       <div className="decks-layout">
-        {/* Left Column: Deck Rail */}
         <nav className="rail" aria-label="Deck collection">
           <div className="rail-head">
             <h4 className="rail-title">Decks</h4>
@@ -580,9 +545,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           )}
         </nav>
 
-        {/* Middle Column: Deck Editor */}
         <main className="ed">
-          {/* With no deck open there is nothing to edit: no title, format, tools or problems. */}
           {!slug ? (
             <p className="ed-empty">
               {decks.length === 0
@@ -768,7 +731,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                 />
               )}
 
-              {/* Card Grid Sections */}
               <div
                 className={isReportStale && !showPlaceholderGrid ? 'grid-area stale' : 'grid-area'}
               >
@@ -907,7 +869,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           )}
         </main>
 
-        {/* Right Column: Card Inspector */}
         <CardViewer
           key={
             selectedEntry
@@ -1009,8 +970,6 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
   );
 }
 
-/** The deck text and format that a validation report belongs to. */
-/** The deck list entry for a saved deck, from the validation of the text it saved. */
 function deckSummaryFromReport(deck: DeckDetail, report: ValidationReport): DeckSummary {
   const { deckCount, sideboardCount, commanderCount } = report.totals;
   return {

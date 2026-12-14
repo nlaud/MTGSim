@@ -1,5 +1,3 @@
-//! Rules test language v2 parser and runner.
-
 use crate::parser::{
     CardDefLine, ScenarioBlock, ScenarioCmd, TargetArg, parse_activate_args, parse_cast_args,
     parse_color_pairs, parse_repeat_count, parse_scenario_line, parse_zone_items,
@@ -93,7 +91,6 @@ static RE_TEST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^test\s+"(.+)"$
 static RE_PENDING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^pending\s+"([^"]+)"$"#).unwrap());
 
-// Step regexes
 static RE_TURN_READABLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^turn\s+(\d+)\s+([^,]+?)(?:,\s*|\s+)seat\s+(\d+)$"#).unwrap());
 static RE_LIFE_READABLE: LazyLock<Regex> =
@@ -264,19 +261,16 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             continue;
         }
 
-        // Header rule
         if let Some(caps) = RE_RULE.captures(trimmed) {
             rules.push(caps.get(1).unwrap().as_str().to_string());
             continue;
         }
 
-        // Header title
         if let Some(caps) = RE_TITLE.captures(trimmed) {
             title = caps.get(1).unwrap().as_str().to_string();
             continue;
         }
 
-        // Card definition
         if trimmed.starts_with("card ")
             && let Some(ScenarioCmd::Card(card)) = parse_scenario_line(trimmed)?
         {
@@ -284,7 +278,6 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             continue;
         }
 
-        // Cards whose names are interchangeable (rule 201.3)
         if trimmed.starts_with("interchangeable ")
             && let Some(ScenarioCmd::Interchangeable { a, b }) = parse_scenario_line(trimmed)?
         {
@@ -292,7 +285,6 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             continue;
         }
 
-        // Multiface definition
         if trimmed.starts_with("multiface ")
             && let Some(cmd @ ScenarioCmd::MultiFace { .. }) = parse_scenario_line(trimmed)?
         {
@@ -300,7 +292,6 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             continue;
         }
 
-        // Test definition
         if let Some(caps) = RE_TEST.captures(trimmed) {
             if let Some(test) = current_test.take() {
                 tests.push(test);
@@ -316,7 +307,6 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             continue;
         }
 
-        // Test contents
         if let Some(ref mut test) = current_test {
             if let Some(caps) = RE_PENDING.captures(trimmed) {
                 test.pending = Some(caps.get(1).unwrap().as_str().to_string());
@@ -336,7 +326,6 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             continue;
         }
 
-        // Fallback for file-level command or unknown
         return Err(anyhow!(
             "Line {line_num}: Unexpected line outside test: '{trimmed}'"
         ));
@@ -362,7 +351,6 @@ pub fn parse_rules_file(path: &Path) -> Result<RulesFile> {
     parse_rules(&content, path.to_path_buf())
 }
 
-/// The targets a sentence lists, such as `seat 2 "Test Bear" and seat 1`.
 fn parse_target_list(text: &str) -> Result<Vec<TargetArg>> {
     let mut targets = Vec::new();
     for caps in RE_TARGET_ITEM.captures_iter(text) {
@@ -378,12 +366,10 @@ fn parse_target_list(text: &str) -> Result<Vec<TargetArg>> {
     Ok(targets)
 }
 
-/// A card name written with or without quotes.
 fn bare_name(text: &str) -> String {
     text.trim().trim_matches('"').to_string()
 }
 
-/// A step that names who acts: the decision must belong to that seat.
 fn as_seat(seat: usize, cmd: ScenarioCmd) -> ScenarioCmd {
     ScenarioCmd::As {
         seat,
@@ -456,7 +442,6 @@ fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<Scena
             .or_else(|| p.rsplit_once(" defender "))
         {
             p = left.trim();
-            // `against seat 2 "Test Walker"` attacks a planeswalker or battle of that seat.
             let def_str = def_str.trim();
             let (seat_text, object) = match def_str.split_once(' ') {
                 Some((seat_text, object)) => (seat_text, Some(bare_name(object.trim()))),
@@ -557,7 +542,6 @@ fn parse_activate_sentence(seat: usize, verb: &str) -> Result<Option<ScenarioCmd
     }))
 }
 
-/// A `when` step in its readable form, such as `seat 1 casts Test Bolt targeting seat 2`.
 fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if rest == "a bot answers" {
         return Ok(Some(ScenarioCmd::BotAnswers));
@@ -843,7 +827,6 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     Ok(Some(as_seat(seat, cmd)))
 }
 
-/// A `then` step in the readable forms that do not fit a single pattern.
 fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(seat) = rest
         .strip_prefix("seat ")
@@ -967,8 +950,6 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         return Ok(None);
     };
     let seat = caps[1].parse::<usize>()?;
-    // `seat 1 sees seat 2 hand as 3 hidden cards`, `... as Test Bear, Test Wall` and
-    // `seat 1 sees seat 2 library as 5 hidden cards` (rules 400.2, 401.3 and 402.3).
     if let Some(what) = caps[2].trim().strip_prefix("library top is ") {
         return Ok(Some(ScenarioCmd::ExpectLibraryTopObject {
             seat,
@@ -1073,7 +1054,6 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
                 .map(|c| as_seat(seat, c)),
         );
     }
-    // A cast, an activation or a land play that the engine refuses.
     let refused_inner = if let Some(text) = verb.strip_prefix("casting ") {
         parse_cast_sentence(seat, &format!("casts {text}"))?
     } else if let Some(text) = verb.strip_prefix("activating ") {
@@ -1154,7 +1134,6 @@ fn parse_step_kind_and_rest(
         })?;
         Ok((kind, rest.trim()))
     } else {
-        // Direct legacy command inside test without given/when/then
         let kind = if line.starts_with("expect ") || line == "pass all" || line == "pass" {
             StepKind::Then
         } else if line.starts_with("turn ") || line.starts_with("seat ") && line.contains(':') {
@@ -1170,7 +1149,6 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
     if let Some(step) = crate::game_steps::parse_game_step(kind, rest)? {
         return Ok(ScenarioCmd::Game(step));
     }
-    // 1. Check specialized readable forms based on kind
     match kind {
         StepKind::Given => {
             if let Some(caps) = RE_TURN_READABLE.captures(rest) {
@@ -1555,12 +1533,10 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
         }
     }
 
-    // 2. Fall back to raw scenario command parsing
     if let Some(cmd) = parse_scenario_line(rest)? {
         return Ok(cmd);
     }
 
-    // Also check if prefixing "expect " parses (e.g. for then steps)
     if kind == StepKind::Then
         && let Some(cmd) = parse_scenario_line(&format!("expect {rest}"))?
     {
@@ -1619,7 +1595,6 @@ fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> 
         return handle_step_error(&game, test, &dummy_step, &err);
     }
 
-    // All steps passed!
     if let Some(ref reason) = test.pending {
         Ok(TestStatus::UnexpectedPass {
             pending_reason: reason.clone(),
@@ -1750,7 +1725,6 @@ pub fn run_rules_suite(rules_dir: &Path, prefix_filter: Option<&str>) -> Result<
     for file_path in files {
         let file_name = file_path.file_name().unwrap().to_string_lossy().to_string();
 
-        // The prefix is checked before any test runs, so one rule can be run on its own.
         if let Some(prefix) = prefix_filter
             && !file_name.starts_with(prefix)
             && let Ok(parsed) = parse_rules_file(&file_path)

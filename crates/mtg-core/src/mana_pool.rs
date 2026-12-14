@@ -38,7 +38,6 @@ impl ManaPool {
         Self::default()
     }
 
-    /// Empties all mana from the pool (rule 106.4).
     pub fn empty(&mut self) {
         self.white = Qty::ZERO;
         self.blue = Qty::ZERO;
@@ -50,8 +49,6 @@ impl ManaPool {
         self.restricted.clear();
     }
 
-    /// Adds mana that can only be spent as `restriction` says. It counts in the pool like any
-    /// other mana (rule 106.6).
     pub fn add_restricted(&mut self, color: ManaColor, qty: &Qty, restriction: &ManaRestriction) {
         self.add(color, qty);
         if let Some(entry) = self
@@ -69,7 +66,6 @@ impl ManaPool {
         }
     }
 
-    /// Adds mana with the limit that it may have (rule 106.6).
     pub fn add_limited(
         &mut self,
         color: ManaColor,
@@ -82,7 +78,6 @@ impl ManaPool {
         }
     }
 
-    /// The pool as seen by a payment: mana whose restriction `accepts` does not allow is left out.
     pub fn spendable(&self, accepts: &dyn Fn(&ManaRestriction) -> bool) -> ManaPool {
         let mut view = self.clone();
         view.restricted.clear();
@@ -94,8 +89,6 @@ impl ManaPool {
         view
     }
 
-    /// Pays `cost` with the mana that `accepts` allows, restricted mana first. Returns the life
-    /// that Phyrexian symbols still cost, or `None` when the pool cannot pay.
     pub fn pay_with_life_for(
         &mut self,
         cost: &ManaCost,
@@ -139,7 +132,6 @@ impl ManaPool {
         Some(life)
     }
 
-    /// Adds mana of a specific color with a counted quantity.
     pub fn add(&mut self, color: ManaColor, qty: &Qty) {
         match color {
             ManaColor::White => self.white += qty,
@@ -151,18 +143,15 @@ impl ManaPool {
         }
     }
 
-    /// Takes mana of one kind out of the pool, down to none.
     pub fn add_neg(&mut self, color: ManaColor, amount: u32) {
         *self.get_mut(color) -= Qty::from(amount);
     }
 
-    /// Adds mana that a snow source made.
     pub fn add_snow(&mut self, color: ManaColor, qty: &Qty) {
         self.add(color, qty);
         self.snow += qty;
     }
 
-    /// Adds mana from a concrete ManaCost.
     pub fn add_cost(&mut self, cost: &ManaCost) {
         self.white += Qty::from(cost.white);
         self.blue += Qty::from(cost.blue);
@@ -172,8 +161,6 @@ impl ManaPool {
         self.colorless += Qty::from(cost.colorless + cost.generic);
     }
 
-    /// Adds the mana of a concrete ManaCost `times` times, for a counted group of sources, with
-    /// the limit that it may have (rule 106.6).
     pub fn add_cost_times(
         &mut self,
         cost: &ManaCost,
@@ -194,12 +181,10 @@ impl ManaPool {
         }
     }
 
-    /// Total amount of mana in the pool.
     pub fn total(&self) -> Qty {
         &self.white + &self.blue + &self.black + &self.red + &self.green + &self.colorless
     }
 
-    /// The amount of one kind of mana in the pool.
     pub fn get(&self, color: ManaColor) -> &Qty {
         match color {
             ManaColor::White => &self.white,
@@ -222,18 +207,14 @@ impl ManaPool {
         }
     }
 
-    /// Checks if this mana pool alone can pay the given cost, hybrid symbols included.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
         plan_payment(self, &[], cost).is_some()
     }
 
-    /// Deducts the given cost from this mana pool. Returns true if successful.
     pub fn pay(&mut self, cost: &ManaCost) -> bool {
         self.pay_with_life(cost).is_some()
     }
 
-    /// Deducts the given cost from this mana pool and returns the life that its Phyrexian
-    /// symbols still cost, or `None` when the pool cannot pay.
     pub fn pay_with_life(&mut self, cost: &ManaCost) -> Option<u32> {
         let plan = plan_payment(self, &[], cost)?;
         for (color, amount) in plan.pool_spend() {
@@ -248,7 +229,6 @@ impl ManaPool {
     }
 }
 
-/// What was added to `before` to make `after`: the mana by color and limit, and the snow part.
 pub fn pool_difference(
     before: &ManaPool,
     after: &ManaPool,

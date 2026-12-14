@@ -144,7 +144,6 @@ describe('targetRequestText for new targets', () => {
     expect(targetRequestText(request, 1, [])).toBe(
       'Choose a new target for Synthetic Bolt (2/2): a player. Choose the current target to keep it',
     );
-    // A target that must change cannot stay (rule 115.7a).
     const mustChange = { ...request, legalChoices: [[], [{ kind: 'player' as const, value: 0 }]] };
     expect(targetRequestText(mustChange, 1, [])).toBe(
       'Choose a new target for Synthetic Bolt (2/2): a player',
@@ -186,7 +185,6 @@ describe('target slot groups', () => {
       [bear, ogre],
       [bear, ogre],
     ];
-    // Bear is a pile of two equal creatures, Ogre a single one.
     const pileSize = (id: number) => (id === 4 ? 2 : 1);
     expect(slotChoices(specs, legal, [bear], 1, pileSize)).toEqual([bear, ogre]);
     expect(slotChoices(specs, legal, [bear, bear], 2, pileSize)).toEqual([ogre]);

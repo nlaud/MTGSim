@@ -32,7 +32,6 @@ test('an Adventure card is cast as its creature from the second hand', async ({ 
   });
   await takeSeat(page, me);
 
-  // Go on the adventure: cast the sorcery half from the hand.
   await clickHandCard(page, 'Synthetic Wanderer');
   const faces = page.getByRole('dialog', { name: /Choose face/ });
   await faces.getByRole('radio', { name: /Synthetic Detour/ }).click();
@@ -44,14 +43,12 @@ test('an Adventure card is cast as its creature from the second hand', async ({ 
     })
     .toBe('24');
 
-  // The card waits in exile, and the second hand offers its creature.
   const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
   const wanderer = secondHand.getByRole('button', {
     name: /^Synthetic Wanderer.*, in Exile \(click to cast spell\)$/,
   });
   await expect(wanderer).toBeVisible({ timeout: 10000 });
   await expect(wanderer).toContainText('Exile');
-  // Folded, the second hand still shows which zone each card is in.
   await page.mouse.move(400, 200);
   await takeScreenshot(page, 'outside-hand-folded.png');
   await openHand(page, 'second');

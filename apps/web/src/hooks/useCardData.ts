@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchCardStatus, fetchEngineVersion, triggerCardUpdate } from '../api';
 import type { CardStatusResponse } from '../generated/CardStatusResponse';
 
-/** The pause between the end of one status request and the start of the next. */
 const POLL_INTERVAL_MS = 750;
 
 export interface CardDataContextValue {
@@ -84,8 +83,6 @@ export function useCardData(): CardDataContextValue {
     };
   }, []);
 
-  // While an update runs, ask for the status again a moment after each answer. Only one request
-  // is ever open, so a slow answer never piles up requests that block the page's other requests.
   useEffect(() => {
     if (cardStatus?.state !== 'updating') {
       return;

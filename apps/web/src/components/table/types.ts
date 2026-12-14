@@ -23,28 +23,19 @@ export interface CardInfo {
   isLand: boolean;
   powerToughness: string | null;
   printingId: string | null;
-  /** Printed or granted vigilance: the creature does not tap to attack (rule 702.20). */
   vigilance: boolean;
-  /** Damage marked on the object this turn (rule 120.3). */
   damage: number;
   faceIndex?: number;
-  /** A card printed on two faces, each with its own image: a transforming or modal double-faced card. */
   twoSided?: boolean;
-  /** The name printed on the card, with the names of all its faces, such as both halves of a split card. */
   printedName?: string;
 }
 
-/** Layouts with one image per face. Split, adventure and flip cards print on one image. */
 export const TWO_SIDED_LAYOUTS: ReadonlySet<string> = new Set([
   'transform',
   'modal_dfc',
   'reversible_card',
 ]);
 
-/**
- * The images a zoom shows for a card: the face that is up first, then the other face of a
- * two-sided card. Empty when the card has no art.
- */
 export function zoomUrls(info: CardInfo): string[] {
   if (!info.printingId) return [];
   const face = info.faceIndex ?? 0;
@@ -53,10 +44,6 @@ export function zoomUrls(info: CardInfo): string[] {
   return urls;
 }
 
-/**
- * Power and toughness as they stand now: the printed numbers plus "until end of turn" changes
- * and +1/+1 and -1/-1 counters. A printed value that is not a number (such as *) is shown as is.
- */
 function currentPowerToughness(
   power: string,
   toughness: string,
@@ -81,10 +68,6 @@ function currentPowerToughness(
   return `${(p + bonus).toString()}/${(t + bonus).toString()}`;
 }
 
-/**
- * Where a seat plays in turn order, counted from the seat that takes the first turn.
- * With two players it also says whether the seat is on the play or on the draw.
- */
 export function turnOrderLabel(seat: number, firstSeat: number, playerCount: number): string {
   const place = ((seat - firstSeat + playerCount) % playerCount) + 1;
   const suffix = place === 1 ? 'st' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th';
@@ -93,27 +76,16 @@ export function turnOrderLabel(seat: number, firstSeat: number, playerCount: num
   return place === 1 ? `${ordinal}, on the play` : `${ordinal}, on the draw`;
 }
 
-/**
- * The part of a pile that the deciding player has picked to attack or block, before the
- * declaration goes to the game. The table shows that part as a tile of its own.
- */
 export interface PendingPart {
-  /** Tells the parts of one pile apart. */
   key: string;
   qty: Qty;
-  /** Attacks, blocks, or is an attacker that a block takes from its pile. */
   role: 'attack' | 'block' | 'blocked';
 }
 
-/** The key of a token definition in the token art cache. */
 export function tokenArtKey(token: TokenDef): string {
   return JSON.stringify(token);
 }
 
-/**
- * The printing and face whose art shows for a copy of another object, or null when that art is
- * not known yet. A copy never falls back to its own art: that would show the wrong card.
- */
 export function artForSource(
   source: ArtSource,
   cardCache: Record<string, CardDetail>,
@@ -128,11 +100,8 @@ export function artForSource(
   return { printingId: tokenArt[tokenArtKey(source.value)] ?? null, faceIndex: 0 };
 }
 
-/** The art source of a group that copies another object, if it does. */
 export function copiedArtSource(group: GroupView | Group): ArtSource | null {
   const state = group.state;
-  // A view names the art of a copy effect, but says nothing (null) for a token that was made as
-  // a copy: that token carries the art it was made to show.
   if (state.artSource) {
     return state.artSource;
   }
@@ -142,7 +111,6 @@ export function copiedArtSource(group: GroupView | Group): ArtSource | null {
   return null;
 }
 
-/** The name of the object a copy copies, or null when that card is not loaded yet. */
 function copiedName(source: ArtSource, cardCache: Record<string, CardDetail>): string | null {
   if (source.kind === 'token') return source.value.name;
   const detail = cardCache[source.value.oracleId];
@@ -151,10 +119,6 @@ function copiedName(source: ArtSource, cardCache: Record<string, CardDetail>): s
   return face ? face.name : detail.name;
 }
 
-/**
- * Extracts display information and classification from a group's state and the card catalog cache.
- * `tokenArt` maps a token definition (by `tokenArtKey`) to the printing whose art shows it.
- */
 export function getGroupCardInfo(
   group: GroupView | Group,
   cardCache: Record<string, CardDetail>,
@@ -167,7 +131,6 @@ export function getGroupCardInfo(
   const granted = effectiveKeywords.includes('vigilance');
   const currentName = 'currentName' in group.state ? group.state.currentName : null;
   if (!kind) {
-    // A face-down permanent another player controls is a plain 2/2 creature (rule 708.2a).
     const power = 'effectivePower' in group.state ? group.state.effectivePower : null;
     const toughness = 'effectiveToughness' in group.state ? group.state.effectiveToughness : null;
     return {
@@ -184,7 +147,6 @@ export function getGroupCardInfo(
 
   if (kind.kind === 'token') {
     const token = kind.value;
-    // A token is what it is now: a Vehicle token is a creature while it is crewed.
     const isCreature = hasTypeNow(group, 'creature', token.cardTypes);
     const isLand = hasTypeNow(group, 'land', token.cardTypes);
     const pt =
@@ -205,7 +167,6 @@ export function getGroupCardInfo(
 
   if (kind.kind === 'ability') {
     const ab = kind.value;
-    // The view names the source as it is now, such as what a copy copies, and its art.
     const sourceName =
       currentName ?? (ab.sourceCardId ? cardCache[ab.sourceCardId]?.name : undefined);
     const kindName = ab.kind === 'activated' ? 'Activated ability' : 'Triggered ability';
@@ -243,21 +204,16 @@ export function getGroupCardInfo(
   const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
-  // A Room on the battlefield has the names of its unlocked halves (rule 709.5).
   const doors = 'doors' in group.state ? group.state.doors : [];
   const roomName = doors
     .filter((door) => door.unlocked)
     .map((door) => door.name)
     .join(' // ');
-  // A copy has the name of what it copies (rule 707.2). The game sends the name of a permanent
-  // that is not the printed one; a copy on the stack takes it from what it copies.
   const name =
     currentName ??
     (copied ? copiedName(copied, cardCache) : null) ??
     (roomName || (face ? face.name : detail.name));
   const typeLine = face ? face.typeLine : detail.typeLine;
-  // The types in play now count when the game sent them: a crewed Vehicle is a creature.
-  // Without them, the card's own types do.
   const printed: CardType[] = [
     ...(typeLine.includes('Creature') ? (['creature'] as const) : []),
     ...(typeLine.includes('Land') ? (['land'] as const) : []),
@@ -283,45 +239,30 @@ export function getGroupCardInfo(
 }
 
 export interface ZoomState {
-  /** The card images, one per face shown side by side. Empty for a permanent with no art. */
   srcs: string[];
-  /** What is in effect on the permanent: boosts, counters, granted keywords, damage. */
   notes: string[];
-  /** The box of the card the pointer is on. */
   targetRect: DOMRect | null;
-  /** The seat whose library and graveyard piles the zoom sits beside. */
   seat: number;
   pinned: boolean;
-  /** The permanent of a pinned zoom, whose effects the player can look into. */
   permanent?: GroupView | Group | undefined;
-  /** The card is in the hand, so the zoom shows above the open hand. */
   fromHand?: boolean | undefined;
-  /** A dungeon card, with the venture marker on its room. */
   dungeon?: DungeonZoom | undefined;
 }
 
-/** A dungeon card to show large, with the printed text of each room's ability. */
 export interface DungeonZoom {
   view: DungeonView;
   texts: (string | null)[];
-  /** The printed card, when the dungeon has one. */
   art: DungeonArt | null;
 }
 
-/** Called when the pointer is on a card that can be zoomed. */
 export type CardZoomHandler = (
   displayUrls: string[],
   targetRect: DOMRect | null,
   notes?: string[],
 ) => void;
 
-/** Called when the pointer is on a dungeon card of the command zone. */
 export type DungeonZoomHandler = (dungeon: DungeonZoom, targetRect: DOMRect) => void;
 
-/**
- * Keeps the zoom of a card open after a right click. For a permanent it also gets what is in
- * effect on it, and the permanent, so the zoom can lead to the list of those effects.
- */
 export type CardPinHandler = (
   displayUrls: string[],
   targetRect: DOMRect | null,
@@ -354,7 +295,6 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
 
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
 
-/** How long a layer step lasts, as a phrase that can follow what it does. */
 export function durationPhrase(step: LayerTraceStep): string {
   switch (step.duration) {
     case 'untilEndOfTurn':
@@ -373,11 +313,6 @@ export function durationPhrase(step: LayerTraceStep): string {
 
 const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 
-/**
- * What is in effect on a permanent right now, one line each: what it is a copy of, changes to
- * power and toughness and granted keywords with how long each lasts and where it comes from,
- * counters, damage marked this turn, and summoning sickness. Printed values and counters are not effects of the trace.
- */
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
@@ -388,8 +323,6 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
   let before: [number, number] | null = null;
   for (const step of trace) {
     const isEffect = step.duration !== null && step.characteristic !== 'base';
-    // A copy effect (rule 707.2) replaces the copiable values, so its new power and toughness
-    // are the copied object's printed numbers, not a change to them.
     const isCopy = isEffect && step.layer === 'copy';
     if (isCopy && !notes.includes(`Copy of ${info.name}`)) notes.push(`Copy of ${info.name}`);
     const match = POWER_TOUGHNESS.exec(step.valueAfter);

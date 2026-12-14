@@ -52,12 +52,10 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
       .click();
     await passOnce(page);
     await expect(tile.locator('.badge-class')).toContainText('Level 2/3', { timeout: 10000 });
-    // The level 2 trigger resolves before the Class can go up again, as a sorcery.
     await passOnce(page);
     await expect(page.locator('.stack-empty')).toBeVisible();
     await takeScreenshot(page, 'm4-class-level-2.png');
 
-    // The two Forests still untapped pay for level 3.
     await tile.click();
     await page
       .getByRole('button', { name: /auto.?pay|pay/i })
@@ -85,7 +83,6 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     await dialog.getByRole('button', { name: /confirm/i }).click();
     const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Epic' });
     await expect(tile.locator('.badge-lore')).toContainText('Lore 2/3', { timeout: 10000 });
-    // Only chapter II triggers: chapter I is skipped (rule 702.155a).
     await passOnce(page);
     await expect
       .poll(async () => Number(await life(page, me)), { timeout: 10000 })

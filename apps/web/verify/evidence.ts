@@ -3,12 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 
-/*
- * Evidence for the verification journeys. Each capture goes to
- * target/verify-evidence/<run>/<feature>/ with a line in that folder's manifest.json, which the
- * publish helper turns into the Markdown for a pull request.
- */
-
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const RUN = process.env.VERIFY_RUN ?? 'manual';
 
@@ -36,15 +30,7 @@ function record(feature: string, capture: Capture): void {
   fs.writeFileSync(manifest, JSON.stringify(kept, null, 2));
 }
 
-/**
- * Waits for dialogs, cards and hover effects to finish their fades and moves. A refusal of an
- * answer to a request that is gone is never a state to show: it means the journey, or the app,
- * sent a decision twice.
- */
 async function settle(page: Page): Promise<void> {
-  // A short wait lets an action start its animations, then every animation that ends (a card
-  // flight, a dialog fading in) must end, so no capture shows a state on its way. Animations
-  // that loop, such as a glow, never end and do not count.
   await page.waitForTimeout(300);
   await page.waitForFunction(
     () =>
@@ -62,10 +48,6 @@ async function settle(page: Page): Promise<void> {
   }
 }
 
-/**
- * A screenshot of the page, or of one part of it with some room around it. The caption says
- * what the picture proves, in the words the pull request uses.
- */
 export async function shot(
   page: Page,
   feature: string,
@@ -109,10 +91,6 @@ async function capture(
   record(feature, { file, caption, kind });
 }
 
-/**
- * Moves the real pointer over an element and captures the hover state: the element with room
- * around it, or the part given (a tooltip or a zoom that shows somewhere else).
- */
 export async function hoverShot(
   page: Page,
   feature: string,
@@ -125,29 +103,17 @@ export async function hoverShot(
   await capture(page, feature, name, caption, 'hover', part ?? target);
 }
 
-/** The ffmpeg program: FFMPEG when set, else ffmpeg on the PATH. Null when there is none. */
 function ffmpeg(): string | null {
   const candidates = [process.env.FFMPEG, 'ffmpeg'].filter((c): c is string => Boolean(c));
   for (const program of candidates) {
     try {
       execFileSync(program, ['-version'], { stdio: 'ignore' });
       return program;
-    } catch {
-      // Try the next one.
-    }
+    } catch {}
   }
   return null;
 }
 
-/**
- * Records an animation as a GIF. It captures every frame the browser paints while `action`
- * runs and for `tailMs` after it, with the real time of each frame, so the GIF plays at the
- * speed a player sees. Without ffmpeg the frames stay in a folder and the run fails, since a
- * pull request needs the GIF.
- *
- * With `part`, the GIF shows only that part of the page, with some room around it, at its real
- * size when it fits: a small detail, such as a thin scroll bar, stays visible.
- */
 export async function clip(
   page: Page,
   feature: string,
@@ -157,7 +123,6 @@ export async function clip(
   tailMs = 600,
   part?: Locator,
 ): Promise<void> {
-  // The crop, as fractions of the page, since the frames can be larger than the window.
   let crop = '';
   if (part) {
     const box = await part.boundingBox();
@@ -196,7 +161,6 @@ export async function clip(
   }
   if (frames.length < 2) throw new Error(`${name}: the page painted no frames to record`);
 
-  // The concat list holds each frame for as long as the browser showed it.
   const list = frames
     .map((f, i) => {
       const next = frames[i + 1]?.time ?? f.time + 0.1;

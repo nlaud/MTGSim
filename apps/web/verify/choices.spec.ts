@@ -137,13 +137,11 @@ test('the Why inspector of a permanent', async ({ page }) => {
     tab,
     dialog,
   );
-  // Each effect names the characteristic it changes in plain words.
   await expect(dialog.locator('.col-char').first()).not.toHaveText(/Pt7|Modify/);
   await expect(dialog).toContainText('Power and toughness');
   await tab.click();
   await page.mouse.move(5, 5);
   await shot(page, FEATURE, 'why-tab', 'The power and toughness tab.', dialog);
-  // The arrow keys move between the tabs.
   await tab.focus();
   await page.keyboard.press('ArrowRight');
   const types = dialog.getByRole('tab', { name: 'Types' });

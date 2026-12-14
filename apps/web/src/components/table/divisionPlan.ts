@@ -7,7 +7,6 @@ import type { TargetChoice } from '../../generated/TargetChoice';
 import type { DivisionControl } from './DivisionStepper';
 import { getGroupCardInfo } from './types';
 
-/** The request fields needed for a spell's division, or `null` for any other request. */
 export function divisionPickOf(
   request: DecisionRequest | null | undefined,
 ): { total: number; targets: TargetChoice[] } | null {
@@ -16,9 +15,6 @@ export function divisionPickOf(
     : null;
 }
 
-/** A division of an amount among targets, as asked while casting a spell (rule 601.2d). */
-
-/** The most even division of `total` among `count` targets, or null when 1 each is not possible. */
 export function evenDivision(total: number, count: number): number[] | null {
   if (count <= 0 || total < count) return null;
   const base = Math.floor(total / count);
@@ -26,22 +22,18 @@ export function evenDivision(total: number, count: number): number[] | null {
   return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0));
 }
 
-/** Moves one point of the division by `delta` on one target, never below 1. */
 export function adjustPart(parts: readonly number[], index: number, delta: number): number[] {
   return parts.map((part, i) => (i === index ? Math.max(1, part + delta) : part));
 }
 
-/** How much of the total is still to hand out; negative when the parts give too much. */
 export function remaining(total: number, parts: readonly number[]): number {
   return total - parts.reduce((sum, part) => sum + part, 0);
 }
 
-/** Whether the parts are an allowed division: 1 or more each, adding up to the total. */
 export function isValidDivision(total: number, parts: readonly number[]): boolean {
   return parts.length > 0 && parts.every((p) => p >= 1) && remaining(total, parts) === 0;
 }
 
-/** Status line for the prompt panel while dividing an amount among targets. */
 export function divisionStatus(total: number, parts: readonly number[]): string {
   const left = remaining(total, parts);
   return left === 0
@@ -58,7 +50,6 @@ export interface BuiltDivision {
   ready: boolean;
 }
 
-/** Builds the per-target division controls for the battlefield, seat headers and prompt panel. */
 export function buildDivisionControls(params: {
   total: number;
   targets: readonly TargetChoice[];

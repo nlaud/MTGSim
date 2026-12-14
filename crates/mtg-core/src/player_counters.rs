@@ -1,11 +1,8 @@
-//! Counters on players: poison, energy and experience (rule 122.1).
-
 use crate::game::*;
 use crate::qty::Qty;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
-    /// The player gets counters of one kind.
     pub(crate) fn give_player_counters(&mut self, seat: usize, counter: CounterKind, count: &Qty) {
         if !count.is_positive() {
             return;
@@ -17,7 +14,6 @@ impl Game {
         *entry += count;
     }
 
-    /// How many counters of a kind a player has.
     pub fn player_counter_count(&self, seat: usize, counter: CounterKind) -> Qty {
         self.players[seat]
             .counters
@@ -28,7 +24,6 @@ impl Game {
 }
 
 impl Game {
-    /// Whether the player has the counters that a counter cost asks for (rules 107.14 and 107.17a).
     pub(crate) fn can_pay_player_counters_cost(
         &self,
         seat: usize,
@@ -41,7 +36,6 @@ impl Game {
         }
     }
 
-    /// Removes the counters that a counter cost asks for (rules 107.14 and 107.17a).
     pub(crate) fn pay_player_counters_cost(
         &mut self,
         seat: usize,

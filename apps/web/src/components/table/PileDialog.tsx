@@ -9,16 +9,11 @@ import { firstPileIndices, partitionPileCards, togglePileCard } from './piles';
 import { TableDialog } from './TableDialog';
 
 interface SeparatePilesDialogProps {
-  /** The revealed cards to split into two piles (rule 700.3). */
   cards: PileCard[];
   cardCache?: Record<string, CardDetail>;
   onConfirm: (firstPile: number[]) => void;
 }
 
-/**
- * Lets a player separate revealed cards into two piles by clicking cards to move them between
- * Pile 1 and Pile 2 (rule 700.3a). Either pile may be empty (rule 700.3d).
- */
 export function SeparatePilesDialog({
   cards,
   cardCache = {},
@@ -93,7 +88,6 @@ export function SeparatePilesDialog({
 interface ChoosePileDialogProps {
   piles: PileCard[][];
   cardCache?: Record<string, CardDetail>;
-  /** What happens to the chosen pile. */
   purpose?: PilePurpose;
   onChoose: (pile: number) => void;
 }
@@ -115,12 +109,10 @@ const PILE_TEXT: Record<PilePurpose, { title: string; subtitle: string }> = {
   },
 };
 
-/** Whether it is a card in exile that the player who picks may not look at (rule 406.4). */
 function isHidden(card: PileCard | undefined, purpose: PilePurpose): boolean {
   return purpose === 'exileToGraveyard' && card?.cardId === null;
 }
 
-/** What each pile is called. Face-down piles look alike, so they get numbers. */
 function pileLabels(piles: PileCard[][], purpose: PilePurpose): string[] {
   if (purpose === 'hand') return piles.map((_, index) => `Pile ${(index + 1).toString()}`);
   let hidden = 0;
@@ -131,10 +123,6 @@ function pileLabels(piles: PileCard[][], purpose: PilePurpose): string[] {
   });
 }
 
-/**
- * Lets a player pick one of the piles by clicking it: revealed cards (rule 700.3) or the cards
- * and face-down piles in exile (rule 406.4).
- */
 export function ChoosePileDialog({
   piles,
   cardCache = {},

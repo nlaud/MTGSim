@@ -82,7 +82,6 @@ fn now_seed() -> u64 {
     splitmix64(nanos as u64, 0) & ((1u64 << 53) - 1)
 }
 
-/// How a finished game ended.
 #[derive(Clone, Debug, PartialEq)]
 enum Ending {
     Running,
@@ -277,7 +276,6 @@ impl MtgEnv {
         Ok(())
     }
 
-    /// The seed of the current game.
     #[getter]
     fn game_seed(&self) -> u64 {
         self.last_seed

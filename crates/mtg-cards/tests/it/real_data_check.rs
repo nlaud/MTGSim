@@ -12,7 +12,6 @@ fn test_real_cards_in_cache() {
 
     let db = CardDatabase::open(&db_path).expect("Failed to open card database");
 
-    // Basic land: Plains
     let plains_ids = db.find_by_name("Plains").expect("Plains lookup failed");
     assert!(!plains_ids.is_empty(), "Plains should exist in card data");
     let plains = db
@@ -22,7 +21,6 @@ fn test_real_cards_in_cache() {
     assert_eq!(plains.name, "Plains");
     assert!(!plains.faces.is_empty());
 
-    // Split card: Fire // Ice
     let split_ids = db
         .find_by_name("Fire // Ice")
         .expect("Fire // Ice lookup failed");
@@ -34,7 +32,6 @@ fn test_real_cards_in_cache() {
     assert_eq!(split.layout, "split");
     assert_eq!(split.faces.len(), 2);
 
-    // Two-sided card: Delver of Secrets // Insectile Aberration
     let dfc_ids = db
         .find_by_name("Delver of Secrets // Insectile Aberration")
         .expect("Delver lookup failed");

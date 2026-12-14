@@ -5,21 +5,14 @@ import type { GroupView } from '../../generated/GroupView';
 import { blockedPart, blockerPartKey } from './blockPlan';
 import type { PendingBlock } from './blockPlan';
 
-/** One combat relation to draw: an attacker and its defender, or a blocker and its attacker. */
 export interface CombatLink {
   from: GroupId;
-  /** The part of the pile the arrow leaves from. Without one, the rest of the pile. */
   fromPart?: string | undefined;
   to: { kind: 'group'; id: GroupId; part?: string | undefined } | { kind: 'player'; seat: number };
   role: 'attack' | 'block';
-  /** Picked but not declared yet. */
   pending: boolean;
 }
 
-/**
- * The combat relations on the battlefield: declared attacks and blocks from the game state,
- * and picks that the deciding player has not sent yet.
- */
 export function combatLinks(
   battlefield: readonly (GroupView | Group)[],
   pendingAttacks: ReadonlyMap<GroupId, { defender: AttackTarget }>,
@@ -27,8 +20,6 @@ export function combatLinks(
 ): CombatLink[] {
   const links: CombatLink[] = [];
   const present = new Set<GroupId>(battlefield.map((g) => g.id));
-  // A block covers some attackers of a pile. An attacker group that is blocked all the way
-  // points only at its blockers; one with attackers left still points at the player.
   const blocked = new Map<GroupId, bigint>();
   const addBlock = (attacker: GroupId, qty: string) => {
     blocked.set(attacker, (blocked.get(attacker) ?? 0n) + BigInt(qty));
@@ -50,7 +41,6 @@ export function combatLinks(
         pending: false,
       });
     }
-    // A blocker whose attacker has left the battlefield points at nothing.
     if (g.state.blocking !== null && present.has(g.state.blocking)) {
       links.push({
         from: g.id,

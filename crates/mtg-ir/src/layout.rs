@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// The layout kind of a card definition.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -14,7 +13,6 @@ pub enum CardLayout {
     Flip,
     Prototype,
     Reversible,
-    /// A preparation card: a creature with a prepare spell (rule 723).
     Prepare,
     Other,
 }

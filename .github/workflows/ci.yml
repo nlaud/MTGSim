@@ -15,10 +15,7 @@ concurrency:
 permissions:
   contents: read
 
-# sccache stores the output of rustc calls in the GitHub Actions cache, so a crate that a PR did not change is not compiled again.
-# It runs beside Swatinem/rust-cache, which restores the dependencies: with both, clippy takes about half as long as with sccache alone.
 # sccache cannot cache test binaries or incremental builds, so incremental builds are off.
-# A job that compiles Rust needs the sccache step, because RUSTC_WRAPPER names a program that the step installs.
 env:
   CARGO_INCREMENTAL: 0
   RUSTC_WRAPPER: sccache
@@ -88,8 +85,6 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # The servers and the web app are built once. Each e2e shard downloads them, so a shard needs
-  # no Rust toolchain and no build.
   e2e-build:
     runs-on: ubuntu-latest
     steps:
@@ -141,7 +136,6 @@ jobs:
       - run: chmod +x target/e2e/mtg-server target/e2e/fake-scryfall target/e2e/examples/pack_replays
       - run: pnpm --filter web exec playwright test --shard=${{ matrix.shard }}/8
 
-  # Keeps the name `e2e` for the check: it passes when every shard passes.
   e2e:
     if: always()
     needs: e2e-shard

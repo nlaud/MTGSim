@@ -21,7 +21,6 @@ describe('LoopControls', () => {
     expect(trigger).toBeInTheDocument();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    // Hover expands
     fireEvent.mouseEnter(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Record' })).toBeVisible();
@@ -29,17 +28,14 @@ describe('LoopControls', () => {
     const container = trigger.closest('.loop-controls');
     expect(container).not.toBeNull();
 
-    // Mouse leave collapses
     if (container) {
       fireEvent.mouseLeave(container);
     }
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    // Focus expands
     fireEvent.focus(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-    // Blur collapses
     if (container) {
       fireEvent.blur(container, { relatedTarget: document.body });
     }

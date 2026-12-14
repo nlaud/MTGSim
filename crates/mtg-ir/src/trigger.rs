@@ -13,7 +13,6 @@ pub struct BlockerCount {
     pub max: Option<u32>,
 }
 
-/// A triggered ability (rule 603).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -28,7 +27,6 @@ pub struct TriggeredAbility {
     pub limit: Option<TriggerLimit>,
 }
 
-/// The triggering condition (rule 603.1).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -45,7 +43,6 @@ pub enum Trigger {
     State(Condition),
 }
 
-/// Step or phase at which a turn trigger fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -63,7 +60,6 @@ pub enum StepPattern {
     BeginningOfSecondMain,
 }
 
-/// Filter on a player for triggers.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -76,15 +72,12 @@ pub enum PlayerFilter {
     ControllerOf(ObjRef),
 }
 
-/// Frequency limits and stack instructions on a triggered ability (rules 603.1a, 603.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum TriggerLimit {
     OnceEachTurn,
-    /// Rule 603.1a: "This ability can't be countered."
     CantBeCountered,
-    /// Both once each turn and can't be countered.
     OnceEachTurnAndCantBeCountered,
 }
 
@@ -104,7 +97,6 @@ impl TriggerLimit {
     }
 }
 
-/// An intervening "if" or state trigger condition (rules 603.4, 603.8).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -134,7 +126,6 @@ pub enum Condition {
         target: ObjRef,
         counter: CounterKind,
     },
-    /// "if it was kicked" (rules 400.7d, 607.2i and 702.33).
     WasKicked,
     /// "if you attacked this turn": the controller declared attackers this turn (rule 508.6).
     AttackedThisTurn,
@@ -170,7 +161,6 @@ pub enum Condition {
     CanMeldWith {
         partner: String,
     },
-    /// Every condition holds.
     All(Vec<Condition>),
     /// The source of the ability is in this zone, as in "if this card is in your graveyard". An
     /// ability that says so works in that zone (rule 113.6b).
@@ -179,7 +169,6 @@ pub enum Condition {
     SourceNotInZones(Vec<ZoneKind>),
 }
 
-/// Pattern matching a game event.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -357,13 +346,11 @@ pub enum EventPattern {
         attacker: PlayerFilter,
         defender: Option<PlayerFilter>,
     },
-    /// Any of several trigger conditions (rule 603.1b).
     AnyOf(Vec<EventPattern>),
     /// A player loses control of a permanent (rule 603.10d); looks back in time.
     ControlLost {
         filter: Filter,
     },
-    /// A spell finishes resolving (rule 608.2p).
     SpellResolved,
     CommitsCrime {
         player: PlayerFilter,
@@ -416,27 +403,23 @@ pub enum EventPattern {
         filter: Filter,
         player: PlayerFilter,
     },
-    /// A player takes the initiative (rule 727.2).
     TakeInitiative {
         player: PlayerFilter,
     },
 }
 
-/// Target of damage in a damage event filter.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum DamageTargetFilter {
     Any,
     Player(PlayerFilter),
-    /// "a player or planeswalker"
     PlayerOrPlaneswalker,
     Creature(Option<Filter>),
     Planeswalker,
     Battle,
 }
 
-/// Target of attack in an attack event filter.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]

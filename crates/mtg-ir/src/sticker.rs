@@ -1,9 +1,6 @@
-//! Stickers (rule 123).
-
 use crate::keyword::KeywordId;
 use serde::{Deserialize, Serialize};
 
-/// What a sticker does (rules 123.6 to 123.9).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -31,8 +28,6 @@ pub struct StickerDef {
 }
 
 impl StickerDef {
-    /// Reads a sticker from the short text a scenario or a sticker sheet gives: "name Dark",
-    /// "ability flying", "pt 4/4" or "art Moon", with " tk2" at the end for a ticket cost.
     pub fn parse(id: u32, text: &str) -> Option<Self> {
         let mut words: Vec<&str> = text.split_whitespace().collect();
         let mut ticket_cost = 0;
@@ -63,7 +58,6 @@ impl StickerDef {
         })
     }
 
-    /// A short label for the table, such as "Name: Dark" or "4/4".
     pub fn label(&self) -> String {
         match &self.kind {
             StickerKind::Name(word) => format!("Name: {word}"),
@@ -74,7 +68,6 @@ impl StickerDef {
     }
 }
 
-/// The kind of sticker an effect puts on an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -99,7 +92,6 @@ impl StickerClass {
     }
 }
 
-/// A number read from a sticker (rules 123.6d, 123.6e and 123.8a).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -114,7 +106,6 @@ pub enum StickerStat {
     TotalToughness,
 }
 
-/// How many different vowels a word has; case does not matter (rule 123.6e).
 pub fn unique_vowels(word: &str) -> usize {
     let mut seen = Vec::new();
     for c in word.chars().flat_map(char::to_lowercase) {
@@ -125,13 +116,10 @@ pub fn unique_vowels(word: &str) -> usize {
     seen.len()
 }
 
-/// How many letters a word has (rule 123.6d).
 pub fn letter_count(word: &str) -> usize {
     word.chars().filter(|c| c.is_alphabetic()).count()
 }
 
-/// The sticker sheet the table gives every player of a game started from decks: the text of
-/// each sticker, as `StickerDef::parse` reads it.
 pub const DEFAULT_STICKER_SHEET: &[&str] = &[
     "name Mighty",
     "name Ancient",

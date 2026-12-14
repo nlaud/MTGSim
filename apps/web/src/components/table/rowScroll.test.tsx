@@ -9,7 +9,6 @@ function box(el: HTMLElement | null, left: number, width: number) {
   Object.defineProperty(el, 'offsetWidth', { value: width, configurable: true });
 }
 
-/** A row 300px wide with 18px of padding, and tiles 100px wide with 20px between them. */
 function Row({ tiles }: { tiles: number }) {
   const ref = useRowScroll();
   return (
@@ -52,7 +51,6 @@ describe('rowOverflows', () => {
   it('leaves out how a tile is drawn, such as a card that turns', () => {
     render(<Row tiles={2} />);
     const row = screen.getByTestId('row');
-    // A turned card covers more room on screen, but its tile keeps its box in the layout.
     const tile = row.firstElementChild as HTMLElement;
     tile.style.rotate = '45deg';
     expect(rowOverflows(row)).toBe(false);

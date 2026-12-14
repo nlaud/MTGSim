@@ -9,15 +9,10 @@ use mtg_ir::cost::Cost;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::layout::CardLayout;
 
-/// Combines two split card faces into one combined set of characteristics (Rule 709.4).
 pub fn combine_split_faces(left: &CardFace, right: &CardFace) -> CardFace {
     CardFace::combine_split(left, right)
 }
 
-/// Checks if a permanent can legally transform (Rule 712.14).
-///
-/// Only transforming double-faced cards and meld cards can transform; tokens and
-/// single-faced cards ignore transform instructions.
 pub fn can_transform(def: &CardDef, state: &ObjectState) -> bool {
     if matches!(state.kind, ObjectKind::Token(_)) {
         return false;
@@ -25,20 +20,16 @@ pub fn can_transform(def: &CardDef, state: &ObjectState) -> bool {
     matches!(def.layout, CardLayout::Transform | CardLayout::ModalDfc) && def.faces.len() >= 2
 }
 
-/// Transforms a permanent on the battlefield (Rule 712).
 pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
     let group = game
         .battlefield
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
-    // A merged permanent is not double-faced, but transforming it turns each double-faced
-    // component that can transform over (rule 731.2i).
     if !group.state.merged.is_empty() {
         return transform_merged(game, group_id);
     }
 
-    // A double-faced token turns over like a card (rule 707.10g).
     let double_faced_token = matches!(&group.state.kind, ObjectKind::Token(t) if t.back.is_some());
     if !double_faced_token {
         let card_id = match &group.state.kind {
@@ -54,7 +45,6 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
         if !can_transform(&def, &group.state) {
             return Ok(());
         }
-        // A face-down permanent cannot transform (rule 712.12a).
         if group.state.face_down {
             return Ok(());
         }
@@ -65,7 +55,6 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
     group.state.current_face = if group.state.current_face == 0 { 1 } else { 0 };
-    // A permanent that transforms gets a new timestamp (rule 613.7g).
     group.state.timestamp = crate::object::Stamp(0);
     game.bump_characteristics_generation();
 
@@ -77,7 +66,6 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
     Ok(())
 }
 
-/// Transforms each double-faced component of a merged permanent (rule 731.2i).
 fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
     let can = |game: &Game, kind: &ObjectKind, state: &ObjectState| matches!(kind, ObjectKind::Card(id) if game.catalog.get(id).is_some_and(|d| can_transform(&d, state)));
     let Some(group) = game.battlefield.find(group_id) else {
@@ -110,10 +98,6 @@ fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionEr
     Ok(())
 }
 
-/// Checks if a permanent can legally flip (Rule 710.2).
-///
-/// Flipping a permanent is a one-way process. Once a permanent is flipped, it cannot be flipped back,
-/// and it cannot flip again.
 pub fn can_flip(def: &CardDef, state: &ObjectState) -> bool {
     if matches!(state.kind, ObjectKind::Token(_)) {
         return false;
@@ -121,15 +105,12 @@ pub fn can_flip(def: &CardDef, state: &ObjectState) -> bool {
     def.layout == CardLayout::Flip && state.current_face == 0 && def.faces.len() >= 2
 }
 
-/// Flips a permanent on the battlefield (Rule 710).
 pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
     let group = game
         .battlefield
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
-    // A flipped merged permanent uses the flipped characteristics of each flip card in it
-    // (rule 731.2h).
     if !group.state.merged.is_empty() {
         let state = group.state.clone();
         let is_flip = |game: &Game, kind: &ObjectKind, face: usize| matches!(kind, ObjectKind::Card(id) if game.catalog.get(id).is_some_and(|d| d.layout == CardLayout::Flip && face == 0 && d.faces.len() >= 2));
@@ -170,7 +151,6 @@ pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Decision
     Ok(())
 }
 
-/// Returns the face or casting options available for a card definition.
 pub fn available_face_options(
     def: &CardDef,
     _seat: usize,
@@ -178,7 +158,6 @@ pub fn available_face_options(
     on_an_adventure: bool,
 ) -> Vec<FaceOption> {
     if on_an_adventure {
-        // Rule 715.3d: While on an adventure, only the creature face can be cast from exile.
         let face = def.faces.first().unwrap_or(&def.face);
         return vec![FaceOption {
             face_index: 0,
@@ -235,7 +214,6 @@ pub fn available_face_options(
                 },
             ];
 
-            // Rule 702.102: Split cards with fuse can be cast fused (both halves)
             let has_fuse = def.faces[0].keywords.contains(&KeywordId::Fuse)
                 || def.faces[1].keywords.contains(&KeywordId::Fuse)
                 || def.face.keywords.contains(&KeywordId::Fuse);
@@ -267,7 +245,6 @@ pub fn available_face_options(
 
             opts
         }
-        // Rule 712.12: A player may cast or play either face of a modal double-faced card.
         CardLayout::ModalDfc if def.faces.len() >= 2 => def
             .faces
             .iter()
@@ -401,7 +378,6 @@ pub fn available_face_options(
                 }
             }
 
-            // A morph, megamorph or disguise card may be cast face down for {3} (rule 708.4).
             if face
                 .alternative_costs
                 .iter()
@@ -425,7 +401,6 @@ pub fn available_face_options(
                 });
             }
 
-            // A creature card with mutate may be cast for its mutate cost (rule 702.140a).
             for cost in &face.alternative_costs {
                 if let Cost::Mutate(mc) = cost {
                     opts.push(FaceOption {

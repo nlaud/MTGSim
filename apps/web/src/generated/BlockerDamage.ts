@@ -2,8 +2,4 @@
 import type { CopyDamage } from "./CopyDamage";
 import type { GroupId } from "./GroupId";
 
-/**
- * How each attacker of a pile divides its damage among its share of one blocking pile. The
- * copies of the share can take different amounts, so one can die while another lives.
- */
 export type BlockerDamage = { blocker: GroupId, split: Array<CopyDamage>, };

@@ -56,7 +56,6 @@ test('an attack discount lowers the cost of a spell cast face down, and the choi
   await clickHandCard(page, 'Synthetic Maskling');
   const dialog = page.getByRole('dialog', { name: /Choose face/ });
   await expect(dialog).toBeVisible({ timeout: 10000 });
-  // The face-down cast costs {3} less the {1} of the discount.
   const faceDown = dialog.getByRole('radio', { name: /Face down/ });
   await expect(faceDown.locator('.face-option-printed')).toHaveText('{3}');
   await expect(faceDown.locator('.face-option-cost')).toHaveText('{3}{2}');

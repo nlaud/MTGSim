@@ -1,10 +1,7 @@
-//! Colors a player circled for a card while building the deck (rule 207.5).
-
 use crate::game::Game;
 use crate::object::{GroupId, ObjectKind};
 use mtg_ir::mana::ManaColor;
 
-/// The colors named by letters such as "WB". Letters that are not a color are skipped.
 pub fn parse_circled(letters: &str) -> Vec<ManaColor> {
     let mut out = Vec::new();
     for c in letters.chars() {
@@ -25,9 +22,6 @@ pub fn parse_circled(letters: &str) -> Vec<ManaColor> {
 }
 
 impl Game {
-    /// The two colors circled for this permanent's card. Without a choice in the deck it is
-    /// the two colors that most of the owner's deck uses, with ties going to white, blue,
-    /// black, red, green in that order.
     pub(crate) fn circled_colors(&self, group_id: GroupId) -> Vec<ManaColor> {
         let Some(group) = self.battlefield.find(group_id) else {
             return Vec::new();

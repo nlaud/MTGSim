@@ -139,7 +139,6 @@ describe('the art of a token copy', () => {
   });
 
   it('shows the copied art when the game sends a null art source for the token', () => {
-    // The game says nothing extra for a token copy, which an older server wrote as null.
     const view = tokenGroup(tokenDef({ copyArt: bearArt }));
     const state = { ...view.state, artSource: null } as unknown as typeof view.state;
     const info = getGroupCardInfo({ ...view, state }, cache);

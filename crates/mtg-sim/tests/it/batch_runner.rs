@@ -49,7 +49,6 @@ async fn test_identical_game_records_for_1_and_8_threads() {
         ]),
     };
 
-    // Run with 1 thread
     let mut records_1 = Vec::new();
     let spec_1 = BatchSpec {
         threads: Some(1),
@@ -58,7 +57,6 @@ async fn test_identical_game_records_for_1_and_8_threads() {
     run_batch(spec_1, |r| records_1.push(r));
     records_1.sort_by_key(|r| r.game);
 
-    // Run with 8 threads
     let mut records_8 = Vec::new();
     let spec_8 = BatchSpec {
         threads: Some(8),
@@ -92,7 +90,6 @@ fn test_schedule_4_entrants_2_seats_all_6_pairs() {
         Entrant::new(1, Arc::new(|| Box::new(RandomBot::new())), "e3"),
     ];
     let schedule = build_entrant_schedule(&EntrantSchedule::Pool(pool), 2);
-    // 6 combinations * 2 cyclic rotations = 12 matches
     assert_eq!(schedule.len(), 12);
 
     let mut pair_counts: std::collections::HashMap<(String, String), usize> =
@@ -124,7 +121,6 @@ fn test_schedule_5_entrants_3_seats_all_10_pods() {
         })
         .collect();
     let schedule = build_entrant_schedule(&EntrantSchedule::Pool(pool), 3);
-    // 10 combinations * 3 cyclic rotations = 30 matches
     assert_eq!(schedule.len(), 30);
 
     let mut pod_counts: std::collections::HashMap<Vec<String>, usize> =
@@ -148,7 +144,6 @@ fn test_schedule_5_entrants_3_seats_all_10_pods() {
 
 #[test]
 fn test_schedule_seat_counts_balance() {
-    // 4 entrants, 2 seats
     let pool4: Vec<Entrant> = (0..4)
         .map(|i| {
             Entrant::new(
@@ -167,7 +162,6 @@ fn test_schedule_seat_counts_balance() {
                 .or_insert(0) += 1;
         }
     }
-    // Each of 4 entrants in seat 0 and seat 1 must appear exactly 3 times
     for e in 0..4 {
         for s in 0..2 {
             let count = seat_counts4
@@ -181,7 +175,6 @@ fn test_schedule_seat_counts_balance() {
         }
     }
 
-    // 5 entrants, 3 seats
     let pool5: Vec<Entrant> = (0..5)
         .map(|i| {
             Entrant::new(
@@ -200,7 +193,6 @@ fn test_schedule_seat_counts_balance() {
                 .or_insert(0) += 1;
         }
     }
-    // Each of 5 entrants in seats 0, 1, 2 must appear exactly 6 times
     for e in 0..5 {
         for s in 0..3 {
             let count = seat_counts5
@@ -228,11 +220,7 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
         .map(|n| n.get())
         .unwrap_or(4);
 
-    let seat_counts = [
-        (2, 100), // 100 games of 2 seats
-        (3, 100), // 100 games of 3 seats
-        (4, 100), // 100 games of 4 seats
-    ];
+    let seat_counts = [(2, 100), (3, 100), (4, 100)];
 
     let mut total_run = 0;
 
@@ -297,7 +285,6 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
     println!("Successfully ran 300 random games across 2, 3, and 4 seats with 0 engine errors!");
 }
 
-// Run with: MTGSIM_SLOW_TESTS=1 cargo test --release -p mtg-sim -- --ignored
 #[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
@@ -317,11 +304,7 @@ async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
         .map(|n| n.get())
         .unwrap_or(4);
 
-    let seat_counts = [
-        (2, 700), // 700 games of 2 seats
-        (3, 650), // 650 games of 3 seats
-        (4, 650), // 650 games of 4 seats
-    ];
+    let seat_counts = [(2, 700), (3, 650), (4, 650)];
 
     let mut total_run = 0;
 

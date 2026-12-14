@@ -1,10 +1,3 @@
-//! Keyword actions (rule 701), one file per action.
-//!
-//! Adding an action adds one file here, one `mod` line and one line to the table in
-//! `execute_action`.
-//! `execute_action` returns false for an effect that is not a keyword action, and
-//! `Game::execute_effect` resolves that effect itself.
-
 mod attach;
 mod become_copy;
 mod copy_effects;
@@ -27,7 +20,6 @@ use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::effect::Effect;
 
 impl Game {
-    /// The table of keyword actions: the effect variant, and the function that carries it out.
     pub(crate) fn execute_action(
         &mut self,
         eff: &Effect,

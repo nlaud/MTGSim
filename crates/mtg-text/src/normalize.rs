@@ -1,11 +1,6 @@
-//! Text normalization: strips reminder text, replaces self-references, and unifies punctuation.
-
-/// Replaces card name, "this spell", "this artifact", "this creature", "this permanent",
-/// "this card", etc. with a single self token `~`.
 pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     let mut normalized = String::with_capacity(text.len());
 
-    // 1. Strip reminder text in parentheses: (...)
     let mut in_paren = false;
     for ch in text.chars() {
         if ch == '(' {
@@ -14,7 +9,6 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
             in_paren = false;
             normalized.push(' ');
         } else if !in_paren {
-            // Normalize unicode quotes and dashes
             match ch {
                 '’' | '‘' | '`' => normalized.push('\''),
                 '\u{2014}' | '\u{2013}' | '\u{2015}' | '\u{2212}' => normalized.push('-'),
@@ -24,15 +18,12 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         }
     }
 
-    // 2. Replace self references: card name and "this <type>"
     let mut result = normalized;
 
     let mut card_phrases = Vec::new();
     let trimmed_name = card_name.trim();
     if !trimmed_name.is_empty() {
         card_phrases.push(trimmed_name.to_string());
-        // Legendary cards often refer to themselves by the shortened name before a comma
-        // (rule 201.5c), e.g. "Test Vora, the Bold" -> "Test Vora".
         if let Some((first, _)) = trimmed_name.split_once(',') {
             let first_trimmed = first.trim();
             if first_trimmed.len() >= 3
@@ -47,9 +38,6 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     }
     card_phrases.sort_by_key(|b| std::cmp::Reverse(b.len()));
 
-    // Inside a quoted granted ability, the granting card's name means the granter itself
-    // (rule 201.5a), while "this <type>" or "~" means the object that received the ability
-    // (rule 201.5b).
     for phrase in card_phrases {
         let shortened = phrase != trimmed_name;
         result = replace_case_insensitive_quoted(&result, &phrase, "~", "~granter", shortened);
@@ -88,7 +76,6 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     result
 }
 
-/// Case-insensitive whole-phrase replacement with distinct replacements outside and inside quotes.
 fn replace_case_insensitive_quoted(
     text: &str,
     pattern: &str,
@@ -116,7 +103,6 @@ fn replace_case_insensitive_quoted(
         let abs_idx = start + idx;
         let end_idx = abs_idx + pattern.len();
 
-        // Check word boundaries if pattern starts/ends with alphanumeric
         let left_ok = if abs_idx == 0 {
             true
         } else {
@@ -131,8 +117,6 @@ fn replace_case_insensitive_quoted(
             !next.is_alphanumeric()
         };
 
-        // A shortened name after "each" or an article names a type that the card shares, such
-        // as a planeswalker type, and not the card (rule 201.5c).
         let names_a_type = shortened_name
             && ["each ", "a ", "an ", "another "].iter().any(|word| {
                 text_lower[..abs_idx]
@@ -143,7 +127,6 @@ fn replace_case_insensitive_quoted(
         advance_quotes(&text[start..abs_idx], &mut in_quotes);
         if left_ok && right_ok && !names_a_type {
             out.push_str(&text[start..abs_idx]);
-            // "named <name>" is about the name itself (rule 201.2), not about one object.
             out.push_str(if in_quotes && !text_lower[..abs_idx].ends_with("named ") {
                 inside_replacement
             } else {

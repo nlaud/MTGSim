@@ -13,39 +13,17 @@ import type { RandomResult } from "./RandomResult";
 import type { StackText } from "./StackText";
 import type { Step } from "./Step";
 
-/**
- * Full game view exposing all information (omniscient / server / debug view).
- */
-export type FullView = { turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerFullView>, battlefield: Array<Group>, 
-/**
- * The characteristics each permanent has in play now (rule 613): a crewed Vehicle is a
- * creature, a God that is not a creature is not, and a copy has the power and toughness
- * of what it copies.
- */
-battlefieldCharacteristics: Array<BattlefieldCharacteristics>, stack: Array<Group>, 
-/**
- * What the abilities on the stack say.
- */
-stackTexts: Array<StackText>, 
+export type FullView = { turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerFullView>, battlefield: Array<Group>, battlefieldCharacteristics: Array<BattlefieldCharacteristics>, stack: Array<Group>, stackTexts: Array<StackText>, 
 /**
  * What the activated abilities of the permanents and of the cards in graveyards say. Only
  * a view for a person has it: the server fills it in with [`Game::ability_texts`].
  */
-abilityTexts?: Array<AbilityText>, exile: Array<Group>, command: Array<Group>, 
-/**
- * Each commander: how often it was cast from the command zone, its tax now and the combat
- * damage each player took from it (rules 903.8 and 903.10a).
- */
-commanders: Array<CommanderView>, 
+abilityTexts?: Array<AbilityText>, exile: Array<Group>, command: Array<Group>, commanders: Array<CommanderView>, 
 /**
  * The combat damage from one commander that makes a player lose (rule 903.10a), when the
  * format has that rule.
  */
-commanderDamageLimit: Qty | null, 
-/**
- * The dungeon cards in the command zone with their venture markers (rule 309.4).
- */
-dungeons: Array<DungeonView>, 
+commanderDamageLimit: Qty | null, dungeons: Array<DungeonView>, 
 /**
  * The revealed companions that wait outside the game (rule 702.139a).
  */
@@ -58,16 +36,4 @@ stackJustResolved: boolean, log: Array<string>,
 /**
  * The most recent coin flips and die rolls, newest last, for the table to show.
  */
-randomResults: Array<RandomResult>, 
-/**
- * The monarch, when there is one (rule 726.1).
- */
-monarch: number | null, 
-/**
- * The player who has the initiative, when any does (rule 727.1).
- */
-initiative: number | null, 
-/**
- * Whether it is day or night, when it is either (rule 732.1).
- */
-dayNight: DayNight | null, decisionIndex: number, };
+randomResults: Array<RandomResult>, monarch: number | null, initiative: number | null, dayNight: DayNight | null, decisionIndex: number, };

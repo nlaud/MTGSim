@@ -1,5 +1,3 @@
-//! The card name search behind the autocomplete of a card name choice (rule 201.4).
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use fake_scryfall::FakeScryfallServer;
@@ -24,7 +22,6 @@ async fn call(app: &axum::Router, method: &str, uri: &str) -> (StatusCode, Value
     )
 }
 
-/// The names that a search answers with.
 async fn names(app: &axum::Router, uri: &str) -> Vec<String> {
     let (status, body) = call(app, "GET", uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}");
@@ -65,7 +62,6 @@ async fn the_search_lists_only_names_the_filter_accepts() {
     let all = names(&app, "/api/cards/search?q=Synthetic%20F&limit=50").await;
     assert!(all.iter().any(|name| name == "Synthetic Forest"), "{all:?}");
 
-    // `{"not":{"hasType":"land"}}`
     let nonland = names(
         &app,
         "/api/cards/search?q=Synthetic%20F&limit=50&filter=%7B%22not%22%3A%7B%22hasType%22%3A%22land%22%7D%7D",

@@ -49,7 +49,6 @@ async function fillLane(
   }
 }
 
-/** The tiles of a row are on one line: they share a layout top (entry animations move none). */
 async function expectOneLine(page: Page, rowSelector: string, expected: number) {
   const tiles = page.locator(`${rowSelector} > .bf-tile`);
   await expect(tiles).toHaveCount(expected, { timeout: 15000 });
@@ -90,12 +89,9 @@ test.describe('Battlefield lanes stay on one row', () => {
             right: el.getBoundingClientRect().right,
             laneRight: el.closest('.lanes')?.getBoundingClientRect().right ?? 0,
           }));
-          // A row never reaches past its lanes (so no overlap with the piles or the side panel).
           expect(m.right).toBeLessThanOrEqual(m.laneRight + 1);
           if (count >= 40) {
-            // Past the smallest tile, the row scrolls inside itself.
             expect(m.scrollWidth).toBeGreaterThan(m.clientWidth);
-            // A plain mouse wheel reaches the far tiles and comes back.
             await row.hover();
             const before = await row.evaluate((el) => el.scrollLeft);
             await page.mouse.wheel(0, 200);
@@ -105,7 +101,6 @@ test.describe('Battlefield lanes stay on one row', () => {
             await page.mouse.move(0, 0);
           }
           if (count === 1) expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
-          // The page does not scroll sideways.
           const page_ = await page.evaluate(() => ({
             sw: document.documentElement.scrollWidth,
             cw: document.documentElement.clientWidth,
@@ -116,7 +111,6 @@ test.describe('Battlefield lanes stay on one row', () => {
             `lanes-${seats.toString()}seats-${size.width.toString()}-${count.toString()}.png`,
           );
         }
-        // The lands lane holds lands and the other permanents in rows that do not wrap either.
         await fillLane(page, me, 20, 'land');
         await fillLane(page, me, 20, 'artifact');
         await expectOneLine(page, `.seat[data-seat="${me.toString()}"] [data-row="lands"]`, 20);

@@ -1,6 +1,3 @@
-//! The Commander variant (rule 903): the command zone, commander tax, the choice to return a
-//! commander to the command zone, and commander damage.
-
 use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
@@ -11,39 +8,27 @@ use crate::zone::ZoneId;
 use mtg_ir::mana::ManaCost;
 use serde::{Deserialize, Serialize};
 
-/// A question about moving a commander to the command zone that waits for its owner, with the
-/// zone change that waits behind it when the commander would go to a hand or library
-/// (rule 903.9b). A commander already in a graveyard or exile has no event (rule 903.9a).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingCommandZone {
     pub seat: usize,
     pub object: GroupId,
     pub event: Option<PendingEvent>,
-    /// Cards still to draw after the question, when the commander was drawn (rule 903.9b).
     pub draw_remaining: Option<usize>,
 }
 
-/// One commander as a seat sees it: whether it is in the command zone or not, its tax and the
-/// combat damage each player has taken from it (rules 903.8 and 903.10a).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct CommanderView {
-    /// The identity of the commander, as `ObjectState::commander` names it.
     pub commander: usize,
     pub owner: usize,
     pub card_id: String,
-    /// How many times it has been cast from the command zone.
     pub cast_count: u32,
-    /// The extra generic mana its next cast from the command zone costs.
     pub tax: Qty,
-    /// The combat damage each player, by seat, has been dealt by this commander.
     pub damage_taken: Vec<Qty>,
 }
 
 impl Game {
-    /// The commanders of the game in a fixed order: by seat, then as the seat listed them. A
-    /// commander's identity is its position in this order.
     pub fn commander_slots(&self) -> Vec<(usize, String)> {
         self.commanders
             .iter()
@@ -52,9 +37,6 @@ impl Game {
             .collect()
     }
 
-    /// Puts each seat's commanders into the command zone, face up and owned by the seat, and
-    /// establishes each seat's commander color identity and pre-game color choices
-    /// (rules 903.4, 903.4a, 903.4b, 903.6). Called once as the game is set up.
     pub(crate) fn place_commanders(&mut self, seat_decks: &[crate::replay::SeatDeck]) {
         let slots = self.commander_slots();
         self.commander_casts = vec![0; slots.len()];
@@ -116,8 +98,6 @@ impl Game {
         }
     }
 
-    /// Mana colors in `seat`'s commander's color identity established before the game begins
-    /// (rules 903.4 and 903.4a). Empty if the seat has no commander or a colorless commander.
     pub fn commander_mana_options(&self, seat: usize) -> Vec<mtg_ir::mana::ManaColor> {
         let Some(Some(cols)) = self.commander_color_identity.get(seat) else {
             return Vec::new();
@@ -129,8 +109,6 @@ impl Game {
         opts
     }
 
-    /// Number of colors in the seat's commander's color identity, or `None` if that player has no
-    /// commander so the quality is undefined (rule 903.4f).
     pub fn commander_color_identity_count(
         &self,
         player: &mtg_ir::obj_ref::PlayerRef,
@@ -146,8 +124,6 @@ impl Game {
             .map(|cols| Qty::from(cols.len() as i64))
     }
 
-    /// Evaluates a `Value` for cost/effect checks, returning `None` when it refers to an undefined
-    /// commander quality (rule 903.4f).
     pub fn eval_defined_simple_value(
         &self,
         val: &mtg_ir::obj_ref::Value,
@@ -175,7 +151,6 @@ impl Game {
         }
     }
 
-    /// Whether `val` contains an undefined commander color identity reference (rule 903.4f).
     pub fn has_undefined_commander_quality(
         &self,
         val: &mtg_ir::obj_ref::Value,
@@ -194,8 +169,6 @@ impl Game {
         }
     }
 
-    /// Puts each seat companion outside the game, revealed (rule 702.139a). Called once as the
-    /// game is set up.
     pub(crate) fn place_companions(&mut self) {
         for seat in 0..self.players.len() {
             let Some(card_id) = self.companions.get(seat).cloned().flatten() else {
@@ -211,7 +184,6 @@ impl Game {
         }
     }
 
-    /// The cost of the special action that puts a companion into the hand (rule 702.139a).
     pub(crate) fn companion_cost() -> ManaCost {
         ManaCost {
             generic: 3,
@@ -219,7 +191,6 @@ impl Game {
         }
     }
 
-    /// The companion of a seat that it has not taken yet.
     pub(crate) fn waiting_companion(&self, seat: usize) -> Option<GroupId> {
         if self.companion_used.get(seat).copied().unwrap_or(true) {
             return None;
@@ -231,9 +202,6 @@ impl Game {
             .map(|g| g.id)
     }
 
-    /// Whether bringing `card_id` from outside the game into `seat`'s Commander game obeys rule
-    /// 903.11a: it cannot share a name with a card in `seat`'s starting deck or a card `seat` owns
-    /// in the current game, nor have a color outside `seat`'s commander's color identity.
     pub(crate) fn can_bring_into_commander_game(&self, seat: usize, card_id: &str) -> bool {
         if self.config.commander.is_none() {
             return true;
@@ -286,9 +254,6 @@ impl Game {
         card_cols.iter().all(|c| cmd_cols.contains(c))
     }
 
-    /// Whether a seat may take its companion now: any time it has priority with the stack empty
-    /// during a main phase of its turn, once per game, for {3} (rule 116.2g, and 903.11a in
-    /// Commander games).
     pub(crate) fn companion_action_legal(&self, seat: usize, group_id: GroupId) -> bool {
         let Some(group) = self.outside_game.find(group_id) else {
             return false;
@@ -308,8 +273,6 @@ impl Game {
             && self.can_afford(seat, &Self::companion_cost())
     }
 
-    /// Pays {3} and puts the companion into the hand (rules 702.139a and 116.2g). Returns false
-    /// while the player still has to pay.
     pub(crate) fn take_companion(
         &mut self,
         seat: usize,
@@ -358,7 +321,6 @@ impl Game {
         Ok(true)
     }
 
-    /// The extra generic mana a commander costs to cast from the command zone now (rule 903.8).
     pub fn commander_tax(&self, commander: usize) -> u32 {
         let Some(rules) = &self.config.commander else {
             return 0;
@@ -368,8 +330,6 @@ impl Game {
         per_cast.saturating_mul(casts)
     }
 
-    /// The commander tax added to a spell cast from the command zone, or nothing when the spell
-    /// is cast from anywhere else.
     pub(crate) fn commander_tax_cost(&self, spell: GroupId) -> ManaCost {
         let generic = self
             .command
@@ -383,7 +343,6 @@ impl Game {
         }
     }
 
-    /// Counts a cast of a commander from the command zone toward its tax (rule 903.8).
     pub(crate) fn record_commander_cast(&mut self, seat: usize, commander: usize, card_id: &str) {
         let tax = self.commander_tax(commander);
         if let Some(casts) = self.commander_casts.get_mut(commander) {
@@ -398,7 +357,6 @@ impl Game {
         }
     }
 
-    /// Adds combat damage a commander dealt to a player (rule 903.10a).
     pub(crate) fn record_commander_damage(&mut self, source: GroupId, player: usize, amount: &Qty) {
         let commanders = self
             .battlefield
@@ -417,8 +375,6 @@ impl Game {
         }
     }
 
-    /// A player who has been dealt enough combat damage by one commander loses (rule 704.6c).
-    /// Returns the seats that lose now.
     pub(crate) fn commander_damage_losers(&self) -> Vec<usize> {
         let Some(limit) = self
             .config
@@ -439,9 +395,6 @@ impl Game {
         losers
     }
 
-    /// The commanders of a graveyard or exile that may move to the command zone now, the first
-    /// of them as a request to its owner (rule 903.9a). A commander the owner chose to leave
-    /// where it is, is not asked again until it moves.
     pub(crate) fn commander_zone_request(&mut self) -> Option<DecisionRequest> {
         let player_count = self.players.len();
         self.commander_declined.retain(|gid| {
@@ -491,9 +444,6 @@ impl Game {
         None
     }
 
-    /// Whether a zone change puts a commander into its owner's hand or library, where its owner
-    /// may put it into the command zone instead (rule 903.9b). Returns the owner and which
-    /// commander it is.
     fn commander_going_to_hand_or_library(
         &self,
         object: GroupId,
@@ -513,13 +463,10 @@ impl Game {
             ZoneId::Command => return None,
         }?;
         let commander = state.commander_id()?;
-        // A merged permanent with a token on top still holds its commander card (rule 903.3c).
         let is_card = !state.merged.is_empty() || !matches!(state.kind, ObjectKind::Token(_));
         (state.owner.0 == owner && is_card).then_some((owner, commander))
     }
 
-    /// Asks the owner of a commander that would go to a hand or library whether it goes to the
-    /// command zone instead (rule 903.9b). Returns the event when no question is needed.
     pub(crate) fn intercept_commander_zone_change(
         &mut self,
         event: PendingEvent,
@@ -543,7 +490,6 @@ impl Game {
             event: Some(event),
             draw_remaining: None,
         };
-        // One effect may move several commanders, and each owner answers in turn.
         if self.pending_command_zone.is_some() {
             self.queued_command_zone.push(question);
         } else {
@@ -552,7 +498,6 @@ impl Game {
         None
     }
 
-    /// Asks about a commander whose move to a hand or library waits.
     fn ask_command_zone(&mut self, question: PendingCommandZone) {
         let Some(PendingEvent::ZoneChange {
             object, from, to, ..
@@ -573,7 +518,6 @@ impl Game {
         });
     }
 
-    /// The question about the last commander whose move was held back.
     pub(crate) fn last_command_zone_question_mut(&mut self) -> Option<&mut PendingCommandZone> {
         match self.queued_command_zone.last_mut() {
             Some(question) => Some(question),
@@ -581,8 +525,6 @@ impl Game {
         }
     }
 
-    /// After an answer, asks the next waiting question, or lets the spell or ability that moved
-    /// the commanders go on (rule 608.2c).
     pub(crate) fn resume_after_command_zone(&mut self) {
         while self.pending_command_zone.is_none() && !self.queued_command_zone.is_empty() {
             let question = self.queued_command_zone.remove(0);
@@ -593,7 +535,6 @@ impl Game {
         }
     }
 
-    /// Forgets the questions of a player who left the game (rule 800.4a).
     pub(crate) fn drop_command_zone_questions(&mut self, seat: usize) {
         self.queued_command_zone.retain(|q| q.seat != seat);
         if self
@@ -606,7 +547,6 @@ impl Game {
         }
     }
 
-    /// Carries out the answer to a command zone question (rules 903.9a and 903.9b).
     pub(crate) fn answer_command_zone(&mut self, move_it: bool) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseCommandZone { commander, .. }) =
             self.pending_request.clone()
@@ -672,7 +612,6 @@ impl Game {
             }
         }
         if let Some(remaining) = pending.draw_remaining {
-            // The commander was the card being drawn, wherever it went.
             self.note_drawn(pending.seat, Vec::new(), 1);
             self.raw_draw_cards(pending.seat, remaining);
         }
@@ -687,9 +626,6 @@ impl Game {
         )));
     }
 
-    /// Moves a melded or merged permanent leaving the battlefield for a hand or library so
-    /// that each card representing a commander goes to the command zone and every other
-    /// component goes to `original_to` (rule 903.9c).
     fn redirect_composite_commander_to_command_zone(
         &mut self,
         object: GroupId,
@@ -767,8 +703,6 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// Where a commander lies among the next `count` cards of a library, as the number of cards
-    /// above it and its group (rule 903.9b: it may be drawn).
     pub(crate) fn commander_in_top_of_library(
         &self,
         seat: usize,
@@ -791,7 +725,6 @@ impl Game {
         None
     }
 
-    /// The zone a graveyard or exile object is in.
     fn zone_of_object(&self, object: GroupId) -> ZoneId {
         for p in &self.players {
             if p.graveyard.find(object).is_some() {
@@ -801,7 +734,6 @@ impl Game {
         ZoneId::Exile
     }
 
-    /// The commander damage from one commander that makes a player lose (rule 903.10a).
     pub fn commander_damage_limit(&self) -> Option<Qty> {
         self.config
             .commander
@@ -809,9 +741,6 @@ impl Game {
             .and_then(|rules| rules.damage_to_lose.clone())
     }
 
-    /// The value of a property of `player`'s commander in any zone, as continuous effects and
-    /// its characteristic-defining abilities make it there (rules 903.3e and 604.3). With two
-    /// commanders the greater value counts, and without one the value is nothing.
     pub(crate) fn commander_property(
         &self,
         player: &mtg_ir::obj_ref::PlayerRef,
@@ -847,7 +776,6 @@ impl Game {
             .map_or(Qty::ZERO, Qty::from)
     }
 
-    /// One property of one commander where it is now.
     fn commander_group_property(
         &self,
         group: &crate::object::Group,
@@ -856,7 +784,6 @@ impl Game {
     ) -> i64 {
         use mtg_ir::obj_ref::ObjProperty;
         let chars = self.compute_characteristics(group);
-        // On the battlefield the layers applied the characteristic-defining ability already.
         let defined = if on_battlefield {
             None
         } else {
@@ -888,7 +815,6 @@ impl Game {
         }
     }
 
-    /// The commanders for a view: the casts, the tax and the damage of each.
     pub fn commander_views(&self) -> Vec<CommanderView> {
         self.commander_slots()
             .into_iter()

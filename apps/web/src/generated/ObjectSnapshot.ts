@@ -4,13 +4,9 @@ import type { ObjectState } from "./ObjectState";
 import type { SnapshotTypes } from "./SnapshotTypes";
 import type { ZoneId } from "./ZoneId";
 
-/**
- * Snapshot of an object before a zone change (last known information).
- */
 export type ObjectSnapshot = { oldGroupId: GroupId, state: ObjectState, zone: ZoneId, 
 /**
- * The types the object had in play, from layer 4 (rule 613.1d). A filter that looks at
- * the object after it left uses these instead of the printed types. None when the
- * snapshot was not taken on the battlefield.
+ * The types the object had in play (rule 613.1d). None when the snapshot was not taken on
+ * the battlefield.
  */
 types?: SnapshotTypes, };

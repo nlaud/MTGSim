@@ -1,5 +1,3 @@
-//! Content check rule engine and file validation.
-
 use crate::oracle_text_check::OracleIndex;
 use regex::Regex;
 use std::path::Path;
@@ -19,8 +17,6 @@ const IMAGE_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tif", "tiff", "ico", "heic", "svg",
 ];
 
-/// Extensions that mark a file as data. A bulk data name prefix only counts with one of these,
-/// so that source files such as `rulings.rs` stay legal.
 const DATA_EXTENSIONS: &[&str] = &["json", "jsonl", "gz", "zip", "bz2", "xz", "zst", "csv"];
 
 const BULK_DATA_PREFIXES: &[&str] = &[
@@ -31,7 +27,6 @@ const BULK_DATA_PREFIXES: &[&str] = &[
     "rulings",
 ];
 
-/// Checks a single file for content policy violations.
 pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
     let normalized_path = path.replace('\\', "/");
     let file_name = normalized_path
@@ -40,7 +35,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         .unwrap_or(&normalized_path);
     let file_name_lower = file_name.to_lowercase();
 
-    // 1. Image checks
     if let Some(ext) = Path::new(file_name).extension().and_then(|e| e.to_str()) {
         let ext_lower = ext.to_lowercase();
         if IMAGE_EXTENSIONS.contains(&ext_lower.as_str()) {
@@ -52,7 +46,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         }
     }
 
-    // Image content signatures
     if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
         return Some(Violation {
             path: path.to_string(),
@@ -91,7 +84,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
-    // 2. Bulk data checks
     if file_name_lower.ends_with(".jsonl")
         || file_name_lower.ends_with(".jsonl.gz")
         || file_name_lower.ends_with(".json.gz")
@@ -131,7 +123,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
-    // 3. Rules document checks
     if (normalized_path.starts_with("docs/rules/") || normalized_path == "docs/rules")
         && normalized_path != "docs/rules/README.md"
     {
@@ -151,7 +142,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
-    // Check for rules-shaped text file (> 200 lines matching ^\d{3}\.\d+[a-z]?\.?\s)
     let text = String::from_utf8_lossy(bytes);
     let rule_match_count = text
         .lines()
@@ -167,7 +157,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
-    // 4. Database checks
     if file_name_lower.ends_with(".sqlite")
         || file_name_lower.ends_with(".sqlite3")
         || file_name_lower.ends_with(".db")
@@ -190,7 +179,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
-    // 5. Override file checks
     if (normalized_path == "crates/mtg-cards/overrides/overrides.json"
         || normalized_path.ends_with("/overrides.json"))
         && let Some(v) = check_overrides_file(path, bytes)
@@ -198,7 +186,6 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         return Some(v);
     }
 
-    // 6. IR snapshot checks
     if is_ir_snapshot && let Some(v) = check_ir_snapshot_file(path, bytes) {
         return Some(v);
     }
@@ -522,7 +509,6 @@ fn is_allowed_override_string(s: &str) -> bool {
     if is_valid_field_name(s) {
         return true;
     }
-    // A counter kind is a closed set of its own, with values such as "keyword:flying".
     serde_json::from_value::<mtg_ir::CounterKind>(serde_json::Value::String(s.to_string())).is_ok()
 }
 
@@ -566,7 +552,6 @@ fn validate_override_val(val: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// Runs content check on all tracked files in the git repository at `root`.
 pub fn run_content_check(root: &Path) -> anyhow::Result<()> {
     let output = std::process::Command::new("git")
         .current_dir(root)
@@ -593,7 +578,6 @@ pub fn run_content_check(root: &Path) -> anyhow::Result<()> {
             continue;
         }
         let path = String::from_utf8_lossy(path_bytes).to_string();
-        // A tracked file that is deleted in the working tree is still read from the index.
         let bytes = match std::fs::read(root.join(&path)) {
             Ok(b) => b,
             Err(read_err) => {
@@ -667,32 +651,26 @@ mod tests {
 
     #[test]
     fn test_image_signatures() {
-        // PNG
         let png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
         let v = check_file("doc.txt", &png).expect("expected PNG violation");
         assert_eq!(v.kind, "Image");
 
-        // JPEG
         let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00];
         let v = check_file("doc.txt", &jpeg).expect("expected JPEG violation");
         assert_eq!(v.kind, "Image");
 
-        // GIF
         let gif = b"GIF89a...";
         let v = check_file("doc.txt", gif).expect("expected GIF violation");
         assert_eq!(v.kind, "Image");
 
-        // WebP
         let webp = b"RIFF\x00\x00\x00\x00WEBPtest";
         let v = check_file("doc.txt", webp).expect("expected WebP violation");
         assert_eq!(v.kind, "Image");
 
-        // BMP
         let bmp = b"BM\x46\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00";
         let v = check_file("doc.txt", bmp).expect("expected BMP violation");
         assert_eq!(v.kind, "Image");
 
-        // Plain text that starts with the BMP magic bytes is not an image
         assert_eq!(check_file("doc.txt", b"BM is a two letter prefix."), None);
     }
 
@@ -718,7 +696,6 @@ mod tests {
             assert_eq!(v4.kind, "Bulk data");
         }
 
-        // A source file with a bulk data prefix is not bulk data
         assert_eq!(
             check_file("crates/mtg-cards/src/rulings.rs", b"// code"),
             None
@@ -738,7 +715,6 @@ mod tests {
             .expect("expected MagicCompRules violation");
         assert_eq!(v2.kind, "Rules document");
 
-        // More than 200 rule lines
         let mut lines = String::new();
         for i in 1..=201 {
             lines.push_str(&format!("100.{i} Synthetic rule text line.\n"));
@@ -747,7 +723,6 @@ mod tests {
             .expect("expected 200+ rule lines violation");
         assert_eq!(v3.kind, "Rules document");
 
-        // 200 lines or fewer is allowed
         let mut ok_lines = String::new();
         for i in 1..=200 {
             ok_lines.push_str(&format!("100.{i} Synthetic rule text line.\n"));
@@ -770,7 +745,6 @@ mod tests {
             assert_eq!(v.kind, "Database");
         }
 
-        // Magic bytes
         let sqlite_bytes = b"SQLite format 3\0\x04\x00\x01\x01";
         let v_magic = check_file("doc.txt", sqlite_bytes).expect("expected SQLite magic violation");
         assert_eq!(v_magic.kind, "Database");
@@ -799,7 +773,6 @@ mod tests {
             None
         );
 
-        // Disallow card names in name field
         let with_name = br#"{
             "00000000-0000-0000-0000-000000000001": {
                 "name": "Synthetic Bear"
@@ -814,7 +787,6 @@ mod tests {
                 .contains("IR files must hold no names or text descriptions")
         );
 
-        // Disallow rules text
         let with_text = br#"{
             "00000000-0000-0000-0000-000000000001": {
                 "name": "",
@@ -849,16 +821,14 @@ mod tests {
         }"#;
         assert_eq!(check_file("snapshots/ir_snapshot.json", clean), None);
 
-        // Size > 1 MB is permitted for snapshots/ir_snapshot.json if clean
-        let mut large_snapshot = clean.to_vec();
-        large_snapshot.resize(1_100_000, b' ');
-        // Replace trailing spaces with valid end
-        large_snapshot.pop();
+        let mut large_snapshot = clean[..clean.len() - 1].to_vec();
+        large_snapshot.resize(1_099_999, b' ');
         large_snapshot.push(b'}');
-        // Test with real size exemption
-        assert_eq!(check_file("snapshots/ir_snapshot.json", clean), None);
+        assert_eq!(
+            check_file("snapshots/ir_snapshot.json", &large_snapshot),
+            None
+        );
 
-        // Disallow card names in name field
         let with_name = br#"{
             "00000000-0000-0000-0000-000000000001": [
                 {
@@ -875,7 +845,6 @@ mod tests {
                 .contains("IR snapshot must hold no card names")
         );
 
-        // A keyword counter is a value of the IR, and an unknown one is not
         let counter = |kind: &str| {
             format!(r#"{{"00000000-0000-0000-0000-000000000001": [{{"counter": "{kind}"}}]}}"#)
         };
@@ -894,7 +863,6 @@ mod tests {
             .is_some()
         );
 
-        // Disallow arbitrary card text
         let with_text = br#"{
             "00000000-0000-0000-0000-000000000001": [
                 {

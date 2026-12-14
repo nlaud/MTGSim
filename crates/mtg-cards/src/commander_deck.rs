@@ -1,7 +1,3 @@
-//! Deck construction rules of the Commander variant and of companions: who can be a commander,
-//! which two cards may share the command zone, color identity, and companion conditions
-//! (rules 702.124, 702.139, 903.3 to 903.5 and 903.12).
-
 use crate::db::CardDetail;
 use crate::decklist::DeckSection;
 use crate::format::{CommanderDeckRules, DeckRules, FormatKey};
@@ -15,13 +11,10 @@ pub struct EntryDetail {
     pub quantity: u32,
     pub typed_name: String,
     pub card: Option<CardDetail>,
-    /// Key shared by cards with interchangeable names (rule 201.3b).
     pub interchangeable_key: Option<String>,
-    /// Colors circled for this card during deck construction, such as `"WB"` (rule 207.5).
     pub circled: Option<String>,
 }
 
-/// Effective color identity letters for an entry, including circled colors (rules 207.5, 903.4).
 fn entry_color_identity(card: &CardDetail, circled: Option<&str>) -> Vec<String> {
     let mut colors = card_color_identity(card);
     if let Some(letters) = circled {
@@ -38,14 +31,12 @@ fn entry_color_identity(card: &CardDetail, circled: Option<&str>) -> Vec<String>
     colors
 }
 
-/// Whether a type line has a word, such as "Legendary" or "Creature", in any letter case.
 fn has_type_word(type_line: &str, word: &str) -> bool {
     type_line
         .split(|c: char| !c.is_alphabetic())
         .any(|w| w.eq_ignore_ascii_case(word))
 }
 
-/// Canonical order of WUBRG color codes.
 const WUBRG: [&str; 5] = ["W", "U", "B", "R", "G"];
 
 fn push_color_code(out: &mut Vec<String>, code: &str) {
@@ -66,8 +57,6 @@ fn color_word_to_code(word: &str) -> Option<&'static str> {
     }
 }
 
-/// Extracts color codes (W/U/B/R/G) from mana symbols inside `{...}` braces in text.
-/// Callers pass stripped text to ignore reminder text (rule 903.4c).
 pub fn extract_mana_symbol_colors(text: &str) -> Vec<String> {
     let mut colors = Vec::new();
     let mut rest = text;
@@ -92,8 +81,6 @@ pub fn extract_mana_symbol_colors(text: &str) -> Vec<String> {
     colors
 }
 
-/// Extracts colors defined by a characteristic-defining ability like "<Name> is red and green"
-/// or "is all colors" (rules 604.3 and 903.4).
 fn extract_cda_colors(card_name: &str, oracle_text: &str) -> Vec<String> {
     let mut colors = Vec::new();
     let stripped = strip_reminder_text(oracle_text);
@@ -135,9 +122,6 @@ fn extract_cda_colors(card_name: &str, oracle_text: &str) -> Vec<String> {
     colors
 }
 
-/// Computes a card's color identity according to rule 903.4, 903.4c, 903.4d, and 903.4e:
-/// mana symbols in mana cost and non-reminder rules text across all faces/characteristics,
-/// plus color indicators / `colors` and characteristic-defining abilities.
 pub fn card_color_identity(card: &CardDetail) -> Vec<String> {
     let mut colors = Vec::new();
     for c in &card.color_identity {
@@ -176,8 +160,6 @@ pub fn card_color_identity(card: &CardDetail) -> Vec<String> {
     colors
 }
 
-/// Whether the card has a static ability causing a player to choose a color before the game begins
-/// (rule 903.4b).
 pub fn has_pregame_color_choice(card: &CardDetail) -> bool {
     let check = |text: &str| {
         let lower = strip_reminder_text(text).to_ascii_lowercase();
@@ -187,13 +169,9 @@ pub fn has_pregame_color_choice(card: &CardDetail) -> bool {
     check(&card.oracle_text) || card.faces.iter().any(|f| check(&f.oracle_text))
 }
 
-/// Deck construction exceptions granted ONLY while the card is designated as a deck's commander
-/// (rule 903.5e).
 #[derive(Debug, Default)]
 struct CommanderDeckExceptions {
-    /// Subtypes (lowercased) whose cards may have any color identity.
     any_color_identity_subtypes: HashSet<String>,
-    /// Whether any basic land card may be included regardless of color identity.
     allow_any_basic_lands: bool,
 }
 
@@ -212,7 +190,6 @@ fn extract_commander_exceptions(card: &CardDetail) -> CommanderDeckExceptions {
             if lower.contains("any basic land cards") {
                 ex.allow_any_basic_lands = true;
             }
-            // Match "<subtype> cards of any color identity"
             if let Some(idx) = lower.find(" cards of any color identity") {
                 let prefix = lower[..idx].trim();
                 if let Some(subtype) = prefix.split_whitespace().last() {
@@ -432,7 +409,6 @@ pub fn is_legendary_time_lord_doctor(card: &CardDetail) -> bool {
     if !is_tl_doc {
         return false;
     }
-    // Rule 702.124m: must not have Doctor's companion
     let abilities = extract_partner_abilities(card);
     !abilities.contains(&PartnerAbility::DoctorsCompanion)
 }
@@ -441,14 +417,12 @@ pub fn validate_commander_pair(cmd_a: &CardDetail, cmd_b: &CardDetail) -> Result
     let a_abilities = extract_partner_abilities(cmd_a);
     let b_abilities = extract_partner_abilities(cmd_b);
 
-    // Case 1: Plain Partner (rule 702.124a)
     if a_abilities.contains(&PartnerAbility::PlainPartner)
         && b_abilities.contains(&PartnerAbility::PlainPartner)
     {
         return Ok(());
     }
 
-    // Case 2: Partner - [variant] (rule 702.124g)
     for a in &a_abilities {
         if let PartnerAbility::PartnerVariant(v1) = a {
             for b in &b_abilities {
@@ -461,7 +435,6 @@ pub fn validate_commander_pair(cmd_a: &CardDetail, cmd_b: &CardDetail) -> Result
         }
     }
 
-    // Case 3: Partner with [name] (rule 702.124f)
     let a_names_b = a_abilities.iter().any(|a| {
         if let PartnerAbility::PartnerWith(name) = a {
             cmd_b.name.eq_ignore_ascii_case(name)
@@ -482,7 +455,6 @@ pub fn validate_commander_pair(cmd_a: &CardDetail, cmd_b: &CardDetail) -> Result
         return Ok(());
     }
 
-    // Case 4: Choose a Background (rule 702.124h)
     let a_bg = a_abilities.contains(&PartnerAbility::ChooseABackground)
         && is_legendary_background_enchantment(cmd_b);
     let b_bg = b_abilities.contains(&PartnerAbility::ChooseABackground)
@@ -491,7 +463,6 @@ pub fn validate_commander_pair(cmd_a: &CardDetail, cmd_b: &CardDetail) -> Result
         return Ok(());
     }
 
-    // Case 5: Doctor's companion (rule 702.124m)
     let a_doc = a_abilities.contains(&PartnerAbility::DoctorsCompanion)
         && is_legendary_time_lord_doctor(cmd_b);
     let b_doc = b_abilities.contains(&PartnerAbility::DoctorsCompanion)
@@ -500,7 +471,6 @@ pub fn validate_commander_pair(cmd_a: &CardDetail, cmd_b: &CardDetail) -> Result
         return Ok(());
     }
 
-    // If none matched, report appropriate error
     if a_abilities.is_empty() && b_abilities.is_empty() {
         return Err(format!(
             "Neither {} nor {} has a partner ability (rule 702.124).",
@@ -950,7 +920,6 @@ pub fn check_companion_condition(
     }
 }
 
-/// A problem with one line of the decklist.
 fn line_problem(line_number: usize, message: String) -> ValidationProblem {
     ValidationProblem {
         target: format!("Line {line_number}"),
@@ -962,7 +931,6 @@ fn line_problem(line_number: usize, message: String) -> ValidationProblem {
     }
 }
 
-/// A problem with a whole section of the deck, such as its commanders.
 fn section_problem(target: &str, message: String) -> ValidationProblem {
     ValidationProblem {
         target: target.to_string(),
@@ -974,8 +942,6 @@ fn section_problem(target: &str, message: String) -> ValidationProblem {
     }
 }
 
-/// Checks the commanders of a deck and the cards their color identity allows
-/// (rules 903.3 to 903.5, and 903.12 for Brawl).
 pub(crate) fn check_commander_rules(
     format: FormatKey,
     cmd_rules: &CommanderDeckRules,
@@ -1011,7 +977,6 @@ pub(crate) fn check_commander_rules(
         ));
     }
 
-    // Two-commander pair validation (rules 702.124f to 702.124m)
     let is_valid_bg_pair = if commander_count == 2 && commander_entries.len() == 2 {
         if let (Some(card_a), Some(card_b)) =
             (&commander_entries[0].card, &commander_entries[1].card)
@@ -1066,7 +1031,6 @@ pub(crate) fn check_commander_rules(
         }
     }
 
-    // Color identity and basic land type checks
     if commander_count > 0 {
         let mut combined_identity = HashSet::new();
         let mut exceptions = CommanderDeckExceptions::default();
@@ -1173,8 +1137,6 @@ pub(crate) fn check_commander_rules(
     }
 }
 
-/// Checks the companion of a deck: one card, with a companion ability whose condition the
-/// starting deck meets (rule 702.139).
 pub(crate) fn check_companion_rules(
     deck_rules: &DeckRules,
     entry_details: &[EntryDetail],

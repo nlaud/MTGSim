@@ -1,6 +1,3 @@
-//! Interchangeable names (rule 201.3): cards with different English names that the game treats
-//! as having the same name, for the rules and for deck building.
-
 use std::collections::HashMap;
 
 fn fold(text: &str) -> String {
@@ -23,7 +20,6 @@ fn link(map: &mut HashMap<String, String>, a: &str, b: &str) {
     map.insert(root_b, root);
 }
 
-/// Builds an immutable canonical-key map from `(a, b)` pairs, ignoring letter case.
 pub fn build_canonical_map<'a, I>(pairs: I) -> HashMap<String, String>
 where
     I: IntoIterator<Item = (&'a str, &'a str)>,

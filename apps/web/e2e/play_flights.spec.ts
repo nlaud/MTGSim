@@ -14,7 +14,6 @@ import {
 const TAPPED_LAND_DECK = 'Slow Marsh Deck';
 const COMMANDER_DECK = 'Bonded Pair Commander';
 
-/** One frame of a flying card: its box on screen and its turn. */
 interface Frame {
   left: number;
   top: number;
@@ -23,10 +22,6 @@ interface Frame {
   rotate: string;
 }
 
-/**
- * Records every frame of the cards that fly from now on, until none is left, as boxes on the
- * screen. `selector` picks the flying elements. The page keeps the frames in `window.flights`.
- */
 async function recordFlights(page: Page, selector: string) {
   await page.evaluate((sel) => {
     const frames: Frame[] = [];
@@ -105,9 +100,7 @@ test.describe('Cards fly from where they are played to where they land', () => {
     await expect(tile).toHaveClass(/tapped/);
     await expect.poll(async () => page.locator('.flying-play').count()).toBe(0);
     const frames = await flights(page);
-    // The land flies: many frames, not a jump.
     expect(frames.length).toBeGreaterThan(10);
-    // It starts upright in the hand and ends turned a quarter, on the face of its tile.
     expect(frames[0]?.rotate ?? 'none').toMatch(/^(none|0deg)$/);
     const last = frames.at(-1);
     expect(parseFloat(last?.rotate ?? '0')).toBeCloseTo(90, 1);
@@ -141,11 +134,9 @@ test.describe('Cards fly from where they are played to where they land', () => {
       .poll(async () => (await currentView(page))?.step, { timeout: 15000 })
       .toBe('preCombatMain');
 
-    // The player on turn puts two lands onto the battlefield, enough for the commander.
     const active = (await currentView(page))?.activePlayer ?? 0;
     await switchPov(page, 'sandbox');
     const view = (await currentView(page)) as FullView;
-    // The deck has only lands besides its commanders, so the whole hand goes.
     const lands = view.players[active]?.hand ?? [];
     for (const land of lands) {
       await sendDecision(
@@ -171,11 +162,8 @@ test.describe('Cards fly from where they are played to where they land', () => {
     await commander.click();
     const autoPay = page.getByRole('button', { name: 'Auto pay' });
     await expect(autoPay).toBeVisible({ timeout: 10000 });
-    // The cast goes on the stack once it is paid. The commander flies from where its card is
-    // then: in the second hand, which folds down again once the pointer leaves it.
     await page.mouse.move(0, 0);
     await page.waitForTimeout(400);
-    // While the cast waits for payment the card is no longer castable, so its label changes.
     const card = page.locator('.outside-hand .hand-card[aria-label^="Synthetic Bonded Sol"]');
     const start = await card.locator('.hand-card-face').boundingBox();
     expect(start).not.toBeNull();
@@ -185,11 +173,8 @@ test.describe('Cards fly from where they are played to where they land', () => {
     await expect(entry).toBeVisible({ timeout: 10000 });
     await expect.poll(async () => page.locator('.flying-card').count()).toBe(0);
     const frames = await flights(page);
-    // A card flies onto the art at the front of its stack entry.
     const end = await entry.locator('img, .stk-ph').first().boundingBox();
 
-    // The commander flies: many frames, starting on its card in the second hand and ending on
-    // the art of its stack entry.
     expect(frames.length).toBeGreaterThan(10);
     const first = frames[0];
     const last = frames.at(-1);
@@ -198,7 +183,6 @@ test.describe('Cards fly from where they are played to where they land', () => {
     expect(Math.abs(first.top - start.y)).toBeLessThan(4);
     expect(Math.abs(last.left + last.width / 2 - (end.x + end.width / 2))).toBeLessThan(6);
     expect(Math.abs(last.top + last.height / 2 - (end.y + end.height / 2))).toBeLessThan(6);
-    // Every step of the way moves a little, never a jump across the screen.
     for (let i = 1; i < frames.length; i++) {
       const a = frames[i - 1];
       const b = frames[i];

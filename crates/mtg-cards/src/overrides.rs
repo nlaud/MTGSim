@@ -1,5 +1,3 @@
-//! Override definitions for cards whose text cannot be parsed yet.
-
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -9,17 +7,14 @@ static OVERRIDES_MAP: LazyLock<HashMap<String, mtg_ir::CardFace>> = LazyLock::ne
     serde_json::from_str(OVERRIDES_JSON).expect("overrides.json must be a valid CardFace map")
 });
 
-/// Returns all overrides mapped from Oracle ID to IR CardFace.
 pub fn load_overrides() -> &'static HashMap<String, mtg_ir::CardFace> {
     &OVERRIDES_MAP
 }
 
-/// Returns an override CardFace for the given Oracle ID if one exists.
 pub fn get_override(oracle_id: &str) -> Option<mtg_ir::CardFace> {
     OVERRIDES_MAP.get(oracle_id).cloned()
 }
 
-/// Checks whether an override exists for the given Oracle ID.
 pub fn has_override(oracle_id: &str) -> bool {
     OVERRIDES_MAP.contains_key(oracle_id)
 }

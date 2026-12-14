@@ -11,10 +11,8 @@ function formatKeyword(kw: string): string {
   return kw.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 }
 
-/** One set of characteristics a permanent can enter with (rule 208.2b). */
 function formatCharacteristics(option: EnterCharacteristicOption): string {
   const parts: string[] = [`${String(option.power)}/${String(option.toughness)}`];
-  // An option without colors leaves the colors of the permanent as they are.
   parts.push(...option.colors);
   if (option.subtypes.length > 0) {
     parts.push(...option.subtypes.map(titleWord));
@@ -25,7 +23,6 @@ function formatCharacteristics(option: EnterCharacteristicOption): string {
   return parts.join(' ');
 }
 
-/** The name an option shows on its button. */
 export function namedOptionLabel(
   option: ChosenValue,
   playerNames: readonly string[],
@@ -57,7 +54,6 @@ export function namedOptionLabel(
   }
 }
 
-/** What the player does while the question is open, for the line above the pass button. */
 export function namedChoiceStatus(
   options: readonly ChosenValue[],
   choiceKind: NamedChoiceKind | null | undefined,
@@ -70,7 +66,6 @@ export function namedChoiceStatus(
   return `chooses ${what === 'a choice' ? 'a value' : what} for ${sourceName}`;
 }
 
-/** What the player is asked to choose, from the kind of choice or of the first option. */
 export function namedChoiceTitle(
   options: readonly ChosenValue[],
   choiceKind?: NamedChoiceKind | null,

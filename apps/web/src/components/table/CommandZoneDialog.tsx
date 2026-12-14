@@ -2,18 +2,13 @@ import type { ZoneId } from '../../generated/ZoneId';
 import { TableDialog } from './TableDialog';
 
 interface CommandZoneDialogProps {
-  /** The name of the commander. */
   cardName: string;
-  /** The zone the commander is in, or is about to go to from the battlefield or the stack. */
   zone: ZoneId;
-  /** Whether the seat always puts its commander into the command zone. */
   alwaysMove: boolean;
   onAlwaysMoveChange: (always: boolean) => void;
-  /** True puts the commander into the command zone. */
   onAnswer: (moveIt: boolean) => void;
 }
 
-/** The zone as it reads in "goes to ..." and "stays in ...", and the label of the other button. */
 function zoneWords(zone: ZoneId): { place: string; staying: string } {
   switch (zone.kind) {
     case 'hand':
@@ -29,10 +24,6 @@ function zoneWords(zone: ZoneId): { place: string; staying: string } {
   }
 }
 
-/**
- * Asks whether a commander goes to the command zone instead of a graveyard, exile, a hand or a
- * library (rules 903.9a and 903.9b).
- */
 export function CommandZoneDialog({
   cardName,
   zone,

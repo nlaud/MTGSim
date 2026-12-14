@@ -1,8 +1,3 @@
-//! The grammar, split by clause kind.
-//!
-//! Each module owns one kind of clause, so work on one kind stays in one place.
-//! `clause_module` names the module that owns a failing clause.
-
 pub mod condition;
 pub mod cost;
 pub mod effect;
@@ -21,7 +16,6 @@ pub use object_phrase::{parse_noun_phrase, parse_value, parse_value_expression};
 pub use sentence::{parse_line, try_parse_keyword_line};
 pub use stream::TokenStream;
 
-/// The grammar modules that own a kind of clause, as `parse-coverage --module` names them.
 pub const GRAMMAR_MODULES: &[&str] = &[
     "trigger",
     "condition",
@@ -33,8 +27,6 @@ pub const GRAMMAR_MODULES: &[&str] = &[
     "layout",
 ];
 
-/// Names the grammar module that owns a failing clause.
-/// The clause is the text the parser reports in `ParseError::Unparsed`.
 pub fn clause_module(clause: &str) -> &'static str {
     let lower = clause.trim().to_lowercase();
     if lower.starts_with("when") || lower.starts_with("whenever") || lower.starts_with("at ") {

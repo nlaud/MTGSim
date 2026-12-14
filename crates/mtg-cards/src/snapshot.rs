@@ -1,16 +1,11 @@
-//! Snapshot computation and verification for Oracle text to IR.
-
 use crate::db::CardDatabase;
 use crate::names::is_ignored_layout;
 use crate::support::SupportStatus;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
-/// The fields that hold a card name or a text. A meld card names its partner and the result,
-/// and a dungeon room holds the words of its ability.
 const NAME_KEYS: [&str; 5] = ["name", "description", "partner", "into", "text"];
 
-/// Empties every name and description in the tree, at any depth.
 fn strip_names(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
@@ -28,9 +23,6 @@ fn strip_names(value: &mut serde_json::Value) {
     }
 }
 
-/// Strips all card names and text descriptions from a card face IR node.
-///
-/// It works on the serialized form, so a new field with a name is covered without a change here.
 pub fn strip_card_face_text(face: &mut mtg_ir::CardFace) {
     face.ability_texts.clear();
     let mut value = serde_json::to_value(&*face).expect("a card face serializes");
@@ -38,16 +30,10 @@ pub fn strip_card_face_text(face: &mut mtg_ir::CardFace) {
     *face = serde_json::from_value(value).expect("a card face survives the round trip");
 }
 
-/// Computes the IR snapshot for every engine-supported card in the database.
-///
-/// Cards with ignored layouts or unsupported by the engine are excluded.
-/// Every name and description is cleared so that no copyrighted card names or Oracle text
-/// are stored in the snapshot.
 pub fn compute_ir_snapshot(
     conn: &Connection,
     db: &CardDatabase,
 ) -> Result<BTreeMap<String, Vec<mtg_ir::CardFace>>, rusqlite::Error> {
-    // Register type lines from distinct cards so subtype lookup succeeds
     let mut type_stmt = conn.prepare("SELECT DISTINCT type_line FROM cards")?;
     for tl in type_stmt
         .query_map([], |r| r.get::<_, String>(0))?

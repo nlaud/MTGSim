@@ -1,9 +1,6 @@
-//! Parser for mana cost strings.
-
 use crate::error::ParseError;
 use mtg_ir::mana::{ManaColor, ManaCost};
 
-/// Parses a mana cost string such as "{2}{G}{G}{G}", "{1}{R/G}", "{X}{R}" into a `ManaCost`.
 pub fn parse_mana_cost(input: &str) -> Result<Option<ManaCost>, ParseError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {

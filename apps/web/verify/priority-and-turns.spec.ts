@@ -66,7 +66,6 @@ test('the pass control: auto pass, full control, and the turn bar', async ({ pag
     bar,
   );
 
-  // With full control, each pass moves one step: the bar follows.
   await clip(
     page,
     FEATURE,

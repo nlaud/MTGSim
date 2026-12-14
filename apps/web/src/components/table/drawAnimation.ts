@@ -1,10 +1,7 @@
 import type { FullView } from '../../generated/FullView';
 
-/** How long a drawn card takes to fly from the library to the hand. */
 export const DRAW_FLIGHT_MS = 380;
-/** The gap between the starts of cards drawn together. */
 const DRAW_STAGGER_MS = 90;
-/** At most this many cards fly for one draw; a bigger draw still shows its first few. */
 const MAX_FLYING_CARDS = 5;
 
 export interface Draw {
@@ -16,10 +13,6 @@ function total(groups: readonly { qty: string }[]): bigint {
   return groups.reduce((sum, group) => sum + BigInt(group.qty), 0n);
 }
 
-/**
- * The cards each seat drew between two views: its library shrank and its hand grew by
- * at least as much. A mulligan shuffles the hand back first, so it shows no net draw.
- */
 export function findDraws(before: FullView, after: FullView): Draw[] {
   const draws: Draw[] = [];
   for (const player of after.players) {
@@ -37,12 +30,6 @@ export function findDraws(before: FullView, after: FullView): Draw[] {
   return draws;
 }
 
-/**
- * Flies drawn cards from each seat's library pile. A card drawn into the hand on screen
- * flies to its place there, face up, and the real card shows when it lands. A card drawn
- * by a seat whose hand is hidden flies face down into that seat's hand count.
- * `newKeys` lists the hand card keys each seat gained. Resolves when every card landed.
- */
 export async function flyDraws(draws: Draw[], newKeys: Record<number, string[]>): Promise<void> {
   const flights: Promise<void>[] = [];
   for (const draw of draws) {
@@ -78,10 +65,6 @@ export async function flyDraws(draws: Draw[], newKeys: Record<number, string[]>)
   await Promise.all(flights);
 }
 
-/**
- * A card that flies over the page. It hangs off the body, outside the table styles, so it
- * carries its own look: the image of the card it stands for, or a card back.
- */
 function flyingCard(box: DOMRect, image: HTMLImageElement | null): HTMLElement {
   const card = document.createElement('div');
   card.className = image ? 'flying-card' : 'flying-card flying-back';
@@ -102,7 +85,6 @@ function flyingCard(box: DOMRect, image: HTMLImageElement | null): HTMLElement {
   return card;
 }
 
-/** The new hand card waits hidden while a copy flies from the library into its place. */
 async function flyFaceUp(card: HTMLElement, from: DOMRect, delay: number): Promise<void> {
   const face = card.querySelector<HTMLElement>('.hand-card-face') ?? card;
   const to = face.getBoundingClientRect();
@@ -127,7 +109,6 @@ async function flyFaceUp(card: HTMLElement, from: DOMRect, delay: number): Promi
   }
 }
 
-/** A card back flies from the library into a hidden hand and fades as it arrives. */
 async function flyFaceDown(from: DOMRect, to: DOMRect, delay: number) {
   const clone = flyingCard(from, null);
   const dx = to.left + to.width / 2 - (from.left + from.width / 2);
@@ -145,7 +126,6 @@ async function flyFaceDown(from: DOMRect, to: DOMRect, delay: number) {
   }
 }
 
-/** Where each hand card shows now, by card key. */
 export function measureHand(): Map<string, number> {
   const lefts = new Map<string, number>();
   for (const el of document.querySelectorAll<HTMLElement>('.hand [data-card-key]')) {
@@ -157,10 +137,6 @@ export function measureHand(): Map<string, number> {
   return lefts;
 }
 
-/**
- * Slides the hand cards that stayed from where they showed before an update to their new
- * places, so the hand opens or closes smoothly when cards arrive or leave.
- */
 export function slideHand(before: Map<string, number>): void {
   for (const el of document.querySelectorAll<HTMLElement>('.hand [data-card-key]')) {
     const old = el.dataset.cardKey ? before.get(el.dataset.cardKey) : undefined;

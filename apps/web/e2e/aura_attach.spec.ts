@@ -38,7 +38,6 @@ test('an Aura entering without being cast asks on the table which permanent it e
     timeout: 10000,
   });
 
-  // Moving the Aura straight onto the battlefield without casting it asks what it enchants.
   await moveCard(page, CARD.rampart, 'hand', 'battlefield', me);
   await takeSeat(page, me);
 

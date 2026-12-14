@@ -16,7 +16,6 @@ test('an action the server refuses says why and leaves the game on the table', a
   });
   await takeSeat(page, me);
 
-  // No card has this id, so the server refuses to play it.
   await page.evaluate(() => {
     window.__sendDecision?.({ action: 'playLand', groupId: 999999 });
   });
@@ -25,6 +24,5 @@ test('an action the server refuses says why and leaves the game on the table', a
   await expect(page.locator('.table-screen')).toBeVisible();
   await takeScreenshot(page, 'refusal-notice.png');
 
-  // The message goes away by itself.
   await expect(notice).toHaveCount(0, { timeout: 10000 });
 });

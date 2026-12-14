@@ -4,16 +4,12 @@ import { createPortal } from 'react-dom';
 interface DecklistEditorProps {
   deckName: string;
   text: string;
-  /** The number of problems in the latest report, shown while the user types. */
   problemCount: number;
-  /** A 1-based decklist line to select when the editor opens. */
   selectLine: number | null;
   onChange: (text: string) => void;
-  /** Called when the editor closes: by the Save button, Escape or a click outside the window. */
   onClose: () => void;
 }
 
-/** The start and end offsets of a 1-based line in the text. */
 function lineRange(text: string, line: number): [number, number] {
   const lines = text.split('\n');
   let start = 0;
@@ -23,10 +19,6 @@ function lineRange(text: string, line: number): [number, number] {
   return [start, start + (lines[line - 1]?.length ?? 0)];
 }
 
-/**
- * A window in the middle of the screen to edit the decklist.
- * Every way of closing it saves, so the parent saves in `onClose`.
- */
 export function DecklistEditor({
   deckName,
   text,
@@ -37,10 +29,7 @@ export function DecklistEditor({
 }: DecklistEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const saveRef = useRef<HTMLButtonElement | null>(null);
-  // A click closes the window only when it both starts and ends outside it, so that a text
-  // selection that ends outside the window does not close it.
   const pressedOutsideRef = useRef(false);
-  // The text and line at the moment the editor opened.
   const [opening] = useState(() => ({ text, selectLine }));
 
   useEffect(() => {
@@ -52,7 +41,6 @@ export function DecklistEditor({
     if (opening.selectLine !== null) {
       const [start, end] = lineRange(opening.text, opening.selectLine);
       textarea.setSelectionRange(start, end);
-      // Scroll the selected line into view.
       const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 18;
       textarea.scrollTop = Math.max(0, (opening.selectLine - 3) * lineHeight);
     } else {
@@ -83,7 +71,6 @@ export function DecklistEditor({
             onClose();
             return;
           }
-          // Keep keyboard focus inside the window.
           if (e.key === 'Tab') {
             const focusable = [textareaRef.current, saveRef.current].filter(
               (el): el is HTMLTextAreaElement | HTMLButtonElement => el !== null,

@@ -1,5 +1,3 @@
-//! Choosing a party from among creatures a player controls (rule 700.8d).
-
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::GroupId;
@@ -9,19 +7,13 @@ use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
 use mtg_ir::card_type::CardType;
 
-/// The players who still choose a party and the creatures each one kept (rule 700.8d).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PartyState {
-    /// The seats that have not chosen yet, in turn order starting with the active player.
     pub waiting: Vec<usize>,
-    /// What each player chose, as the creatures that stay.
     pub chosen: Vec<(usize, Vec<GroupId>)>,
 }
 
 impl Game {
-    /// The creatures a player controls that have at least one party creature type, with the
-    /// types each one can fill (as positions in `PARTY_TYPES`) and how many such creatures a
-    /// group holds.
     pub(crate) fn party_candidates(&self, seat: usize) -> Vec<(GroupId, Vec<usize>, usize)> {
         let mut out = Vec::new();
         for group in &self.battlefield.groups {
@@ -51,8 +43,6 @@ impl Game {
         out
     }
 
-    /// Starts an effect where each player chooses a party and sacrifices the other creatures
-    /// they control (rule 700.8d). The active player chooses first.
     pub(crate) fn begin_party_choice(&mut self, context: &mut ResolutionContext) {
         let count = self.players.len();
         let waiting: Vec<usize> = (0..count)
@@ -66,7 +56,6 @@ impl Game {
         self.ask_next_party(context);
     }
 
-    /// Asks the next waiting player for their party, or sacrifices the rest once all chose.
     fn ask_next_party(&mut self, context: &mut ResolutionContext) {
         loop {
             let Some(state) = context.pending_party.as_mut() else {
@@ -87,7 +76,6 @@ impl Game {
             });
             return;
         }
-        // Everyone has chosen: each player sacrifices the creatures outside their party.
         let Some(state) = context.pending_party.take() else {
             return;
         };
@@ -123,8 +111,6 @@ impl Game {
         }
     }
 
-    /// A player names the creatures of their party (rule 700.8d): up to one creature for each
-    /// party type, each creature filling a slot of a type it has.
     pub(crate) fn apply_choose_party(
         &mut self,
         creatures: Vec<GroupId>,

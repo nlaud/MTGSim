@@ -36,7 +36,6 @@ describe('combatLinks', () => {
       new Map([[3, { defender: { kind: 'player', value: 1 } }]]),
       [picked],
     );
-    // Attacker 1 is blocked, so only its blockers point at it.
     expect(links).toEqual([
       { from: 2, to: { kind: 'group', id: 1 }, role: 'block', pending: false },
       { from: 5, to: { kind: 'player', seat: 1 }, role: 'attack', pending: false },
@@ -61,7 +60,6 @@ describe('combatLinks', () => {
     const pile = creature(1, 1, null, '3');
     const one = combatLinks([pile], new Map(), [block(4, '1', 1, '1')]);
     expect(one.filter((l) => l.role === 'attack')).toHaveLength(1);
-    // Four blockers on two of the three attackers leave one attacker unblocked.
     const two = combatLinks([pile], new Map(), [block(4, '4', 1, '2')]);
     expect(two.filter((l) => l.role === 'attack')).toHaveLength(1);
     const all = combatLinks([pile], new Map(), [block(4, '3', 1, '3')]);
@@ -88,12 +86,10 @@ describe('combatLinks', () => {
         { kind: 'group', id: 1, part: `blocked-${first.id.toString()}` },
       ],
     ]);
-    // Two of the three attackers are blocked; the joining block takes none of its own.
     expect(links.filter((l) => l.role === 'attack')).toHaveLength(1);
   });
 
   it('drops the arrow of a blocker whose attacker has left the battlefield', () => {
-    // The attacker died to first strike damage, and its blocker still names it.
     const links = combatLinks([creature(2, null, 9)], new Map(), []);
     expect(links).toEqual([]);
   });

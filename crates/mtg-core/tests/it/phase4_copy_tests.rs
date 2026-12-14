@@ -35,8 +35,6 @@ fn setup_game(catalog: Arc<SimpleCatalog>) -> Game {
     game
 }
 
-/// Rule 707.2: Copiable values include Layer 1 copy effects and face-down status,
-/// but ignore counters, anthems, and modifications in other layers.
 #[test]
 fn test_copiable_values_rule_707_2() {
     let mut cat = SimpleCatalog::new();
@@ -50,7 +48,6 @@ fn test_copiable_values_rule_707_2() {
             ..CardFace::default()
         },
     ));
-    // An anthem that gives +1/+1 to creatures (Layer 7c)
     cat.add(CardDef::from_face(
         "test-monument",
         CardFace {
@@ -72,7 +69,6 @@ fn test_copiable_values_rule_707_2() {
     let cat = Arc::new(cat);
     let mut game = setup_game(cat);
 
-    // Put monument and bear on the battlefield
     let mon_id = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-monument", PlayerId(0)),
@@ -83,24 +79,21 @@ fn test_copiable_values_rule_707_2() {
 
     let bear_id = game.gen_group_id();
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(0));
-    bear_state.counters.insert(CounterKind::P1P1, Qty::from(2)); // +2/+2 in counters
+    bear_state.counters.insert(CounterKind::P1P1, Qty::from(2));
     game.battlefield
         .insert(bear_state, Qty::ONE, false, bear_id);
     game.bump_characteristics_generation();
 
-    // Check full characteristics: 2/2 base + 1/1 anthem + 2/2 counters = 5/5
     let bear_group = game.battlefield.find(bear_id).unwrap();
     let chars = game.compute_characteristics(bear_group);
     assert_eq!(chars.power, Some(5));
     assert_eq!(chars.toughness, Some(5));
 
-    // Rule 707.2: Copiable values are ONLY Layer 1 (2/2 base, no counters, no anthem)
     let copiable = game.copiable_values_of(bear_id).expect("copiable values");
     assert_eq!(copiable.name, "Test Bear");
     assert_eq!(copiable.power, Some(2));
     assert_eq!(copiable.toughness, Some(2));
 
-    // Face-down creature: Rule 707.2 copiable values are 2/2 colorless with no name or types
     let fd_id = game.gen_group_id();
     let mut fd_state = ObjectState::new_card("test-bear", PlayerId(0));
     fd_state.face_down = true;
@@ -114,7 +107,6 @@ fn test_copiable_values_rule_707_2() {
     assert!(fd_copiable.colors.is_empty());
 }
 
-/// "Create a token that's a copy of target creature, except it has haste"
 #[test]
 fn test_create_token_copy_with_exceptions() {
     let mut cat = SimpleCatalog::new();
@@ -158,7 +150,6 @@ fn test_create_token_copy_with_exceptions() {
         targ_id,
     );
 
-    // Cast and resolve duplication targeting the gargoyle
     let spell_id = game.gen_group_id();
     let mut spell_state = ObjectState::new_card("test-duplication", PlayerId(0));
     spell_state.targets = vec![TargetChoice::Object(targ_id)];
@@ -167,7 +158,6 @@ fn test_create_token_copy_with_exceptions() {
 
     game.resolve_top_of_stack();
 
-    // Verify token was created: batch of 3 in ONE pile!
     let tokens: Vec<&Group> = game
         .battlefield
         .groups
@@ -188,7 +178,6 @@ fn test_create_token_copy_with_exceptions() {
     );
 }
 
-/// "You may have this enter as a copy of any creature on the battlefield" (Clone / Rule 707)
 #[test]
 fn test_enters_as_copy_clone() {
     let mut cat = SimpleCatalog::new();
@@ -230,7 +219,6 @@ fn test_enters_as_copy_clone() {
     let cat = Arc::new(cat);
     let mut game = setup_game(cat);
 
-    // Battlefield has a Colossus
     let col_id = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-colossus", PlayerId(1)),
@@ -239,14 +227,12 @@ fn test_enters_as_copy_clone() {
         col_id,
     );
 
-    // Seat 0 casts Mimic
     let mimic_stack_id = game.gen_group_id();
     let mimic_state = ObjectState::new_card("test-mimic", PlayerId(0));
     game.stack
         .push_top(Group::new(mimic_stack_id, Qty::ONE, mimic_state));
 
     game.resolve_top_of_stack();
-    // The mimic's controller chooses what it copies (rule 614.12).
     match game.pending_request.clone() {
         Some(DecisionRequest::ChooseCopy { candidates, .. }) => {
             assert_eq!(candidates, vec![col_id]);
@@ -258,7 +244,6 @@ fn test_enters_as_copy_clone() {
     })
     .expect("choose copy");
 
-    // Mimic entered and copied Colossus
     let mimic_bf: Vec<&Group> = game
         .battlefield
         .groups
@@ -281,7 +266,6 @@ fn test_enters_as_copy_clone() {
     assert_eq!(chars.controller, 0, "Mimic controller is seat 0");
 }
 
-/// "Copy target instant or sorcery spell. You may choose new targets for the copy"
 #[test]
 fn test_copy_spell_on_stack() {
     let mut cat = SimpleCatalog::new();
@@ -319,22 +303,18 @@ fn test_copy_spell_on_stack() {
     let cat = Arc::new(cat);
     let mut game = setup_game(cat);
 
-    // Seat 0 casts shock targeting seat 1
     let shock_id = game.gen_group_id();
     let mut shock_state = ObjectState::new_card("test-shock", PlayerId(0));
     shock_state.targets = vec![TargetChoice::Player(PlayerId(1))];
     game.stack
         .push_top(Group::new(shock_id, Qty::ONE, shock_state));
 
-    // Seat 0 casts echo targeting the shock on the stack
     let echo_id = game.gen_group_id();
     let mut echo_state = ObjectState::new_card("test-echo", PlayerId(0));
     echo_state.targets = vec![TargetChoice::Object(shock_id)];
     game.stack
         .push_top(Group::new(echo_id, Qty::ONE, echo_state));
 
-    // Resolve echo: creates a copy of shock on top of stack, and its controller may choose
-    // new targets for the copy (rule 707.10c). Keeping the target is a choice too.
     game.resolve_top_of_stack();
     assert!(matches!(
         game.pending_request,
@@ -354,11 +334,9 @@ fn test_copy_spell_on_stack() {
     assert!(top.state.is_copy, "Top spell is a copy");
     assert_eq!(top.state.targets, vec![TargetChoice::Player(PlayerId(1))]);
 
-    // Resolve copy of shock: deals 3 damage to seat 1
     game.resolve_top_of_stack();
     assert_eq!(game.players[1].life, Qty::from(17));
     assert_eq!(game.stack.runs.len(), 1, "Only original shock remains");
-    // Rule 704.5e: Copy of spell ceased to exist, not in graveyard
     assert_eq!(
         game.players[0]
             .graveyard
@@ -376,11 +354,9 @@ fn test_copy_spell_on_stack() {
         "Copy did not enter graveyard"
     );
 
-    // Resolve original shock: deals another 3 damage to seat 1
     game.resolve_top_of_stack();
     assert_eq!(game.players[1].life, Qty::from(14));
     assert!(game.stack.runs.is_empty());
-    // Original shock is in graveyard
     assert_eq!(
         game.players[0]
             .graveyard
@@ -399,7 +375,6 @@ fn test_copy_spell_on_stack() {
     );
 }
 
-/// "Copy target activated or triggered ability. You may choose new targets for the copy"
 #[test]
 fn test_copy_ability_on_stack() {
     let mut cat = SimpleCatalog::new();
@@ -422,7 +397,6 @@ fn test_copy_ability_on_stack() {
     let cat = Arc::new(cat);
     let mut game = setup_game(cat);
 
-    // Put a triggered ability on the stack: gain 5 life
     let ab_id = game.gen_group_id();
     let ability = mtg_core::object::AbilityOnStack {
         source_group_id: GroupId(10),
@@ -449,7 +423,6 @@ fn test_copy_ability_on_stack() {
         ObjectState::new_ability(ability, PlayerId(0)),
     ));
 
-    // Cast and resolve resonator targeting the ability on the stack
     let res_id = game.gen_group_id();
     let mut res_state = ObjectState::new_card("test-resonator", PlayerId(0));
     res_state.targets = vec![TargetChoice::Object(ab_id)];
@@ -457,21 +430,16 @@ fn test_copy_ability_on_stack() {
 
     game.resolve_top_of_stack();
 
-    // Stack now has two ability instances
     assert_eq!(game.stack.runs.len(), 2);
 
-    // Resolve first ability: +5 life
     game.resolve_top_of_stack();
     assert_eq!(game.players[0].life, Qty::from(25));
 
-    // Resolve second ability: +5 life (total 30)
     game.resolve_top_of_stack();
     assert_eq!(game.players[0].life, Qty::from(30));
     assert!(game.stack.runs.is_empty());
 }
 
-/// M6 requirement: Copying a creature K times in one effect creates exactly one counted pile
-/// of K tokens (not K individual groups).
 #[test]
 fn test_copy_creature_k_times_makes_one_counted_pile() {
     let mut cat = SimpleCatalog::new();
@@ -521,9 +489,6 @@ fn test_copy_creature_k_times_makes_one_counted_pile() {
 
     game.resolve_top_of_stack();
 
-    // Verify battlefield groups:
-    // 1 original bear (qty 1)
-    // 1 token copy group with qty 5 (one counted pile!)
     let token_groups: Vec<_> = game
         .battlefield
         .groups
@@ -544,8 +509,6 @@ fn test_copy_creature_k_times_makes_one_counted_pile() {
     assert_eq!(chars.toughness, Some(2));
 }
 
-/// Rules 707.2 and 613.2: a copy shows the art of what it copied, and when a later copy effect
-/// applies, the art of that one. With no copy effect it shows its own art again.
 #[test]
 fn test_copy_shows_art_of_latest_copy_effect() {
     use mtg_core::ContinuousEffectRecord;
@@ -634,7 +597,6 @@ fn test_copy_shows_art_of_latest_copy_effect() {
         face: 0,
     };
     assert_eq!(art_in_view(&game), Some(card("test-colossus")));
-    // The full view (the Sandbox) carries the same art source.
     let full_art = game
         .full_view()
         .battlefield
@@ -642,7 +604,6 @@ fn test_copy_shows_art_of_latest_copy_effect() {
         .find(|g| g.id == mimic)
         .and_then(|g| g.state.art_source.clone());
     assert_eq!(full_art, Some(card("test-colossus")));
-    // The original shows its own art, so the view says nothing extra.
     assert_eq!(
         game.seat_view(0)
             .battlefield
@@ -652,7 +613,6 @@ fn test_copy_shows_art_of_latest_copy_effect() {
         None
     );
 
-    // A second copy effect with a later timestamp wins.
     let values = game.copiable_values_of(bear).expect("bear values");
     let effect_id = game.gen_effect_id();
     let timestamp = game.gen_timestamp();
@@ -674,20 +634,17 @@ fn test_copy_shows_art_of_latest_copy_effect() {
     game.bump_characteristics_generation();
     assert_eq!(art_in_view(&game), Some(card("test-bear")));
 
-    // A copy of the copy shows what the copy shows.
     assert_eq!(
         game.art_source_of_object(mimic),
         Some(card("test-bear")),
         "a copy of the mimic copies the bear art"
     );
 
-    // With no copy effect left, the permanent shows its own art again.
     game.continuous_effects.clear();
     game.bump_characteristics_generation();
     assert_eq!(art_in_view(&game), None);
     assert_eq!(game.art_source_of_object(mimic), Some(card("test-mimic")));
 
-    // A face-down permanent shows no copied art.
     game.continuous_effects.push(ContinuousEffectRecord {
         id: effect_id,
         timestamp,

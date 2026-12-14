@@ -15,7 +15,6 @@ describe('imageQueue', () => {
     expect(grants[MAX_IMAGE_LOADS]).toHaveBeenCalledOnce();
     expect(grants[MAX_IMAGE_LOADS + 1]).not.toHaveBeenCalled();
 
-    // A failed image frees its slot too.
     imageSettled('/img/1');
     expect(grants[MAX_IMAGE_LOADS + 1]).toHaveBeenCalledOnce();
   });
@@ -29,7 +28,6 @@ describe('imageQueue', () => {
 
     const others = Array.from({ length: MAX_IMAGE_LOADS }, () => vi.fn());
     others.forEach((grant, i) => requestImage(`/img/o${i.toString()}`, grant));
-    // The copy took no slot, so all but one of the others got one.
     expect(others.filter((g) => g.mock.calls.length > 0)).toHaveLength(MAX_IMAGE_LOADS - 1);
   });
 
@@ -50,7 +48,6 @@ describe('imageQueue', () => {
     for (const src of srcs) {
       requestImage(src, () => granted.push(src));
     }
-    // Settle the loading images, last requested first, until every request was granted.
     for (let round = 0; round < srcs.length && granted.length < srcs.length; round++) {
       for (const src of [...granted].reverse()) {
         imageSettled(src);

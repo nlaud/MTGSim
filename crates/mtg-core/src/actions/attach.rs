@@ -1,5 +1,3 @@
-//! Attach and unattach (rule 701.3).
-
 use crate::game::Game;
 use crate::object::TargetChoice;
 use crate::qty::Qty;
@@ -26,14 +24,12 @@ impl Game {
                     .as_ref()
                     .map(|s| s.old_group_id)
                     .unwrap_or(context.source);
-                // Rule 301.6: a Fortification attaches to a land, other attachments to a creature.
                 let fortification = self.battlefield.find(source_gid).is_some_and(|g| {
                     self.compute_characteristics(g)
                         .subtypes
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Fortification"))
                 });
-                // Rule 301.5c: an Equipment that is also a creature cannot equip a creature.
                 let creature_equipment = !fortification
                     && self.battlefield.find(source_gid).is_some_and(|g| {
                         self.compute_characteristics(g)
@@ -55,7 +51,6 @@ impl Game {
         }
     }
 
-    /// Attaches the token that the effect before created to the chosen target.
     pub(crate) fn action_attach_created_token(
         &mut self,
         eff: &Effect,

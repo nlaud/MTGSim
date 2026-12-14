@@ -4,10 +4,6 @@ import { povSelect, seedDeck, syncCards } from './table_helpers';
 
 const DECK = 'Follow Decision Deck';
 
-/**
- * The full view of each decision reaches the table later than the seat views, as on a busy
- * machine. Each message keeps its order, only later than the table waits for it.
- */
 async function delayFullView(page: Page, ms: number) {
   await page.routeWebSocket(/view=full/, (ws) => {
     const server = ws.connectToServer();
@@ -45,8 +41,6 @@ test('the view follows the seat that decides, also when the full view arrives la
     await expect(keep).toBeVisible();
     await keep.click();
   }
-  // Auto pass carries play to Seat 1's Main 1, where it can play a land, and the view goes
-  // there even though Seat 2 was on view.
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
     timeout: 15000,
   });

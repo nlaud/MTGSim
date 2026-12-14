@@ -1,9 +1,3 @@
-//! Keyword abilities (rule 702), one file per keyword.
-//!
-//! Adding a keyword adds one file here, one `mod` line and one `pub use` line below.
-//! The `pub use` lines are the registration table: the rest of the engine asks
-//! `crate::keywords` and never names a keyword file.
-
 mod deathtouch;
 mod first_strike;
 mod flying;

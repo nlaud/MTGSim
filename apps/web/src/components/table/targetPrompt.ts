@@ -20,7 +20,6 @@ interface FilterParts {
 
 type WordFilter = Extract<Filter, string>;
 
-/** The words for each filter without a value, and where they go around the noun. */
 const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   selfRef: ['suffixes', 'this permanent'],
   attachedToSelf: ['suffixes', 'attached to this'],
@@ -90,15 +89,12 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
   }
 }
 
-/** Says what a filter picks, such as "creature controlled by Seat 2". */
 export function describeFilter(filter: Filter, names: readonly string[] = []): string {
   const parts: FilterParts = { nouns: [], adjectives: [], suffixes: [] };
   collect(filter, names, parts);
-  // "Creature token", not "token creature".
   const last = (noun: string) => (noun === 'token' || noun === 'commander' ? 1 : 0);
   const nouns = [...parts.nouns].sort((a, b) => last(a) - last(b));
   const noun = nouns.length > 0 ? nouns.join(' ') : 'permanent';
-  // A named player says more than "an opponent", so the second leaves.
   const named = parts.suffixes.some((s) => s.startsWith('controlled by '));
   const suffixes = named
     ? parts.suffixes.filter((s) => s !== 'an opponent controls')
@@ -106,7 +102,6 @@ export function describeFilter(filter: Filter, names: readonly string[] = []): s
   return [...parts.adjectives, noun, ...suffixes].join(' ');
 }
 
-/** Says what one target slot of a spell or ability can be. */
 export function describeTargetFilter(filter: TargetFilter, names: readonly string[] = []): string {
   if (filter === 'anyTarget') return 'any target';
   if (filter === 'player') return 'a player';
@@ -124,18 +119,11 @@ export function describeTargetFilter(filter: TargetFilter, names: readonly strin
 }
 
 export interface TargetPromptOptions {
-  /**
-   * The name of the spell or ability that gets new targets, when the question is not about its
-   * first ones (rules 115.7 and 707.10c).
-   */
   retargets?: string | null;
-  /** Whether the target this slot has now may stay. */
   keepable?: boolean;
-  /** The player whose spell or ability an opponent picks targets for (rules 601.7 and 602.3). */
   askedFor?: string | null;
 }
 
-/** The text that asks for target number `index` (counting from 0) of a list of target slots. */
 export function targetPromptText(
   specs: readonly TargetSpec[],
   index: number,
@@ -151,7 +139,6 @@ export function targetPromptText(
   return keepable ? `${text}. Choose the current target to keep it` : text;
 }
 
-/** The text that asks for the next target of a request, after `chosen` targets. */
 export function targetRequestText(
   request: Extract<DecisionRequest, { kind: 'chooseTargets' }>,
   chosen: number,
@@ -167,11 +154,6 @@ export function targetRequestText(
   });
 }
 
-/**
- * The number of the use of the word "target" that each slot answers. A spell that asks for
- * "two target creatures" gives two slots that carry a count of 2, and they answer one use
- * together (rule 601.2c).
- */
 export function targetSlotGroups(specs: readonly TargetSpec[]): number[] {
   const groups: number[] = [];
   let group = 0;
@@ -185,18 +167,10 @@ export function targetSlotGroups(specs: readonly TargetSpec[]): number[] {
   return groups;
 }
 
-/** How many objects a pile holds. A pile the table does not know counts as one object. */
 export type PileSize = (id: GroupId) => number;
 
 const onePerPile: PileSize = () => 1;
 
-/**
- * What the player may choose for slot `index` once the earlier slots hold `chosen`: the legal
- * choices of the slot, without what other slots of the same use of the word "target" already
- * hold (rule 601.2c). A pile of equal objects holds that many objects, so one use of the word
- * may choose it once for each object in it. A different use of the word may choose the same
- * object again.
- */
 export function slotChoices(
   specs: readonly TargetSpec[],
   legalChoices: readonly (readonly TargetChoice[])[],
@@ -212,11 +186,6 @@ export function slotChoices(
   });
 }
 
-/**
- * Adds to `chosen` every following slot of a copy's new targets that has only one choice. The
- * copy keeps its current target there (rule 707.10c), so the player is not asked about it.
- * Other questions about targets are asked slot by slot.
- */
 export function keepSingleChoices(
   specs: readonly TargetSpec[],
   legalChoices: readonly (readonly TargetChoice[])[],

@@ -1,7 +1,3 @@
-//! Invented cards for Commander tests and multiplayer formats.
-//! Includes partner commanders, partner-with pairs, background commanders and enchantments,
-//! planeswalker commanders, companions, 3-color commanders, and basic lands.
-
 fn commander_card(
     base_url: &str,
     number: u32,
@@ -63,7 +59,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
         commander_card(base_url, number, name, mana_cost, type_line, text, extra)
     };
     vec![
-        // 101. Synthetic Island (Basic Land)
         card(
             101,
             "Synthetic Island",
@@ -72,7 +67,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
             "({T}: Add {U}.)",
             serde_json::json!({ "color_identity": ["U"] }),
         ),
-        // 102. Synthetic Swamp (Basic Land)
         card(
             102,
             "Synthetic Swamp",
@@ -81,7 +75,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
             "({T}: Add {B}.)",
             serde_json::json!({ "color_identity": ["B"] }),
         ),
-        // 103. Synthetic Wastes (Basic Land)
         card(
             103,
             "Synthetic Wastes",
@@ -90,7 +83,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
             "{T}: Add {C}.",
             serde_json::json!({ "color_identity": [] }),
         ),
-        // 104. Synthetic Partner Alpha (Red partner)
         card(
             104,
             "Synthetic Partner Alpha",
@@ -106,7 +98,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Partner"]
             }),
         ),
-        // 105. Synthetic Partner Beta (Blue partner)
         card(
             105,
             "Synthetic Partner Beta",
@@ -122,7 +113,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Partner"]
             }),
         ),
-        // 106. Synthetic Bonded Sol (Partner with Synthetic Bonded Luna)
         card(
             106,
             "Synthetic Bonded Sol",
@@ -138,7 +128,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Partner with"]
             }),
         ),
-        // 107. Synthetic Bonded Luna (Partner with Synthetic Bonded Sol)
         card(
             107,
             "Synthetic Bonded Luna",
@@ -154,7 +143,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Partner with"]
             }),
         ),
-        // 108. Synthetic Lantern Warden (Choose a Background commander)
         card(
             108,
             "Synthetic Lantern Warden",
@@ -170,7 +158,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Choose a Background"]
             }),
         ),
-        // 109. Synthetic Hearth Upbringing (Background enchantment)
         card(
             109,
             "Synthetic Hearth Upbringing",
@@ -183,7 +170,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "color_identity": ["W"]
             }),
         ),
-        // 110. Synthetic Mind Weaver (Planeswalker can be your commander)
         card(
             110,
             "Synthetic Mind Weaver",
@@ -197,7 +183,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "color_identity": ["U"]
             }),
         ),
-        // 111. Synthetic Companion Lurker (Companion creature)
         card(
             111,
             "Synthetic Companion Lurker",
@@ -213,7 +198,6 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Companion"]
             }),
         ),
-        // 112. Synthetic Triarch Sovereign (3-color commander)
         card(
             112,
             "Synthetic Triarch Sovereign",
@@ -232,10 +216,8 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
     ]
 }
 
-/// Returns four distinct, fully legal 100-card Commander decklists for E2E multiplayer testing.
 pub fn four_invented_commander_decks() -> [String; 4] {
     [
-        // Deck 1: Solo 3-color Commander (G, W, U)
         concat!(
             "Commander\n",
             "1 Synthetic Triarch Sovereign\n",
@@ -245,7 +227,6 @@ pub fn four_invented_commander_decks() -> [String; 4] {
             "33 Synthetic Forest\n"
         )
         .to_string(),
-        // Deck 2: Partner Commanders (R, U)
         concat!(
             "Commander\n",
             "1 Synthetic Partner Alpha\n",
@@ -255,7 +236,6 @@ pub fn four_invented_commander_decks() -> [String; 4] {
             "49 Synthetic Island\n"
         )
         .to_string(),
-        // Deck 3: Partner with Commanders (W, B)
         concat!(
             "Commander\n",
             "1 Synthetic Bonded Sol\n",
@@ -265,7 +245,6 @@ pub fn four_invented_commander_decks() -> [String; 4] {
             "49 Synthetic Swamp\n"
         )
         .to_string(),
-        // Deck 4: Choose a Background Commander (G, W)
         concat!(
             "Commander\n",
             "1 Synthetic Lantern Warden\n",

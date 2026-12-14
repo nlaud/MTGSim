@@ -1,12 +1,3 @@
-//! Batch resolution: resolve K identical stack objects in one step when the
-//! result is provably the same as K single steps.
-//!
-//! The stack keeps identical objects in one counted run. Resolving the whole
-//! run at once is only allowed when every effect is in an order-independent
-//! class and no trigger or replacement effect could see the difference
-//! between one batch and K single steps. Otherwise the engine splits one
-//! object off the run and resolves it alone (see `Game::prepare_top_of_stack`).
-
 use crate::game::Game;
 use crate::object::{Group, ObjectKind, TargetChoice};
 use mtg_ir::Ability;
@@ -15,7 +6,6 @@ use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{CounterKind, ObjRef, Value};
 use mtg_ir::trigger::{EventPattern, Trigger, TriggeredAbility};
 
-/// Effect classes that are order-independent and safe for batch resolution.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BatchClass {
     GainLife,
@@ -28,7 +18,6 @@ pub enum BatchClass {
     AddMana,
 }
 
-/// A value that does not change while copies of one object resolve.
 fn value_is_static(v: &Value) -> bool {
     match v {
         Value::Fixed(_) | Value::X => true,
@@ -39,13 +28,10 @@ fn value_is_static(v: &Value) -> bool {
     }
 }
 
-/// Returns the batch class of an effect, or `None` when the effect has to
-/// resolve one object at a time.
 pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchClass> {
     match eff {
         Effect::GainLife { amount, .. } if value_is_static(amount) => Some(BatchClass::GainLife),
         Effect::LoseLife { amount, .. } if value_is_static(amount) => Some(BatchClass::LoseLife),
-        // Damage to a creature could kill it between two copies, so only players count.
         Effect::DealDamage { target, amount }
             if value_is_static(amount)
                 && match target {
@@ -61,7 +47,6 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         Effect::CreateToken { count, .. } if value_is_static(count) => {
             Some(BatchClass::CreateToken)
         }
-        // Minus counters could kill the target between two copies.
         Effect::PutCounters {
             target: Affected::Target(_) | Affected::Ref(ObjRef::Source | ObjRef::Triggering),
             counter,
@@ -69,7 +54,6 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         } if value_is_static(count) && *counter != CounterKind::M1M1 => {
             Some(BatchClass::PutCounters)
         }
-        // Less toughness could kill the creature between two copies.
         Effect::ContinuousMod {
             affected: Affected::Ref(ObjRef::Source | ObjRef::Triggering),
             toughness_mod: 0..,
@@ -88,7 +72,6 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
     }
 }
 
-/// Whether a trigger pattern watches the events an effect class produces.
 fn pattern_watches(pattern: &EventPattern, class: BatchClass) -> bool {
     match class {
         BatchClass::GainLife => matches!(pattern, EventPattern::LifeGained { .. }),
@@ -107,7 +90,6 @@ fn pattern_watches(pattern: &EventPattern, class: BatchClass) -> bool {
     }
 }
 
-/// Whether a triggered ability could notice the difference between a batch and single steps.
 fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
     if ta.limit.is_some() || ta.intervening_if.is_some() {
         return true;
@@ -119,8 +101,6 @@ fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
     }
 }
 
-/// The effects a stack object runs when it resolves, or `None` for an object that is
-/// never batched (an Aura, or an object the catalog does not know).
 fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
     match &group.state.kind {
         ObjectKind::Ability(ab) => Some(ab.effects.clone()),
@@ -145,19 +125,11 @@ fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
     }
 }
 
-/// Returns `true` when the top run of `qty` identical objects may resolve in one step.
-///
-/// A run of one always can. A larger run needs every effect in an order-independent class
-/// and no watcher that would see a difference: a trigger that watches the events the effects
-/// make, a trigger with a limit, an intervening "if" or a state condition, a delayed or
-/// granted trigger of any such kind, or any replacement or prevention effect.
 pub fn can_batch_resolve(game: &Game, group: &Group) -> bool {
     group.qty <= crate::qty::Qty::ONE || can_batch_effects(game, group)
 }
 
-/// Whether the effects of a run of identical objects are the same in one step as one by one.
 pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
-    // Each "you may" ability asks its controller on its own.
     if let ObjectKind::Ability(ab) = &group.state.kind
         && matches!(&ab.ability, Some(Ability::Triggered(ta)) if ta.optional)
     {
@@ -174,7 +146,6 @@ pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
         }
     }
 
-    // A library that runs dry mid-batch loses at a different moment than K single steps.
     for eff in &effects {
         if let Effect::Draw { count, player } = eff {
             let per = match count {

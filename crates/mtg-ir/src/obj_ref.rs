@@ -9,33 +9,26 @@ use serde::{Deserialize, Serialize};
 pub enum ObjRef {
     /// The i-th chosen target of the spell or ability.
     Target(usize),
-    /// The object that is the source of the spell or ability.
     Source,
     /// The set of objects that step `step` of the same ability acted on (e.g. "destroyed this way", "it").
     Result(usize),
-    /// The object that triggered the ability ("it", "that creature").
     Triggering,
     /// The object that granted the ability, when the granted ability names it (rule 201.5a).
     Granter,
 }
 
-/// Identifies a player or set of players referenced in an ability.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum PlayerRef {
     /// The controller of the ability or spell.
     You,
-    /// The controller of the referenced object(s).
     Controller(ObjRef),
-    /// The owner of the referenced object(s).
     Owner(ObjRef),
     /// A chosen target player ("target player", "target opponent"). The effect owns the target
     /// slot, so a spell that names two players has two effects.
     Target(crate::target::TargetSpec),
-    /// Every player matching a filter.
     Each(Filter),
-    /// The player that triggered the ability.
     TriggeringPlayer,
     /// The defending player of an attacking creature: the player it attacks, the controller of
     /// the planeswalker or the protector of the battle it attacks. After the creature leaves
@@ -43,8 +36,6 @@ pub enum PlayerRef {
     DefendingPlayer(ObjRef),
 }
 
-/// Kinds of counters on objects (rule 122).
-///
 /// It travels as a text, so it can be the key of a map: "p1P1", "stun" and so on, and
 /// "keyword:flying" for a keyword counter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ts_rs::TS)]
@@ -85,7 +76,6 @@ pub enum CounterKind {
     Keyword(crate::keyword::KeywordId),
 }
 
-/// The shape of a counter kind on the wire, before it is folded into a text.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum CounterKindWire {
@@ -185,7 +175,6 @@ impl<'de> Deserialize<'de> for CounterKind {
 }
 
 impl CounterKind {
-    /// The kind a counter name in a scenario file or card text stands for.
     pub fn from_name(name: &str) -> Option<Self> {
         let name = name.trim().to_lowercase();
         Some(match name.as_str() {
@@ -210,7 +199,6 @@ impl CounterKind {
     }
 }
 
-/// Measurable characteristics or properties of an object.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -233,7 +221,6 @@ pub enum ObjProperty {
     BaseToughness,
 }
 
-/// Comparison operators for property filters.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]
@@ -259,32 +246,27 @@ impl Cmp {
     }
 }
 
-/// A value evaluated dynamically during resolution.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Value {
-    /// A fixed counted quantity.
     Fixed(Qty),
-    /// The variable X value paid or specified.
     X,
     /// An amount carried by the triggering event (e.g. "that much damage", "that many").
     EventAmount,
     /// A property of an object (summed if multiple objects).
-    Property { of: ObjRef, prop: ObjProperty },
-    /// The number of objects in the referenced set.
+    Property {
+        of: ObjRef,
+        prop: ObjProperty,
+    },
     Count(ObjRef),
     /// The number of spells cast this turn by all players, not counting the object that asks.
     OtherSpellsCastThisTurn,
-    /// The number of objects matching a filter.
     CountMatching(Filter),
-    /// Arithmetic sum of two values.
     Sum(Box<Value>, Box<Value>),
-    /// Arithmetic product of two values.
     Product(Box<Value>, Box<Value>),
     /// Arithmetic difference of two values (lhs - rhs).
     Difference(Box<Value>, Box<Value>),
-    /// The greatest power among the permanents matching a filter.
     GreatestPower(Filter),
     /// The greatest number of cards one of these players has drawn this turn.
     CardsDrawnThisTurn(PlayerRef),

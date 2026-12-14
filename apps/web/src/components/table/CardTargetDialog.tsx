@@ -5,32 +5,21 @@ import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
 export interface CardTargetOption {
-  /** The group id of the card that can be targeted. */
   id: number;
   name: string;
   imageUrl?: string | null | undefined;
-  /** Says where the card is, such as whose graveyard, when its name alone does not tell. */
   detail?: string;
 }
 
 export interface CardTargetDialogProps {
-  /** The cards in graveyards or other hidden-from-the-board places that can be chosen. */
   options: CardTargetOption[];
-  /** Says what the spell or ability asks for. */
   prompt: string;
-  /** The spell or ability that asks for the target, and its rules text. */
   ability?: AskerText | undefined;
-  /** The cards that are the current targets of a copy, which choosing again leaves unchanged. */
   current?: readonly number[] | undefined;
   onConfirm: (id: number) => void;
-  /** Present only when the engine lets the player undo the cast or activation. */
   onCancel?: (() => void) | undefined;
 }
 
-/**
- * Asks for a target that is a card outside the battlefield, such as one in a graveyard, which
- * has no tile to click on the table (rule 115.1). The game waits for the answer.
- */
 export function CardTargetDialog({
   options,
   prompt,

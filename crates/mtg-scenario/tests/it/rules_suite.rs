@@ -50,7 +50,6 @@ fn run_all_rules() {
         result.failures.join("\n\n")
     );
 
-    // Verify that every rule marked 'tested' in manifest.toml has a test file naming it
     let manifest_path = rules_dir.join("manifest.toml");
     if manifest_path.exists() {
         let manifest_content = fs::read_to_string(&manifest_path).expect("read manifest.toml");

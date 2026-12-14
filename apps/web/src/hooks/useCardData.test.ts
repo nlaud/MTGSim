@@ -31,7 +31,6 @@ describe('useCardData', () => {
   });
 
   it('keeps one status request open at a time while an update runs', async () => {
-    // The first answer says that an update runs. The next answer does not arrive until released.
     let release: (status: CardStatusResponse) => void = () => undefined;
     const status = vi
       .spyOn(api, 'fetchCardStatus')
@@ -50,19 +49,16 @@ describe('useCardData', () => {
     });
     expect(status).toHaveBeenCalledTimes(1);
 
-    // The first poll starts after the interval and then waits for its answer.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });
     expect(status).toHaveBeenCalledTimes(2);
 
-    // A slow answer does not start more requests in the meantime.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(status).toHaveBeenCalledTimes(2);
 
-    // After the answer, the next poll follows one interval later.
     await act(async () => {
       release(updating);
       await vi.advanceTimersByTimeAsync(800);

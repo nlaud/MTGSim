@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Magic zone classifications (rule 400).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
 )]

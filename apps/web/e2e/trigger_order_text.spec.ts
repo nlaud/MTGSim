@@ -42,7 +42,6 @@ test.describe('Ordering simultaneous triggers', () => {
       'When Synthetic Twinflame enters, draw a card and you gain 3 life.',
     );
 
-    // Long texts wrap inside the dialog.
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
     for (let i = 0; i < 2; i++) {

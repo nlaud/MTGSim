@@ -11,7 +11,6 @@ import { getGroupCardInfo, zoomUrls } from './types';
 interface LibraryGraveyardPilesProps {
   seatName: string;
   libraryCount: Qty;
-  /** The revealed top card of the library, when an effect reveals it (rule 401.5). */
   libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
@@ -33,7 +32,6 @@ export function LibraryGraveyardPiles({
   const [gyOpen, setGyOpen] = useState(false);
   const [gyPos, setGyPos] = useState<{ right: number; top: number }>({ right: 0, top: 0 });
 
-  // The list floats at the left of the pile, kept inside the window.
   const toggleGy = (pile: HTMLElement) => {
     const rect = pile.getBoundingClientRect();
     setGyPos({
@@ -43,7 +41,6 @@ export function LibraryGraveyardPiles({
     setGyOpen((open) => !open);
   };
 
-  // The first group of a graveyard is its top card.
   const topGroup = graveyard.length > 0 ? graveyard[0] : null;
   const topInfo = topGroup ? getGroupCardInfo(topGroup, cardCache) : null;
   const topZoomSrcs = topInfo ? zoomUrls(topInfo) : [];
@@ -74,7 +71,6 @@ export function LibraryGraveyardPiles({
 
   return (
     <div className="zones">
-      {/* Library Pile */}
       <div
         className="zone library-zone"
         title={`${seatName}'s library: ${formatCards(libraryCount)}`}
@@ -114,7 +110,6 @@ export function LibraryGraveyardPiles({
         <span>Library {formatQty(libraryCount)}</span>
       </div>
 
-      {/* Graveyard Pile */}
       <div
         className="zone graveyard-zone"
         data-zoom={topDisplayUrl ?? undefined}
@@ -156,7 +151,6 @@ export function LibraryGraveyardPiles({
         </div>
         <span>Graveyard {formatQty(totalGyCount)}</span>
 
-        {/* Graveyard List Popup */}
         {gyOpen && (
           <div
             className="gy-list"

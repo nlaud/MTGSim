@@ -17,31 +17,19 @@ const COLOR_LETTER: Record<string, string> = {
   green: 'G',
 };
 
-/** How many card names the search lists at once. */
 const SUGGESTION_LIMIT = 15;
 
 interface NamedChoiceDialogProps {
   options: ChosenValue[];
-  /** The name of the permanent that asks, whose other abilities refer to the choice. */
   sourceName?: string | undefined;
-  /** The ability that asks, with its rules text. */
   ability?: AskerText | undefined;
   playerNames: readonly string[];
-  /** The words of a choice between words, in the order of the options (rule 607.2f). */
   words?: readonly string[] | undefined;
-  /** Set when the answer can be typed: a card name or a creature type. */
   choiceKind?: NamedChoiceKind | null;
-  /** Why the server refused the last answer. */
   errorMessage?: string | null;
-  /** `name` is a typed answer; without it, `choice` is the place of an option. */
   onChoose: (choice: number, name?: string) => void;
 }
 
-/**
- * Asks for a value that a permanent chooses (rules 607.2d, 201.4, 205.3e, 208.2b).
- * None of these values has a tile on the table, so it is picked here.
- * The game waits for the answer, so the dialog has no cancel.
- */
 export function NamedChoiceDialog({
   options,
   sourceName,
@@ -52,7 +40,6 @@ export function NamedChoiceDialog({
   errorMessage = null,
   onChoose,
 }: NamedChoiceDialogProps) {
-  // A refusal is about the answer that was sent, so it goes away once the player types again.
   const [answered, setAnswered] = useState<string | null>(null);
   const shownError = errorMessage === answered ? null : errorMessage;
   const choose = (choice: number, name?: string) => {
@@ -110,11 +97,6 @@ export function NamedChoiceDialog({
   );
 }
 
-/**
- * A search field for a card name (rule 201.4), with the names of the card database that the
- * choice accepts. A typed name can be sent as it is, and the server refuses one that is not a
- * card name.
- */
 function CardNameSearch({
   filter,
   refused,
@@ -132,7 +114,6 @@ function CardNameSearch({
     cards: [],
   });
   const trimmed = query.trim();
-  // The filter is compared by its content: a new view brings a new object with the same filter.
   const filterText = filter === null ? null : JSON.stringify(filter);
 
   useEffect(() => {
@@ -206,7 +187,6 @@ function CardNameSearch({
   );
 }
 
-/** The creature types (rule 205.3e), narrowed by what is typed. */
 function CreatureTypeSearch({
   options,
   onChoose,
@@ -219,7 +199,6 @@ function CreatureTypeSearch({
   const shown = options
     .map((option, index) => ({ index, label: namedOptionLabel(option, []) }))
     .filter((entry) => entry.label.toLowerCase().includes(typed));
-  // Enter picks the type that was typed in full, or the only one left.
   const picked =
     shown.find((entry) => entry.label.toLowerCase() === typed) ??
     (shown.length === 1 ? shown[0] : undefined);

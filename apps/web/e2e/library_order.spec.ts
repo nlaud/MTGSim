@@ -44,7 +44,6 @@ test('two cards put on the library together are arranged by clicking them in ord
   await takeSeat(page, me);
 
   await clickHandCard(page, 'Synthetic Reshelf');
-  // Each target is a card in the graveyard, chosen in a dialog of its own.
   const targets = page.locator('.card-target-dialog');
   for (const name of ['Synthetic Squire', 'Synthetic Spiritcaller']) {
     await expect(targets).toBeVisible({ timeout: 10000 });
@@ -52,7 +51,6 @@ test('two cards put on the library together are arranged by clicking them in ord
     await targets.getByRole('button', { name: /^Choose/ }).click();
   }
   const dialog = page.locator('.library-order-dialog');
-  // Both players pass with the spell on the stack, so it resolves.
   await passOnce(page);
   await sendDecision(page, { action: 'passPriority' }, true);
   await expect(dialog).toBeVisible({ timeout: 10000 });

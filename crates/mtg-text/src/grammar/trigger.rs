@@ -1,5 +1,3 @@
-//! Parser for trigger conditions: "when", "whenever" and "at" abilities.
-
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::condition::parse_condition;
@@ -8,8 +6,6 @@ use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 
-/// What a "deals damage" trigger says the damage goes to: "to an opponent", "to a player or
-/// planeswalker", "to a player". No "to" means any recipient.
 pub(crate) fn parse_damage_target_filter(
     stream: &mut TokenStream,
 ) -> mtg_ir::trigger::DamageTargetFilter {
@@ -47,7 +43,6 @@ pub(crate) fn parse_damage_target_filter(
     DamageTargetFilter::Any
 }
 
-/// Matches the words in order, or leaves the stream where it was.
 fn match_words(stream: &mut TokenStream, words: &[&str]) -> bool {
     let cp = stream.checkpoint();
     for w in words {
@@ -59,8 +54,6 @@ fn match_words(stream: &mut TokenStream, words: &[&str]) -> bool {
     true
 }
 
-/// Matches "leaves the battlefield" or "leave the battlefield" (rule 603.6c). Another zone,
-/// such as "leaves your graveyard", does not match, and the stream stays where it was.
 pub(crate) fn match_leaves_the_battlefield(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if (stream.match_word("leaves") || stream.match_word("leave"))
@@ -73,9 +66,6 @@ pub(crate) fn match_leaves_the_battlefield(stream: &mut TokenStream) -> bool {
     false
 }
 
-/// "When you control no <things>," or "Whenever you have N or less life,": a trigger that
-/// fires while a game state is true, not when an event happens (rule 603.8). The comma is left
-/// for the caller.
 fn parse_state_trigger_head(stream: &mut TokenStream) -> Option<TriggerAst> {
     let cp = stream.checkpoint();
     if stream.match_word("when") || stream.match_word("whenever") {
@@ -95,7 +85,6 @@ fn parse_state_trigger_head(stream: &mut TokenStream) -> Option<TriggerAst> {
     None
 }
 
-/// Reads the "from a permanent" that may follow "becomes unattached".
 fn skip_unattached_from(stream: &mut TokenStream) {
     let cp = stream.checkpoint();
     if stream.match_word("from") && parse_noun_phrase(stream).is_ok() {
@@ -104,7 +93,6 @@ fn skip_unattached_from(stream: &mut TokenStream) {
     stream.restore(cp);
 }
 
-/// "When a player loses the game," and its variants for you or an opponent (rule 603.9).
 fn parse_loses_game_head(stream: &mut TokenStream) -> Option<TriggerAst> {
     use mtg_ir::trigger::PlayerFilter;
     let cp = stream.checkpoint();
@@ -129,7 +117,6 @@ fn parse_loses_game_head(stream: &mut TokenStream) -> Option<TriggerAst> {
     stream.restore(cp);
     None
 }
-/// Runs `f` and puts the stream back where it was when `f` says no.
 fn attempt(stream: &mut TokenStream, f: impl FnOnce(&mut TokenStream) -> bool) -> bool {
     let cp = stream.checkpoint();
     if f(stream) {
@@ -140,7 +127,6 @@ fn attempt(stream: &mut TokenStream, f: impl FnOnce(&mut TokenStream) -> bool) -
     }
 }
 
-/// "becomes level N" after "this Class" (rule 717.2).
 fn class_level_trigger(stream: &mut TokenStream) -> Option<u32> {
     let cp = stream.checkpoint();
     if stream.match_word("becomes") && stream.match_word("level") {
@@ -153,8 +139,6 @@ fn class_level_trigger(stream: &mut TokenStream) -> Option<u32> {
     None
 }
 
-/// "is put into a graveyard from the battlefield" (rule 700.4 says what dies means for a creature,
-/// and this wording covers any permanent).
 pub(crate) fn match_put_into_graveyard_from_battlefield(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if (stream.match_word("is") || stream.match_word("are"))
@@ -172,8 +156,6 @@ pub(crate) fn match_put_into_graveyard_from_battlefield(stream: &mut TokenStream
     false
 }
 
-/// "one or more +1/+1 counters are put on <object>", "a +1/+1 counter is put on <object>" and
-/// "the third +1/+1 counter is put on <object>" (rules 122.6 and 122.7).
 fn parse_counter_put_event(stream: &mut TokenStream) -> Option<EventPatternAst> {
     let cp = stream.checkpoint();
     let mut nth = None;
@@ -233,7 +215,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         return Ok(None);
     };
 
-    // A state trigger: "When you control no creatures, ..." (rule 603.8).
     let state_trigger = parse_state_trigger_head(stream).or_else(|| parse_loses_game_head(stream));
     let first_word = if state_trigger.is_some() {
         "@state".to_string()
@@ -245,12 +226,10 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         "@state" => state_trigger.expect("state trigger"),
         "when" => {
             stream.next();
-            // "you unlock this door" and "you fully unlock this Room" (rules 709.5h, 709.5i)
             let cp_unlock = stream.checkpoint();
             let mut unlock_trigger = None;
             if stream.match_word("you") {
                 let fully = stream.match_word("fully");
-                // "this Room" is the card itself, and "this door" one half of it.
                 if stream.match_word("unlock")
                     && (stream.match_exact_token(&Token::SelfRef)
                         || (stream.match_word("this") && stream.match_word("door")))
@@ -268,8 +247,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
             if let Some(trigger) = unlock_trigger {
                 trigger
             } else if cast_self {
-                // "When you cast this spell": it works while the spell is on the stack
-                // (rule 113.6k).
                 TriggerAst::When(EventPatternAst::SpellCast {
                     filter: NounPhraseAst::self_ref(),
                     caster: mtg_ir::trigger::PlayerFilter::You,
@@ -287,7 +264,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 TriggerAst::When(EventPatternAst::ControlLost { filter: np })
             } else {
                 stream.restore(cp_control);
-                // Check for "~ enters the battlefield" or "~ enters"
                 if stream.match_exact_token(&Token::SelfRef) {
                     if let Some(level) = class_level_trigger(stream) {
                         TriggerAst::When(EventPatternAst::ClassLevelUp { level: Some(level) })
@@ -511,7 +487,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 && stream.match_word("of")
                 && stream.match_word("turn")
             {
-                // The old wording of "at the beginning of the end step" (rule 513.1a).
                 TriggerAst::At {
                     step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
                     whose: mtg_ir::trigger::PlayerFilter::Any,
@@ -532,20 +507,16 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         _ => return Ok(None),
     };
 
-    // Separating comma
     if !stream.match_exact_token(&Token::Comma) {
         return Ok(None);
     }
 
-    // Intervening "if" check
     let mut intervening_if = None;
     if stream.match_word("if") {
         intervening_if = Some(parse_condition(stream)?);
         let _ = stream.match_exact_token(&Token::Comma);
     }
 
-    // Optional "you may" or "<subject> may" (except "you may pay <cost> any number of times",
-    // where paying 0 times is already how the player declines).
     let cp_opt = stream.checkpoint();
     let optional = if stream.match_word("you") && stream.match_word("may") {
         let cp_pay = stream.checkpoint();
@@ -577,7 +548,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         }
     };
 
-    // Parse effect sentences
     let mut sentences = Vec::new();
     let mut limit = None;
 
@@ -593,7 +563,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
             break;
         }
 
-        // Check for limit: "This ability triggers only once each turn."
         let cp_limit = stream.checkpoint();
         if stream.match_word("this")
             && stream.match_word("ability")
@@ -615,7 +584,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         }
         stream.restore(cp_limit);
 
-        // Rule 603.1a: "This ability can't be countered."
         let cp_cant = stream.checkpoint();
         if stream.match_word("this")
             && stream.match_word("ability")
@@ -648,8 +616,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
     if sentences.is_empty() {
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
-    // One flag covers every effect of the ability, so "you may" over several sentences would
-    // make the later sentences optional too.
     if optional && sentences.len() > 1 {
         return Err(ParseError::Unparsed(
             "\"may\" over several sentences".to_string(),
@@ -668,7 +634,6 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
 fn parse_whenever_body(
     stream: &mut TokenStream,
 ) -> Result<Option<(EventPatternAst, bool)>, ParseError> {
-    // Counters being put on an object (rules 122.6 and 122.7).
     if let Some(pattern) = parse_counter_put_event(stream) {
         return Ok(Some((pattern, false)));
     }
@@ -683,7 +648,6 @@ fn parse_whenever_body(
         }
     };
 
-    // "damage that would be dealt to you is prevented" (rule 615.13)
     let cp_prevented = stream.checkpoint();
     if stream.match_word("damage")
         && stream.match_word("that")
@@ -719,7 +683,6 @@ fn parse_whenever_body(
                 filter: NounPhraseAst::self_ref(),
             }
         } else if stream.match_word("blocks") {
-            // "blocks a creature" fires once for each attacker it blocks (rule 509.3b).
             let cp_attacker = stream.checkpoint();
             let attacker = match parse_noun_phrase(stream) {
                 Ok(np) => Some(np),
@@ -743,7 +706,6 @@ fn parse_whenever_body(
             }
         } else if stream.match_word("becomes") {
             if stream.match_word("blocked") {
-                // "becomes blocked by a creature" fires once for each blocker (509.3d).
                 let mut count = None;
                 let blocker = if stream.match_word("by") {
                     let cp_count = stream.checkpoint();
@@ -881,7 +843,6 @@ fn parse_whenever_body(
             return Ok(None);
         }
     } else if match_words(stream, &["you're"]) || match_words(stream, &["you", "are"]) {
-        // "Whenever you're attacked" (rule 508.3b).
         if stream.match_word("attacked") {
             EventPatternAst::AttackDeclared {
                 attacker: mtg_ir::trigger::PlayerFilter::Any,
@@ -897,8 +858,6 @@ fn parse_whenever_body(
         }
     } else if stream.match_word("you") {
         if stream.match_word("attack") {
-            // "Whenever you attack" (508.3d), "Whenever you attack a player" and
-            // "Whenever you attack an opponent" (508.3e).
             let defender = if stream.match_word("an") && stream.match_word("opponent") {
                 Some(mtg_ir::trigger::PlayerFilter::Opponent)
             } else if stream.match_word("a") && stream.match_word("player") {
@@ -940,7 +899,6 @@ fn parse_whenever_body(
                 if stream.match_word("your") && stream.match_word("graveyard") {
                     from_zone = Some(mtg_ir::zone::ZoneKind::Graveyard);
                 } else {
-                    // The failed match above used up "your", so read the zone again.
                     stream.restore(cp_zone);
                     if (stream.match_word("your") || stream.match_word("the"))
                         && stream.match_word("command")
@@ -1084,7 +1042,6 @@ fn parse_whenever_body(
                 }
             }
         } else if stream.match_word("create") || stream.match_word("creates") {
-            // "a token": a token of any kind, which a permanent filter matches.
             let cp_token = stream.checkpoint();
             let np = if stream.match_word("a") && stream.match_word("token") {
                 NounPhraseAst {

@@ -4,7 +4,6 @@ import { expect, test } from './fixtures';
 import { seedDeck, syncCards } from './table_helpers';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
-/** Decks of invented cards whose creatures attack, so the seats finish in different places. */
 const DECKS = [
   { slug: 'run-pod-bears', name: 'Run Pod Bears', creature: 'Synthetic Bear' },
   { slug: 'run-pod-tramplers', name: 'Run Pod Tramplers', creature: 'Synthetic Trampler' },
@@ -19,7 +18,6 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, name) });
 };
 
-/** Deletes a run left by an earlier test run, after it stops playing. */
 async function removeRun(request: APIRequestContext, name: string) {
   await request.post(`/api/runs/${name}/stop`);
   for (let i = 0; i < 100; i++) {
@@ -29,7 +27,6 @@ async function removeRun(request: APIRequestContext, name: string) {
   }
 }
 
-/** Fills the Start a run form with the three decks, one of them played by the random bot. */
 async function fillRun(page: Page, name: string, games: number) {
   const form = page.getByRole('region', { name: 'Start a run' });
   for (const deck of DECKS) {
@@ -78,8 +75,6 @@ test.describe('Runs started from the Replays screen', () => {
       await expect(decks.getByRole('columnheader', { name: place, exact: true })).toBeVisible();
     }
     await expect(decks.locator('tbody tr')).toHaveCount(3);
-    // Each deck plays every game, so its places add up to 12, and its average place lies
-    // between 1 and 3. Games that end with a winner put some seats in second place.
     let seconds = 0;
     for (const row of await decks.locator('tbody tr').all()) {
       const cells = row.locator('td');
@@ -102,7 +97,6 @@ test.describe('Runs started from the Replays screen', () => {
     );
     await shot(page, 'run-start-02-stats.png');
 
-    // A matchup row opens the games of that pair of decks.
     const first = matchups.locator('tbody tr').first();
     const pairGames = (await first.locator('td').nth(2).textContent()) ?? '';
     await first.getByRole('button', { name: /^Games of / }).click();
@@ -111,7 +105,6 @@ test.describe('Runs started from the Replays screen', () => {
     await expect(page.locator('.pager-count')).toContainText(`of ${pairGames} games`);
     await expect(page.locator('tr[data-game]').first().locator('td[data-seat="2"]')).toBeVisible();
 
-    // A click on the title renames the run. A name the server refuses keeps the old one.
     await page.getByRole('tab', { name: 'Statistics' }).click();
     const title = page.getByTitle('Rename run');
     await title.click();
@@ -128,7 +121,6 @@ test.describe('Runs started from the Replays screen', () => {
     await expect(page.locator('.replay-error')).toHaveCount(0);
     await shot(page, 'run-start-06-renamed.png');
 
-    // The run is deleted from its page.
     page.once('dialog', (dialog) => {
       expect(dialog.message()).toBe(
         `Delete the run "${RENAMED_RUN}" and its 12 replays? This cannot be undone.`,
@@ -151,7 +143,6 @@ test.describe('Runs started from the Replays screen', () => {
     await expect(progress).toContainText('of 1,000,000 games');
     await shot(page, 'run-start-03-progress.png');
 
-    // While it plays, the list shows it with its progress and a Stop button, not Delete.
     await page.getByRole('button', { name: 'All runs' }).click();
     const row = page.locator(`tr[data-run="${STOP_RUN}"]`);
     await expect(row.getByText('Playing')).toBeVisible();
@@ -166,7 +157,6 @@ test.describe('Runs started from the Replays screen', () => {
     );
     await shot(page, 'run-start-04-stopped.png');
 
-    // Deleting asks first: a dismissed dialog keeps the run.
     await page.getByRole('button', { name: 'All runs' }).click();
     page.once('dialog', (dialog) => void dialog.dismiss());
     await row.getByRole('button', { name: `Delete ${STOP_RUN}` }).click();
@@ -196,7 +186,6 @@ test.describe('Runs started from the Replays screen', () => {
       'true',
       { timeout: 90_000 },
     );
-    // Three entries in pods of 2: the two bear copies meet in a third of the games.
     const mirror = page.locator(`tr[data-matchup="${bears.slug}|${bears.slug}"]`);
     await expect(mirror.getByText('Mirror')).toBeVisible();
     await expect(mirror.getByText('plays first')).toBeVisible();

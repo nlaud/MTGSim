@@ -1,20 +1,14 @@
-//! Audits every card the parser marks supported: renders its IR back into canonical text and
-//! compares it with the normalized Oracle text, clause by clause. The report goes to the
-//! terminal only.
-
 use mtg_cards::is_ignored_layout;
 use mtg_text::audit::{Mismatch, MismatchKind, audit_face, render_face};
 use rusqlite::{Connection, OpenFlags};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// One audited face that the parser accepted and that has mismatches.
 struct Finding {
     card: String,
     mismatches: Vec<Mismatch>,
 }
 
-/// The totals and findings of one audit run.
 pub struct AuditReport {
     pub faces: usize,
     pub supported: usize,
@@ -28,7 +22,6 @@ impl AuditReport {
     }
 }
 
-/// The patterns of a mismatch: one per missing or extra word.
 fn patterns(m: &Mismatch) -> Vec<String> {
     let kind = match m.kind {
         MismatchKind::Missing => "missing",
@@ -107,7 +100,6 @@ fn register_subtypes(conn: &Connection) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs the audit over every face in the database.
 pub fn evaluate_audit(conn: &Connection) -> anyhow::Result<AuditReport> {
     register_subtypes(conn)?;
     let faces = load_faces(conn)?;

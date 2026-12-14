@@ -3,7 +3,6 @@ use serde::de::{self, Deserializer};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 
-/// A compact decision representation where consecutive PassPriority decisions are run-length encoded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompactDecision {
     PassPriority(u32),
@@ -65,7 +64,6 @@ impl<'de> Deserialize<'de> for CompactDecision {
     }
 }
 
-/// Compresses a slice of decisions by grouping consecutive PassPriority decisions into counts.
 pub fn compress_decisions(decisions: &[Decision]) -> Vec<CompactDecision> {
     let mut compact = Vec::new();
     let mut pass_count = 0u32;
@@ -86,7 +84,6 @@ pub fn compress_decisions(decisions: &[Decision]) -> Vec<CompactDecision> {
     compact
 }
 
-/// Expands compact decisions back into standard decisions.
 pub fn expand_decisions(compact: &[CompactDecision]) -> Vec<Decision> {
     let mut decisions = Vec::new();
     for item in compact {
@@ -104,7 +101,6 @@ pub fn expand_decisions(compact: &[CompactDecision]) -> Vec<Decision> {
     decisions
 }
 
-/// Compact representation of a complete ReplayFile for .mtgr storage.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompactReplayFile {
@@ -189,32 +185,26 @@ mod tests {
 
     #[test]
     fn test_compact_decision_json_representations() {
-        // {"action":"passPriority","count":5}
         let json1 = r#"{"action":"passPriority","count":5}"#;
         let d1: CompactDecision = serde_json::from_str(json1).expect("parse json1");
         assert_eq!(d1, CompactDecision::PassPriority(5));
 
-        // {"type":"passPriority","count":5}
         let json1b = r#"{"type":"passPriority","count":5}"#;
         let d1b: CompactDecision = serde_json::from_str(json1b).expect("parse json1b");
         assert_eq!(d1b, CompactDecision::PassPriority(5));
 
-        // {"passPriority":3}
         let json2 = r#"{"passPriority":3}"#;
         let d2: CompactDecision = serde_json::from_str(json2).expect("parse json2");
         assert_eq!(d2, CompactDecision::PassPriority(3));
 
-        // integer count
         let json3 = "7";
         let d3: CompactDecision = serde_json::from_str(json3).expect("parse json3");
         assert_eq!(d3, CompactDecision::PassPriority(7));
 
-        // {"action":"passPriority"} defaults to count 1
         let json4 = r#"{"action":"passPriority"}"#;
         let d4: CompactDecision = serde_json::from_str(json4).expect("parse json4");
         assert_eq!(d4, CompactDecision::PassPriority(1));
 
-        // Keep
         let json5 = r#"{"action":"keep"}"#;
         let d5: CompactDecision = serde_json::from_str(json5).expect("parse json5");
         assert_eq!(d5, CompactDecision::Decision(Decision::Keep));

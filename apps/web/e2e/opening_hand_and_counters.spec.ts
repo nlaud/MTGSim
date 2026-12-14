@@ -32,7 +32,6 @@ test('player clicks an opening-hand card on the table to begin with it on the ba
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
-  // Both seats keep their hands, then the starting player gets opening-hand actions.
   for (let i = 0; i < 4; i++) {
     const keep = page.getByRole('button', { name: 'Keep', exact: true });
     const other = page.locator('.pass-switch');
@@ -46,7 +45,6 @@ test('player clicks an opening-hand card on the table to begin with it on the ba
     await page.waitForTimeout(150);
   }
 
-  // Wait for the starting player's opening-hand prompt (switch to waiting seat if needed).
   for (let i = 0; i < 10; i++) {
     if ((await page.locator('.hand .hand-card.opening-action').count()) > 0) break;
     const other = page.locator('.pass-switch');
@@ -81,17 +79,14 @@ test('seat headers show poison, energy and experience counter badges', async ({ 
   });
   await takeSeat(page, me);
 
-  // Give the opponent 5 poison counters.
   await clickHandCard(page, 'Synthetic Venom');
   await page.locator(`#seat-${opp.toString()} .who`).click();
   await passOnce(page);
-  // Venom must leave the stack first: the next spell cannot be cast while it is there.
   const oppHeader = page.locator(`#seat-${opp.toString()} .who`);
   await expect(oppHeader.locator('.counter-badge.counter-poison')).toContainText('5/10', {
     timeout: 10000,
   });
 
-  // Give the viewer 3 energy and 2 experience counters.
   await clickHandCard(page, 'Synthetic Beacon');
   await passOnce(page);
 

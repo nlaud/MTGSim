@@ -1,5 +1,3 @@
-//! Opening hands and mulligans (rule 103.5).
-
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest};
 use crate::game::*;
@@ -254,8 +252,6 @@ impl Game {
         }
     }
 
-    /// Exiles the opening hand and draws that many cards any time a mulligan could be taken
-    /// (rule 103.5b). Does not count as taking a mulligan; the seat still decides Keep/Mulligan.
     pub(crate) fn apply_mulligan_exile_and_draw(
         &mut self,
         card_id: GroupId,
@@ -298,8 +294,6 @@ impl Game {
         Ok(())
     }
 
-    /// Performs an opening-hand action after mulligans complete, or finishes them when `None`
-    /// (rules 103.6, 103.6a, 103.6b).
     pub(crate) fn apply_opening_hand_action(
         &mut self,
         card_id: Option<GroupId>,
@@ -469,8 +463,6 @@ impl Game {
             }
         }
 
-        // Opening-hand actions after mulligans complete, starting with the starting player
-        // (rules 101.4e, 103.6).
         for i in 0..player_count {
             let seat = (self.starting_player + i) % player_count;
             if !self.players[seat].lost && !self.players[seat].opening_hand_done {
@@ -485,13 +477,10 @@ impl Game {
             }
         }
 
-        // Revealed opening-hand cards remain revealed only until the first turn begins (103.6b).
         for p in &mut self.players {
             p.revealed_opening_cards.clear();
         }
         self.stage = GameStage::Play;
-        // Just before the first untap step, a restart puts its cards onto the battlefield
-        // (rule 728.4).
         self.put_restart_cards_onto_battlefield();
         self.turn_number = 1;
         self.active_player = self.starting_player;

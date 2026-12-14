@@ -8,20 +8,16 @@ import { TableDialog } from './TableDialog';
 
 interface DamageAssignDialogProps {
   choices: DamageChoice[];
-  /** The name of a creature on the battlefield. */
   nameOf: (id: GroupId) => string;
-  /** The name of the player an attacker attacks. */
   playerName: (seat: number) => string;
   onConfirm: (assignments: DamageAssignment[]) => void;
 }
 
-/** Some copies of a blocker that each take the same damage, as the player typed them. */
 interface Row {
   copies: string;
   each: string;
 }
 
-/** One attacker's division as the player types it. */
 interface Draft {
   blockers: Row[][];
   player: string;
@@ -36,13 +32,11 @@ function draftOf(choice: DamageChoice): Draft {
   };
 }
 
-/** A whole number of damage that fits the engine, or null. */
 function parseDamage(text: string): number | null {
   const n = parseCount(text);
   return n !== null && n <= 1_000_000_000n ? Number(n) : null;
 }
 
-/** What is wrong with a division, or null when it follows the rules. */
 function problemOf(choice: DamageChoice, draft: Draft, attacker: string): string | null {
   let total = 0n;
   let allLethal = true;
@@ -90,13 +84,6 @@ function assignmentOf(choice: DamageChoice, draft: Draft): DamageAssignment {
   };
 }
 
-/**
- * Asks the attacking player how each attacker that has a choice divides its combat damage
- * (rules 510.1c and 702.19b): among the creatures blocking it, and with trample the player.
- * Each attacker of a pile divides its damage the same way among its own share of the
- * blockers, and the copies of one blocking pile can take different amounts. It starts from
- * the game's suggestion: lethal damage to each blocker in the order they blocked.
- */
 export function DamageAssignDialog({
   choices,
   nameOf,

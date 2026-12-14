@@ -38,7 +38,6 @@ test('a card exiled to pay for a creature comes back with its ability', async ({
     page.getByText(`Seat ${(me + 1).toString()} chooses cards to exile to cast Synthetic Ghast`),
   ).toBeVisible();
 
-  // The cast can be given up while the cost is chosen.
   await dialog.getByRole('button', { name: /Cancel/ }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => countCard(page, 'graveyard', me, CARD.cub)).toBe(1);

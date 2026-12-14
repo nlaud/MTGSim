@@ -67,7 +67,6 @@ describe('FaceChoiceDialog', () => {
     const option = screen.getByRole('radio', { name: /Face down/ });
     expect(option.querySelector('.face-option-printed')).toHaveTextContent('{3}');
     expect(option.querySelector('.face-option-cost')).toHaveTextContent('{3}{2}');
-    // A cost that nothing changes shows once.
     const plain = screen.getAllByRole('radio').find((r) => !r.textContent.includes('Face down'));
     expect(plain?.querySelector('.face-option-printed')).toBeNull();
   });

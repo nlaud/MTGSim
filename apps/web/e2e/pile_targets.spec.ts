@@ -18,7 +18,6 @@ import {
 
 const DECK = 'Pile Targets Deck';
 
-/** The Forests of a seat, as tapped and untapped counts. */
 async function forests(page: Parameters<typeof currentView>[0]) {
   const view = (await currentView(page)) as SeatView;
   const mine = view.battlefield.filter(
@@ -48,7 +47,6 @@ test('two targets of one kind can be two lands of one pile', async ({ page }) =>
   await takeSeat(page, me);
   await enableFullControl(page, me);
 
-  // Tap the three Forests for mana, so they are one pile of tapped lands.
   const pile = await findGroup(page, 'battlefield', me, CARD.forest);
   await sendDecision(page, {
     action: 'activateAbility',
@@ -59,19 +57,15 @@ test('two targets of one kind can be two lands of one pile', async ({ page }) =>
   });
   await expect.poll(() => forests(page)).toEqual({ tapped: 3, untapped: 0 });
 
-  // Cast the planeswalker and let it resolve.
   await clickHandCard(page, 'Synthetic Groundskeeper');
   await passOnce(page);
   const walker = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Groundskeeper' });
   await expect(walker).toBeVisible({ timeout: 10000 });
 
-  // +1: Untap two target lands. Both targets come from the one pile of Forests.
-  // Its one loyalty ability starts at the click.
   await walker.click();
   await expect(page.locator('.pass-status')).toHaveText(/Choose target/);
   const forestTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Forest' });
   await forestTile.first().click();
-  // The pile still holds a land that no target has taken, so it stays a legal choice.
   await expect(page.locator('.pass-status')).toHaveText(/Choose target/);
   await takeScreenshot(page, 'pile-targets-second-pick.png');
   await forestTile.first().click();

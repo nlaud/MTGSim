@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -14,20 +14,16 @@ import { castNotes } from './castNotes';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
-  /** The rules text of the abilities on the stack. */
   texts?: StackText[] | undefined;
-  /** The permanents, so an ability shows the art of the permanent it comes from. */
   battlefield?: (GroupView | Group)[] | undefined;
   tokenArt?: Record<string, string | null> | undefined;
   cardCache: Record<string, CardDetail>;
   playerNames: string[];
   onHoverEntry?: ((group: (GroupView | Group) | null) => void) | undefined;
-  /** Stack entries that the spell or ability being cast may target, such as for a counterspell. */
   legalTargetIds?: GroupId[] | undefined;
   onTargetEntry?: ((group: GroupView | Group) => void) | undefined;
 }
 
-/** Names what a stack entry targets on the stack, for its tooltip. */
 function stackTargetsTitle(
   group: GroupView | Group,
   stack: (GroupView | Group)[],
@@ -52,23 +48,22 @@ export function StackPanel({
   legalTargetIds = [],
   onTargetEntry,
 }: StackPanelProps) {
-  // The game lists the stack top first (index 0 resolves next), as the panel shows it.
   const topFirst = stack;
   const targetNames = (group: GroupView | Group) => stackTargetsTitle(group, stack, cardCache);
 
-  // Entries that target other entries, such as a counterspell and the spell it counters.
-  const onStack = new Set(stack.map((g) => g.id));
-  const links = stack.flatMap((g) =>
-    g.state.targets
-      .filter((t) => t.kind === 'object' && onStack.has(t.value))
-      .map((t) => ({ from: g.id, to: t.value })),
-  );
+  const links = useMemo(() => {
+    const onStack = new Set(stack.map((g) => g.id));
+    return stack.flatMap((g) =>
+      g.state.targets
+        .filter((t) => t.kind === 'object' && onStack.has(t.value))
+        .map((t) => ({ from: g.id, to: t.value })),
+    );
+  }, [stack]);
   const listRef = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<{ key: string; d: string }[]>([]);
-  const linkKey = links.map((l) => `${l.from.toString()}>${l.to.toString()}`).join(',');
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (!list || linkKey === '') {
+    if (!list || links.length === 0) {
       setPaths([]);
       return;
     }
@@ -95,9 +90,7 @@ export function StackPanel({
     return () => {
       observer.disconnect();
     };
-    // linkKey stands for the links, which are rebuilt on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkKey]);
+  }, [links]);
 
   return (
     <div className="stack-panel">
@@ -109,7 +102,6 @@ export function StackPanel({
           {links.length > 0 && (
             <svg className="stack-links" aria-hidden="true">
               <defs>
-                {/* The head keeps its size whatever the line width, and its tip is the end. */}
                 <marker
                   id="stack-link-head"
                   markerUnits="userSpaceOnUse"
@@ -145,7 +137,6 @@ export function StackPanel({
 
             const sourceCardId = abilityData?.sourceCardId;
             const sourceCard = sourceCardId ? cardCache[sourceCardId] : null;
-            // The engine names the source of every ability, also one that a rule creates.
             const entryText = texts.find((entry) => entry.groupId === group.id);
             const sourceName = sourceCard?.name ?? entryText?.sourceName ?? null;
 
@@ -154,8 +145,6 @@ export function StackPanel({
               playerNames[group.state.controller] ??
               `Seat ${(group.state.controller + 1).toString()}`;
 
-            // An ability of a permanent shows the name and art that permanent has now, which are the
-            // copied ones for a copy.
             const sourcePermanent = abilityData
               ? battlefield.find((g) => g.id === abilityData.sourceGroupId)
               : undefined;
@@ -167,7 +156,6 @@ export function StackPanel({
               sourceInfo?.printingId ?? sourceCard?.defaultPrintingId ?? info.printingId;
             const artFace = sourceInfo?.printingId ? (sourceInfo.faceIndex ?? 0) : 0;
             const artUrl = printingId ? cardImageUrl(printingId, artFace, 'art') : null;
-            // An ability that a rule creates, such as the one of the monarch, has no card to show.
             const hasCard = !abilityData || sourceCard != null || sourcePermanent !== undefined;
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);

@@ -72,7 +72,6 @@ async function seedCommanderDeck(request: APIRequestContext, name: string, text:
 }
 
 async function assertFoldedHandNoOverlap(page: Page) {
-  // Move mouse away to ensure no hover unfolding
   await page.mouse.move(0, 0);
   await page.waitForTimeout(250);
 
@@ -80,7 +79,6 @@ async function assertFoldedHandNoOverlap(page: Page) {
     const outside = document.querySelector('.outside-hand')?.getBoundingClientRect();
     if (!outside) return { hasOverlap: false, reason: 'no outside hand' };
 
-    // Check overlap with seat header
     const header = document
       .querySelector('.viewer-seat-area .seat-header')
       ?.getBoundingClientRect();
@@ -99,7 +97,6 @@ async function assertFoldedHandNoOverlap(page: Page) {
       }
     }
 
-    // Check overlap with any battlefield tile in viewer seat
     const tiles = document.querySelectorAll('.viewer-seat-area .bf-tile');
     for (const tile of tiles) {
       const tileRect = tile.getBoundingClientRect();
@@ -202,17 +199,13 @@ test.describe('4-seat Commander game full flow', () => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
-      // 1. Start a 4-seat Commander game from the new game form
       await page.goto('/');
       await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
 
-      // Choose Commander format
       await page.locator('#game-format').selectOption('commander');
-      // Format hints and 4 seats default
       await expect(page.locator('.form-hint')).toContainText('40 life');
       await expect(page.getByRole('button', { name: '4 seats' })).toHaveClass(/active/);
 
-      // Select the 4 invented Commander decks
       await page.locator('#seat-deck-0').selectOption({ label: `${DECKS.solo.name} (100 cards)` });
       await page
         .locator('#seat-deck-1')
@@ -228,13 +221,11 @@ test.describe('4-seat Commander game full flow', () => {
       await page.getByRole('button', { name: 'Start Game' }).click();
       await expect(page.locator('.table-screen')).toBeVisible({ timeout: 15000 });
 
-      // Verify all 4 seats show 40 starting life
       await expect(viewerSeat(page).locator('.life')).toHaveText('40');
       await expect(opponentSeats(page).nth(0).locator('.life')).toHaveText('40');
       await expect(opponentSeats(page).nth(1).locator('.life')).toHaveText('40');
       await expect(opponentSeats(page).nth(2).locator('.life')).toHaveText('40');
 
-      // Verify command zones show commanders
       await expect(viewerSeat(page).locator('.seat-command-zone')).toBeVisible();
       await expect(
         viewerSeat(page).locator('.seat-command-zone .command-card[data-commander="0"]'),
@@ -243,14 +234,12 @@ test.describe('4-seat Commander game full flow', () => {
       await expect(opponentSeats(page).nth(1).locator('.seat-command-zone')).toBeVisible();
       await expect(opponentSeats(page).nth(2).locator('.seat-command-zone')).toBeVisible();
 
-      // Assert full hand has 1 hand-wrapper and 1 outside-hand, and folded hand does not overlap
       await expect(page.locator('.hand-wrapper:not(.outside-hand)')).toHaveCount(1);
       await expect(page.locator('.outside-hand')).toHaveCount(1);
       await assertFoldedHandNoOverlap(page);
 
       await takeTargetScreenshot(page, `commander-01-start-${vp.name}.png`);
 
-      // 2. Mulligans: keep every hand (switches POV per priority pass)
       await keepEveryHand(page);
       await seeDecidingSeat(page);
       await switchPov(page, '0');
@@ -259,7 +248,6 @@ test.describe('4-seat Commander game full flow', () => {
         .poll(async () => ((await currentView(page)) as FullView | null)?.step)
         .toBe('preCombatMain');
 
-      // 3. Move all lands from hand to battlefield for Seat 1 using sandbox
       await switchPov(page, 'sandbox');
       let view = (await currentView(page)) as FullView;
       const initialHand = view.players[0]?.hand ?? [];
@@ -280,19 +268,15 @@ test.describe('4-seat Commander game full flow', () => {
         .poll(async () => ((await currentView(page)) as FullView | null)?.players[0]?.hand.length)
         .toBe(0);
 
-      // Switch back to Seat 1
       await switchPov(page, '0');
 
-      // When the main hand is empty, no empty hand frame shows next to the second hand
       await expect(page.locator('.hand-wrapper:not(.outside-hand)')).toHaveCount(0);
       await expect(page.locator('.empty-hand')).toHaveCount(0);
 
-      // Verify the folded second hand does not overlap any battlefield tile or seat header
       await assertFoldedHandNoOverlap(page);
 
       await takeTargetScreenshot(page, `commander-02-cast-${vp.name}.png`);
 
-      // 4. Cast the commander from the command zone
       const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
       const commanderCard = secondHand.getByRole('button', {
         name: /^Synthetic Triarch Sovereign.*, in Command \(click to cast spell\)$/,
@@ -302,7 +286,6 @@ test.describe('4-seat Commander game full flow', () => {
       await openHand(page, 'second');
       await commanderCard.click();
 
-      // Resolve the commander spell
       await resolveSpell(
         page,
         async () =>
@@ -311,13 +294,11 @@ test.describe('4-seat Commander game full flow', () => {
           ) ?? false,
       );
 
-      // Confirm commander is on battlefield
       const triarchTile = page
         .locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Triarch Sovereign' })
         .first();
       await expect(triarchTile).toBeVisible({ timeout: 10000 });
 
-      // 5. Send commander to graveyard via sandbox -> trigger 903.9a command zone choice
       await switchPov(page, 'sandbox');
       view = (await currentView(page)) as FullView;
       const cmdBfGroup = view.battlefield.find((g) => g.state.commander === 0);
@@ -335,7 +316,6 @@ test.describe('4-seat Commander game full flow', () => {
         true,
       );
 
-      // Untap tapped battlefield lands so Seat 1 can afford recast after zone change
       view = (await currentView(page)) as FullView;
       const tappedLands = view.battlefield.filter(
         (g) => g.state.controller === 0 && g.state.commander === null && g.state.tapped,
@@ -384,7 +364,6 @@ test.describe('4-seat Commander game full flow', () => {
         .poll(async () => ((await currentView(page)) as FullView | null)?.players[0]?.hand.length)
         .toBe(0);
 
-      // Switch back to Seat 1: CommandZoneDialog must appear!
       await switchPov(page, '0');
       const cmdDialog = page.locator('.command-zone-dialog');
       await expect(cmdDialog).toBeVisible({ timeout: 10000 });
@@ -398,37 +377,29 @@ test.describe('4-seat Commander game full flow', () => {
 
       await takeTargetScreenshot(page, `commander-03-zone-dialog-${vp.name}.png`);
 
-      // Click "Move to the command zone"
       await cmdDialog.getByRole('button', { name: 'Move to the command zone' }).click();
       await expect(cmdDialog).not.toBeVisible();
 
-      // Commander is back in command zone with +2 tax
       await expect(viewerSeat(page).locator('.seat-command-zone .tax-badge')).toHaveText('+2');
 
-      // Verify tax badge box does not intersect library pile box
       await assertTaxBadgeNoIntersection(page);
 
-      // When main hand is empty, no empty hand frame shows
       await expect(page.locator('.hand-wrapper:not(.outside-hand)')).toHaveCount(0);
       await expect(page.locator('.empty-hand')).toHaveCount(0);
 
-      // Verify folded second hand does not overlap battlefield tile or seat header
       await assertFoldedHandNoOverlap(page);
 
       await takeTargetScreenshot(page, `commander-04-recast-tax-${vp.name}.png`);
 
-      // 6. Recast with {2} tax
       const taxedCommanderCard = secondHand.getByRole('button', {
         name: /^Synthetic Triarch Sovereign.*, in Command, costs 2 more with commander tax.*\(click to cast spell\)$/,
       });
       await expect(taxedCommanderCard).toBeVisible({ timeout: 10000 });
       await expect(taxedCommanderCard.locator('.tax-badge')).toHaveText('+2');
 
-      // Click to recast
       await openHand(page, 'second');
       await taxedCommanderCard.click();
 
-      // Resolve the recast commander spell
       await resolveSpell(
         page,
         async () =>
@@ -439,8 +410,6 @@ test.describe('4-seat Commander game full flow', () => {
 
       await expect(triarchTile).toBeVisible({ timeout: 10000 });
 
-      // 7. Make Seat 2 lose to 21 commander damage
-      // Advance to Declare Attackers
       for (let i = 0; i < 40; i++) {
         const noAttackers = page.getByRole('button', { name: 'No attackers' });
         if (await noAttackers.isVisible()) break;
@@ -462,20 +431,16 @@ test.describe('4-seat Commander game full flow', () => {
       const noAttackersBtn = page.getByRole('button', { name: 'No attackers' });
       await expect(noAttackersBtn).toBeVisible({ timeout: 10000 });
 
-      // Click Triarch Sovereign to aim attack
       await triarchTile.click();
 
-      // Seat 2 (index 1) is opponent seat 0 in the top row
       const seat2Header = seatHeader(page, 1);
       await expect(seat2Header).toHaveClass(/target-legal.*attack-target/);
       await seat2Header.click();
 
-      // Confirm attack: button text becomes "Attack (1)"
       const attackConfirm = page.getByRole('button', { name: 'Attack (1)' });
       await expect(attackConfirm).toBeVisible({ timeout: 10000 });
       await attackConfirm.click();
 
-      // Seat 2 declares no blockers and passes
       for (let i = 0; i < 40; i++) {
         const v = (await currentView(page)) as FullView | null;
         if (v?.players[1]?.hasLeft) {
@@ -502,20 +467,16 @@ test.describe('4-seat Commander game full flow', () => {
         await page.waitForTimeout(150);
       }
 
-      // Switch POV back to Seat 1 (POV '0')
       await switchPov(page, '0');
 
-      // Assert Seat 2 has lost and left the game (rule 903.10a and rule 800.4a)
       const seat2 = opponentSeats(page).nth(0);
       await expect(seat2).toHaveClass(/left/);
       await expect(seat2.locator('.left-badge')).toHaveText('Left the game');
 
-      // Assert Seat 2 commander damage chip shows lethal (21)
       const lethalChip = seat2.locator('.damage-chip.lethal');
       await expect(lethalChip).toBeVisible();
       await expect(lethalChip.locator('.damage-num')).toContainText('21');
 
-      // Seat 2's board is empty
       await expect(seat2.locator('.bf-tile')).toHaveCount(0);
 
       await takeTargetScreenshot(page, `commander-05-lethal-damage-${vp.name}.png`);

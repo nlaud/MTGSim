@@ -1,5 +1,3 @@
-//! The decisions of the combat steps: attackers, blockers and combat damage (rules 508 to 510).
-
 use crate::combat::{AttackDeclaration, BlockDeclaration, check_assignment, damage_choice};
 use crate::decision::DecisionError;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest};
@@ -89,8 +87,6 @@ impl Game {
             }
         }
 
-        // Rule 802.3a / 508.1b: Restrictions that don't apply to a specific player apply to the
-        // entire group of attacking creatures (such as "can't attack alone").
         if total_attackers == Qty::ONE {
             for (gid, qty, _) in &attacks {
                 if qty.is_positive()
@@ -104,8 +100,6 @@ impl Game {
             }
         }
 
-        // Rule 802.3a / 508.1d: Creatures that must attack each combat if able must attack some
-        // defender they can legally attack without a cost, unless there is none.
         for (gid, needed, _) in self.required_attacks(&legal_attackers, &defenders) {
             let required = self
                 .battlefield
@@ -119,7 +113,6 @@ impl Game {
             }
         }
 
-        // Rule 506.7: a creature had to attack when an effect required it to.
         let had_to_attack: Vec<GroupId> = legal_attackers
             .iter()
             .filter(|gid| {
@@ -147,7 +140,6 @@ impl Game {
             }
         }
 
-        // Rules 508.1h to 508.1j: the costs to attack are paid before the declaration is final.
         if !self.pay_attack_costs(&attacks)? {
             return Ok(());
         }
@@ -165,8 +157,6 @@ impl Game {
             split.state.attacking = Some(*target);
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
-            // The attackers keep their group id when the whole group attacks, so the
-            // Auras and Equipment attached to it stay attached.
             let (keep_id, was_pinned) = (split.id, split.pinned);
             let new_gid =
                 self.battlefield
@@ -256,7 +246,6 @@ impl Game {
         let block_seat = *block_seat;
         let block_cost = *block_cost;
         for (i, block) in blocks.iter().enumerate() {
-            // A block that joins another blocks that block's attackers.
             if let Some(k) = block.with_block {
                 let joined = usize::try_from(k)
                     .ok()
@@ -286,9 +275,6 @@ impl Game {
                 .battlefield
                 .find(block.attacker)
                 .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
-            // Together the blocks use no more of a pile than it holds: each blocker
-            // blocks once, and each attacker of a pile is taken by one block (rule
-            // 509.1a). A single attacker can take any number of blocks.
             let used = blocks
                 .iter()
                 .filter(|b| b.blocker == block.blocker)
@@ -303,7 +289,6 @@ impl Game {
             {
                 return Err(DecisionError::InsufficientQuantity);
             }
-            // Each blocked attacker gets the same number of blockers.
             let even = match (block.blockers.to_i64(), block.attackers.to_i64()) {
                 (Some(b), Some(a)) => a > 0 && b >= a && b % a == 0,
                 _ => block.blockers == block.attackers,
@@ -318,9 +303,6 @@ impl Game {
                     "That creature cannot block that attacker".to_string(),
                 ));
             }
-            // Rule 702.111b: an attacker with menace is blocked by two or more creatures.
-            // A single attacker takes the blockers of every block on it; the attackers
-            // of a pile each take their share of one block and of the blocks joining it.
             let needed = min_blockers(&self.keywords_of(&attacker.state)) as i64;
             let share = |b: &BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {
                 (Some(b), Some(a)) if a > 0 => b / a,
@@ -344,8 +326,6 @@ impl Game {
                     "A creature with menace needs two or more blockers".to_string(),
                 ));
             }
-            // Rule 509.1b: an attacker that can't be blocked by more than one creature
-            // takes at most one blocker.
             if per_attacker > 1
                 && self
                     .compute_characteristics(attacker)
@@ -359,7 +339,6 @@ impl Game {
 
         self.check_block_requirements(&blocks, legal_blockers, attackers, block_cost)?;
 
-        // The cost of the blockers is paid as they are declared (rules 509.1d to 509.1f).
         let blocker_count = blocks.iter().fold(0u32, |sum, b| {
             sum.saturating_add(
                 b.blockers
@@ -374,16 +353,12 @@ impl Game {
             return Ok(());
         }
 
-        // The attackers each block took, by its index in the declaration.
         let mut blocked_groups: Vec<GroupId> = Vec::with_capacity(blocks.len());
         for (i, block) in blocks.iter().enumerate() {
             let single = self
                 .battlefield
                 .find(block.attacker)
                 .is_some_and(|g| g.qty == Qty::ONE);
-            // The blocked attackers leave their pile for a group of their own, unless
-            // the pile is exactly those attackers. A joining block takes the attackers
-            // of the block it joins.
             let mut target_att_gid = block.attacker;
             if let Some(k) = block.with_block {
                 target_att_gid = blocked_groups[k as usize];
@@ -454,8 +429,6 @@ impl Game {
                 qty: block.blockers.clone(),
             });
             let blocker_total = total_blockers_on(&blocks, i, single);
-            // One event for each blocker (rule 509.3d), and one for the first block of the
-            // attacker (rule 509.3c).
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesBlocked {
                     attacker: target_att_gid,
@@ -483,8 +456,6 @@ impl Game {
             blocked_groups.push(target_att_gid);
         }
 
-        // The next defending player declares next. Once all have, the active player
-        // gets priority.
         self.blockers_declared_by.push(block_seat);
         if self.next_block_request().is_none() {
             self.declared_blockers_this_step = true;
@@ -509,7 +480,6 @@ impl Game {
                 "Not assigning combat damage".to_string(),
             ));
         };
-        // The board may have changed since the request, so the choices are taken again.
         let now: Vec<_> = self
             .combat_attackers()
             .iter()
@@ -537,7 +507,6 @@ impl Game {
 }
 
 impl Game {
-    /// Rule 509.3g: once blockers are declared, each attacker that no creature blocks is unblocked.
     pub(crate) fn emit_unblocked_attackers(&mut self) {
         let unblocked: Vec<(GroupId, Qty)> = self
             .attacks
@@ -554,8 +523,6 @@ impl Game {
     }
 }
 
-/// How many creatures block the attacker that block `i` is on, counting every block on a
-/// single attacker, or the block and those joining it for a pile (rule 509.3e).
 fn total_blockers_on(blocks: &[crate::decision::BlockAssignment], i: usize, single: bool) -> u32 {
     let share =
         |b: &crate::decision::BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {

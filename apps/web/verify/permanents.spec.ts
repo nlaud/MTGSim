@@ -49,7 +49,6 @@ test.beforeAll(async ({ request }) => {
   await seedDeck(request, UNTAP_DECK, '20 Synthetic Forest\n20 Synthetic Squire');
 });
 
-/** Waits for Main 1 of the first turn and gives the seat every priority. */
 async function sitDown(page: import('@playwright/test').Page, seat: number) {
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
     timeout: 10000,
@@ -110,7 +109,6 @@ test('tokens in a pile, an Aura and an Equipment tucked under their creature', a
     pass.getByRole('button', { name: 'Cancel' }),
     pass,
   );
-  // Escape cancels the cast, like Cancel: the Aura goes back to the hand.
   await page.keyboard.press('Escape');
   await expect(page.locator('.pass-status')).not.toHaveText(/Choose target/);
   await clickHandCard(page, 'Synthetic Rampart');
@@ -167,7 +165,6 @@ test('a planeswalker and a battle, and attackers that pick them', async ({ page 
   await clickHandCard(page, 'Synthetic Bastion');
   await passOnce(page);
 
-  // With two opponents, the controller of a Siege picks the one that protects it.
   const protector = page.locator('.named-choice-dialog');
   await expect(protector).toBeVisible({ timeout: 10000 });
   await page.mouse.move(5, 5);
@@ -200,7 +197,6 @@ test('a planeswalker and a battle, and attackers that pick them', async ({ page 
     sage,
   );
 
-  // A click on the planeswalker lists its loyalty abilities.
   await sage.click();
   const menu = page.getByRole('dialog', { name: 'Abilities: Synthetic Sage' });
   await expect(menu).toBeVisible();
@@ -222,14 +218,12 @@ test('a planeswalker and a battle, and attackers that pick them', async ({ page 
   );
   await page.keyboard.press('Escape');
 
-  // On the turn of the third seat, its attacker picks the planeswalker or the battle.
   await passUntil(page, (view) => view.activePlayer === third && view.step === 'declareAttackers');
   await switchPov(page, third.toString());
   const attacker = tile(page, 'viewer', 'Synthetic Squire');
   await attacker.click();
   const target = page.locator('.other-seats .bf-tile.attack-target', { hasText: 'Synthetic Sage' });
   await expect(target).toBeVisible();
-  // The aim arrow follows the pointer: leave the pointer on the way from the attacker to the seats.
   const from = await attacker.boundingBox();
   if (!from) throw new Error('The attacker has no box.');
   await page.mouse.move(from.x + from.width / 2, from.y - 120);
@@ -263,7 +257,6 @@ test('a Saga and its chapter, and a Vehicle crewed by part of a pile', async ({ 
   const saga = tile(page, 'viewer', 'Synthetic Chronicle');
   await expect(saga.locator('.badge-lore')).toHaveText('Lore 1/3', { timeout: 10000 });
 
-  // Two turns later the tokens can crew.
   await passUntil(
     page,
     (view) => view.turnNumber >= 3 && view.activePlayer === me && view.step === 'preCombatMain',
@@ -382,7 +375,6 @@ test('a Saga with read ahead starts on the chapter its player picks, and skips t
   await dialog.getByRole('button', { name: /confirm/i }).click();
   const epic = tile(page, 'viewer', 'Synthetic Epic');
   await expect(epic.locator('.badge-lore')).toContainText('Lore 3/3', { timeout: 10000 });
-  // Only chapter III triggers: the chapters it skipped don't (rule 702.155a).
   await passOnce(page);
   await expect
     .poll(async () => Number(await life(page, me)), { timeout: 10000 })
@@ -396,10 +388,6 @@ test('a Saga with read ahead starts on the chapter its player picks, and skips t
   );
 });
 
-/**
- * Counts every frame the browser paints in which a row of the viewer's seat shows a scroll
- * bar, until `scrollBarFrames` reads the count.
- */
 async function watchScrollBars(page: import('@playwright/test').Page) {
   await page.evaluate(() => {
     const w = window as unknown as { __scrollBarFrames: number; __watchRows: boolean };
@@ -432,14 +420,12 @@ test('a pile turns without a scroll bar when it taps and untaps', async ({ page 
     needs: [[CARD.forest, 4]],
   });
   for (let i = 0; i < 4; i++) await moveCard(page, CARD.forest, 'hand', 'battlefield', me);
-  // The other seat plays a card, so it does not discard to hand size before the untap step.
   const oppCard = (await countCard(page, 'hand', opp, CARD.forest)) > 0 ? CARD.forest : CARD.squire;
   await moveCard(page, oppCard, 'hand', 'battlefield', opp);
   await sitDown(page, me);
   const forests = tile(page, 'viewer', 'Synthetic Forest');
   const lane = page.locator('.viewer-seat-area .edge-lane');
 
-  // Tap the four Forests for mana, so they are one tapped pile.
   await watchScrollBars(page);
   await sendDecision(page, {
     action: 'activateAbility',
@@ -452,7 +438,6 @@ test('a pile turns without a scroll bar when it taps and untaps', async ({ page 
   await page.waitForTimeout(500);
   expect(await scrollBarFrames(page), 'frames with a scroll bar while the pile taps').toBe(0);
 
-  // The other seat's turn passes by itself. Stop at its end step, on this seat.
   await passUntil(page, (view) => view.activePlayer !== me && view.step === 'endStep');
   await expect(page.locator('.pass-switch')).toHaveCount(0);
   await page.mouse.move(5, 5);

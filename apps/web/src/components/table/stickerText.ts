@@ -1,6 +1,5 @@
 import type { StickerDef } from '../../generated/StickerDef';
 
-/** The words a sticker shows on the sheet (rule 123.1). */
 export function describeSticker(sticker: StickerDef): string {
   const { kind } = sticker;
   if ('name' in kind) return `Name sticker: ${kind.name}`;

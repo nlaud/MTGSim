@@ -25,7 +25,6 @@ import {
   findPrevTurnStep,
 } from './table/replayHelpers';
 
-/** The viewer key of a replay that is not behind the address of the page. */
 const LOCAL_KEY = 'local';
 
 function gameKey(run: string, game: string): string {
@@ -40,7 +39,6 @@ export function ReplayScreen() {
   const viewParam = params.get('view');
   const runView: RunView | null = viewParam === 'stats' || viewParam === 'games' ? viewParam : null;
 
-  // Which replay the page shows: the address for a game of a run, else the opened file.
   const urlKey = runParam ? (gameParam ? gameKey(runParam, gameParam) : null) : LOCAL_KEY;
 
   const [viewerKey, setViewerKey] = useState<string | null>(null);
@@ -56,7 +54,6 @@ export function ReplayScreen() {
   const [linkError, setLinkError] = useState<{ key: string; message: string } | null>(null);
   const [uploadedPack, setUploadedPack] = useState<string | null>(null);
 
-  // One object per pack, so the game list does not load again on every render.
   const packSource = useMemo<GameSource | null>(
     () => (uploadedPack ? { kind: 'pack', id: uploadedPack } : null),
     [uploadedPack],
@@ -68,7 +65,6 @@ export function ReplayScreen() {
 
   const showViewer = viewerKey !== null && viewerKey === urlKey && frame !== null && replayId;
 
-  /** Loads the timeline and the first frame of a new session, and shows it under `key`. */
   const showSession = useCallback(async (created: CreateReplayResponse, key: string) => {
     const timelineEntries = await fetchReplayTimeline(created.replayId);
     const initialFrame = await fetchReplayFrame(created.replayId, 0, 'full');
@@ -82,7 +78,6 @@ export function ReplayScreen() {
     setViewerKey(key);
   }, []);
 
-  // A game of a run opened by its address: from the list, a link or a typed address.
   useEffect(() => {
     if (!runParam || !gameParam) return;
     const key = gameKey(runParam, gameParam);
@@ -186,7 +181,6 @@ export function ReplayScreen() {
     }
   }, [replayId, step, navigate]);
 
-  // Leaves the viewer: back to the games of the run or of the uploaded pack, or to the picker.
   const handleBack = useCallback(() => {
     if (runParam) {
       setParams({ run: runParam, view: 'games' });
@@ -196,7 +190,6 @@ export function ReplayScreen() {
     }
   }, [runParam, setParams]);
 
-  // Keyboard navigation
   useEffect(() => {
     if (!showViewer) return;
 

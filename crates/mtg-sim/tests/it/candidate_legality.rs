@@ -1,6 +1,3 @@
-//! Candidates built without checking each one must still be legal, and the lazy context must
-//! give a bot the same view and candidates as the eager one.
-
 use mtg_core::decision::DecisionRequest;
 use mtg_core::game::Game;
 use mtg_core::replay::FormatConfig;

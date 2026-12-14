@@ -8,14 +8,8 @@ interface RandomResultsOverlayProps {
   playerNames: string[];
 }
 
-/** How long a fresh result stays on the table. */
 const SHOW_MS = 4500;
 
-/**
- * Shows each new coin flip and die roll on the table for a few seconds, so that every player
- * sees the result of the randomness (rules 705 and 706). Results that exist when the table
- * opens (a game in progress, a replay frame) are not shown again.
- */
 export function RandomResultsOverlay({ results, playerNames }: RandomResultsOverlayProps) {
   const lastSeen = useRef<number | null>(null);
   const [shown, setShown] = useState<{ result: RandomResult; at: number }[]>([]);

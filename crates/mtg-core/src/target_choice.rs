@@ -1,29 +1,16 @@
-//! Targets an opponent picks while a spell is cast or an ability is put on the stack
-//! (rules 601.7 and 602.3).
-//!
-//! The controller makes their own choices first, then the opponent chooses the targets that
-//! say "of an opponent's choice" (rule 601.7b). With several opponents the controller first
-//! decides which one of them chooses (rule 601.7a). Each step is one `ChooseTargets` request
-//! that holds only the slots that seat answers.
-
 use crate::decision::DecisionRequest;
 use crate::game::Game;
 use crate::object::{GroupId, PlayerId, TargetChoice};
 use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::target::{TargetChooser, TargetFilter, TargetSpec};
 
-/// Which question of a staged target choice is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetStep {
-    /// The controller's own slots.
     Controller,
-    /// The controller picks which opponent chooses.
     PickOpponent,
-    /// The chosen opponent's slots.
     Opponent,
 }
 
-/// A target choice split between the controller and an opponent.
 #[derive(Clone, Debug)]
 pub struct TargetStage {
     pub controller: usize,
@@ -33,20 +20,15 @@ pub struct TargetStage {
     pub chosen: Vec<Option<TargetChoice>>,
     pub opponent: Option<usize>,
     pub step: TargetStep,
-    /// The slots the open question answers, in the order of its request.
     pub open: Vec<usize>,
     pub cancellable: bool,
     pub source_name: String,
     pub text: String,
 }
 
-/// What a decision on a staged target choice leads to.
 pub enum StageOutcome {
-    /// No staged choice is open, so the decision answers a plain request.
     NotStaged,
-    /// The next question is open.
     Asked,
-    /// Every slot has a target: the controller and the targets in slot order.
     Done(usize, Vec<TargetChoice>),
 }
 
@@ -58,15 +40,12 @@ fn requires_opponent_control(filter: &Filter) -> bool {
     }
 }
 
-/// The text and the asker of a staged question.
 pub struct Asker {
     pub source_name: String,
     pub text: String,
 }
 
 impl Game {
-    /// Builds the request for the targets of a spell or ability. When an opponent picks some
-    /// of them, the choice is staged and the request is the first question.
     pub(crate) fn targets_request(
         &mut self,
         seat: usize,
@@ -107,15 +86,12 @@ impl Game {
             .expect("a staged choice has a first question")
     }
 
-    /// The opponents that can still choose.
     fn choosing_opponents(&self, controller: usize) -> Vec<usize> {
         (0..self.players.len())
             .filter(|&s| s != controller && !self.players[s].lost)
             .collect()
     }
 
-    /// Opens the next question of the staged choice, or returns `None` when every slot is
-    /// answered.
     fn next_stage_request(&mut self) -> Option<DecisionRequest> {
         let mut stage = self.target_stage.take()?;
         let pending = |stage: &TargetStage, chooser: TargetChooser| -> Vec<usize> {
@@ -173,7 +149,6 @@ impl Game {
         Some(request)
     }
 
-    /// What `seat` can pick for slot `i`: for "they control" the objects `seat` controls.
     fn slot_choices(&self, stage: &TargetStage, i: usize, seat: usize) -> Vec<TargetChoice> {
         let mut choices = stage.legal[i].clone();
         let they_control = matches!(
@@ -222,7 +197,6 @@ impl Game {
         }
     }
 
-    /// Takes the answer to the open question of a staged choice.
     pub(crate) fn advance_target_stage(&mut self, answer: &[TargetChoice]) -> StageOutcome {
         let Some(stage) = self.target_stage.as_mut() else {
             return StageOutcome::NotStaged;

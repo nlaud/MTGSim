@@ -3,18 +3,12 @@ import type { CardAction } from './cardActions';
 
 interface CardActionListProps {
   actions: readonly CardAction[];
-  /** Leaves the focus to another field of the dialog, such as the number of a pile. */
   noAutofocus?: boolean;
   onChoose: (action: CardAction, timeStamp: number) => void;
 }
 
-/** The kinds of action that need a label next to their cost. */
 const UNLABELED = new Set(['Loyalty', 'Activated']);
 
-/**
- * The things a card can do, one row each with its cost and its text. A click on a row does it.
- * A row that cannot be used now says why.
- */
 export function CardActionList({ actions, noAutofocus = false, onChoose }: CardActionListProps) {
   const first = actions.find((a) => a.isLegal) ?? actions[0];
 

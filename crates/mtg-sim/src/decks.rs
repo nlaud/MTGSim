@@ -1,5 +1,3 @@
-//! Deck loading and card catalog creation.
-
 use mtg_cards::db::CardDatabase;
 use mtg_cards::deck_store::DeckMetadata;
 use mtg_cards::decklist::{DeckSection, parse_decklist};
@@ -8,20 +6,15 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-/// A loaded deck with its display name and ordered list of card oracle IDs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadedDeck {
     pub name: String,
-    /// The main deck, one entry per card.
     pub cards: Vec<String>,
-    /// The commanders, which start in the command zone and are not part of the main deck.
     pub commanders: Vec<String>,
-    /// The companion, which starts outside the game.
     pub companion: Option<String>,
 }
 
 impl LoadedDeck {
-    /// What one seat brings to a game.
     pub fn seat_deck(&self) -> mtg_core::SeatDeck {
         mtg_core::SeatDeck {
             main: self.cards.clone(),
@@ -34,7 +27,6 @@ impl LoadedDeck {
         }
     }
 
-    /// Every card of the deck, once per copy, including commanders and companion.
     pub fn all_cards(&self) -> impl Iterator<Item = &String> {
         self.cards
             .iter()
@@ -43,7 +35,6 @@ impl LoadedDeck {
     }
 }
 
-/// The cards of a deck file by section.
 #[derive(Default)]
 struct Sections {
     cards: Vec<String>,
@@ -66,7 +57,6 @@ impl Sections {
     }
 }
 
-/// Builds a shared CardCatalog Arc from loaded decks and database.
 pub fn build_catalog_for_decks(
     db: &CardDatabase,
     decks: &[LoadedDeck],
@@ -81,10 +71,6 @@ pub fn build_catalog_for_decks(
     Ok(Arc::new(catalog))
 }
 
-/// Loads a deck from a slug in `data_dir/decks` or a path to a `.txt`/`.json` file.
-///
-/// Refuses any deck that contains unsupported cards according to `engine_supports`
-/// and implementation status, listing each card name and the reason.
 pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<LoadedDeck, String> {
     let path = Path::new(source);
 
@@ -95,7 +81,6 @@ pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<Loa
             load_from_text_path(path, db)?
         }
     } else {
-        // Try slug in data_dir/decks
         let decks_dir = data_dir.join("decks");
         let json_path = decks_dir.join(format!("{source}.json"));
         let txt_path = decks_dir.join(format!("{source}.txt"));
@@ -120,7 +105,6 @@ pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<Loa
         return Err(format!("Deck '{name}' has no main deck cards"));
     }
 
-    // Validate that every card in the deck is supported by the engine
     let mut unsupported = Vec::new();
     let unique_cards: BTreeSet<String> = cards
         .iter()
