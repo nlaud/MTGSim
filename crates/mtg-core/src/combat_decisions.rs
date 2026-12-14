@@ -217,8 +217,11 @@ impl Game {
         }
 
         self.declared_attackers_this_step = true;
-        if !self.attacks.is_empty() && !self.attacked_this_turn.contains(&self.active_player) {
-            self.attacked_this_turn.push(self.active_player);
+        if !self.attacks.is_empty() {
+            if !self.attacked_this_turn.contains(&self.active_player) {
+                self.attacked_this_turn.push(self.active_player);
+            }
+            self.bump_characteristics_generation();
         }
         self.decision_log
             .push(Decision::DeclareAttackers { attacks });

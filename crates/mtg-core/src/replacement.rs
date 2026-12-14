@@ -253,9 +253,7 @@ pub fn collect_active_replacement_effects(
                             cond,
                             chars.controller,
                             group.id,
-                            &game.life_totals(),
-                            game.monarch,
-                            game.initiative,
+                            &game.player_facts(),
                             &game.battlefield.groups,
                             &temp_chars,
                         ) {

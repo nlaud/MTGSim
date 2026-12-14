@@ -76,13 +76,19 @@ impl LayerRecord {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct PlayerFacts<'a> {
+    pub life: Vec<i64>,
+    pub monarch: Option<usize>,
+    pub initiative: Option<usize>,
+    pub attacked_this_turn: &'a [usize],
+}
+
 struct LayerInputs<'a> {
     battlefield: &'a [Group],
     continuous_effects: &'a [ContinuousEffectRecord],
-    life: &'a [i64],
     graveyard_tops: &'a [Option<ComputedCharacteristics>],
-    monarch: Option<usize>,
-    initiative: Option<usize>,
+    players: &'a PlayerFacts<'a>,
 }
 
 impl LayerInputs<'_> {
@@ -97,9 +103,7 @@ impl LayerInputs<'_> {
             cond,
             controller,
             source,
-            self.life,
-            self.monarch,
-            self.initiative,
+            self.players,
             self.battlefield,
             current_chars,
         )
@@ -235,14 +239,17 @@ pub fn compute_battlefield_characteristics(
     life: &[i64],
     monarch: Option<usize>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
+    let players = PlayerFacts {
+        life: life.to_vec(),
+        monarch,
+        ..PlayerFacts::default()
+    };
     compute_battlefield_characteristics_seeing_graveyard_tops(
         battlefield,
         continuous_effects,
         catalog,
-        life,
         &[],
-        monarch,
-        None,
+        &players,
     )
 }
 
@@ -250,18 +257,14 @@ pub fn compute_battlefield_characteristics_seeing_graveyard_tops(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
-    life: &[i64],
     graveyard_tops: &[Option<ComputedCharacteristics>],
-    monarch: Option<usize>,
-    initiative: Option<usize>,
+    players: &PlayerFacts,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
     let inputs = LayerInputs {
         battlefield,
         continuous_effects,
-        life,
         graveyard_tops,
-        monarch,
-        initiative,
+        players,
     };
     let mut current_chars = base_characteristics(battlefield, catalog);
     let mut deferred: Vec<LayerRecord> = Vec::new();
@@ -474,19 +477,15 @@ pub fn compute_characteristics(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
-    life: &[i64],
-    monarch: Option<usize>,
-    initiative: Option<usize>,
+    players: &PlayerFacts,
 ) -> ComputedCharacteristics {
     if battlefield.iter().any(|g| g.id == group.id) {
         let all = compute_battlefield_characteristics_seeing_graveyard_tops(
             battlefield,
             continuous_effects,
             catalog,
-            life,
             &[],
-            monarch,
-            initiative,
+            players,
         );
         all.get(&group.id)
             .cloned()
@@ -1658,14 +1657,11 @@ pub fn chars_match_filter(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn eval_condition(
     cond: &Condition,
     controller: usize,
     source: GroupId,
-    life: &[i64],
-    monarch: Option<usize>,
-    initiative: Option<usize>,
+    players: &PlayerFacts,
     battlefield: &[Group],
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
 ) -> bool {
@@ -1723,11 +1719,11 @@ pub fn eval_condition(
                 Value::PlayerStat {
                     stat: mtg_ir::PlayerStat::Monarch,
                     player: mtg_ir::obj_ref::PlayerRef::You,
-                } => i64::from(monarch == Some(controller)),
+                } => i64::from(players.monarch == Some(controller)),
                 Value::PlayerStat {
                     stat: mtg_ir::PlayerStat::Initiative,
                     player: mtg_ir::obj_ref::PlayerRef::You,
-                } => i64::from(initiative == Some(controller)),
+                } => i64::from(players.initiative == Some(controller)),
                 _ => 0,
             };
             let right = match rhs {
@@ -1740,9 +1736,7 @@ pub fn eval_condition(
             inner,
             controller,
             source,
-            life,
-            monarch,
-            initiative,
+            players,
             battlefield,
             current_chars,
         ),
@@ -1752,25 +1746,16 @@ pub fn eval_condition(
                 _ => None,
             };
             let wanted = eval_val(value, controller, source, battlefield, current_chars) as i64;
-            seat.and_then(|s| life.get(s))
+            seat.and_then(|s| players.life.get(s))
                 .is_some_and(|l| cmp.compare_i64(*l, wanted))
         }
         Condition::Solved => battlefield
             .iter()
             .find(|g| g.id == source)
             .is_some_and(|g| g.state.solved),
-        Condition::All(all) => all.iter().all(|c| {
-            eval_condition(
-                c,
-                controller,
-                source,
-                life,
-                monarch,
-                initiative,
-                battlefield,
-                current_chars,
-            )
-        }),
+        Condition::All(all) => all
+            .iter()
+            .all(|c| eval_condition(c, controller, source, players, battlefield, current_chars)),
         Condition::ClassLevel { min } => battlefield
             .iter()
             .find(|g| g.id == source)
@@ -1793,7 +1778,11 @@ pub fn eval_condition(
             _ => false,
         },
         Condition::WasKicked => crate::game::Game::static_was_kicked(source, battlefield),
-        Condition::AttackedThisTurn | Condition::HadToAttack => false,
+        Condition::AttackedThisTurn => players.attacked_this_turn.contains(&controller),
+        Condition::HadToAttack => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .is_some_and(|g| g.state.had_to_attack),
         Condition::AllTriggerConditionsThisTurn
         | Condition::AbilityResolvedThisTurn(_)
         | Condition::PaidAsEntered

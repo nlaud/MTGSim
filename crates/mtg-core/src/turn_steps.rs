@@ -528,7 +528,7 @@ impl Game {
             !(e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
                 && expired_seats.contains(&e.controller))
         });
-        if !expired_turn_ids.is_empty() {
+        if !expired_turn_ids.is_empty() || !self.attacked_this_turn.is_empty() {
             self.bump_characteristics_generation();
         }
         self.turn_number += 1;

@@ -967,7 +967,6 @@ impl Game {
                     .applied_effects
                     .retain(|id| !expired.iter().any(|(e, _)| e == id));
             }
-            self.bump_characteristics_generation();
         }
         for g in &mut self.battlefield.groups {
             g.state.attacking = None;
@@ -975,6 +974,7 @@ impl Game {
             g.state.had_to_attack = false;
             g.state.blocking = None;
         }
+        self.bump_characteristics_generation();
         self.attacks.clear();
         self.combat_defenders_by_attacker.clear();
         self.blocks.clear();

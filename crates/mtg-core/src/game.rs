@@ -1005,10 +1005,8 @@ impl Game {
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
-                &self.life_totals(),
                 &tops,
-                self.monarch,
-                self.initiative,
+                &self.player_facts(),
             );
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
@@ -1029,9 +1027,7 @@ impl Game {
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
-                &self.life_totals(),
-                self.monarch,
-                self.initiative,
+                &self.player_facts(),
             ))
         }
     }
@@ -1043,6 +1039,15 @@ impl Game {
                 .iter()
                 .zip(life)
                 .all(|(p, l)| p.life.to_i64().unwrap_or(0) == *l)
+    }
+
+    pub fn player_facts(&self) -> crate::layers::PlayerFacts<'_> {
+        crate::layers::PlayerFacts {
+            life: self.life_totals(),
+            monarch: self.monarch,
+            initiative: self.initiative,
+            attacked_this_turn: &self.attacked_this_turn,
+        }
     }
 
     pub fn life_totals(&self) -> Vec<i64> {
