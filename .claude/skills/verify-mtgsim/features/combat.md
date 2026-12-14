@@ -14,6 +14,7 @@ The declare attackers and declare blockers steps, the arrows from attackers to w
 - Attacking a planeswalker or a battle: a click on the attacker lists the player, the planeswalkers and the battles it may attack (see [permanents.md](permanents.md)).
 - Combat at 3 and 4 seats: an attacker picks which opponent it attacks, and each defender declares its own blockers.
 - Damage assignment among blockers, trample, first strike and double strike.
+- A combat damage trigger with a target "that player controls" at 3 seats: only the permanents of the damaged player glow, and the prompt names that seat.
 
 ## How to get to it (user POV)
 
@@ -32,6 +33,7 @@ The declare attackers and declare blockers steps, the arrows from attackers to w
 - Blockers: `switchPov(page, opp)`, then `getByRole('button', { name: 'No blockers' })`.
 - Attacker view clip: give the attacker full control, so it stops in declare blockers after the defender answers; switch back to the attacker; then clip one click on Pass priority, until the defender's life changes.
 - Defender view clip: no full control for either seat, show the defender, and clip the click on No blockers: every pass after it is automatic.
+- Combat damage trigger: Synthetic Scrapper (`CARD.scrapper`) attacks one opponent at 3 seats; both opponents have Synthetic Crystal and Synthetic Blade. Pick the defender with `seatHeader(page, opp)`, pass until `combatDamage`, then wait for `window.__activeRequest?.kind === 'chooseTargets'`. Legal targets are `.seat[data-seat="N"] .bf-tile.target-legal`.
 
 ## Gotchas
 
