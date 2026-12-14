@@ -3,6 +3,9 @@ import {
   HAND_CARD_LIMIT,
   canShowEachCard,
   groupIdOfKey,
+  groupPickKey,
+  handCardKey,
+  isHandCardKey,
   moveKey,
   orderMatchesHand,
   reconcileHandOrder,
@@ -90,7 +93,11 @@ describe('moveKey and groupIdOfKey', () => {
     expect(moveKey(['a', 'b'], 0, 9)).toEqual(['b', 'a']);
   });
 
-  it('reads the group id from a key', () => {
-    expect(groupIdOfKey('42:7')).toBe(42);
+  it('reads the group id from a hand card key and a group pick key', () => {
+    expect(handCardKey(42, 7)).toBe('42:7');
+    expect(groupIdOfKey(handCardKey(42, 7))).toBe(42);
+    expect(groupIdOfKey(groupPickKey(42, 0))).toBe(42);
+    expect(isHandCardKey(handCardKey(42, 7))).toBe(true);
+    expect(isHandCardKey(groupPickKey(42, 0))).toBe(false);
   });
 });

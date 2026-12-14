@@ -25,32 +25,55 @@ impl Game {
                 let cards = cards.clone();
                 self.validate_hand_picks(seat, &card_ids, &cards, count)?;
 
-                if let Some((activation, prior_request)) = self.pending_activation.take() {
-                    self.activation_discard = Some(card_ids.clone());
-                    self.pending_request = Some(prior_request);
-                    let result = self.submit(activation);
-                    if result.is_err() {
-                        self.activation_discard = None;
-                        return result;
+                match self.pending_activation.take() {
+                    Some((activation, prior_request)) => {
+                        self.discard_for_activation_cost(activation, prior_request, card_ids)
                     }
-                    self.decision_log.push(Decision::Discard { card_ids });
-                    return Ok(());
+                    None => self.discard_chosen_cards(seat, card_ids),
                 }
-                self.discard_hand_cards(seat, &card_ids)?;
-                self.decision_log.push(Decision::Discard { card_ids });
-                if self.pending_resolution.is_some() {
-                    self.pending_request = None;
-                    self.continue_resolution();
-                    self.release_pins();
-                } else {
-                    self.has_discarded_in_cleanup = true;
-                }
-                Ok(())
             }
             _ => Err(DecisionError::InvalidDecision(
                 "Discard is only valid when discarding to hand size".to_string(),
             )),
         }
+    }
+
+    /// The discard pays the cost of an ability being activated: the activation goes on with
+    /// the chosen cards.
+    fn discard_for_activation_cost(
+        &mut self,
+        activation: Decision,
+        prior_request: DecisionRequest,
+        card_ids: Vec<GroupId>,
+    ) -> Result<(), DecisionError> {
+        self.activation_discard = Some(card_ids.clone());
+        self.pending_request = Some(prior_request);
+        let result = self.submit(activation);
+        if result.is_err() {
+            self.activation_discard = None;
+            return result;
+        }
+        self.decision_log.push(Decision::Discard { card_ids });
+        Ok(())
+    }
+
+    /// The discard is part of a resolving effect, or the active player's discard to hand size
+    /// in the cleanup step (rule 514.1).
+    fn discard_chosen_cards(
+        &mut self,
+        seat: usize,
+        card_ids: Vec<GroupId>,
+    ) -> Result<(), DecisionError> {
+        self.discard_hand_cards(seat, &card_ids)?;
+        self.decision_log.push(Decision::Discard { card_ids });
+        if self.pending_resolution.is_some() {
+            self.pending_request = None;
+            self.continue_resolution();
+            self.release_pins();
+        } else {
+            self.has_discarded_in_cleanup = true;
+        }
+        Ok(())
     }
 }
 
@@ -237,14 +260,12 @@ impl Game {
                 return None;
             }
 
-            let req = DecisionRequest::DeclareAttackers {
+            return Some(DecisionRequest::DeclareAttackers {
                 seat: self.active_player,
                 legal_attackers,
                 defenders,
                 attack_costs,
-            };
-            self.pending_request = Some(req.clone());
-            return Some(req);
+            });
         }
 
         let seat = self.priority_player.unwrap_or(self.active_player);
@@ -254,7 +275,6 @@ impl Game {
     pub(crate) fn step_declare_blockers(&mut self) -> Option<DecisionRequest> {
         if !self.declared_blockers_this_step {
             if let Some(req) = self.next_block_request() {
-                self.pending_request = Some(req.clone());
                 return Some(req);
             }
             self.declared_blockers_this_step = true;
@@ -287,7 +307,6 @@ impl Game {
         if !self.first_strike_damage_done {
             self.note_first_strikers();
             if let Some(req) = self.damage_assignment_request(true) {
-                self.pending_request = Some(req.clone());
                 return Some(req);
             }
             self.perform_combat_damage(true);
@@ -306,7 +325,6 @@ impl Game {
     pub(crate) fn step_combat_damage(&mut self) -> Option<DecisionRequest> {
         if !self.regular_damage_done {
             if let Some(req) = self.damage_assignment_request(false) {
-                self.pending_request = Some(req.clone());
                 return Some(req);
             }
             self.perform_combat_damage(false);
@@ -334,6 +352,20 @@ impl Game {
             return Some(self.priority_request_or_triggers(seat));
         }
         self.cleanup_priority = false;
+        if let Some(request) = self.discard_to_hand_size_request() {
+            return Some(request);
+        }
+        self.end_until_end_of_turn_effects();
+        if let Some(request) = self.cleanup_actions_and_triggers() {
+            return Some(request);
+        }
+        self.reset_turn_tallies();
+        self.start_next_turn();
+        None
+    }
+
+    /// The active player discards down to the maximum hand size (rule 514.1).
+    fn discard_to_hand_size_request(&self) -> Option<DecisionRequest> {
         let hand_count = if self.players[self.active_player].lost {
             0
         } else {
@@ -352,15 +384,17 @@ impl Game {
                 .iter()
                 .map(|g| g.id)
                 .collect();
-            let req = DecisionRequest::DiscardToHandSize {
+            return Some(DecisionRequest::DiscardToHandSize {
                 seat: self.active_player,
                 count: excess,
                 cards,
-            };
-            self.pending_request = Some(req.clone());
-            return Some(req);
+            });
         }
+        None
+    }
 
+    /// Damage wears off and "until end of turn" effects end at the same time (rule 514.2).
+    fn end_until_end_of_turn_effects(&mut self) {
         let expired_control_effects: std::collections::HashSet<crate::continuous::EffectId> = self
             .continuous_effects
             .iter()
@@ -387,21 +421,7 @@ impl Game {
             self.bump_characteristics_generation();
         }
 
-        let exiled_ids: Vec<GroupId> = self
-            .battlefield
-            .groups
-            .iter()
-            .filter(|g| self.players[self.effective_controller(g)].lost)
-            .map(|g| g.id)
-            .collect();
-        for gid in exiled_ids {
-            if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid) {
-                let g = self.battlefield.groups.remove(pos);
-                let mut state = g.state;
-                state.become_new_object();
-                self.exile.insert(state, g.qty, false, gid);
-            }
-        }
+        self.exile_permanents_of_players_who_left();
 
         for g in &mut self.battlefield.groups {
             g.state.marked_damage = 0;
@@ -431,7 +451,11 @@ impl Game {
         self.combat_defenders_by_attacker.clear();
         self.blocks.clear();
         self.blocked_attackers.clear();
+    }
 
+    /// State-based actions and triggered abilities in the cleanup step give the players
+    /// priority, and another cleanup step follows (rule 514.3a).
+    fn cleanup_actions_and_triggers(&mut self) -> Option<DecisionRequest> {
         let carried_events = self.game_events.len();
         if let Some(go) = self.check_state_based_actions() {
             return Some(self.end_game(go));
@@ -448,6 +472,10 @@ impl Game {
             self.priority_player = Some(seat);
             return Some(self.priority_request_or_triggers(seat));
         }
+        None
+    }
+
+    fn reset_turn_tallies(&mut self) {
         self.last_turn_spells = self.players[self.active_player].spells_cast_this_turn;
 
         for p in &mut self.players {
@@ -457,7 +485,11 @@ impl Game {
             p.tally = crate::player_stats::TurnTally::default();
             p.revealed_draw_cards.clear();
         }
+    }
 
+    /// The next turn begins with its untap step, and "until your next turn" effects of the
+    /// players whose turn came or was skipped end.
+    fn start_next_turn(&mut self) {
         let old_active = self.active_player;
         let new_active = self.seat_of_next_turn(old_active);
         self.active_player = new_active;
@@ -490,7 +522,7 @@ impl Game {
             !(e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
                 && expired_seats.contains(&e.controller))
         });
-        if !expired_turn_ids.is_empty() {
+        if !expired_turn_ids.is_empty() || !self.attacked_this_turn.is_empty() {
             self.bump_characteristics_generation();
         }
         self.turn_number += 1;
@@ -514,7 +546,6 @@ impl Game {
             turn_number: self.turn_number,
             active_player: self.active_player,
         });
-        None
     }
 }
 

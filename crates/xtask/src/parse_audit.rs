@@ -23,9 +23,9 @@ impl AuditReport {
 }
 
 fn patterns(m: &Mismatch) -> Vec<String> {
-    let kind = match m.kind {
-        MismatchKind::Missing => "missing",
-        MismatchKind::Extra => "extra",
+    let kind = match &m.kind {
+        MismatchKind::Missing { .. } => "missing",
+        MismatchKind::Extra { .. } => "extra",
     };
     let mut seen = BTreeSet::new();
     m.words
@@ -156,7 +156,7 @@ fn print_report(report: &AuditReport, sample: Option<&str>) {
         for (key, list) in ranked.iter().filter(|(k, _)| k.contains(pattern)) {
             println!("{key} ({} clauses)", list.len());
             for (card, m) in list.iter().take(8) {
-                println!("  {card}: {} -> {}", m.clause, m.words.join(" "));
+                println!("  {card}: {} -> {}", m.source(), m.words.join(" "));
             }
         }
         return;
@@ -188,12 +188,11 @@ fn print_card(conn: &Connection, name: &str) -> anyhow::Result<()> {
                 }
                 let text = Some(f.oracle_text.as_str()).filter(|s| !s.is_empty());
                 for m in audit_face(&f.name, text, &face) {
-                    println!(
-                        "MISMATCH {:?}: {} -> {}",
-                        m.kind,
-                        m.clause,
-                        m.words.join(" ")
-                    );
+                    let kind = match &m.kind {
+                        MismatchKind::Missing { .. } => "Missing",
+                        MismatchKind::Extra { .. } => "Extra",
+                    };
+                    println!("MISMATCH {kind}: {} -> {}", m.source(), m.words.join(" "));
                 }
                 println!("{}", serde_json::to_string_pretty(&face)?);
             }
@@ -235,8 +234,9 @@ mod tests {
     #[test]
     fn patterns_name_each_distinct_word_once() {
         let m = Mismatch {
-            kind: MismatchKind::Missing,
-            clause: "Draw a card unless you pay".to_string(),
+            kind: MismatchKind::Missing {
+                oracle_clause: "Draw a card unless you pay".to_string(),
+            },
             words: vec!["unless".into(), "pay".into(), "pay".into()],
         };
         assert_eq!(patterns(&m), vec!["missing `unless`", "missing `pay`"]);

@@ -212,12 +212,12 @@ export function summarizeEffect(eff: Effect): string {
   if ('modal' in eff) {
     return `Choose modes (${eff.modal.modes.length.toString()} options)`;
   }
-  return describeVariant(eff);
+  return effectKindInWords(eff);
 }
 
-function describeVariant(value: object | string): string {
-  const key = typeof value === 'string' ? value : (Object.keys(value)[0] ?? '');
-  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+function effectKindInWords(eff: Exclude<Effect, string>): string {
+  const kind = Object.keys(eff)[0] ?? '';
+  const words = kind.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -226,22 +226,14 @@ export function summarizeEffects(effects: Effect[]): string {
   return effects.map(summarizeEffect).join('; ');
 }
 
-export function abilityKindLabel(ab: Ability): string {
-  if ('spell' in ab) return 'Spell';
-  if ('activated' in ab) {
-    if (ab.activated.costs.some((c) => typeof c === 'object' && 'loyalty' in c)) {
-      return 'Loyalty';
-    }
-    if (ab.activated.is_mana_ability) return 'Mana';
-    if (ab.activated.costs.some((c) => typeof c === 'object' && 'crew' in c)) return 'Crew';
-    if (ab.activated.effects.some((e) => typeof e === 'object' && 'attach' in e)) return 'Equip';
-    return 'Activated';
-  }
-  if ('triggered' in ab) return 'Triggered';
-  if ('keyword' in ab) return 'Keyword';
-  if ('static' in ab) return 'Static';
-  if ('specialAction' in ab) return 'Special';
-  return describeVariant(ab);
+export type ActivatedAbility = Extract<Ability, { activated: unknown }>;
+
+export function activatedAbilityLabel({ activated }: ActivatedAbility): string {
+  if (activated.costs.some((c) => typeof c === 'object' && 'loyalty' in c)) return 'Loyalty';
+  if (activated.is_mana_ability) return 'Mana';
+  if (activated.costs.some((c) => typeof c === 'object' && 'crew' in c)) return 'Crew';
+  if (activated.effects.some((e) => typeof e === 'object' && 'attach' in e)) return 'Equip';
+  return 'Activated';
 }
 
 export function formatCardText(text: string, cardName?: string | null): string {

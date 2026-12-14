@@ -12,7 +12,10 @@ impl Game {
     }
 
     pub(crate) fn set_attachment(&mut self, attachment: GroupId, qty: &Qty, to: Option<GroupId>) {
-        let to = to.map(|to| self.pin(ZoneId::Battlefield, to).unwrap_or(to));
+        let to = to.map(|to| {
+            self.split_and_pin_one(ZoneId::Battlefield, to)
+                .unwrap_or(to)
+        });
         let Some(from) = self
             .battlefield
             .find(attachment)
@@ -26,12 +29,12 @@ impl Game {
         let Some(attachment) = self.modify_battlefield_state(attachment, qty, |state| {
             state.attached_to = to;
             state.awaiting_attachment = false;
-            if to.is_some() {
-                state.timestamp = crate::object::Stamp(0);
-            }
         }) else {
             return;
         };
+        if to.is_some() {
+            self.await_new_timestamp(attachment);
+        }
         let left = from.map(|from| GameEventKind::Unattached { attachment, from });
         let joined = to.map(|_| GameEventKind::Attached {
             attachment,

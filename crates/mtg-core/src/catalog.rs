@@ -176,10 +176,10 @@ impl CardDef {
             CardLayout::Split
                 if self.is_room()
                     && !state.half_chosen
-                    && (state.unlocked & crate::object::ROOM_PERMANENT != 0
+                    && (state.room.is_permanent()
                         || matches!(state.kind, crate::object::ObjectKind::Token(_))) =>
             {
-                &self.room_faces[usize::from(state.unlocked & 3)]
+                &self.room_faces[state.room.room_face()]
             }
             CardLayout::Split => {
                 if state.is_fused || !state.half_chosen {
@@ -304,6 +304,11 @@ pub struct TokenDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub granter: Option<crate::object::GroupId>,
+    /// An emblem is no token, but it is kept as one so that the command zone can show it
+    /// (rule 114).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(skip)]
+    pub is_emblem: bool,
 }
 
 impl TokenDef {
@@ -331,6 +336,7 @@ impl TokenDef {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         }
     }
 
@@ -444,7 +450,21 @@ pub fn face_matches_oracle_filter(
     }
 }
 
-type NameCandidate<'a> = (&'a CardFace, Option<&'a ManaCost>, Option<Vec<Color>>);
+struct NameCandidate<'a> {
+    face: &'a CardFace,
+    mana_cost_from_front: Option<&'a ManaCost>,
+    colors_from_front: Option<Vec<Color>>,
+}
+
+impl<'a> NameCandidate<'a> {
+    fn own(face: &'a CardFace) -> Self {
+        Self {
+            face,
+            mana_cost_from_front: None,
+            colors_from_front: None,
+        }
+    }
+}
 
 pub fn choosable_names_of_def(
     def: &CardDef,
@@ -459,28 +479,33 @@ pub fn choosable_names_of_def(
             .map(|(idx, face)| {
                 if def.layout == CardLayout::Flip && idx == 1 {
                     let front = &def.faces[0];
-                    let mc = face.mana_cost.as_ref().or(front.mana_cost.as_ref());
-                    let cols = if face.colors().is_empty() {
-                        Some(front.colors())
-                    } else {
-                        None
-                    };
-                    (face, mc, cols)
+                    NameCandidate {
+                        face,
+                        mana_cost_from_front: face.mana_cost.as_ref().or(front.mana_cost.as_ref()),
+                        colors_from_front: face.colors().is_empty().then(|| front.colors()),
+                    }
                 } else {
-                    (face, None, None)
+                    NameCandidate::own(face)
                 }
             })
             .collect()
     } else {
-        vec![(&def.face, None, None)]
+        vec![NameCandidate::own(&def.face)]
     };
 
-    for (face, mc_override, cols_override) in candidates {
+    for candidate in candidates {
+        let face = candidate.face;
         if face.name.is_empty() {
             continue;
         }
         if let Some(f) = filter
-            && !face_matches_oracle_filter(def, face, f, mc_override, cols_override.as_deref())
+            && !face_matches_oracle_filter(
+                def,
+                face,
+                f,
+                candidate.mana_cost_from_front,
+                candidate.colors_from_front.as_deref(),
+            )
         {
             continue;
         }
@@ -528,10 +553,6 @@ pub fn validate_card_def_name(
 
 pub trait CardCatalog: Send + Sync {
     fn peek(&self, card_id: &str) -> Option<&CardDef>;
-
-    fn get(&self, card_id: &str) -> Option<CardDef> {
-        self.peek(card_id).cloned()
-    }
 
     fn get_by_name(&self, _name: &str) -> Option<CardDef> {
         None

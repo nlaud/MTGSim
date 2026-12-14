@@ -171,7 +171,7 @@ pub struct MatchupRow {
     #[serde(default)]
     pub mirror: bool,
     #[serde(default)]
-    pub turns: Distribution,
+    pub turns: Option<Distribution>,
     #[serde(flatten)]
     pub set: GameSet,
 }
@@ -280,6 +280,34 @@ struct OrderAcc {
     games: Vec<u64>,
     seats: u64,
     wins: u64,
+}
+
+fn turn_order_slot(seat: usize, starting_player: usize, player_count: usize) -> usize {
+    (seat + player_count - starting_player % player_count) % player_count
+}
+
+fn order_matchup_seats(
+    left_seat: usize,
+    left_subject: usize,
+    right_seat: usize,
+    right_subject: usize,
+    starting_player: usize,
+    player_count: usize,
+) -> ((usize, usize), usize, usize) {
+    match left_subject.cmp(&right_subject) {
+        std::cmp::Ordering::Less => ((left_subject, right_subject), left_seat, right_seat),
+        std::cmp::Ordering::Greater => ((right_subject, left_subject), right_seat, left_seat),
+        std::cmp::Ordering::Equal => {
+            let left_slot = turn_order_slot(left_seat, starting_player, player_count);
+            let right_slot = turn_order_slot(right_seat, starting_player, player_count);
+            let (first_to_play, second_to_play) = if left_slot <= right_slot {
+                (left_seat, right_seat)
+            } else {
+                (right_seat, left_seat)
+            };
+            ((left_subject, right_subject), first_to_play, second_to_play)
+        }
+    }
 }
 
 impl Collector {
@@ -399,7 +427,7 @@ impl Collector {
                     mulligan_kept_on_7 += 1;
                 }
 
-                let position = (s + n - r.starting_player % n) % n;
+                let position = turn_order_slot(s, r.starting_player, n);
                 let o = &mut order[position];
                 if o.games.last() != Some(&r.game) {
                     o.games.push(r.game);
@@ -412,20 +440,19 @@ impl Collector {
 
             for i in 0..n {
                 for j in (i + 1)..n {
-                    let (x, y) = (seat_subjects[i], seat_subjects[j]);
-                    let (lo, hi, lo_seat, hi_seat) =
-                        if x <= y { (x, y, i, j) } else { (y, x, j, i) };
+                    let ((lo, hi), a_seat, b_seat) = order_matchup_seats(
+                        i,
+                        seat_subjects[i],
+                        j,
+                        seat_subjects[j],
+                        r.starting_player,
+                        n,
+                    );
                     let p = pairs.entry((lo, hi)).or_default();
                     if p.games.last() != Some(&r.game) {
                         p.games.push(r.game);
                         p.turns.push(f64::from(r.turns));
                     }
-                    let position = |seat: usize| (seat + n - r.starting_player % n) % n;
-                    let (a_seat, b_seat) = if x == y && position(hi_seat) < position(lo_seat) {
-                        (hi_seat, lo_seat)
-                    } else {
-                        (lo_seat, hi_seat)
-                    };
                     match r.placements[a_seat].cmp(&r.placements[b_seat]) {
                         std::cmp::Ordering::Less => p.a_wins += 1,
                         std::cmp::Ordering::Greater => p.b_wins += 1,
@@ -481,7 +508,7 @@ impl Collector {
                     a_ci_low: low,
                     a_ci_high: high,
                     mirror: subjects[x].0 == subjects[y].0,
-                    turns: distribution(&mut p.turns),
+                    turns: Some(distribution(&mut p.turns)),
                     set: set_of(&p.games),
                 }
             })
@@ -707,8 +734,9 @@ mod tests {
         assert_eq!(mirror.games, 3);
         assert_eq!((mirror.a_wins, mirror.b_wins, mirror.ties), (2, 0, 1));
         close(mirror.a_win_rate, 2.0 / 3.0);
-        close(mirror.turns.mean, 11.0);
-        close(mirror.turns.median, 12.0);
+        let mirror_turns = mirror.turns.as_ref().expect("mirror turns");
+        close(mirror_turns.mean, 11.0);
+        close(mirror_turns.median, 12.0);
         assert_eq!(mirror.set.game_ranges, "0-2");
 
         let red_green = &s.matchups[1];
@@ -717,8 +745,48 @@ mod tests {
             (red_green.a_wins, red_green.b_wins, red_green.ties),
             (1, 3, 0)
         );
-        close(red_green.turns.mean, 10.0);
+        close(red_green.turns.as_ref().expect("matchup turns").mean, 10.0);
         assert_eq!(red_green.set.game_ranges, "0-1");
+    }
+
+    #[test]
+    fn missing_matchup_turns_deserializes_as_none_while_zero_turns_stays_some() {
+        let legacy: MatchupRow = serde_json::from_str(
+            r#"{
+                "a": "red",
+                "b": "green",
+                "games": 1,
+                "a_wins": 1,
+                "b_wins": 0,
+                "ties": 0,
+                "a_win_rate": 1.0,
+                "a_ci_low": 0.2,
+                "a_ci_high": 1.0,
+                "count": 1,
+                "game_ranges": "0"
+            }"#,
+        )
+        .expect("legacy matchup row");
+        assert_eq!(legacy.turns, None);
+
+        let zero_turns: MatchupRow = serde_json::from_str(
+            r#"{
+                "a": "red",
+                "b": "green",
+                "games": 1,
+                "a_wins": 1,
+                "b_wins": 0,
+                "ties": 0,
+                "a_win_rate": 1.0,
+                "a_ci_low": 0.2,
+                "a_ci_high": 1.0,
+                "turns": { "mean": 0.0, "median": 0.0, "p90": 0.0 },
+                "count": 1,
+                "game_ranges": "0"
+            }"#,
+        )
+        .expect("zero turns matchup row");
+        assert_eq!(zero_turns.turns, Some(Distribution::default()));
     }
 
     #[test]

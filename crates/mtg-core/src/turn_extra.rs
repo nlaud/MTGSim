@@ -130,6 +130,18 @@ impl Game {
         }
     }
 
+    /// The step after `step` in a turn with no added or skipped steps. The first-strike combat
+    /// damage step happens only when a creature in combat has first strike or double strike
+    /// (rule 510.4).
+    fn step_following(&self, step: Step) -> Option<Step> {
+        match step.next()? {
+            Step::FirstStrikeCombatDamage if !self.has_first_strike_combatants() => {
+                Some(Step::CombatDamage)
+            }
+            next => Some(next),
+        }
+    }
+
     pub(crate) fn next_step_after(&mut self, from: Step) -> Option<Step> {
         let phase_ends = is_last_of_phase(from);
         if from == Step::Upkeep {
@@ -141,7 +153,7 @@ impl Game {
         });
         let mut candidate = if let Some(i) = queued {
             let added = self.turn_plan.added.remove(i);
-            if let Some(resume) = from.next() {
+            if let Some(resume) = self.step_following(from) {
                 self.turn_plan.detours.push(Detour {
                     until: added.until,
                     resume,
@@ -154,7 +166,7 @@ impl Game {
             self.turn_plan.detours.pop();
             Some(detour.resume)
         } else {
-            from.next()
+            self.step_following(from)
         };
         while let Some(step) = candidate {
             let Some(part) = part_starting_at(step) else {

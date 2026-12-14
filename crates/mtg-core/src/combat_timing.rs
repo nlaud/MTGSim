@@ -2,28 +2,58 @@ use crate::game::Game;
 use crate::turn::{Phase, Step};
 use mtg_ir::ability::{CombatPoint, CombatTiming};
 
-const ATTACKERS: u8 = 1;
-const BLOCKERS: u8 = 2;
-const DAMAGE: u8 = 4;
-const END_OF_COMBAT: u8 = 8;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CombatSteps(u8);
+
+impl CombatSteps {
+    const NONE: Self = Self(0);
+    const ATTACKERS: Self = Self(1);
+    const BLOCKERS: Self = Self(2);
+    const DAMAGE: Self = Self(4);
+    const END_OF_COMBAT: Self = Self(8);
+
+    fn of(point: CombatPoint) -> Self {
+        match point {
+            CombatPoint::AttackersDeclared => Self::ATTACKERS,
+            CombatPoint::BlockersDeclared => Self::BLOCKERS,
+            CombatPoint::CombatDamage => Self::DAMAGE,
+            CombatPoint::EndOfCombat => Self::END_OF_COMBAT,
+            CombatPoint::CombatPhase => Self::NONE,
+        }
+    }
+
+    fn reached_by(step: Step) -> Self {
+        match step {
+            Step::DeclareAttackers => Self::ATTACKERS,
+            Step::DeclareBlockers => Self::ATTACKERS.and(Self::BLOCKERS),
+            Step::FirstStrikeCombatDamage | Step::CombatDamage => {
+                Self::ATTACKERS.and(Self::BLOCKERS).and(Self::DAMAGE)
+            }
+            Step::EndOfCombat => Self::END_OF_COMBAT,
+            _ => Self::NONE,
+        }
+    }
+
+    const fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    fn add(&mut self, other: Self) {
+        *self = self.and(other);
+    }
+
+    fn has(self, other: Self) -> bool {
+        other.0 != 0 && self.0 & other.0 == other.0
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CombatProgress {
     pub combats: u32,
-    first: u8,
-    current: u8,
-    ever: u8,
+    first_combat_steps: CombatSteps,
+    this_combat_steps: CombatSteps,
+    steps_this_turn: CombatSteps,
     last_step: Option<Step>,
-}
-
-fn bit_of(point: CombatPoint) -> u8 {
-    match point {
-        CombatPoint::AttackersDeclared => ATTACKERS,
-        CombatPoint::BlockersDeclared => BLOCKERS,
-        CombatPoint::CombatDamage => DAMAGE,
-        CombatPoint::EndOfCombat => END_OF_COMBAT,
-        CombatPoint::CombatPhase => 0,
-    }
 }
 
 impl Game {
@@ -37,25 +67,18 @@ impl Game {
             return progress;
         }
         progress.last_step = Some(self.step);
-        let bit = match self.step {
-            Step::BeginningOfCombat => {
-                progress.combats += 1;
-                progress.current = 0;
-                0
-            }
-            Step::DeclareAttackers => ATTACKERS,
-            Step::DeclareBlockers => ATTACKERS | BLOCKERS,
-            Step::FirstStrikeCombatDamage | Step::CombatDamage => ATTACKERS | BLOCKERS | DAMAGE,
-            Step::EndOfCombat => END_OF_COMBAT,
-            _ => 0,
-        };
+        if self.step == Step::BeginningOfCombat {
+            progress.combats += 1;
+            progress.this_combat_steps = CombatSteps::NONE;
+        }
+        let reached = CombatSteps::reached_by(self.step);
         if self.phase == Phase::Combat && progress.combats == 0 {
             progress.combats = 1;
         }
-        progress.current |= bit;
-        progress.ever |= bit;
+        progress.this_combat_steps.add(reached);
+        progress.steps_this_turn.add(reached);
         if progress.combats == 1 {
-            progress.first |= bit;
+            progress.first_combat_steps.add(reached);
         }
         progress
     }
@@ -67,9 +90,9 @@ impl Game {
             return false;
         }
         let window = if timing.only_during_combat {
-            progress.current
+            progress.this_combat_steps
         } else {
-            progress.first
+            progress.first_combat_steps
         };
         if let Some(point) = timing.before {
             if point == CombatPoint::CombatPhase {
@@ -79,8 +102,7 @@ impl Game {
                     return false;
                 }
             } else {
-                let bit = bit_of(point);
-                if window & bit != 0 {
+                if window.has(CombatSteps::of(point)) {
                     return false;
                 }
                 if progress.combats == 0
@@ -89,10 +111,10 @@ impl Game {
                     return false;
                 }
                 let skipped = progress.combats > 0
-                    && window & ATTACKERS != 0
-                    && (window & END_OF_COMBAT != 0
+                    && window.has(CombatSteps::ATTACKERS)
+                    && (window.has(CombatSteps::END_OF_COMBAT)
                         || matches!(self.phase, Phase::PostCombatMain | Phase::Ending))
-                    && window & BLOCKERS == 0
+                    && !window.has(CombatSteps::BLOCKERS)
                     && matches!(
                         point,
                         CombatPoint::BlockersDeclared | CombatPoint::CombatDamage
@@ -104,9 +126,9 @@ impl Game {
         }
         if let Some(point) = timing.after {
             let seen = if timing.only_during_combat {
-                progress.current
+                progress.this_combat_steps
             } else {
-                progress.ever
+                progress.steps_this_turn
             };
             match point {
                 CombatPoint::CombatPhase => {
@@ -115,7 +137,7 @@ impl Game {
                     }
                 }
                 other => {
-                    if seen & bit_of(other) == 0 {
+                    if !seen.has(CombatSteps::of(other)) {
                         return false;
                     }
                 }

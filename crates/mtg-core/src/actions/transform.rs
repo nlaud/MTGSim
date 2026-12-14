@@ -15,15 +15,14 @@ impl Game {
             return;
         };
         let affected = self.get_affected_groups(target, controller, context);
-        self.stamping_held = true;
-        for (gid, _qty, _state) in affected {
-            if self.transformed_since_put_on_stack(gid, context) {
-                continue;
+        self.as_one_simultaneous_change(|game| {
+            for (gid, _qty, _state) in affected {
+                if game.transformed_since_put_on_stack(gid, context) {
+                    continue;
+                }
+                let _ = crate::multiface::transform_permanent(game, gid);
             }
-            let _ = crate::multiface::transform_permanent(self, gid);
-        }
-        self.stamping_held = false;
-        self.bump_characteristics_generation();
+        });
     }
 
     fn transformed_since_put_on_stack(&self, gid: GroupId, context: &ResolutionContext) -> bool {

@@ -14,7 +14,9 @@ pub mod turn_structure;
 
 use crate::ast::*;
 use crate::error::ParseError;
-use crate::grammar::effect::clause::{parse_verb_clause, parse_verb_clause_for, verb_subject};
+use crate::grammar::effect::clause::{
+    parse_verb_clause, parse_verb_clause_allowing_may, parse_verb_clause_for, verb_subject,
+};
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value_expression};
 use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::parse_triggered_line;
@@ -59,7 +61,7 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             break;
         }
 
-        if skip_regeneration_rider(stream) {
+        if skip_unmodeled_regeneration_rider(stream) {
             continue;
         }
 
@@ -261,7 +263,7 @@ pub(crate) fn parse_restrictions(
     restrictions
 }
 
-pub(crate) fn skip_regeneration_rider(stream: &mut TokenStream) -> bool {
+pub(crate) fn skip_unmodeled_regeneration_rider(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if (stream.match_word("it") || stream.match_word("they"))
         && (stream.match_word("can't") || stream.match_word("cant"))
@@ -276,6 +278,19 @@ pub(crate) fn skip_regeneration_rider(stream: &mut TokenStream) -> bool {
 }
 
 pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseError> {
+    parse_sentence_with_may(stream, false)
+}
+
+pub(crate) fn parse_sentence_allowing_may(
+    stream: &mut TokenStream,
+) -> Result<SentenceAst, ParseError> {
+    parse_sentence_with_may(stream, true)
+}
+
+fn parse_sentence_with_may(
+    stream: &mut TokenStream,
+    allow_may: bool,
+) -> Result<SentenceAst, ParseError> {
     let mut for_each: Option<ForEachAst> = None;
     let mut where_x: Option<ValueAst> = None;
     let mut verbs = Vec::new();
@@ -284,13 +299,12 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     if let Some((step, whose)) = match_next_step(stream) {
         let _ = stream.match_exact_token(&Token::Comma);
         let inner_sentence = parse_sentence(stream)?;
-        let ability = TriggeredAbilityAst {
-            trigger: TriggerAst::At { step, whose },
-            effects: vec![inner_sentence],
-            optional: false,
-            intervening_if: None,
-            limit: None,
-        };
+        let ability = TriggeredAbilityAst::mandatory(
+            TriggerAst::At { step, whose },
+            vec![inner_sentence],
+            None,
+            None,
+        );
         verbs.push(VerbAst::CreateDelayedTrigger {
             ability: Box::new(ability),
             one_shot: true,
@@ -320,17 +334,16 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
             head: HeadNounAst::ThatCreature,
             qualifiers: Vec::new(),
         };
-        let ability = TriggeredAbilityAst {
-            trigger: TriggerAst::When(EventPatternAst::ZoneChange {
+        let ability = TriggeredAbilityAst::mandatory(
+            TriggerAst::When(EventPatternAst::ZoneChange {
                 filter: that_np,
                 from: Some(mtg_ir::zone::ZoneKind::Battlefield),
                 to: None,
             }),
-            effects: vec![inner_sentence],
-            optional: false,
-            intervening_if: None,
-            limit: None,
-        };
+            vec![inner_sentence],
+            None,
+            None,
+        );
         verbs.push(VerbAst::CreateDelayedTrigger {
             ability: Box::new(ability),
             one_shot: true,
@@ -385,18 +398,17 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         {
             let _ = stream.match_exact_token(&Token::Comma);
             let inner_sentence = parse_sentence(stream)?;
-            let ability = TriggeredAbilityAst {
-                trigger: TriggerAst::When(EventPatternAst::SpellCast {
+            let ability = TriggeredAbilityAst::mandatory(
+                TriggerAst::When(EventPatternAst::SpellCast {
                     filter,
                     caster: mtg_ir::trigger::PlayerFilter::You,
                     order: None,
                     from_zone: None,
                 }),
-                effects: vec![inner_sentence],
-                optional: false,
-                intervening_if: None,
-                limit: None,
-            };
+                vec![inner_sentence],
+                None,
+                None,
+            );
             verbs.push(VerbAst::CreateDelayedTrigger {
                 ability: Box::new(ability),
                 one_shot: true,
@@ -564,16 +576,15 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     if reflexive_start {
         let _ = stream.match_exact_token(&Token::Comma);
         let inner_sentence = parse_sentence(stream)?;
-        let ability = TriggeredAbilityAst {
-            trigger: TriggerAst::When(EventPatternAst::AbilityActivated {
+        let ability = TriggeredAbilityAst::mandatory(
+            TriggerAst::When(EventPatternAst::AbilityActivated {
                 filter: NounPhraseAst::self_ref(),
                 not_mana: false,
             }),
-            effects: vec![inner_sentence],
-            optional: false,
-            intervening_if: None,
-            limit: None,
-        };
+            vec![inner_sentence],
+            None,
+            None,
+        );
         verbs.push(VerbAst::ReflexiveTrigger {
             ability: Box::new(ability),
         });
@@ -620,7 +631,11 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         }
     }
 
-    let verb = parse_verb_clause(stream)?;
+    let verb = if allow_may {
+        parse_verb_clause_allowing_may(stream)?
+    } else {
+        parse_verb_clause(stream)?
+    };
     verbs.push(verb);
 
     if verbs.len() == 1 {

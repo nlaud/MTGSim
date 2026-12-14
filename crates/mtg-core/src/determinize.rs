@@ -30,7 +30,7 @@ impl Game {
                     }
                 }
             }
-            for g in &det.stack.runs {
+            for g in det.stack.iter_top_to_bottom() {
                 if g.state.owner == PlayerId(p_idx) {
                     if let ObjectKind::Card(cid) = &g.state.kind {
                         let count = g.qty.to_usize().unwrap_or(1);
@@ -61,7 +61,7 @@ impl Game {
                 }
             }
             for pl in &det.players {
-                for g in &pl.graveyard.runs {
+                for g in pl.graveyard.iter_top_to_bottom() {
                     if g.state.owner == PlayerId(p_idx) {
                         if let ObjectKind::Card(cid) = &g.state.kind {
                             let count = g.qty.to_usize().unwrap_or(1);
@@ -100,8 +100,7 @@ impl Game {
             };
             let kept_library: Vec<Group> = det.players[p_idx]
                 .library
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| g.state.commander.is_some())
                 .cloned()
                 .collect();
@@ -117,7 +116,9 @@ impl Game {
                 for g in kept_hand {
                     let gid = GroupId(det.next_group_id);
                     det.next_group_id += 1;
-                    det.players[p_idx].hand.insert(g.state, g.qty, false, gid);
+                    det.players[p_idx]
+                        .hand
+                        .insert(g.state, g.qty, crate::PilePin::Unpinned, gid);
                 }
                 for _ in 0..target_hand_count {
                     let cid = remaining_cards.pop().unwrap_or_else(|| {
@@ -129,7 +130,9 @@ impl Game {
                     let gid = GroupId(det.next_group_id);
                     det.next_group_id += 1;
                     let state = ObjectState::new_card(cid, PlayerId(p_idx));
-                    det.players[p_idx].hand.insert(state, Qty::ONE, false, gid);
+                    det.players[p_idx]
+                        .hand
+                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
                 }
             }
 
@@ -139,7 +142,7 @@ impl Game {
                 .to_usize()
                 .unwrap_or(0)
                 .saturating_sub(kept_library.len());
-            det.players[p_idx].library.runs.clear();
+            det.players[p_idx].library.clear();
 
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
             for _ in 0..target_library_count {

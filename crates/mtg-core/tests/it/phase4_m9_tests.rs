@@ -84,13 +84,13 @@ fn test_gain_control_until_end_of_turn_summoning_sickness() {
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     bear_state.summoning_sick = false;
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let spell_id = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card("test-threaten", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         spell_id,
     );
     game.players[0]
@@ -170,13 +170,13 @@ fn test_gain_control_with_haste_can_attack() {
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     bear_state.summoning_sick = false;
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let spell_id = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card("test-treason", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         spell_id,
     );
     game.players[0]
@@ -248,13 +248,13 @@ fn test_permanent_gain_control() {
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     bear_state.summoning_sick = false;
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let spell_id = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card("test-control", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         spell_id,
     );
     game.players[0]
@@ -321,13 +321,13 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
     let bear_id = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let sword_id = game.gen_group_id();
     let mut sword_state = ObjectState::new_card("test-sword", PlayerId(1));
     sword_state.attached_to = Some(bear_id);
     game.battlefield
-        .insert(sword_state, Qty::ONE, false, sword_id);
+        .insert(sword_state, Qty::ONE, mtg_core::PilePin::Unpinned, sword_id);
 
     let eff_id = game.gen_effect_id();
     game.continuous_effects
@@ -338,7 +338,7 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
             controller: 0,
             duration: EffectDuration::UntilEndOfTurn,
             modification: ContinuousModification::ChangeController(0),
-            filter: None,
+            filter: mtg_core::EffectFilter::AppliedObjects,
             condition: None,
         });
     game.modify_battlefield_state(bear_id, &Qty::ONE, |s| s.applied_effects.push(eff_id));
@@ -395,18 +395,18 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
     let bear1_id = game.gen_group_id();
     let bear1_state = ObjectState::new_card("test-bear", PlayerId(1));
     game.battlefield
-        .insert(bear1_state, Qty::ONE, false, bear1_id);
+        .insert(bear1_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear1_id);
 
     let bear2_id = game.gen_group_id();
     let bear2_state = ObjectState::new_card("test-bear", PlayerId(2));
     game.battlefield
-        .insert(bear2_state, Qty::ONE, false, bear2_id);
+        .insert(bear2_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear2_id);
 
     let wipe_id = game.gen_group_id();
     game.players[0].hand.insert(
         ObjectState::new_card("test-wipe", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         wipe_id,
     );
     game.players[0]
@@ -436,6 +436,6 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
 
     assert!(game.battlefield.find(bear1_id).is_none());
     assert!(game.battlefield.find(bear2_id).is_none());
-    assert_eq!(game.players[1].graveyard.runs.len(), 1);
-    assert_eq!(game.players[2].graveyard.runs.len(), 1);
+    assert_eq!(game.players[1].graveyard.len(), 1);
+    assert_eq!(game.players[2].graveyard.len(), 1);
 }

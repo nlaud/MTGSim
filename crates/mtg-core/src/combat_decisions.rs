@@ -3,6 +3,7 @@ use crate::decision::DecisionError;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest};
 use crate::game::*;
 use crate::keywords::{min_blockers, taps_on_attack};
+use crate::mana_by_hand::Payment;
 use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::turn::Step;
@@ -140,7 +141,7 @@ impl Game {
             }
         }
 
-        if !self.pay_attack_costs(&attacks)? {
+        if self.pay_attack_costs(&attacks)? == Payment::ByHand {
             return Ok(());
         }
 
@@ -157,10 +158,12 @@ impl Game {
             split.state.attacking = Some(*target);
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
-            let (keep_id, was_pinned) = (split.id, split.pinned);
-            let new_gid =
-                self.battlefield
-                    .insert_at(place, split.state, qty.clone(), was_pinned, keep_id);
+            let was_pinned = if split.pinned {
+                crate::zone::PilePin::Pinned
+            } else {
+                crate::zone::PilePin::Unpinned
+            };
+            let new_gid = self.battlefield.insert_group_at(place, split, was_pinned);
             self.attacks.push(AttackDeclaration {
                 attacker_group: new_gid,
                 qty: qty.clone(),
@@ -211,8 +214,11 @@ impl Game {
         }
 
         self.declared_attackers_this_step = true;
-        if !self.attacks.is_empty() && !self.attacked_this_turn.contains(&self.active_player) {
-            self.attacked_this_turn.push(self.active_player);
+        if !self.attacks.is_empty() {
+            if !self.attacked_this_turn.contains(&self.active_player) {
+                self.attacked_this_turn.push(self.active_player);
+            }
+            self.bump_characteristics_generation();
         }
         self.decision_log
             .push(Decision::DeclareAttackers { attacks });
@@ -245,96 +251,8 @@ impl Game {
         };
         let block_seat = *block_seat;
         let block_cost = *block_cost;
-        for (i, block) in blocks.iter().enumerate() {
-            if let Some(k) = block.with_block {
-                let joined = usize::try_from(k)
-                    .ok()
-                    .filter(|&k| k < i)
-                    .and_then(|k| blocks.get(k));
-                let fits = joined.is_some_and(|j| {
-                    j.with_block.is_none()
-                        && j.attacker == block.attacker
-                        && j.attackers == block.attackers
-                });
-                if !fits {
-                    return Err(DecisionError::InvalidDecision(
-                        "A block can only join an earlier block on the same attackers".to_string(),
-                    ));
-                }
-            }
-            if !legal_blockers.contains(&block.blocker) || !attackers.contains(&block.attacker) {
-                return Err(DecisionError::InvalidDecision(
-                    "Illegal blocker or attacker".to_string(),
-                ));
-            }
-            let group = self
-                .battlefield
-                .find(block.blocker)
-                .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
-            let attacker = self
-                .battlefield
-                .find(block.attacker)
-                .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
-            let used = blocks
-                .iter()
-                .filter(|b| b.blocker == block.blocker)
-                .fold(Qty::ZERO, |sum, b| &sum + &b.blockers);
-            let taken = blocks
-                .iter()
-                .filter(|b| b.attacker == block.attacker && b.with_block.is_none())
-                .fold(Qty::ZERO, |sum, b| &sum + &b.attackers);
-            if group.qty < used
-                || attacker.qty < block.attackers
-                || (attacker.qty > Qty::ONE && attacker.qty < taken)
-            {
-                return Err(DecisionError::InsufficientQuantity);
-            }
-            let even = match (block.blockers.to_i64(), block.attackers.to_i64()) {
-                (Some(b), Some(a)) => a > 0 && b >= a && b % a == 0,
-                _ => block.blockers == block.attackers,
-            };
-            if !even {
-                return Err(DecisionError::InvalidDecision(
-                    "Each blocked attacker needs the same number of blockers".to_string(),
-                ));
-            }
-            if !self.can_block_attacker(group, attacker) {
-                return Err(DecisionError::InvalidDecision(
-                    "That creature cannot block that attacker".to_string(),
-                ));
-            }
-            let needed = min_blockers(&self.keywords_of(&attacker.state)) as i64;
-            let share = |b: &BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {
-                (Some(b), Some(a)) if a > 0 => b / a,
-                _ => i64::MAX,
-            };
-            let root = block.with_block.map_or(i, |k| k as usize);
-            let per_attacker = if attacker.qty == Qty::ONE {
-                blocks
-                    .iter()
-                    .filter(|b| b.attacker == block.attacker)
-                    .fold(0i64, |sum, b| sum.saturating_add(share(b)))
-            } else {
-                blocks
-                    .iter()
-                    .enumerate()
-                    .filter(|(j, b)| *j == root || b.with_block == Some(root as u32))
-                    .fold(0i64, |sum, (_, b)| sum.saturating_add(share(b)))
-            };
-            if per_attacker < needed {
-                return Err(DecisionError::InvalidDecision(
-                    "A creature with menace needs two or more blockers".to_string(),
-                ));
-            }
-            if per_attacker > 1
-                && self
-                    .compute_characteristics(attacker)
-                    .cant_be_blocked_by_more_than_one
-            {
-                return Err(DecisionError::InvalidDecision(
-                    "That creature can't be blocked by more than one creature".to_string(),
-                ));
-            }
+        for i in 0..blocks.len() {
+            self.check_block(&blocks, i, legal_blockers, attackers)?;
         }
 
         self.check_block_requirements(&blocks, legal_blockers, attackers, block_cost)?;
@@ -349,111 +267,14 @@ impl Game {
         let action = Decision::DeclareBlockers {
             blocks: blocks.clone(),
         };
-        if !self.pay_block_costs(block_seat, block_cost, blocker_count, action)? {
+        if self.pay_block_costs(block_seat, block_cost, blocker_count, action)? == Payment::ByHand {
             return Ok(());
         }
 
         let mut blocked_groups: Vec<GroupId> = Vec::with_capacity(blocks.len());
-        for (i, block) in blocks.iter().enumerate() {
-            let single = self
-                .battlefield
-                .find(block.attacker)
-                .is_some_and(|g| g.qty == Qty::ONE);
-            let mut target_att_gid = block.attacker;
-            if let Some(k) = block.with_block {
-                target_att_gid = blocked_groups[k as usize];
-            } else if let Some(att_group) = self.battlefield.find(block.attacker)
-                && att_group.qty > block.attackers
-            {
-                let new_att_split_id = self.gen_group_id();
-                let (split_att, place) = self
-                    .battlefield
-                    .split_off_in_place(block.attacker, &block.attackers, new_att_split_id)
-                    .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
-                let new_att_gid = split_att.id;
-                self.battlefield.insert_at(
-                    place,
-                    split_att.state,
-                    block.attackers.clone(),
-                    true,
-                    new_att_gid,
-                );
-                self.bump_characteristics_generation();
-
-                if let Some(pos) = self
-                    .attacks
-                    .iter()
-                    .position(|a| a.attacker_group == block.attacker)
-                {
-                    self.attacks[pos].qty = &self.attacks[pos].qty - &block.attackers;
-                    let target = self.attacks[pos].target;
-                    let def_seat = self.attacks[pos].defender_seat;
-                    self.attacks.push(AttackDeclaration {
-                        attacker_group: new_att_gid,
-                        qty: block.attackers.clone(),
-                        target,
-                        defender_seat: def_seat,
-                    });
-                }
-                target_att_gid = new_att_gid;
-            }
-
-            let new_split_id = self.gen_group_id();
-            let (mut split, place) = self
-                .battlefield
-                .split_off_in_place(block.blocker, &block.blockers, new_split_id)
-                .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
-            split.state.blocking = Some(target_att_gid);
-            let new_gid = split.id;
-            self.battlefield
-                .insert_at(place, split.state, block.blockers.clone(), true, new_gid);
-            self.blocks.push(BlockDeclaration {
-                blocker_group: new_gid,
-                qty: block.blockers.clone(),
-                attacker_group: target_att_gid,
-            });
-            let first_block = self.blocked_attackers.insert(target_att_gid);
-            let (blocker_name, attacker_name) =
-                (self.group_name(new_gid), self.group_name(target_att_gid));
-            self.log_events.push(LogEvent::Note(format!(
-                "Seat {} blocks {} with {}",
-                block_seat + 1,
-                attacker_name,
-                self.pile_text(&blocker_name, &block.blockers)
-            )));
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::Blocks {
-                    blocker: new_gid,
-                    attacker: target_att_gid,
-                },
-                qty: block.blockers.clone(),
-            });
-            let blocker_total = total_blockers_on(&blocks, i, single);
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesBlocked {
-                    attacker: target_att_gid,
-                    blocker: new_gid,
-                    first: false,
-                    blockers: blocker_total,
-                },
-                qty: block.blockers.clone(),
-            });
-            if first_block {
-                let attackers = self
-                    .battlefield
-                    .find(target_att_gid)
-                    .map_or(Qty::ONE, |g| g.qty.clone());
-                self.game_events.push(crate::events::GameEvent {
-                    kind: crate::events::GameEventKind::BecomesBlocked {
-                        attacker: target_att_gid,
-                        blocker: new_gid,
-                        first: true,
-                        blockers: blocker_total,
-                    },
-                    qty: attackers,
-                });
-            }
-            blocked_groups.push(target_att_gid);
+        for i in 0..blocks.len() {
+            let blocked = self.place_block(&blocks, i, block_seat, &blocked_groups)?;
+            blocked_groups.push(blocked);
         }
 
         self.blockers_declared_by.push(block_seat);
@@ -466,6 +287,194 @@ impl Game {
         Ok(())
     }
 
+    fn check_block(
+        &self,
+        blocks: &[BlockAssignment],
+        i: usize,
+        legal_blockers: &[GroupId],
+        attackers: &[GroupId],
+    ) -> Result<(), DecisionError> {
+        let block = &blocks[i];
+        if let Some(k) = block.with_block {
+            let joined = usize::try_from(k)
+                .ok()
+                .filter(|&k| k < i)
+                .and_then(|k| blocks.get(k));
+            let fits = joined.is_some_and(|j| {
+                j.with_block.is_none()
+                    && j.attacker == block.attacker
+                    && j.attackers == block.attackers
+            });
+            if !fits {
+                return Err(DecisionError::InvalidDecision(
+                    "A block can only join an earlier block on the same attackers".to_string(),
+                ));
+            }
+        }
+        if !legal_blockers.contains(&block.blocker) || !attackers.contains(&block.attacker) {
+            return Err(DecisionError::InvalidDecision(
+                "Illegal blocker or attacker".to_string(),
+            ));
+        }
+        let group = self
+            .battlefield
+            .find(block.blocker)
+            .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
+        let attacker = self
+            .battlefield
+            .find(block.attacker)
+            .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
+        let used = blocks
+            .iter()
+            .filter(|b| b.blocker == block.blocker)
+            .fold(Qty::ZERO, |sum, b| &sum + &b.blockers);
+        let taken = blocks
+            .iter()
+            .filter(|b| b.attacker == block.attacker && b.with_block.is_none())
+            .fold(Qty::ZERO, |sum, b| &sum + &b.attackers);
+        if group.qty < used
+            || attacker.qty < block.attackers
+            || (attacker.qty > Qty::ONE && attacker.qty < taken)
+        {
+            return Err(DecisionError::InsufficientQuantity);
+        }
+        let even = match (block.blockers.to_i64(), block.attackers.to_i64()) {
+            (Some(b), Some(a)) => a > 0 && b >= a && b % a == 0,
+            _ => block.blockers == block.attackers,
+        };
+        if !even {
+            return Err(DecisionError::InvalidDecision(
+                "Each blocked attacker needs the same number of blockers".to_string(),
+            ));
+        }
+        if !self.can_block_attacker(group, attacker) {
+            return Err(DecisionError::InvalidDecision(
+                "That creature cannot block that attacker".to_string(),
+            ));
+        }
+        let needed =
+            u32::try_from(min_blockers(&self.keywords_of(&attacker.state))).unwrap_or(u32::MAX);
+        let per_attacker = blockers_per_attacker(blocks, i, &attacker.qty);
+        if per_attacker < needed {
+            return Err(DecisionError::InvalidDecision(
+                "A creature with menace needs two or more blockers".to_string(),
+            ));
+        }
+        if per_attacker > 1
+            && self
+                .compute_characteristics(attacker)
+                .cant_be_blocked_by_more_than_one
+        {
+            return Err(DecisionError::InvalidDecision(
+                "That creature can't be blocked by more than one creature".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn place_block(
+        &mut self,
+        blocks: &[BlockAssignment],
+        i: usize,
+        block_seat: usize,
+        blocked_groups: &[GroupId],
+    ) -> Result<GroupId, DecisionError> {
+        let block = &blocks[i];
+        let attacker_pile = self
+            .battlefield
+            .find(block.attacker)
+            .map_or(Qty::ZERO, |g| g.qty.clone());
+        let mut target_att_gid = block.attacker;
+        if let Some(k) = block.with_block {
+            target_att_gid = blocked_groups[k as usize];
+        } else if let Some(att_group) = self.battlefield.find(block.attacker)
+            && att_group.qty > block.attackers
+        {
+            let new_att_split_id = self.gen_group_id();
+            let (split_att, place) = self
+                .battlefield
+                .split_off_in_place(block.attacker, &block.attackers, new_att_split_id)
+                .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
+            let new_att_gid =
+                self.battlefield
+                    .insert_group_at(place, split_att, crate::zone::PilePin::Pinned);
+            self.bump_characteristics_generation();
+
+            if let Some(pos) = self
+                .attacks
+                .iter()
+                .position(|a| a.attacker_group == block.attacker)
+            {
+                self.attacks[pos].qty = &self.attacks[pos].qty - &block.attackers;
+                let target = self.attacks[pos].target;
+                let def_seat = self.attacks[pos].defender_seat;
+                self.attacks.push(AttackDeclaration {
+                    attacker_group: new_att_gid,
+                    qty: block.attackers.clone(),
+                    target,
+                    defender_seat: def_seat,
+                });
+            }
+            target_att_gid = new_att_gid;
+        }
+
+        let new_split_id = self.gen_group_id();
+        let (mut split, place) = self
+            .battlefield
+            .split_off_in_place(block.blocker, &block.blockers, new_split_id)
+            .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
+        split.state.blocking = Some(target_att_gid);
+        let new_gid = self
+            .battlefield
+            .insert_group_at(place, split, crate::zone::PilePin::Pinned);
+        self.blocks.push(BlockDeclaration {
+            blocker_group: new_gid,
+            qty: block.blockers.clone(),
+            attacker_group: target_att_gid,
+        });
+        let first_block = self.blocked_attackers.insert(target_att_gid);
+        let (blocker_name, attacker_name) =
+            (self.group_name(new_gid), self.group_name(target_att_gid));
+        self.log_events.push(LogEvent::Note(format!(
+            "Seat {} blocks {} with {}",
+            block_seat + 1,
+            attacker_name,
+            self.pile_text(&blocker_name, &block.blockers)
+        )));
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::Blocks {
+                blocker: new_gid,
+                attacker: target_att_gid,
+            },
+            qty: block.blockers.clone(),
+        });
+        let blocker_total = blockers_per_attacker(blocks, i, &attacker_pile);
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::BecomesBlocked {
+                attacker: target_att_gid,
+                blocker: new_gid,
+                first: false,
+                blockers: blocker_total,
+            },
+            qty: block.blockers.clone(),
+        });
+        if first_block {
+            let attackers = self
+                .battlefield
+                .find(target_att_gid)
+                .map_or(Qty::ONE, |g| g.qty.clone());
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesBlocked {
+                    attacker: target_att_gid,
+                    blocker: new_gid,
+                    first: true,
+                    blockers: blocker_total,
+                },
+                qty: attackers,
+            });
+        }
+        Ok(target_att_gid)
+    }
     pub(crate) fn apply_assign_combat_damage(
         &mut self,
         assignments: Vec<crate::combat::DamageAssignment>,
@@ -523,22 +532,22 @@ impl Game {
     }
 }
 
-fn total_blockers_on(blocks: &[crate::decision::BlockAssignment], i: usize, single: bool) -> u32 {
-    let share =
-        |b: &crate::decision::BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {
-            (Some(x), Some(a)) if a > 0 => u32::try_from(x / a).unwrap_or(u32::MAX),
-            _ => u32::MAX,
-        };
+fn blockers_per_attacker(blocks: &[BlockAssignment], i: usize, attacker_pile: &Qty) -> u32 {
+    let share = |b: &BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {
+        (Some(x), Some(a)) if a > 0 => u32::try_from(x / a).unwrap_or(u32::MAX),
+        _ => u32::MAX,
+    };
     let root = blocks[i].with_block.map_or(i, |k| k as usize);
+    let same_block = |j: usize, b: &BlockAssignment| {
+        if *attacker_pile == Qty::ONE {
+            b.attacker == blocks[i].attacker
+        } else {
+            j == root || b.with_block == Some(root as u32)
+        }
+    };
     blocks
         .iter()
         .enumerate()
-        .filter(|(j, b)| {
-            if single {
-                b.attacker == blocks[i].attacker
-            } else {
-                *j == root || b.with_block == Some(root as u32)
-            }
-        })
+        .filter(|(j, b)| same_block(*j, b))
         .fold(0u32, |sum, (_, b)| sum.saturating_add(share(b)))
 }

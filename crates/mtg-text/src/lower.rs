@@ -1,8 +1,10 @@
 use crate::ast::*;
 use crate::error::ParseError;
 use mtg_ir::Ability;
+use mtg_ir::ability::StaticAbility;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::ContinuousModification;
+use mtg_ir::controlled_by::{rewrite_controlled_by, rewrite_controlled_by_in_static};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, TargetController};
@@ -10,40 +12,63 @@ use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{ObjRef, PlayerRef, Value};
 use mtg_ir::qty::Qty;
+use mtg_ir::replacement::{AsEntersChoice, ReplacementEffect, ReplacementKind};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
 fn unsupported(what: &str) -> ParseError {
     ParseError::Unparsed(format!("{what} not supported"))
 }
 
-thread_local! {
-    static TARGET_FILTER_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static CARD_HAS_X: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static IN_GRANTED_ABILITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-pub struct CardXGuard(bool);
-
-impl Drop for CardXGuard {
-    fn drop(&mut self) {
-        CARD_HAS_X.with(|c| c.set(self.0));
+pub(crate) fn infer_trigger_zones(
+    trigger: &mtg_ir::trigger::Trigger,
+    effects: &[Effect],
+    intervening_if: Option<&mtg_ir::trigger::Condition>,
+) -> Option<mtg_ir::trigger::TriggerZones> {
+    use mtg_ir::trigger::{Condition, EventPattern, Trigger, TriggerZones};
+    if let Trigger::Event {
+        event:
+            EventPattern::SpellCast {
+                filter: Filter::SelfRef,
+                ..
+            },
+        ..
+    } = trigger
+    {
+        return Some(TriggerZones::Only(mtg_ir::ZoneKind::Stack));
     }
-}
-
-struct GrantedAbilityGuard(bool);
-
-impl Drop for GrantedAbilityGuard {
-    fn drop(&mut self) {
-        IN_GRANTED_ABILITY.with(|c| c.set(self.0));
+    match intervening_if {
+        Some(Condition::SourceInZone(zone)) => return Some(TriggerZones::Only(*zone)),
+        Some(Condition::SourceNotInZones(excluded)) => {
+            return Some(TriggerZones::Except(excluded.clone()));
+        }
+        _ => {}
     }
+    effects.iter().find_map(|e| match e {
+        Effect::ReturnSource { from, .. } => Some(TriggerZones::Only(*from)),
+        _ => None,
+    })
 }
 
-fn enter_granted_ability() -> GrantedAbilityGuard {
-    GrantedAbilityGuard(IN_GRANTED_ABILITY.with(|c| c.replace(true)))
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LowerScope {
+    pub card_has_x: bool,
+    pub in_granted_ability: bool,
 }
 
-pub fn enter_card(has_x: bool) -> CardXGuard {
-    CardXGuard(CARD_HAS_X.with(|c| c.replace(has_x)))
+impl LowerScope {
+    pub fn for_card(card_has_x: bool) -> Self {
+        Self {
+            card_has_x,
+            in_granted_ability: false,
+        }
+    }
+
+    fn granted(self) -> Self {
+        Self {
+            in_granted_ability: true,
+            ..self
+        }
+    }
 }
 
 #[derive(Default)]
@@ -54,14 +79,24 @@ pub struct LoweringContext {
     pub is_triggered: bool,
     pub x_is_chosen: bool,
     pub its_is_source: bool,
+    pub scope: LowerScope,
 }
 
 impl LoweringContext {
     pub fn new() -> Self {
+        Self::with_scope(LowerScope::default())
+    }
+
+    pub fn with_scope(scope: LowerScope) -> Self {
         Self {
-            x_is_chosen: !IN_GRANTED_ABILITY.with(|c| c.get()) && CARD_HAS_X.with(|c| c.get()),
+            x_is_chosen: !scope.in_granted_ability && scope.card_has_x,
+            scope,
             ..Self::default()
         }
+    }
+
+    fn sub_context(&self) -> Self {
+        Self::with_scope(self.scope)
     }
 
     fn exile_step(&self) -> Option<usize> {
@@ -148,13 +183,49 @@ impl LoweringContext {
     }
 }
 
+fn lower_triggered_ability(
+    ta: &TriggeredAbilityAst,
+    scope: LowerScope,
+    infer_zones: bool,
+) -> Result<mtg_ir::trigger::TriggeredAbility, ParseError> {
+    let mut ctx = LoweringContext::with_scope(scope);
+    ctx.is_triggered = true;
+    let (sentences, optional) = match &ta.effects {
+        TriggeredEffectsAst::Mandatory(sentences) => (sentences.as_slice(), false),
+        TriggeredEffectsAst::Optional(sentence) => (std::slice::from_ref(sentence), true),
+    };
+    for sentence in sentences {
+        lower_sentence(sentence, &mut ctx)?;
+    }
+    let trigger = lower_trigger(&ta.trigger, &mut ctx)?;
+    let intervening_if = ta
+        .intervening_if
+        .as_ref()
+        .map(|c| lower_condition(c, &mut ctx))
+        .transpose()?;
+    let functions_in = if infer_zones {
+        infer_trigger_zones(&trigger, &ctx.steps, intervening_if.as_ref())
+    } else {
+        None
+    };
+    Ok(mtg_ir::trigger::TriggeredAbility {
+        trigger,
+        effects: ctx.steps,
+        optional,
+        intervening_if,
+        limit: ta.limit,
+        functions_in,
+    })
+}
+
 pub fn lower_ability(
     ast: &AbilityAst,
+    scope: LowerScope,
     _additional_costs: &mut Vec<Cost>,
 ) -> Result<Ability, ParseError> {
     match ast {
         AbilityAst::SpellEffect(sentences) => {
-            let mut ctx = LoweringContext::new();
+            let mut ctx = LoweringContext::with_scope(scope);
             for sentence in sentences {
                 lower_sentence(sentence, &mut ctx)?;
             }
@@ -166,7 +237,7 @@ pub fn lower_ability(
             is_mana_ability,
             restrictions,
         } => {
-            let mut ctx = LoweringContext::new();
+            let mut ctx = LoweringContext::with_scope(scope);
             let mut ir_costs = Vec::new();
             for c in costs {
                 ir_costs.push(lower_cost(c, &mut ctx)?);
@@ -181,35 +252,19 @@ pub fn lower_ability(
                 lower_sentence(sentence, &mut ctx)?;
             }
             let has_target = ctx.steps.iter().any(|e| e.target_spec().is_some());
+            let is_loyalty = ir_costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
             Ok(Ability::Activated {
                 costs: ir_costs,
                 effects: ctx.steps,
-                is_mana_ability: *is_mana_ability && !has_target,
+                is_mana_ability: *is_mana_ability && !has_target && !is_loyalty,
                 restrictions: restrictions.clone(),
             })
         }
-        AbilityAst::Triggered(ta) => {
-            let mut ctx = LoweringContext::new();
-            ctx.is_triggered = true;
-            for sentence in &ta.effects {
-                lower_sentence(sentence, &mut ctx)?;
-            }
-            let trigger = lower_trigger(&ta.trigger, &mut ctx)?;
-            let intervening_if = ta
-                .intervening_if
-                .as_ref()
-                .map(|c| lower_condition(c, &mut ctx))
-                .transpose()?;
-            Ok(Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
-                trigger,
-                effects: ctx.steps,
-                optional: ta.optional,
-                intervening_if,
-                limit: ta.limit,
-            }))
-        }
+        AbilityAst::Triggered(ta) => Ok(Ability::Triggered(lower_triggered_ability(
+            ta, scope, true,
+        )?)),
         AbilityAst::Static(sa) => {
-            let mut ctx = LoweringContext::new();
+            let mut ctx = LoweringContext::with_scope(scope);
             let spell_mods = sa.modifications.iter().any(|m| {
                 matches!(
                     m,
@@ -263,7 +318,7 @@ pub fn lower_ability(
             }))
         }
         AbilityAst::Ward(costs) => {
-            let mut ctx = LoweringContext::new();
+            let mut ctx = LoweringContext::with_scope(scope);
             let mut ir = Vec::new();
             for c in costs {
                 ir.push(lower_cost(c, &mut ctx)?);
@@ -282,7 +337,7 @@ pub fn lower_ability(
                 mtg_ir::OpeningHandAbility::BeginOnBattlefield,
             )),
             OpeningHandAst::Reveal { effects } => {
-                let mut ctx = LoweringContext::new();
+                let mut ctx = LoweringContext::with_scope(scope);
                 for s in effects {
                     lower_sentence(s, &mut ctx)?;
                 }
@@ -295,7 +350,7 @@ pub fn lower_ability(
         AbilityAst::SpecialAction(action) => Ok(Ability::SpecialAction(match action {
             SpecialActionAst::DiscardSelf => mtg_ir::SpecialAction::DiscardSelf,
             SpecialActionAst::IgnorePreviousStatic { cost, any_player } => {
-                let mut ctx = LoweringContext::new();
+                let mut ctx = LoweringContext::with_scope(scope);
                 let mut lowered = Vec::new();
                 for c in cost {
                     lowered.push(lower_cost(c, &mut ctx)?);
@@ -706,14 +761,10 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         CostAst::SacrificeSelf => Ok(Cost::SacrificeSelf),
         CostAst::SacrificeGranter => Ok(Cost::SacrificeGranter),
         CostAst::ExileSelfFromGraveyard => Ok(Cost::ExileSelfFromGraveyard),
-        CostAst::MayExileFromGraveyard { cards, max } => {
-            let mut as_permanent = (**cards).clone();
-            as_permanent.head = HeadNounAst::Permanent;
-            Ok(Cost::MayExileFromGraveyard {
-                filter: lower_filter(&as_permanent)?,
-                max: *max,
-            })
-        }
+        CostAst::MayExileFromGraveyard { cards, max } => Ok(Cost::MayExileFromGraveyard {
+            filter: lower_card_filter(cards)?,
+            max: *max,
+        }),
         CostAst::Sacrifice(np) => {
             let filter = lower_filter(np)?;
             let count = match np.determiner {
@@ -796,6 +847,10 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
                 };
                 for verb in &sentence.verbs {
                     let mut eff = lower_verb(verb, sentence, ctx)?;
+                    rewrite_controlled_by(&mut eff, |player| {
+                        (*player == PlayerRef::TriggeringPlayer)
+                            .then_some(Filter::Controller(TargetController::Opponent))
+                    });
                     if let Some(spec) = eff.target_spec_mut() {
                         spec.filter = TargetFilter::PerOpponent(Box::new(spec.filter.clone()));
                     }
@@ -969,14 +1024,10 @@ pub fn lower_verb(
             target,
             until: None,
         } if is_targeted(target) && target.head == HeadNounAst::Card => {
-            let mut as_permanent = target.clone();
-            as_permanent.head = HeadNounAst::Permanent;
-            let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
-            let filter = lower_filter(&as_permanent);
-            TARGET_FILTER_OK.with(|c| c.set(previous));
+            let filter = lower_card_target_filter(target)?;
             ctx.target_count += 1;
             Ok(Effect::ReturnCard {
-                target: TargetSpec::single(TargetFilter::CardInYourGraveyard(filter?)),
+                target: TargetSpec::single(TargetFilter::CardInYourGraveyard(filter)),
                 to: mtg_ir::zone::ZoneKind::Exile,
                 transformed: false,
             })
@@ -1081,24 +1132,20 @@ pub fn lower_verb(
             player: ctx.resolve_player(player)?,
             result: *result,
         }),
-        VerbAst::TakeFromOutsideGame { player, card } => {
-            let mut as_permanent = card.clone();
-            as_permanent.head = HeadNounAst::Permanent;
-            Ok(Effect::TakeFromOutsideGame {
-                filter: lower_filter(&as_permanent)?,
-                player: ctx.resolve_player(player)?,
-            })
-        }
+        VerbAst::TakeFromOutsideGame { player, card } => Ok(Effect::TakeFromOutsideGame {
+            filter: lower_card_filter(card)?,
+            player: ctx.resolve_player(player)?,
+        }),
         VerbAst::CreateNamedToken { name, player } => Ok(Effect::CreateNamedToken {
             name: name.clone(),
             player: ctx.resolve_player(player)?,
         }),
         VerbAst::CreateEmblem { player, abilities } => {
-            let _grant = enter_granted_ability();
+            let granted_scope = ctx.scope.granted();
             let mut lowered = Vec::new();
             for ab in abilities {
                 let mut sub_costs = Vec::new();
-                lowered.push(lower_ability(ab, &mut sub_costs)?);
+                lowered.push(lower_ability(ab, granted_scope, &mut sub_costs)?);
             }
             Ok(Effect::CreateEmblem {
                 player: ctx.resolve_player(player)?,
@@ -1150,7 +1197,7 @@ pub fn lower_verb(
             let mut token_abilities = Vec::new();
             for ability in abilities {
                 let mut ignored_costs = Vec::new();
-                token_abilities.push(lower_ability(ability, &mut ignored_costs)?);
+                token_abilities.push(lower_ability(ability, ctx.scope, &mut ignored_costs)?);
             }
             Ok(Effect::CreateToken {
                 count: amount_with_for_each(count, sentence, ctx)?,
@@ -1325,61 +1372,20 @@ pub fn lower_verb(
             ability,
             one_shot,
             until_end_of_turn,
-        } => {
-            let mut sub_ctx = LoweringContext::new();
-            sub_ctx.is_triggered = true;
-            for s in &ability.effects {
-                lower_sentence(s, &mut sub_ctx)?;
-            }
-            let trig = lower_trigger(&ability.trigger, &mut sub_ctx)?;
-            let i_if = ability
-                .intervening_if
-                .as_ref()
-                .map(|c| lower_condition(c, &mut sub_ctx))
-                .transpose()?;
-            let ir_ability = mtg_ir::trigger::TriggeredAbility {
-                trigger: trig,
-                effects: sub_ctx.steps,
-                optional: ability.optional,
-                intervening_if: i_if,
-                limit: ability.limit,
-            };
-            Ok(Effect::CreateDelayedTrigger {
-                ability: Box::new(ir_ability),
-                one_shot: *one_shot,
-                until_end_of_turn: *until_end_of_turn,
-            })
-        }
+        } => Ok(Effect::CreateDelayedTrigger {
+            ability: Box::new(lower_triggered_ability(ability, ctx.scope, false)?),
+            one_shot: *one_shot,
+            until_end_of_turn: *until_end_of_turn,
+        }),
         VerbAst::GrantTrigger {
             target,
             ability,
             until_end_of_turn,
-        } => {
-            let aff = lower_affected(target, ctx)?;
-            let mut sub_ctx = LoweringContext::new();
-            sub_ctx.is_triggered = true;
-            for s in &ability.effects {
-                lower_sentence(s, &mut sub_ctx)?;
-            }
-            let trig = lower_trigger(&ability.trigger, &mut sub_ctx)?;
-            let i_if = ability
-                .intervening_if
-                .as_ref()
-                .map(|c| lower_condition(c, &mut sub_ctx))
-                .transpose()?;
-            let ir_ability = mtg_ir::trigger::TriggeredAbility {
-                trigger: trig,
-                effects: sub_ctx.steps,
-                optional: ability.optional,
-                intervening_if: i_if,
-                limit: ability.limit,
-            };
-            Ok(Effect::GrantTrigger {
-                target: aff,
-                ability: Box::new(ir_ability),
-                until_end_of_turn: *until_end_of_turn,
-            })
-        }
+        } => Ok(Effect::GrantTrigger {
+            target: lower_affected(target, ctx)?,
+            ability: Box::new(lower_triggered_ability(ability, ctx.scope, false)?),
+            until_end_of_turn: *until_end_of_turn,
+        }),
         VerbAst::PayAnyNumberOfTimes { cost } => {
             let mut ir_cost = Vec::new();
             for c in cost {
@@ -1393,7 +1399,7 @@ pub fn lower_verb(
             instead,
         } => {
             let cond = lower_condition(condition, ctx)?;
-            let mut sub_ctx = LoweringContext::new();
+            let mut sub_ctx = ctx.sub_context();
             sub_ctx.is_triggered = ctx.is_triggered;
             lower_sentence(inner, &mut sub_ctx)?;
             if *instead {
@@ -1412,10 +1418,10 @@ pub fn lower_verb(
                         }
                     }
                 }
-                return Ok(Effect::IfElse {
+                return Ok(Effect::SelfReplacement {
                     condition: cond,
-                    effects: sub_ctx.steps,
-                    otherwise: vec![previous],
+                    replacement: sub_ctx.steps,
+                    replaced: Box::new(previous),
                 });
             }
             Ok(Effect::Conditional {
@@ -1436,29 +1442,9 @@ pub fn lower_verb(
         VerbAst::NoteAmount { value } => Ok(Effect::NoteAmount {
             value: lower_value(value, ctx)?,
         }),
-        VerbAst::ReflexiveTrigger { ability } => {
-            let mut sub_ctx = LoweringContext::new();
-            sub_ctx.is_triggered = true;
-            for s in &ability.effects {
-                lower_sentence(s, &mut sub_ctx)?;
-            }
-            let trig = lower_trigger(&ability.trigger, &mut sub_ctx)?;
-            let i_if = ability
-                .intervening_if
-                .as_ref()
-                .map(|c| lower_condition(c, &mut sub_ctx))
-                .transpose()?;
-            let ir_ability = mtg_ir::trigger::TriggeredAbility {
-                trigger: trig,
-                effects: sub_ctx.steps,
-                optional: ability.optional,
-                intervening_if: i_if,
-                limit: ability.limit,
-            };
-            Ok(Effect::ReflexiveTrigger {
-                ability: Box::new(ir_ability),
-            })
-        }
+        VerbAst::ReflexiveTrigger { ability } => Ok(Effect::ReflexiveTrigger {
+            ability: Box::new(lower_triggered_ability(ability, ctx.scope, false)?),
+        }),
         VerbAst::CreateReplacement {
             replacement,
             duration,
@@ -1523,12 +1509,10 @@ pub fn lower_verb(
             }
             let mut plain = candidates.clone();
             plain.determiner = None;
-            let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
-            let filter = target_filter_of(&plain, false);
-            TARGET_FILTER_OK.with(|c| c.set(previous));
+            let filter = target_filter_of(&plain, false)?;
             Ok(Effect::CopyForEachCouldTarget {
                 spell: lower_affected(target, ctx)?,
-                candidates: filter?,
+                candidates: filter,
             })
         }
         VerbAst::CopyWithTarget { target, new_target } => {
@@ -1718,14 +1702,10 @@ pub fn lower_verb(
                 Some(DeterminerAst::NTarget(n)) => n as u32,
                 _ => return Err(unsupported("\"up to N target\"")),
             };
-            let mut as_permanent = target.clone();
-            as_permanent.head = HeadNounAst::Permanent;
-            let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
-            let filter = lower_filter(&as_permanent);
-            TARGET_FILTER_OK.with(|c| c.set(previous));
+            let filter = lower_card_target_filter(target)?;
             ctx.target_count += 1;
             Ok(Effect::PutInLibrary {
-                target: TargetSpec::new(TargetFilter::CardInYourGraveyard(filter?), count),
+                target: TargetSpec::new(TargetFilter::CardInYourGraveyard(filter), count),
                 position: *position,
             })
         }
@@ -1742,10 +1722,8 @@ pub fn lower_verb(
             Some(DeterminerAst::All | DeterminerAst::Each)
         ) && matches!(target.head, HeadNounAst::Card) =>
         {
-            let mut as_permanent = target.clone();
-            as_permanent.head = HeadNounAst::Permanent;
             Ok(Effect::ReturnAllFromGraveyard {
-                filter: lower_filter(&as_permanent)?,
+                filter: lower_card_filter(target)?,
                 to: *to,
             })
         }
@@ -1781,17 +1759,13 @@ pub fn lower_verb(
             if !matches!(target.determiner, Some(DeterminerAst::Target)) {
                 return Err(unsupported("\"up to N target\""));
             }
-            let mut as_permanent = target.clone();
-            as_permanent.head = HeadNounAst::Permanent;
-            let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
-            let filter = lower_filter(&as_permanent);
-            TARGET_FILTER_OK.with(|c| c.set(previous));
+            let filter = lower_card_target_filter(target)?;
             ctx.target_count += 1;
             Ok(Effect::ReturnCard {
                 target: TargetSpec::single(if *any_graveyard {
-                    TargetFilter::CardInAnyGraveyard(filter?)
+                    TargetFilter::CardInAnyGraveyard(filter)
                 } else {
-                    TargetFilter::CardInYourGraveyard(filter?)
+                    TargetFilter::CardInYourGraveyard(filter)
                 }),
                 to: *to,
                 transformed: *transformed,
@@ -1913,7 +1887,7 @@ pub fn lower_verb(
         } => {
             let p_ref = ctx.resolve_player(player)?;
             let lower_branch = |sentences: &[SentenceAst]| -> Result<Vec<Effect>, ParseError> {
-                let mut sub = LoweringContext::new();
+                let mut sub = ctx.sub_context();
                 for s in sentences {
                     lower_sentence(s, &mut sub)?;
                 }
@@ -1937,7 +1911,7 @@ pub fn lower_verb(
             store_on_source,
         } => {
             let p_ref = ctx.resolve_player(player)?;
-            let mut sub = LoweringContext::new();
+            let mut sub = ctx.sub_context();
             for s in on_doubles {
                 lower_sentence(s, &mut sub)?;
             }
@@ -2038,11 +2012,9 @@ pub fn lower_replacement(
             }
         }
         ReplacementKindAst::AsEntersExileFromGraveyard { cards } => {
-            let mut as_permanent = cards.clone();
-            as_permanent.head = HeadNounAst::Permanent;
             mtg_ir::replacement::ReplacementKind::AsEntersChoose {
                 choice: mtg_ir::replacement::AsEntersChoice::ExileFromGraveyard {
-                    filter: lower_filter(&as_permanent)?,
+                    filter: lower_card_filter(cards)?,
                 },
             }
         }
@@ -2073,21 +2045,9 @@ pub fn lower_replacement(
         } => {
             let f = filter.as_ref().map(lower_filter).transpose()?;
             let delayed = match delayed {
-                Some(ability) => {
-                    let mut sub_ctx = LoweringContext::new();
-                    sub_ctx.is_triggered = true;
-                    for s in &ability.effects {
-                        lower_sentence(s, &mut sub_ctx)?;
-                    }
-                    let trigger = lower_trigger(&ability.trigger, &mut sub_ctx)?;
-                    Some(Box::new(mtg_ir::trigger::TriggeredAbility {
-                        trigger,
-                        effects: sub_ctx.steps,
-                        optional: ability.optional,
-                        intervening_if: None,
-                        limit: ability.limit,
-                    }))
-                }
+                Some(ability) => Some(Box::new(lower_triggered_ability(
+                    ability, ctx.scope, false,
+                )?)),
                 None => None,
             };
             mtg_ir::replacement::ReplacementKind::ZoneChange {
@@ -2104,7 +2064,7 @@ pub fn lower_replacement(
             optional,
             then,
         } => {
-            let mut sub_ctx = LoweringContext::new();
+            let mut sub_ctx = ctx.sub_context();
             for sentence in then {
                 lower_sentence(sentence, &mut sub_ctx)?;
             }
@@ -2417,19 +2377,15 @@ fn lower_graveyard_card_target(
             "Reading something that is not a targeted card in a graveyard",
         ));
     }
-    let mut as_permanent = target.clone();
-    as_permanent.head = HeadNounAst::Permanent;
     let count = match target.determiner {
         Some(DeterminerAst::NTarget(n)) => n as u32,
         Some(DeterminerAst::Target) => 1,
         _ => return Err(unsupported("\"up to N target\"")),
     };
-    let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
-    let filter = lower_filter(&as_permanent);
-    TARGET_FILTER_OK.with(|c| c.set(previous));
+    let filter = lower_card_target_filter(target)?;
     ctx.target_count += 1;
     Ok(Affected::Target(TargetSpec::new(
-        TargetFilter::CardInYourGraveyard(filter?),
+        TargetFilter::CardInYourGraveyard(filter),
         count,
     )))
 }
@@ -2491,10 +2447,7 @@ pub fn lower_target_spec(
     };
 
     let plain = np.adjectives.is_empty() && np.qualifiers.is_empty();
-    let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
-    let filter = target_filter_of(np, plain);
-    TARGET_FILTER_OK.with(|c| c.set(previous));
-    let filter = filter?;
+    let filter = target_filter_of(np, plain)?;
 
     ctx.target_count += 1;
     let chooser = if np.qualifiers.contains(&QualifierAst::OfAnOpponentsChoice) {
@@ -2511,12 +2464,20 @@ pub fn lower_target_spec(
 }
 
 fn target_filter_of(np: &NounPhraseAst, plain: bool) -> Result<TargetFilter, ParseError> {
+    let spell_target = FilterPolicy {
+        domain: HeadDomain::SpellOrAbility,
+        allow_target: true,
+    };
+    let permanent_target = FilterPolicy {
+        domain: HeadDomain::Permanent,
+        allow_target: true,
+    };
     let filter = match np.head {
         HeadNounAst::AnyTarget => TargetFilter::AnyTarget,
         HeadNounAst::Player if plain => TargetFilter::Player,
         HeadNounAst::Opponent if plain => TargetFilter::Opponent,
-        HeadNounAst::Spell => TargetFilter::Spell(lower_spell_filter(np)?),
-        HeadNounAst::Ability => TargetFilter::Ability(lower_spell_filter(np)?),
+        HeadNounAst::Spell => TargetFilter::Spell(lower_filter_with(np, spell_target)?),
+        HeadNounAst::Ability => TargetFilter::Ability(lower_filter_with(np, spell_target)?),
         HeadNounAst::Permanent
         | HeadNounAst::Creature
         | HeadNounAst::Artifact
@@ -2526,16 +2487,23 @@ fn target_filter_of(np: &NounPhraseAst, plain: bool) -> Result<TargetFilter, Par
         | HeadNounAst::Battle
         | HeadNounAst::Commander
         | HeadNounAst::Subtype(_)
-        | HeadNounAst::CompoundOr(_) => TargetFilter::Permanent(lower_filter(np)?),
+        | HeadNounAst::CompoundOr(_) => {
+            TargetFilter::Permanent(lower_filter_with(np, permanent_target)?)
+        }
         _ => return Err(unsupported("This kind of target")),
     };
     Ok(filter)
 }
 
-fn head_filter(head: &HeadNounAst, spell_ok: bool) -> Result<Option<Filter>, ParseError> {
+fn head_filter(head: &HeadNounAst, domain: HeadDomain) -> Result<Option<Filter>, ParseError> {
     Ok(match head {
         HeadNounAst::Permanent => None,
-        HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card if spell_ok => None,
+        HeadNounAst::Card if matches!(domain, HeadDomain::CardOrPermanent) => None,
+        HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card
+            if matches!(domain, HeadDomain::SpellOrAbility) =>
+        {
+            None
+        }
         HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card => {
             return Err(unsupported(
                 "A spell, ability or card where a permanent is meant",
@@ -2559,7 +2527,7 @@ fn head_filter(head: &HeadNounAst, spell_ok: bool) -> Result<Option<Filter>, Par
         HeadNounAst::CompoundOr(heads) => {
             let mut parts = Vec::new();
             for h in heads {
-                match head_filter(h, spell_ok)? {
+                match head_filter(h, domain)? {
                     Some(f) => parts.push(f),
                     None => return Ok(None),
                 }
@@ -2602,7 +2570,7 @@ pub fn head_noun_to_string(head: &HeadNounAst) -> String {
         HeadNounAst::ThoseCreatures => "those creatures".to_string(),
         HeadNounAst::SelfToken => "~".to_string(),
         HeadNounAst::Commander => "commander".to_string(),
-        HeadNounAst::GranterToken => "~granter".to_string(),
+        HeadNounAst::GranterToken => crate::normalize::GRANTER_PLACEHOLDER.to_string(),
         HeadNounAst::Subtype(st) => st.clone(),
         HeadNounAst::CompoundOr(parts) => parts
             .iter()
@@ -2655,7 +2623,9 @@ pub fn adjective_to_string(adj: &AdjectiveAst) -> String {
 pub fn qualifier_to_string(q: &QualifierAst) -> String {
     match q {
         QualifierAst::YouControl => "you control".to_string(),
+        QualifierAst::YouOwn => "you own".to_string(),
         QualifierAst::AnOpponentControls => "an opponent controls".to_string(),
+        QualifierAst::ThatPlayerControls => "that player controls".to_string(),
         QualifierAst::YouDontControl => "you don't control".to_string(),
         QualifierAst::OfAnOpponentsChoice => "of an opponent's choice".to_string(),
         QualifierAst::WithKeyword(kw) => format!("with {}", kw.name()),
@@ -2699,16 +2669,61 @@ pub fn np_to_string(np: &NounPhraseAst) -> String {
     parts.join(" ")
 }
 
+#[derive(Clone, Copy)]
+enum HeadDomain {
+    Permanent,
+    SpellOrAbility,
+    CardOrPermanent,
+}
+
+#[derive(Clone, Copy)]
+struct FilterPolicy {
+    domain: HeadDomain,
+    allow_target: bool,
+}
+
 pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
-    lower_filter_for(np, false)
+    lower_filter_with(
+        np,
+        FilterPolicy {
+            domain: HeadDomain::Permanent,
+            allow_target: false,
+        },
+    )
 }
 
 pub fn lower_spell_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
-    lower_filter_for(np, true)
+    lower_filter_with(
+        np,
+        FilterPolicy {
+            domain: HeadDomain::SpellOrAbility,
+            allow_target: false,
+        },
+    )
 }
 
-fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseError> {
-    if is_targeted(np) && !TARGET_FILTER_OK.with(|c| c.get()) {
+fn lower_card_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
+    lower_filter_with(
+        np,
+        FilterPolicy {
+            domain: HeadDomain::CardOrPermanent,
+            allow_target: false,
+        },
+    )
+}
+
+fn lower_card_target_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
+    lower_filter_with(
+        np,
+        FilterPolicy {
+            domain: HeadDomain::CardOrPermanent,
+            allow_target: true,
+        },
+    )
+}
+
+fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter, ParseError> {
+    if is_targeted(np) && !policy.allow_target {
         return Err(unsupported("A target where a filter is meant"));
     }
     let mut parts = Vec::new();
@@ -2720,7 +2735,7 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
         parts.push(Filter::Not(Box::new(Filter::SelfRef)));
     }
 
-    if let Some(f) = head_filter(&np.head, spell_ok)? {
+    if let Some(f) = head_filter(&np.head, policy.domain)? {
         parts.push(f);
     }
     for adj in &np.adjectives {
@@ -2730,8 +2745,12 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
     for q in &np.qualifiers {
         match q {
             QualifierAst::YouControl => parts.push(Filter::Controller(TargetController::You)),
+            QualifierAst::YouOwn => parts.push(Filter::Owner(TargetController::You)),
             QualifierAst::AnOpponentControls => {
                 parts.push(Filter::Controller(TargetController::Opponent));
+            }
+            QualifierAst::ThatPlayerControls => {
+                parts.push(Filter::ControlledBy(Box::new(PlayerRef::TriggeringPlayer)));
             }
             QualifierAst::YouDontControl => {
                 parts.push(Filter::Not(Box::new(Filter::Controller(
@@ -2739,19 +2758,18 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
                 ))));
             }
             QualifierAst::OfAnOpponentsChoice => {
-                if !TARGET_FILTER_OK.with(|c| c.get()) {
+                if !policy.allow_target {
                     return Err(unsupported("\"of an opponent's choice\" outside a target"));
                 }
             }
             QualifierAst::PropertyCompare { prop, cmp, value } => {
-                let v = lower_value(value, &LoweringContext::new())?;
-                if !matches!(v, Value::Fixed(_)) {
+                let ValueAst::Fixed(n) = value else {
                     return Err(unsupported("A computed value in a comparison"));
-                }
+                };
                 parts.push(Filter::PropertyCompare {
                     prop: prop.clone(),
                     cmp: *cmp,
-                    value: Box::new(v),
+                    value: Box::new(Value::Fixed(Qty::from(*n))),
                 });
             }
             QualifierAst::WithKeyword(_) | QualifierAst::WithoutKeyword(_) => {
@@ -2865,7 +2883,7 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
         ValueAst::Variable(_) => match (&ctx.x_binding, ctx.x_is_chosen) {
             (Some(bound), _) => bound.clone(),
             (None, true) => Value::X,
-            (None, false) if IN_GRANTED_ABILITY.with(|c| c.get()) => Value::Fixed(Qty::ZERO),
+            (None, false) if ctx.scope.in_granted_ability => Value::Fixed(Qty::ZERO),
             (None, false) => return Err(unsupported("X without a \"where X is\"")),
         },
         ValueAst::ChosenX => Value::X,
@@ -3089,39 +3107,15 @@ fn lower_continuous_modification(
         ContinuousModificationAst::CastFromGraveyard { gains } => {
             let mut abilities = Vec::new();
             for ability in gains {
-                let mut sub_ctx = LoweringContext::new();
-                sub_ctx.is_triggered = true;
-                for s in &ability.effects {
-                    lower_sentence(s, &mut sub_ctx)?;
-                }
-                let trigger = lower_trigger(&ability.trigger, &mut sub_ctx)?;
-                abilities.push(mtg_ir::Ability::Triggered(
-                    mtg_ir::trigger::TriggeredAbility {
-                        trigger,
-                        effects: sub_ctx.steps,
-                        optional: ability.optional,
-                        intervening_if: None,
-                        limit: ability.limit,
-                    },
-                ));
+                abilities.push(mtg_ir::Ability::Triggered(lower_triggered_ability(
+                    ability, ctx.scope, false,
+                )?));
             }
             Ok(ContinuousModification::CastFromGraveyard { gains: abilities })
         }
         ContinuousModificationAst::DelayedWhenCastFromFaceDownExile(ability) => {
-            let mut sub_ctx = LoweringContext::new();
-            sub_ctx.is_triggered = true;
-            for s in &ability.effects {
-                lower_sentence(s, &mut sub_ctx)?;
-            }
-            let trigger = lower_trigger(&ability.trigger, &mut sub_ctx)?;
             Ok(ContinuousModification::DelayedWhenCastFromFaceDownExile(
-                Box::new(mtg_ir::trigger::TriggeredAbility {
-                    trigger,
-                    effects: sub_ctx.steps,
-                    optional: ability.optional,
-                    intervening_if: None,
-                    limit: ability.limit,
-                }),
+                Box::new(lower_triggered_ability(ability, ctx.scope, false)?),
             ))
         }
         ContinuousModificationAst::CastOnlyDuring(t) => {
@@ -3211,9 +3205,9 @@ fn lower_continuous_modification(
             Ok(ContinuousModification::PlayerKeyword(*kw))
         }
         ContinuousModificationAst::AddAbility(ab) => {
-            let _grant = enter_granted_ability();
+            let granted_scope = ctx.scope.granted();
             let mut sub_costs = Vec::new();
-            let lowered_ab = lower_ability(ab, &mut sub_costs)?;
+            let lowered_ab = lower_ability(ab, granted_scope, &mut sub_costs)?;
             Ok(ContinuousModification::AddAbility(Box::new(lowered_ab)))
         }
         ContinuousModificationAst::LoseAllAbilities => Ok(ContinuousModification::LoseAllAbilities),
@@ -3277,4 +3271,75 @@ fn lower_continuous_modification(
             Ok(ContinuousModification::CostIncrease(mc.clone()))
         }
     }
+}
+
+/// Names the player that "that player controls" means where no trigger names one. In a spell or
+/// an activated ability it is the controller of its one target. In a static ability it is the
+/// opponent the permanent chose as it entered (rule 607.2d).
+pub fn name_that_player(abilities: &mut [Ability]) -> Result<(), ParseError> {
+    let chose_opponent = abilities.iter().any(chooses_opponent_as_it_enters);
+    let mut unnamed = false;
+    for ability in abilities.iter_mut() {
+        match ability {
+            Ability::Spell(effects) | Ability::Activated { effects, .. } => {
+                let named = has_one_object_target(effects)
+                    .then_some(PlayerRef::Controller(ObjRef::Target(0)));
+                for effect in effects.iter_mut() {
+                    rewrite_controlled_by(effect, |player| {
+                        rename_that_player(player, named.as_ref(), &mut unnamed)
+                    });
+                }
+            }
+            Ability::Static(ability) => {
+                let named = chose_opponent.then_some(PlayerRef::Chosen);
+                rewrite_controlled_by_in_static(ability, |player| {
+                    rename_that_player(player, named.as_ref(), &mut unnamed)
+                });
+            }
+            _ => {}
+        }
+    }
+    if unnamed {
+        return Err(unsupported("\"That player\" with no player for it to mean"));
+    }
+    Ok(())
+}
+
+fn rename_that_player(
+    player: &PlayerRef,
+    named: Option<&PlayerRef>,
+    unnamed: &mut bool,
+) -> Option<Filter> {
+    if *player != PlayerRef::TriggeringPlayer {
+        return None;
+    }
+    *unnamed |= named.is_none();
+    named.map(|named| Filter::ControlledBy(Box::new(named.clone())))
+}
+
+fn has_one_object_target(effects: &[Effect]) -> bool {
+    let specs: Vec<&TargetSpec> = effects.iter().filter_map(Effect::target_spec).collect();
+    matches!(
+        specs[..],
+        [TargetSpec {
+            filter: TargetFilter::Permanent(_),
+            count: 1,
+            ..
+        }]
+    )
+}
+
+fn chooses_opponent_as_it_enters(ability: &Ability) -> bool {
+    matches!(
+        ability,
+        Ability::Static(StaticAbility {
+            replacement: Some(ReplacementEffect {
+                kind: ReplacementKind::AsEntersChoose {
+                    choice: AsEntersChoice::Opponent,
+                },
+                ..
+            }),
+            ..
+        })
+    )
 }

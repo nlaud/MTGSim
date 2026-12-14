@@ -4,6 +4,7 @@ use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, TriggerGroupView};
 use crate::events::{GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
+use crate::layers::FilterSource;
 use crate::object::{
     AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
 };
@@ -59,6 +60,58 @@ pub struct PendingTrigger {
     pub copy_link: Option<u64>,
 }
 
+impl PendingTrigger {
+    /// Its effects with "that player" bound to the player its event names, so its targets are
+    /// chosen among what that player controls (rule 603.3d). The ability keeps the printed
+    /// effects, so its text stays the card's.
+    pub(crate) fn bound_effects(&self) -> Vec<Effect> {
+        let mut effects = self.ability.effects.clone();
+        if let Some(seat) = self.trigger_context.triggering_player {
+            for effect in &mut effects {
+                mtg_ir::controlled_by::rewrite_controlled_by(effect, |player| {
+                    (*player == PlayerRef::TriggeringPlayer)
+                        .then(|| crate::resolution::controlled_by_seats(vec![seat]))
+                });
+            }
+        }
+        effects
+    }
+
+    /// A triggered ability that only adds mana and has no targets is a mana ability (rule 605.1b).
+    pub(crate) fn is_mana_ability(&self) -> bool {
+        !self.ability.effects.is_empty()
+            && self
+                .ability
+                .effects
+                .iter()
+                .all(|e| e.added_mana().is_some() && e.target_spec().is_none())
+    }
+}
+
+/// The "at the beginning of" patterns a step matches: its own, and "first" or "second main
+/// phase" for a main phase.
+#[derive(Clone, Copy)]
+struct StepPatterns {
+    step: StepPattern,
+    ordinal: Option<StepPattern>,
+}
+
+impl StepPatterns {
+    fn matches(self, pattern: StepPattern) -> bool {
+        pattern == self.step || Some(pattern) == self.ordinal
+    }
+}
+
+/// A triggered ability of a permanent, with the object that granted it and the copy effect
+/// that gave it, when there is one.
+pub(crate) struct BattlefieldTrigger {
+    pub index: usize,
+    pub ability: TriggeredAbility,
+    pub granter: Option<crate::granter::Granter>,
+    pub copy_link: Option<u64>,
+    pub copies: i32,
+}
+
 impl Game {
     fn trigger_granter(
         &self,
@@ -66,25 +119,43 @@ impl Game {
         source: Option<GroupId>,
     ) -> Option<crate::granter::Granter> {
         source
-            .filter(|_| crate::granter::names_granter(ability))
+            .filter(|_| crate::granter::needs_granter(ability))
             .map(|id| self.granter_of_source(id))
     }
 
-    pub(crate) fn battlefield_abilities_with_links(
-        &self,
-        index: usize,
-    ) -> (Vec<mtg_ir::Ability>, Vec<Option<GroupId>>, Vec<Option<u64>>) {
+    pub(crate) fn battlefield_triggered_abilities(&self, index: usize) -> Vec<BattlefieldTrigger> {
         let group = &self.battlefield.groups[index];
         if !self.has_card_def(&group.state.kind) {
-            return (Vec::new(), Vec::new(), Vec::new());
+            return Vec::new();
         }
-        self.with_characteristics(group, |c| {
-            (
-                c.abilities.clone(),
-                c.ability_granters.clone(),
-                c.ability_copies.clone(),
+        let linked = self.with_characteristics(group, |c| {
+            c.abilities
+                .iter()
+                .enumerate()
+                .filter_map(|(index, entry)| match &entry.ability {
+                    mtg_ir::Ability::Triggered(ta) => Some((
+                        index,
+                        ta.clone(),
+                        entry.granter,
+                        entry.copy_link,
+                        entry.copies,
+                    )),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        linked
+            .into_iter()
+            .map(
+                |(index, ability, granter, copy_link, copies)| BattlefieldTrigger {
+                    granter: self.trigger_granter(&ability, granter),
+                    index,
+                    ability,
+                    copy_link,
+                    copies,
+                },
             )
-        })
+            .collect()
     }
 
     pub fn collect_triggers(&mut self) {
@@ -165,6 +236,7 @@ impl Game {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         };
         self.try_add_pending_trigger(
             *battle,
@@ -213,25 +285,23 @@ impl Game {
         self.collect_triggers();
         let mut index = 0;
         while index < self.pending_triggers.len() {
-            let pt = &self.pending_triggers[index];
-            let is_mana_trigger = !pt.ability.effects.is_empty()
-                && pt
-                    .ability
-                    .effects
-                    .iter()
-                    .all(|e| e.added_mana().is_some() && e.target_spec().is_none());
-            if !is_mana_trigger {
+            if !self.pending_triggers[index].is_mana_ability() {
                 index += 1;
                 continue;
             }
             let pt = self.pending_triggers.remove(index);
-            let times = pt.qty.to_i64().unwrap_or(1).max(1);
-            for _ in 0..times {
-                let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
-                ctx.trigger_context = Some(pt.trigger_context.clone());
-                for eff in &pt.ability.effects {
-                    self.execute_effect(eff, pt.controller, &mut ctx);
-                }
+            self.resolve_triggered_mana_ability(&pt);
+        }
+    }
+
+    /// Resolves a triggered mana ability at once, without the stack (rule 605.4a).
+    fn resolve_triggered_mana_ability(&mut self, pt: &PendingTrigger) {
+        let times = pt.qty.to_i64().unwrap_or(1).max(1);
+        for _ in 0..times {
+            let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
+            ctx.trigger_context = Some(pt.trigger_context.clone());
+            for eff in &pt.ability.effects {
+                self.execute_effect(eff, pt.controller, &mut ctx);
             }
         }
     }
@@ -246,11 +316,8 @@ impl Game {
                 };
                 (g.id, self.effective_controller(g), cid, g.qty.clone())
             };
-            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
-            for (ab_idx, ab) in abilities.iter().enumerate() {
-                let mtg_ir::Ability::Triggered(ta) = ab else {
-                    continue;
-                };
+            for trigger in self.battlefield_triggered_abilities(g_idx) {
+                let (ab_idx, ta) = (trigger.index, &trigger.ability);
                 let Trigger::State(cond) = &ta.trigger else {
                     continue;
                 };
@@ -261,12 +328,15 @@ impl Game {
                         || self.pending_trigger.as_ref().is_some_and(|pt| {
                             pt.source_group_id == gid && pt.ability_index == ab_idx
                         })
-                        || self.stack.runs.iter().any(|run| match &run.state.kind {
-                            ObjectKind::Ability(a) => {
-                                a.source_group_id == gid && a.ability_index == Some(ab_idx)
-                            }
-                            _ => false,
-                        });
+                        || self
+                            .stack
+                            .iter_top_to_bottom()
+                            .any(|run| match &run.state.kind {
+                                ObjectKind::Ability(a) => {
+                                    a.source_group_id == gid && a.ability_index == Some(ab_idx)
+                                }
+                                _ => false,
+                            });
                 if waiting
                     || !self.evaluate_condition_from(
                         cond,
@@ -284,30 +354,35 @@ impl Game {
                     ta.clone(),
                     ctrl,
                     TriggerContext::default(),
-                    pile.clone(),
-                    self.trigger_granter(ta, granters.get(ab_idx).copied().flatten()),
-                    copy_links.get(ab_idx).copied().flatten(),
+                    &pile * &Qty::from(i64::from(trigger.copies)),
+                    trigger.granter,
+                    trigger.copy_link,
                 );
             }
         }
         for src in self.off_battlefield_trigger_sources() {
-            for (ab_idx, ta) in &src.abilities {
+            for ab in &src.abilities {
+                let ab_idx = ab.face_ability_index;
+                let ta = &ab.ability;
                 let Trigger::State(cond) = &ta.trigger else {
                     continue;
                 };
                 let waiting = self
                     .pending_triggers
                     .iter()
-                    .any(|pt| pt.source_group_id == src.gid && pt.ability_index == *ab_idx)
+                    .any(|pt| pt.source_group_id == src.gid && pt.ability_index == ab_idx)
                     || self.pending_trigger.as_ref().is_some_and(|pt| {
-                        pt.source_group_id == src.gid && pt.ability_index == *ab_idx
+                        pt.source_group_id == src.gid && pt.ability_index == ab_idx
                     })
-                    || self.stack.runs.iter().any(|run| match &run.state.kind {
-                        ObjectKind::Ability(a) => {
-                            a.source_group_id == src.gid && a.ability_index == Some(*ab_idx)
-                        }
-                        _ => false,
-                    });
+                    || self
+                        .stack
+                        .iter_top_to_bottom()
+                        .any(|run| match &run.state.kind {
+                            ObjectKind::Ability(a) => {
+                                a.source_group_id == src.gid && a.ability_index == Some(ab_idx)
+                            }
+                            _ => false,
+                        });
                 if waiting
                     || !self.evaluate_condition_from(
                         cond,
@@ -321,7 +396,7 @@ impl Game {
                 self.try_add_pending_trigger(
                     src.gid,
                     src.card_id.clone(),
-                    *ab_idx,
+                    ab_idx,
                     ta.clone(),
                     src.controller,
                     TriggerContext::default(),
@@ -356,8 +431,17 @@ impl Game {
         } else {
             None
         };
-        let step_matches = |p: StepPattern| p == step_pattern || Some(p) == ordinal_pattern;
+        let patterns = StepPatterns {
+            step: step_pattern,
+            ordinal: ordinal_pattern,
+        };
+        self.battlefield_step_triggers(patterns);
+        self.off_battlefield_step_triggers(step_pattern);
+        self.delayed_step_triggers(patterns);
+        self.granted_step_triggers(patterns);
+    }
 
+    fn battlefield_step_triggers(&mut self, patterns: StepPatterns) {
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, pile) = {
                 let g = &self.battlefield.groups[g_idx];
@@ -368,21 +452,16 @@ impl Game {
                 (g.id, self.effective_controller(g), cid, g.qty.clone())
             };
 
-            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
-
-            for (ab_idx, ab) in abilities.iter().enumerate() {
-                let mtg_ir::Ability::Triggered(ta) = ab else {
-                    continue;
-                };
-                let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
-                let copy_link = copy_links.get(ab_idx).copied().flatten();
+            for trigger in self.battlefield_triggered_abilities(g_idx) {
+                let (ab_idx, ta) = (trigger.index, &trigger.ability);
+                let (granter, copy_link) = (trigger.granter, trigger.copy_link);
 
                 if let Trigger::Phase {
                     step: p_step,
                     whose,
                 } = &ta.trigger
                 {
-                    if step_matches(*p_step)
+                    if patterns.matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
                         self.try_add_pending_trigger(
@@ -392,7 +471,7 @@ impl Game {
                             ta.clone(),
                             ctrl,
                             TriggerContext::default(),
-                            pile.clone(),
+                            &pile * &Qty::from(i64::from(trigger.copies)),
                             granter,
                             copy_link,
                         );
@@ -400,9 +479,13 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn off_battlefield_step_triggers(&mut self, step_pattern: StepPattern) {
         for src in self.off_battlefield_trigger_sources() {
-            for (ab_idx, ta) in &src.abilities {
+            for ab in &src.abilities {
+                let ab_idx = ab.face_ability_index;
+                let ta = &ab.ability;
                 if let Trigger::Phase {
                     step: p_step,
                     whose,
@@ -413,7 +496,7 @@ impl Game {
                     self.try_add_pending_trigger(
                         src.gid,
                         src.card_id.clone(),
-                        *ab_idx,
+                        ab_idx,
                         ta.clone(),
                         src.controller,
                         TriggerContext::default(),
@@ -424,7 +507,9 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn delayed_step_triggers(&mut self, patterns: StepPatterns) {
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
             if let Trigger::Phase {
@@ -432,7 +517,7 @@ impl Game {
                 whose,
             } = &dt.ability.trigger
             {
-                if step_matches(*p_step)
+                if patterns.matches(*p_step)
                     && self.matches_player_filter(whose, dt.controller, self.active_player)
                 {
                     fired_delayed.push((idx, dt.clone()));
@@ -461,7 +546,9 @@ impl Game {
                 pt.granter = dt.granter;
             }
         }
+    }
 
+    fn granted_step_triggers(&mut self, patterns: StepPatterns) {
         let mut fired_granted = Vec::new();
         for gt in &self.granted_triggers {
             if let Some(g) = self.battlefield.find(gt.target) {
@@ -475,7 +562,7 @@ impl Game {
                     whose,
                 } = &gt.ability.trigger
                 {
-                    if step_matches(*p_step)
+                    if patterns.matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
                         fired_granted.push((gt.target, cid, gt.ability.clone(), ctrl, gt.granter));
@@ -514,6 +601,13 @@ impl Game {
         left: &[(GroupId, Qty)],
         once: &mut HashSet<OnceKey>,
     ) {
+        self.battlefield_event_triggers(event, once);
+        self.off_battlefield_event_triggers(event, once);
+        self.left_battlefield_event_triggers(event, left, once);
+        self.delayed_event_triggers(event);
+    }
+
+    fn battlefield_event_triggers(&mut self, event: &GameEvent, once: &mut HashSet<OnceKey>) {
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, state, qty) = {
                 let g = &self.battlefield.groups[g_idx];
@@ -528,14 +622,9 @@ impl Game {
                 (g.id, ctrl, cid, self.state_in_play(g), g.qty.clone())
             };
 
-            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
-
-            for (ab_idx, ab) in abilities.iter().enumerate() {
-                let mtg_ir::Ability::Triggered(ta) = ab else {
-                    continue;
-                };
-                let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
-                let copy_link = copy_links.get(ab_idx).copied().flatten();
+            for trigger in self.battlefield_triggered_abilities(g_idx) {
+                let (ab_idx, ta) = (trigger.index, &trigger.ability);
+                let (granter, copy_link) = (trigger.granter, trigger.copy_link);
 
                 if let Some((ctx, trigger_qty)) =
                     self.pile_event_triggers(ta, gid, &qty, ctrl, &state, event)
@@ -546,7 +635,9 @@ impl Game {
                         &state,
                         event,
                     );
-                    let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
+                    let trigger_qty = &trigger_qty
+                        * &Qty::from(i64::from(1 + extra))
+                        * Qty::from(i64::from(trigger.copies));
 
                     self.try_add_pending_trigger(
                         gid,
@@ -562,9 +653,13 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn off_battlefield_event_triggers(&mut self, event: &GameEvent, once: &mut HashSet<OnceKey>) {
         for src in self.off_battlefield_trigger_sources() {
-            for (ab_idx, ta) in &src.abilities {
+            for ab in &src.abilities {
+                let ab_idx = ab.face_ability_index;
+                let ta = &ab.ability;
                 if src.zone == ZoneId::Stack
                     && !matches!(&event.kind, GameEventKind::SpellCast { spell, .. } if *spell == src.gid)
                 {
@@ -577,12 +672,12 @@ impl Game {
                     src.controller,
                     &src.state,
                     event,
-                ) && once_key(ta, src.gid, *ab_idx, event).is_none_or(|key| once.insert(key))
+                ) && once_key(ta, src.gid, ab_idx, event).is_none_or(|key| once.insert(key))
                 {
                     self.try_add_pending_trigger(
                         src.gid,
                         src.card_id.clone(),
-                        *ab_idx,
+                        ab_idx,
                         ta.clone(),
                         src.controller,
                         ctx,
@@ -593,7 +688,16 @@ impl Game {
                 }
             }
         }
+    }
 
+    /// Leaves-the-battlefield abilities look back at the objects as they last existed on the
+    /// battlefield (rule 603.10a).
+    fn left_battlefield_event_triggers(
+        &mut self,
+        event: &GameEvent,
+        left: &[(GroupId, Qty)],
+        once: &mut HashSet<OnceKey>,
+    ) {
         let lki_object = match &event.kind {
             GameEventKind::ZoneChange { object, from, .. } if *from == ZoneId::Battlefield => {
                 Some(*object)
@@ -618,28 +722,24 @@ impl Game {
                     _ => None,
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
-                    let (mut lki_abilities, lki_granters, lki_copy_links): (
-                        Vec<mtg_ir::Ability>,
-                        Vec<Option<GroupId>>,
-                        Vec<Option<u64>>,
-                    ) = if snapshot.state.applied_effects.is_empty() {
-                        let abilities = def.active_face(&snapshot.state).abilities.clone();
-                        let token_granter = match &snapshot.state.kind {
-                            ObjectKind::Token(token) => token.granter,
-                            _ => None,
+                    let mut lki_abilities: Vec<crate::continuous::ComputedAbility> =
+                        if snapshot.state.applied_effects.is_empty() {
+                            let token_granter = match &snapshot.state.kind {
+                                ObjectKind::Token(token) => token.granter,
+                                _ => None,
+                            };
+                            def.active_face(&snapshot.state)
+                                .abilities
+                                .iter()
+                                .cloned()
+                                .map(|ab| {
+                                    crate::continuous::ComputedAbility::new(ab, token_granter)
+                                })
+                                .collect()
+                        } else {
+                            let group = Group::new(object, Qty::ONE, snapshot.state.clone());
+                            self.compute_characteristics(&group).abilities
                         };
-                        let granters = vec![token_granter; abilities.len()];
-                        let copy_links = vec![None; abilities.len()];
-                        (abilities, granters, copy_links)
-                    } else {
-                        let group = Group::new(object, Qty::ONE, snapshot.state.clone());
-                        let chars = self.compute_characteristics(&group);
-                        (
-                            chars.abilities,
-                            chars.ability_granters,
-                            chars.ability_copies,
-                        )
-                    };
                     if !snapshot.state.face_down && snapshot.state.applied_effects.is_empty() {
                         for part in &snapshot.state.merged {
                             if part.face_down {
@@ -648,13 +748,21 @@ impl Game {
                             if let Some(part_def) = self.get_card_def(&part.kind) {
                                 let mut part_state = snapshot.state.clone();
                                 part_state.current_face = part.current_face;
-                                lki_abilities
-                                    .extend(part_def.active_face(&part_state).abilities.clone());
+                                lki_abilities.extend(
+                                    part_def
+                                        .active_face(&part_state)
+                                        .abilities
+                                        .iter()
+                                        .cloned()
+                                        .map(|ab| {
+                                            crate::continuous::ComputedAbility::new(ab, None)
+                                        }),
+                                );
                             }
                         }
                     }
-                    for (ab_idx, ab) in lki_abilities.iter().enumerate() {
-                        let mtg_ir::Ability::Triggered(ta) = ab else {
+                    for (ab_idx, entry) in lki_abilities.iter().enumerate() {
+                        let mtg_ir::Ability::Triggered(ta) = &entry.ability else {
                             continue;
                         };
 
@@ -669,7 +777,9 @@ impl Game {
                             .is_none_or(|key| once.insert(key))
                         {
                             let extra = self.additional_trigger_times(None, &snapshot.state, event);
-                            let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
+                            let trigger_qty = &trigger_qty
+                                * &Qty::from(i64::from(1 + extra))
+                                * Qty::from(i64::from(entry.copies));
 
                             let pt = PendingTrigger {
                                 source_group_id: snapshot.old_group_id,
@@ -682,11 +792,8 @@ impl Game {
                                 qty: trigger_qty,
                                 ordered: false,
                                 x_value: None,
-                                granter: self.trigger_granter(
-                                    ta,
-                                    lki_granters.get(ab_idx).copied().flatten(),
-                                ),
-                                copy_link: lki_copy_links.get(ab_idx).copied().flatten(),
+                                granter: self.trigger_granter(ta, entry.granter),
+                                copy_link: entry.copy_link,
                             };
                             if !self.players[ctrl].lost {
                                 self.pending_triggers.push(pt);
@@ -696,7 +803,9 @@ impl Game {
                 }
             }
         }
+    }
 
+    fn delayed_event_triggers(&mut self, event: &GameEvent) {
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
             if self.players[dt.controller].lost {
@@ -817,7 +926,7 @@ impl Game {
     pub(crate) fn matches_event_trigger(
         &self,
         ta: &TriggeredAbility,
-        source_gid: GroupId,
+        source: impl Into<FilterSource>,
         source_controller: usize,
         source_state: &ObjectState,
         event: &GameEvent,
@@ -832,7 +941,7 @@ impl Game {
             && matches!(pattern, EventPattern::UnlocksDoor { fully: false })
         {
             let on_half = self.get_card_def(&source_state.kind).is_some_and(|def| {
-                def.faces.get(*door).is_some_and(|f| {
+                def.faces.get(door.face()).is_some_and(|f| {
                     f.abilities
                         .iter()
                         .any(|a| matches!(a, mtg_ir::Ability::Triggered(t) if t == ta))
@@ -842,13 +951,29 @@ impl Game {
                 return None;
             }
         }
-        self.matches_event_pattern(pattern, source_gid, source_controller, event)
+        self.matches_event_pattern(pattern, source.into(), source_controller, event)
+    }
+
+    fn object_matches_event_filter(
+        &self,
+        object: GroupId,
+        filter: &Filter,
+        source: FilterSource,
+        source_controller: usize,
+    ) -> bool {
+        if matches!(filter, Filter::SelfRef) {
+            source == FilterSource::Object(object)
+        } else if let Some(g) = self.battlefield.find(object) {
+            self.matches_static_ability_filter(g, filter, source, source_controller)
+        } else {
+            true
+        }
     }
 
     fn matches_event_pattern(
         &self,
         pattern: &EventPattern,
-        source_gid: GroupId,
+        source: FilterSource,
         source_controller: usize,
         event: &GameEvent,
     ) -> Option<TriggerContext> {
@@ -888,7 +1013,7 @@ impl Game {
 
                 let snap = snapshot?;
 
-                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                     return None;
                 }
 
@@ -911,7 +1036,7 @@ impl Game {
                 };
 
                 let snap = self.lki.get(object)?;
-                if !self.snapshot_matches_filter(snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(snap, filter, source, source_controller) {
                     return None;
                 }
 
@@ -955,12 +1080,22 @@ impl Game {
                 }
 
                 if let Some(run) = self.stack.find(spell) {
-                    if !self.state_matches_filter(&run.state, filter, source_controller) {
+                    if !self.state_matches_filter(
+                        &run.state,
+                        filter,
+                        Some(source.group()),
+                        source_controller,
+                    ) {
                         return None;
                     }
                 } else if let Some(cid) = card_id {
                     let dummy_state = ObjectState::new_card(cid.clone(), PlayerId(ev_caster));
-                    if !self.state_matches_filter(&dummy_state, filter, source_controller) {
+                    if !self.state_matches_filter(
+                        &dummy_state,
+                        filter,
+                        Some(source.group()),
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -977,7 +1112,12 @@ impl Game {
                     return None;
                 };
                 if let Some(run) = self.stack.find(*spell) {
-                    if !self.state_matches_filter(&run.state, filter, source_controller) {
+                    if !self.state_matches_filter(
+                        &run.state,
+                        filter,
+                        Some(source.group()),
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -1000,7 +1140,7 @@ impl Game {
                     return None;
                 }
                 let g = self.battlefield.find(*object)?;
-                if !self.matches_static_ability_filter(g, filter, source_gid, source_controller) {
+                if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1013,21 +1153,24 @@ impl Game {
                 })
             }
             EventPattern::AbilityActivated { filter, not_mana } => {
-                let GameEventKind::AbilityActivated { source, is_mana } = &event.kind else {
+                let GameEventKind::AbilityActivated {
+                    source: act_source,
+                    is_mana,
+                } = &event.kind
+                else {
                     return None;
                 };
                 if *not_mana && *is_mana {
                     return None;
                 }
-                if let Some(g) = self.battlefield.find(*source) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
+                if let Some(g) = self.battlefield.find(*act_source) {
+                    if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                         return None;
                     }
                 }
                 Some(TriggerContext {
                     triggering_object: self
-                        .snapshot_object(*source, ZoneId::Battlefield)
+                        .snapshot_object(*act_source, ZoneId::Battlefield)
                         .map(Box::new),
                     triggering_player: None,
                     amount: Some(Qty::ONE),
@@ -1046,8 +1189,7 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(*attacker) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
+                    if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                         return None;
                     }
                 }
@@ -1069,12 +1211,7 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attacker,
-                        source_gid,
-                        source_controller,
-                    ) {
+                    if !self.matches_static_ability_filter(g, attacker, source, source_controller) {
                         return None;
                     }
                 }
@@ -1105,12 +1242,7 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.battlefield.find(*blk) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        blocker,
-                        source_gid,
-                        source_controller,
-                    ) {
+                    if !self.matches_static_ability_filter(g, blocker, source, source_controller) {
                         return None;
                     }
                 }
@@ -1119,7 +1251,7 @@ impl Game {
                         if !self.matches_static_ability_filter(
                             g,
                             att_filter,
-                            source_gid,
+                            source,
                             source_controller,
                         ) {
                             return None;
@@ -1136,7 +1268,7 @@ impl Game {
                 })
             }
             EventPattern::DealsDamage {
-                source,
+                source: src_filter,
                 target,
                 combat_only,
             } => {
@@ -1163,15 +1295,8 @@ impl Game {
                     return None;
                 }
 
-                if matches!(source, Filter::SelfRef) {
-                    if src != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(src) {
-                    if !self.matches_static_ability_filter(g, source, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(src, src_filter, source, source_controller) {
+                    return None;
                 }
 
                 let (damaged_snap, triggering_p) = match tgt {
@@ -1188,7 +1313,7 @@ impl Game {
                                     if !self.snapshot_matches_filter(
                                         s,
                                         f,
-                                        source_gid,
+                                        source,
                                         source_controller,
                                     ) {
                                         return None;
@@ -1256,19 +1381,9 @@ impl Game {
                 }
                 match tgt {
                     TargetChoice::Object(gid) => {
-                        if matches!(target, Filter::SelfRef) {
-                            if gid != source_gid {
-                                return None;
-                            }
-                        } else if let Some(g) = self.battlefield.find(gid) {
-                            if !self.matches_static_ability_filter(
-                                g,
-                                target,
-                                source_gid,
-                                source_controller,
-                            ) {
-                                return None;
-                            }
+                        if !self.object_matches_event_filter(gid, target, source, source_controller)
+                        {
+                            return None;
                         }
                         Some(TriggerContext {
                             triggering_object: self
@@ -1386,15 +1501,8 @@ impl Game {
                 let GameEventKind::BecomesTapped { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1409,15 +1517,8 @@ impl Game {
                 let GameEventKind::BecomesUntapped { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1458,15 +1559,8 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1491,15 +1585,8 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1519,8 +1606,7 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(obj) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
+                    if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                         return None;
                     }
                 }
@@ -1542,7 +1628,7 @@ impl Game {
                 } else {
                     return None;
                 };
-                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1576,15 +1662,8 @@ impl Game {
                 else {
                     return None;
                 };
-                if matches!(target, Filter::SelfRef) {
-                    if *tgt != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*tgt) {
-                    if !self.matches_static_ability_filter(g, target, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*tgt, target, source, source_controller) {
+                    return None;
                 }
                 if let Some(trg_filter) = targeter {
                     if let Some(trg_id) = trg {
@@ -1596,7 +1675,7 @@ impl Game {
                             if !self.matches_static_ability_filter(
                                 g,
                                 trg_filter,
-                                source_gid,
+                                source,
                                 source_controller,
                             ) {
                                 return None;
@@ -1646,19 +1725,8 @@ impl Game {
                 let GameEventKind::Unblocked { attacker: att } = &event.kind else {
                     return None;
                 };
-                if matches!(attacker, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attacker,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attacker, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1674,8 +1742,7 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.stack.find(*spell) {
-                    if !self.matches_static_ability_filter(g, target, source_gid, source_controller)
-                    {
+                    if !self.matches_static_ability_filter(g, target, source, source_controller) {
                         return None;
                     }
                 }
@@ -1732,15 +1799,8 @@ impl Game {
                 let GameEventKind::Transforms { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1759,7 +1819,7 @@ impl Game {
                 else {
                     return None;
                 };
-                if *object != source_gid || level.is_some_and(|n| n != *reached) {
+                if source != FilterSource::Object(*object) || level.is_some_and(|n| n != *reached) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1777,7 +1837,7 @@ impl Game {
                     (GameEventKind::FullyUnlocked { object }, true) => *object,
                     _ => return None,
                 };
-                if object != source_gid {
+                if source != FilterSource::Object(object) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1793,15 +1853,8 @@ impl Game {
                 let GameEventKind::Mutated { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1816,15 +1869,8 @@ impl Game {
                 let GameEventKind::TurnedFaceUp { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1843,19 +1889,8 @@ impl Game {
                 else {
                     return None;
                 };
-                if matches!(attachment, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attachment,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attachment, source, source_controller) {
+                    return None;
                 }
                 if let Some(tgt_f) = target {
                     if let Some(tgt_id) = tgt {
@@ -1863,7 +1898,7 @@ impl Game {
                             if !self.matches_static_ability_filter(
                                 g,
                                 tgt_f,
-                                source_gid,
+                                source,
                                 source_controller,
                             ) {
                                 return None;
@@ -1892,19 +1927,8 @@ impl Game {
                     } => (object, self.lki.get(*object)?.state.attached_to?),
                     _ => return None,
                 };
-                if matches!(attachment, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attachment,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attachment, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1922,13 +1946,7 @@ impl Game {
                 if *from != source_controller {
                     return None;
                 }
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object)
-                    && !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                {
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1953,14 +1971,8 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(saga, Filter::SelfRef) {
-                    if *s != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*s) {
-                    if !self.matches_static_ability_filter(g, saga, source_gid, source_controller) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*s, saga, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*s, ZoneId::Battlefield).map(Box::new),
@@ -1973,15 +1985,8 @@ impl Game {
                 let GameEventKind::BattleDefeated { battle } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *battle != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*battle) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*battle, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2025,15 +2030,8 @@ impl Game {
                 let GameEventKind::Explore { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2052,7 +2050,7 @@ impl Game {
                     return None;
                 }
                 if let Some(snap) = self.snapshot_object(*card, ZoneId::Graveyard(*p)) {
-                    if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                    if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                         return None;
                     }
                 }
@@ -2069,19 +2067,8 @@ impl Game {
                 let GameEventKind::Crew { vehicle: v } = &event.kind else {
                     return None;
                 };
-                if matches!(vehicle, Filter::SelfRef) {
-                    if *v != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*v) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        vehicle,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*v, vehicle, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*v, ZoneId::Battlefield).map(Box::new),
@@ -2094,19 +2081,8 @@ impl Game {
                 let GameEventKind::Equip { equipment: eq } = &event.kind else {
                     return None;
                 };
-                if matches!(equipment, Filter::SelfRef) {
-                    if *eq != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*eq) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        equipment,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*eq, equipment, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*eq, ZoneId::Battlefield).map(Box::new),
@@ -2119,15 +2095,8 @@ impl Game {
                 let GameEventKind::Fight { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2175,26 +2144,15 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(attacker, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attacker,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attacker, source, source_controller) {
+                    return None;
                 }
                 if let Some(blocker_filter) = blocker {
                     if let Some(g) = self.battlefield.find(*blk) {
                         if !self.matches_static_ability_filter(
                             g,
                             blocker_filter,
-                            source_gid,
+                            source,
                             source_controller,
                         ) {
                             return None;
@@ -2223,7 +2181,7 @@ impl Game {
             }
             EventPattern::AnyOf(patterns) => patterns
                 .iter()
-                .find_map(|p| self.matches_event_pattern(p, source_gid, source_controller, event)),
+                .find_map(|p| self.matches_event_pattern(p, source, source_controller, event)),
             EventPattern::CommitsCrime { player } => {
                 let GameEventKind::CommitsCrime { player: p } = &event.kind else {
                     return None;
@@ -2376,7 +2334,7 @@ impl Game {
                     return None;
                 }
                 let snap = self.snapshot_object(*card, ZoneId::Hand(*p))?;
-                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -2553,8 +2511,13 @@ impl Game {
                 };
                 branches.iter().all(|branch| {
                     self.turn_events.1.iter().any(|ev| {
-                        self.matches_event_pattern(branch, ab.source_group_id, controller, ev)
-                            .is_some()
+                        self.matches_event_pattern(
+                            branch,
+                            FilterSource::Object(ab.source_group_id),
+                            controller,
+                            ev,
+                        )
+                        .is_some()
                     })
                 })
             }
@@ -2747,11 +2710,13 @@ impl Game {
         &self,
         snapshot: &ObjectSnapshot,
         filter: &Filter,
-        source_gid: GroupId,
+        source: impl Into<FilterSource>,
         source_controller: usize,
     ) -> bool {
+        let source = source.into();
+        let source_gid = source.group();
         match filter {
-            Filter::SelfRef => snapshot.old_group_id == source_gid,
+            Filter::SelfRef => source == FilterSource::Object(snapshot.old_group_id),
             Filter::AttachedToSelf => {
                 let source_attached = self
                     .battlefield
@@ -2771,14 +2736,18 @@ impl Game {
                 TargetController::You => snapshot.state.controller.0 == source_controller,
                 TargetController::Opponent => snapshot.state.controller.0 != source_controller,
             },
+            Filter::Owner(tc) => match tc {
+                TargetController::You => snapshot.state.owner.0 == source_controller,
+                TargetController::Opponent => snapshot.state.owner.0 != source_controller,
+            },
             Filter::And(parts) => parts
                 .iter()
-                .all(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
+                .all(|f| self.snapshot_matches_filter(snapshot, f, source, source_controller)),
             Filter::Or(parts) => parts
                 .iter()
-                .any(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
+                .any(|f| self.snapshot_matches_filter(snapshot, f, source, source_controller)),
             Filter::Not(inner) => {
-                !self.snapshot_matches_filter(snapshot, inner, source_gid, source_controller)
+                !self.snapshot_matches_filter(snapshot, inner, source, source_controller)
             }
             Filter::CreatedWithSource => snapshot.state.put_with == Some(source_gid),
             Filter::ChosenColor => {
@@ -2790,7 +2759,7 @@ impl Game {
                     Some(mtg_ir::ChosenValue::Color { color: c }) => self.snapshot_matches_filter(
                         snapshot,
                         &Filter::Color(*c),
-                        source_gid,
+                        source,
                         source_controller,
                     ),
                     _ => false,
@@ -2853,24 +2822,35 @@ impl Game {
             | Filter::SameNameAsSelf
             | Filter::DifferentNameThanSelf
             | Filter::ControlledByPlayer(_)
+            | Filter::ControlledBy(_)
             | Filter::OwnedByPlayer(_)
             | Filter::Token
             | Filter::Commander
             | Filter::FaceDown
-            | Filter::ActivatedThisTurn => {
-                self.state_matches_filter(&snapshot.state, filter, source_controller)
-            }
+            | Filter::ActivatedThisTurn => self.state_matches_filter(
+                &snapshot.state,
+                filter,
+                Some(source_gid),
+                source_controller,
+            ),
             Filter::Modified => snapshot.types.as_ref().is_some_and(|t| t.modified),
             leaf => match &snapshot.types {
-                Some(types) => leaf.matches_static(
-                    &types.card_types,
-                    &types.supertypes,
-                    &types.subtypes,
-                    &types.colors,
-                    snapshot.state.tapped,
-                    snapshot.state.controller.0 == source_controller,
+                Some(types) => leaf
+                    .matches_static(
+                        &types.card_types,
+                        &types.supertypes,
+                        &types.subtypes,
+                        &types.colors,
+                        snapshot.state.tapped,
+                        snapshot.state.controller.0 == source_controller,
+                    )
+                    .unwrap_or(true),
+                None => self.state_matches_filter(
+                    &snapshot.state,
+                    filter,
+                    Some(source_gid),
+                    source_controller,
                 ),
-                None => self.state_matches_filter(&snapshot.state, filter, source_controller),
             },
         }
     }
@@ -2893,7 +2873,8 @@ impl Game {
             .or_else(|| {
                 pt.source_card_id
                     .as_deref()
-                    .and_then(|id| self.catalog.get(id))
+                    .and_then(|id| self.catalog.peek(id))
+                    .cloned()
             });
         let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
         self.source_ability_text(pt.source_group_id, source, Some(pt.ability_index), &wanted)
@@ -2969,18 +2950,13 @@ impl Game {
                 return self.begin_modal_trigger(pt);
             }
 
-            let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
-            if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
-                let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
-                ctx.trigger_context = Some(pt.trigger_context);
-                for eff in &pt.ability.effects {
-                    self.execute_effect(eff, pt.controller, &mut ctx);
-                }
+            if pt.is_mana_ability() {
+                self.resolve_triggered_mana_ability(&pt);
                 return self.process_pending_triggers_apnap();
             }
 
             let mut target_specs = Vec::new();
-            for eff in &pt.ability.effects {
+            for eff in &pt.bound_effects() {
                 if let Some(ts) = eff.target_spec() {
                     target_specs.push(ts.clone());
                 }
@@ -3049,13 +3025,8 @@ impl Game {
         pt: PendingTrigger,
         chosen_targets: Vec<TargetChoice>,
     ) {
-        let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
-        if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
-            let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
-            ctx.trigger_context = Some(pt.trigger_context);
-            for eff in &pt.ability.effects {
-                self.execute_effect(eff, pt.controller, &mut ctx);
-            }
+        if pt.is_mana_ability() {
+            self.resolve_triggered_mana_ability(&pt);
             return;
         }
 
@@ -3075,7 +3046,8 @@ impl Game {
                 .and_then(|s| s.state.x_value.clone())
         })
         .flatten();
-        let granter = self.bind_granter(pt.granter, &pt.ability);
+        let granter = self.pin_granter_if_needed(pt.granter, &pt.ability);
+        let effects = pt.bound_effects();
         let ab_on_stack = AbilityOnStack {
             source_group_id: pt.source_group_id,
             source_card_id: pt.source_card_id,
@@ -3087,7 +3059,7 @@ impl Game {
             targets: chosen_targets.clone(),
             chosen_modes: Vec::new(),
             x_value: enters_x.or(pt.x_value),
-            effects: pt.ability.effects,
+            effects,
             trigger_context: Some(pt.trigger_context),
             granter,
             copy_link: pt.copy_link,
@@ -3097,7 +3069,7 @@ impl Game {
         self.note_crime_if_committed(pt.controller, &chosen_targets);
         stack_state.targets = chosen_targets;
 
-        let trigger_name = self.object_name(&stack_state);
+        let trigger_name = self.public_object_name(&stack_state);
         self.log_events.push(crate::game::LogEvent::Note(format!(
             "{trigger_name} triggers"
         )));
@@ -3115,7 +3087,7 @@ impl Game {
 
     pub fn put_triggered_ability_on_stack(&mut self, pt: PendingTrigger) {
         let mut target_specs = Vec::new();
-        for eff in &pt.ability.effects {
+        for eff in &pt.bound_effects() {
             if let Some(ts) = eff.target_spec() {
                 target_specs.push(ts.clone());
             }

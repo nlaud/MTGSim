@@ -5,7 +5,7 @@ use crate::qty::Qty;
 use crate::triggers::PendingTrigger;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::card_type::CardType;
-use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
+use mtg_ir::trigger::{Trigger, TriggeredAbility};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -55,7 +55,7 @@ impl Game {
                         .map(|r| RoomView {
                             name: r.name.clone(),
                             exits: r.exits.clone(),
-                            works: !r.effects.is_empty(),
+                            works: r.effects.is_some(),
                         })
                         .collect(),
                 })
@@ -136,7 +136,8 @@ impl Game {
         let mut state = ObjectState::new_card(card_id, PlayerId(seat));
         state.venture_room = Some(0);
         let gid = self.gen_group_id();
-        self.command.insert(state, Qty::ONE, false, gid);
+        self.command
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
         self.queue_room_ability(seat, gid, 0);
     }
 
@@ -156,10 +157,12 @@ impl Game {
             ObjectKind::Card(id) => id.clone(),
             _ => return,
         };
-        let Some(effects) = self
-            .get_card_def(&state.kind)
-            .and_then(|d| d.face.rooms.get(room).map(|r| r.effects.clone()))
-        else {
+        let Some(effects) = self.get_card_def(&state.kind).and_then(|d| {
+            d.face
+                .rooms
+                .get(room)
+                .map(|r| r.effects.clone().unwrap_or_default())
+        }) else {
             return;
         };
         self.pending_triggers.push(PendingTrigger {
@@ -173,14 +176,12 @@ impl Game {
             })),
             ability_index: room,
             ability: TriggeredAbility {
-                trigger: Trigger::Phase {
-                    step: StepPattern::BeginningOfUpkeep,
-                    whose: PlayerFilter::You,
-                },
+                trigger: Trigger::VenturedIntoRoom,
                 effects,
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             },
             controller: seat,
             trigger_context: Default::default(),
@@ -223,7 +224,7 @@ impl Game {
         self.pending_triggers
             .iter()
             .any(|t| t.source_group_id == dungeon)
-            || self.stack.runs.iter().any(|g| {
+            || self.stack.iter_top_to_bottom().any(|g| {
                 matches!(&g.state.kind, ObjectKind::Ability(ab) if ab.source_group_id == dungeon)
             })
     }

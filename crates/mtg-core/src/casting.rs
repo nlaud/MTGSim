@@ -1,7 +1,8 @@
-use crate::decision::{Decision, PriorityAction};
-use crate::decision::{DecisionError, DecisionRequest};
+use crate::catalog::CardDef;
+use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption, PriorityAction};
 use crate::facedown::FACE_DOWN_NAME;
-use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
+use crate::game::{DecisionOutcome, Game, LogEvent, PendingActivation, PendingCast};
+use crate::mana_by_hand::SpellToPay;
 use crate::mana_payment::{
     ManaSource, SourceMana, combine_mana_abilities, plan_payment, unpaid_part,
 };
@@ -13,6 +14,7 @@ use crate::qty::Qty;
 use crate::turn::Step;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Ability;
+use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::cost::Cost;
@@ -21,6 +23,31 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
+use std::sync::Arc;
+
+enum CastFaceStep {
+    Ask(DecisionRequest),
+    PlayedLand,
+    Ready,
+}
+
+#[derive(Default)]
+struct CostChanges {
+    increases: ManaCost,
+    reductions: ManaCost,
+}
+
+pub(crate) struct CostSacrifices<'a> {
+    pub others: Vec<(GroupId, Qty)>,
+    pub granter: bool,
+    pub source: Option<(GroupId, &'a Qty)>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum CostChoice {
+    Settled,
+    Asked(DecisionRequest),
+}
 
 impl Game {
     pub(crate) fn legal_mode_indices(
@@ -33,12 +60,7 @@ impl Game {
             .iter()
             .enumerate()
             .filter(|(_, mode)| {
-                let mut specs: Vec<TargetSpec> = mode.targets.clone();
-                for spec in mode.effects.iter().filter_map(|e| e.target_spec()) {
-                    if !specs.contains(spec) {
-                        specs.push(spec.clone());
-                    }
-                }
+                let specs: Vec<TargetSpec> = mode.targets().cloned().collect();
                 self.targets_choosable(seat, None, &specs)
             })
             .map(|(i, _)| i)
@@ -84,12 +106,12 @@ impl Game {
             .cloned()
             .collect();
         let slots = self.expand_target_slots(seat, asked);
-        let groups = TargetSpec::slot_groups(&slots);
-        for (index, slot) in slots.iter().enumerate() {
-            if slot.up_to || (index > 0 && groups[index - 1] == groups[index]) {
+        for group in TargetSpec::slot_groups(&slots) {
+            let slot = &slots[group.start];
+            if slot.up_to {
                 continue;
             }
-            let needed = groups.iter().filter(|g| **g == groups[index]).count();
+            let needed = group.len();
             let choices = self.get_legal_target_choices_from(seat, &slot.filter, source);
             if self.distinct_targets_available(&choices, needed) < needed {
                 return false;
@@ -167,136 +189,163 @@ impl Game {
             total = total.add(kc);
         }
 
-        let mut increases = ManaCost::default();
-        let mut reductions = ManaCost::default();
-
-        for rec in &self.continuous_effects {
-            if let Some(ref cond) = rec.condition
-                && !self.cost_condition_holds(cond, rec.controller, targets)
-            {
-                continue;
-            }
-            match &rec.modification {
-                ContinuousModification::CostIncrease(mc) => {
-                    if rec.controller == seat || rec.filter.is_none() {
-                        increases = increases.add(mc);
-                    }
-                }
-                ContinuousModification::CostReduction(mc) => {
-                    if rec.controller == seat || rec.filter.is_none() {
-                        reductions = reductions.add(mc);
-                    }
-                }
-                ContinuousModification::CostReductionGeneric(value) => {
-                    if rec.controller == seat || rec.filter.is_none() {
-                        reductions.generic +=
-                            self.generic_reduction(value, rec.controller, rec.source);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        let cast_def = card_id.and_then(|id| self.catalog.get(id));
+        let cast_def = card_id.and_then(|id| self.catalog.peek(id));
         let cast_face = cast_def
             .as_ref()
             .zip(card_id)
             .map(|(def, id)| self.cast_face(def, id));
-
+        let mut changes = CostChanges::default();
+        self.add_effect_cost_changes(&mut changes, seat, card_id, targets);
         if let Some(face) = cast_face {
-            for ab in &face.abilities {
-                let Ability::Static(sa) = ab else {
-                    continue;
-                };
-                if !matches!(sa.filter, Filter::SelfRef) {
-                    continue;
-                }
-                if let Some(ref cond) = sa.condition
-                    && !self.cost_condition_holds(cond, seat, targets)
-                {
-                    continue;
-                }
-                for m in &sa.modifications {
-                    match m {
-                        ContinuousModification::CostIncrease(mc) => {
-                            increases = increases.add(mc);
-                        }
-                        ContinuousModification::CostReduction(mc) => {
-                            reductions = reductions.add(mc);
-                        }
-                        ContinuousModification::CostReductionGeneric(value) => {
-                            reductions.generic += self.generic_reduction(value, seat, GroupId(0));
-                        }
-                        _ => {}
-                    }
-                }
-            }
+            self.add_own_cost_changes(&mut changes, face, seat, targets);
         }
+        let spell = card_id.zip(cast_face);
+        self.add_battlefield_cost_changes(&mut changes, seat, spell, x_val, targets);
 
-        for g in &self.battlefield.groups {
-            let ctrl = self.effective_controller(g);
-            let copies = g.copies() as u32;
-            if self.has_card_def(&g.state.kind) {
-                for ab in &self.abilities_in_play(g) {
-                    if let Ability::Static(sa) = ab {
-                        if let Some(ref cond) = sa.condition
-                            && !self.cost_condition_holds(cond, ctrl, targets)
-                        {
-                            continue;
-                        }
-                        let applies = match (card_id, cast_face, &sa.filter) {
-                            (Some(id), Some(face), filter)
-                                if !matches!(filter, Filter::SelfRef) =>
-                            {
-                                self.spell_matches(
-                                    id,
-                                    filter,
-                                    face,
-                                    &face.colors(),
-                                    ctrl == seat,
-                                    x_val,
-                                    g.state.chosen.as_ref(),
-                                )
-                            }
-                            _ => true,
-                        };
-                        if !applies {
-                            continue;
-                        }
-                        for m in &sa.modifications {
-                            match m {
-                                ContinuousModification::CostIncrease(mc) => {
-                                    increases = increases.add(&mc.times(copies));
-                                }
-                                ContinuousModification::CostReduction(mc) => {
-                                    if ctrl == seat {
-                                        reductions = reductions.add(&mc.times(copies));
-                                    }
-                                }
-                                ContinuousModification::CostReductionGeneric(value) => {
-                                    if ctrl == seat {
-                                        let each = self.generic_reduction(value, ctrl, g.id);
-                                        reductions.generic = reductions
-                                            .generic
-                                            .saturating_add(each.saturating_mul(copies));
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        total = total.add(&increases);
-        total = total.reduce(&reductions);
+        total = total.add(&changes.increases);
+        total = total.reduce(&changes.reductions);
         if let (Some(id), Some(face)) = (card_id, cast_face)
             && self.spends_mana_as_any_type(seat, id, face, x_val)
         {
             total = total.payable_with_any_type();
         }
         total
+    }
+
+    fn add_effect_cost_changes(
+        &self,
+        changes: &mut CostChanges,
+        seat: usize,
+        card_id: Option<&str>,
+        targets: Option<&[TargetChoice]>,
+    ) {
+        let spell = ObjectState::new_card(card_id.unwrap_or_default(), PlayerId(seat));
+        for rec in &self.continuous_effects {
+            if let Some(ref cond) = rec.condition
+                && !self.cost_condition_holds(cond, rec.controller, targets)
+            {
+                continue;
+            }
+            match &rec.filter {
+                crate::continuous::EffectFilter::Matching(filter) => {
+                    if !self.state_matches_filter(&spell, filter, Some(rec.source), seat) {
+                        continue;
+                    }
+                }
+                crate::continuous::EffectFilter::AppliedObjects => continue,
+            }
+            match &rec.modification {
+                ContinuousModification::CostIncrease(mc) => {
+                    changes.increases = changes.increases.add(mc);
+                }
+                ContinuousModification::CostReduction(mc) => {
+                    changes.reductions = changes.reductions.add(mc);
+                }
+                ContinuousModification::CostReductionGeneric(value) => {
+                    changes.reductions.generic +=
+                        self.generic_reduction(value, rec.controller, rec.source);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn add_own_cost_changes(
+        &self,
+        changes: &mut CostChanges,
+        face: &mtg_ir::card_face::CardFace,
+        seat: usize,
+        targets: Option<&[TargetChoice]>,
+    ) {
+        for ab in &face.abilities {
+            let Ability::Static(sa) = ab else {
+                continue;
+            };
+            if !matches!(sa.filter, Filter::SelfRef) {
+                continue;
+            }
+            if let Some(ref cond) = sa.condition
+                && !self.cost_condition_holds(cond, seat, targets)
+            {
+                continue;
+            }
+            for m in &sa.modifications {
+                match m {
+                    ContinuousModification::CostIncrease(mc) => {
+                        changes.increases = changes.increases.add(mc);
+                    }
+                    ContinuousModification::CostReduction(mc) => {
+                        changes.reductions = changes.reductions.add(mc);
+                    }
+                    ContinuousModification::CostReductionGeneric(value) => {
+                        changes.reductions.generic +=
+                            self.generic_reduction(value, seat, GroupId(0));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn add_battlefield_cost_changes(
+        &self,
+        changes: &mut CostChanges,
+        seat: usize,
+        spell: Option<(&str, &mtg_ir::card_face::CardFace)>,
+        x_val: u32,
+        targets: Option<&[TargetChoice]>,
+    ) {
+        for g in &self.battlefield.groups {
+            if !self.has_card_def(&g.state.kind) {
+                continue;
+            }
+            let ctrl = self.effective_controller(g);
+            let copies = g.copies() as u32;
+            for ab in &self.abilities_in_play(g) {
+                let Ability::Static(sa) = ab else {
+                    continue;
+                };
+                if let Some(ref cond) = sa.condition
+                    && !self.cost_condition_holds(cond, ctrl, targets)
+                {
+                    continue;
+                }
+                let applies = match spell {
+                    Some((id, face)) if !matches!(sa.filter, Filter::SelfRef) => self
+                        .spell_matches(
+                            id,
+                            &sa.filter,
+                            face,
+                            &face.colors(),
+                            ctrl == seat,
+                            x_val,
+                            g.state.chosen.as_ref(),
+                        ),
+                    _ => true,
+                };
+                if !applies {
+                    continue;
+                }
+                for m in &sa.modifications {
+                    match m {
+                        ContinuousModification::CostIncrease(mc) => {
+                            changes.increases = changes.increases.add(&mc.times(copies));
+                        }
+                        ContinuousModification::CostReduction(mc) if ctrl == seat => {
+                            changes.reductions = changes.reductions.add(&mc.times(copies));
+                        }
+                        ContinuousModification::CostReductionGeneric(value) if ctrl == seat => {
+                            let each = self.generic_reduction(value, ctrl, g.id);
+                            changes.reductions.generic = changes
+                                .reductions
+                                .generic
+                                .saturating_add(each.saturating_mul(copies));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
     }
 
     fn cost_condition_holds(
@@ -406,11 +455,9 @@ impl Game {
         let ObjectKind::Card(card_id) = &group.state.kind else {
             return None;
         };
-        let def = self.catalog.get(card_id)?;
-        let fd_face;
+        let def = self.catalog.peek(card_id)?;
         let active_face = if pending.face_down {
-            fd_face = crate::facedown::face_down_card_face();
-            &fd_face
+            crate::facedown::face_down_face()
         } else if pending.is_fused && def.faces.len() >= 2 {
             &def.face
         } else {
@@ -418,7 +465,7 @@ impl Game {
                 .get(pending.face_index.unwrap_or(0))
                 .unwrap_or(&def.face)
         };
-        let base = Self::spell_base_cost(&def, active_face, pending)
+        let base = Self::spell_base_cost(def, active_face, pending)
             .add(&self.commander_tax_cost(group_id));
         let kicker = Self::spell_kicker_cost(active_face, pending);
         Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
@@ -458,7 +505,12 @@ impl Game {
             }
             self.pending_spell_cost(pending, x)
         };
-        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_afford(seat, &c));
+        let state = self.pending_cast_spell_state(pending);
+        let spell = state.as_ref().map(|state| SpellToPay {
+            card: pending.spell_group_id,
+            state,
+        });
+        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_afford_for(seat, &c, spell));
         if !affordable(0) {
             return Some(0);
         }
@@ -486,7 +538,7 @@ impl Game {
         &mut self,
         seat: usize,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let Some(activation) = self
             .pending_cast
             .as_ref()
@@ -507,106 +559,207 @@ impl Game {
         self.finish_activation(seat, source, index, qty, targets)
     }
 
-    pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<(), DecisionError> {
+    pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<DecisionOutcome, DecisionError> {
+        let (has_activation, group_id, is_flashback, face_chosen) = {
+            let pending = self
+                .pending_cast
+                .as_ref()
+                .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+            (
+                pending.activation.is_some(),
+                pending.spell_group_id,
+                pending.is_flashback,
+                pending.face_index.is_some(),
+            )
+        };
+        if has_activation {
+            return self.advance_activation_cast(seat);
+        }
+
+        let (card_id, group_owner) = self.find_cast_spell_info(seat, group_id, is_flashback)?;
+        let catalog = Arc::clone(&self.catalog);
+        let def = catalog
+            .peek(&card_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+
+        if !face_chosen {
+            match self.resolve_cast_face(seat, group_id, is_flashback, def)? {
+                CastFaceStep::Ask(req) => return Ok(DecisionOutcome::Ask(req)),
+                CastFaceStep::PlayedLand => return Ok(DecisionOutcome::Handled),
+                CastFaceStep::Ready => {}
+            }
+        }
+
         let pending = self
             .pending_cast
             .as_ref()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+        let active_face = Self::cast_active_face(def, pending);
+        let cancellable = self.pending_resolution.is_none();
 
-        if let Some(ref activation) = pending.activation {
-            if let Some(modes) = activation.ability.modal_modes() {
-                if !pending.modes_chosen {
-                    let (_, max_m) = modes.min_max_for(false);
-                    if max_m > 0 {
-                        self.pending_request = Some(self.mode_request(
-                            seat,
-                            pending.spell_group_id,
-                            modes,
-                            false,
-                            true,
-                        ));
-                        return Ok(());
-                    }
-                }
-            }
+        if let Some(req) =
+            self.spell_mode_request(seat, group_id, pending, active_face, cancellable)
+        {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(req) =
+            self.spell_x_request(seat, group_id, pending, def, active_face, cancellable)
+        {
+            return Ok(DecisionOutcome::Ask(req));
+        }
 
-            if activation.ability.has_x() && pending.x_value.is_none() {
-                let asker = self.ability_asker(
-                    activation.source_snapshot.old_group_id,
-                    &activation.source_snapshot.state,
-                    &activation.ability,
-                    &pending.chosen_modes,
-                );
-                self.pending_request = Some(DecisionRequest::ChooseX {
-                    seat,
-                    spell_group_id: pending.spell_group_id,
-                    min: Qty::ZERO,
-                    max: None,
-                    cancellable: true,
-                    source_name: asker.source_name,
-                    text: asker.text,
-                    pays_life: false,
-                });
-                return Ok(());
-            }
+        let targets = self.spell_target_specs(seat, group_owner, pending, def, active_face);
+        if let Some(req) =
+            self.spell_targets_request(seat, group_id, def, active_face, &targets, cancellable)
+        {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        let pending = self
+            .pending_cast
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+        if !targets.is_empty()
+            && let Some(req) = self.spell_division_request(seat, pending, def, active_face)
+        {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(req) =
+            self.spell_sacrifice_request(seat, group_id, pending, def, active_face, cancellable)?
+        {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(req) =
+            self.spell_exile_cost_request(seat, group_id, pending, def, active_face, cancellable)
+        {
+            return Ok(DecisionOutcome::Ask(req));
+        }
 
+        self.set_pending_spell_cost(seat, group_id, &card_id, def, active_face);
+        self.continue_payment()
+    }
+
+    fn advance_activation_cast(&mut self, seat: usize) -> Result<DecisionOutcome, DecisionError> {
+        if let Some(req) = self.activation_mode_request(seat) {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(req) = self.activation_x_request(seat) {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(req) = self.activation_targets_request(seat) {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        let targets = self
+            .pending_cast
+            .as_ref()
+            .map(|p| p.chosen_targets.clone())
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+        self.finish_pending_activation(seat, targets)
+    }
+
+    fn activation_mode_request(&self, seat: usize) -> Option<DecisionRequest> {
+        let pending = self.pending_cast.as_ref()?;
+        let activation = pending.activation.as_ref()?;
+        let modes = activation.ability.modal_modes()?;
+        if pending.modes_chosen {
+            return None;
+        }
+        let (_, max_m) = modes.min_max_for(false);
+        (max_m > 0).then(|| self.mode_request(seat, pending.spell_group_id, modes, false, true))
+    }
+
+    fn activation_x_request(&self, seat: usize) -> Option<DecisionRequest> {
+        let pending = self.pending_cast.as_ref()?;
+        let activation = pending.activation.as_ref()?;
+        if !activation.ability.has_x() || pending.x_value.is_some() {
+            return None;
+        }
+        let asker = self.ability_asker(
+            activation.source_snapshot.old_group_id,
+            &activation.source_snapshot.state,
+            &activation.ability,
+            &pending.chosen_modes,
+        );
+        Some(DecisionRequest::ChooseX {
+            seat,
+            spell_group_id: pending.spell_group_id,
+            min: Qty::ZERO,
+            max: None,
+            cancellable: true,
+            source_name: asker.source_name,
+            text: asker.text,
+            pays_life: false,
+        })
+    }
+
+    fn activation_targets_request(&mut self, seat: usize) -> Option<DecisionRequest> {
+        let (spell_group_id, targets, asker) = {
+            let pending = self.pending_cast.as_ref()?;
+            let activation = pending.activation.as_ref()?;
             let targets = self.expand_target_slots(
                 seat,
                 activation.ability.targets_for_modes(&pending.chosen_modes),
             );
-            if !pending.targets_chosen
-                && !targets.is_empty()
-                && pending.chosen_targets.len() < targets.len()
+            if pending.targets_chosen
+                || targets.is_empty()
+                || pending.chosen_targets.len() >= targets.len()
             {
-                let mut legal_choices = Vec::new();
-                for spec in &targets {
-                    legal_choices.push(self.get_legal_target_choices_from(
-                        seat,
-                        &spec.filter,
-                        Some(pending.spell_group_id),
-                    ));
-                }
-                let asker = self.ability_asker(
-                    activation.source_snapshot.old_group_id,
-                    &activation.source_snapshot.state,
-                    &activation.ability,
-                    &pending.chosen_modes,
-                );
-                let group_id = pending.spell_group_id;
-                let request = self.targets_request(
-                    seat,
-                    group_id,
-                    targets,
-                    legal_choices,
-                    true,
-                    crate::target_choice::Asker {
-                        source_name: asker.source_name,
-                        text: asker.text,
-                    },
-                );
-                self.pending_request = Some(request);
-                return Ok(());
+                return None;
             }
-
-            let targets = pending.chosen_targets.clone();
-            return self.finish_pending_activation(seat, targets);
+            let asker = self.ability_asker(
+                activation.source_snapshot.old_group_id,
+                &activation.source_snapshot.state,
+                &activation.ability,
+                &pending.chosen_modes,
+            );
+            (pending.spell_group_id, targets, asker)
+        };
+        let mut legal_choices = Vec::new();
+        for spec in &targets {
+            legal_choices.push(self.get_legal_target_choices_from(
+                seat,
+                &spec.filter,
+                Some(spell_group_id),
+            ));
         }
+        Some(self.targets_request(
+            seat,
+            spell_group_id,
+            targets,
+            legal_choices,
+            true,
+            crate::target_choice::Asker {
+                source_name: asker.source_name,
+                text: asker.text,
+            },
+        ))
+    }
 
-        let group_id = pending.spell_group_id;
-        let is_flashback = pending.is_flashback;
-        let group = if is_flashback {
+    fn find_pending_spell_group(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        is_flashback: bool,
+    ) -> Option<&Group> {
+        if is_flashback {
             self.players[seat].graveyard.find(group_id)
-        } else if let Some(g) = self.exile.find(group_id) {
-            Some(g)
-        } else if let Some(g) = self.command.find(group_id) {
-            Some(g)
-        } else if let Some(g) = self.players[seat].hand.find(group_id) {
-            Some(g)
         } else {
-            self.players[seat].library.find(group_id)
+            self.exile
+                .find(group_id)
+                .or_else(|| self.command.find(group_id))
+                .or_else(|| self.players[seat].hand.find(group_id))
+                .or_else(|| self.players[seat].library.find(group_id))
         }
-        .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+    }
 
+    fn find_cast_spell_info(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        is_flashback: bool,
+    ) -> Result<(String, usize), DecisionError> {
+        let group = self
+            .find_pending_spell_group(seat, group_id, is_flashback)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let card_id = match &group.state.kind {
             ObjectKind::Card(id) => id.clone(),
             _ => {
@@ -615,344 +768,453 @@ impl Game {
                 ));
             }
         };
-        let group_owner = group.state.owner.0;
-        let def = self
-            .catalog
-            .get(&card_id)
+        Ok((card_id, group.state.owner.0))
+    }
+
+    fn resolve_cast_face(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+        is_flashback: bool,
+        def: &CardDef,
+    ) -> Result<CastFaceStep, DecisionError> {
+        let group = self
+            .find_pending_spell_group(seat, group_id, is_flashback)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-
-        if pending.face_index.is_none() {
-            let mut options = crate::multiface::available_face_options(
-                &def,
-                seat,
-                is_flashback,
-                group.state.on_an_adventure,
-            );
-            if group.state.prepare_copy && def.faces.len() > 1 {
-                let spell = &def.faces[1];
-                options = vec![crate::decision::FaceOption {
-                    face_index: 1,
-                    name: spell.name.clone(),
-                    mana_cost: spell.mana_cost.clone(),
-                    is_land: false,
-                    is_fused: false,
-                    is_prototyped: false,
-                    is_kicked: false,
-                    is_alternative: false,
-                    is_face_down: false,
-                    is_mutate: false,
-                    is_arrangement: false,
-                    is_timestamp_order: false,
-                    is_sticker_keeper: false,
-                    cost_now: None,
-                }];
-            }
-            let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-            let is_active = seat == self.active_player;
-            let stack_empty = self.stack.runs.is_empty();
-
-            let face_down_exile = group.state.face_down
-                && group.state.may_cast_by != Some(seat)
-                && self.exile.find(group_id).is_some();
-
-            let options: Vec<_> = options
-                .into_iter()
-                .filter(|opt| {
-                    if face_down_exile {
-                        let allowed = if opt.is_face_down {
-                            self.may_cast_from_face_down_exile(
-                                seat,
-                                &def.card_id,
-                                &crate::facedown::face_down_card_face(),
-                            )
-                        } else if opt.is_fused {
-                            self.may_cast_from_face_down_exile(seat, &def.card_id, &def.face)
-                        } else {
-                            let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
-                            self.may_cast_from_face_down_exile(seat, &def.card_id, face)
-                        };
-                        if !allowed {
-                            return false;
-                        }
-                    }
-                    if opt.is_mutate {
-                        return !self
-                            .get_legal_target_choices(
-                                seat,
-                                &Self::mutate_target_spec(group.state.owner.0).filter,
-                            )
-                            .is_empty();
-                    }
-                    if def.layout == mtg_ir::CardLayout::ModalDfc {
-                        if opt.is_land {
-                            return !is_flashback
-                                && !group.state.on_an_adventure
-                                && main_phase
-                                && is_active
-                                && stack_empty
-                                && self.lands_played_this_turn < self.land_plays_allowed(seat);
-                        }
-                        let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
-                        let is_instant = face.is_instant() || face.has_flash();
-                        let timing_ok = is_instant || (main_phase && is_active && stack_empty);
-                        if !timing_ok {
-                            return false;
-                        }
-                        let can_afford = if let Some(ref cost) = opt.mana_cost {
-                            let total_cost =
-                                self.compute_spell_cost(seat, cost, Some(&card_id), 0, None);
-                            self.can_afford_spell(seat, &total_cost, Some(&card_id))
-                        } else {
-                            let can_base = face.mana_cost.as_ref().is_some_and(|c| {
-                                let total_cost =
-                                    self.compute_spell_cost(seat, c, Some(&card_id), 0, None);
-                                self.can_afford_spell(seat, &total_cost, Some(&card_id))
-                            });
-                            let can_alt = face.alternative_costs.iter().any(|c| match c {
-                                Cost::Mana(mc) => {
-                                    let total_cost =
-                                        self.compute_spell_cost(seat, mc, Some(&card_id), 0, None);
-                                    self.can_afford_spell(seat, &total_cost, Some(&card_id))
-                                }
-                                _ => false,
-                            });
-                            can_base || can_alt
-                        };
-                        if !can_afford {
-                            return false;
-                        }
-                        if let Some(modes) = face.modal_modes() {
-                            if self.legal_mode_indices(seat, modes).len() < modes.min_max().0 {
-                                return false;
-                            }
-                        }
-                        let targets_ok = if face.modal_modes().is_some() {
-                            true
-                        } else {
-                            self.targets_choosable(seat, None, &face.spell_targets_owned())
-                        };
-                        if !targets_ok {
-                            return false;
-                        }
-                        for cost in &face.additional_costs {
-                            if let Cost::Sacrifice { filter, count } = cost {
-                                if !self.can_pay_sacrifice(seat, group.id, filter, count) {
-                                    return false;
-                                }
-                            }
-                        }
-                        true
-                    } else if opt.is_face_down {
-                        let fd_face = crate::facedown::face_down_card_face();
-                        let (prohibited, flash_allowed) =
-                            self.cast_permissions(seat, &def.card_id, &fd_face);
-                        !prohibited
-                            && (self.pending_resolution.is_some()
-                                || flash_allowed
-                                || (main_phase && is_active && stack_empty))
-                    } else {
-                        let faces: Vec<&mtg_ir::card_face::CardFace> = if opt.is_fused {
-                            def.faces.iter().collect()
-                        } else {
-                            vec![def.faces.get(opt.face_index).unwrap_or(&def.face)]
-                        };
-                        faces.iter().all(|face| {
-                            face.modal_modes().is_some()
-                                || self.targets_choosable(seat, None, &face.spell_targets_owned())
-                        })
-                    }
-                })
-                .collect();
-            if options.len() > 1 {
-                let mut options = options;
-                self.price_face_options(&mut options);
-                self.pending_request = Some(DecisionRequest::ChooseFace {
-                    seat,
-                    spell_group_id: group_id,
-                    options,
-                    cancellable: true,
-                });
-                return Ok(());
-            } else if let Some(opt) = options.first() {
-                if opt.is_land {
-                    self.pending_cast = None;
-                    self.cast_checkpoint = None;
-                    self.release_pins();
-                    return self.execute_play_land(seat, group_id, opt.face_index);
-                }
-                if let Some(ref mut p) = self.pending_cast {
-                    p.face_index = Some(opt.face_index);
-                    p.is_fused = opt.is_fused;
-                    p.is_prototyped = opt.is_prototyped;
-                    p.face_down = opt.is_face_down;
-                    p.mutate = opt.is_mutate;
-                    p.kicker_paid = opt.is_kicked;
-                    if opt.is_alternative {
-                        p.alternative_cost = opt.mana_cost.clone();
-                    }
-                }
-            } else {
-                return Err(DecisionError::InvalidDecision(
-                    "No legal face to cast or play".to_string(),
-                ));
-            }
-        }
-
-        let pending = self
-            .pending_cast
-            .as_ref()
-            .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
-        let chosen_face_idx = pending.face_index.unwrap_or(0);
-        let is_fused = pending.is_fused;
-
-        let fd_face;
-        let active_face = if pending.face_down {
-            fd_face = crate::facedown::face_down_card_face();
-            &fd_face
-        } else if is_fused && def.faces.len() >= 2 {
-            &def.face
-        } else {
-            def.faces.get(chosen_face_idx).unwrap_or(&def.face)
-        };
-
-        let cancellable = self.pending_resolution.is_none();
-        if let Some(modes) = active_face.modal_modes() {
-            if !pending.modes_chosen {
-                let (_, max_m) = modes.min_max_for(pending.kicker_paid);
-                if max_m > 0 {
-                    self.pending_request = Some(self.mode_request(
-                        seat,
-                        group_id,
-                        modes,
-                        pending.kicker_paid,
-                        cancellable,
-                    ));
-                    return Ok(());
-                }
-            }
-        }
-
-        if active_face.has_x() && pending.x_value.is_none() {
-            let max = if pending.alternative_cost.as_ref().is_some_and(|c| c.x == 0)
-                && active_face.mana_cost.as_ref().is_some_and(|mc| mc.x > 0)
-            {
-                Some(Qty::ZERO)
-            } else {
-                None
-            };
-            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
-            self.pending_request = Some(DecisionRequest::ChooseX {
+        let options = self.legal_cast_face_options(seat, group_id, is_flashback, group, def);
+        if options.len() > 1 {
+            let mut options = options;
+            self.price_face_options(&mut options);
+            return Ok(CastFaceStep::Ask(DecisionRequest::ChooseFace {
                 seat,
                 spell_group_id: group_id,
-                min: Qty::ZERO,
-                max,
-                cancellable,
-                source_name: asker.source_name,
-                text: asker.text,
-                pays_life: false,
-            });
-            return Ok(());
+                options,
+                cancellable: true,
+            }));
         }
+        let Some(opt) = options.first() else {
+            return Err(DecisionError::InvalidDecision(
+                "No legal face to cast or play".to_string(),
+            ));
+        };
+        self.apply_single_cast_face(seat, group_id, opt)
+    }
 
+    fn legal_cast_face_options(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        is_flashback: bool,
+        group: &Group,
+        def: &CardDef,
+    ) -> Vec<FaceOption> {
+        let mut options = crate::multiface::available_face_options(
+            def,
+            seat,
+            is_flashback,
+            group.state.on_an_adventure,
+        );
+        if group.state.prepare_copy && def.faces.len() > 1 {
+            let spell = &def.faces[1];
+            options = vec![FaceOption {
+                face_index: 1,
+                name: spell.name.clone(),
+                mana_cost: spell.mana_cost.clone(),
+                is_land: false,
+                is_fused: false,
+                is_prototyped: false,
+                is_kicked: false,
+                is_alternative: false,
+                is_face_down: false,
+                is_mutate: false,
+                is_arrangement: false,
+                is_timestamp_order: false,
+                is_sticker_keeper: false,
+                cost_now: None,
+            }];
+        }
+        options
+            .into_iter()
+            .filter(|opt| {
+                self.is_legal_cast_face_option(seat, group_id, is_flashback, group, def, opt)
+            })
+            .collect()
+    }
+
+    fn is_legal_cast_face_option(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        is_flashback: bool,
+        group: &Group,
+        def: &CardDef,
+        opt: &FaceOption,
+    ) -> bool {
+        let face_down_exile = group.state.face_down
+            && group.state.may_cast_by != Some(seat)
+            && self.exile.find(group_id).is_some();
+        if face_down_exile {
+            let allowed = if opt.is_face_down {
+                self.may_cast_from_face_down_exile(
+                    seat,
+                    &def.card_id,
+                    crate::facedown::face_down_face(),
+                )
+            } else if opt.is_fused {
+                self.may_cast_from_face_down_exile(seat, &def.card_id, &def.face)
+            } else {
+                let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
+                self.may_cast_from_face_down_exile(seat, &def.card_id, face)
+            };
+            if !allowed {
+                return false;
+            }
+        }
+        if opt.is_mutate {
+            return !self
+                .get_legal_target_choices(
+                    seat,
+                    &Self::mutate_target_spec(group.state.owner.0).filter,
+                )
+                .is_empty();
+        }
+        if def.layout == mtg_ir::CardLayout::ModalDfc {
+            return self.is_legal_modal_dfc_face_option(seat, is_flashback, group, def, opt);
+        }
+        if opt.is_face_down {
+            let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+            let is_active = seat == self.active_player;
+            let stack_empty = self.stack.is_empty();
+            let permissions =
+                self.cast_permissions(seat, &def.card_id, crate::facedown::face_down_face());
+            return !permissions.prohibited
+                && (self.pending_resolution.is_some()
+                    || permissions.as_though_flash
+                    || (main_phase && is_active && stack_empty));
+        }
+        let faces: Vec<&CardFace> = if opt.is_fused {
+            def.faces.iter().collect()
+        } else {
+            vec![def.faces.get(opt.face_index).unwrap_or(&def.face)]
+        };
+        faces.iter().all(|face| {
+            face.modal_modes().is_some()
+                || self.targets_choosable(seat, None, &face.spell_targets_owned())
+        })
+    }
+
+    fn is_legal_modal_dfc_face_option(
+        &self,
+        seat: usize,
+        is_flashback: bool,
+        group: &Group,
+        def: &CardDef,
+        opt: &FaceOption,
+    ) -> bool {
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        let is_active = seat == self.active_player;
+        let stack_empty = self.stack.is_empty();
+        if opt.is_land {
+            return !is_flashback
+                && !group.state.on_an_adventure
+                && main_phase
+                && is_active
+                && stack_empty
+                && self.lands_played_this_turn < self.land_plays_allowed(seat);
+        }
+        let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
+        let is_instant = face.is_instant() || face.has_flash();
+        if !(is_instant || (main_phase && is_active && stack_empty)) {
+            return false;
+        }
+        let card_id = &def.card_id;
+        let can_afford = if let Some(ref cost) = opt.mana_cost {
+            let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
+            self.can_afford_spell(seat, &total_cost, group.id, card_id)
+        } else {
+            let can_base = face.mana_cost.as_ref().is_some_and(|c| {
+                let total_cost = self.compute_spell_cost(seat, c, Some(card_id), 0, None);
+                self.can_afford_spell(seat, &total_cost, group.id, card_id)
+            });
+            let can_alt = face.alternative_costs.iter().any(|c| match c {
+                Cost::Mana(mc) => {
+                    let total_cost = self.compute_spell_cost(seat, mc, Some(card_id), 0, None);
+                    self.can_afford_spell(seat, &total_cost, group.id, card_id)
+                }
+                _ => false,
+            });
+            can_base || can_alt
+        };
+        if !can_afford {
+            return false;
+        }
+        if let Some(modes) = face.modal_modes()
+            && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
+        {
+            return false;
+        }
+        if face.modal_modes().is_none()
+            && !self.targets_choosable(seat, None, &face.spell_targets_owned())
+        {
+            return false;
+        }
+        for cost in &face.additional_costs {
+            if let Cost::Sacrifice { filter, count } = cost
+                && !self.can_pay_sacrifice(seat, group.id, filter, count)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn apply_single_cast_face(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+        opt: &FaceOption,
+    ) -> Result<CastFaceStep, DecisionError> {
+        if opt.is_land {
+            self.pending_cast = None;
+            self.cast_checkpoint = None;
+            self.pending_request = None;
+            self.release_pins();
+            self.execute_play_land(seat, group_id, opt.face_index)?;
+            return Ok(CastFaceStep::PlayedLand);
+        }
+        if let Some(ref mut p) = self.pending_cast {
+            p.face_index = Some(opt.face_index);
+            p.is_fused = opt.is_fused;
+            p.is_prototyped = opt.is_prototyped;
+            p.face_down = opt.is_face_down;
+            p.mutate = opt.is_mutate;
+            p.kicker_paid = opt.is_kicked;
+            if opt.is_alternative {
+                p.alternative_cost = opt.mana_cost.clone();
+            }
+        }
+        Ok(CastFaceStep::Ready)
+    }
+
+    fn cast_active_face<'a>(def: &'a CardDef, pending: &PendingCast) -> &'a CardFace {
+        if pending.face_down {
+            crate::facedown::face_down_face()
+        } else if pending.is_fused && def.faces.len() >= 2 {
+            &def.face
+        } else {
+            def.faces
+                .get(pending.face_index.unwrap_or(0))
+                .unwrap_or(&def.face)
+        }
+    }
+
+    fn spell_mode_request(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        pending: &PendingCast,
+        active_face: &CardFace,
+        cancellable: bool,
+    ) -> Option<DecisionRequest> {
+        let modes = active_face.modal_modes()?;
+        if pending.modes_chosen {
+            return None;
+        }
+        let (_, max_m) = modes.min_max_for(pending.kicker_paid);
+        (max_m > 0)
+            .then(|| self.mode_request(seat, group_id, modes, pending.kicker_paid, cancellable))
+    }
+
+    fn spell_x_request(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        pending: &PendingCast,
+        def: &CardDef,
+        active_face: &CardFace,
+        cancellable: bool,
+    ) -> Option<DecisionRequest> {
+        if !active_face.has_x() || pending.x_value.is_some() {
+            return None;
+        }
+        let max = if pending.alternative_cost.as_ref().is_some_and(|c| c.x == 0)
+            && active_face.mana_cost.as_ref().is_some_and(|mc| mc.x > 0)
+        {
+            Some(Qty::ZERO)
+        } else {
+            None
+        };
+        let asker = Self::spell_asker(def, active_face, pending.is_fused, &pending.chosen_modes);
+        Some(DecisionRequest::ChooseX {
+            seat,
+            spell_group_id: group_id,
+            min: Qty::ZERO,
+            max,
+            cancellable,
+            source_name: asker.source_name,
+            text: asker.text,
+            pays_life: false,
+        })
+    }
+
+    fn spell_target_specs(
+        &self,
+        seat: usize,
+        group_owner: usize,
+        pending: &PendingCast,
+        def: &CardDef,
+        active_face: &CardFace,
+    ) -> Vec<TargetSpec> {
         let raw_targets = if pending.mutate {
             vec![Self::mutate_target_spec(group_owner)]
-        } else if is_fused && def.faces.len() >= 2 {
+        } else if pending.is_fused && def.faces.len() >= 2 {
             let mut t = def.faces[0].targets_for_modes(&pending.chosen_modes);
             t.extend(def.faces[1].targets_for_modes(&pending.chosen_modes));
             t
         } else {
             active_face.targets_for_modes(&pending.chosen_modes)
         };
-        let targets = self.expand_target_slots(seat, raw_targets);
+        self.expand_target_slots(seat, raw_targets)
+    }
 
-        if !pending.targets_chosen
-            && !targets.is_empty()
-            && pending.chosen_targets.len() < targets.len()
-        {
-            let mut legal_choices = Vec::new();
-            for spec in &targets {
-                legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
+    #[allow(clippy::too_many_arguments)]
+    fn spell_targets_request(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+        def: &CardDef,
+        active_face: &CardFace,
+        targets: &[TargetSpec],
+        cancellable: bool,
+    ) -> Option<DecisionRequest> {
+        let asker = {
+            let pending = self.pending_cast.as_ref()?;
+            if pending.targets_chosen
+                || targets.is_empty()
+                || pending.chosen_targets.len() >= targets.len()
+            {
+                return None;
             }
-            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
-            let request = self.targets_request(
-                seat,
-                group_id,
-                targets,
-                legal_choices,
-                cancellable,
-                crate::target_choice::Asker {
+            Self::spell_asker(def, active_face, pending.is_fused, &pending.chosen_modes)
+        };
+        let mut legal_choices = Vec::new();
+        for spec in targets {
+            legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
+        }
+        Some(self.targets_request(
+            seat,
+            group_id,
+            targets.to_vec(),
+            legal_choices,
+            cancellable,
+            crate::target_choice::Asker {
+                source_name: asker.source_name,
+                text: asker.text,
+            },
+        ))
+    }
+
+    fn spell_division_request(
+        &self,
+        seat: usize,
+        pending: &PendingCast,
+        def: &CardDef,
+        active_face: &CardFace,
+    ) -> Option<DecisionRequest> {
+        if !pending.division.is_empty() {
+            return None;
+        }
+        let asker = Self::spell_asker(def, active_face, pending.is_fused, &pending.chosen_modes);
+        self.division_request(seat, active_face, asker.source_name, asker.text)
+    }
+
+    fn spell_sacrifice_request(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        pending: &PendingCast,
+        def: &CardDef,
+        active_face: &CardFace,
+        cancellable: bool,
+    ) -> Result<Option<DecisionRequest>, DecisionError> {
+        if pending.sacrifice_done {
+            return Ok(None);
+        }
+        for cost in &active_face.additional_costs {
+            if let Cost::Sacrifice { filter, count } = cost {
+                let options = self.sacrifice_options(seat, group_id, filter);
+                if options.is_empty() {
+                    return Err(DecisionError::InvalidDecision(
+                        "No sacrifice targets available".to_string(),
+                    ));
+                }
+                let count_qty = match count {
+                    Value::Fixed(q) => q.clone(),
+                    _ => Qty::ONE,
+                };
+                let asker =
+                    Self::spell_asker(def, active_face, pending.is_fused, &pending.chosen_modes);
+                return Ok(Some(DecisionRequest::ChooseSacrifice {
+                    seat,
+                    filter: filter.clone(),
+                    count: count_qty,
+                    options,
+                    cancellable,
                     source_name: asker.source_name,
                     text: asker.text,
-                },
-            );
-            self.pending_request = Some(request);
-            return Ok(());
-        }
-
-        if pending.division.is_empty() && !targets.is_empty() {
-            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
-            if let Some(request) =
-                self.division_request(seat, active_face, asker.source_name, asker.text)
-            {
-                self.pending_request = Some(request);
-                return Ok(());
+                }));
             }
         }
+        Ok(None)
+    }
 
-        if !pending.sacrifice_done {
-            for cost in &active_face.additional_costs {
-                if let Cost::Sacrifice { filter, count } = cost {
-                    let options = self.sacrifice_options(seat, group_id, filter);
-                    if options.is_empty() {
-                        return Err(DecisionError::InvalidDecision(
-                            "No sacrifice targets available".to_string(),
-                        ));
-                    }
-                    let count_qty = match count {
-                        Value::Fixed(q) => q.clone(),
-                        _ => Qty::ONE,
-                    };
-                    let asker =
-                        Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
-                    self.pending_request = Some(DecisionRequest::ChooseSacrifice {
-                        seat,
-                        filter: filter.clone(),
-                        count: count_qty,
-                        options,
-                        cancellable,
-                        source_name: asker.source_name,
-                        text: asker.text,
-                    });
-                    return Ok(());
+    fn spell_exile_cost_request(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        pending: &PendingCast,
+        def: &CardDef,
+        active_face: &CardFace,
+        cancellable: bool,
+    ) -> Option<DecisionRequest> {
+        if pending.exile_cost.is_some() {
+            return None;
+        }
+        for cost in &active_face.additional_costs {
+            if let Cost::MayExileFromGraveyard { filter, max } = cost {
+                let options = self.exile_cost_options(seat, group_id, filter);
+                if options.is_empty() {
+                    break;
                 }
+                let asker =
+                    Self::spell_asker(def, active_face, pending.is_fused, &pending.chosen_modes);
+                return Some(DecisionRequest::ChooseGraveyardCards {
+                    seat,
+                    object: group_id,
+                    options,
+                    max: *max,
+                    cost: true,
+                    cancellable,
+                    source_name: asker.source_name,
+                    text: String::new(),
+                });
             }
         }
+        None
+    }
 
-        if pending.exile_cost.is_none() {
-            for cost in &active_face.additional_costs {
-                if let Cost::MayExileFromGraveyard { filter, max } = cost {
-                    let options = self.exile_cost_options(seat, group_id, filter);
-                    if options.is_empty() {
-                        break;
-                    }
-                    let asker =
-                        Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
-                    self.pending_request = Some(DecisionRequest::ChooseGraveyardCards {
-                        seat,
-                        object: group_id,
-                        options,
-                        max: *max,
-                        cost: true,
-                        cancellable,
-                        source_name: asker.source_name,
-                        text: String::new(),
-                    });
-                    return Ok(());
-                }
-            }
-        }
-
-        let base_cost = Self::spell_base_cost(&def, active_face, pending)
+    fn set_pending_spell_cost(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+        card_id: &str,
+        def: &CardDef,
+        active_face: &CardFace,
+    ) {
+        let Some(pending) = self.pending_cast.as_ref() else {
+            return;
+        };
+        let base_cost = Self::spell_base_cost(def, active_face, pending)
             .add(&self.commander_tax_cost(group_id));
         let mut kicker_cost = Self::spell_kicker_cost(active_face, pending);
         if let Some(modes) = active_face.modal_modes()
@@ -963,18 +1225,16 @@ impl Game {
                 None => extra,
             });
         }
-
         let x_u32 = pending
             .x_value
             .as_ref()
             .and_then(|q| q.to_i64())
             .unwrap_or(0)
             .max(0) as u32;
-
         let total_cost = self.compute_spell_cost_for(
             seat,
             &base_cost,
-            Some(&card_id),
+            Some(card_id),
             x_u32,
             kicker_cost.as_ref(),
             Some(&pending.chosen_targets),
@@ -987,8 +1247,6 @@ impl Game {
         if let Some(ref mut p) = self.pending_cast {
             p.cost = total_cost;
         }
-
-        self.continue_payment()
     }
 
     pub(crate) fn finish_cast(
@@ -996,7 +1254,7 @@ impl Game {
         seat: usize,
         _spell_group_id: GroupId,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         if let Some(ref mut pending) = self.pending_cast {
             pending.chosen_targets = targets;
             pending.targets_chosen = true;
@@ -1004,7 +1262,7 @@ impl Game {
         self.advance_cast(seat)
     }
 
-    pub(crate) fn continue_payment(&mut self) -> Result<(), DecisionError> {
+    pub(crate) fn continue_payment(&mut self) -> Result<DecisionOutcome, DecisionError> {
         let pending = self
             .pending_cast
             .clone()
@@ -1017,7 +1275,11 @@ impl Game {
             .spendable_pool(seat, spell.as_ref())
             .pay_with_life(&cost)
             == Some(0);
-        if pool_covers && self.pay_pool_for(seat, &cost, spell.as_ref()).is_some() {
+        if pool_covers
+            && self
+                .pay_pool_with_life_for(seat, &cost, spell.as_ref())
+                .is_some()
+        {
             if let Some(paid) = pending.action {
                 return self.finish_paid_action(*paid);
             }
@@ -1036,10 +1298,10 @@ impl Game {
                 self.release_pins();
             }
             self.after_copy_cast(seat);
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
         let can_auto = self.can_auto_pay(seat, &cost, spell.as_ref());
-        self.pending_request = Some(DecisionRequest::PayMana {
+        Ok(DecisionOutcome::Ask(DecisionRequest::PayMana {
             seat,
             remaining: unpaid_part(&self.spendable_pool(seat, spell.as_ref()), &cost),
             cost,
@@ -1047,23 +1309,31 @@ impl Game {
             can_auto_pay: can_auto,
             mana_abilities: self.mana_ability_actions(seat),
             cancellable: self.pending_resolution.is_none(),
-        });
-        Ok(())
+        }))
     }
 
     pub(crate) fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
-        self.can_afford_spell(seat, cost, None)
+        self.can_afford_for(seat, cost, None)
     }
 
     pub(crate) fn can_afford_spell(
         &self,
         seat: usize,
         cost: &ManaCost,
-        card_id: Option<&str>,
+        card: GroupId,
+        card_id: &str,
     ) -> bool {
-        let spell = card_id.map(|id| Self::card_spell_state(seat, id));
-        self.can_auto_pay(seat, cost, spell.as_ref())
-            || self.payable_by_hand(seat, cost, spell.as_ref(), None)
+        let state = Self::card_spell_state(seat, card_id);
+        let spell = SpellToPay {
+            card,
+            state: &state,
+        };
+        self.can_afford_for(seat, cost, Some(spell))
+    }
+
+    fn can_afford_for(&self, seat: usize, cost: &ManaCost, spell: Option<SpellToPay>) -> bool {
+        self.can_auto_pay(seat, cost, spell.map(|spell| spell.state))
+            || self.payable_by_hand(seat, cost, spell, None)
     }
 
     fn plan_affordable(
@@ -1146,12 +1416,12 @@ impl Game {
                     abilities.push((mana, restriction));
                 }
             }
-            if let Some((mana, limits)) = combine_mana_abilities(abilities) {
+            if let Some(one_tap) = combine_mana_abilities(abilities) {
                 sources.push(ManaSource {
                     group: g.id,
                     qty: g.qty.clone(),
-                    mana,
-                    limits,
+                    mana: one_tap.mana,
+                    limits: one_tap.limited_colors,
                     keep_untapped: targeted.contains(&TargetChoice::Object(g.id)),
                     snow: self.is_snow_permanent(g),
                 });
@@ -1191,7 +1461,7 @@ impl Game {
                 amount,
                 options,
                 mode,
-            } => (amount_of(amount)?, options.clone(), *mode),
+            } => (amount_of(amount)?, options.iter().copied().collect(), *mode),
             ManaProduction::CommanderColorIdentity { amount, mode } => {
                 (amount_of(amount)?, self.commander_mana_options(seat), *mode)
             }
@@ -1280,11 +1550,14 @@ impl Game {
                 .split_off_in_place(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
-            let targeted_land = targeted.contains(&TargetChoice::Object(tap.group));
-            let keep_id = split.id;
-            let tapped_id =
-                self.battlefield
-                    .insert_at(place, split.state, Qty::ONE, targeted_land, keep_id);
+            let targeted_land = if targeted.contains(&TargetChoice::Object(tap.group)) {
+                crate::zone::PilePin::Pinned
+            } else {
+                crate::zone::PilePin::Unpinned
+            };
+            let tapped_id = self
+                .battlefield
+                .insert_group_at(place, split, targeted_land);
             let mana: Vec<_> = tap
                 .mana
                 .into_iter()
@@ -1308,7 +1581,7 @@ impl Game {
         }
         self.resolve_mana_triggers();
         let before = self.players[seat].mana_pool.total();
-        let Some(life) = self.pay_pool_for(seat, cost, spell) else {
+        let Some(life) = self.pay_pool_with_life_for(seat, cost, spell) else {
             return Err(DecisionError::InvalidDecision(
                 "Could not pay mana cost".to_string(),
             ));
@@ -1331,7 +1604,7 @@ impl Game {
             return None;
         }
         self.catalog
-            .get(card_id)
+            .peek(card_id)
             .and_then(|def| def.faces.get(1).map(|f| f.name.clone()))
     }
 
@@ -1415,7 +1688,7 @@ impl Game {
             stack_state.x_value = pending.x_value.clone();
             stack_state.division = pending.division.clone();
             stack_state.cast_with_flashback = pending.is_flashback
-                && self.catalog.get(&card_id).is_some_and(|def| {
+                && self.catalog.peek(&card_id).is_some_and(|def| {
                     def.face
                         .alternative_costs
                         .iter()
@@ -1427,7 +1700,7 @@ impl Game {
             stack_state.face_down_viewer = None;
             stack_state.mutating = pending.mutate;
             if pending.face_down {
-                stack_state.face_down_ward = self.catalog.get(&card_id).is_some_and(|d| {
+                stack_state.face_down_ward = self.catalog.peek(&card_id).is_some_and(|d| {
                     d.faces.first().is_some_and(|f| {
                         f.alternative_costs
                             .iter()
@@ -1498,7 +1771,7 @@ impl Game {
     }
 
     fn grant_keywords_to_cast_spell(&mut self, spell: GroupId, card_id: &str, seat: usize) {
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return;
         };
         let face = &def.face;
@@ -1514,14 +1787,17 @@ impl Game {
                 };
                 for m in &sa.modifications {
                     if let ContinuousModification::SpellsCastGainKeyword(k) = m
-                        && sa.filter.matches_static(
-                            &face.card_types,
-                            &face.supertypes,
-                            &face.subtypes,
-                            &face.colors(),
-                            false,
-                            true,
-                        )
+                        && sa
+                            .filter
+                            .matches_static(
+                                &face.card_types,
+                                &face.supertypes,
+                                &face.subtypes,
+                                &face.colors(),
+                                false,
+                                true,
+                            )
+                            .unwrap_or(true)
                     {
                         gained.push((g.id, *k));
                     }
@@ -1529,26 +1805,17 @@ impl Game {
             }
         }
         for (source, keyword) in gained {
-            let id = self.gen_effect_id();
-            let timestamp = self.gen_timestamp();
-            self.continuous_effects.push(crate::ContinuousEffectRecord {
-                id,
-                timestamp,
+            self.lock_in_spell_grant(
+                spell,
                 source,
-                controller: seat,
-                duration: mtg_ir::EffectDuration::Indefinite,
-                modification: ContinuousModification::AddKeyword(keyword),
-                filter: None,
-                condition: None,
-            });
-            if let Some(group) = self.stack.find_mut(spell) {
-                group.state.applied_effects.push(id);
-            }
+                seat,
+                ContinuousModification::AddKeyword(keyword),
+            );
         }
     }
 
     fn grant_abilities_to_graveyard_cast(&mut self, spell: GroupId, card_id: &str, seat: usize) {
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return;
         };
         let Some(found) = self.graveyard_cast_gains(seat, card_id, &def.face) else {
@@ -1556,21 +1823,12 @@ impl Game {
         };
         for (source, gains) in found {
             for ability in gains {
-                let id = self.gen_effect_id();
-                let timestamp = self.gen_timestamp();
-                self.continuous_effects.push(crate::ContinuousEffectRecord {
-                    id,
-                    timestamp,
+                self.lock_in_spell_grant(
+                    spell,
                     source,
-                    controller: seat,
-                    duration: mtg_ir::EffectDuration::Indefinite,
-                    modification: ContinuousModification::AddAbility(Box::new(ability)),
-                    filter: None,
-                    condition: None,
-                });
-                if let Some(group) = self.stack.find_mut(spell) {
-                    group.state.applied_effects.push(id);
-                }
+                    seat,
+                    ContinuousModification::AddAbility(Box::new(ability)),
+                );
             }
         }
     }
@@ -1582,7 +1840,7 @@ impl Game {
         ability_index: usize,
         qty: Qty,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         if let Some(ref mut pending) = self.pending_cast {
             pending.chosen_targets = targets.clone();
             pending.targets_chosen = true;
@@ -1735,16 +1993,7 @@ impl Game {
             }
         }
 
-        let keep_id = split_group.id;
-        let actual =
-            self.battlefield
-                .insert_at(place, split_group.state, qty.clone(), false, keep_id);
-        if tapped_for_cost {
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesTapped { object: actual },
-                qty: qty.clone(),
-            });
-        }
+        let actual = self.return_paying_source(split_group, place, &qty, tapped_for_cost);
         let mut station_power: Option<i64> = None;
         if let Some(power) = crew_power {
             let tapped_power = self.pay_crew(seat, actual, power)?;
@@ -1757,23 +2006,20 @@ impl Game {
             granter_id.map(|id| self.granter_of_source(if id == group_id { actual } else { id }));
         let mut granter = match granter {
             Some(g) if g.group == actual => {
-                Some(g).filter(|_| crate::granter::names_granter(&effects))
+                Some(g).filter(|_| crate::granter::needs_granter(&effects))
             }
-            other => self.bind_granter(other, &(&costs, &effects)),
+            other => self.pin_granter_if_needed(other, &(&costs, &effects)),
         };
-        let mark = self.granter_move_mark(granter);
-        for (gid, q) in sacrifices {
-            self.sacrifice_permanent(gid, &q);
-        }
-        if sacrifices_granter && let Some(g) = granter {
-            self.sacrifice_permanent(g.group, &Qty::ONE);
-        }
         let source_group_id = actual;
         source_snapshot.old_group_id = actual;
-        if sacrificed {
-            self.sacrifice_permanent(actual, &qty);
-        }
-        self.follow_granter(&mut granter, mark);
+        self.sacrifice_for_costs(
+            &mut granter,
+            CostSacrifices {
+                others: sacrifices,
+                granter: sacrifices_granter,
+                source: sacrificed.then_some((actual, &qty)),
+            },
+        );
 
         let pending_activation = PendingActivation {
             source_group_id,
@@ -1812,6 +2058,48 @@ impl Game {
         }
 
         self.continue_payment()
+    }
+
+    pub(crate) fn return_paying_source(
+        &mut self,
+        source: crate::object::Group,
+        place: crate::zone::TableSlot,
+        qty: &Qty,
+        tapped_for_cost: bool,
+    ) -> GroupId {
+        let returned =
+            self.battlefield
+                .insert_group_at(place, source, crate::zone::PilePin::Unpinned);
+        if tapped_for_cost {
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesTapped { object: returned },
+                qty: qty.clone(),
+            });
+        }
+        returned
+    }
+
+    pub(crate) fn sacrifice_for_costs(
+        &mut self,
+        granter: &mut Option<crate::granter::Granter>,
+        sacrifices: CostSacrifices,
+    ) {
+        let named = *granter;
+        if let Some(moved) = self.where_act_moved_granter(named, |game| {
+            for (gid, q) in sacrifices.others {
+                game.sacrifice_permanent(gid, &q);
+            }
+            if sacrifices.granter
+                && let Some(g) = named
+            {
+                game.sacrifice_permanent(g.group, &Qty::ONE);
+            }
+            if let Some((source, qty)) = sacrifices.source {
+                game.sacrifice_permanent(source, qty);
+            }
+        }) {
+            *granter = Some(moved);
+        }
     }
 
     pub(crate) fn sacrifice_options(
@@ -1856,15 +2144,15 @@ impl Game {
         costs: &[Cost],
         activation: crate::decision::Decision,
         asker: crate::ability_text::Asker,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<CostChoice, DecisionError> {
         if self.activation_sacrifice.is_some() {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let Some((filter, count)) = costs.iter().find_map(|c| match c {
             Cost::Sacrifice { filter, count } => Some((filter, count)),
             _ => None,
         }) else {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         };
         let options = self.sacrifice_options(seat, source, filter);
         let count_qty = match count {
@@ -1879,14 +2167,14 @@ impl Game {
         }
         if available == count_qty {
             self.activation_sacrifice = Some(options);
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let prior = self
             .pending_request
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
         self.pending_activation = Some((activation, prior));
-        self.pending_request = Some(DecisionRequest::ChooseSacrifice {
+        Ok(CostChoice::Asked(DecisionRequest::ChooseSacrifice {
             seat,
             filter: filter.clone(),
             count: count_qty,
@@ -1894,8 +2182,7 @@ impl Game {
             cancellable: true,
             source_name: asker.source_name,
             text: asker.text,
-        });
-        Ok(true)
+        }))
     }
 
     pub(crate) fn take_sacrifice_choice(
@@ -1951,16 +2238,16 @@ impl Game {
         vehicle: GroupId,
         costs: &[Cost],
         activation: crate::decision::Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<CostChoice, DecisionError> {
         if self.activation_crew.is_some() {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let Some(power) = costs.iter().find_map(|c| match c {
             Cost::Crew(p) => Some(*p),
             Cost::Station => Some(1),
             _ => None,
         }) else {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         };
         let options = self.crew_options(seat, vehicle);
         let available = options.iter().fold(0i64, |acc, (_, q, p)| {
@@ -1976,14 +2263,13 @@ impl Game {
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
         self.pending_activation = Some((activation, prior));
-        self.pending_request = Some(DecisionRequest::ChooseCrew {
+        Ok(CostChoice::Asked(DecisionRequest::ChooseCrew {
             seat,
             vehicle,
             power,
             options,
             cancellable: true,
-        });
-        Ok(true)
+        }))
     }
 
     pub(crate) fn discard_cost_count(count: &Value) -> usize {
@@ -2011,18 +2297,18 @@ impl Game {
         seat: usize,
         costs: &[Cost],
         activation: crate::decision::Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<CostChoice, DecisionError> {
         if self.activation_discard.is_some() {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let Some(count) = costs.iter().find_map(|c| match c {
             Cost::DiscardCard(n) => Some(Self::discard_cost_count(n)),
             _ => None,
         }) else {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         };
         if count == 0 {
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let cards = self.hand_cards(seat);
         if cards.len() < count {
@@ -2032,7 +2318,7 @@ impl Game {
         }
         if cards.len() == count {
             self.activation_discard = Some(cards);
-            return Ok(false);
+            return Ok(CostChoice::Settled);
         }
         let prior = self
             .pending_request
@@ -2041,15 +2327,18 @@ impl Game {
         self.pending_activation = Some((activation, prior));
         let mut distinct = cards;
         distinct.dedup();
-        self.pending_request = Some(DecisionRequest::DiscardToHandSize {
+        Ok(CostChoice::Asked(DecisionRequest::DiscardToHandSize {
             seat,
             count,
             cards: distinct,
-        });
-        Ok(true)
+        }))
     }
 
-    fn pay_discard_cost(&mut self, seat: usize, count: &Value) -> Result<(), DecisionError> {
+    pub(crate) fn pay_discard_cost(
+        &mut self,
+        seat: usize,
+        count: &Value,
+    ) -> Result<(), DecisionError> {
         let chosen = match self.activation_discard.take() {
             Some(chosen) => chosen,
             None => {
@@ -2132,6 +2421,7 @@ impl Game {
             qty: qty.clone(),
         });
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+            under: None,
             object: gid,
             from: ZoneId::Battlefield,
             to: ZoneId::Graveyard(owner),
@@ -2178,7 +2468,7 @@ impl Game {
         stack_state.chosen_modes = activation.chosen_modes;
         stack_state.x_value = activation.x_value;
 
-        let ability_name = self.object_name(&stack_state);
+        let ability_name = self.public_object_name(&stack_state);
         self.log_events.push(crate::game::LogEvent::Note(format!(
             "Seat {} activates {ability_name}",
             seat + 1
@@ -2215,7 +2505,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn apply_cancel_cast(&mut self) -> Result<(), DecisionError> {
+    pub(crate) fn apply_cancel_cast(&mut self) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2226,12 +2516,11 @@ impl Game {
             ));
         }
         if let Some((_, prior_request)) = self.pending_activation.take() {
-            self.pending_request = Some(prior_request);
             self.activation_sacrifice = None;
             self.activation_crew = None;
             self.activation_discard = None;
             self.decision_log.push(Decision::CancelCast);
-            return Ok(());
+            return Ok(DecisionOutcome::Ask(prior_request));
         }
         if self.pending_cast.is_none() {
             return Err(DecisionError::InvalidDecision(
@@ -2240,7 +2529,7 @@ impl Game {
         }
         self.restore_cast_checkpoint()?;
         self.decision_log.push(Decision::CancelCast);
-        Ok(())
+        Ok(DecisionOutcome::Handled)
     }
 
     pub(crate) fn restore_cast_checkpoint(&mut self) -> Result<(), DecisionError> {
@@ -2260,7 +2549,7 @@ impl Game {
     pub(crate) fn apply_cast_spell(
         &mut self,
         group_id: crate::object::GroupId,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2307,8 +2596,7 @@ impl Game {
                 .or_else(|| {
                     self.players[seat]
                         .library
-                        .runs
-                        .first()
+                        .top()
                         .filter(|g| g.id == group_id)
                 })
                 .and_then(|g| match &g.state.kind {
@@ -2320,7 +2608,7 @@ impl Game {
 
         let _def = self
             .catalog
-            .get(&card_id)
+            .peek(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
         let mut checkpoint = self.clone();
@@ -2332,15 +2620,15 @@ impl Game {
             is_flashback,
             ..PendingCast::new(seat, group_id)
         });
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log.push(Decision::CastSpell { group_id });
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn apply_choose_targets(
         &mut self,
         targets: Vec<crate::object::TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2376,19 +2664,20 @@ impl Game {
                 ));
             }
         }
-        let groups = mtg_ir::target::TargetSpec::slot_groups(specs);
-        for (index, target) in targets.iter().enumerate() {
-            let times = (0..targets.len())
-                .filter(|&other| groups[other] == groups[index] && targets[other] == *target)
-                .count();
-            let allowed = match target {
-                TargetChoice::Player(_) => 1,
-                TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
-            };
-            if times > allowed {
-                return Err(DecisionError::InvalidDecision(
-                    "The same target cannot be chosen twice for one target".to_string(),
-                ));
+        for group in mtg_ir::target::TargetSpec::slot_groups(specs) {
+            let chosen: Vec<&TargetChoice> =
+                targets.iter().skip(group.start).take(group.len()).collect();
+            for target in &chosen {
+                let times = chosen.iter().filter(|other| *other == target).count();
+                let allowed = match target {
+                    TargetChoice::Player(_) => 1,
+                    TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
+                };
+                if times > allowed {
+                    return Err(DecisionError::InvalidDecision(
+                        "The same target cannot be chosen twice for one target".to_string(),
+                    ));
+                }
             }
         }
 
@@ -2416,7 +2705,7 @@ impl Game {
         });
         let targets = match self.advance_target_stage(&targets) {
             crate::target_choice::StageOutcome::NotStaged => targets,
-            crate::target_choice::StageOutcome::Asked => return Ok(()),
+            crate::target_choice::StageOutcome::Asked => return Ok(DecisionOutcome::Handled),
             crate::target_choice::StageOutcome::Done(controller, all) => {
                 seat = controller;
                 all
@@ -2424,7 +2713,7 @@ impl Game {
         };
         if let Some(copy) = self.pending_retarget.take() {
             self.pending_retarget_one = false;
-            if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+            if let Some(run) = self.stack.find_mut(copy) {
                 run.state.targets = targets;
             }
             self.pending_request = None;
@@ -2434,14 +2723,14 @@ impl Game {
                 self.continue_resolution();
                 self.release_pins();
             }
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
         if let Some(pt) = self.pending_trigger.take() {
             self.put_triggered_ability_on_stack_with_targets(pt, targets);
             if let Some(req) = self.process_pending_triggers_apnap() {
                 self.pending_request = Some(req);
             }
-            return Ok(());
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self
             .pending_cast
@@ -2450,11 +2739,13 @@ impl Game {
         {
             return self.finish_pending_activation(seat, targets);
         }
-        self.finish_cast(seat, spell_group_id, targets)?;
-        Ok(())
+        self.finish_cast(seat, spell_group_id, targets)
     }
 
-    pub(crate) fn apply_choose_modes(&mut self, modes: Vec<usize>) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_modes(
+        &mut self,
+        modes: Vec<usize>,
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2491,7 +2782,8 @@ impl Game {
             return Err(DecisionError::InvalidDecision(why));
         }
         if self.pending_modal_trigger.is_some() && self.pending_cast.is_none() {
-            return self.finish_modal_trigger(modes);
+            self.finish_modal_trigger(modes)?;
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if !modes.is_empty() {
             self.note_dilemma(seat);
@@ -2501,13 +2793,16 @@ impl Game {
             pending.modes_chosen = true;
         }
         self.decision_log.push(Decision::ChooseModes { modes });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 
-    pub(crate) fn apply_choose_x(&mut self, x_value: crate::qty::Qty) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_x(
+        &mut self,
+        x_value: crate::qty::Qty,
+    ) -> Result<DecisionOutcome, DecisionError> {
         if self.pending_enter_copy.is_some() {
-            return self.apply_enter_pay_amount(x_value);
+            self.apply_enter_pay_amount(x_value)?;
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         let req = self
             .pending_request
@@ -2537,14 +2832,13 @@ impl Game {
             pending.x_value = Some(x_value.clone());
         }
         self.decision_log.push(Decision::ChooseX { x_value });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 
     pub(crate) fn apply_choose_sacrifice(
         &mut self,
         choices: Vec<(crate::object::GroupId, crate::qty::Qty)>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -2584,14 +2878,13 @@ impl Game {
         if let Some((activation, prior_request)) = self.pending_activation.take() {
             self.activation_sacrifice = Some(choices.clone());
             self.pending_request = Some(prior_request);
-            let result = self.submit(activation);
-            if result.is_err() {
+            if let Err(err) = self.submit(activation) {
                 self.activation_sacrifice = None;
-                return result;
+                return Err(err);
             }
             self.decision_log
                 .push(Decision::ChooseSacrifice { choices });
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
 
         for (gid, qty) in &choices {
@@ -2604,7 +2897,7 @@ impl Game {
             self.pending_request = None;
             self.continue_resolution();
             self.release_pins();
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
 
         if let Some(ref mut pending) = self.pending_cast {
@@ -2612,26 +2905,32 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseSacrifice { choices });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 
-    pub(crate) fn apply_choose_face(&mut self, choice_index: usize) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_face(
+        &mut self,
+        choice_index: usize,
+    ) -> Result<DecisionOutcome, DecisionError> {
         if self.pending_read_ahead.is_some() {
-            return self.apply_read_ahead_choice(choice_index);
+            self.apply_read_ahead_choice(choice_index)?;
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self.pending_mutate.is_some() {
-            return self.apply_mutate_choice(choice_index);
+            self.apply_mutate_choice(choice_index)?;
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self
             .pending_sticker_keepers
             .first()
             .is_some_and(|k| k.asking)
         {
-            return self.apply_sticker_keeper_choice(choice_index);
+            self.apply_sticker_keeper_choice(choice_index)?;
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self.pending_arrangements.first().is_some_and(|a| a.asking) {
-            return self.apply_arrangement_choice(choice_index);
+            self.apply_arrangement_choice(choice_index)?;
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         let (seat, opt) = {
             let req = self
@@ -2661,11 +2960,12 @@ impl Game {
                 })?;
             self.pending_cast = None;
             self.cast_checkpoint = None;
+            self.pending_request = None;
             self.release_pins();
             self.execute_play_land(seat, group_id, opt.face_index)?;
             self.decision_log
                 .push(Decision::ChooseFace { choice_index });
-            return Ok(());
+            return Ok(DecisionOutcome::Handled);
         }
         if let Some(ref mut pending) = self.pending_cast {
             pending.face_index = Some(opt.face_index);
@@ -2680,7 +2980,6 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseFace { choice_index });
-        self.advance_cast(seat)?;
-        Ok(())
+        self.advance_cast(seat)
     }
 }

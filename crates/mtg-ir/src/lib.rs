@@ -2,6 +2,7 @@ pub mod ability;
 pub mod card_face;
 pub mod card_type;
 pub mod continuous;
+pub mod controlled_by;
 pub mod copiable;
 pub mod cost;
 pub mod effect;
@@ -11,6 +12,7 @@ pub mod keyword;
 pub mod layout;
 pub mod mana;
 pub mod mana_production;
+pub mod mentions;
 pub mod mode;
 pub mod obj_ref;
 pub mod player_stat;
@@ -19,6 +21,7 @@ pub mod replacement;
 pub mod sticker;
 pub mod target;
 pub mod trigger;
+pub mod visit;
 pub mod zone;
 
 pub use ability::{
@@ -49,6 +52,6 @@ pub use replacement::{
 pub use target::{TargetFilter, TargetSpec};
 pub use trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
-    Trigger, TriggerLimit, TriggeredAbility,
+    Trigger, TriggerLimit, TriggerZones, TriggeredAbility,
 };
 pub use zone::ZoneKind;

@@ -14,7 +14,6 @@ use mtg_core::{
     replay,
 };
 use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
-use mtg_sim::runner::EliminationOrder;
 use mtg_sim::stdio_bot::{BUILTIN_BOTS, builtin_bot};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
@@ -26,9 +25,10 @@ use tokio::sync::broadcast;
 pub struct GameSession {
     game: Mutex<Game>,
     bots: Mutex<BotSeats>,
-    eliminations: Mutex<EliminationOrder>,
     updates: broadcast::Sender<()>,
 }
+
+const MAX_BOT_DECISIONS_IN_A_ROW: usize = 200_000;
 
 struct BotSeats {
     bots: Vec<Option<Box<dyn Bot>>>,
@@ -47,11 +47,11 @@ impl BotSeats {
         matches!(self.bots.get(seat), Some(Some(_)))
     }
 
-    fn play(&mut self, game: &mut Game, eliminations: &mut EliminationOrder) {
+    fn play(&mut self, game: &mut Game) {
         if self.bots.iter().all(Option::is_none) {
             return;
         }
-        for _ in 0..200_000 {
+        for _ in 0..MAX_BOT_DECISIONS_IN_A_ROW {
             let Some(request) = game.pending_request.clone() else {
                 return;
             };
@@ -67,7 +67,8 @@ impl BotSeats {
                     BotContext::new(seat, &view, &request, &mut self.rng, &candidates, game);
                 bot.decide(&mut ctx)
             };
-            let accepted = !is_sandbox(&choice) && game.submit(choice).is_ok();
+            let accepted =
+                choice.is_some_and(|choice| !is_sandbox(&choice) && game.submit(choice).is_ok());
             if !accepted {
                 let Some(first) = candidates.into_iter().next() else {
                     return;
@@ -77,18 +78,16 @@ impl BotSeats {
                 }
             }
             game.advance();
-            eliminations.observe(game);
         }
     }
 }
 
 impl GameSession {
-    fn new(game: Game, bots: BotSeats, eliminations: EliminationOrder) -> Self {
+    fn new(game: Game, bots: BotSeats) -> Self {
         let (updates, _) = broadcast::channel(64);
         Self {
             game: Mutex::new(game),
             bots: Mutex::new(bots),
-            eliminations: Mutex::new(eliminations),
             updates,
         }
     }
@@ -97,14 +96,12 @@ impl GameSession {
         self.bots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn lock_eliminations(&self) -> std::sync::MutexGuard<'_, EliminationOrder> {
-        self.eliminations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn lock(&self) -> std::sync::MutexGuard<'_, Game> {
         self.game.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn notify_connected_seats(&self) {
+        let _no_seat_connected = self.updates.send(());
     }
 }
 
@@ -115,17 +112,14 @@ pub struct GameRegistry {
 }
 
 impl GameRegistry {
-    fn insert(&self, game: Game, bots: BotSeats, eliminations: EliminationOrder) -> String {
+    fn insert(&self, game: Game, bots: BotSeats) -> String {
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let nanos = now_nanos();
         let id = format!("{:x}{:03x}", nanos & 0xffff_ffff_ffff, n & 0xfff);
         self.games
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(
-                id.clone(),
-                Arc::new(GameSession::new(game, bots, eliminations)),
-            );
+            .insert(id.clone(), Arc::new(GameSession::new(game, bots)));
         id
     }
 
@@ -318,8 +312,8 @@ pub async fn handle_game_create(
     let worker_state = state.clone();
     let slugs = req.deck_slugs;
     let (requested, given) = (req.format, req.config);
-    let built = tokio::task::spawn_blocking(
-        move || -> Result<(Game, BotSeats, EliminationOrder, GameRules), String> {
+    let built =
+        tokio::task::spawn_blocking(move || -> Result<(Game, BotSeats, GameRules), String> {
             let mut decks = Vec::new();
             for slug in &slugs {
                 decks.push(resolve_deck(&worker_state, slug)?);
@@ -340,18 +334,15 @@ pub async fn handle_game_create(
             let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
             let mut game = Game::new(rules.config.clone(), seat_decks, seed, catalog)
                 .map_err(|e| e.to_string())?;
-            let mut eliminations = EliminationOrder::new(game.players.len());
             game.advance();
-            eliminations.observe(&game);
-            bot_seats.play(&mut game, &mut eliminations);
-            Ok((game, bot_seats, eliminations, rules))
-        },
-    )
-    .await;
+            bot_seats.play(&mut game);
+            Ok((game, bot_seats, rules))
+        })
+        .await;
 
     match built {
-        Ok(Ok((game, bot_seats, eliminations, rules))) => {
-            let game_id = state.games.insert(game, bot_seats, eliminations);
+        Ok(Ok((game, bot_seats, rules))) => {
+            let game_id = state.games.insert(game, bot_seats);
             (
                 StatusCode::CREATED,
                 Json(CreateGameResponse {
@@ -393,14 +384,12 @@ pub async fn handle_game_replay_start(
 
     match built {
         Ok(Ok(game)) => {
-            let mut eliminations = EliminationOrder::new(game.players.len());
-            eliminations.observe(&game);
             let format = if game.config.commander.is_some() {
                 FormatKey::Commander
             } else {
                 FormatKey::Freeform
             };
-            let game_id = state.games.insert(game, BotSeats::none(), eliminations);
+            let game_id = state.games.insert(game, BotSeats::none());
             (
                 StatusCode::CREATED,
                 Json(CreateGameResponse {
@@ -501,18 +490,11 @@ fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
     }
 }
 
-fn messages_for(
-    game: &Game,
-    eliminations: &EliminationOrder,
-    viewer: Viewer,
-) -> Vec<ServerMessage> {
+fn messages_for(game: &Game, viewer: Viewer) -> Vec<ServerMessage> {
     let mut messages = vec![message_for(game, viewer)];
     if let Some(DecisionRequest::GameOver(over)) = &game.pending_request {
-        let mut eliminations = eliminations.clone();
-        eliminations.observe(game);
-        let placements = eliminations.placements();
         messages.push(ServerMessage::GameOver {
-            placements,
+            placements: game.placements(),
             reason: over.reason.clone(),
         });
     }
@@ -537,16 +519,18 @@ fn is_sandbox(decision: &Decision) -> bool {
     )
 }
 
+fn request_answered_since(game: &Game, decision_index: usize) -> bool {
+    game.decision_log
+        .get(decision_index..)
+        .is_none_or(|later| later.iter().any(Decision::answers_request))
+}
+
 fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Result<(), String> {
     let ClientMessage::Decision { decision, answers } =
         serde_json::from_str(text).map_err(|e| format!("Bad message: {e}"))?;
     let mut game = session.lock();
     let concede = matches!(decision, Decision::Concede { .. });
-    let stale = answers.is_some_and(|index| {
-        game.decision_log
-            .get(index..)
-            .is_none_or(|later| later.iter().any(Decision::answers_request))
-    });
+    let stale = answers.is_some_and(|index| request_answered_since(&game, index));
     if !concede && stale {
         return Ok(());
     }
@@ -568,14 +552,9 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
     }
     game.submit(decision).map_err(|e| e.to_string())?;
     game.advance();
-    {
-        let mut eliminations = session.lock_eliminations();
-        eliminations.observe(&game);
-        session.lock_bots().play(&mut game, &mut eliminations);
-    }
+    session.lock_bots().play(&mut game);
     drop(game);
-    // No receivers just means nobody is connected.
-    let _ = session.updates.send(());
+    session.notify_connected_seats();
     Ok(())
 }
 
@@ -591,7 +570,7 @@ async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Vi
     let first = {
         let game = session.lock();
         let mut messages = vec![hello_for(&game, viewer)];
-        messages.extend(messages_for(&game, &session.lock_eliminations(), viewer));
+        messages.extend(messages_for(&game, viewer));
         messages
     };
     for message in &first {
@@ -616,7 +595,7 @@ async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Vi
                 Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
                     let messages = {
                         let game = session.lock();
-                        messages_for(&game, &session.lock_eliminations(), viewer)
+                        messages_for(&game, viewer)
                     };
                     for message in &messages {
                         if !send_message(&mut socket, message).await {

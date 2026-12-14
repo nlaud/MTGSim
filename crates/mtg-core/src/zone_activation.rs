@@ -1,5 +1,5 @@
 use crate::decision::{Decision, DecisionError, PriorityAction};
-use crate::game::{Game, PendingActivation, PendingCast};
+use crate::game::{DecisionOutcome, Game, PendingActivation, PendingCast};
 use crate::object::{GroupId, ObjectKind, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
@@ -13,9 +13,9 @@ impl Game {
         use crate::turn::Step;
         let sorcery_timing = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
             && seat == self.active_player
-            && self.stack.runs.is_empty();
+            && self.stack.is_empty();
         let mut actions = Vec::new();
-        for run in &self.players[seat].graveyard.runs {
+        for run in self.players[seat].graveyard.iter_top_to_bottom() {
             let ObjectKind::Card(card_id) = &run.state.kind else {
                 continue;
             };
@@ -79,7 +79,7 @@ impl Game {
         seat: usize,
         group_id: GroupId,
         ability_index: usize,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let group = self.players[seat]
             .graveyard
             .find(group_id)
@@ -119,26 +119,26 @@ impl Game {
             activation: Some(activation),
             ..PendingCast::new(seat, group_id)
         });
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log.push(Decision::ActivateAbility {
             group_id,
             ability_index,
             qty: Qty::ONE,
             color_choices: None,
         });
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn finish_zone_activation(
         &mut self,
         seat: usize,
         targets: Vec<TargetChoice>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<DecisionOutcome, DecisionError> {
         let Some(pending) = self.pending_cast.as_ref() else {
-            return Ok(());
+            return Ok(DecisionOutcome::Clear);
         };
         let Some(activation) = pending.activation.clone() else {
-            return Ok(());
+            return Ok(DecisionOutcome::Clear);
         };
         let x = pending
             .x_value
@@ -147,7 +147,7 @@ impl Game {
             .unwrap_or(0)
             .max(0) as u32;
         let Ability::Activated { costs, .. } = &activation.ability else {
-            return Ok(());
+            return Ok(DecisionOutcome::Clear);
         };
         let mut mana = ManaCost::default();
         for cost in costs {
@@ -156,6 +156,7 @@ impl Game {
                 Cost::PayLife(Value::Fixed(q)) => self.pay_life(seat, q),
                 Cost::ExileSelfFromGraveyard => {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        under: None,
                         object: activation.source_group_id,
                         from: ZoneId::Graveyard(seat),
                         to: ZoneId::Exile,

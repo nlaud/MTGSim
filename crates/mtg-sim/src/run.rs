@@ -111,14 +111,14 @@ pub fn execute(
             )
             .with_commanders(spec.commander_table.clone(), spec.companion_table.clone())
             .with_deck_names(plan.deck_names.clone());
+            let keeper = Keeper::new(policy, args.seed, args.games, plan.deck_slugs.clone());
             Some(
-                PackSink::spawn(&dir.join(PACK_FILE), header)
+                PackSink::spawn(&dir.join(PACK_FILE), header, keeper)
                     .map_err(|e| format!("cannot write replays: {e}"))?,
             )
         }
         None => None,
     };
-    let keeper = Keeper::new(policy, args.seed, args.games, plan.deck_slugs.clone());
     let threads = spec.threads.unwrap_or_else(|| {
         std::thread::available_parallelism()
             .map(|n| n.get())
@@ -128,11 +128,8 @@ pub fn execute(
     let mut collector = Collector::new();
     let start = Instant::now();
     run_batch_until(spec, &control.stop, |record| {
-        let keep = keeper.keeps(&record);
-        if let Some(sink) = &sink {
-            sink.offer(&record, keep);
-        }
-        collector.add(&record, keep && sink.is_some());
+        let kept = sink.as_ref().is_some_and(|sink| sink.add_game(&record));
+        collector.add(&record, kept);
         let done = control.done.fetch_add(1, Ordering::Relaxed) + 1;
         on_game(done, start.elapsed());
     });
@@ -152,7 +149,7 @@ pub fn execute(
             engine_version: mtg_core::ENGINE_VERSION.to_string(),
             format: plan.format.display_name().to_lowercase(),
             players: args.players,
-            games: args.games,
+            requested_games: args.games,
             stopped: played < args.games,
             seed: args.seed,
             max_turns: args.max_turns,

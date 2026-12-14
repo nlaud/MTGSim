@@ -12,6 +12,9 @@ card "Test Berserker" {1}{R} Creature - Human 2/2: Test Berserker attacks each c
 card "Test Volunteer" {1}{R} Creature - Human 2/2: Whenever Test Volunteer attacks, if it had to attack, you gain 2 life.
 card "Test Zap" {R} Instant: Test Zap deals 3 damage to target creature.
 card "Test Watcher" {2}{R} Creature - Human 0/3: At the beginning of your end step, if you attacked this turn, you gain 3 life.
+card "Test Chief" {1}{R} Creature - Human 2/2: As long as you attacked this turn, Test Chief gets +2/+0.
+card "Test Brute" {1}{R} Creature - Human 2/2: Test Brute attacks each combat if able.\nAs long as Test Brute had to attack, it gets +0/+3.
+card "Test Lad" {1}{R} Creature - Human 2/2: As long as Test Lad had to attack, it gets +0/+3.
 
 test "each attacker has its own defending player in a game with several defenders"
     given option attack_multiple_players true
@@ -82,3 +85,44 @@ test "a player who declared no attackers has not attacked"
     given turn 1 end, seat 1
     when all pass
     then seat 1 life is 20
+
+test "a static ability that checks whether you attacked turns on when attackers are declared"
+    given seat 1 battlefield: Test Chief x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    then Test Chief is 2/2
+    when seat 1 attacks with Test Bear against seat 2
+    then Test Chief is 4/2
+
+test "a static ability that checks whether you attacked turns off when the next turn begins"
+    given seat 1 battlefield: Test Chief x1, Test Bear x1
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    then Test Chief is 4/2
+    when all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 hand has Test Bear x1
+    and Test Chief is 2/2
+
+test "a static ability that checks whether a creature had to attack holds until the combat ends"
+    given seat 1 battlefield: Test Brute x1
+    given turn 1 declareattackers, seat 1
+    then Test Brute is 2/2
+    when seat 1 attacks with Test Brute against seat 2
+    then Test Brute is 2/5
+    when all pass
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and Test Brute is 2/2
+
+test "a static ability that checks whether a creature had to attack stays off for a free attacker"
+    given seat 1 battlefield: Test Lad x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Lad against seat 2
+    then Test Lad is 2/2

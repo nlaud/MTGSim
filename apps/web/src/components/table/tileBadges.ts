@@ -90,7 +90,7 @@ export function sagaChapterCount(abilities: readonly Ability[]): number | null {
   for (const ability of abilities) {
     if (!('triggered' in ability)) continue;
     const trigger = ability.triggered.trigger;
-    if (!('event' in trigger)) continue;
+    if (typeof trigger === 'string' || !('event' in trigger)) continue;
     const event = trigger.event.event;
     if (typeof event === 'string' || !('sagaChapter' in event)) continue;
     const chapter = event.sagaChapter.chapter;

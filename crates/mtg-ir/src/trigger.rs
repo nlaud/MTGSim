@@ -16,6 +16,14 @@ pub struct BlockerCount {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
+pub enum TriggerZones {
+    Only(ZoneKind),
+    Except(Vec<ZoneKind>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
 pub struct TriggeredAbility {
     pub trigger: Trigger,
     pub effects: Vec<Effect>,
@@ -25,6 +33,9 @@ pub struct TriggeredAbility {
     pub intervening_if: Option<Condition>,
     #[serde(default)]
     pub limit: Option<TriggerLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub functions_in: Option<TriggerZones>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -41,6 +52,7 @@ pub enum Trigger {
         whose: PlayerFilter,
     },
     State(Condition),
+    VenturedIntoRoom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]

@@ -180,8 +180,7 @@ describe('the order of replacement effects', () => {
     DecisionRequest,
     { kind: 'chooseReplacement' }
   >['event'];
-  const option = (effectId: bigint, source: number | null) => ({
-    effectId,
+  const option = (source: number | null) => ({
     description: 'The damage is doubled',
     sourceName: 'Test Amplifier',
     source,
@@ -192,7 +191,7 @@ describe('the order of replacement effects', () => {
       kind: 'chooseReplacement',
       seat: 0,
       event,
-      options: [option(1n, 7), option(2n, 9)],
+      options: [option(7), option(9)],
     });
     expect(pick).toEqual({
       kind: 'replacement',
@@ -211,13 +210,13 @@ describe('the order of replacement effects', () => {
       kind: 'chooseReplacement',
       seat: 0,
       event,
-      options: [option(1n, 7), option(2n, null)],
+      options: [option(7), option(null)],
     });
     const twice = boardPickOf({
       kind: 'chooseReplacement',
       seat: 0,
       event,
-      options: [option(1n, 7), option(2n, 7)],
+      options: [option(7), option(7)],
     });
     expect(noTile).toBeNull();
     expect(twice).toBeNull();

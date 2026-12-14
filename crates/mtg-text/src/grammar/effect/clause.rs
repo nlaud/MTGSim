@@ -46,7 +46,13 @@ fn parse_card_kind(stream: &mut TokenStream) -> Option<mtg_ir::Filter> {
 }
 
 pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError> {
-    parse_verb_clause_for(stream, None)
+    parse_verb_clause_with_may(stream, None, false)
+}
+
+pub(crate) fn parse_verb_clause_allowing_may(
+    stream: &mut TokenStream,
+) -> Result<VerbAst, ParseError> {
+    parse_verb_clause_with_may(stream, None, true)
 }
 
 pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
@@ -75,6 +81,14 @@ pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
 pub fn parse_verb_clause_for(
     stream: &mut TokenStream,
     inherited: Option<SubjectAst>,
+) -> Result<VerbAst, ParseError> {
+    parse_verb_clause_with_may(stream, inherited, false)
+}
+
+fn parse_verb_clause_with_may(
+    stream: &mut TokenStream,
+    inherited: Option<SubjectAst>,
+    allow_may: bool,
 ) -> Result<VerbAst, ParseError> {
     let cp = stream.checkpoint();
 
@@ -231,9 +245,8 @@ pub fn parse_verb_clause_for(
     if may_cast {
         stream.next();
     } else if stream.peek_word() == Some("may") {
-        if stream.may_allowed {
+        if allow_may {
             stream.next();
-            stream.may_allowed = false;
         } else {
             return Err(ParseError::Unparsed(stream.remaining_span()));
         }
@@ -1057,10 +1070,7 @@ pub fn parse_verb_clause_for(
         let cp_reveal = stream.checkpoint();
         if stream.match_word("reveal")
             && let Ok(card) = parse_noun_phrase(stream)
-            && {
-                let _ = stream.match_word("you");
-                stream.match_word("own")
-            }
+            && card.qualifiers.contains(&QualifierAst::YouOwn)
             && stream.match_word("from")
             && stream.match_word("outside")
             && stream.match_word("the")
@@ -1913,7 +1923,7 @@ fn parse_base_pt_change(stream: &mut TokenStream) -> Option<Vec<ContinuousModifi
             && stream.match_word("power")
             && stream.match_word("and")
             && stream.match_word("toughness"));
-    if lead && let Some(crate::tokenize::Token::Pt(p, t)) = stream.peek_token().cloned() {
+    if lead && let Some(crate::tokenize::Token::BasePt(p, t)) = stream.peek_token().cloned() {
         stream.next();
         if stream.match_word("until")
             && stream.match_word("end")

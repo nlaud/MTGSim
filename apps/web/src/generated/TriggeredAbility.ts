@@ -3,5 +3,6 @@ import type { Condition } from "./Condition";
 import type { Effect } from "./Effect";
 import type { Trigger } from "./Trigger";
 import type { TriggerLimit } from "./TriggerLimit";
+import type { TriggerZones } from "./TriggerZones";
 
-export type TriggeredAbility = { trigger: Trigger, effects: Array<Effect>, optional: boolean, interveningIf: Condition | null, limit: TriggerLimit | null, };
+export type TriggeredAbility = { trigger: Trigger, effects: Array<Effect>, optional: boolean, interveningIf: Condition | null, limit: TriggerLimit | null, functionsIn?: TriggerZones, };

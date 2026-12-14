@@ -209,7 +209,7 @@
 }
 
 .browser-head > .title-edit-input {
-  width: calc(100% + 7px);
+  width: calc(100% + var(--title-edit-pad-x));
   max-width: none;
   box-sizing: border-box;
 }

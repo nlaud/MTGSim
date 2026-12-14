@@ -45,7 +45,7 @@ fn put_on_battlefield(game: &mut Game, card: &str, seat: usize) -> GroupId {
     game.battlefield.insert(
         ObjectState::new_card(card, PlayerId(seat)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         id,
     );
     id
@@ -56,7 +56,7 @@ fn put_in_hand(game: &mut Game, card: &str, seat: usize) -> GroupId {
     game.players[seat].hand.insert(
         ObjectState::new_card(card, PlayerId(seat)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         id,
     );
     id
@@ -71,7 +71,7 @@ fn pass_until_stack_empty(game: &mut Game) {
             }
             _ => return,
         }
-        if game.stack.runs.is_empty() && game.pending_triggers.is_empty() {
+        if game.stack.is_empty() && game.pending_triggers.is_empty() {
             let _ = game.advance();
             return;
         }
@@ -94,6 +94,7 @@ fn gain_life_trigger(chapter: u32, amount: i64) -> Ability {
         optional: false,
         intervening_if: None,
         limit: None,
+        functions_in: None,
     })
 }
 
@@ -120,7 +121,8 @@ fn rule_714_final_chapter_resolves_before_the_saga_is_sacrificed() {
     state
         .counters
         .insert(mtg_ir::obj_ref::CounterKind::Lore, Qty::from(2));
-    game.battlefield.insert(state, Qty::ONE, false, saga);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, saga);
 
     game.advance_sagas();
     let _ = game.advance();
@@ -152,7 +154,7 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
                         ..ManaCost::default()
                     }),
                 }],
-                is_mana_ability: true,
+                is_mana_ability: false,
                 restrictions: vec![],
             }],
             ..Default::default()
@@ -164,7 +166,8 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
     state
         .counters
         .insert(mtg_ir::obj_ref::CounterKind::Loyalty, Qty::from(5));
-    game.battlefield.insert(state, Qty::ONE, false, walker);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, walker);
 
     let req = game.advance();
     let DecisionRequest::Priority { actions, .. } = req else {
@@ -184,7 +187,7 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
         color_choices: None,
     })
     .expect("activate");
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
     pass_until_stack_empty(&mut game);
     assert_eq!(
         game.battlefield.find(walker).and_then(|g| g
@@ -214,7 +217,7 @@ fn rule_402_maximum_hand_size_comes_from_the_config() {
         game.players[0].hand.insert(
             ObjectState::new_card("test-card", PlayerId(0)),
             Qty::ONE,
-            true,
+            mtg_core::PilePin::Pinned,
             id,
         );
     }
@@ -240,7 +243,7 @@ fn rule_402_maximum_hand_size_comes_from_the_config() {
         game.players[0].hand.insert(
             ObjectState::new_card("test-card", PlayerId(0)),
             Qty::ONE,
-            true,
+            mtg_core::PilePin::Pinned,
             id,
         );
     }
@@ -279,9 +282,8 @@ fn modal_catalog() -> SimpleCatalog {
                     Mode {
                         description: "Destroy target creature.".into(),
                         effects: vec![Effect::Destroy {
-                            target: Affected::Target(creature_spec.clone()),
+                            target: Affected::Target(creature_spec),
                         }],
-                        targets: vec![creature_spec],
                         costs: Vec::new(),
                         pawprints: 0,
                     },
@@ -291,7 +293,6 @@ fn modal_catalog() -> SimpleCatalog {
                             amount: Value::Fixed(Qty::from(3)),
                             player: PlayerRef::You,
                         }],
-                        targets: vec![],
                         costs: Vec::new(),
                         pawprints: 0,
                     },
@@ -311,7 +312,6 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             amount: Value::Fixed(Qty::from(life)),
             player: PlayerRef::You,
         }],
-        targets: vec![],
         costs: Vec::new(),
         pawprints: 0,
     };
@@ -414,7 +414,7 @@ fn rule_115_two_target_spec_makes_two_slots() {
         TargetSpec::single(TargetFilter::Player),
     ]);
     assert_eq!(slots.len(), 3);
-    assert_eq!(TargetSpec::slot_groups(&slots), vec![0, 0, 1]);
+    assert_eq!(TargetSpec::slot_groups(&slots), vec![0..2, 2..3]);
 }
 
 #[test]
@@ -505,7 +505,8 @@ fn rule_122_1c_shield_counter_prevents_damage_once() {
     let bear = game.gen_group_id();
     let mut state = ObjectState::new_card("test-bear", PlayerId(0));
     state.counters.insert(CounterKind::Shield, Qty::ONE);
-    game.battlefield.insert(state, Qty::ONE, false, bear);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bear);
     let hit = |game: &mut Game, gid: GroupId| {
         game.apply_and_execute_event(mtg_core::PendingEvent::Damage {
             source: gid,
@@ -547,7 +548,8 @@ fn rule_122_1c_shield_counter_replaces_destroy() {
     let bear = game.gen_group_id();
     let mut state = ObjectState::new_card("test-bear", PlayerId(1));
     state.counters.insert(CounterKind::Shield, Qty::ONE);
-    game.battlefield.insert(state, Qty::ONE, false, bear);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bear);
     let smite = game.gen_group_id();
     game.stack.push_top(Group::new(
         smite,
@@ -572,7 +574,8 @@ fn rule_122_1d_stun_counter_replaces_untap() {
     let mut state = ObjectState::new_card("test-bear", PlayerId(0));
     state.tapped = true;
     state.counters.insert(CounterKind::Stun, Qty::ONE);
-    game.battlefield.insert(state, Qty::ONE, false, bear);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bear);
 
     game.step = Step::Untap;
     game.phase = Phase::Beginning;
@@ -659,6 +662,7 @@ fn mimic_catalog() -> SimpleCatalog {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -861,7 +865,7 @@ fn rule_205_3m_every_creature_type_matches_any_subtype_filter() {
             controller: 0,
             duration: EffectDuration::UntilEndOfTurn,
             modification: ContinuousModification::AddAllCreatureTypes,
-            filter: None,
+            filter: mtg_core::EffectFilter::AppliedObjects,
             condition: None,
         });
     game.modify_battlefield_state(bear, &Qty::ONE, |s| s.applied_effects.push(id));
@@ -934,7 +938,8 @@ fn rule_733_repeat_follows_objects_that_swap_roles() {
     let b = game.gen_group_id();
     let mut tapped = ObjectState::new_card("test-key", PlayerId(0));
     tapped.tapped = true;
-    game.battlefield.insert(tapped, Qty::ONE, false, b);
+    game.battlefield
+        .insert(tapped, Qty::ONE, mtg_core::PilePin::Unpinned, b);
     let _ = game.advance();
 
     game.submit(Decision::StartRecording).unwrap();
@@ -1015,11 +1020,7 @@ fn cast_tapper_at(game: &mut Game, tapper: GroupId, warded: GroupId) {
 fn rule_702_21a_ward_counters_the_spell_when_not_paid() {
     let (mut game, warded, tapper) = ward_game();
     cast_tapper_at(&mut game, tapper, warded);
-    assert_eq!(
-        game.stack.runs.len(),
-        2,
-        "the ward trigger is above the spell"
-    );
+    assert_eq!(game.stack.len(), 2, "the ward trigger is above the spell");
     pass_until_ward_question(&mut game);
     game.submit(Decision::PayWard { pay: false })
         .expect("decline");
@@ -1159,8 +1160,8 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
         game.submit(Decision::CastSpell { group_id: card })
             .expect("cast mdfc");
 
-        assert_eq!(game.stack.runs.len(), 1);
-        assert_eq!(game.stack.runs[0].state.current_face, 0);
+        assert_eq!(game.stack.len(), 1);
+        assert_eq!(game.stack.top().unwrap().state.current_face, 0);
         assert_eq!(game.players[0].mana_pool.green, Qty::ZERO);
     }
 
@@ -1308,7 +1309,7 @@ fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast
     use mtg_core::CardCatalog;
     use mtg_core::decision::{BlockedCard, CastBlock, PriorityAction};
     let mut cat = timing_catalog();
-    let base = cat.get("test-sorcery").expect("sorcery").face;
+    let base = cat.peek("test-sorcery").expect("sorcery").face.clone();
     cat.add(CardDef::from_face(
         "test-flashback",
         CardFace {

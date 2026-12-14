@@ -52,6 +52,7 @@ impl Game {
                 _ => ZoneId::Hand(owner),
             };
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Exile,
                 to: destination,

@@ -396,30 +396,44 @@ fn adds_one_mana(mana: &SourceMana) -> bool {
     }
 }
 
+pub(crate) struct OneTapMana {
+    pub mana: SourceMana,
+    pub limited_colors: Vec<(ManaColor, ManaRestriction)>,
+}
+
 pub(crate) fn combine_mana_abilities(
     mut abilities: Vec<(SourceMana, Option<ManaRestriction>)>,
-) -> Option<(SourceMana, Vec<(ManaColor, ManaRestriction)>)> {
+) -> Option<OneTapMana> {
     if let [(_, None)] = abilities.as_slice() {
-        return abilities.pop().map(|(mana, _)| (mana, Vec::new()));
+        return abilities.pop().map(|(mana, _)| OneTapMana {
+            mana,
+            limited_colors: Vec::new(),
+        });
     }
     if !abilities.iter().all(|(mana, _)| adds_one_mana(mana)) {
         abilities.truncate(1);
     }
     let mut options: Vec<ManaColor> = Vec::new();
-    let mut limits = Vec::new();
+    let mut limited_colors = Vec::new();
     abilities.sort_by_key(|(_, restriction)| restriction.is_some());
     for (mana, restriction) in &abilities {
         for color in kinds_of(mana) {
             if !options.contains(&color) {
                 options.push(color);
-                limits.extend(restriction.clone().map(|r| (color, r)));
+                limited_colors.extend(restriction.clone().map(|r| (color, r)));
             }
         }
     }
     if abilities.len() > 1 {
-        return Some((SourceMana::Choice { amount: 1, options }, limits));
+        return Some(OneTapMana {
+            mana: SourceMana::Choice { amount: 1, options },
+            limited_colors,
+        });
     }
-    abilities.pop().map(|(mana, _)| (mana, limits))
+    abilities.pop().map(|(mana, _)| OneTapMana {
+        mana,
+        limited_colors,
+    })
 }
 
 fn color_count(mana: &SourceMana) -> usize {
@@ -482,7 +496,10 @@ impl Game {
             .is_some_and(|g| self.is_snow_permanent(g))
     }
 
-    pub(crate) fn apply_pay_mana(&mut self, auto: bool) -> Result<(), DecisionError> {
+    pub(crate) fn apply_pay_mana(
+        &mut self,
+        auto: bool,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let (seat, cost) = match &self.pending_request {
             Some(DecisionRequest::PayMana { seat, cost, .. }) => (*seat, cost.clone()),
             _ => {
@@ -502,7 +519,7 @@ impl Game {
         } else {
             let before = self.players[seat].mana_pool.total();
             let life = self
-                .pay_pool_for(seat, &cost, spell.as_ref())
+                .pay_pool_with_life_for(seat, &cost, spell.as_ref())
                 .filter(|l| self.players[seat].life >= Qty::from(i64::from(*l)))
                 .ok_or_else(|| {
                     DecisionError::InvalidDecision("Insufficient mana in pool".to_string())
@@ -541,13 +558,13 @@ impl Game {
         self.pending_cast = None;
         self.pending_request = None;
         self.reveal_pending_drawn_cards(seat);
-        Ok(())
+        Ok(crate::game::DecisionOutcome::Handled)
     }
 
     pub(crate) fn apply_choose_color_choice(
         &mut self,
         choices: Vec<(mtg_ir::mana::ManaColor, crate::qty::Qty)>,
-    ) -> Result<(), DecisionError> {
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let req = self
             .pending_request
             .as_ref()
@@ -596,19 +613,27 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseColorChoice { choices });
-        self.pending_request = self.pending_after_color.take().map(|r| *r);
-        if self.pending_request.is_some() {
-        } else if self.pending_cast.is_some() {
-            self.continue_payment()?;
-        } else if let Some(ref res) = self.pending_resolution {
-            if res.context.pending_die_roll.is_some() {
+        if let Some(after) = self.pending_after_color.take() {
+            return Ok(crate::game::DecisionOutcome::Ask(*after));
+        }
+        if self.pending_cast.is_some() {
+            return self.continue_payment();
+        }
+        if self.pending_resolution.is_some() {
+            self.pending_request = None;
+            if self
+                .pending_resolution
+                .as_ref()
+                .is_some_and(|r| r.context.has_die_roll())
+            {
                 self.resume_die_roll_after_mana();
             } else {
                 self.continue_resolution();
                 self.release_pins();
             }
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
-        Ok(())
+        Ok(crate::game::DecisionOutcome::Clear)
     }
 }
 

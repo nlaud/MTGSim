@@ -183,6 +183,7 @@ enum Item {
 }
 
 pub struct PackSink {
+    keeper: Keeper,
     tx: SyncSender<(u64, Item)>,
     handle: JoinHandle<Result<u64, ReplayError>>,
 }
@@ -199,7 +200,7 @@ fn write_item(writer: &mut PackWriter, item: Item) -> Result<u64, ReplayError> {
 }
 
 impl PackSink {
-    pub fn spawn(path: &Path, header: PackHeader) -> Result<Self, ReplayError> {
+    pub fn spawn(path: &Path, header: PackHeader, keeper: Keeper) -> Result<Self, ReplayError> {
         let mut writer = PackWriter::create(path, header)?;
         let (tx, rx) = sync_channel::<(u64, Item)>(4096);
         let handle = std::thread::spawn(move || {
@@ -219,10 +220,11 @@ impl PackSink {
             writer.finish()?;
             Ok(written)
         });
-        Ok(Self { tx, handle })
+        Ok(Self { keeper, tx, handle })
     }
 
-    pub fn offer(&self, record: &GameRecord, keep: bool) {
+    pub fn add_game(&self, record: &GameRecord) -> bool {
+        let keep = self.keeper.keeps(record);
         let item = if keep {
             Item::Keep(Box::new((
                 meta_from_record(record),
@@ -232,6 +234,7 @@ impl PackSink {
             Item::Skip
         };
         let _ = self.tx.send((record.game, item));
+        keep
     }
 
     pub fn finish(self) -> Result<u64, ReplayError> {

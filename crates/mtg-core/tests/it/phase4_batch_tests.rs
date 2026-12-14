@@ -46,6 +46,7 @@ fn watcher(id: &str, event: EventPattern, limit: Option<TriggerLimit>) -> CardDe
                 optional: false,
                 intervening_if: None,
                 limit,
+                functions_in: None,
             })],
             ..CardFace::default()
         },
@@ -227,13 +228,13 @@ fn fingerprint(game: &Game) -> String {
             p.mana_pool,
             p.lost,
             zone(&p.hand.groups),
-            zone(&p.graveyard.runs),
-            zone(&p.library.runs),
+            zone(&p.graveyard.clone_top_to_bottom()),
+            zone(&p.library.clone_top_to_bottom()),
             p.cards_drawn_this_turn,
         );
     }
     out += &format!("bf=[{}]\n", zone(&game.battlefield.groups));
-    out += &format!("stack=[{}]\n", zone(&game.stack.runs));
+    out += &format!("stack=[{}]\n", zone(&game.stack.clone_top_to_bottom()));
     out += &format!("exile=[{}]\n", zone(&game.exile.groups));
     out
 }
@@ -243,7 +244,7 @@ fn drain(game: &mut Game) {
         let req = game.advance();
         match req {
             DecisionRequest::Priority { .. } => {
-                if game.stack.runs.is_empty() && game.pending_triggers.is_empty() {
+                if game.stack.is_empty() && game.pending_triggers.is_empty() {
                     return;
                 }
                 game.submit(Decision::PassPriority).expect("pass");
@@ -259,8 +260,7 @@ fn drain(game: &mut Game) {
     panic!(
         "stack never emptied: stack={:?} pending={} req={:?}",
         game.stack
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .map(|g| (format!("{:?}", g.state.kind), g.qty.clone()))
             .collect::<Vec<_>>(),
         game.pending_triggers.len(),
@@ -288,14 +288,18 @@ fn random_game(cat: &Arc<SimpleCatalog>, rng: &mut Rng, split: bool) -> Game {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         bear,
     );
     if rng.next_bounded(2) == 1 {
         let w = WATCHERS[rng.next_bounded(WATCHERS.len() as u64) as usize];
         let id = game.gen_group_id();
-        game.battlefield
-            .insert(ObjectState::new_card(w, PlayerId(0)), Qty::ONE, false, id);
+        game.battlefield.insert(
+            ObjectState::new_card(w, PlayerId(0)),
+            Qty::ONE,
+            mtg_core::PilePin::Unpinned,
+            id,
+        );
     }
     let runs = 1 + rng.next_bounded(3);
     for _ in 0..runs {
@@ -311,14 +315,12 @@ fn random_game(cat: &Arc<SimpleCatalog>, rng: &mut Rng, split: bool) -> Game {
             for _ in 0..qty {
                 let id = game.gen_group_id();
                 game.stack
-                    .runs
-                    .insert(0, Group::new(id, Qty::ONE, state.clone()));
+                    .push_top_unmerged(Group::new(id, Qty::ONE, state.clone()));
             }
         } else {
             let id = game.gen_group_id();
             game.stack
-                .runs
-                .insert(0, Group::new(id, Qty::from(qty), state));
+                .push_top_unmerged(Group::new(id, Qty::from(qty), state));
         }
     }
     game
@@ -347,16 +349,13 @@ fn plain_run_resolves_in_one_step() {
     let cat = catalog();
     let mut game = new_game(cat);
     let id = game.gen_group_id();
-    game.stack.runs.insert(
-        0,
-        Group::new(
-            id,
-            Qty::from(1_000_000i64),
-            ObjectState::new_card("test-gain", PlayerId(0)),
-        ),
-    );
+    game.stack.push_top(Group::new(
+        id,
+        Qty::from(1_000_000i64),
+        ObjectState::new_card("test-gain", PlayerId(0)),
+    ));
     game.resolve_top_of_stack();
-    assert!(game.stack.runs.is_empty());
+    assert!(game.stack.is_empty());
     assert_eq!(game.players[0].life, Qty::from(1000 + 2_000_000i64));
 }
 
@@ -368,18 +367,15 @@ fn watched_run_resolves_one_object_at_a_time() {
     game.battlefield.insert(
         ObjectState::new_card("test-life-watcher", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         w,
     );
     let id = game.gen_group_id();
-    game.stack.runs.insert(
-        0,
-        Group::new(
-            id,
-            Qty::from(3),
-            ObjectState::new_card("test-gain", PlayerId(0)),
-        ),
-    );
+    game.stack.push_top(Group::new(
+        id,
+        Qty::from(3),
+        ObjectState::new_card("test-gain", PlayerId(0)),
+    ));
     game.resolve_top_of_stack();
     assert_eq!(game.stack.total_count(), Qty::from(2));
     assert_eq!(game.players[0].life, Qty::from(1002));
@@ -390,14 +386,11 @@ fn order_dependent_run_resolves_one_object_at_a_time() {
     let cat = catalog();
     let mut game = new_game(cat);
     let id = game.gen_group_id();
-    game.stack.runs.insert(
-        0,
-        Group::new(
-            id,
-            Qty::from(3),
-            ObjectState::new_card("test-drain-count", PlayerId(0)),
-        ),
-    );
+    game.stack.push_top(Group::new(
+        id,
+        Qty::from(3),
+        ObjectState::new_card("test-drain-count", PlayerId(0)),
+    ));
     game.resolve_top_of_stack();
     assert_eq!(game.stack.total_count(), Qty::from(2));
 }

@@ -212,12 +212,12 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                     <td
                       className="num"
                       title={
-                        m.turns.mean > 0
+                        m.turns
                           ? `median ${m.turns.median.toFixed(0)}, p90 ${m.turns.p90.toFixed(0)}`
                           : undefined
                       }
                     >
-                      {m.turns.mean > 0 ? m.turns.mean.toFixed(1) : '-'}
+                      {m.turns ? m.turns.mean.toFixed(1) : '-'}
                     </td>
                     <td className="open-cell">
                       <button

@@ -26,9 +26,9 @@ impl Game {
         })
     }
 
-    pub(crate) fn new_exile_link(&mut self, context: &ResolutionContext) -> Option<ExileLink> {
+    pub(crate) fn pin_exile_link(&mut self, context: &ResolutionContext) -> Option<ExileLink> {
         let mut link = self.exile_link_of(context)?;
-        if let Some(pinned) = self.pin(ZoneId::Battlefield, link.source) {
+        if let Some(pinned) = self.split_and_pin_one(ZoneId::Battlefield, link.source) {
             link.source = pinned;
         }
         Some(link)
@@ -48,7 +48,10 @@ impl Game {
         group.state.exiled_with = link;
         group.state.exile_pile = exile_pile;
         let id = group.id;
-        Some(self.exile.insert(group.state, group.qty, true, id))
+        Some(
+            self.exile
+                .insert(group.state, group.qty, crate::zone::PilePin::Pinned, id),
+        )
     }
 
     pub(crate) fn linked_exiled(&self, link: ExileLink) -> Vec<(GroupId, Qty, usize)> {
@@ -99,18 +102,20 @@ impl Game {
     ) -> Vec<GroupId> {
         self.players[seat]
             .graveyard
-            .runs
-            .iter()
+            .iter_top_to_bottom()
             .filter(|g| {
                 g.id != spell
                     && matches!(g.state.kind, ObjectKind::Card(_))
-                    && self.state_matches_filter(&g.state, filter, seat)
+                    && self.state_matches_filter(&g.state, filter, Some(spell), seat)
             })
             .map(|g| g.id)
             .collect()
     }
 
-    pub(crate) fn apply_exile_cost(&mut self, choices: Vec<GroupId>) -> Result<(), DecisionError> {
+    pub(crate) fn apply_exile_cost(
+        &mut self,
+        choices: Vec<GroupId>,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let wrong = |why: &str| DecisionError::InvalidDecision(why.to_string());
         let Some(DecisionRequest::ChooseGraveyardCards {
             seat, options, max, ..
@@ -135,11 +140,10 @@ impl Game {
         if let Some(pending) = self.pending_cast.as_mut() {
             pending.exile_cost = Some(choices.clone());
         }
-        self.pending_request = None;
-        self.advance_cast(seat)?;
+        let outcome = self.advance_cast(seat)?;
         self.decision_log
             .push(Decision::ChooseGraveyardCards { choices });
-        Ok(())
+        Ok(outcome)
     }
 
     pub(crate) fn pay_exile_cost(&mut self, seat: usize, spell: GroupId, cards: &[GroupId]) {
@@ -151,6 +155,7 @@ impl Game {
             };
             self.replacement_exiles.push((*id, link));
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: *id,
                 from: ZoneId::Graveyard(seat),
                 to: ZoneId::Exile,
@@ -169,7 +174,7 @@ impl Game {
             return;
         }
         let source = self
-            .pin(ZoneId::Battlefield, permanent)
+            .split_and_pin_one(ZoneId::Battlefield, permanent)
             .unwrap_or(permanent);
         for (id, _, _) in linked {
             if let Some(group) = self.exile.find_mut(id) {
@@ -203,7 +208,9 @@ impl Game {
         if exiled.is_empty() {
             return;
         }
-        let source = self.pin(ZoneId::Battlefield, token).unwrap_or(token);
+        let source = self
+            .split_and_pin_one(ZoneId::Battlefield, token)
+            .unwrap_or(token);
         for (id, qty) in exiled {
             let (face_down, pile) = self
                 .exile

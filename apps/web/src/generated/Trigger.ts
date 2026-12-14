@@ -4,4 +4,4 @@ import type { EventPattern } from "./EventPattern";
 import type { PlayerFilter } from "./PlayerFilter";
 import type { StepPattern } from "./StepPattern";
 
-export type Trigger = { "event": { event: EventPattern, one_or_more: boolean, } } | { "phase": { step: StepPattern, whose: PlayerFilter, } } | { "state": Condition };
+export type Trigger = { "event": { event: EventPattern, one_or_more: boolean, } } | { "phase": { step: StepPattern, whose: PlayerFilter, } } | { "state": Condition } | "venturedIntoRoom";

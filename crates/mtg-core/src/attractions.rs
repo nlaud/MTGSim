@@ -42,8 +42,10 @@ impl Game {
         }
         let state: ObjectState = self.attraction_decks[seat].remove(0);
         let gid = self.gen_group_id();
-        self.command.insert(state, Qty::ONE, false, gid);
+        self.command
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
         self.apply_and_execute_event(PendingEvent::ZoneChange {
+            under: None,
             object: gid,
             from: ZoneId::Command,
             to: ZoneId::Battlefield,
@@ -57,6 +59,7 @@ impl Game {
             from,
             to,
             qty,
+            ..
         } = &event
         else {
             return event;
@@ -81,6 +84,7 @@ impl Game {
         });
         if is_attraction {
             PendingEvent::ZoneChange {
+                under: None,
                 object: *object,
                 from: *from,
                 to: ZoneId::Command,
@@ -104,7 +108,7 @@ impl Game {
         if !has_attraction || self.players[active].lost {
             return;
         }
-        let result = self.rng.next_roll(6) as u32 + 1;
+        let result = self.rng.roll_die(6);
         self.game_events.push(GameEvent {
             kind: GameEventKind::RollsToVisit {
                 player: active,

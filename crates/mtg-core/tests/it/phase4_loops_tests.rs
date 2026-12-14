@@ -57,6 +57,7 @@ fn restorer_ability() -> Ability {
         optional: false,
         intervening_if: None,
         limit: None,
+        functions_in: None,
     })
 }
 
@@ -102,7 +103,7 @@ fn put(game: &mut Game, card: &str) -> GroupId {
     game.battlefield.insert(
         ObjectState::new_card(card, PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         id,
     );
     id
@@ -112,7 +113,7 @@ fn pass_until_stack_empty(game: &mut Game) {
     for _ in 0..100 {
         match game.advance() {
             DecisionRequest::Priority { .. } => {
-                if game.stack.runs.is_empty() && game.pending_triggers.is_empty() {
+                if game.stack.is_empty() && game.pending_triggers.is_empty() {
                     return;
                 }
                 game.submit(Decision::PassPriority).expect("pass");
@@ -172,12 +173,12 @@ fn fingerprint(game: &Game) -> String {
             p.mana_pool,
             p.lost,
             zone(&p.hand.groups),
-            zone(&p.graveyard.runs),
-            zone(&p.library.runs),
+            zone(&p.graveyard.clone_top_to_bottom()),
+            zone(&p.library.clone_top_to_bottom()),
         );
     }
     out += &format!("bf=[{}]\n", zone(&game.battlefield.groups));
-    out += &format!("stack=[{}]\n", zone(&game.stack.runs));
+    out += &format!("stack=[{}]\n", zone(&game.stack.clone_top_to_bottom()));
     out += &format!("{:?} {:?} {:?}\n", game.stage, game.phase, game.step);
     out
 }
@@ -370,6 +371,7 @@ fn a_mandatory_loop_is_a_draw() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         })
     };
     let mut cat = SimpleCatalog::new();
@@ -423,14 +425,11 @@ fn a_mandatory_loop_is_a_draw() {
     put(&mut game, "test-wane");
     put(&mut game, "test-wax");
     let sip = game.gen_group_id();
-    game.stack.runs.insert(
-        0,
-        Group::new(
-            sip,
-            Qty::ONE,
-            ObjectState::new_card("test-sip", PlayerId(0)),
-        ),
-    );
+    game.stack.push_top(Group::new(
+        sip,
+        Qty::ONE,
+        ObjectState::new_card("test-sip", PlayerId(0)),
+    ));
     game.advance();
     for _ in 0..200 {
         match game.advance() {

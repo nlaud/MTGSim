@@ -55,10 +55,10 @@ pub enum PriorityAction {
 )]
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum SpecialActionKind {
-    /// Pays the unlock cost of a locked half of a Room (rule 709.5e). `door` is 0 for the left
-    /// half and 1 for the right half.
+    /// Pays the unlock cost of a locked half of a Room (rule 709.5e).
     UnlockDoor {
-        door: usize,
+        #[ts(as = "usize")]
+        door: crate::room::Door,
     },
     TurnFaceUp,
     UseAbility {
@@ -67,21 +67,21 @@ pub enum SpecialActionKind {
     EndEffect,
 }
 
-/// Why a card in the hand cannot be played or cast now. The variants run from the thing that
-/// stands furthest from legal to the one nearest to it, so for a card with two faces the
-/// greatest reason is the one of the face that came closest.
+/// Why a card in the hand cannot be played or cast now. The variants are in the order the
+/// checks run, from the thing that stands furthest from legal to the one nearest to it, so for
+/// a card with two faces the greatest reason is the one of the face that came closest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum CastBlock {
+    Prohibited,
     WrongTiming,
     LandAlreadyPlayed,
+    NeedsLegend,
     NotEnoughMana,
     NoLegalModes,
     NoLegalTargets,
     CannotPayCost,
-    Prohibited,
-    NeedsLegend,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -270,11 +270,12 @@ pub enum DecisionRequest {
         creatures: Vec<(GroupId, usize)>,
     },
     /// A player picks which half of a Room an effect unlocks or locks (rules 709.5f and
-    /// 709.5g). `doors` are the halves that can be chosen: 0 for left and 1 for right.
+    /// 709.5g). `doors` are the halves that can be chosen.
     ChooseDoor {
         seat: usize,
         group_id: GroupId,
-        doors: Vec<usize>,
+        #[ts(as = "Vec<usize>")]
+        doors: Vec<crate::room::Door>,
         unlock: bool,
     },
     ChoosePile {
@@ -445,7 +446,7 @@ pub enum DecisionRequest {
     ChooseCommandZone {
         seat: usize,
         object: GroupId,
-        commander: usize,
+        commander: crate::object::CommanderId,
         /// The zone it is in now, or is about to go to when it would go to a hand or library.
         zone: crate::zone::ZoneId,
     },
@@ -769,7 +770,6 @@ pub struct TriggerGroupView {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ReplacementOption {
-    pub effect_id: u64,
     pub description: String,
     pub source_name: String,
     /// The permanent or object that generates the effect when it is on the table, so that the
@@ -813,7 +813,8 @@ pub enum Decision {
         special: SpecialActionKind,
     },
     ChooseDoor {
-        door: usize,
+        #[ts(as = "usize")]
+        door: crate::room::Door,
     },
     ActivateAbility {
         group_id: GroupId,
@@ -885,9 +886,10 @@ pub enum Decision {
     ChooseParty {
         creatures: Vec<GroupId>,
     },
-    /// Gives each creature of each group a sector: 0 alpha, 1 beta, 2 gamma (rule 704.5u).
+    /// Gives each creature of each group a sector (rule 704.5u).
     ChooseSector {
-        sectors: Vec<(GroupId, Vec<u8>)>,
+        #[ts(as = "Vec<(GroupId, Vec<u8>)>")]
+        sectors: Vec<(GroupId, Vec<crate::sectors::Sector>)>,
     },
     /// Picks pile 0 or pile 1 (rule 700.3).
     ChoosePile {
@@ -1196,7 +1198,7 @@ mod tests {
             DecisionRequest::ChooseDoor {
                 seat: 0,
                 group_id: gid(1),
-                doors: vec![0, 1],
+                doors: crate::room::Door::BOTH.to_vec(),
                 unlock: true,
             },
             DecisionRequest::ChooseReplacement {

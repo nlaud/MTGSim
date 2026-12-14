@@ -37,12 +37,12 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
             _ => return Ok(()),
         };
 
-        let def = match game.catalog.get(&card_id) {
+        let def = match game.catalog.peek(&card_id) {
             Some(d) => d,
             None => return Ok(()),
         };
 
-        if !can_transform(&def, &group.state) {
+        if !can_transform(def, &group.state) {
             return Ok(());
         }
         if group.state.face_down {
@@ -55,7 +55,7 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
     group.state.current_face = if group.state.current_face == 0 { 1 } else { 0 };
-    group.state.timestamp = crate::object::Stamp(0);
+    group.timestamps.await_new();
     game.bump_characteristics_generation();
 
     game.game_events.push(GameEvent {
@@ -67,7 +67,7 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
 }
 
 fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
-    let can = |game: &Game, kind: &ObjectKind, state: &ObjectState| matches!(kind, ObjectKind::Card(id) if game.catalog.get(id).is_some_and(|d| can_transform(&d, state)));
+    let can = |game: &Game, kind: &ObjectKind, state: &ObjectState| matches!(kind, ObjectKind::Card(id) if game.catalog.peek(id).is_some_and(|d| can_transform(d, state)));
     let Some(group) = game.battlefield.find(group_id) else {
         return Ok(());
     };
@@ -113,7 +113,7 @@ pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Decision
 
     if !group.state.merged.is_empty() {
         let state = group.state.clone();
-        let is_flip = |game: &Game, kind: &ObjectKind, face: usize| matches!(kind, ObjectKind::Card(id) if game.catalog.get(id).is_some_and(|d| d.layout == CardLayout::Flip && face == 0 && d.faces.len() >= 2));
+        let is_flip = |game: &Game, kind: &ObjectKind, face: usize| matches!(kind, ObjectKind::Card(id) if game.catalog.peek(id).is_some_and(|d| d.layout == CardLayout::Flip && face == 0 && d.faces.len() >= 2));
         let top = is_flip(game, &state.kind, state.current_face);
         let parts: Vec<usize> = (0..state.merged.len())
             .filter(|i| is_flip(game, &state.merged[*i].kind, state.merged[*i].current_face))
@@ -136,12 +136,12 @@ pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Decision
         _ => return Ok(()),
     };
 
-    let def = match game.catalog.get(&card_id) {
+    let def = match game.catalog.peek(&card_id) {
         Some(d) => d,
         None => return Ok(()),
     };
 
-    if !can_flip(&def, &group.state) {
+    if !can_flip(def, &group.state) {
         return Ok(());
     }
 

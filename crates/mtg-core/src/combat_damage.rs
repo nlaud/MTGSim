@@ -10,15 +10,31 @@ use mtg_ir::obj_ref::CounterKind;
 
 const MOST_SINGLE_HITS: usize = 64;
 
-type Dealt = Vec<(Qty, Qty)>;
+struct EqualHits {
+    each: Qty,
+    count: Qty,
+}
 
-fn add_dealt(dealt: &mut Dealt, each: Qty, count: Qty) {
-    if each <= Qty::ZERO {
-        return;
+#[derive(Default)]
+struct Dealt {
+    hits: Vec<EqualHits>,
+}
+
+impl Dealt {
+    fn add(&mut self, each: Qty, count: Qty) {
+        if each <= Qty::ZERO {
+            return;
+        }
+        match self.hits.iter_mut().find(|hits| hits.each == each) {
+            Some(hits) => hits.count += &count,
+            None => self.hits.push(EqualHits { each, count }),
+        }
     }
-    match dealt.iter_mut().find(|(amount, _)| *amount == each) {
-        Some((_, hits)) => *hits += &count,
-        None => dealt.push((each, count)),
+
+    fn total(&self) -> Qty {
+        self.hits
+            .iter()
+            .fold(Qty::ZERO, |sum, hits| &sum + &(&hits.each * &hits.count))
     }
 }
 
@@ -57,9 +73,7 @@ impl Game {
                 continue;
             }
             let dealt = self.combat_damage_after_effects(&damage, event);
-            let amount = dealt
-                .iter()
-                .fold(Qty::ZERO, |sum, (each, count)| &sum + &(each * count));
+            let amount = dealt.total();
             if amount.is_positive() {
                 let event = CombatDamageEvent {
                     amount,
@@ -85,9 +99,11 @@ impl Game {
                     self.record_commander_damage(event.source, seat, &event.amount);
                 }
                 CombatDamageTarget::Group(id) => {
-                    if self.remove_defense_counters(id, &event.amount)
-                        && !taken.iter().any(|t| t.object == id)
-                    {
+                    let Some(kind) = self.counters_damage_removes(id) else {
+                        continue;
+                    };
+                    self.remove_damage_counters(id, kind, &event.amount);
+                    if !taken.iter().any(|t| t.object == id) {
                         taken.push(Taken {
                             object: id,
                             count: Qty::ONE,
@@ -100,13 +116,13 @@ impl Game {
         }
 
         for (event, dealt) in &events {
-            for (each, count) in dealt {
+            for hits in &dealt.hits {
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::CombatDamage(CombatDamageEvent {
-                        amount: each.clone(),
+                        amount: hits.each.clone(),
                         ..event.clone()
                     }),
-                    qty: count.clone(),
+                    qty: hits.count.clone(),
                 });
             }
         }
@@ -172,7 +188,7 @@ impl Game {
                 _ => Qty::ZERO,
             }
         };
-        let mut dealt = Vec::new();
+        let mut dealt = Dealt::default();
         let hits = damage
             .hits
             .iter()
@@ -180,14 +196,14 @@ impl Game {
         for hit in hits {
             if let Some(count) = hit.count.to_usize().filter(|n| *n <= MOST_SINGLE_HITS) {
                 for _ in 0..count {
-                    add_dealt(&mut dealt, after(hit.each.clone()), Qty::ONE);
+                    dealt.add(after(hit.each.clone()), Qty::ONE);
                 }
                 continue;
             }
             let rest = after(&hit.count * &hit.each);
             match rest.div_whole(&hit.count) {
-                Some(each) => add_dealt(&mut dealt, each, hit.count.clone()),
-                None => add_dealt(&mut dealt, rest, Qty::ONE),
+                Some(each) => dealt.add(each, hit.count.clone()),
+                None => dealt.add(rest, Qty::ONE),
             }
         }
         dealt
@@ -261,12 +277,9 @@ impl Game {
         )));
     }
 
-    fn remove_defense_counters(&mut self, id: GroupId, amount: &Qty) -> bool {
-        let Some(group) = self.battlefield.find(id) else {
-            return false;
-        };
-        let qty = group.qty.clone();
-        let kind = self.with_characteristics(group, |c| {
+    fn counters_damage_removes(&self, id: GroupId) -> Option<CounterKind> {
+        let group = self.battlefield.find(id)?;
+        self.with_characteristics(group, |c| {
             if c.card_types.contains(&CardType::Planeswalker) {
                 Some(CounterKind::Loyalty)
             } else if c.card_types.contains(&CardType::Battle) {
@@ -274,16 +287,18 @@ impl Game {
             } else {
                 None
             }
-        });
-        let Some(kind) = kind else {
-            return false;
+        })
+    }
+
+    fn remove_damage_counters(&mut self, id: GroupId, kind: CounterKind, amount: &Qty) {
+        let Some(qty) = self.battlefield.find(id).map(|g| g.qty.clone()) else {
+            return;
         };
         self.modify_battlefield_state(id, &qty, |state| {
             let current = state.counters.get(&kind).cloned().unwrap_or(Qty::ZERO);
             let rest = &current - &current.clone().min(amount.clone());
             state.counters.insert(kind, rest);
         });
-        true
     }
 
     pub(crate) fn push_life_lost(&mut self, player: usize, amount: &Qty) {

@@ -246,6 +246,7 @@ fn check_trigger(trigger: &Trigger) -> Result<(), Unsupported> {
             check_variant("Trigger::State")?;
             check_condition(cond)?;
         }
+        Trigger::VenturedIntoRoom => check_variant("Trigger::VenturedIntoRoom")?,
     }
     Ok(())
 }
@@ -999,14 +1000,14 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
                 check_effect(e)?;
             }
         }
-        Effect::IfElse {
+        Effect::SelfReplacement {
             condition,
-            effects,
-            otherwise,
+            replacement,
+            replaced,
         } => {
-            check_variant("Effect::IfElse")?;
+            check_variant("Effect::SelfReplacement")?;
             check_condition(condition)?;
-            for e in effects.iter().chain(otherwise) {
+            for e in replacement.iter().chain(std::iter::once(&**replaced)) {
                 check_effect(e)?;
             }
         }
@@ -1195,9 +1196,6 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
                 for c in &m.costs {
                     check_cost(c)?;
                 }
-                for target in &m.targets {
-                    check_target_spec(target)?;
-                }
                 for e in &m.effects {
                     check_effect(e)?;
                 }
@@ -1378,6 +1376,7 @@ fn check_player_ref(pref: &PlayerRef) -> Result<(), Unsupported> {
             check_filter(f)
         }
         PlayerRef::TriggeringPlayer => check_variant("PlayerRef::TriggeringPlayer"),
+        PlayerRef::Chosen => check_variant("PlayerRef::Chosen"),
         PlayerRef::DefendingPlayer(obj) => {
             check_variant("PlayerRef::DefendingPlayer")?;
             check_obj_ref(obj)
@@ -2114,7 +2113,15 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
             check_variant("Filter::Controller")?;
             check_target_controller(*ctrl)
         }
+        Filter::Owner(ctrl) => {
+            check_variant("Filter::Owner")?;
+            check_target_controller(*ctrl)
+        }
         Filter::ControlledByPlayer(_) => check_variant("Filter::ControlledByPlayer"),
+        Filter::ControlledBy(player) => {
+            check_variant("Filter::ControlledBy")?;
+            check_player_ref(player)
+        }
         Filter::OwnedByPlayer(_) => check_variant("Filter::OwnedByPlayer"),
         Filter::Token => check_variant("Filter::Token"),
         Filter::Commander => check_variant("Filter::Commander"),
@@ -2207,12 +2214,7 @@ mod tests {
         );
     }
 
-    thread_local! {
-        static SEEN: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-
     fn assert_classified(name: &'static str, engine_implemented: bool) {
-        SEEN.with(|seen| seen.borrow_mut().push(name));
         let in_unsupported = UNSUPPORTED_IR_VARIANTS.contains(&name);
         if engine_implemented {
             assert!(
@@ -2227,8 +2229,13 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_all_ir_enum_variants_are_classified() {
+    fn assert_all_classified(variants: Vec<(&'static str, bool)>) {
+        for (name, implemented) in variants {
+            assert_classified(name, implemented);
+        }
+    }
+
+    fn cost_variants() -> Vec<(&'static str, bool)> {
         let dummy_mana = mtg_ir::mana::ManaCost::default();
         let dummy_val = Value::Fixed(mtg_ir::Qty::ZERO);
         let dummy_filter = Filter::SelfRef;
@@ -2273,33 +2280,39 @@ mod tests {
                 true,
             ),
         ];
-        for (c, implemented) in &costs {
-            let name = match c {
-                Cost::Mana(_) => "Cost::Mana",
-                Cost::Tap => "Cost::Tap",
-                Cost::SacrificeSelf => "Cost::SacrificeSelf",
-                Cost::SacrificeGranter => "Cost::SacrificeGranter",
-                Cost::ExileSelfFromGraveyard => "Cost::ExileSelfFromGraveyard",
-                Cost::MayExileFromGraveyard { .. } => "Cost::MayExileFromGraveyard",
-                Cost::Sacrifice { .. } => "Cost::Sacrifice",
-                Cost::PayLife(_) => "Cost::PayLife",
-                Cost::Loyalty(_) => "Cost::Loyalty",
-                Cost::Crew(_) => "Cost::Crew",
-                Cost::DiscardCard(_) => "Cost::DiscardCard",
-                Cost::Kicker(_) => "Cost::Kicker",
-                Cost::Flashback(_) => "Cost::Flashback",
-                Cost::Morph(_) => "Cost::Morph",
-                Cost::Megamorph(_) => "Cost::Megamorph",
-                Cost::Disguise(_) => "Cost::Disguise",
-                Cost::Station => "Cost::Station",
-                Cost::Mutate(_) => "Cost::Mutate",
-                Cost::Untap => "Cost::Untap",
-                Cost::PayPlayerCounters { .. } => "Cost::PayPlayerCounters",
-                Cost::ManaCostOf(_) => "Cost::ManaCostOf",
-            };
-            assert_classified(name, *implemented);
-        }
+        costs
+            .iter()
+            .map(|(c, implemented)| {
+                let name = match c {
+                    Cost::Mana(_) => "Cost::Mana",
+                    Cost::Tap => "Cost::Tap",
+                    Cost::SacrificeSelf => "Cost::SacrificeSelf",
+                    Cost::SacrificeGranter => "Cost::SacrificeGranter",
+                    Cost::ExileSelfFromGraveyard => "Cost::ExileSelfFromGraveyard",
+                    Cost::MayExileFromGraveyard { .. } => "Cost::MayExileFromGraveyard",
+                    Cost::Sacrifice { .. } => "Cost::Sacrifice",
+                    Cost::PayLife(_) => "Cost::PayLife",
+                    Cost::Loyalty(_) => "Cost::Loyalty",
+                    Cost::Crew(_) => "Cost::Crew",
+                    Cost::DiscardCard(_) => "Cost::DiscardCard",
+                    Cost::Kicker(_) => "Cost::Kicker",
+                    Cost::Flashback(_) => "Cost::Flashback",
+                    Cost::Morph(_) => "Cost::Morph",
+                    Cost::Megamorph(_) => "Cost::Megamorph",
+                    Cost::Disguise(_) => "Cost::Disguise",
+                    Cost::Station => "Cost::Station",
+                    Cost::Mutate(_) => "Cost::Mutate",
+                    Cost::Untap => "Cost::Untap",
+                    Cost::PayPlayerCounters { .. } => "Cost::PayPlayerCounters",
+                    Cost::ManaCostOf(_) => "Cost::ManaCostOf",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
+    fn trigger_variants() -> Vec<(&'static str, bool)> {
+        let dummy_filter = Filter::SelfRef;
         let triggers = [
             (
                 Trigger::Event {
@@ -2318,16 +2331,24 @@ mod tests {
                 true,
             ),
             (Trigger::State(Condition::YourTurn), false),
+            (Trigger::VenturedIntoRoom, true),
         ];
-        for (t, implemented) in &triggers {
-            let name = match t {
-                Trigger::Event { .. } => "Trigger::Event",
-                Trigger::Phase { .. } => "Trigger::Phase",
-                Trigger::State(_) => "Trigger::State",
-            };
-            assert_classified(name, *implemented);
-        }
+        triggers
+            .iter()
+            .map(|(t, implemented)| {
+                let name = match t {
+                    Trigger::Event { .. } => "Trigger::Event",
+                    Trigger::Phase { .. } => "Trigger::Phase",
+                    Trigger::State(_) => "Trigger::State",
+                    Trigger::VenturedIntoRoom => "Trigger::VenturedIntoRoom",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
+    fn event_pattern_variants() -> Vec<(&'static str, bool)> {
+        let dummy_filter = Filter::SelfRef;
         let patterns = [
             (
                 EventPattern::ZoneChange {
@@ -2649,89 +2670,100 @@ mod tests {
                 true,
             ),
         ];
-        for (p, implemented) in &patterns {
-            let name = match p {
-                EventPattern::ZoneChange { .. } => "EventPattern::ZoneChange",
-                EventPattern::Dies { .. } => "EventPattern::Dies",
-                EventPattern::SpellCast { .. } => "EventPattern::SpellCast",
-                EventPattern::SpellCopied { .. } => "EventPattern::SpellCopied",
-                EventPattern::AbilityActivated { .. } => "EventPattern::AbilityActivated",
-                EventPattern::Attacks { .. } => "EventPattern::Attacks",
-                EventPattern::AttacksTarget { .. } => "EventPattern::AttacksTarget",
-                EventPattern::Blocks { .. } => "EventPattern::Blocks",
-                EventPattern::BecomesBlocked { .. } => "EventPattern::BecomesBlocked",
-                EventPattern::DealsDamage { .. } => "EventPattern::DealsDamage",
-                EventPattern::DealtDamage { .. } => "EventPattern::DealtDamage",
-                EventPattern::DamagePrevented { .. } => "EventPattern::DamagePrevented",
-                EventPattern::LifeGained { .. } => "EventPattern::LifeGained",
-                EventPattern::TappedForMana { .. } => "EventPattern::TappedForMana",
-                EventPattern::LifeLost { .. } => "EventPattern::LifeLost",
-                EventPattern::DrawCard { .. } => "EventPattern::DrawCard",
-                EventPattern::Discards { .. } => "EventPattern::Discards",
-                EventPattern::BecomesTapped { .. } => "EventPattern::BecomesTapped",
-                EventPattern::BecomesUntapped { .. } => "EventPattern::BecomesUntapped",
-                EventPattern::CounterAdded { .. } => "EventPattern::CounterAdded",
-                EventPattern::CounterRemoved { .. } => "EventPattern::CounterRemoved",
-                EventPattern::TokenCreated { .. } => "EventPattern::TokenCreated",
-                EventPattern::Sacrificed { .. } => "EventPattern::Sacrificed",
-                EventPattern::LandPlayed { .. } => "EventPattern::LandPlayed",
-                EventPattern::BecomesTarget { .. } => "EventPattern::BecomesTarget",
-                EventPattern::AttackDeclared { .. } => "EventPattern::AttackDeclared",
-                EventPattern::Unblocked { .. } => "EventPattern::Unblocked",
-                EventPattern::CounterSpell { .. } => "EventPattern::CounterSpell",
-                EventPattern::SearchesLibrary { .. } => "EventPattern::SearchesLibrary",
-                EventPattern::Shuffles { .. } => "EventPattern::Shuffles",
-                EventPattern::LosesGame { .. } => "EventPattern::LosesGame",
-                EventPattern::Transforms { .. } => "EventPattern::Transforms",
-                EventPattern::TurnedFaceUp { .. } => "EventPattern::TurnedFaceUp",
-                EventPattern::UnlocksDoor { .. } => "EventPattern::UnlocksDoor",
-                EventPattern::Mutates { .. } => "EventPattern::Mutates",
-                EventPattern::ClassLevelUp { .. } => "EventPattern::ClassLevelUp",
-                EventPattern::Attached { .. } => "EventPattern::Attached",
-                EventPattern::Unattached { .. } => "EventPattern::Unattached",
-                EventPattern::ControlLost { .. } => "EventPattern::ControlLost",
-                EventPattern::SpellResolved => "EventPattern::SpellResolved",
-                EventPattern::SagaChapter { .. } => "EventPattern::SagaChapter",
-                EventPattern::BattleDefeated { .. } => "EventPattern::BattleDefeated",
-                EventPattern::Scry { .. } => "EventPattern::Scry",
-                EventPattern::TakeInitiative { .. } => "EventPattern::TakeInitiative",
-                EventPattern::Surveil { .. } => "EventPattern::Surveil",
-                EventPattern::Explore { .. } => "EventPattern::Explore",
-                EventPattern::Cycle { .. } => "EventPattern::Cycle",
-                EventPattern::Crew { .. } => "EventPattern::Crew",
-                EventPattern::Equip { .. } => "EventPattern::Equip",
-                EventPattern::Fight { .. } => "EventPattern::Fight",
-                EventPattern::Proliferate { .. } => "EventPattern::Proliferate",
-                EventPattern::AnyOf(_) => "EventPattern::AnyOf",
-                EventPattern::CommitsCrime { .. } => "EventPattern::CommitsCrime",
-                EventPattern::Expends { .. } => "EventPattern::Expends",
-                EventPattern::FacesDilemma { .. } => "EventPattern::FacesDilemma",
-                EventPattern::RollsToVisit { .. } => "EventPattern::RollsToVisit",
-                EventPattern::FlipsCoin { .. } => "EventPattern::FlipsCoin",
-                EventPattern::WinsCoinFlip { .. } => "EventPattern::WinsCoinFlip",
-                EventPattern::LosesCoinFlip { .. } => "EventPattern::LosesCoinFlip",
-                EventPattern::RollsDie { .. } => "EventPattern::RollsDie",
-                EventPattern::CardRevealed { .. } => "EventPattern::CardRevealed",
-            };
-            assert_classified(name, *implemented);
-        }
+        patterns
+            .iter()
+            .map(|(p, implemented)| {
+                let name = match p {
+                    EventPattern::ZoneChange { .. } => "EventPattern::ZoneChange",
+                    EventPattern::Dies { .. } => "EventPattern::Dies",
+                    EventPattern::SpellCast { .. } => "EventPattern::SpellCast",
+                    EventPattern::SpellCopied { .. } => "EventPattern::SpellCopied",
+                    EventPattern::AbilityActivated { .. } => "EventPattern::AbilityActivated",
+                    EventPattern::Attacks { .. } => "EventPattern::Attacks",
+                    EventPattern::AttacksTarget { .. } => "EventPattern::AttacksTarget",
+                    EventPattern::Blocks { .. } => "EventPattern::Blocks",
+                    EventPattern::BecomesBlocked { .. } => "EventPattern::BecomesBlocked",
+                    EventPattern::DealsDamage { .. } => "EventPattern::DealsDamage",
+                    EventPattern::DealtDamage { .. } => "EventPattern::DealtDamage",
+                    EventPattern::DamagePrevented { .. } => "EventPattern::DamagePrevented",
+                    EventPattern::LifeGained { .. } => "EventPattern::LifeGained",
+                    EventPattern::TappedForMana { .. } => "EventPattern::TappedForMana",
+                    EventPattern::LifeLost { .. } => "EventPattern::LifeLost",
+                    EventPattern::DrawCard { .. } => "EventPattern::DrawCard",
+                    EventPattern::Discards { .. } => "EventPattern::Discards",
+                    EventPattern::BecomesTapped { .. } => "EventPattern::BecomesTapped",
+                    EventPattern::BecomesUntapped { .. } => "EventPattern::BecomesUntapped",
+                    EventPattern::CounterAdded { .. } => "EventPattern::CounterAdded",
+                    EventPattern::CounterRemoved { .. } => "EventPattern::CounterRemoved",
+                    EventPattern::TokenCreated { .. } => "EventPattern::TokenCreated",
+                    EventPattern::Sacrificed { .. } => "EventPattern::Sacrificed",
+                    EventPattern::LandPlayed { .. } => "EventPattern::LandPlayed",
+                    EventPattern::BecomesTarget { .. } => "EventPattern::BecomesTarget",
+                    EventPattern::AttackDeclared { .. } => "EventPattern::AttackDeclared",
+                    EventPattern::Unblocked { .. } => "EventPattern::Unblocked",
+                    EventPattern::CounterSpell { .. } => "EventPattern::CounterSpell",
+                    EventPattern::SearchesLibrary { .. } => "EventPattern::SearchesLibrary",
+                    EventPattern::Shuffles { .. } => "EventPattern::Shuffles",
+                    EventPattern::LosesGame { .. } => "EventPattern::LosesGame",
+                    EventPattern::Transforms { .. } => "EventPattern::Transforms",
+                    EventPattern::TurnedFaceUp { .. } => "EventPattern::TurnedFaceUp",
+                    EventPattern::UnlocksDoor { .. } => "EventPattern::UnlocksDoor",
+                    EventPattern::Mutates { .. } => "EventPattern::Mutates",
+                    EventPattern::ClassLevelUp { .. } => "EventPattern::ClassLevelUp",
+                    EventPattern::Attached { .. } => "EventPattern::Attached",
+                    EventPattern::Unattached { .. } => "EventPattern::Unattached",
+                    EventPattern::ControlLost { .. } => "EventPattern::ControlLost",
+                    EventPattern::SpellResolved => "EventPattern::SpellResolved",
+                    EventPattern::SagaChapter { .. } => "EventPattern::SagaChapter",
+                    EventPattern::BattleDefeated { .. } => "EventPattern::BattleDefeated",
+                    EventPattern::Scry { .. } => "EventPattern::Scry",
+                    EventPattern::TakeInitiative { .. } => "EventPattern::TakeInitiative",
+                    EventPattern::Surveil { .. } => "EventPattern::Surveil",
+                    EventPattern::Explore { .. } => "EventPattern::Explore",
+                    EventPattern::Cycle { .. } => "EventPattern::Cycle",
+                    EventPattern::Crew { .. } => "EventPattern::Crew",
+                    EventPattern::Equip { .. } => "EventPattern::Equip",
+                    EventPattern::Fight { .. } => "EventPattern::Fight",
+                    EventPattern::Proliferate { .. } => "EventPattern::Proliferate",
+                    EventPattern::AnyOf(_) => "EventPattern::AnyOf",
+                    EventPattern::CommitsCrime { .. } => "EventPattern::CommitsCrime",
+                    EventPattern::Expends { .. } => "EventPattern::Expends",
+                    EventPattern::FacesDilemma { .. } => "EventPattern::FacesDilemma",
+                    EventPattern::RollsToVisit { .. } => "EventPattern::RollsToVisit",
+                    EventPattern::FlipsCoin { .. } => "EventPattern::FlipsCoin",
+                    EventPattern::WinsCoinFlip { .. } => "EventPattern::WinsCoinFlip",
+                    EventPattern::LosesCoinFlip { .. } => "EventPattern::LosesCoinFlip",
+                    EventPattern::RollsDie { .. } => "EventPattern::RollsDie",
+                    EventPattern::CardRevealed { .. } => "EventPattern::CardRevealed",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
+    fn attack_target_variants() -> Vec<(&'static str, bool)> {
         let at_targets = [
             (AttackTargetFilter::Any, true),
             (AttackTargetFilter::Player(PlayerFilter::You), true),
             (AttackTargetFilter::Planeswalker, false),
             (AttackTargetFilter::Battle, false),
         ];
-        for (at, implemented) in &at_targets {
-            let name = match at {
-                AttackTargetFilter::Any => "AttackTargetFilter::Any",
-                AttackTargetFilter::Player(_) => "AttackTargetFilter::Player",
-                AttackTargetFilter::Planeswalker => "AttackTargetFilter::Planeswalker",
-                AttackTargetFilter::Battle => "AttackTargetFilter::Battle",
-            };
-            assert_classified(name, *implemented);
-        }
+        at_targets
+            .iter()
+            .map(|(at, implemented)| {
+                let name = match at {
+                    AttackTargetFilter::Any => "AttackTargetFilter::Any",
+                    AttackTargetFilter::Player(_) => "AttackTargetFilter::Player",
+                    AttackTargetFilter::Planeswalker => "AttackTargetFilter::Planeswalker",
+                    AttackTargetFilter::Battle => "AttackTargetFilter::Battle",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
+    fn damage_target_variants() -> Vec<(&'static str, bool)> {
+        let dummy_filter = Filter::SelfRef;
         let dt_targets = [
             (DamageTargetFilter::Any, true),
             (DamageTargetFilter::Player(PlayerFilter::You), true),
@@ -2743,20 +2775,25 @@ mod tests {
             (DamageTargetFilter::Planeswalker, false),
             (DamageTargetFilter::Battle, false),
         ];
-        for (dt, implemented) in &dt_targets {
-            let name = match dt {
-                DamageTargetFilter::Any => "DamageTargetFilter::Any",
-                DamageTargetFilter::Player(_) => "DamageTargetFilter::Player",
-                DamageTargetFilter::PlayerOrPlaneswalker => {
-                    "DamageTargetFilter::PlayerOrPlaneswalker"
-                }
-                DamageTargetFilter::Creature(_) => "DamageTargetFilter::Creature",
-                DamageTargetFilter::Planeswalker => "DamageTargetFilter::Planeswalker",
-                DamageTargetFilter::Battle => "DamageTargetFilter::Battle",
-            };
-            assert_classified(name, *implemented);
-        }
+        dt_targets
+            .iter()
+            .map(|(dt, implemented)| {
+                let name = match dt {
+                    DamageTargetFilter::Any => "DamageTargetFilter::Any",
+                    DamageTargetFilter::Player(_) => "DamageTargetFilter::Player",
+                    DamageTargetFilter::PlayerOrPlaneswalker => {
+                        "DamageTargetFilter::PlayerOrPlaneswalker"
+                    }
+                    DamageTargetFilter::Creature(_) => "DamageTargetFilter::Creature",
+                    DamageTargetFilter::Planeswalker => "DamageTargetFilter::Planeswalker",
+                    DamageTargetFilter::Battle => "DamageTargetFilter::Battle",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
+    fn player_filter_variants() -> Vec<(&'static str, bool)> {
         let p_filters = [
             (PlayerFilter::You, true),
             (PlayerFilter::Opponent, true),
@@ -2765,18 +2802,23 @@ mod tests {
             (PlayerFilter::Triggering, true),
             (PlayerFilter::ControllerOf(ObjRef::Source), false),
         ];
-        for (pf, implemented) in &p_filters {
-            let name = match pf {
-                PlayerFilter::You => "PlayerFilter::You",
-                PlayerFilter::Opponent => "PlayerFilter::Opponent",
-                PlayerFilter::Any => "PlayerFilter::Any",
-                PlayerFilter::Defending => "PlayerFilter::Defending",
-                PlayerFilter::Triggering => "PlayerFilter::Triggering",
-                PlayerFilter::ControllerOf(_) => "PlayerFilter::ControllerOf",
-            };
-            assert_classified(name, *implemented);
-        }
+        p_filters
+            .iter()
+            .map(|(pf, implemented)| {
+                let name = match pf {
+                    PlayerFilter::You => "PlayerFilter::You",
+                    PlayerFilter::Opponent => "PlayerFilter::Opponent",
+                    PlayerFilter::Any => "PlayerFilter::Any",
+                    PlayerFilter::Defending => "PlayerFilter::Defending",
+                    PlayerFilter::Triggering => "PlayerFilter::Triggering",
+                    PlayerFilter::ControllerOf(_) => "PlayerFilter::ControllerOf",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
+    fn property_variants() -> Vec<(&'static str, bool)> {
         let props = [
             (ObjProperty::Power, true),
             (ObjProperty::Toughness, true),
@@ -2791,33 +2833,84 @@ mod tests {
             (ObjProperty::BasePower, true),
             (ObjProperty::BaseToughness, true),
         ];
-        for (pr, implemented) in &props {
-            let name = match pr {
-                ObjProperty::Power => "ObjProperty::Power",
-                ObjProperty::Toughness => "ObjProperty::Toughness",
-                ObjProperty::ManaValue => "ObjProperty::ManaValue",
-                ObjProperty::Controller => "ObjProperty::Controller",
-                ObjProperty::Owner => "ObjProperty::Owner",
-                ObjProperty::Colors => "ObjProperty::Colors",
-                ObjProperty::CardTypes => "ObjProperty::CardTypes",
-                ObjProperty::Subtypes => "ObjProperty::Subtypes",
-                ObjProperty::CounterCount(_) => "ObjProperty::CounterCount",
-                ObjProperty::XValue => "ObjProperty::XValue",
-                ObjProperty::BasePower => "ObjProperty::BasePower",
-                ObjProperty::BaseToughness => "ObjProperty::BaseToughness",
-            };
-            assert_classified(name, *implemented);
-        }
+        props
+            .iter()
+            .map(|(pr, implemented)| {
+                let name = match pr {
+                    ObjProperty::Power => "ObjProperty::Power",
+                    ObjProperty::Toughness => "ObjProperty::Toughness",
+                    ObjProperty::ManaValue => "ObjProperty::ManaValue",
+                    ObjProperty::Controller => "ObjProperty::Controller",
+                    ObjProperty::Owner => "ObjProperty::Owner",
+                    ObjProperty::Colors => "ObjProperty::Colors",
+                    ObjProperty::CardTypes => "ObjProperty::CardTypes",
+                    ObjProperty::Subtypes => "ObjProperty::Subtypes",
+                    ObjProperty::CounterCount(_) => "ObjProperty::CounterCount",
+                    ObjProperty::XValue => "ObjProperty::XValue",
+                    ObjProperty::BasePower => "ObjProperty::BasePower",
+                    ObjProperty::BaseToughness => "ObjProperty::BaseToughness",
+                };
+                (name, *implemented)
+            })
+            .collect()
+    }
 
-        SEEN.with(|seen| {
-            let seen = seen.borrow();
-            for listed in UNSUPPORTED_IR_VARIANTS {
-                assert!(
-                    seen.contains(listed),
-                    "UNSUPPORTED_IR_VARIANTS lists {listed}, which no IR enum produces"
-                );
-            }
-        });
+    #[test]
+    fn every_cost_is_classified() {
+        assert_all_classified(cost_variants());
+    }
+
+    #[test]
+    fn every_trigger_is_classified() {
+        assert_all_classified(trigger_variants());
+    }
+
+    #[test]
+    fn every_event_pattern_is_classified() {
+        assert_all_classified(event_pattern_variants());
+    }
+
+    #[test]
+    fn every_attack_target_is_classified() {
+        assert_all_classified(attack_target_variants());
+    }
+
+    #[test]
+    fn every_damage_target_is_classified() {
+        assert_all_classified(damage_target_variants());
+    }
+
+    #[test]
+    fn every_player_filter_is_classified() {
+        assert_all_classified(player_filter_variants());
+    }
+
+    #[test]
+    fn every_object_property_is_classified() {
+        assert_all_classified(property_variants());
+    }
+
+    #[test]
+    fn every_unsupported_variant_is_produced_by_an_ir_enum() {
+        let seen: Vec<&str> = [
+            cost_variants(),
+            trigger_variants(),
+            event_pattern_variants(),
+            attack_target_variants(),
+            damage_target_variants(),
+            player_filter_variants(),
+            property_variants(),
+        ]
+        .concat()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+        for listed in UNSUPPORTED_IR_VARIANTS {
+            assert!(
+                seen.contains(listed),
+                "UNSUPPORTED_IR_VARIANTS lists {listed}, which no IR enum produces"
+            );
+        }
     }
 
     #[test]

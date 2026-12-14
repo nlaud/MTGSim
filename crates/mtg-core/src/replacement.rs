@@ -1,11 +1,11 @@
 use crate::catalog::TokenDef;
 use crate::combat::CombatMove;
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::decision::DecisionRequest;
 use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
-use crate::object::{GroupId, ObjectState, PlayerId, TargetChoice};
+use crate::object::{Group, GroupId, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
@@ -20,9 +20,18 @@ use mtg_ir::replacement::{
 use mtg_ir::trigger::{DamageTargetFilter, PlayerFilter, StepPattern};
 use mtg_ir::zone::ZoneKind;
 
+/// Names a replacement effect for as long as it exists. An effect that a spell or ability
+/// created keeps the id it got then. The effect of a static ability exists while its source
+/// has that ability, so its id is the source and the ability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ReplacementId {
+    Created(u64),
+    Static { source: GroupId, ability: usize },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReplacementEffectRecord {
-    pub id: u64,
+    pub id: ReplacementId,
     pub source: GroupId,
     pub source_name: String,
     pub controller: usize,
@@ -31,13 +40,33 @@ pub struct ReplacementEffectRecord {
     pub remaining_shield: Option<Qty>,
 }
 
+/// Counters a permanent enters with. They are counted as it enters, after the choices made as
+/// it enters (rule 614.12), and then changed by the effects that change their number, in the
+/// order those effects applied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnterCounters {
+    pub kind: CounterKind,
+    pub count: Value,
+    pub changes: Vec<mtg_ir::replacement::CounterModification>,
+}
+
+impl EnterCounters {
+    pub fn new(kind: CounterKind, count: Value) -> Self {
+        Self {
+            kind,
+            count,
+            changes: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingEvent {
     EntersBattlefield {
         object: GroupId,
         controller: usize,
         tapped: bool,
-        counters: Vec<(CounterKind, Qty)>,
+        counters: Vec<EnterCounters>,
         as_enters_choice: Option<AsEntersChoice>,
         chosen: Option<mtg_ir::ChosenValue>,
     },
@@ -46,6 +75,7 @@ pub enum PendingEvent {
         from: ZoneId,
         to: ZoneId,
         qty: Qty,
+        under: Option<usize>,
     },
     Draw {
         player: usize,
@@ -132,6 +162,7 @@ impl PendingEvent {
                 from,
                 to,
                 qty,
+                ..
             } => GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: *object,
@@ -220,8 +251,8 @@ pub struct PendingEnterCopy {
 pub struct PendingReplacementChoice {
     pub seat: usize,
     pub event: PendingEvent,
-    pub candidate_ids: Vec<u64>,
-    pub applied_ids: Vec<u64>,
+    pub candidate_ids: Vec<ReplacementId>,
+    pub applied_ids: Vec<ReplacementId>,
 }
 
 pub fn collect_active_replacement_effects(
@@ -232,7 +263,7 @@ pub fn collect_active_replacement_effects(
 
     for group in &game.battlefield.groups {
         let chars = game.compute_characteristics(group);
-        for (ab_index, ab) in chars.abilities.iter().enumerate() {
+        for (ab_index, ab) in chars.iter_abilities().enumerate() {
             if let Ability::Static(sa) = ab {
                 if let Some(ref repl) = sa.replacement {
                     if let Some(ref cond) = sa.condition {
@@ -242,9 +273,7 @@ pub fn collect_active_replacement_effects(
                             cond,
                             chars.controller,
                             group.id,
-                            &game.life_totals(),
-                            game.monarch,
-                            game.initiative,
+                            &game.player_facts(),
                             &game.battlefield.groups,
                             &temp_chars,
                         ) {
@@ -252,7 +281,10 @@ pub fn collect_active_replacement_effects(
                         }
                     }
                     records.push(ReplacementEffectRecord {
-                        id: STATIC_REPLACEMENT_IDS + group.id.0 * 1000 + ab_index as u64,
+                        id: ReplacementId::Static {
+                            source: group.id,
+                            ability: ab_index,
+                        },
                         source: group.id,
                         source_name: chars.name.clone(),
                         controller: chars.controller,
@@ -269,18 +301,21 @@ pub fn collect_active_replacement_effects(
 }
 
 fn replacement_granter(game: &Game, rec: &ReplacementEffectRecord) -> Option<GroupId> {
-    let index = rec.id.checked_sub(STATIC_REPLACEMENT_IDS)? % 1000;
-    let group = game.battlefield.find(rec.source)?;
+    let ReplacementId::Static { source, ability } = rec.id else {
+        return None;
+    };
+    let group = game.battlefield.find(source)?;
     game.compute_characteristics(group)
-        .ability_granter(usize::try_from(index).ok()?)
-        .filter(|granter| *granter != rec.source)
+        .ability_granter(ability)
+        .filter(|granter| *granter != source)
 }
 
 fn replacement_copy_link(game: &Game, rec: &ReplacementEffectRecord) -> Option<u64> {
-    let index = rec.id.checked_sub(STATIC_REPLACEMENT_IDS)? % 1000;
-    let group = game.battlefield.find(rec.source)?;
-    game.compute_characteristics(group)
-        .ability_copy(usize::try_from(index).ok()?)
+    let ReplacementId::Static { source, ability } = rec.id else {
+        return None;
+    };
+    let group = game.battlefield.find(source)?;
+    game.compute_characteristics(group).ability_copy(ability)
 }
 
 pub(crate) fn replacement_copies(game: &Game, rec: &ReplacementEffectRecord) -> usize {
@@ -308,18 +343,27 @@ pub(crate) fn replacement_copies(game: &Game, rec: &ReplacementEffectRecord) -> 
             | ReplacementKind::ManaProduction { .. } => true,
             _ => false,
         };
-    if !stacks || rec.id < STATIC_REPLACEMENT_IDS {
-        return 1;
+    let ability_copies = match rec.id {
+        ReplacementId::Static { source, ability } => game
+            .battlefield
+            .find(source)
+            .map_or(1, |g| {
+                game.compute_characteristics(g).ability_copies(ability)
+            })
+            .max(1) as usize,
+        ReplacementId::Created(_) => 1,
+    };
+    if !stacks || matches!(rec.id, ReplacementId::Created(_)) {
+        return ability_copies.min(MAX_REPLACEMENT_COPIES);
     }
     game.battlefield
         .find(rec.source)
         .map_or(1, |g| g.copies() as usize)
+        .saturating_mul(ability_copies)
         .min(MAX_REPLACEMENT_COPIES)
 }
 
 const MAX_REPLACEMENT_COPIES: usize = 1024;
-
-const STATIC_REPLACEMENT_IDS: u64 = 10_000_000;
 
 pub fn is_damage_prevention_disabled(game: &Game) -> bool {
     let active = collect_active_replacement_effects(game, None);
@@ -352,6 +396,35 @@ fn replacement_condition_holds(
     }
 }
 
+/// A self-replacement effect watches only its own source (rule 614.15). Any other effect
+/// watches the objects its filter names, except its own source.
+fn watches_object(
+    rec: &ReplacementEffectRecord,
+    object: GroupId,
+    matches_filter: impl FnOnce() -> bool,
+) -> bool {
+    if rec.effect.is_self {
+        object == rec.source
+    } else {
+        object != rec.source && matches_filter()
+    }
+}
+
+/// Whether a permanent that is entering under `controller` matches the filter of an effect.
+fn entering_matches(
+    game: &Game,
+    rec: &ReplacementEffectRecord,
+    object: GroupId,
+    controller: usize,
+    filter: &Filter,
+) -> bool {
+    game.battlefield.find(object).is_some_and(|g| {
+        let mut chars = game.compute_characteristics(g);
+        chars.controller = controller;
+        game.chars_match(&chars, g, filter, rec.source, rec.controller)
+    })
+}
+
 pub fn replacement_applies_to_event(
     game: &Game,
     rec: &ReplacementEffectRecord,
@@ -368,45 +441,21 @@ pub fn replacement_applies_to_event(
             PendingEvent::EntersBattlefield {
                 object, controller, ..
             },
-        ) => {
-            if rec.effect.is_self {
-                *object == rec.source
-            } else if *object == rec.source {
-                false
-            } else if let Some(f) = filter {
-                if let Some(g) = game.battlefield.find(*object) {
-                    let mut chars = game.compute_characteristics(g);
-                    chars.controller = *controller;
-                    game.chars_match(&chars, g, f, rec.source, rec.controller)
-                } else {
-                    false
-                }
-            } else {
-                true
-            }
-        }
+        ) => watches_object(rec, *object, || {
+            filter
+                .as_ref()
+                .is_none_or(|f| entering_matches(game, rec, *object, *controller, f))
+        }),
         (
             ReplacementKind::EntersWithCounters { filter, .. },
             PendingEvent::EntersBattlefield {
                 object, controller, ..
             },
-        ) => {
-            if rec.effect.is_self {
-                *object == rec.source
-            } else if *object == rec.source {
-                false
-            } else if let Some(f) = filter {
-                if let Some(g) = game.battlefield.find(*object) {
-                    let mut chars = game.compute_characteristics(g);
-                    chars.controller = *controller;
-                    game.chars_match(&chars, g, f, rec.source, rec.controller)
-                } else {
-                    false
-                }
-            } else {
-                true
-            }
-        }
+        ) => watches_object(rec, *object, || {
+            filter
+                .as_ref()
+                .is_none_or(|f| entering_matches(game, rec, *object, *controller, f))
+        }),
         (
             ReplacementKind::EntersUnderControl { filter, from },
             PendingEvent::EntersBattlefield {
@@ -416,14 +465,9 @@ pub fn replacement_applies_to_event(
             if !player_matches(rec.controller, from, *controller) {
                 return false;
             }
-            match filter {
-                Some(f) => game.battlefield.find(*object).is_some_and(|g| {
-                    let mut chars = game.compute_characteristics(g);
-                    chars.controller = *controller;
-                    game.chars_match(&chars, g, f, rec.source, rec.controller)
-                }),
-                None => true,
-            }
+            filter
+                .as_ref()
+                .is_none_or(|f| entering_matches(game, rec, *object, *controller, f))
         }
         (
             ReplacementKind::AsEntersChoose { .. },
@@ -451,24 +495,20 @@ pub fn replacement_applies_to_event(
             if ev_to.kind() != *to {
                 return false;
             }
-            if rec.effect.is_self {
-                *object == rec.source
-            } else if *object == rec.source {
-                false
-            } else if let Some(f) = filter {
-                if let Some(g) = game.battlefield.find(*object) {
-                    game.matches_static_ability_filter(g, f, rec.source, rec.controller)
-                } else if let Some(snap) = game
-                    .snapshot_object(*object, *ev_from)
-                    .or_else(|| game.lki.get(*object).cloned())
-                {
-                    game.snapshot_matches_filter(&snap, f, rec.source, rec.controller)
-                } else {
-                    false
-                }
-            } else {
-                true
-            }
+            watches_object(rec, *object, || {
+                filter.as_ref().is_none_or(|f| {
+                    if let Some(g) = game.battlefield.find(*object) {
+                        game.matches_static_ability_filter(g, f, rec.source, rec.controller)
+                    } else if let Some(snap) = game
+                        .snapshot_object(*object, *ev_from)
+                        .or_else(|| game.lki.get(*object).cloned())
+                    {
+                        game.snapshot_matches_filter(&snap, f, rec.source, rec.controller)
+                    } else {
+                        false
+                    }
+                })
+            })
         }
         (
             ReplacementKind::Draw { player, step, .. },
@@ -629,9 +669,9 @@ pub fn replacement_applies_to_event(
             tapped.is_positive()
                 && player_matches(rec.controller, player, *seat)
                 && filter.as_ref().is_none_or(|f| {
-                    game.battlefield
-                        .find(*source)
-                        .is_some_and(|g| game.state_matches_filter(&g.state, f, rec.controller))
+                    game.battlefield.find(*source).is_some_and(|g| {
+                        game.state_matches_filter(&g.state, f, Some(rec.source), rec.controller)
+                    })
                 })
         }
         _ => false,
@@ -724,42 +764,25 @@ fn enter_tier(rec: &ReplacementEffectRecord) -> u8 {
     }
 }
 
-pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut PendingEvent) {
+pub fn apply_replacement_to_event(
+    game: &mut Game,
+    rec_id: ReplacementId,
+    event: &mut PendingEvent,
+) {
     let active = collect_active_replacement_effects(game, None);
     let Some(rec) = active.into_iter().find(|r| r.id == rec_id) else {
         return;
     };
 
-    if let (
-        ReplacementKind::LifeGain {
-            modification: LifeGainModification::DrawThatMany,
-            ..
-        },
-        PendingEvent::LifeGain { player, amount },
-    ) = (&rec.effect.kind, &*event)
-    {
-        let draw = PendingEvent::Draw {
-            player: *player,
-            count: amount.to_usize().unwrap_or(0),
-            step: None,
-            action: None,
-        };
-        *event = draw;
-        return;
-    }
-
-    match (&rec.effect.kind, event) {
+    match (&rec.effect.kind, &mut *event) {
         (ReplacementKind::EntersTapped { .. }, PendingEvent::EntersBattlefield { tapped, .. }) => {
             *tapped = true;
         }
         (
             ReplacementKind::EntersWithCounters { counter, count, .. },
-            PendingEvent::EntersBattlefield {
-                counters, object, ..
-            },
+            PendingEvent::EntersBattlefield { counters, .. },
         ) => {
-            let val = game.eval_enters_count(count, *object);
-            counters.push((*counter, val));
+            counters.push(EnterCounters::new(*counter, count.clone()));
         }
         (
             ReplacementKind::AsEntersChoose { choice },
@@ -775,7 +798,6 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
         ) => {
             *controller = rec.controller;
         }
-        (ReplacementKind::EntersAsCopy { .. }, PendingEvent::EntersBattlefield { .. }) => {}
         (
             ReplacementKind::ZoneChange {
                 replacement_to,
@@ -815,7 +837,7 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 let grant = replacement_granter(game, &rec);
                 let copy = replacement_copy_link(game, &rec);
                 let source = game
-                    .pin(ZoneId::Battlefield, rec.source)
+                    .split_and_pin_one(ZoneId::Battlefield, rec.source)
                     .unwrap_or(rec.source);
                 let link = crate::object::ExileLink {
                     source,
@@ -967,8 +989,8 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
             ReplacementKind::Counters { modification, .. },
             PendingEvent::EntersBattlefield { counters, .. },
         ) => {
-            for (_, n) in counters.iter_mut() {
-                *n = change_counter_count(n, *modification);
+            for entering in counters.iter_mut() {
+                entering.changes.push(*modification);
             }
         }
         (
@@ -981,21 +1003,30 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
             }
             *snow = snow.clone() * times;
         }
-        (ReplacementKind::LifeGain { modification, .. }, PendingEvent::LifeGain { amount, .. }) => {
-            match modification {
-                LifeGainModification::Add(val) => {
-                    let add_amt = match val {
-                        Value::Fixed(q) => q.clone(),
-                        _ => Qty::from(game.eval_board_value(val, rec.controller, rec.source)),
-                    };
-                    *amount = amount.clone() + add_amt;
-                }
-                LifeGainModification::Double => {
-                    *amount = amount.clone() * Qty::from(2);
-                }
-                LifeGainModification::DrawThatMany => {}
+        (
+            ReplacementKind::LifeGain { modification, .. },
+            PendingEvent::LifeGain { player, amount },
+        ) => match modification {
+            LifeGainModification::Add(val) => {
+                let add_amt = match val {
+                    Value::Fixed(q) => q.clone(),
+                    _ => Qty::from(game.eval_board_value(val, rec.controller, rec.source)),
+                };
+                *amount = amount.clone() + add_amt;
             }
-        }
+            LifeGainModification::Double => {
+                *amount = amount.clone() * Qty::from(2);
+            }
+            LifeGainModification::DrawThatMany => {
+                let draw = PendingEvent::Draw {
+                    player: *player,
+                    count: amount.to_usize().unwrap_or(0),
+                    step: None,
+                    action: None,
+                };
+                *event = draw;
+            }
+        },
         _ => {}
     }
 }
@@ -1003,7 +1034,7 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
 pub fn apply_replacement_chain(
     game: &mut Game,
     mut event: PendingEvent,
-    mut applied_ids: Vec<u64>,
+    mut applied_ids: Vec<ReplacementId>,
 ) -> Result<PendingEvent, Box<PendingReplacementChoice>> {
     loop {
         let active = collect_active_replacement_effects(game, None);
@@ -1082,7 +1113,6 @@ impl Game {
             .map(|&cid| {
                 let rec = active.iter().find(|r| r.id == cid);
                 crate::decision::ReplacementOption {
-                    effect_id: cid,
                     description: rec
                         .map(|r| describe_replacement(&r.effect.kind))
                         .unwrap_or_default(),
@@ -1178,11 +1208,11 @@ impl Game {
         }
         let event = self.astrotorium_redirect(event);
         if let Some(event) = self.intercept_commander_zone_change(event) {
-            self.execute_final_event_inner(event);
+            self.execute_event_after_command_zone_choice(event);
         }
     }
 
-    pub(crate) fn execute_final_event_inner(&mut self, event: PendingEvent) {
+    pub(crate) fn execute_event_after_command_zone_choice(&mut self, event: PendingEvent) {
         match event {
             PendingEvent::EntersBattlefield {
                 object,
@@ -1219,10 +1249,15 @@ impl Game {
                 }
                 self.note_entering_aura(object);
                 self.sync_static_copy_effects();
-                for (counter_kind, count) in counters {
+                for entering in counters {
+                    let counter_kind = entering.kind;
                     if self.permanent_blocks_counters(object, counter_kind) {
                         continue;
                     }
+                    let count = entering.changes.iter().fold(
+                        self.eval_enters_count(&entering.count, object),
+                        |n, change| change_counter_count(&n, *change),
+                    );
                     let count =
                         &count * &Qty::from(self.counters_put_factor(controller, counter_kind));
                     self.modify_battlefield_state(object, &pile, |state| {
@@ -1244,6 +1279,7 @@ impl Game {
                 }
             }
             PendingEvent::ZoneChange {
+                under,
                 object,
                 from,
                 to,
@@ -1256,16 +1292,13 @@ impl Game {
                         let g = self.battlefield.split_off(object, &qty, new_split_id);
                         if let Some(split) = &g {
                             mover = split.id;
-                            self.lki.record_split(object, mover);
+                            self.lki.copy_snapshot_to_split(object, mover);
                             self.bump_characteristics_generation();
                             self.move_combat_members(object, CombatMove::Left(new_split_id), &qty);
                         }
                         g
                     }
-                    ZoneId::Stack => {
-                        let pos = self.stack.runs.iter().position(|r| r.id == object);
-                        pos.map(|i| self.stack.runs.remove(i))
-                    }
+                    ZoneId::Stack => self.stack.remove_group(object),
                     ZoneId::Hand(s) => {
                         let new_split_id = self.gen_group_id();
                         self.players[s].hand.split_off(object, &qty, new_split_id)
@@ -1341,47 +1374,46 @@ impl Game {
                     let mut saga_entered: Option<GroupId> = None;
                     match to {
                         ZoneId::Exile => {
-                            if !merged_components.is_empty() {
-                                group.state.timestamp = crate::object::Stamp(self.gen_timestamp());
-                            }
                             let exile_gid = self.gen_group_id();
                             group.state.held_by = self.exile_hold;
+                            let mut exiled = Group::new(exile_gid, group.qty, group.state);
+                            if !merged_components.is_empty() {
+                                exiled = exiled
+                                    .with_timestamp(crate::object::Stamp(self.gen_timestamp()));
+                            }
                             landed =
-                                Some(self.exile.insert(group.state, group.qty, false, exile_gid));
+                                Some(self.exile.insert_group(exiled, crate::PilePin::Unpinned));
                         }
                         ZoneId::Command => {
                             let command_gid = self.gen_group_id();
                             landed = Some(self.command.insert(
                                 group.state,
                                 group.qty,
-                                false,
+                                crate::PilePin::Unpinned,
                                 command_gid,
                             ));
                         }
                         ZoneId::Graveyard(owner) => {
                             self.note_graveyard_entry(owner, &group.state, &group.qty);
                             self.players[owner].graveyard.push_top(group);
-                            landed = self.players[owner].graveyard.runs.first().map(|r| r.id);
+                            landed = self.players[owner].graveyard.top().map(|r| r.id);
                         }
                         ZoneId::Hand(owner) => {
                             let new_gid = self.gen_group_id();
                             landed = Some(self.players[owner].hand.insert(
                                 group.state,
                                 group.qty,
-                                false,
+                                crate::PilePin::Unpinned,
                                 new_gid,
                             ));
                         }
                         ZoneId::Library(owner) => {
                             self.players[owner].library.push_top(group);
-                            landed = self.players[owner].library.runs.first().map(|r| r.id);
+                            landed = self.players[owner].library.top().map(|r| r.id);
                         }
                         ZoneId::Battlefield => {
-                            if let Some(seat) = self.entering_controller.take() {
+                            if let Some(seat) = under {
                                 group.state.controller = crate::object::PlayerId(seat);
-                            }
-                            if let Some(c) = self.entering_controller.take() {
-                                group.state.controller = crate::object::PlayerId(c);
                             }
                             let ctrl = group.state.controller.0;
                             let cannot_enter = from != ZoneId::Stack
@@ -1392,7 +1424,7 @@ impl Game {
                                         self.battlefield.insert(
                                             group.state,
                                             group.qty,
-                                            false,
+                                            crate::PilePin::Unpinned,
                                             object,
                                         );
                                     }
@@ -1403,7 +1435,7 @@ impl Game {
                                         self.players[s].hand.insert(
                                             group.state,
                                             group.qty,
-                                            false,
+                                            crate::PilePin::Unpinned,
                                             object,
                                         );
                                     }
@@ -1414,10 +1446,20 @@ impl Game {
                                         self.players[s].library.push_top(group);
                                     }
                                     ZoneId::Exile => {
-                                        self.exile.insert(group.state, group.qty, false, object);
+                                        self.exile.insert(
+                                            group.state,
+                                            group.qty,
+                                            crate::PilePin::Unpinned,
+                                            object,
+                                        );
                                     }
                                     ZoneId::Command => {
-                                        self.command.insert(group.state, group.qty, false, object);
+                                        self.command.insert(
+                                            group.state,
+                                            group.qty,
+                                            crate::PilePin::Unpinned,
+                                            object,
+                                        );
                                     }
                                 }
                                 return;
@@ -1426,9 +1468,12 @@ impl Game {
                             group.state.tapped = false;
                             let is_saga = self.prepare_entering_state(&mut group.state, ctrl);
                             let new_gid = self.gen_group_id();
-                            let actual_gid =
-                                self.battlefield
-                                    .insert(group.state, group.qty, false, new_gid);
+                            let actual_gid = self.battlefield.insert(
+                                group.state,
+                                group.qty,
+                                crate::PilePin::Unpinned,
+                                new_gid,
+                            );
                             self.bump_characteristics_generation();
                             landed = Some(actual_gid);
                             self.apply_enters_battlefield_replacements(actual_gid, ctrl);
@@ -1492,7 +1537,8 @@ impl Game {
                     self.next_group_id = next_gid;
                     for g in cards {
                         let gid = self.gen_group_id();
-                        self.exile.insert(g.state, g.qty, false, gid);
+                        self.exile
+                            .insert(g.state, g.qty, crate::PilePin::Unpinned, gid);
                     }
                 }
             },
@@ -1610,7 +1656,9 @@ impl Game {
                     state.counters.insert(CounterKind::Lore, Qty::ONE);
                 }
                 let gid = self.gen_group_id();
-                let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
+                let actual_gid =
+                    self.battlefield
+                        .insert(state, qty.clone(), crate::PilePin::Unpinned, gid);
                 self.bump_characteristics_generation();
                 self.apply_enters_battlefield_replacements(actual_gid, seat);
                 self.log_events.push(LogEvent::CreateTokens {
@@ -1865,6 +1913,13 @@ impl Game {
         self.continue_enters(ev);
     }
 
+    pub(crate) fn enter_together(&mut self, moves: impl FnOnce(&mut Self)) {
+        self.enter_hold = true;
+        moves(self);
+        self.enter_hold = false;
+        self.resume_entering();
+    }
+
     pub(crate) fn resume_entering(&mut self) {
         while self.pending_enter_copy.is_none() && !self.enter_hold && !self.enter_queue.is_empty()
         {
@@ -1942,6 +1997,7 @@ impl Game {
                 self.replacement_exiles.push((id, link));
             }
             self.apply_and_execute_event(PendingEvent::ZoneChange {
+                under: None,
                 object: id,
                 from: ZoneId::Graveyard(controller),
                 to: ZoneId::Exile,
@@ -2021,11 +2077,10 @@ impl Game {
         {
             let options: Vec<GroupId> = self.players[controller]
                 .graveyard
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| {
                     matches!(g.state.kind, crate::ObjectKind::Card(_))
-                        && self.state_matches_filter(&g.state, filter, controller)
+                        && self.state_matches_filter(&g.state, filter, Some(gid), controller)
                 })
                 .map(|g| g.id)
                 .collect();
@@ -2200,7 +2255,7 @@ impl Game {
                 values: Box::new(copiable),
                 exceptions,
             },
-            filter: None,
+            filter: EffectFilter::AppliedObjects,
             condition: None,
         });
         if let Some(art) = art {
@@ -2353,13 +2408,9 @@ impl Game {
             } => Some((*object, *controller)),
             _ => None,
         };
-        if let PendingEvent::EntersBattlefield {
-            counters, object, ..
-        } = &mut ev
-        {
+        if let PendingEvent::EntersBattlefield { counters, .. } = &mut ev {
             for (counter, count) in held {
-                let qty = self.eval_enters_count(&count, *object);
-                counters.push((counter, qty));
+                counters.push(EnterCounters::new(counter, count));
             }
         }
         if choice.is_some()
@@ -2478,8 +2529,7 @@ impl Game {
         let mut options = Vec::new();
         let candidates = self.battlefield.groups.iter().chain(
             self.stack
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| !matches!(g.state.kind, crate::object::ObjectKind::Ability(_))),
         );
         for group in candidates {
@@ -2496,7 +2546,7 @@ impl Game {
         }
         if filter.is_none() {
             let mut gone = Vec::new();
-            for group in &self.stack.runs {
+            for group in self.stack.iter_top_to_bottom() {
                 let crate::object::ObjectKind::Ability(ability) = &group.state.kind else {
                     continue;
                 };
@@ -2539,8 +2589,10 @@ impl Game {
             Some(crate::object::ObjectKind::Ability(ability)) => ability.source_group_id,
             _ => source,
         };
-        if let Some(shield) = res.context.pending_shield.take() {
-            let source = self.pin(ZoneId::Battlefield, source).unwrap_or(source);
+        if let Some(shield) = res.context.take_shield() {
+            let source = self
+                .split_and_pin_one(ZoneId::Battlefield, source)
+                .unwrap_or(source);
             let id = self.gen_replacement_id();
             let single_use = shield.amount.is_none();
             self.add_replacement_effect(ReplacementEffectRecord {

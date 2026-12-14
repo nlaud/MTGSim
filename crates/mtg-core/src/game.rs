@@ -26,6 +26,26 @@ pub enum GameStage {
     Over(GameOver),
 }
 
+pub(crate) enum DecisionOutcome {
+    ClearAnsweredIfUnchanged,
+    Handled,
+    Ask(DecisionRequest),
+    Clear,
+}
+
+fn clear_answered_if_unchanged(
+    result: Result<(), DecisionError>,
+) -> Result<DecisionOutcome, DecisionError> {
+    result.map(|()| DecisionOutcome::ClearAnsweredIfUnchanged)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArrivedLands {
+    pub card_id: String,
+    pub seat: usize,
+    pub not_yet_creatures: Qty,
+}
+
 #[derive(Clone, Debug)]
 pub struct PendingActivation {
     pub source_group_id: GroupId,
@@ -300,7 +320,7 @@ pub struct Game {
     pub step: Step,
     pub consecutive_passes: usize,
     pub lands_played_this_turn: usize,
-    pub lands_arrived_this_turn: Vec<(String, usize, Qty)>,
+    pub lands_arrived_this_turn: Vec<ArrivedLands>,
     pub has_drawn_this_turn: bool,
     pub has_discarded_in_cleanup: bool,
     pub cleanup_priority: bool,
@@ -364,8 +384,11 @@ pub struct Game {
     /// effect that moves several at once has left its old zone before any choice is asked
     /// (rule 614.13a).
     pub enter_hold: bool,
-    pub shield_sources: Vec<(u64, crate::replacement::ShieldSource)>,
-    pub shield_targets: Vec<(u64, GroupId)>,
+    pub shield_sources: Vec<(
+        crate::replacement::ReplacementId,
+        crate::replacement::ShieldSource,
+    )>,
+    pub shield_targets: Vec<(crate::replacement::ReplacementId, GroupId)>,
     pub day_night: Option<crate::day_night::DayNight>,
     pub monarch: Option<usize>,
     pub initiative: Option<usize>,
@@ -379,7 +402,6 @@ pub struct Game {
     pub pending_mutate: Option<GroupId>,
     pub pending_arrangements: Vec<crate::mutate::Arrangement>,
     pub pending_sticker_keepers: Vec<crate::stickers::StickerKeeper>,
-    pub(crate) entering_controller: Option<usize>,
     pub last_turn_spells: usize,
     pub pending_sticker: Option<crate::stickers::PendingSticker>,
     pub copy_art: Vec<(EffectId, crate::copy::ArtSource)>,
@@ -409,7 +431,7 @@ pub struct Game {
     pub activation_discard: Option<Vec<GroupId>>,
     pub last_created_token: Option<GroupId>,
     pub pending_optional: Option<GroupId>,
-    pub optional_accepted: Option<GroupId>,
+    pub(crate) legend_moves_left: Vec<(GroupId, Qty)>,
     pub pending_apnap_discard: Option<crate::resolution::PendingApnapDiscard>,
     pub pending_resolution_cast: Option<(usize, GroupId, bool)>,
     pub pending_after_color: Option<Box<DecisionRequest>>,
@@ -421,6 +443,7 @@ pub struct Game {
         Vec<mtg_ir::effect::Effect>,
     )>,
     pub log_events: Vec<LogEvent>,
+    pub(crate) eliminations: crate::game_end::EliminationOrder,
 }
 
 pub use crate::combat::CombatMove;
@@ -528,7 +551,6 @@ impl Clone for Game {
             pending_mutate: self.pending_mutate,
             pending_arrangements: self.pending_arrangements.clone(),
             pending_sticker_keepers: self.pending_sticker_keepers.clone(),
-            entering_controller: self.entering_controller,
             last_turn_spells: self.last_turn_spells,
             pending_sticker: self.pending_sticker.clone(),
             copy_art: self.copy_art.clone(),
@@ -554,7 +576,7 @@ impl Clone for Game {
             activation_discard: self.activation_discard.clone(),
             last_created_token: self.last_created_token,
             pending_optional: self.pending_optional,
-            optional_accepted: self.optional_accepted,
+            legend_moves_left: self.legend_moves_left.clone(),
             pending_apnap_discard: self.pending_apnap_discard.clone(),
             pending_resolution_cast: self.pending_resolution_cast,
             pending_after_color: self.pending_after_color.clone(),
@@ -562,6 +584,7 @@ impl Clone for Game {
             color_choice_restriction: self.color_choice_restriction.clone(),
             pending_mana_effects: self.pending_mana_effects.clone(),
             log_events: self.log_events.clone(),
+            eliminations: self.eliminations.clone(),
         }
     }
 }
@@ -581,7 +604,7 @@ impl Game {
         }
 
         if std::mem::take(&mut config.random_seating) {
-            let mut seating = Rng::seed_from_u64(seed.rotate_left(32) ^ 0x5ea7);
+            let mut seating = Rng::seating_from_game_seed(seed);
             for i in (1..player_count).rev() {
                 let j = seating.next_bounded((i + 1) as u64) as usize;
                 seat_decks.swap(i, j);
@@ -600,12 +623,12 @@ impl Game {
                 .sideboard
                 .iter()
                 .cloned()
-                .partition(|id| catalog.get(id).is_some_and(|d| d.is_dungeon()));
+                .partition(|id| catalog.peek(id).is_some_and(|d| d.is_dungeon()));
 
             let mut attractions = Vec::new();
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
             for card_id in deck {
-                if catalog.get(card_id).is_some_and(|d| d.is_attraction()) {
+                if catalog.peek(card_id).is_some_and(|d| d.is_attraction()) {
                     attractions.push(ObjectState::new_card(card_id.clone(), PlayerId(seat)));
                     continue;
                 }
@@ -649,7 +672,9 @@ impl Game {
             for group in drawn {
                 let gid = GroupId(next_group_id);
                 next_group_id += 1;
-                player.hand.insert(group.state, group.qty, false, gid);
+                player
+                    .hand
+                    .insert(group.state, group.qty, crate::PilePin::Unpinned, gid);
             }
         }
 
@@ -757,7 +782,6 @@ impl Game {
             pending_mutate: None,
             pending_arrangements: Vec::new(),
             pending_sticker_keepers: Vec::new(),
-            entering_controller: None,
             last_turn_spells: 0,
             pending_sticker: None,
             copy_art: Vec::new(),
@@ -783,7 +807,7 @@ impl Game {
             activation_discard: None,
             last_created_token: None,
             pending_optional: None,
-            optional_accepted: None,
+            legend_moves_left: Vec::new(),
             pending_apnap_discard: None,
             pending_resolution_cast: None,
             pending_after_color: None,
@@ -791,6 +815,7 @@ impl Game {
             color_choice_restriction: None,
             pending_mana_effects: None,
             log_events: Vec::new(),
+            eliminations: crate::game_end::EliminationOrder::new(player_count),
         };
 
         game.place_commanders(&seat_decks);
@@ -846,6 +871,13 @@ impl Game {
         ts
     }
 
+    pub(crate) fn as_one_simultaneous_change(&mut self, change: impl FnOnce(&mut Self)) {
+        let outer = std::mem::replace(&mut self.stamping_held, true);
+        change(self);
+        self.stamping_held = outer;
+        self.bump_characteristics_generation();
+    }
+
     pub fn bump_characteristics_generation(&mut self) {
         if !self.stamping_held {
             self.stamp_new_permanents();
@@ -867,7 +899,7 @@ impl Game {
             .groups
             .iter()
             .enumerate()
-            .filter(|(_, g)| g.state.timestamp.0 == 0)
+            .filter(|(_, g)| g.timestamps.object.is_unstamped())
             .map(|(i, g)| {
                 let owner = self.effective_controller(g);
                 ((owner + players - active % players) % players, i)
@@ -876,22 +908,30 @@ impl Game {
         fresh.sort();
         for (_, index) in fresh {
             let stamp = self.gen_timestamp();
-            self.battlefield.groups[index].state.timestamp = crate::object::Stamp(stamp);
+            self.battlefield.groups[index].timestamps.object = crate::object::Stamp(stamp);
         }
         self.stamp_marks();
     }
 
+    pub(crate) fn await_new_timestamp(&mut self, gid: GroupId) {
+        if let Some(group) = self.battlefield.find_mut(gid) {
+            group.timestamps.await_new();
+            self.bump_characteristics_generation();
+        }
+    }
+
     fn stamp_marks(&mut self) {
         for index in 0..self.battlefield.groups.len() {
-            let state = &self.battlefield.groups[index].state;
+            let group = &self.battlefield.groups[index];
             // A new sticker, or one on an object that has received a newer timestamp, gets one
             // right after it. The stickers keep their order, a new one last.
-            let object = state.timestamp.0;
-            let mut stale: Vec<(u64, usize)> = state
+            let object = group.timestamps.object.0;
+            let mut stale: Vec<(u64, usize)> = group
+                .state
                 .stickers
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| s.stamp.0 == 0 || s.stamp.0 < object)
+                .filter(|(_, s)| s.stamp.is_unstamped() || s.stamp.0 < object)
                 .map(|(i, s)| (s.stamp.0.checked_sub(1).unwrap_or(u64::MAX), i))
                 .collect();
             stale.sort_unstable();
@@ -903,11 +943,12 @@ impl Game {
 
             // A counter put on an object that has some of its kind gives all of them the
             // timestamp of the new one. Removing counters changes no timestamp.
-            let state = &self.battlefield.groups[index].state;
-            if state.counters.is_empty() && state.counter_stamps.0.is_empty() {
+            let group = &self.battlefield.groups[index];
+            if group.state.counters.is_empty() && group.timestamps.counters.is_empty() {
                 continue;
             }
-            let now: Vec<_> = state
+            let now: Vec<_> = group
+                .state
                 .counters
                 .iter()
                 .filter_map(|(kind, count)| match kind {
@@ -917,14 +958,19 @@ impl Game {
                 .collect();
             let mut stamps = Vec::with_capacity(now.len());
             for (kw, count) in now {
-                let old = self.battlefield.groups[index].state.counter_stamps.get(kw);
-                let stamp = match old {
-                    Some((had, stamp)) if count <= had => stamp,
-                    _ => self.gen_timestamp(),
-                };
-                stamps.push((kw, count, stamp));
+                let old = self.battlefield.groups[index]
+                    .timestamps
+                    .counter(kw)
+                    .filter(|old| count <= old.count)
+                    .map(|old| old.stamp);
+                let stamp = old.unwrap_or_else(|| self.gen_timestamp());
+                stamps.push(crate::object::CounterStamp {
+                    keyword: kw,
+                    count,
+                    stamp,
+                });
             }
-            self.battlefield.groups[index].state.counter_stamps.0 = stamps;
+            self.battlefield.groups[index].timestamps.counters = stamps;
         }
     }
 
@@ -933,10 +979,10 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    pub fn gen_replacement_id(&mut self) -> u64 {
+    pub fn gen_replacement_id(&mut self) -> crate::replacement::ReplacementId {
         let id = self.next_replacement_id;
         self.next_replacement_id += 1;
-        id
+        crate::replacement::ReplacementId::Created(id)
     }
 
     pub fn add_replacement_effect(&mut self, rec: crate::replacement::ReplacementEffectRecord) {
@@ -971,19 +1017,17 @@ impl Game {
                 .players
                 .iter()
                 .map(|p| {
-                    p.graveyard.runs.first().map(|g| {
+                    p.graveyard.top().map(|g| {
                         ComputedCharacteristics::from_base(&g.state, self.catalog.as_ref())
                     })
                 })
                 .collect();
-            let all = crate::layers::compute_battlefield_characteristics_with(
+            let all = crate::layers::compute_battlefield_characteristics_seeing_graveyard_tops(
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
-                &self.life_totals(),
                 &tops,
-                self.monarch,
-                self.initiative,
+                &self.player_facts(),
             );
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
@@ -1004,9 +1048,7 @@ impl Game {
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
-                &self.life_totals(),
-                self.monarch,
-                self.initiative,
+                &self.player_facts(),
             ))
         }
     }
@@ -1018,6 +1060,15 @@ impl Game {
                 .iter()
                 .zip(life)
                 .all(|(p, l)| p.life.to_i64().unwrap_or(0) == *l)
+    }
+
+    pub fn player_facts(&self) -> crate::layers::PlayerFacts<'_> {
+        crate::layers::PlayerFacts {
+            life: self.life_totals(),
+            monarch: self.monarch,
+            initiative: self.initiative,
+            attacked_this_turn: &self.attacked_this_turn,
+        }
     }
 
     pub fn life_totals(&self) -> Vec<i64> {
@@ -1044,7 +1095,7 @@ impl Game {
     /// sets them, then the abilities effects grant it, and none after it loses all abilities
     /// (rules 613.1a, 613.1f). An activated ability is named by its index in this list.
     pub fn abilities_in_play(&self, group: &Group) -> Vec<Ability> {
-        self.compute_characteristics(group).abilities
+        self.compute_characteristics(group).into_abilities()
     }
 
     /// The state of a permanent as it is in play, with the player who controls it now: an
@@ -1124,10 +1175,12 @@ impl Game {
 
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
         match kind {
-            ObjectKind::Card(id) => self.catalog.get(id),
-            ObjectKind::Token(t) if t.room.is_some() => {
-                t.room.as_ref().and_then(|id| self.catalog.get(id))
-            }
+            ObjectKind::Card(id) => self.catalog.peek(id).cloned(),
+            ObjectKind::Token(t) if t.room.is_some() => t
+                .room
+                .as_ref()
+                .and_then(|id| self.catalog.peek(id))
+                .cloned(),
             ObjectKind::Token(t) => {
                 let face = mtg_ir::CardFace {
                     name: t.name.clone(),
@@ -1145,7 +1198,7 @@ impl Game {
             }
             ObjectKind::Ability(ab) => {
                 if let Some(ref card_id) = ab.source_card_id {
-                    self.catalog.get(card_id)
+                    self.catalog.peek(card_id).cloned()
                 } else {
                     None
                 }
@@ -1167,7 +1220,18 @@ impl Game {
         }
     }
 
+    pub fn placements(&self) -> Vec<u8> {
+        self.eliminations.placements()
+    }
+
     pub fn advance(&mut self) -> DecisionRequest {
+        let req = self.advance_step_loop();
+        self.pending_request = Some(req.clone());
+        self.eliminations.observe_players(&self.players);
+        req
+    }
+
+    fn advance_step_loop(&mut self) -> DecisionRequest {
         if let Some(ref req) = self.pending_request {
             return req.clone();
         }
@@ -1177,9 +1241,7 @@ impl Game {
         }
 
         if let GameStage::Over(ref go) = self.stage {
-            let req = DecisionRequest::GameOver(go.clone());
-            self.pending_request = Some(req.clone());
-            return req;
+            return DecisionRequest::GameOver(go.clone());
         }
 
         if self.pending_restart.is_some() {
@@ -1187,7 +1249,6 @@ impl Game {
         }
 
         if let Some(req) = self.advance_arrangements() {
-            self.pending_request = Some(req.clone());
             return req;
         }
 
@@ -1249,12 +1310,9 @@ impl Game {
             return req.clone();
         }
         if let Some(req) = self.process_pending_triggers_apnap() {
-            self.pending_request = Some(req.clone());
             return req;
         }
-        let req = self.priority_request(seat);
-        self.pending_request = Some(req.clone());
-        req
+        self.priority_request(seat)
     }
 
     pub fn next_alive(&self, seat: usize) -> usize {
@@ -1285,13 +1343,21 @@ impl Game {
         });
     }
 
-    pub fn pin(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
+    pub fn is_over(&self) -> bool {
+        matches!(self.stage, GameStage::Over(_))
+    }
+
+    pub fn split_and_pin_one(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
         let new_id = self.gen_group_id();
         let pinned = match zone {
-            ZoneId::Battlefield => self.battlefield.pin(group_id, new_id),
-            ZoneId::Exile => self.exile.pin(group_id, new_id),
-            ZoneId::Command => self.command.pin(group_id, new_id),
-            ZoneId::Hand(s) => self.players.get_mut(s)?.hand.pin(group_id, new_id),
+            ZoneId::Battlefield => self.battlefield.split_and_pin_one(group_id, new_id),
+            ZoneId::Exile => self.exile.split_and_pin_one(group_id, new_id),
+            ZoneId::Command => self.command.split_and_pin_one(group_id, new_id),
+            ZoneId::Hand(s) => self
+                .players
+                .get_mut(s)?
+                .hand
+                .split_and_pin_one(group_id, new_id),
             _ => None,
         };
         if pinned.is_none() {
@@ -1304,6 +1370,14 @@ impl Game {
             self.move_combat_members(group_id, CombatMove::To(split), &Qty::ONE);
         }
         pinned
+    }
+
+    pub(crate) fn store_decision_outcome(&mut self, outcome: DecisionOutcome) {
+        match outcome {
+            DecisionOutcome::Ask(req) => self.pending_request = Some(req),
+            DecisionOutcome::Clear => self.pending_request = None,
+            DecisionOutcome::Handled | DecisionOutcome::ClearAnsweredIfUnchanged => {}
+        }
     }
 
     pub fn submit(&mut self, decision: Decision) -> Result<(), DecisionError> {
@@ -1323,31 +1397,42 @@ impl Game {
                     | Decision::Concede { .. }
                     | Decision::ChooseDungeon { .. }
             );
-        let result = self.apply(decision);
-        match result {
-            Ok(()) => {
+        match self.apply(decision) {
+            Ok(DecisionOutcome::Ask(req)) => {
+                self.pending_request = Some(req);
+                Ok(())
+            }
+            Ok(DecisionOutcome::Clear) => {
+                self.pending_request = None;
+                Ok(())
+            }
+            Ok(DecisionOutcome::Handled) => Ok(()),
+            Ok(DecisionOutcome::ClearAnsweredIfUnchanged) => {
                 if answers_request
                     && self.pending_request == old_req
                     && self.pending_enter_copy.is_none()
                     && self.turn_up_choices.is_empty()
-                    && self
-                        .pending_resolution
-                        .as_ref()
-                        .is_none_or(|r| r.context.pending_repeat.is_none())
+                    && self.pending_resolution.as_ref().is_none_or(|r| {
+                        !matches!(
+                            r.context.pending,
+                            Some(crate::resolution::PendingResolutionChoice::Repeat { .. })
+                        )
+                    })
                 {
                     self.pending_request = None;
                 }
+                Ok(())
             }
-            Err(_) => {
+            Err(err) => {
                 self.next_group_id = saved_ids;
                 self.log_events.truncate(saved_log_len);
+                Err(err)
             }
         }
-        result
     }
 
-    fn apply(&mut self, decision: Decision) -> Result<(), DecisionError> {
-        if matches!(self.stage, GameStage::Over(_)) {
+    fn apply(&mut self, decision: Decision) -> Result<DecisionOutcome, DecisionError> {
+        if self.is_over() {
             return Err(DecisionError::GameAlreadyOver);
         }
 
@@ -1390,22 +1475,31 @@ impl Game {
         result
     }
 
-    pub(crate) fn apply_decision(&mut self, decision: Decision) -> Result<(), DecisionError> {
+    pub(crate) fn apply_decision(
+        &mut self,
+        decision: Decision,
+    ) -> Result<DecisionOutcome, DecisionError> {
         match decision {
-            Decision::Concede { seat } => self.apply_concede(seat),
-            Decision::StartRecording => self.start_recording(),
-            Decision::StopRecording => self.stop_recording(),
-            Decision::RepeatRecorded { times } => self.repeat_recorded(times),
-            Decision::AcceptShortcut => self.answer_shortcut(None),
-            Decision::ShortenShortcut { times } => self.answer_shortcut(Some(times)),
-            Decision::Keep => self.apply_keep(),
-            Decision::Mulligan => self.apply_mulligan(),
+            Decision::Concede { seat } => clear_answered_if_unchanged(self.apply_concede(seat)),
+            Decision::StartRecording => clear_answered_if_unchanged(self.start_recording()),
+            Decision::StopRecording => clear_answered_if_unchanged(self.stop_recording()),
+            Decision::RepeatRecorded { times } => {
+                clear_answered_if_unchanged(self.repeat_recorded(times))
+            }
+            Decision::AcceptShortcut => clear_answered_if_unchanged(self.answer_shortcut(None)),
+            Decision::ShortenShortcut { times } => {
+                clear_answered_if_unchanged(self.answer_shortcut(Some(times)))
+            }
+            Decision::Keep => clear_answered_if_unchanged(self.apply_keep()),
+            Decision::Mulligan => clear_answered_if_unchanged(self.apply_mulligan()),
             Decision::LondonMulliganBottom { card_ids } => {
-                self.apply_london_mulligan_bottom(card_ids)
+                clear_answered_if_unchanged(self.apply_london_mulligan_bottom(card_ids))
             }
             Decision::CancelCast => self.apply_cancel_cast(),
-            Decision::PassPriority => self.apply_pass_priority(),
-            Decision::PlayLand { group_id } => self.apply_play_land(group_id),
+            Decision::PassPriority => clear_answered_if_unchanged(self.apply_pass_priority()),
+            Decision::PlayLand { group_id } => {
+                clear_answered_if_unchanged(self.apply_play_land(group_id))
+            }
             Decision::CastSpell { group_id } => self.apply_cast_spell(group_id),
             Decision::ChooseTargets { targets } => self.apply_choose_targets(targets),
             Decision::PayMana { auto } => self.apply_pay_mana(auto),
@@ -1416,89 +1510,145 @@ impl Game {
                 qty,
                 color_choices,
             } => self.apply_activate_ability(group_id, ability_index, qty, color_choices),
-            Decision::DeclareAttackers { attacks } => self.apply_declare_attackers(attacks),
-            Decision::DeclareBlockers { blocks } => self.apply_declare_blockers(blocks),
+            Decision::DeclareAttackers { attacks } => {
+                clear_answered_if_unchanged(self.apply_declare_attackers(attacks))
+            }
+            Decision::DeclareBlockers { blocks } => {
+                clear_answered_if_unchanged(self.apply_declare_blockers(blocks))
+            }
             Decision::AssignCombatDamage { assignments } => {
-                self.apply_assign_combat_damage(assignments)
+                clear_answered_if_unchanged(self.apply_assign_combat_damage(assignments))
             }
             Decision::Discard { card_ids } => {
                 if self.pending_apnap_discard.is_some() {
-                    self.apply_resolution_discard(card_ids)
+                    clear_answered_if_unchanged(self.apply_resolution_discard(card_ids))
                 } else {
-                    self.apply_discard(card_ids)
+                    clear_answered_if_unchanged(self.apply_discard(card_ids))
                 }
             }
             Decision::CreateTokens {
                 seat,
                 definition,
                 qty,
-            } => self.apply_create_tokens(seat, definition, qty),
+            } => clear_answered_if_unchanged(self.apply_create_tokens(seat, definition, qty)),
             Decision::MoveObjects {
                 from_zone,
                 to_zone,
                 group_id,
                 qty,
-            } => self.apply_move_objects(from_zone, to_zone, group_id, qty),
-            Decision::SetLife { seat, life } => self.apply_set_life(seat, life),
-            Decision::OrderTriggers { order } => self.apply_order_triggers(order),
-            Decision::ChooseReplacement { option_index } => {
-                self.apply_choose_replacement(option_index)
+            } => clear_answered_if_unchanged(
+                self.apply_move_objects(from_zone, to_zone, group_id, qty),
+            ),
+            Decision::SetLife { seat, life } => {
+                clear_answered_if_unchanged(self.apply_set_life(seat, life))
             }
-            Decision::PayWard { pay } => self.apply_pay_ward(pay),
-            Decision::PayUnless { pay } => self.apply_pay_unless(pay),
-            Decision::TakeCompanion { group_id } => self.apply_take_companion(group_id),
-            Decision::Special { group_id, special } => self.apply_special_action(group_id, special),
-            Decision::ChooseDoor { door } => self.apply_choose_door(door),
-            Decision::ChooseCommandZone { move_it } => self.apply_choose_command_zone(move_it),
-            Decision::ChooseLegend { keep } => self.apply_choose_legend(keep),
-            Decision::ChooseAttachment { target } => self.apply_choose_attachment(target),
-            Decision::ChooseAttackTarget { target } => self.apply_choose_attack_target(target),
-            Decision::OrderLibraryCards { order } => self.apply_order_library_cards(order),
-            Decision::ChooseDungeon { card_id } => self.apply_choose_dungeon(card_id),
-            Decision::ChooseRoom { room } => self.apply_choose_room(room),
-            Decision::ChooseCopy { choice } => self.apply_choose_copy(choice),
-            Decision::ChooseDamageSource { source } => self.apply_choose_damage_source(source),
-            Decision::ChooseNamed { choice, name } => self.apply_choose_named(choice, name),
+            Decision::OrderTriggers { order } => {
+                clear_answered_if_unchanged(self.apply_order_triggers(order))
+            }
+            Decision::ChooseReplacement { option_index } => {
+                clear_answered_if_unchanged(self.apply_choose_replacement(option_index))
+            }
+            Decision::PayWard { pay } => clear_answered_if_unchanged(self.apply_pay_ward(pay)),
+            Decision::PayUnless { pay } => clear_answered_if_unchanged(self.apply_pay_unless(pay)),
+            Decision::TakeCompanion { group_id } => {
+                clear_answered_if_unchanged(self.apply_take_companion(group_id))
+            }
+            Decision::Special { group_id, special } => {
+                clear_answered_if_unchanged(self.apply_special_action(group_id, special))
+            }
+            Decision::ChooseDoor { door } => {
+                clear_answered_if_unchanged(self.apply_choose_door(door))
+            }
+            Decision::ChooseCommandZone { move_it } => {
+                clear_answered_if_unchanged(self.apply_choose_command_zone(move_it))
+            }
+            Decision::ChooseLegend { keep } => {
+                clear_answered_if_unchanged(self.apply_choose_legend(keep))
+            }
+            Decision::ChooseAttachment { target } => {
+                clear_answered_if_unchanged(self.apply_choose_attachment(target))
+            }
+            Decision::ChooseAttackTarget { target } => {
+                clear_answered_if_unchanged(self.apply_choose_attack_target(target))
+            }
+            Decision::OrderLibraryCards { order } => {
+                clear_answered_if_unchanged(self.apply_order_library_cards(order))
+            }
+            Decision::ChooseDungeon { card_id } => {
+                clear_answered_if_unchanged(self.apply_choose_dungeon(card_id))
+            }
+            Decision::ChooseRoom { room } => {
+                clear_answered_if_unchanged(self.apply_choose_room(room))
+            }
+            Decision::ChooseCopy { choice } => {
+                clear_answered_if_unchanged(self.apply_choose_copy(choice))
+            }
+            Decision::ChooseDamageSource { source } => {
+                clear_answered_if_unchanged(self.apply_choose_damage_source(source))
+            }
+            Decision::ChooseNamed { choice, name } => {
+                clear_answered_if_unchanged(self.apply_choose_named(choice, name))
+            }
             Decision::ChooseGraveyardCards { choices } => {
                 if self.pending_enter_copy.is_none() && self.pending_cast.is_some() {
                     self.apply_exile_cost(choices)
                 } else {
-                    self.apply_choose_graveyard_cards(choices)
+                    clear_answered_if_unchanged(self.apply_choose_graveyard_cards(choices))
                 }
             }
             Decision::ChooseModes { modes } => self.apply_choose_modes(modes),
-            Decision::SeparatePiles { first_pile } => self.apply_separate_piles(first_pile),
-            Decision::ChoosePile { pile } => self.apply_choose_pile(pile),
-            Decision::ChooseSector { sectors } => self.apply_choose_sector(sectors),
-            Decision::ChooseParty { creatures } => self.apply_choose_party(creatures),
+            Decision::SeparatePiles { first_pile } => {
+                clear_answered_if_unchanged(self.apply_separate_piles(first_pile))
+            }
+            Decision::ChoosePile { pile } => {
+                clear_answered_if_unchanged(self.apply_choose_pile(pile))
+            }
+            Decision::ChooseSector { sectors } => {
+                clear_answered_if_unchanged(self.apply_choose_sector(sectors))
+            }
+            Decision::ChooseParty { creatures } => {
+                clear_answered_if_unchanged(self.apply_choose_party(creatures))
+            }
             Decision::ChooseX { x_value } => self.apply_choose_x(x_value),
             Decision::ChooseDivision { parts } => self.apply_choose_division(parts),
             Decision::ChooseSacrifice { choices } => self.apply_choose_sacrifice(choices),
             Decision::ChooseCrew { choices } => self.apply_choose_crew(choices),
             Decision::ChooseOptional { accept } => self.apply_choose_optional(accept),
             Decision::ChooseFace { choice_index } => self.apply_choose_face(choice_index),
-            Decision::CallCoinFlip { side } => self.apply_call_coin_flip(side),
+            Decision::CallCoinFlip { side } => {
+                clear_answered_if_unchanged(self.apply_call_coin_flip(side))
+            }
             Decision::ModifyDieRoll {
                 option_index,
                 die_index,
-            } => self.apply_modify_die_roll(option_index, die_index),
-            Decision::IgnoreDieRoll { die_index } => self.apply_ignore_die_roll(die_index),
-            Decision::ChooseStoredDieRolls { indices } => {
-                self.apply_choose_stored_die_rolls(indices)
+            } => clear_answered_if_unchanged(self.apply_modify_die_roll(option_index, die_index)),
+            Decision::IgnoreDieRoll { die_index } => {
+                clear_answered_if_unchanged(self.apply_ignore_die_roll(die_index))
             }
-            Decision::RevealDrawnCard { reveal } => self.apply_reveal_drawn_card(reveal),
-            Decision::ChooseSticker { sticker } => self.apply_choose_sticker(sticker),
-            Decision::ChooseStickerTarget { target } => self.apply_choose_sticker_target(target),
+            Decision::ChooseStoredDieRolls { indices } => {
+                clear_answered_if_unchanged(self.apply_choose_stored_die_rolls(indices))
+            }
+            Decision::RevealDrawnCard { reveal } => {
+                clear_answered_if_unchanged(self.apply_reveal_drawn_card(reveal))
+            }
+            Decision::ChooseSticker { sticker } => {
+                clear_answered_if_unchanged(self.apply_choose_sticker(sticker))
+            }
+            Decision::ChooseStickerTarget { target } => {
+                clear_answered_if_unchanged(self.apply_choose_sticker_target(target))
+            }
             Decision::ChooseStickerPosition { position } => {
-                self.apply_choose_sticker_position(position)
+                clear_answered_if_unchanged(self.apply_choose_sticker_position(position))
             }
             Decision::ChooseOutsideGameCard { choice_index } => {
-                self.apply_choose_outside_game_card(choice_index)
+                clear_answered_if_unchanged(self.apply_choose_outside_game_card(choice_index))
             }
             Decision::MulliganExileAndDraw { card_id } => {
-                self.apply_mulligan_exile_and_draw(card_id)
+                clear_answered_if_unchanged(self.apply_mulligan_exile_and_draw(card_id))
             }
-            Decision::OpeningHandAction { card_id } => self.apply_opening_hand_action(card_id),
+            Decision::OpeningHandAction { card_id } => {
+                clear_answered_if_unchanged(self.apply_opening_hand_action(card_id))
+            }
         }
     }
 

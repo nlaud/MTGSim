@@ -257,6 +257,7 @@ fn aura(text: &str) -> Result<CardFace, ParseError> {
 
 #[test]
 fn an_aura_sets_color_types_and_base_power_and_toughness() {
+    mtg_text::registry::register_subtype("Newt");
     let face = aura(
         "Enchanted creature loses all abilities and is a green Newt creature with base power and toughness 1/1.",
     )
@@ -284,6 +285,7 @@ fn an_aura_sets_color_types_and_base_power_and_toughness() {
 
 #[test]
 fn an_aura_adds_a_type_in_addition() {
+    mtg_text::registry::register_subtype("Seraph");
     let face =
         aura("Enchanted creature gets +1/+1 and is a Seraph in addition to its other types.")
             .expect("parse");
@@ -302,6 +304,7 @@ fn an_aura_adds_a_type_in_addition() {
 
 #[test]
 fn a_set_without_a_card_type_is_rejected() {
+    mtg_text::registry::register_subtype("Seraph");
     assert!(aura("Enchanted creature is a Seraph.").is_err());
 }
 
@@ -838,6 +841,7 @@ fn an_additional_land_play_is_a_static_ability_of_the_permanent() {
 
 #[test]
 fn setting_a_land_type_until_end_of_turn_parses_as_set_subtype() {
+    mtg_text::registry::register_subtype("Island");
     let face = parse(
         "Test Shift",
         Some("{U}"),
@@ -920,7 +924,7 @@ fn a_dungeon_card_parses_its_rooms_and_arrows() {
     assert_eq!(face.rooms.len(), 3);
     assert_eq!(face.rooms[0].exits, vec![1, 2]);
     assert!(face.rooms[2].exits.is_empty());
-    assert_eq!(face.rooms[1].effects.len(), 1);
+    assert_eq!(face.rooms[1].effects.as_ref().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -936,6 +940,6 @@ fn dungeon_arrows_can_follow_the_effect_and_an_unread_room_keeps_its_place() {
     assert_eq!(face.rooms.len(), 3);
     assert_eq!(face.rooms[0].exits, vec![1, 2]);
     assert_eq!(face.rooms[1].exits, vec![2]);
-    assert!(face.rooms[1].effects.is_empty());
-    assert_eq!(face.rooms[2].effects.len(), 1);
+    assert!(face.rooms[1].effects.is_none());
+    assert_eq!(face.rooms[2].effects.as_ref().map(Vec::len), Some(1));
 }

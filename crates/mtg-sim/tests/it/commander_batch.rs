@@ -16,9 +16,10 @@ const SLUGS: [&str; 4] = [
 ];
 
 fn write_commander_decks(ctx: &TestContext) {
-    let mut decks = fake_scryfall::four_invented_commander_decks();
-    decks[3] = decks[0].clone();
-    for (slug, text) in SLUGS.iter().zip(decks) {
+    let [single, partner, partner_with, _unsupported_background] =
+        fake_scryfall::four_invented_commander_decks();
+    let engine_supported_decks = [single.clone(), partner, partner_with, single];
+    for (slug, text) in SLUGS.iter().zip(engine_supported_decks) {
         std::fs::write(ctx.data_dir.join("decks").join(format!("{slug}.txt")), text).unwrap();
     }
 }
@@ -53,9 +54,9 @@ async fn four_seat_commander_batch_has_no_refused_decisions_or_errors() {
 
     let bot = |heuristic: bool| -> mtg_sim::runner::BotFactory {
         if heuristic {
-            Arc::new(|| Box::new(HeuristicBot::new()))
+            Arc::new(|| Ok(Box::new(HeuristicBot::new())))
         } else {
-            Arc::new(|| Box::new(RandomBot::new()))
+            Arc::new(|| Ok(Box::new(RandomBot::new())))
         }
     };
     let spec = BatchSpec {
@@ -154,7 +155,7 @@ async fn run_format_commander_plays_four_seats_and_keeps_the_commanders_in_repla
     assert!(pack.header().format_config.commander.is_some());
     assert_eq!(pack.header().commander_table.len(), 4);
     assert_eq!(pack.header().commander_table[1].len(), 2);
-    let file = pack.game(0).expect("replay of game 0");
+    let file = pack.game_by_id(0).expect("replay of game 0");
     assert_eq!(file.commanders.len(), 4);
 }
 

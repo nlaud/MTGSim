@@ -86,21 +86,21 @@ fn crew_asks_which_creatures_to_tap() {
     game.battlefield.insert(
         ObjectState::new_card("test-rig", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         rig_id,
     );
     let a_id = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-a", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         a_id,
     );
     let b_id = game.gen_group_id();
     game.battlefield.insert(
         ObjectState::new_card("test-b", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         b_id,
     );
     game.advance();
@@ -145,7 +145,7 @@ fn crew_asks_which_creatures_to_tap() {
     .expect("choose crew");
     assert!(game.battlefield.find(b_id).is_some_and(|g| g.state.tapped));
     assert!(game.battlefield.find(a_id).is_some_and(|g| !g.state.tapped));
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
     assert!(
         game.full_log()
             .iter()
@@ -194,7 +194,7 @@ fn a_token_has_the_abilities_it_is_created_with() {
     game.players[0].hand.insert(
         ObjectState::new_card("test-maker", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         spell_id,
     );
     game.advance();
@@ -221,7 +221,7 @@ fn a_token_has_the_abilities_it_is_created_with() {
             .contains(&mtg_ir::KeywordId::Haste)
     );
     assert!(
-        game.compute_characteristics(token).abilities.iter().any(
+        game.compute_characteristics(token).iter_abilities().any(
             |a| matches!(a, Ability::Activated { costs, .. } if costs == &vec![Cost::Crew(2)])
         )
     );

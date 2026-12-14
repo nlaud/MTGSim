@@ -131,8 +131,8 @@ pub fn mirror_match(
     tested: impl Fn() -> Box<dyn Bot> + Send + Sync + 'static,
     opponent: impl Fn() -> Box<dyn Bot> + Send + Sync + 'static,
 ) -> MirrorResult {
-    let tested: BotFactory = Arc::new(tested);
-    let opponent: BotFactory = Arc::new(opponent);
+    let tested: BotFactory = Arc::new(move || Ok(tested()));
+    let opponent: BotFactory = Arc::new(move || Ok(opponent()));
     let spec = BatchSpec {
         games,
         run_seed,
@@ -180,14 +180,6 @@ pub fn mirror_match(
         }
     }
     result
-}
-
-pub fn slow_tests_enabled(name: &str) -> bool {
-    let enabled = std::env::var("MTGSIM_SLOW_TESTS").is_ok_and(|v| v == "1");
-    if !enabled {
-        println!("skipping {name}: set MTGSIM_SLOW_TESTS=1 and run with --release to run it");
-    }
-    enabled
 }
 
 pub fn write_green_and_red_decks(ctx: &TestContext) {

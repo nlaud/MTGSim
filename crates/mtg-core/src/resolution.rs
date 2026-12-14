@@ -1,4 +1,4 @@
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::decision::DecisionRequest;
 use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
@@ -35,6 +35,42 @@ pub struct StepResult {
 }
 
 #[derive(Clone, Debug)]
+pub struct CastCopyState {
+    pub queue: Vec<GroupId>,
+    pub asked: Option<GroupId>,
+    pub in_progress: Option<bool>,
+    pub free: bool,
+    pub transformed: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum PendingResolutionChoice {
+    Unless {
+        effect: Effect,
+        if_paid: bool,
+    },
+    Repeat {
+        cost: Vec<mtg_ir::cost::Cost>,
+        times: u32,
+    },
+    Piles {
+        state: crate::piles::PileState,
+        manifest_dread: bool,
+    },
+    ExilePiles(Vec<Vec<GroupId>>),
+    Party(crate::party::PartyState),
+    CoinFlip(crate::coin::PendingCoinFlip),
+    DieRoll(crate::die::PendingDieRoll),
+    Shield(PendingShield),
+    Door {
+        group: GroupId,
+        unlock: bool,
+    },
+    RevealTurnUp(GroupId),
+    CastCopy(CastCopyState),
+}
+
+#[derive(Clone, Debug)]
 pub struct ResolutionContext {
     pub source: GroupId,
     pub source_snapshot: Option<ObjectSnapshot>,
@@ -44,36 +80,20 @@ pub struct ResolutionContext {
     pub x_value: Option<Qty>,
     pub chosen_modes: Vec<usize>,
     pub batch_qty: Qty,
-    pub whole_pile: Option<(GroupId, Qty)>,
+    pub whole_pile: Option<crate::ability_piles::WholePile>,
     pub target_cursor: usize,
     pub target_base: usize,
     pub current_targets: Vec<TargetChoice>,
-    pub pending_unless: Option<Effect>,
-    pub pending_repeat: Option<(Vec<mtg_ir::cost::Cost>, u32)>,
     pub stop: bool,
-    pub pending_piles: Option<crate::piles::PileState>,
-    pub pending_party: Option<crate::party::PartyState>,
-    pub pending_coin_flip: Option<crate::coin::PendingCoinFlip>,
-    pub pending_die_roll: Option<crate::die::PendingDieRoll>,
     pub last_die_result: Option<i64>,
     pub excess_damage: Qty,
     pub last_sticker: Option<mtg_ir::sticker::StickerDef>,
-    pub unless_if_paid: bool,
     pub illegal_targets: Vec<bool>,
     pub division: Vec<u32>,
-    pub pending_shield: Option<PendingShield>,
-    pub cast_copy_queue: Vec<GroupId>,
-    pub cast_copy_asked: Option<GroupId>,
-    pub cast_copy_in_progress: Option<bool>,
-    pub cast_copy_free: bool,
-    pub cast_copy_transformed: bool,
-    pub pending_door: Option<(GroupId, bool)>,
-    pub manifest_dread: bool,
     pub queued_choices: Vec<crate::queued_choices::QueuedChoice>,
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
-    pub pending_exile_piles: Vec<Vec<GroupId>>,
-    pub pending_reveal_turn_up: Option<GroupId>,
+    pub pending: Option<PendingResolutionChoice>,
 }
 
 #[derive(Clone, Debug)]
@@ -100,33 +120,93 @@ impl ResolutionContext {
             target_cursor: 0,
             target_base: 0,
             current_targets: Vec::new(),
-            pending_unless: None,
-            pending_repeat: None,
             stop: false,
-            pending_piles: None,
-            pending_party: None,
-            pending_coin_flip: None,
-            pending_die_roll: None,
             last_die_result: None,
             excess_damage: Qty::ZERO,
             last_sticker: None,
-            unless_if_paid: false,
             illegal_targets: Vec::new(),
             division: Vec::new(),
-            pending_shield: None,
-            cast_copy_queue: Vec::new(),
-            cast_copy_asked: None,
-            cast_copy_in_progress: None,
-            cast_copy_transformed: false,
-            cast_copy_free: false,
-            pending_door: None,
-            manifest_dread: false,
             queued_choices: Vec::new(),
             granter: None,
             copy_link: None,
-            pending_exile_piles: Vec::new(),
-            pending_reveal_turn_up: None,
+            pending: None,
         }
+    }
+
+    pub(crate) fn has_die_roll(&self) -> bool {
+        matches!(self.pending, Some(PendingResolutionChoice::DieRoll(_)))
+    }
+
+    pub(crate) fn take_die_roll(&mut self) -> Option<crate::die::PendingDieRoll> {
+        if matches!(self.pending, Some(PendingResolutionChoice::DieRoll(_)))
+            && let Some(PendingResolutionChoice::DieRoll(state)) = self.pending.take()
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_coin_flip(&mut self) -> Option<crate::coin::PendingCoinFlip> {
+        if matches!(self.pending, Some(PendingResolutionChoice::CoinFlip(_)))
+            && let Some(PendingResolutionChoice::CoinFlip(state)) = self.pending.take()
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_party(&mut self) -> Option<crate::party::PartyState> {
+        if matches!(self.pending, Some(PendingResolutionChoice::Party(_)))
+            && let Some(PendingResolutionChoice::Party(state)) = self.pending.take()
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_shield(&mut self) -> Option<PendingShield> {
+        if matches!(self.pending, Some(PendingResolutionChoice::Shield(_)))
+            && let Some(PendingResolutionChoice::Shield(shield)) = self.pending.take()
+        {
+            Some(shield)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_reveal_turn_up(&mut self) -> Option<GroupId> {
+        if matches!(self.pending, Some(PendingResolutionChoice::RevealTurnUp(_)))
+            && let Some(PendingResolutionChoice::RevealTurnUp(gid)) = self.pending.take()
+        {
+            Some(gid)
+        } else {
+            None
+        }
+    }
+
+    fn claim_targets(&mut self, slots: usize) {
+        let start = self.target_cursor.min(self.targets.len());
+        let end = (start + slots).min(self.targets.len());
+        self.current_targets = (start..end)
+            .filter(|position| !self.is_illegal_target(*position))
+            .map(|position| self.targets[position])
+            .collect();
+        self.target_cursor += slots;
+    }
+
+    pub(crate) fn skip_targets(&mut self, slots: usize) {
+        self.target_cursor += slots;
+    }
+
+    pub(crate) fn unclaim_targets(&mut self, slots: usize) {
+        self.target_cursor = self.target_cursor.saturating_sub(slots);
+    }
+
+    pub(crate) fn claimed_from(&self, slots: usize) -> usize {
+        self.target_cursor.saturating_sub(slots)
     }
 
     pub fn is_illegal_target(&self, position: usize) -> bool {
@@ -168,182 +248,35 @@ impl ResolutionContext {
             }
         }
     }
+}
 
-    pub fn eval_value<F>(&self, val: &Value, prop_lookup: &F, count_matching: usize) -> Qty
-    where
-        F: Fn(&ObjRef, ObjProperty) -> i64,
-    {
-        match val {
-            Value::Fixed(q) => q.clone(),
-            Value::X => self.x_value.clone().unwrap_or(Qty::ZERO),
-            Value::EventAmount => self
-                .trigger_context
-                .as_ref()
-                .and_then(|tc| tc.amount.clone())
-                .unwrap_or(Qty::ZERO),
-            Value::Count(obj_ref) => self.eval_count(obj_ref),
-            Value::CountMatching(_) => Qty::from(count_matching),
-            Value::OtherSpellsCastThisTurn
-            | Value::CreaturesAttackedThisTurn
-            | Value::GreatestPower(_)
-            | Value::ChosenAmount
-            | Value::PlayerStat { .. }
-            | Value::CardsDrawnThisTurn(_)
-            | Value::DieResult
-            | Value::StoredDieSum
-            | Value::CommanderProperty { .. }
-            | Value::CommanderColorIdentityCount(_)
-            | Value::CardsInHand
-            | Value::StickerStat(_)
-            | Value::ColorPairs(_)
-            | Value::LinkedExiled(_) => Qty::ZERO,
-            Value::ExcessDamage => self.excess_damage.clone(),
-            Value::Property { of, prop } => {
-                let v = prop_lookup(of, prop.clone());
-                Qty::from(v)
-            }
-            Value::Sum(a, b) => {
-                let va = self.eval_value(a, prop_lookup, count_matching);
-                let vb = self.eval_value(b, prop_lookup, count_matching);
-                &va + &vb
-            }
-            Value::Product(a, b) => {
-                let va = self.eval_value(a, prop_lookup, count_matching);
-                let vb = self.eval_value(b, prop_lookup, count_matching);
-                &va * &vb
-            }
-            Value::Difference(a, b) => {
-                let va = self.eval_value(a, prop_lookup, count_matching);
-                let vb = self.eval_value(b, prop_lookup, count_matching);
-                &va - &vb
-            }
-        }
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpellExit {
+    Resolved,
+    DidNotResolve,
+}
 
-    pub fn eval_player<F, G>(
-        &self,
-        pref: &PlayerRef,
-        controller: usize,
-        controller_lookup: &F,
-        owner_lookup: &G,
-    ) -> Vec<usize>
-    where
-        F: Fn(&ObjRef) -> Vec<usize>,
-        G: Fn(&ObjRef) -> Vec<usize>,
-    {
-        match pref {
-            PlayerRef::You => vec![controller],
-            PlayerRef::Target(_) => self
-                .current_targets
-                .iter()
-                .filter_map(|t| match t {
-                    TargetChoice::Player(p) => Some(p.0),
-                    TargetChoice::Object(_) => None,
-                })
-                .collect(),
-            PlayerRef::TriggeringPlayer => {
-                if let Some(ref tc) = self.trigger_context
-                    && let Some(p) = tc.triggering_player
-                {
-                    vec![p]
-                } else {
-                    vec![]
-                }
-            }
-            PlayerRef::Controller(obj_ref) => controller_lookup(obj_ref),
-            PlayerRef::Owner(obj_ref) => owner_lookup(obj_ref),
-            PlayerRef::Each(_) => vec![],
-            PlayerRef::DefendingPlayer(_) => vec![],
-        }
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MayAnswer {
+    NotAsked,
+    Accepted(GroupId),
 }
 
 impl Game {
     pub fn resolve_top_of_stack(&mut self) {
-        let whole_pile = self.prepare_top_of_stack();
-        let Some(spell_group) = self.stack.runs.first().cloned() else {
+        self.resolve_top_object(MayAnswer::NotAsked);
+    }
+
+    fn resolve_top_object(&mut self, may: MayAnswer) {
+        let whole_pile = self.ready_top_of_stack();
+        let Some(spell_group) = self.stack.top().cloned() else {
             return;
         };
         self.stack_just_resolved = true;
         self.priority_player = Some(self.active_player);
 
-        if let ObjectKind::Ability(ref ab) = spell_group.state.kind {
-            let targets = spell_group.state.targets.clone();
-
-            let illegal_targets = self.illegal_target_flags(&spell_group);
-            if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
-                self.stack.pop_top_group();
-                return;
-            }
-
-            let controller = spell_group.state.controller.0;
-
-            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability {
-                if let Some(ref cond) = ta.intervening_if {
-                    let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
-                    if !self.evaluate_condition_from(
-                        cond,
-                        controller,
-                        Some(ab.source_group_id),
-                        &ctx_ref,
-                    ) {
-                        self.stack.pop_top_group();
-                        return;
-                    }
-                }
-            }
-
-            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
-                && ta.optional
-                && self.draw_choice_blocked(controller, &ab.effects)
-            {
-                self.stack.pop_top_group();
-                return;
-            }
-
-            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
-                && ta.optional
-                && self.optional_accepted.take() != Some(spell_group.id)
-            {
-                let asker = self.stack_object_asker(&spell_group.state);
-                self.pending_optional = Some(spell_group.id);
-                self.pending_request = Some(DecisionRequest::ChooseOptional {
-                    skips_step: false,
-                    seat: controller,
-                    ability: spell_group.id,
-                    source_name: asker.source_name,
-                    text: asker.text,
-                });
-                return;
-            }
-
-            if self.ability_resolutions_this_turn.0 != self.turn_number {
-                self.ability_resolutions_this_turn.0 = self.turn_number;
-                self.ability_resolutions_this_turn.1.clear();
-            }
-            let key = (ab.source_group_id, ab.ability_index.unwrap_or(0));
-            *self.ability_resolutions_this_turn.1.entry(key).or_insert(0) += 1;
-
-            let mut context = ResolutionContext::new(spell_group.id, targets);
-            context.illegal_targets = illegal_targets;
-            context.source_snapshot = ab.source_snapshot.as_deref().cloned();
-            context.trigger_context = ab.trigger_context.clone();
-            context.x_value = ab.x_value.clone();
-            context.chosen_modes = ab.chosen_modes.clone();
-            context.batch_qty = spell_group.qty.clone();
-            context.whole_pile = whole_pile;
-            context.granter = ab.granter;
-            context.copy_link = ab.copy_link;
-            let effects = ab.effects.clone();
-            self.pending_resolution = Some(PendingResolution {
-                spell: spell_group.id,
-                card_id: ab.source_card_id.clone().unwrap_or_default(),
-                controller,
-                next: 0,
-                context,
-                effects,
-            });
-            self.continue_resolution();
+        if matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
+            self.resolve_ability(spell_group, whole_pile, may);
             return;
         }
 
@@ -354,7 +287,7 @@ impl Game {
                 return;
             }
         };
-        let Some(def) = self.catalog.get(&card_id) else {
+        let Some(def) = self.catalog.peek(&card_id).cloned() else {
             self.stack.pop_top_group();
             return;
         };
@@ -381,147 +314,222 @@ impl Game {
 
         let face = def.active_face(&spell_group.state).clone();
         if spell_group.state.face_down || face.is_permanent() {
-            let controller = self.compute_characteristics(&spell_group).controller;
-            let is_aura = !spell_group.state.face_down
-                && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
-                    || face.enchant_filter.is_some());
-
-            if is_aura {
-                let target = spell_group.state.targets.first().cloned();
-                let mut legal_target = None;
-                if let Some(TargetChoice::Object(target_gid)) = target {
-                    if let Some(target_group) = self.battlefield.find(target_gid) {
-                        let ok = if let Some(ref filter) = face.enchant_filter {
-                            self.matches_filter_static(target_group, filter, controller)
-                        } else {
-                            true
-                        };
-                        let still_targetable = !self
-                            .illegal_target_flags(&spell_group)
-                            .first()
-                            .copied()
-                            .unwrap_or(false);
-                        if ok && still_targetable {
-                            legal_target = Some(target_gid);
-                        }
-                    }
-                }
-                if legal_target.is_none() {
-                    self.stack.pop_top_group();
-                    let owner = spell_group.state.owner.0;
-                    let new_gid = self.gen_group_id();
-                    let mut state = spell_group.state;
-                    state.become_new_object();
-                    self.note_graveyard_entry(owner, &state, &spell_group.qty);
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                    return;
-                }
-            }
-
-            if self.cant_enter_battlefield(&spell_group, spell_group.state.controller.0) {
-                self.stack.pop_top_group();
-                if !spell_group.state.is_copy {
-                    let owner = spell_group.state.owner.0;
-                    let new_gid = self.gen_group_id();
-                    let mut state = spell_group.state;
-                    state.become_new_object();
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                }
-                return;
-            }
-
-            self.stack.pop_top_group();
-            let mut state = spell_group.state;
-            state.controller = PlayerId(controller);
-            let aura_target = if is_aura {
-                state.targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => {
-                        Some(self.pin(ZoneId::Battlefield, *gid).unwrap_or(*gid))
-                    }
-                    _ => None,
-                })
-            } else {
-                None
-            };
-            state.targets.clear();
-            state.summoning_sick = true;
-            if state.is_copy
-                && let Some(token) = self.token_from_spell_copy(&state)
-            {
-                state = token;
-            }
-            state.attached_to = aura_target;
-            let is_saga = self.prepare_entering_state(&mut state, controller);
-            let new_gid = self.gen_group_id();
-            let watched = self.shield_watches(spell_group.id);
-            let actual_gid =
-                self.battlefield
-                    .insert(state, spell_group.qty.clone(), watched, new_gid);
-            self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
-            self.follow_exile_link(spell_group.id, actual_gid);
-            self.bump_characteristics_generation();
-            self.apply_enters_battlefield_replacements(actual_gid, controller);
-            self.push_room_entry_events(actual_gid);
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::ZoneChange {
-                    object: actual_gid,
-                    from: ZoneId::Stack,
-                    to: ZoneId::Battlefield,
-                },
-                qty: spell_group.qty,
-            });
-            if is_saga {
-                self.push_first_saga_chapter(actual_gid);
-            }
-            if aura_target.is_some() {
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::Attached {
-                        attachment: actual_gid,
-                        target: aura_target,
-                    },
-                    qty: Qty::ONE,
-                });
-            }
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::SpellResolved {
-                    spell: actual_gid,
-                    card_id: Some(card_id),
-                    controller,
-                },
-                qty: Qty::ONE,
-            });
-            return;
+            self.resolve_permanent_spell(spell_group, &face, card_id);
+        } else {
+            self.resolve_instant_or_sorcery(spell_group, &def, card_id);
         }
+    }
 
+    fn resolve_ability(
+        &mut self,
+        spell_group: Group,
+        whole_pile: Option<crate::ability_piles::WholePile>,
+        may: MayAnswer,
+    ) {
+        let ObjectKind::Ability(ref ab) = spell_group.state.kind else {
+            return;
+        };
         let targets = spell_group.state.targets.clone();
 
         let illegal_targets = self.illegal_target_flags(&spell_group);
         if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
             self.stack.pop_top_group();
-            if !spell_group.state.is_copy {
-                let owner = spell_group.state.owner.0;
-                let new_gid = self.gen_group_id();
-                let mut state = spell_group.state;
-                let flashback = state.cast_with_flashback;
-                state.become_new_object();
-                if flashback {
-                    self.exile.insert(state, spell_group.qty, false, new_gid);
-                } else {
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
+            return;
+        }
+
+        let controller = spell_group.state.controller.0;
+
+        if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability {
+            if let Some(ref cond) = ta.intervening_if {
+                let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
+                if !self.evaluate_condition_from(
+                    cond,
+                    controller,
+                    Some(ab.source_group_id),
+                    &ctx_ref,
+                ) {
+                    self.stack.pop_top_group();
+                    return;
                 }
             }
+        }
+
+        if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+            && ta.optional
+            && self.draw_choice_blocked(controller, &ab.effects)
+        {
+            self.stack.pop_top_group();
+            return;
+        }
+
+        if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+            && ta.optional
+            && may != MayAnswer::Accepted(spell_group.id)
+        {
+            let asker = self.stack_object_asker(&spell_group.state);
+            self.pending_optional = Some(spell_group.id);
+            self.pending_request = Some(DecisionRequest::ChooseOptional {
+                skips_step: false,
+                seat: controller,
+                ability: spell_group.id,
+                source_name: asker.source_name,
+                text: asker.text,
+            });
+            return;
+        }
+
+        if self.ability_resolutions_this_turn.0 != self.turn_number {
+            self.ability_resolutions_this_turn.0 = self.turn_number;
+            self.ability_resolutions_this_turn.1.clear();
+        }
+        let key = (ab.source_group_id, ab.ability_index.unwrap_or(0));
+        *self.ability_resolutions_this_turn.1.entry(key).or_insert(0) += 1;
+
+        let mut context = ResolutionContext::new(spell_group.id, targets);
+        context.illegal_targets = illegal_targets;
+        context.source_snapshot = ab.source_snapshot.as_deref().cloned();
+        context.trigger_context = ab.trigger_context.clone();
+        context.x_value = ab.x_value.clone();
+        context.chosen_modes = ab.chosen_modes.clone();
+        context.batch_qty = spell_group.qty.clone();
+        context.whole_pile = whole_pile;
+        context.granter = ab.granter;
+        context.copy_link = ab.copy_link;
+        let effects = ab.effects.clone();
+        self.pending_resolution = Some(PendingResolution {
+            spell: spell_group.id,
+            card_id: ab.source_card_id.clone().unwrap_or_default(),
+            controller,
+            next: 0,
+            context,
+            effects,
+        });
+        self.continue_resolution();
+    }
+
+    fn resolve_permanent_spell(
+        &mut self,
+        spell_group: Group,
+        face: &mtg_ir::CardFace,
+        card_id: String,
+    ) {
+        let controller = self.compute_characteristics(&spell_group).controller;
+        let is_aura = !spell_group.state.face_down
+            && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
+                || face.enchant_filter.is_some());
+
+        if is_aura {
+            let target = spell_group.state.targets.first().cloned();
+            let mut legal_target = None;
+            if let Some(TargetChoice::Object(target_gid)) = target {
+                if let Some(target_group) = self.battlefield.find(target_gid) {
+                    let ok = if let Some(ref filter) = face.enchant_filter {
+                        self.matches_filter_static(target_group, filter, controller)
+                    } else {
+                        true
+                    };
+                    let still_targetable = !self
+                        .illegal_target_flags(&spell_group)
+                        .first()
+                        .copied()
+                        .unwrap_or(false);
+                    if ok && still_targetable {
+                        legal_target = Some(target_gid);
+                    }
+                }
+            }
+            if legal_target.is_none() {
+                self.stack.pop_top_group();
+                self.put_away_spell(spell_group, SpellExit::DidNotResolve);
+                return;
+            }
+        }
+
+        if self.cant_enter_battlefield(&spell_group, spell_group.state.controller.0) {
+            self.stack.pop_top_group();
+            self.put_away_spell(spell_group, SpellExit::DidNotResolve);
+            return;
+        }
+
+        self.stack.pop_top_group();
+        let mut state = spell_group.state;
+        state.controller = PlayerId(controller);
+        let aura_target = if is_aura {
+            state.targets.first().and_then(|t| match t {
+                TargetChoice::Object(gid) => Some(
+                    self.split_and_pin_one(ZoneId::Battlefield, *gid)
+                        .unwrap_or(*gid),
+                ),
+                _ => None,
+            })
+        } else {
+            None
+        };
+        state.targets.clear();
+        state.summoning_sick = true;
+        if state.is_copy
+            && let Some(token) = self.token_from_spell_copy(&state)
+        {
+            state = token;
+        }
+        state.attached_to = aura_target;
+        let is_saga = self.prepare_entering_state(&mut state, controller);
+        let new_gid = self.gen_group_id();
+        let stay_pinned = if self.shield_watches(spell_group.id) {
+            crate::zone::PilePin::Pinned
+        } else {
+            crate::zone::PilePin::Unpinned
+        };
+        let actual_gid =
+            self.battlefield
+                .insert(state, spell_group.qty.clone(), stay_pinned, new_gid);
+        self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
+        self.follow_exile_link(spell_group.id, actual_gid);
+        self.bump_characteristics_generation();
+        self.apply_enters_battlefield_replacements(actual_gid, controller);
+        self.push_room_entry_events(actual_gid);
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::ZoneChange {
+                object: actual_gid,
+                from: ZoneId::Stack,
+                to: ZoneId::Battlefield,
+            },
+            qty: spell_group.qty,
+        });
+        if is_saga {
+            self.push_first_saga_chapter(actual_gid);
+        }
+        if aura_target.is_some() {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::Attached {
+                    attachment: actual_gid,
+                    target: aura_target,
+                },
+                qty: Qty::ONE,
+            });
+        }
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::SpellResolved {
+                spell: actual_gid,
+                card_id: Some(card_id),
+                controller,
+            },
+            qty: Qty::ONE,
+        });
+    }
+
+    fn resolve_instant_or_sorcery(
+        &mut self,
+        spell_group: Group,
+        def: &crate::CardDef,
+        card_id: String,
+    ) {
+        let targets = spell_group.state.targets.clone();
+
+        let illegal_targets = self.illegal_target_flags(&spell_group);
+        if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
+            self.stack.pop_top_group();
+            self.put_away_spell(spell_group, SpellExit::DidNotResolve);
             return;
         }
 
@@ -565,13 +573,31 @@ impl Game {
         self.continue_resolution();
     }
 
+    /// Goes on with the spell or ability that stopped for a player's choice, once no spell is
+    /// being cast. When it is done, the triggered abilities go on the stack and the active
+    /// player gets priority.
+    pub(crate) fn resume_resolution_after_choice(&mut self) {
+        if self.pending_cast.is_some() || self.pending_resolution.is_none() {
+            return;
+        }
+        self.continue_resolution();
+        self.release_pins();
+        if self.pending_request.is_none() && self.pending_resolution.is_none() {
+            self.collect_triggers();
+            if let Some(req) = self.process_pending_triggers_apnap() {
+                self.pending_request = Some(req);
+            }
+            self.priority_player = Some(self.active_player);
+        }
+    }
+
     pub(crate) fn continue_resolution(&mut self) {
         let Some(mut res) = self.pending_resolution.take() else {
             return;
         };
         let effects: Vec<Effect> = if !res.effects.is_empty() {
             res.effects.clone()
-        } else if let Some(def) = self.catalog.get(&res.card_id) {
+        } else if let Some(def) = self.catalog.peek(&res.card_id) {
             def.face.spell_effects().into_iter().cloned().collect()
         } else {
             return;
@@ -609,40 +635,9 @@ impl Game {
         }
 
         let is_spell_card = !res.card_id.is_empty();
-        if let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) {
-            let spell_group = self.stack.runs.remove(pos);
-            let removed_is_copy = spell_group.state.is_copy;
+        if let Some(spell_group) = self.stack.remove_group(res.spell) {
             let removed_is_ability = matches!(spell_group.state.kind, ObjectKind::Ability(_));
-            if !removed_is_copy && !removed_is_ability {
-                let owner = spell_group.state.owner.0;
-                let new_gid = self.gen_group_id();
-                let adventure = spell_group.state.cast_as_adventure;
-                let mut state = spell_group.state;
-                let flashback = state.cast_with_flashback;
-                state.become_new_object();
-                let omen =
-                    adventure && self.get_card_def(&state.kind).is_some_and(|d| d.has_omen());
-                if flashback {
-                    self.exile.insert(state, spell_group.qty, false, new_gid);
-                } else if omen {
-                    state.stickers.clear();
-                    self.players[owner].library.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                    self.shuffle_library(owner);
-                } else if adventure {
-                    state.on_an_adventure = true;
-                    self.exile.insert(state, spell_group.qty, false, new_gid);
-                } else {
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell_group.qty,
-                        state,
-                    ));
-                }
-            }
+            self.put_away_spell(spell_group, SpellExit::Resolved);
             if !removed_is_ability {
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::SpellResolved {
@@ -671,9 +666,24 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
-        let mark = self.granter_move_mark(context.granter);
-        self.execute_effect_step(eff, controller, context);
-        self.follow_granter(&mut context.granter, mark);
+        let bound;
+        let eff = if mtg_ir::controlled_by::mentions_controlled_by(eff) {
+            let mut named = eff.clone();
+            mtg_ir::controlled_by::rewrite_controlled_by(&mut named, |player| {
+                Some(controlled_by_seats(
+                    self.eval_context_player(player, controller, context),
+                ))
+            });
+            bound = named;
+            &bound
+        } else {
+            eff
+        };
+        if let Some(moved) = self.where_act_moved_granter(context.granter, |game| {
+            game.execute_effect_step(eff, controller, context);
+        }) {
+            context.granter = Some(moved);
+        }
     }
 
     fn execute_effect_step(
@@ -684,15 +694,8 @@ impl Game {
     ) {
         let mut step_res = StepResult::default();
 
-        if !matches!(eff, Effect::Modal(_) | Effect::UnlessPays { .. }) {
-            let slots = effect_target_slots(eff, self.players.len());
-            let start = context.target_cursor.min(context.targets.len());
-            let end = (start + slots).min(context.targets.len());
-            context.current_targets = (start..end)
-                .filter(|position| !context.is_illegal_target(*position))
-                .map(|position| context.targets[position])
-                .collect();
-            context.target_cursor += slots;
+        if !sub_effects_claim_targets(eff) {
+            context.claim_targets(effect_target_slots(eff, self.players.len()));
         }
 
         let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
@@ -717,13 +720,13 @@ impl Game {
                 .find(context.source)
                 .is_some_and(|g| !matches!(g.state.kind, ObjectKind::Ability(_))) =>
             {
-                if let Some(pos) = self.stack.runs.iter().position(|g| g.id == context.source) {
-                    let removed = self.stack.runs.remove(pos);
+                if let Some(removed) = self.stack.remove_group(context.source) {
                     if !removed.state.is_copy {
                         let new_gid = self.gen_group_id();
                         let mut state = removed.state;
                         state.become_new_object();
-                        self.exile.insert(state, removed.qty, false, new_gid);
+                        self.exile
+                            .insert(state, removed.qty, crate::PilePin::Unpinned, new_gid);
                     }
                 }
                 true
@@ -757,7 +760,7 @@ impl Game {
             }
             Effect::DealDamageDivided { target, .. } => {
                 let slots = target.count.max(1) as usize;
-                let start = context.target_cursor.saturating_sub(slots);
+                let start = context.claimed_from(slots);
                 let source = context.source_permanent();
                 let deathtouch = self.source_has_deathtouch(source);
                 context.excess_damage = Qty::ZERO;
@@ -822,7 +825,7 @@ impl Game {
                     };
                     let is_land = self
                         .catalog
-                        .get(&card_id)
+                        .peek(&card_id)
                         .is_some_and(|def| def.face.is_land());
                     if is_land {
                         continue;
@@ -834,6 +837,7 @@ impl Game {
                     if let Some(gid) = found {
                         self.apply_and_execute_event(
                             crate::replacement::PendingEvent::ZoneChange {
+                                under: None,
                                 object: gid,
                                 from: ZoneId::Hand(p),
                                 to: ZoneId::Graveyard(p),
@@ -871,7 +875,7 @@ impl Game {
                             controller,
                             duration: EffectDuration::UntilSourceLeaves,
                             modification,
-                            filter: None,
+                            filter: EffectFilter::AppliedObjects,
                             condition: None,
                         });
                         let _ = self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
@@ -889,7 +893,7 @@ impl Game {
                 for (target, qty) in self.damage_recipients(target, controller, context) {
                     let excess = self.excess_over_lethal(&target, &amt, deathtouch);
                     context.excess_damage = &context.excess_damage + &excess;
-                    let owner_of_damage = match target {
+                    let controller_before_damage = match target {
                         TargetChoice::Object(gid) => self
                             .battlefield
                             .find(gid)
@@ -904,7 +908,7 @@ impl Game {
                         is_combat: false,
                         qty: qty.clone(),
                     });
-                    if let Some(seat) = owner_of_damage
+                    if let Some(seat) = controller_before_damage
                         && excess.is_positive()
                     {
                         self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
@@ -987,18 +991,15 @@ impl Game {
                                 types: None,
                             },
                         });
-                        if destination == ZoneId::Battlefield {
-                            self.entering_controller = Some(controller);
-                        }
                         self.apply_and_execute_event(
                             crate::replacement::PendingEvent::ZoneChange {
+                                under: (destination == ZoneId::Battlefield).then_some(controller),
                                 object: granter.group,
                                 from: granter.zone,
                                 to: destination,
                                 qty: Qty::ONE,
                             },
                         );
-                        self.entering_controller = None;
                     }
                 }
             }
@@ -1049,10 +1050,8 @@ impl Game {
                             types: None,
                         },
                     });
-                    if destination == ZoneId::Battlefield {
-                        self.entering_controller = Some(controller);
-                    }
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        under: (destination == ZoneId::Battlefield).then_some(controller),
                         object: gid,
                         from: ZoneId::Graveyard(owner),
                         to: destination,
@@ -1064,7 +1063,6 @@ impl Game {
                     {
                         self.modify_battlefield_state(landed, &Qty::ONE, |s| s.current_face = 1);
                     }
-                    self.entering_controller = None;
                 }
             }
             Effect::SetLife { player, value } => {
@@ -1091,13 +1089,13 @@ impl Game {
             }
             Effect::ReturnAllFromGraveyard { filter, to } => {
                 let seat = controller;
+                let source = context.source_permanent();
                 let ids: Vec<GroupId> = self.players[seat]
                     .graveyard
-                    .runs
-                    .iter()
+                    .iter_top_to_bottom()
                     .filter(|g| {
                         matches!(g.state.kind, ObjectKind::Card(_))
-                            && self.state_matches_filter(&g.state, filter, seat)
+                            && self.state_matches_filter(&g.state, filter, Some(source), seat)
                     })
                     .map(|g| g.id)
                     .collect();
@@ -1105,41 +1103,44 @@ impl Game {
                     mtg_ir::zone::ZoneKind::Battlefield => ZoneId::Battlefield,
                     _ => ZoneId::Hand(seat),
                 };
-                self.enter_hold = destination == ZoneId::Battlefield;
-                for gid in ids {
-                    let Some((qty, state)) = self.players[seat]
-                        .graveyard
-                        .find(gid)
-                        .map(|g| (g.qty.clone(), g.state.clone()))
-                    else {
-                        continue;
-                    };
-                    step_res.objects.push(StepResultItem {
-                        group_id: gid,
-                        qty: qty.clone(),
-                        snapshot: ObjectSnapshot {
-                            old_group_id: gid,
-                            state,
-                            zone: ZoneId::Graveyard(seat),
-                            types: None,
-                        },
-                    });
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                        object: gid,
-                        from: ZoneId::Graveyard(seat),
-                        to: destination,
-                        qty,
-                    });
-                }
-                self.enter_hold = false;
-                self.resume_entering();
+                self.enter_together(|game| {
+                    for gid in ids {
+                        let Some((qty, state)) = game.players[seat]
+                            .graveyard
+                            .find(gid)
+                            .map(|g| (g.qty.clone(), g.state.clone()))
+                        else {
+                            continue;
+                        };
+                        step_res.objects.push(StepResultItem {
+                            group_id: gid,
+                            qty: qty.clone(),
+                            snapshot: ObjectSnapshot {
+                                old_group_id: gid,
+                                state,
+                                zone: ZoneId::Graveyard(seat),
+                                types: None,
+                            },
+                        });
+                        game.apply_and_execute_event(
+                            crate::replacement::PendingEvent::ZoneChange {
+                                under: None,
+                                object: gid,
+                                from: ZoneId::Graveyard(seat),
+                                to: destination,
+                                qty,
+                            },
+                        );
+                    }
+                });
             }
             Effect::PutTopOntoBattlefield { player } => {
                 for p in self.eval_context_player(player, controller, context) {
-                    let Some(top) = self.players[p].library.runs.first().map(|g| g.id) else {
+                    let Some(top) = self.players[p].library.top().map(|g| g.id) else {
                         continue;
                     };
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        under: None,
                         object: top,
                         from: ZoneId::Library(p),
                         to: ZoneId::Battlefield,
@@ -1239,7 +1240,10 @@ impl Game {
             }
             Effect::PayAnyNumberOfTimes { cost } => {
                 if self.can_pay_ward_cost(controller, cost) {
-                    context.pending_repeat = Some((cost.clone(), 0));
+                    context.pending = Some(PendingResolutionChoice::Repeat {
+                        cost: cost.clone(),
+                        times: 0,
+                    });
                     let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
                         seat: controller,
@@ -1252,27 +1256,22 @@ impl Game {
                     context.stop = true;
                 }
             }
-            Effect::IfElse {
+            Effect::SelfReplacement {
                 condition,
-                effects,
-                otherwise,
+                replacement,
+                replaced,
             } => {
                 let tc = context.trigger_context.clone().unwrap_or_default();
-                let branch = if self.evaluate_condition_from(
-                    condition,
-                    controller,
-                    Some(context.source),
-                    &tc,
-                ) {
-                    effects
-                } else {
-                    otherwise
-                };
                 let after = context.target_cursor;
-                let start = after.saturating_sub(effect_target_slots(eff, self.players.len()));
-                for sub in branch {
+                let start = context.claimed_from(effect_target_slots(eff, self.players.len()));
+                if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
+                    for sub in replacement {
+                        context.target_cursor = start;
+                        self.execute_effect(sub, controller, context);
+                    }
+                } else {
                     context.target_cursor = start;
-                    self.execute_effect(sub, controller, context);
+                    self.execute_effect(replaced, controller, context);
                 }
                 context.target_cursor = after;
             }
@@ -1295,7 +1294,7 @@ impl Game {
                 }
             }
             Effect::MoveAllCounters { from, to } => {
-                let counters = self.counters_of_ref(from, context);
+                let counters = self.take_counters_of_ref(from, context);
                 let destinations = self.get_affected_groups(to, controller, context);
                 if let [(to_gid, to_qty, _)] = destinations.as_slice() {
                     for (kind, count) in counters {
@@ -1347,8 +1346,10 @@ impl Game {
             } => {
                 let resolved = self.resolve_effect_costs(cost, context);
                 if self.can_pay_ward_cost(controller, &resolved) {
-                    context.pending_unless = Some((**effect).clone());
-                    context.unless_if_paid = *if_paid;
+                    context.pending = Some(PendingResolutionChoice::Unless {
+                        effect: (**effect).clone(),
+                        if_paid: *if_paid,
+                    });
                     let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
                         seat: controller,
@@ -1358,7 +1359,7 @@ impl Game {
                         text: asker.text,
                     });
                 } else if *if_paid {
-                    context.target_cursor += effect_target_slots(effect, self.players.len());
+                    context.skip_targets(effect_target_slots(effect, self.players.len()));
                 } else {
                     self.execute_effect(effect, controller, context);
                 }
@@ -1390,7 +1391,7 @@ impl Game {
                             power: power_mod.saturating_mul(times),
                             toughness: toughness_mod.saturating_mul(times),
                         },
-                        filter: None,
+                        filter: EffectFilter::AppliedObjects,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
@@ -1406,7 +1407,7 @@ impl Game {
                         controller,
                         duration: EffectDuration::UntilEndOfTurn,
                         modification: ContinuousModification::AddKeyword(*kw),
-                        filter: None,
+                        filter: EffectFilter::AppliedObjects,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
@@ -1433,7 +1434,7 @@ impl Game {
                 let ts = self.gen_timestamp();
                 let granter = self.granter_of_source(context.source_permanent());
                 let source_gid = self
-                    .bind_granter(Some(granter), modifications)
+                    .pin_granter_if_needed(Some(granter), modifications)
                     .map_or(context.source, |g| g.group);
                 for m in modifications {
                     let eff_id = self.gen_effect_id();
@@ -1452,7 +1453,7 @@ impl Game {
                         controller,
                         duration: *duration,
                         modification: mod_to_apply,
-                        filter: None,
+                        filter: EffectFilter::AppliedObjects,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
@@ -1548,7 +1549,7 @@ impl Game {
                                 self.color_choice_restriction = restriction.cloned();
                                 self.pending_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat: p,
-                                    options: options.clone(),
+                                    options: options.iter().copied().collect(),
                                     amount: amt,
                                     mode: *mode,
                                 });
@@ -1605,7 +1606,7 @@ impl Game {
                 let affected = self.get_affected_groups(target, controller, context);
                 let ts = self.gen_timestamp();
                 let granter = self.granter_of_source(context.source_permanent());
-                let granter = self.bind_granter(Some(granter), ability);
+                let granter = self.pin_granter_if_needed(Some(granter), ability);
                 let source_gid = granter.map_or(context.source, |g| g.group);
                 let eff_id = self.gen_effect_id();
                 let duration = if *until_end_of_turn {
@@ -1622,7 +1623,7 @@ impl Game {
                     modification: ContinuousModification::AddAbility(Box::new(
                         mtg_ir::Ability::Triggered(*ability.clone()),
                     )),
-                    filter: None,
+                    filter: EffectFilter::AppliedObjects,
                     condition: None,
                 });
                 for (gid, qty, _) in &affected {
@@ -1802,8 +1803,13 @@ impl Game {
                         state.face_down = *face_down;
                         state.face_down_viewer = look.then_some(PlayerId(controller));
                         state.exile_pile = pile_id;
-                        state.exiled_with = self.new_exile_link(context);
-                        let actual = self.exile.insert(state, group.qty.clone(), false, new_gid);
+                        state.exiled_with = self.pin_exile_link(context);
+                        let actual = self.exile.insert(
+                            state,
+                            group.qty.clone(),
+                            crate::PilePin::Unpinned,
+                            new_gid,
+                        );
                         step_res.objects.push(StepResultItem {
                             group_id: actual,
                             qty: group.qty.clone(),
@@ -1833,7 +1839,7 @@ impl Game {
                     && let Some(item) = res_step.objects.first()
                     && let Some(exiled) = self.exile.find(item.group_id)
                     && let ObjectKind::Card(ref cid) = exiled.state.kind
-                    && let Some(def) = self.catalog.get(cid)
+                    && let Some(def) = self.catalog.peek(cid)
                     && !def.face.is_land()
                 {
                     let targets =
@@ -1868,13 +1874,13 @@ impl Game {
                         .as_ref()
                         .map(|v| &self.eval_context_value(v, context) * &context.batch_qty);
                     let asker = self.stack_group_asker(context.source);
-                    context.pending_shield = Some(PendingShield {
+                    context.pending = Some(PendingResolutionChoice::Shield(PendingShield {
                         source_filter: source_filter.clone(),
                         target: target.clone(),
                         amount,
                         source_name: asker.source_name.clone(),
                         creator: context.source,
-                    });
+                    }));
                     self.pending_request = Some(DecisionRequest::ChooseDamageSource {
                         seat: controller,
                         options,
@@ -1906,7 +1912,7 @@ impl Game {
                                         found.push(t.clone());
                                     }
                                 }
-                                collect_text_subtypes(&chars.abilities, &mut found);
+                                collect_text_subtypes(&chars.clone_abilities(), &mut found);
                             }
                         }
                         found.iter().map(String::as_str).collect()
@@ -1927,7 +1933,7 @@ impl Game {
                                 from: from.clone(),
                                 to: to.clone(),
                             },
-                            filter: None,
+                            filter: EffectFilter::AppliedObjects,
                             condition: None,
                         });
                         for (gid, qty, _) in &groups {
@@ -1949,8 +1955,7 @@ impl Game {
                             })
                             .collect();
                         let asker = self.stack_group_asker(context.source);
-                        let slots = effect_target_slots(eff, self.players.len());
-                        context.target_cursor = context.target_cursor.saturating_sub(slots);
+                        context.unclaim_targets(effect_target_slots(eff, self.players.len()));
                         self.pending_request = Some(DecisionRequest::ChooseNamed {
                             seat: controller,
                             object: context.source,
@@ -1989,7 +1994,7 @@ impl Game {
                             modification: ContinuousModification::ReplaceRulesText(
                                 texts[1 - i].clone(),
                             ),
-                            filter: None,
+                            filter: EffectFilter::AppliedObjects,
                             condition: None,
                         });
                         let _ = self.modify_battlefield_state(*gid, qty, |state| {
@@ -2009,7 +2014,7 @@ impl Game {
                     controller,
                     duration: EffectDuration::UntilEndOfTurn,
                     modification: ContinuousModification::CostReduction(reduction.clone()),
-                    filter: Some(mtg_ir::filter::Filter::SelfRef),
+                    filter: EffectFilter::Matching(Filter::ControlledByPlayer(controller)),
                     condition: None,
                 });
                 self.next_spell_effects.push((controller, id));
@@ -2033,8 +2038,7 @@ impl Game {
                     toughness_mod: i32::try_from(toughness_mod).unwrap_or(0),
                     keywords: Vec::new(),
                 };
-                let slots = effect_target_slots(&fixed, self.players.len());
-                context.target_cursor = context.target_cursor.saturating_sub(slots);
+                context.unclaim_targets(effect_target_slots(&fixed, self.players.len()));
                 self.execute_effect(&fixed, controller, context);
             }
             Effect::NoteAmount { value } => {
@@ -2161,19 +2165,21 @@ impl Game {
     }
 
     pub(crate) fn counter_stack_object(&mut self, gid: GroupId) {
-        let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) else {
+        let Some(group) = self.stack.find(gid) else {
             return;
         };
-        if let ObjectKind::Ability(ref ab) = self.stack.runs[pos].state.kind
+        if let ObjectKind::Ability(ref ab) = group.state.kind
             && let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
             && ta.limit.is_some_and(|l| l.is_cant_be_countered())
         {
             return;
         }
-        if self.stack_object_cant_be_countered(&self.stack.runs[pos].state) {
+        if self.stack_object_cant_be_countered(&group.state) {
             return;
         }
-        let object = self.stack.runs.remove(pos);
+        let Some(object) = self.stack.remove_group(gid) else {
+            return;
+        };
         if matches!(object.state.kind, ObjectKind::Ability(_)) {
             return;
         }
@@ -2181,22 +2187,39 @@ impl Game {
             kind: crate::events::GameEventKind::CounterSpell { spell: gid },
             qty: Qty::ONE,
         });
-        if object.state.is_copy {
+        self.put_away_spell(object, SpellExit::DidNotResolve);
+    }
+
+    fn put_away_spell(&mut self, spell: Group, exit: SpellExit) {
+        if spell.state.is_copy || matches!(spell.state.kind, ObjectKind::Ability(_)) {
             return;
         }
-        let owner = object.state.owner.0;
+        let owner = spell.state.owner.0;
         let new_gid = self.gen_group_id();
-        let mut state = object.state;
+        let mut state = spell.state;
         self.reveal_if_face_down(&state);
         let flashback = state.cast_with_flashback;
+        let adventure = exit == SpellExit::Resolved && state.cast_as_adventure;
         state.become_new_object();
+        let omen = adventure && self.get_card_def(&state.kind).is_some_and(|d| d.has_omen());
         if flashback {
-            self.exile.insert(state, object.qty, false, new_gid);
+            self.exile
+                .insert(state, spell.qty, crate::PilePin::Unpinned, new_gid);
+        } else if omen {
+            state.stickers.clear();
+            self.players[owner]
+                .library
+                .push_top(Group::new(new_gid, spell.qty, state));
+            self.shuffle_library(owner);
+        } else if adventure {
+            state.on_an_adventure = true;
+            self.exile
+                .insert(state, spell.qty, crate::PilePin::Unpinned, new_gid);
         } else {
-            self.note_graveyard_entry(owner, &state, &object.qty);
+            self.note_graveyard_entry(owner, &state, &spell.qty);
             self.players[owner]
                 .graveyard
-                .push_top(Group::new(new_gid, object.qty, state));
+                .push_top(Group::new(new_gid, spell.qty, state));
         }
     }
 
@@ -2222,13 +2245,19 @@ impl Game {
                 ObjectKind::Card(id) => Some(id.clone()),
                 _ => None,
             };
-            for ability in &chars.abilities {
-                if let mtg_ir::Ability::Ward(cost) = ability {
-                    wards.push((gid, chars.controller, source_card_id.clone(), cost.clone()));
+            for entry in &chars.abilities {
+                if let mtg_ir::Ability::Ward(cost) = &entry.ability {
+                    wards.push((
+                        gid,
+                        chars.controller,
+                        source_card_id.clone(),
+                        cost.clone(),
+                        entry.copies,
+                    ));
                 }
             }
         }
-        for (source, controller, source_card_id, cost) in wards {
+        for (source, controller, source_card_id, cost, copies) in wards {
             let ab = crate::object::AbilityOnStack {
                 source_group_id: source,
                 source_card_id,
@@ -2248,7 +2277,8 @@ impl Game {
             let mut state = ObjectState::new_ability(ab, PlayerId(controller));
             state.targets = vec![TargetChoice::Object(stack_object)];
             let gid = self.gen_group_id();
-            self.stack.push_top(Group::new(gid, Qty::ONE, state));
+            self.stack
+                .push_top(Group::new(gid, Qty::from(i64::from(copies.max(1))), state));
         }
     }
 
@@ -2262,7 +2292,7 @@ impl Game {
             }
             ObjectKind::Card(card_id) => self
                 .catalog
-                .get(card_id)
+                .peek(card_id)
                 .map(|def| {
                     if state.is_fused && def.faces.len() >= 2 {
                         let mut specs = def.faces[0].targets_for_modes(&state.chosen_modes);
@@ -2357,7 +2387,7 @@ impl Game {
                     .zip(&original_targets)
                     .map(|(choices, orig)| choices.first().copied().unwrap_or(*orig))
                     .collect();
-                if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+                if let Some(run) = self.stack.find_mut(copy) {
                     run.state.targets = changed;
                 }
             }
@@ -2391,12 +2421,11 @@ impl Game {
             return false;
         }
         if def.is_room() {
-            state.unlocked = crate::object::ROOM_PERMANENT
-                | if state.half_chosen && state.current_face < 2 {
-                    1 << state.current_face
-                } else {
-                    0
-                };
+            let cast_half = state
+                .half_chosen
+                .then(|| crate::room::Door::try_from(state.current_face).ok())
+                .flatten();
+            state.room = crate::room::RoomDoors::entering(cast_half);
             state.half_chosen = false;
         }
         if def.layout == mtg_ir::CardLayout::Prepare
@@ -2444,7 +2473,7 @@ impl Game {
         let ObjectKind::Card(card_id) = &state.kind else {
             return true;
         };
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return true;
         };
         let double_faced = def.layout == mtg_ir::CardLayout::Transform && def.faces.len() >= 2;
@@ -2506,53 +2535,6 @@ impl Game {
     }
 
     pub(crate) fn eval_context_value(&self, val: &Value, context: &ResolutionContext) -> Qty {
-        let prop_lookup = |obj_ref: &ObjRef, prop: ObjProperty| -> i64 {
-            match obj_ref {
-                ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            return self.get_object_property(&g.state, prop);
-                        }
-                        if let Some(g) = self.stack.find(*gid) {
-                            return self.get_object_property(&g.state, prop);
-                        }
-                        if let Some(snap) = self.lki.get(*gid) {
-                            return self.get_object_property(&snap.state, prop);
-                        }
-                    }
-                    0
-                }
-                ObjRef::Result(step) => {
-                    if let Some(res) = context.steps.get(*step) {
-                        let mut sum = 0i64;
-                        for item in &res.objects {
-                            sum += self.get_object_property(&item.snapshot.state, prop.clone());
-                        }
-                        return sum;
-                    }
-                    0
-                }
-                ObjRef::Source => {
-                    if let Some(ref snap) = context.source_snapshot {
-                        return self.get_object_property(&snap.state, prop);
-                    }
-                    0
-                }
-                ObjRef::Triggering => {
-                    if let Some(ref tc) = context.trigger_context
-                        && let Some(ref snap) = tc.triggering_object
-                    {
-                        return self.get_object_property(&snap.state, prop);
-                    }
-                    0
-                }
-                ObjRef::Granter => context
-                    .granter
-                    .and_then(|g| self.granter_state(g))
-                    .map_or(0, |state| self.get_object_property(&state, prop)),
-            }
-        };
-
         match val {
             Value::CountMatching(filter) => {
                 let controller = self.context_controller(context);
@@ -2624,11 +2606,69 @@ impl Game {
                 let controller = self.context_controller(context);
                 self.count_color_pairs(filter, controller, context.source_permanent())
             }
-            Value::Fixed(_)
-            | Value::X
-            | Value::EventAmount
-            | Value::Property { .. }
-            | Value::Count(_) => context.eval_value(val, &prop_lookup, 0),
+            Value::Fixed(q) => q.clone(),
+            Value::X => context.x_value.clone().unwrap_or(Qty::ZERO),
+            Value::EventAmount => context
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.amount.clone())
+                .unwrap_or(Qty::ZERO),
+            Value::Count(obj_ref) => context.eval_count(obj_ref),
+            Value::Property { of, prop } => {
+                Qty::from(self.context_object_property(of, prop.clone(), context))
+            }
+        }
+    }
+
+    fn context_object_property(
+        &self,
+        obj_ref: &ObjRef,
+        prop: ObjProperty,
+        context: &ResolutionContext,
+    ) -> i64 {
+        match obj_ref {
+            ObjRef::Target(i) => {
+                if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                    if let Some(g) = self.battlefield.find(*gid) {
+                        return self.get_object_property(&g.state, prop);
+                    }
+                    if let Some(g) = self.stack.find(*gid) {
+                        return self.get_object_property(&g.state, prop);
+                    }
+                    if let Some(snap) = self.lki.get(*gid) {
+                        return self.get_object_property(&snap.state, prop);
+                    }
+                }
+                0
+            }
+            ObjRef::Result(step) => {
+                if let Some(res) = context.steps.get(*step) {
+                    let mut sum = 0i64;
+                    for item in &res.objects {
+                        sum += self.get_object_property(&item.snapshot.state, prop.clone());
+                    }
+                    return sum;
+                }
+                0
+            }
+            ObjRef::Source => {
+                if let Some(ref snap) = context.source_snapshot {
+                    return self.get_object_property(&snap.state, prop);
+                }
+                0
+            }
+            ObjRef::Triggering => {
+                if let Some(ref tc) = context.trigger_context
+                    && let Some(ref snap) = tc.triggering_object
+                {
+                    return self.get_object_property(&snap.state, prop);
+                }
+                0
+            }
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .map_or(0, |state| self.get_object_property(&state, prop)),
         }
     }
 
@@ -2644,7 +2684,8 @@ impl Game {
             | PlayerRef::Controller(_)
             | PlayerRef::Owner(_)
             | PlayerRef::DefendingPlayer(_)
-            | PlayerRef::TriggeringPlayer => Vec::new(),
+            | PlayerRef::TriggeringPlayer
+            | PlayerRef::Chosen => Vec::new(),
         };
         let most = seats
             .into_iter()
@@ -2841,131 +2882,173 @@ impl Game {
         controller: usize,
         context: &ResolutionContext,
     ) -> Vec<usize> {
-        let controller_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
-            match obj_ref {
-                ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            return vec![self.effective_controller(g)];
-                        }
-                        if let Some(snap) = self.lki.get(*gid) {
-                            return vec![snap.state.controller.0];
-                        }
-                    }
-                    if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
-                        return vec![p.0];
-                    }
-                    vec![]
+        match pref {
+            PlayerRef::You => vec![controller],
+            PlayerRef::Target(_) => context
+                .current_targets
+                .iter()
+                .filter_map(|t| match t {
+                    TargetChoice::Player(p) => Some(p.0),
+                    TargetChoice::Object(_) => None,
+                })
+                .collect(),
+            PlayerRef::TriggeringPlayer => context
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.triggering_player)
+                .into_iter()
+                .collect(),
+            PlayerRef::Controller(obj_ref) => {
+                self.context_controllers(obj_ref, controller, context)
+            }
+            PlayerRef::Owner(obj_ref) => self.context_owners(obj_ref, controller, context),
+            PlayerRef::Chosen => {
+                let source = context.source_permanent();
+                let state = self
+                    .battlefield
+                    .find(source)
+                    .map(|g| &g.state)
+                    .or_else(|| context.source_snapshot.as_ref().map(|s| &s.state));
+                match state.and_then(|s| s.chosen.as_ref()) {
+                    Some(mtg_ir::ChosenValue::Player { seat }) => vec![*seat],
+                    _ => Vec::new(),
                 }
-                ObjRef::Result(step) => {
-                    if let Some(res) = context.steps.get(*step) {
-                        let mut seats = Vec::new();
-                        for item in &res.objects {
-                            let s = item.snapshot.state.controller.0;
-                            if !seats.contains(&s) {
-                                seats.push(s);
-                            }
-                        }
-                        return seats;
-                    }
-                    vec![]
+            }
+            PlayerRef::DefendingPlayer(_) => {
+                let named = self.defending_player_ref(pref, context);
+                if named.is_empty() {
+                    self.resolve_defending_player(context)
+                } else {
+                    named
                 }
-                ObjRef::Source => vec![controller],
-                ObjRef::Triggering => {
-                    if let Some(ref tc) = context.trigger_context
-                        && let Some(ref snap) = tc.triggering_object
-                    {
+            }
+            PlayerRef::Each(filter) => {
+                let n = self.players.len();
+                (0..n)
+                    .map(|offset| (self.active_player + offset) % n)
+                    .filter(|&seat| !self.players[seat].lost)
+                    .filter(|&seat| match filter {
+                        Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
+                            seat != controller
+                        }
+                        Filter::Controller(mtg_ir::filter::TargetController::You) => {
+                            seat == controller
+                        }
+                        _ => true,
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    fn context_controllers(
+        &self,
+        obj_ref: &ObjRef,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<usize> {
+        match obj_ref {
+            ObjRef::Target(i) => {
+                if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                    if let Some(g) = self.battlefield.find(*gid) {
+                        return vec![self.effective_controller(g)];
+                    }
+                    if let Some(snap) = self.lki.get(*gid) {
                         return vec![snap.state.controller.0];
                     }
-                    vec![]
                 }
-                ObjRef::Granter => context
-                    .granter
-                    .and_then(|g| self.granter_state(g))
-                    .map(|state| vec![state.controller.0])
-                    .unwrap_or_default(),
+                if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
+                    return vec![p.0];
+                }
+                vec![]
             }
-        };
+            ObjRef::Result(step) => {
+                if let Some(res) = context.steps.get(*step) {
+                    let mut seats = Vec::new();
+                    for item in &res.objects {
+                        let s = item.snapshot.state.controller.0;
+                        if !seats.contains(&s) {
+                            seats.push(s);
+                        }
+                    }
+                    return seats;
+                }
+                vec![]
+            }
+            ObjRef::Source => vec![controller],
+            ObjRef::Triggering => {
+                if let Some(ref tc) = context.trigger_context
+                    && let Some(ref snap) = tc.triggering_object
+                {
+                    return vec![snap.state.controller.0];
+                }
+                vec![]
+            }
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .map(|state| vec![state.controller.0])
+                .unwrap_or_default(),
+        }
+    }
 
-        let owner_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
-            match obj_ref {
-                ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            return vec![g.state.owner.0];
-                        }
-                        if let Some(snap) = self.lki.get(*gid) {
-                            return vec![snap.state.owner.0];
-                        }
+    fn context_owners(
+        &self,
+        obj_ref: &ObjRef,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<usize> {
+        match obj_ref {
+            ObjRef::Target(i) => {
+                if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                    if let Some(g) = self.battlefield.find(*gid) {
+                        return vec![g.state.owner.0];
                     }
-                    if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
-                        return vec![p.0];
-                    }
-                    vec![]
-                }
-                ObjRef::Result(step) => {
-                    if let Some(res) = context.steps.get(*step) {
-                        let mut seats = Vec::new();
-                        for item in &res.objects {
-                            let s = item.snapshot.state.owner.0;
-                            if !seats.contains(&s) {
-                                seats.push(s);
-                            }
-                        }
-                        return seats;
-                    }
-                    vec![]
-                }
-                ObjRef::Source => {
-                    if let Some(snap) = &context.source_snapshot {
-                        vec![snap.state.owner.0]
-                    } else if let Some(g) = self.battlefield.find(context.source) {
-                        vec![g.state.owner.0]
-                    } else {
-                        vec![controller]
-                    }
-                }
-                ObjRef::Triggering => {
-                    if let Some(ref tc) = context.trigger_context
-                        && let Some(ref snap) = tc.triggering_object
-                    {
+                    if let Some(snap) = self.lki.get(*gid) {
                         return vec![snap.state.owner.0];
                     }
-                    vec![]
                 }
-                ObjRef::Granter => context
-                    .granter
-                    .and_then(|g| self.granter_state(g))
-                    .map(|state| vec![state.owner.0])
-                    .unwrap_or_default(),
+                if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
+                    return vec![p.0];
+                }
+                vec![]
             }
-        };
-
-        if let PlayerRef::DefendingPlayer(_) = pref {
-            let named = self.defending_player_ref(pref, context);
-            return if named.is_empty() {
-                self.resolve_defending_player(context)
-            } else {
-                named
-            };
-        }
-
-        if let PlayerRef::Each(filter) = pref {
-            let n = self.players.len();
-            return (0..n)
-                .map(|offset| (self.active_player + offset) % n)
-                .filter(|&seat| !self.players[seat].lost)
-                .filter(|&seat| match filter {
-                    Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
-                        seat != controller
+            ObjRef::Result(step) => {
+                if let Some(res) = context.steps.get(*step) {
+                    let mut seats = Vec::new();
+                    for item in &res.objects {
+                        let s = item.snapshot.state.owner.0;
+                        if !seats.contains(&s) {
+                            seats.push(s);
+                        }
                     }
-                    Filter::Controller(mtg_ir::filter::TargetController::You) => seat == controller,
-                    _ => true,
-                })
-                .collect();
+                    return seats;
+                }
+                vec![]
+            }
+            ObjRef::Source => {
+                if let Some(snap) = &context.source_snapshot {
+                    vec![snap.state.owner.0]
+                } else if let Some(g) = self.battlefield.find(context.source) {
+                    vec![g.state.owner.0]
+                } else {
+                    vec![controller]
+                }
+            }
+            ObjRef::Triggering => {
+                if let Some(ref tc) = context.trigger_context
+                    && let Some(ref snap) = tc.triggering_object
+                {
+                    return vec![snap.state.owner.0];
+                }
+                vec![]
+            }
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .map(|state| vec![state.owner.0])
+                .unwrap_or_default(),
         }
-
-        context.eval_player(pref, controller, &controller_lookup, &owner_lookup)
     }
 
     pub(crate) fn resolve_defending_player(&self, context: &ResolutionContext) -> Vec<usize> {
@@ -3059,6 +3142,7 @@ impl Game {
                 snapshot: (**snap).clone(),
             });
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: zone,
                 to: ZoneId::Exile,
@@ -3114,6 +3198,7 @@ impl Game {
         if in_hand <= wanted {
             for (gid, qty) in groups {
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
                     object: gid,
                     from: ZoneId::Hand(seat),
                     to: ZoneId::Graveyard(seat),
@@ -3196,6 +3281,26 @@ impl Game {
         }
     }
 
+    fn targeted_objects(&self, targets: &[TargetChoice]) -> Vec<(GroupId, Qty, ObjectState)> {
+        let mut list: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
+        for target in targets {
+            let TargetChoice::Object(gid) = target else {
+                continue;
+            };
+            if let Some(pile) = self.battlefield.find(*gid) {
+                match list.iter_mut().find(|(id, _, _)| *id == pile.id) {
+                    Some((_, objects, _)) => {
+                        *objects = (&*objects + &Qty::ONE).min(pile.qty.clone())
+                    }
+                    None => list.push((pile.id, Qty::ONE, pile.state.clone())),
+                }
+            } else if let Some(entry) = self.get_stack_target_group(*gid) {
+                list.push(entry);
+            }
+        }
+        list
+    }
+
     pub(crate) fn get_affected_groups(
         &self,
         affected: &Affected,
@@ -3203,25 +3308,7 @@ impl Game {
         context: &ResolutionContext,
     ) -> Vec<(GroupId, Qty, ObjectState)> {
         match affected {
-            Affected::Target(_) => {
-                let mut list: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
-                for t in &context.current_targets {
-                    if let TargetChoice::Object(gid) = t {
-                        if let Some(g) = self.battlefield.find(*gid) {
-                            if let Some(entry) = list.iter_mut().find(|(id, _, _)| *id == g.id) {
-                                if entry.1 < g.qty {
-                                    entry.1 = &entry.1 + &Qty::ONE;
-                                }
-                            } else {
-                                list.push((g.id, Qty::ONE, g.state.clone()));
-                            }
-                        } else if let Some(entry) = self.get_stack_target_group(*gid) {
-                            list.push(entry);
-                        }
-                    }
-                }
-                list
-            }
+            Affected::Target(_) => self.targeted_objects(&context.current_targets),
             Affected::Ref(obj_ref) => {
                 let gid = match obj_ref {
                     mtg_ir::obj_ref::ObjRef::Target(i) => match context.target_at(*i) {
@@ -3281,6 +3368,18 @@ impl Game {
             }
         }
     }
+}
+
+/// The filter for permanents controlled by one of these seats. With no seat it matches nothing.
+pub(crate) fn controlled_by_seats(seats: Vec<usize>) -> Filter {
+    match seats[..] {
+        [seat] => Filter::ControlledByPlayer(seat),
+        _ => Filter::Or(seats.into_iter().map(Filter::ControlledByPlayer).collect()),
+    }
+}
+
+fn sub_effects_claim_targets(effect: &Effect) -> bool {
+    matches!(effect, Effect::Modal(_) | Effect::UnlessPays { .. })
 }
 
 pub(crate) fn effect_target_slots(eff: &Effect, players: usize) -> usize {
@@ -3391,39 +3490,48 @@ impl Game {
         self.decision_log.push(Decision::PayUnless { pay });
         self.pending_request = None;
         if let Some(mut res) = self.pending_resolution.take() {
-            if let Some((again, times)) = res.context.pending_repeat.take() {
-                let times = times + u32::from(pay);
-                if pay && self.can_pay_ward_cost(seat, &again) {
-                    res.context.pending_repeat = Some((again.clone(), times));
-                    let asker = self.stack_group_asker(res.context.source);
-                    self.pending_request = Some(DecisionRequest::PayUnless {
-                        seat,
-                        source: res.context.source_permanent(),
-                        cost: again,
-                        source_name: asker.source_name,
-                        text: asker.text,
-                    });
+            match res.context.pending.take() {
+                Some(PendingResolutionChoice::Repeat { cost: again, times }) => {
+                    let times = times + u32::from(pay);
+                    if pay && self.can_pay_ward_cost(seat, &again) {
+                        res.context.pending = Some(PendingResolutionChoice::Repeat {
+                            cost: again.clone(),
+                            times,
+                        });
+                        let asker = self.stack_group_asker(res.context.source);
+                        self.pending_request = Some(DecisionRequest::PayUnless {
+                            seat,
+                            source: res.context.source_permanent(),
+                            cost: again,
+                            source_name: asker.source_name,
+                            text: asker.text,
+                        });
+                        self.pending_resolution = Some(res);
+                        return Ok(());
+                    }
+                    if times == 0 {
+                        res.context.stop = true;
+                    } else {
+                        let mut trigger_context =
+                            res.context.trigger_context.take().unwrap_or_default();
+                        trigger_context.amount = Some(Qty::from(i64::from(times)));
+                        res.context.trigger_context = Some(trigger_context);
+                    }
                     self.pending_resolution = Some(res);
+                    self.continue_resolution();
+                    self.release_pins();
                     return Ok(());
                 }
-                if times == 0 {
-                    res.context.stop = true;
-                } else {
-                    let mut trigger_context =
-                        res.context.trigger_context.take().unwrap_or_default();
-                    trigger_context.amount = Some(Qty::from(i64::from(times)));
-                    res.context.trigger_context = Some(trigger_context);
+                Some(PendingResolutionChoice::Unless { effect, if_paid }) => {
+                    if pay == if_paid {
+                        self.execute_effect(&effect, res.controller, &mut res.context);
+                    } else {
+                        res.context
+                            .skip_targets(effect_target_slots(&effect, self.players.len()));
+                    }
                 }
-                self.pending_resolution = Some(res);
-                self.continue_resolution();
-                self.release_pins();
-                return Ok(());
-            }
-            if let Some(effect) = res.context.pending_unless.take() {
-                if pay == res.context.unless_if_paid {
-                    self.execute_effect(&effect, res.controller, &mut res.context);
-                } else {
-                    res.context.target_cursor += effect_target_slots(&effect, self.players.len());
+                other => {
+                    res.context.pending = other;
                 }
             }
             self.pending_resolution = Some(res);
@@ -3433,7 +3541,10 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn apply_choose_optional(&mut self, accept: bool) -> Result<(), DecisionError> {
+    pub(crate) fn apply_choose_optional(
+        &mut self,
+        accept: bool,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         let Some(DecisionRequest::ChooseOptional { ability, .. }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
@@ -3443,7 +3554,7 @@ impl Game {
         if let Some((seat, exiled_gid, without_paying)) = self.pending_resolution_cast.take() {
             self.pending_request = None;
             self.decision_log.push(Decision::ChooseOptional { accept });
-            if accept {
+            let outcome = if accept {
                 self.pending_cast = Some(crate::game::PendingCast {
                     alternative_cost: if without_paying {
                         Some(mtg_ir::mana::ManaCost::default())
@@ -3453,40 +3564,41 @@ impl Game {
                     face_index: Some(0),
                     ..crate::game::PendingCast::new(seat, exiled_gid)
                 });
-                self.advance_cast(seat)?;
+                self.advance_cast(seat)?
             } else {
                 self.continue_resolution();
-            }
+                crate::game::DecisionOutcome::Handled
+            };
             self.release_pins();
-            return Ok(());
+            return Ok(outcome);
         }
-        if let Some(result) = self.answer_cast_copy(accept) {
-            return result;
+        if let Some(asked) = self.cast_copy_asked() {
+            self.answer_cast_copy(asked, accept);
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
         if self.answer_step_skip(accept) {
-            return Ok(());
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
         if self.answer_reveal_turn_up(accept) {
-            return Ok(());
+            return Ok(crate::game::DecisionOutcome::Handled);
         }
         self.pending_optional = None;
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
         if accept {
-            self.optional_accepted = Some(ability);
-            self.resolve_top_of_stack();
+            self.resolve_top_object(MayAnswer::Accepted(ability));
         } else {
             self.stack.pop_top_group();
         }
         self.release_pins();
-        Ok(())
+        Ok(crate::game::DecisionOutcome::Handled)
     }
 
     fn answer_reveal_turn_up(&mut self, accept: bool) -> bool {
         let gid = self
             .pending_resolution
             .as_mut()
-            .and_then(|res| res.context.pending_reveal_turn_up.take());
+            .and_then(|res| res.context.take_reveal_turn_up());
         let Some(gid) = gid else {
             return false;
         };
@@ -3575,6 +3687,7 @@ impl Game {
         for (seat, cards) in chosen {
             for (gid, qty) in cards {
                 self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
                     object: gid,
                     from: ZoneId::Hand(seat),
                     to: ZoneId::Graveyard(seat),
@@ -3635,14 +3748,12 @@ impl Game {
 
 fn printed_abilities(game: &Game, group: &crate::object::Group) -> Vec<mtg_ir::Ability> {
     match game.get_card_def(&group.state.kind) {
-        Some(_) => {
-            crate::continuous::ComputedCharacteristics::from_base(
-                &group.state,
-                game.catalog.as_ref(),
-            )
-            .abilities
-        }
-        None => game.compute_characteristics(group).abilities,
+        Some(_) => crate::continuous::ComputedCharacteristics::from_base(
+            &group.state,
+            game.catalog.as_ref(),
+        )
+        .into_abilities(),
+        None => game.compute_characteristics(group).into_abilities(),
     }
 }
 

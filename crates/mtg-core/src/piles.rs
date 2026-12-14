@@ -3,7 +3,7 @@ use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
-use crate::resolution::ResolutionContext;
+use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use crate::zone::ZoneId;
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +40,7 @@ pub struct PileState {
 impl Game {
     pub(crate) fn pile_card(&self, card: &ObjectState) -> PileCard {
         PileCard {
-            name: self.object_name(card),
+            name: self.public_object_name(card),
             card_id: match &card.kind {
                 ObjectKind::Card(id) => Some(id.clone()),
                 _ => None,
@@ -64,7 +64,7 @@ impl Game {
         context: &mut ResolutionContext,
     ) {
         let mut cards: Vec<ObjectState> = Vec::new();
-        'outer: for run in &self.players[controller].library.runs {
+        'outer: for run in self.players[controller].library.iter_top_to_bottom() {
             let times = run.qty.to_usize().unwrap_or(1);
             for _ in 0..times {
                 if cards.len() >= count as usize {
@@ -83,12 +83,15 @@ impl Game {
             (controller, opponent)
         };
         let shown = cards.iter().map(|c| self.pile_card(c)).collect();
-        context.pending_piles = Some(PileState {
-            library_owner: controller,
-            cards,
-            first_pile: None,
-            separator,
-            picker,
+        context.pending = Some(PendingResolutionChoice::Piles {
+            state: PileState {
+                library_owner: controller,
+                cards,
+                first_pile: None,
+                separator,
+                picker,
+            },
+            manifest_dread: false,
         });
         self.pending_request = Some(DecisionRequest::SeparatePiles {
             seat: separator,
@@ -118,7 +121,8 @@ impl Game {
                 "No effect is waiting for piles".to_string(),
             ));
         };
-        let Some(state) = res.context.pending_piles.as_mut() else {
+        let Some(PendingResolutionChoice::Piles { state, .. }) = res.context.pending.as_mut()
+        else {
             return Err(DecisionError::InvalidDecision(
                 "No effect is waiting for piles".to_string(),
             ));
@@ -149,51 +153,55 @@ impl Game {
                 "Not choosing a pile".to_string(),
             ));
         }
-        let exile_pile_count = self
-            .pending_resolution
-            .as_ref()
-            .map(|r| r.context.pending_exile_piles.len())
-            .unwrap_or(0);
-        if exile_pile_count > 0 {
-            if pile >= exile_pile_count {
-                return Err(DecisionError::InvalidDecision(
-                    "Chosen pile index out of range".to_string(),
-                ));
-            }
-            let Some(mut res) = self.pending_resolution.take() else {
-                return Err(DecisionError::InvalidDecision(
-                    "No effect is waiting for piles".to_string(),
-                ));
-            };
-            self.decision_log.push(Decision::ChoosePile { pile });
-            self.pending_request = None;
-            let exile_piles = std::mem::take(&mut res.context.pending_exile_piles);
-            self.put_random_exiled_from_pile(&exile_piles[pile]);
-            self.pending_resolution = Some(res);
-            self.continue_resolution();
-            self.release_pins();
-            return Ok(());
-        }
-        if pile > 1 {
-            return Err(DecisionError::InvalidDecision(
-                "There are only two piles".to_string(),
-            ));
-        }
         let Some(mut res) = self.pending_resolution.take() else {
             return Err(DecisionError::InvalidDecision(
                 "No effect is waiting for piles".to_string(),
             ));
         };
-        let Some(state) = res.context.pending_piles.take() else {
-            self.pending_resolution = Some(res);
-            return Err(DecisionError::InvalidDecision(
-                "No effect is waiting for piles".to_string(),
-            ));
+        let (state, manifest_dread) = match res.context.pending.take() {
+            Some(PendingResolutionChoice::ExilePiles(exile_piles)) => {
+                if pile >= exile_piles.len() {
+                    res.context.pending = Some(PendingResolutionChoice::ExilePiles(exile_piles));
+                    self.pending_resolution = Some(res);
+                    return Err(DecisionError::InvalidDecision(
+                        "Chosen pile index out of range".to_string(),
+                    ));
+                }
+                self.decision_log.push(Decision::ChoosePile { pile });
+                self.pending_request = None;
+                self.put_random_exiled_from_pile(&exile_piles[pile]);
+                self.pending_resolution = Some(res);
+                self.continue_resolution();
+                self.release_pins();
+                return Ok(());
+            }
+            Some(PendingResolutionChoice::Piles {
+                state,
+                manifest_dread,
+            }) => {
+                if pile > 1 {
+                    res.context.pending = Some(PendingResolutionChoice::Piles {
+                        state,
+                        manifest_dread,
+                    });
+                    self.pending_resolution = Some(res);
+                    return Err(DecisionError::InvalidDecision(
+                        "There are only two piles".to_string(),
+                    ));
+                }
+                (state, manifest_dread)
+            }
+            other => {
+                res.context.pending = other;
+                self.pending_resolution = Some(res);
+                return Err(DecisionError::InvalidDecision(
+                    "No effect is waiting for piles".to_string(),
+                ));
+            }
         };
         self.decision_log.push(Decision::ChoosePile { pile });
         self.pending_request = None;
-        if res.context.manifest_dread {
-            res.context.manifest_dread = false;
+        if manifest_dread {
             let owner = state.library_owner;
             let mut next_gid = self.next_group_id;
             let removed = self.players[owner].library.pop_top(state.cards.len(), || {
@@ -258,7 +266,7 @@ impl Game {
             if to_hand {
                 self.players[owner]
                     .hand
-                    .insert(card, qty.clone(), false, gid);
+                    .insert(card, qty.clone(), crate::PilePin::Unpinned, gid);
             } else {
                 self.players[owner]
                     .graveyard

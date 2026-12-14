@@ -18,6 +18,14 @@ pub struct EffectId(pub u64);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
+pub enum EffectFilter {
+    Matching(Filter),
+    AppliedObjects,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
 pub struct ContinuousEffectRecord {
     pub id: EffectId,
     pub timestamp: u64,
@@ -25,7 +33,7 @@ pub struct ContinuousEffectRecord {
     pub controller: usize,
     pub duration: EffectDuration,
     pub modification: ContinuousModification,
-    pub filter: Option<Filter>,
+    pub filter: EffectFilter,
     pub condition: Option<Condition>,
 }
 
@@ -44,6 +52,47 @@ pub struct LayerTraceStep {
     pub granted_keywords: Vec<KeywordId>,
 }
 
+fn default_ability_copies() -> i32 {
+    1
+}
+
+fn is_single_copy(copies: &i32) -> bool {
+    *copies == 1
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct ComputedAbility {
+    pub ability: Ability,
+    #[serde(default)]
+    pub granter: Option<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub copy_link: Option<u64>,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub stamp: u64,
+    #[serde(
+        default = "default_ability_copies",
+        skip_serializing_if = "is_single_copy"
+    )]
+    #[ts(skip)]
+    pub copies: i32,
+}
+
+impl ComputedAbility {
+    pub fn new(ability: Ability, granter: Option<GroupId>) -> Self {
+        Self {
+            ability,
+            granter,
+            copy_link: None,
+            stamp: 0,
+            copies: 1,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -58,12 +107,7 @@ pub struct ComputedCharacteristics {
     pub colors: Vec<Color>,
     pub controller: usize,
     pub keywords: Vec<KeywordId>,
-    pub abilities: Vec<Ability>,
-    #[serde(default)]
-    pub ability_granters: Vec<Option<GroupId>>,
-    #[serde(default)]
-    #[ts(skip)]
-    pub ability_copies: Vec<Option<u64>>,
+    pub abilities: Vec<ComputedAbility>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     #[serde(default)]
@@ -104,27 +148,47 @@ pub struct ComputedCharacteristics {
     pub all_creature_names: bool,
     #[serde(skip)]
     #[ts(skip)]
-    pub ability_stamps: Vec<u64>,
-    #[serde(skip)]
-    #[ts(skip)]
     pub modified_by_attachment: bool,
     #[serde(default)]
     pub trace: Vec<LayerTraceStep>,
 }
 
 impl ComputedCharacteristics {
+    pub fn iter_abilities(&self) -> impl Iterator<Item = &Ability> {
+        self.abilities.iter().map(|entry| &entry.ability)
+    }
+
+    pub fn clone_abilities(&self) -> Vec<Ability> {
+        self.iter_abilities().cloned().collect()
+    }
+
+    pub fn into_abilities(self) -> Vec<Ability> {
+        self.abilities
+            .into_iter()
+            .map(|entry| entry.ability)
+            .collect()
+    }
+
     pub fn ability_granter(&self, index: usize) -> Option<GroupId> {
-        self.ability_granters.get(index).copied().flatten()
+        self.abilities.get(index).and_then(|entry| entry.granter)
     }
 
     pub fn ability_copy(&self, index: usize) -> Option<u64> {
-        self.ability_copies.get(index).copied().flatten()
+        self.abilities.get(index).and_then(|entry| entry.copy_link)
+    }
+
+    pub fn ability_copies(&self, index: usize) -> i32 {
+        self.abilities.get(index).map_or(1, |entry| entry.copies)
     }
 
     pub fn push_ability(&mut self, ability: Ability, granter: Option<GroupId>) {
-        self.abilities.push(ability);
-        self.ability_granters.push(granter);
-        self.ability_copies.push(None);
+        self.push_ability_copies(ability, granter, 1);
+    }
+
+    pub fn push_ability_copies(&mut self, ability: Ability, granter: Option<GroupId>, copies: i32) {
+        let mut entry = ComputedAbility::new(ability, granter);
+        entry.copies = copies.max(1);
+        self.abilities.push(entry);
     }
 
     pub fn set_abilities(&mut self, abilities: Vec<Ability>, granter: Option<GroupId>) {
@@ -135,28 +199,26 @@ impl ComputedCharacteristics {
         &mut self,
         abilities: Vec<Ability>,
         granter: Option<GroupId>,
-        copy: Option<u64>,
+        copy_link: Option<u64>,
     ) {
-        self.ability_granters = vec![granter; abilities.len()];
-        self.ability_copies = vec![copy; abilities.len()];
-        self.abilities = abilities;
+        self.abilities = abilities
+            .into_iter()
+            .map(|ability| ComputedAbility {
+                ability,
+                granter,
+                copy_link,
+                stamp: 0,
+                copies: 1,
+            })
+            .collect();
     }
 
-    pub fn retain_abilities(&mut self, keep: impl Fn(&Ability) -> bool) {
-        let mut kept = self.abilities.iter().map(&keep);
-        self.ability_granters
-            .retain(|_| kept.next().unwrap_or(true));
-        let mut kept = self.abilities.iter().map(&keep);
-        self.ability_copies.retain(|_| kept.next().unwrap_or(true));
-        let mut kept = self.abilities.iter().map(&keep);
-        self.ability_stamps.retain(|_| kept.next().unwrap_or(true));
-        self.abilities.retain(keep);
+    pub fn retain_abilities(&mut self, mut keep: impl FnMut(&Ability) -> bool) {
+        self.abilities.retain(|entry| keep(&entry.ability));
     }
 
     pub fn clear_abilities(&mut self) {
         self.abilities.clear();
-        self.ability_granters.clear();
-        self.ability_copies.clear();
     }
 
     pub fn from_base(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
@@ -169,8 +231,6 @@ impl ComputedCharacteristics {
                 component.face_down = part.face_down;
                 component.merged = Vec::new();
                 let other = Self::from_top_component(&component, catalog);
-                chars.ability_granters.extend(other.ability_granters);
-                chars.ability_copies.extend(other.ability_copies);
                 chars.abilities.extend(other.abilities);
                 for kw in other.keywords {
                     if !chars.keywords.contains(&kw) {
@@ -195,17 +255,16 @@ impl ComputedCharacteristics {
                 controller: state.controller.0,
                 keywords: Vec::new(),
                 abilities: if state.face_down_ward {
-                    vec![Ability::Ward(vec![mtg_ir::cost::Cost::Mana(
-                        mtg_ir::mana::ManaCost {
+                    vec![ComputedAbility::new(
+                        Ability::Ward(vec![mtg_ir::cost::Cost::Mana(mtg_ir::mana::ManaCost {
                             generic: 2,
                             ..Default::default()
-                        },
-                    )])]
+                        })]),
+                        None,
+                    )]
                 } else {
                     Vec::new()
                 },
-                ability_granters: Vec::new(),
-                ability_copies: Vec::new(),
                 power: Some(2),
                 toughness: Some(2),
                 base_power: None,
@@ -227,7 +286,6 @@ impl ComputedCharacteristics {
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
                 all_creature_names: false,
-                ability_stamps: Vec::new(),
                 modified_by_attachment: false,
                 trace: Vec::new(),
             };
@@ -242,7 +300,7 @@ impl ComputedCharacteristics {
             let mut chars = Self::from_base(&as_card, catalog);
             let front_value = |id: &str| {
                 catalog
-                    .get(id)
+                    .peek(id)
                     .and_then(|d| d.face.mana_cost.as_ref().map(|c| c.mana_value()))
                     .unwrap_or(0)
             };
@@ -260,7 +318,7 @@ impl ComputedCharacteristics {
 
         match &state.kind {
             ObjectKind::Card(card_id) => {
-                if let Some(def) = catalog.get(card_id) {
+                if let Some(def) = catalog.peek(card_id) {
                     let active = def.active_face(state);
                     let mut keywords = active.keywords.clone();
                     for ab in &active.abilities {
@@ -332,8 +390,10 @@ impl ComputedCharacteristics {
                         }
                     }
 
-                    let ability_granters = vec![None; abilities.len()];
-                    let ability_copies = vec![None; abilities.len()];
+                    let abilities = abilities
+                        .into_iter()
+                        .map(|ab| ComputedAbility::new(ab, None))
+                        .collect();
                     Self {
                         name: def.active_name(state).to_string(),
                         interchangeable_key: def.interchangeable_key.clone(),
@@ -345,8 +405,6 @@ impl ComputedCharacteristics {
                         controller: state.controller.0,
                         keywords,
                         abilities,
-                        ability_granters,
-                        ability_copies,
                         power,
                         toughness,
                         base_power: None,
@@ -374,7 +432,6 @@ impl ComputedCharacteristics {
                         cant_have: Vec::new(),
                         attacks_each_combat_if_able: false,
                         all_creature_names: false,
-                        ability_stamps: Vec::new(),
                         modified_by_attachment: false,
                         trace: Vec::new(),
                     }
@@ -401,8 +458,10 @@ impl ComputedCharacteristics {
                         }
                     }
                 }
-                let ability_granters = vec![token.granter; abilities.len()];
-                let ability_copies = vec![None; abilities.len()];
+                let abilities = abilities
+                    .into_iter()
+                    .map(|ab| ComputedAbility::new(ab, token.granter))
+                    .collect();
                 Self {
                     name: token.name.clone(),
                     interchangeable_key: token.interchangeable_key.clone(),
@@ -414,8 +473,6 @@ impl ComputedCharacteristics {
                     controller: state.controller.0,
                     keywords,
                     abilities,
-                    ability_granters,
-                    ability_copies,
                     power: token.power,
                     toughness: token.toughness,
                     base_power: None,
@@ -437,7 +494,6 @@ impl ComputedCharacteristics {
                     cant_have: Vec::new(),
                     attacks_each_combat_if_able: false,
                     all_creature_names: false,
-                    ability_stamps: Vec::new(),
                     modified_by_attachment: false,
                     trace: Vec::new(),
                 }
@@ -453,8 +509,6 @@ impl ComputedCharacteristics {
                 controller: ab.controller.0,
                 keywords: Vec::new(),
                 abilities: Vec::new(),
-                ability_granters: Vec::new(),
-                ability_copies: Vec::new(),
                 power: None,
                 toughness: None,
                 base_power: None,
@@ -476,7 +530,6 @@ impl ComputedCharacteristics {
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
                 all_creature_names: false,
-                ability_stamps: Vec::new(),
                 modified_by_attachment: false,
                 trace: Vec::new(),
             },
@@ -495,8 +548,6 @@ impl ComputedCharacteristics {
             controller,
             keywords: Vec::new(),
             abilities: Vec::new(),
-            ability_granters: Vec::new(),
-            ability_copies: Vec::new(),
             power: None,
             toughness: None,
             base_power: None,
@@ -518,7 +569,6 @@ impl ComputedCharacteristics {
             cant_have: Vec::new(),
             attacks_each_combat_if_able: false,
             all_creature_names: false,
-            ability_stamps: Vec::new(),
             modified_by_attachment: false,
             trace: Vec::new(),
         }

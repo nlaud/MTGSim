@@ -2,9 +2,21 @@ use crate::game::Game;
 use crate::object::{ObjectKind, TargetChoice};
 use crate::resolution::predefined_artifact_token;
 use crate::resolution::{ResolutionContext, StepResult};
+use mtg_ir::ZoneKind;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::Effect;
-use mtg_ir::obj_ref::Value;
+use mtg_ir::mentions::{Variant, mentions};
+use mtg_ir::obj_ref::{ObjProperty, Value};
+
+fn refers_to_linked_exile(abilities: &[mtg_ir::Ability]) -> bool {
+    let linked = [
+        Variant::of(&Effect::ReturnExiledWith {
+            to: ZoneKind::Battlefield,
+        }),
+        Variant::of(&Value::LinkedExiled(ObjProperty::Power)),
+    ];
+    mentions(abilities, &linked)
+}
 
 impl Game {
     fn battlefield_group_ids(&self) -> std::collections::HashSet<crate::object::GroupId> {
@@ -16,7 +28,9 @@ impl Game {
         before: &std::collections::HashSet<crate::object::GroupId>,
         source: crate::object::GroupId,
     ) {
-        if !before.contains(&source) && !self.battlefield.groups.iter().any(|g| g.id == source) {
+        let source_is_permanent =
+            before.contains(&source) || self.battlefield.groups.iter().any(|g| g.id == source);
+        if !source_is_permanent {
             return;
         }
         for group in &mut self.battlefield.groups {
@@ -53,7 +67,9 @@ impl Game {
         let recipients = self.eval_context_player(player, controller, context);
         let predefined = predefined_artifact_token(subtypes);
         let creator = self.granter_of_source(context.source_permanent());
-        let granter = self.bind_granter(Some(creator), abilities).map(|g| g.group);
+        let granter = self
+            .pin_granter_if_needed(Some(creator), abilities)
+            .map(|g| g.group);
         for p in recipients {
             let mut token_def = crate::catalog::TokenDef {
                 name: if let Some(name) = name {
@@ -99,6 +115,7 @@ impl Game {
                 room: None,
                 interchangeable_key: None,
                 granter,
+                is_emblem: false,
             };
             if name.is_none() && subtypes == &["Incubator"] && card_types == &[CardType::Artifact] {
                 make_incubator(&mut token_def);
@@ -130,8 +147,7 @@ impl Game {
                 }
             }
             self.mark_created_with(&before, context.source_permanent());
-            let refers = format!("{abilities:?}");
-            if refers.contains("ReturnExiledWith") || refers.contains("LinkedExiled") {
+            if refers_to_linked_exile(abilities) {
                 let made = step_res.objects.last().map(|item| item.group_id);
                 if let Some(token) = made {
                     self.link_exiled_to_token(context, token, granter);
@@ -177,6 +193,7 @@ impl Game {
                 room: None,
                 interchangeable_key: None,
                 granter: None,
+                is_emblem: false,
             };
             if self.token_cant_enter(&token_def, p) {
                 continue;
@@ -214,10 +231,7 @@ impl Game {
         let total_cnt = &cnt * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
         let chosen = if matches!(eff, Effect::CreateTokenCopyOfLastTarget { .. }) {
-            context
-                .targets
-                .get(context.target_cursor.saturating_sub(1))
-                .copied()
+            context.targets.get(context.claimed_from(1)).copied()
         } else {
             context.current_targets.first().copied()
         };
@@ -233,7 +247,7 @@ impl Game {
                     .find(tgid)
                     .and_then(|g| match &g.state.kind {
                         ObjectKind::Card(id)
-                            if self.catalog.get(id).is_some_and(|d| d.is_room()) =>
+                            if self.catalog.peek(id).is_some_and(|d| d.is_room()) =>
                         {
                             Some(id.clone())
                         }
@@ -264,7 +278,7 @@ impl Game {
                         mtg_ir::ContinuousModification::AddAbility(ability) => {
                             final_copiable.abilities.push((**ability).clone());
                             let creator = self.granter_of_source(context.source_permanent());
-                            if let Some(g) = self.bind_granter(Some(creator), ability) {
+                            if let Some(g) = self.pin_granter_if_needed(Some(creator), ability) {
                                 final_copiable.granter = Some(g.group.0);
                             }
                         }
@@ -312,6 +326,7 @@ impl Game {
                         room: room_card.clone(),
                         interchangeable_key: final_copiable.interchangeable_key.clone(),
                         granter: final_copiable.granter.map(crate::object::GroupId),
+                        is_emblem: false,
                     };
                     let ev_start = self.game_events.len();
                     let before = self.battlefield_group_ids();

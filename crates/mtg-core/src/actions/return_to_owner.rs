@@ -5,6 +5,12 @@ use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Whereabouts {
+    NotLeftBattlefield,
+    LeftBattlefield,
+}
+
 impl Game {
     pub(crate) fn action_return_to_owner(
         &mut self,
@@ -20,6 +26,7 @@ impl Game {
         };
         if let Affected::Ref(object @ (ObjRef::Source | ObjRef::Triggering)) = target
             && self.return_from_new_zone(object, to_library, context, step_res)
+                == Whereabouts::LeftBattlefield
         {
             return;
         }
@@ -37,6 +44,7 @@ impl Game {
             });
             let owner = state.owner.0;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: if to_library {
@@ -55,7 +63,7 @@ impl Game {
         to_library: bool,
         context: &ResolutionContext,
         step_res: &mut StepResult,
-    ) -> bool {
+    ) -> Whereabouts {
         let snapshot = match object {
             ObjRef::Source => context.source_snapshot.as_ref(),
             _ => context
@@ -64,13 +72,13 @@ impl Game {
                 .and_then(|tc| tc.triggering_object.as_deref()),
         };
         let Some(snapshot) = snapshot.filter(|s| s.zone == ZoneId::Battlefield).cloned() else {
-            return false;
+            return Whereabouts::NotLeftBattlefield;
         };
         if self.battlefield.find(snapshot.old_group_id).is_some() {
-            return false;
+            return Whereabouts::NotLeftBattlefield;
         }
         let Some((from, gid)) = self.lki.moved_to(snapshot.old_group_id) else {
-            return false;
+            return Whereabouts::NotLeftBattlefield;
         };
         let is_there = |game: &Self| match from {
             ZoneId::Graveyard(seat) => game.players[seat].graveyard.find(gid).is_some(),
@@ -78,7 +86,11 @@ impl Game {
             _ => false,
         };
         if !is_there(self) {
-            return from != ZoneId::Battlefield;
+            return if from == ZoneId::Battlefield {
+                Whereabouts::NotLeftBattlefield
+            } else {
+                Whereabouts::LeftBattlefield
+            };
         }
         let owner = snapshot.state.owner.0;
         let left_battlefield_as = snapshot.old_group_id;
@@ -88,6 +100,7 @@ impl Game {
             snapshot,
         });
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+            under: None,
             object: gid,
             from,
             to: if to_library {
@@ -100,6 +113,6 @@ impl Game {
         if is_there(self) {
             self.lki.record_move(left_battlefield_as, from, gid);
         }
-        true
+        Whereabouts::LeftBattlefield
     }
 }

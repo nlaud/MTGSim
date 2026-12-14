@@ -4,6 +4,7 @@ import type { BlockedAbility } from "./BlockedAbility";
 import type { BlockedCard } from "./BlockedCard";
 import type { ChoiceMode } from "./ChoiceMode";
 import type { ChosenValue } from "./ChosenValue";
+import type { CommanderId } from "./CommanderId";
 import type { Cost } from "./Cost";
 import type { DamageChoice } from "./DamageChoice";
 import type { DieModifierOption } from "./DieModifierOption";
@@ -112,7 +113,7 @@ text: string, } | { "kind": "chooseLegend", seat: number, name: string, options:
 /**
  * The card id of each of `cards`, so a client can show what they are.
  */
-cardIds: Array<string>, } | { "kind": "chooseSticker", seat: number, options: Array<StickerOption>, } | { "kind": "chooseStickerTarget", seat: number, sticker: StickerDef, candidates: Array<GroupId>, } | { "kind": "chooseStickerPosition", seat: number, sticker: StickerDef, object: GroupId, names: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, commander: number, 
+cardIds: Array<string>, } | { "kind": "chooseSticker", seat: number, options: Array<StickerOption>, } | { "kind": "chooseStickerTarget", seat: number, sticker: StickerDef, candidates: Array<GroupId>, } | { "kind": "chooseStickerPosition", seat: number, sticker: StickerDef, object: GroupId, names: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, commander: CommanderId, 
 /**
  * The zone it is in now, or is about to go to when it would go to a hand or library.
  */

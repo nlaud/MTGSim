@@ -31,6 +31,9 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
 
     let mut peek_idx = 0;
     while let Some(tok) = stream.peek_at(peek_idx) {
+        if tok.token == Token::Period {
+            break;
+        }
         if let Token::Word(w) = &tok.token {
             if w.eq_ignore_ascii_case("until") {
                 if let Some(tok2) = stream.peek_at(peek_idx + 1) {
@@ -1952,6 +1955,17 @@ pub(crate) fn parse_type_change(
         }
         stream.restore(cp_article);
     }
+    fn push_replacing_then_adding<T>(
+        mods: &mut Vec<ContinuousModificationAst>,
+        items: Vec<T>,
+        set: fn(T) -> ContinuousModificationAst,
+        add: fn(T) -> ContinuousModificationAst,
+    ) {
+        for (i, item) in items.into_iter().enumerate() {
+            mods.push(if i == 0 { set(item) } else { add(item) });
+        }
+    }
+
     let mut colors = Vec::new();
     let mut types = Vec::new();
     let mut subtypes: Vec<String> = Vec::new();
@@ -1964,15 +1978,10 @@ pub(crate) fn parse_type_change(
             colors.push(c);
         } else if let Some(t) = crate::registry::parse_card_type(&lower) {
             types.push(t);
-        } else if let Some(st) = crate::registry::lookup_subtype(&lower) {
-            subtypes.push(st);
-        } else if stream
-            .peek_source()
-            .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
+        } else if let Some(st) =
+            crate::registry::lookup_or_capitalized_subtype(&lower, stream.peek_source())
         {
-            let mut chars = lower.chars();
-            let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
-            subtypes.push(first.unwrap_or_default() + chars.as_str());
+            subtypes.push(st);
         } else {
             break;
         }
@@ -2011,13 +2020,12 @@ pub(crate) fn parse_type_change(
             .iter()
             .all(|st| mtg_ir::BASIC_LAND_TYPES.contains(&st.as_str()));
     if basic_land_types_only {
-        for (i, st) in subtypes.into_iter().enumerate() {
-            mods.push(if i == 0 {
-                ContinuousModificationAst::SetSubtype(st)
-            } else {
-                ContinuousModificationAst::AddSubtype(st)
-            });
-        }
+        push_replacing_then_adding(
+            &mut mods,
+            subtypes,
+            ContinuousModificationAst::SetSubtype,
+            ContinuousModificationAst::AddSubtype,
+        );
         return Ok(Some(mods));
     }
     if types.is_empty() && (colors.is_empty() || !subtypes.is_empty()) {
@@ -2027,26 +2035,24 @@ pub(crate) fn parse_type_change(
     if !colors.is_empty() {
         mods.push(ContinuousModificationAst::SetColors(colors));
     }
-    for (i, t) in types.into_iter().enumerate() {
-        mods.push(if i == 0 {
-            ContinuousModificationAst::SetType(t)
-        } else {
-            ContinuousModificationAst::AddType(t)
-        });
-    }
-    for (i, st) in subtypes.into_iter().enumerate() {
-        mods.push(if i == 0 {
-            ContinuousModificationAst::SetSubtype(st)
-        } else {
-            ContinuousModificationAst::AddSubtype(st)
-        });
-    }
+    push_replacing_then_adding(
+        &mut mods,
+        types,
+        ContinuousModificationAst::SetType,
+        ContinuousModificationAst::AddType,
+    );
+    push_replacing_then_adding(
+        &mut mods,
+        subtypes,
+        ContinuousModificationAst::SetSubtype,
+        ContinuousModificationAst::AddSubtype,
+    );
     if stream.match_word("with") {
         let pt = stream.match_word("base")
             && stream.match_word("power")
             && stream.match_word("and")
             && stream.match_word("toughness");
-        let Some(Token::Pt(p, t)) = stream.peek_token().cloned() else {
+        let Some(Token::BasePt(p, t)) = stream.peek_token().cloned() else {
             return Err(ParseError::Unparsed(stream.remaining_span()));
         };
         if !pt {
@@ -2263,7 +2269,7 @@ pub(crate) fn parse_static_clause(
     stream.restore(cp);
 
     if stream.match_word("get") || stream.match_word("gets") {
-        if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+        if let Some(Token::PtModifier(p, t)) = stream.peek_token().cloned() {
             stream.next();
             let cp_each = stream.checkpoint();
             if stream.match_word("for") && stream.match_word("each") {
@@ -2328,7 +2334,7 @@ pub(crate) fn parse_static_clause(
             && stream.match_word("power")
             && stream.match_word("and")
             && stream.match_word("toughness")
-            && let Some(Token::Pt(p, t)) = stream.peek_token().cloned()
+            && let Some(Token::BasePt(p, t)) = stream.peek_token().cloned()
         {
             stream.next();
             modifications.push(ContinuousModificationAst::SetPt {
@@ -2347,7 +2353,7 @@ pub(crate) fn parse_static_clause(
             && stream.match_word("and")
             && stream.match_word("toughness")
         {
-            if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+            if let Some(Token::BasePt(p, t)) = stream.peek_token().cloned() {
                 stream.next();
                 modifications.push(ContinuousModificationAst::SetPt {
                     power: ValueAst::Fixed(i64::from(p)),
@@ -3161,7 +3167,7 @@ fn parse_one_characteristic_option(
     let cp = stream.checkpoint();
     let _ = stream.match_word("a") || stream.match_word("an");
     let (power, toughness) = match stream.peek_token() {
-        Some(Token::Pt(p, t)) => (*p, *t),
+        Some(Token::BasePt(p, t)) => (*p, *t),
         _ => {
             stream.restore(cp);
             return None;

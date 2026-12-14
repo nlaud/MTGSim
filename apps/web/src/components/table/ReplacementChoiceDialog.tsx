@@ -34,7 +34,7 @@ export function ReplacementChoiceDialog({ options, onChoose }: ReplacementChoice
             const description = formatCardText(opt.description, sourceName);
             return (
               <div
-                key={opt.effectId.toString()}
+                key={idx}
                 className={`replacement-option-card ${isSelected ? 'selected' : ''}`}
                 onClick={() => {
                   setSelectedIndex(idx);

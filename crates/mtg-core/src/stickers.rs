@@ -1,6 +1,6 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption, StickerOption};
 use crate::game::Game;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlacedSticker};
+use crate::object::{GroupId, ObjectKind, ObjectState, PlacedSticker};
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use crate::zone::ZoneId;
@@ -15,6 +15,7 @@ use mtg_ir::sticker::{
 pub struct PendingSticker {
     pub seat: usize,
     pub filter: Filter,
+    pub source: GroupId,
     pub sticker: Option<StickerDef>,
     pub object: Option<GroupId>,
 }
@@ -46,7 +47,7 @@ impl Game {
         for (index, card) in keeper.cards.iter().enumerate() {
             let name = self
                 .catalog
-                .get(card)
+                .peek(card)
                 .map_or_else(|| card.clone(), |def| def.name.clone());
             if options.iter().all(|o| o.name != name) {
                 options.push(FaceOption {
@@ -120,16 +121,11 @@ impl Game {
         match zone {
             ZoneId::Graveyard(seat) => {
                 let spare = self.gen_group_id();
-                let runs = &mut self.players[seat].graveyard.runs;
-                let Some(at) = runs.iter().position(|run| is_card(&run.state)) else {
-                    return;
-                };
-                if runs[at].qty > Qty::ONE {
-                    runs[at].qty -= &Qty::ONE;
-                    let one = Group::new(spare, Qty::ONE, runs[at].state.clone());
-                    runs.insert(at, one);
-                }
-                runs[at].state.stickers = stickers;
+                self.players[seat]
+                    .graveyard
+                    .split_and_modify_first(is_card, spare, |state| {
+                        state.stickers = stickers;
+                    });
             }
             ZoneId::Exile | ZoneId::Command => {
                 let spare = self.gen_group_id();
@@ -191,7 +187,7 @@ impl Game {
             || self
                 .players
                 .iter()
-                .any(|p| p.graveyard.runs.iter().any(has))
+                .any(|p| p.graveyard.iter_top_to_bottom().any(has))
             || self.exile.groups.iter().any(has)
     }
 
@@ -216,12 +212,13 @@ impl Game {
             .collect()
     }
 
-    fn sticker_candidates(&self, seat: usize, filter: &Filter) -> Vec<GroupId> {
+    fn sticker_candidates(&self, seat: usize, filter: &Filter, source: GroupId) -> Vec<GroupId> {
         self.battlefield
             .groups
             .iter()
             .filter(|g| {
-                g.state.owner.0 == seat && self.state_matches_filter(&g.state, filter, seat)
+                g.state.owner.0 == seat
+                    && self.state_matches_filter(&g.state, filter, Some(source), seat)
             })
             .map(|g| g.id)
             .collect()
@@ -247,15 +244,23 @@ impl Game {
         self.run_queued_choices(context);
     }
 
-    pub(crate) fn sticker_choice(&mut self, seat: usize, class: StickerClass, filter: &Filter) {
+    pub(crate) fn sticker_choice(
+        &mut self,
+        seat: usize,
+        class: StickerClass,
+        filter: &Filter,
+        source: GroupId,
+    ) {
         let options = self.sticker_options(seat, class);
-        if !options.iter().any(|o| o.affordable) || self.sticker_candidates(seat, filter).is_empty()
+        if !options.iter().any(|o| o.affordable)
+            || self.sticker_candidates(seat, filter, source).is_empty()
         {
             return;
         }
         self.pending_sticker = Some(PendingSticker {
             seat,
             filter: filter.clone(),
+            source,
             sticker: None,
             object: None,
         });
@@ -275,7 +280,7 @@ impl Game {
             .find(|o| o.sticker.id == sticker && o.affordable)
             .ok_or_else(|| DecisionError::InvalidDecision("That sticker can't be chosen".into()))?;
         self.decision_log.push(Decision::ChooseSticker { sticker });
-        let candidates = self.sticker_candidates(seat, &pending.filter);
+        let candidates = self.sticker_candidates(seat, &pending.filter, pending.source);
         pending.sticker = Some(chosen.sticker.clone());
         self.pending_sticker = Some(pending);
         self.pending_request = Some(DecisionRequest::ChooseStickerTarget {
@@ -385,7 +390,7 @@ impl Game {
             state.stickers.push(PlacedSticker {
                 sticker,
                 position,
-                stamp: crate::object::Stamp::default(),
+                stamp: crate::object::Stamp::UNSTAMPED,
             });
         });
         self.bump_characteristics_generation();
@@ -394,17 +399,7 @@ impl Game {
     fn finish_sticker_choice(&mut self) {
         self.pending_sticker = None;
         self.pending_request = None;
-        if self.pending_cast.is_none() && self.pending_resolution.is_some() {
-            self.continue_resolution();
-            self.release_pins();
-            if self.pending_request.is_none() && self.pending_resolution.is_none() {
-                self.collect_triggers();
-                if let Some(req) = self.process_pending_triggers_apnap() {
-                    self.pending_request = Some(req);
-                }
-                self.priority_player = Some(self.active_player);
-            }
-        }
+        self.resume_resolution_after_choice();
     }
 }
 

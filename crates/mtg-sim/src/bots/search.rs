@@ -5,6 +5,7 @@ use mtg_core::game::{Game, GameStage};
 use mtg_core::rng::Rng;
 
 const SWITCH_MARGIN: f64 = 3.0;
+const MAX_ROLLOUT_DECISIONS: u32 = 8;
 
 pub struct SearchBot {
     name: String,
@@ -104,9 +105,9 @@ impl SearchBot {
             }
         }
 
-        for run in &world.stack.runs {
+        for run in world.stack.iter_top_to_bottom() {
             if let mtg_core::object::ObjectKind::Card(cid) = &run.state.kind
-                && let Some(def) = world.catalog.get(cid)
+                && let Some(def) = world.catalog.peek(cid)
                 && def
                     .card_types
                     .contains(&mtg_ir::card_type::CardType::Creature)
@@ -141,14 +142,13 @@ impl SearchBot {
 
         let start_turn = world.turn_number;
         let max_turn = start_turn + self.depth.max(2);
-        let max_decisions = 8;
         let mut decisions_run = 0;
 
         let mut heuristic = HeuristicBot::new();
 
         while !matches!(world.stage, GameStage::Over(_))
             && world.turn_number < max_turn
-            && decisions_run < max_decisions
+            && decisions_run < MAX_ROLLOUT_DECISIONS
         {
             let req = world.advance();
             if let DecisionRequest::GameOver(_) = req {
@@ -167,9 +167,10 @@ impl SearchBot {
             let view = world.seat_view(acting_seat);
             let mut ctx =
                 BotContext::new(acting_seat, &view, &req, rollout_rng, &candidates, &world);
-            let choice = heuristic.decide(&mut ctx);
-
-            if world.submit(choice).is_err() {
+            let accepted = heuristic
+                .decide(&mut ctx)
+                .is_some_and(|choice| world.submit(choice).is_ok());
+            if !accepted {
                 let fallback = candidates
                     .iter()
                     .find(|d| !matches!(d, Decision::CancelCast))
@@ -190,13 +191,12 @@ impl Bot for SearchBot {
         self.name.clone()
     }
 
-    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision {
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Option<Decision> {
         let candidates = ctx.candidate_decisions().to_vec();
-        if candidates.is_empty() {
-            return Decision::PassPriority;
-        }
-        if candidates.len() == 1 {
-            return candidates[0].clone();
+        match candidates.as_slice() {
+            [] => return None,
+            [only] => return Some(only.clone()),
+            _ => {}
         }
 
         if let DecisionRequest::PayMana {
@@ -206,17 +206,17 @@ impl Bot for SearchBot {
                 .iter()
                 .find(|d| matches!(d, Decision::PayMana { auto: true }))
         {
-            return auto.clone();
+            return Some(auto.clone());
         }
         if let Some(land) = candidates
             .iter()
             .find(|d| matches!(d, Decision::PlayLand { .. }))
         {
-            return land.clone();
+            return Some(land.clone());
         }
 
         let mut heuristic = HeuristicBot::new();
-        let heuristic_choice = heuristic.decide(ctx);
+        let heuristic_choice = heuristic.decide(ctx)?;
 
         if !matches!(
             ctx.request(),
@@ -224,7 +224,7 @@ impl Bot for SearchBot {
                 | DecisionRequest::DeclareAttackers { .. }
                 | DecisionRequest::DeclareBlockers { .. }
         ) {
-            return heuristic_choice;
+            return Some(heuristic_choice);
         }
 
         let mut candidates_to_evaluate = vec![heuristic_choice.clone()];
@@ -274,6 +274,6 @@ impl Bot for SearchBot {
             }
         }
 
-        candidates_to_evaluate[best_idx].clone()
+        Some(candidates_to_evaluate[best_idx].clone())
     }
 }

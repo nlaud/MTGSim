@@ -10,7 +10,13 @@ import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { HandCardDialog, type HandCardAction } from './HandCardDialog';
-import { groupIdOfKey } from './handOrder';
+import {
+  groupIdOfKey,
+  groupPickKey,
+  isHandCardKey,
+  type GroupPickKey,
+  type HandCardKey,
+} from './handOrder';
 import { playableLandIds, specialActions } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo, zoomUrls } from './types';
@@ -29,13 +35,13 @@ interface HandAreaProps {
   seatName?: string;
   turnOrder?: string | undefined;
   hand: (GroupView | Group)[] | null;
-  order: string[] | null;
-  onReorder: (order: string[]) => void;
-  onCardsLeaving: (keys: string[]) => void;
+  order: HandCardKey[] | null;
+  onReorder: (order: HandCardKey[]) => void;
+  onCardsLeaving: (keys: HandCardKey[]) => void;
   cardCache: Record<string, CardDetail>;
   decisionRequest: DecisionRequest | null;
   canAct: boolean;
-  onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
+  onPlayLand: (groupId: GroupId, cardKey: HandCardKey | null) => void;
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
   onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
   onMulliganExileAndDraw?: ((groupId: GroupId) => void) | undefined;
@@ -46,14 +52,6 @@ interface HandAreaProps {
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onNotice?: ((text: string) => void) | undefined;
-}
-
-function groupPickKey(group: GroupId, n: number): string {
-  return `${group.toString()}:pick${n.toString()}`;
-}
-
-function isGroupPickKey(key: string): boolean {
-  return key.includes(':pick');
 }
 
 function selectedLabel(key: string | null, pickCount: number): string {
@@ -85,10 +83,11 @@ export function HandArea({
   onContextMenuCard,
   onNotice,
 }: HandAreaProps) {
-  const [pickedKeys, setPickedKeys] = useState<string[]>([]);
-  const [menuCard, setMenuCard] = useState<{ key: string | null; group: GroupView | Group } | null>(
-    null,
-  );
+  const [pickedKeys, setPickedKeys] = useState<(HandCardKey | GroupPickKey)[]>([]);
+  const [menuCard, setMenuCard] = useState<{
+    key: HandCardKey | null;
+    group: GroupView | Group;
+  } | null>(null);
   const [resting, setResting] = useState(false);
   // The card under the pointer. A card that leaves the hand gets no mouseleave, so its zoom
   // is taken away here.
@@ -128,7 +127,7 @@ export function HandArea({
   const neededPickCount = isLondon ? decisionRequest.count : isDiscard ? decisionRequest.count : 0;
   const totalSelectedCount = pickedKeys.length;
 
-  const togglePick = (key: string) => {
+  const togglePick = (key: HandCardKey) => {
     if (pickedKeys.includes(key)) {
       setPickedKeys(pickedKeys.filter((k) => k !== key));
     } else if (pickedKeys.length < neededPickCount) {
@@ -150,7 +149,7 @@ export function HandArea({
 
   const handleConfirmPicks = () => {
     const ids: GroupId[] = pickedKeys.map(groupIdOfKey);
-    onCardsLeaving(pickedKeys.filter((k) => !isGroupPickKey(k)));
+    onCardsLeaving(pickedKeys.filter(isHandCardKey));
     if (isLondon) {
       onConfirmBottom(ids);
     } else if (isDiscard) {
@@ -198,7 +197,11 @@ export function HandArea({
     isPickable: (isLondon || isDiscard) && decisionRequest.cards.includes(group.id),
   });
 
-  const triggerCardAction = (key: string | null, group: GroupView | Group, timeStamp: number) => {
+  const triggerCardAction = (
+    key: HandCardKey | null,
+    group: GroupView | Group,
+    timeStamp: number,
+  ) => {
     const { isPlayableLand, isCastableSpell, hasSpecial, isOpeningAction, isPickable } =
       optionsOf(group);
     if (hasSpecial) {
@@ -255,7 +258,7 @@ export function HandArea({
   });
 
   const renderCard = (
-    key: string | null,
+    key: HandCardKey | null,
     group: GroupView | Group,
     index: number,
     total: number,

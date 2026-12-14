@@ -63,7 +63,7 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
-import { DialogOpenContext } from './table/dialogOpen';
+import { CloseZoomOnDialogContext } from './table/closeZoomOnDialog';
 import { cardIdsOfRequest, cardPicture } from './table/cardPicture';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
@@ -112,7 +112,12 @@ import {
   useFullControl,
 } from './table/priority';
 import type { DoorAction } from './table/BattlefieldTile';
-import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
+import {
+  canShowEachCard,
+  orderMatchesHand,
+  reconcileHandOrder,
+  type HandCardKey,
+} from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
@@ -169,7 +174,7 @@ interface Batch {
 }
 
 interface PendingMove {
-  key: string;
+  key: HandCardKey;
   seat: number;
   cardId: string;
   afterIndex: number;
@@ -357,9 +362,9 @@ function ActiveGameScreen({
   };
   const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
 
-  const [handOrders, setHandOrders] = useState<ReadonlyMap<number, string[]>>(new Map());
-  const handOrdersRef = useRef<ReadonlyMap<number, string[]>>(new Map());
-  const leavingKeysRef = useRef<Record<number, Set<string>>>({});
+  const [handOrders, setHandOrders] = useState<ReadonlyMap<number, HandCardKey[]>>(new Map());
+  const handOrdersRef = useRef<ReadonlyMap<number, HandCardKey[]>>(new Map());
+  const leavingKeysRef = useRef<Record<number, Set<HandCardKey>>>({});
   const nextCardSerialRef = useRef(0);
 
   const syncHandOrders = useCallback((view: FullView | SeatView) => {
@@ -374,7 +379,7 @@ function ActiveGameScreen({
       if (orderMatchesHand(previous, groups)) {
         continue;
       }
-      const leaving = leavingKeysRef.current[player.seat] ?? new Set<string>();
+      const leaving = leavingKeysRef.current[player.seat] ?? new Set<HandCardKey>();
       const next = reconcileHandOrder(previous, groups, leaving, () => nextCardSerialRef.current++);
       if (next) {
         orders.set(player.seat, next);
@@ -390,12 +395,12 @@ function ActiveGameScreen({
     }
   }, []);
 
-  const reorderHand = (seat: number, order: string[]) => {
+  const reorderHand = (seat: number, order: HandCardKey[]) => {
     handOrdersRef.current = new Map(handOrdersRef.current).set(seat, order);
     setHandOrders(handOrdersRef.current);
   };
 
-  const markCardsLeaving = (seat: number, keys: string[]) => {
+  const markCardsLeaving = (seat: number, keys: HandCardKey[]) => {
     leavingKeysRef.current[seat] = new Set([...(leavingKeysRef.current[seat] ?? []), ...keys]);
   };
 
@@ -467,7 +472,7 @@ function ActiveGameScreen({
   const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
-  const [sentFor, setSentFor] = useState<number | null>(null);
+  const [inFlightDecisionIndex, setInFlightDecisionIndex] = useState<number | null>(null);
   const nextBlockId = useRef(0);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -747,7 +752,7 @@ function ActiveGameScreen({
       if (before && after) {
         const draws = findDraws(before, after);
         if (draws.length > 0) {
-          const newKeys: Record<number, string[]> = {};
+          const newKeys: Record<number, HandCardKey[]> = {};
           for (const draw of draws) {
             const old = new Set(ordersBefore.get(draw.seat) ?? []);
             newKeys[draw.seat] = (handOrdersRef.current.get(draw.seat) ?? []).filter(
@@ -845,52 +850,48 @@ function ActiveGameScreen({
         notify(message);
       }
       setDamageSentAt(null);
-      setSentFor(null);
+      setInFlightDecisionIndex(null);
     };
 
     const fullWs = openGameSocket(gameId, 'full');
     sockets.full = fullWs;
 
     fullWs.onmessage = (e) => {
-      try {
-        const msg = parseServerMessage(e.data as string);
-        if (msg.type === 'error') {
-          showRefusal(msg.message);
-          return;
-        }
-        if (msg.type !== 'fullView') {
-          return;
-        }
-        if (msg.decisionRequest?.kind !== 'chooseNamed') {
-          pendingNamedChoiceRef.current = false;
-          setNamedChoiceError(null);
-        }
-        receive('full', msg);
+      const msg = parseServerMessage(e.data as string);
+      if (msg.type === 'error') {
+        showRefusal(msg.message);
+        return;
+      }
+      if (msg.type !== 'fullView') {
+        return;
+      }
+      if (msg.decisionRequest?.kind !== 'chooseNamed') {
+        pendingNamedChoiceRef.current = false;
+        setNamedChoiceError(null);
+      }
+      receive('full', msg);
 
-        for (let s = 0; s < msg.view.players.length; s++) {
-          if (sockets.seats.has(s)) {
-            continue;
-          }
-          const seatWs = openGameSocket(gameId, s);
-          sockets.seats.set(s, seatWs);
-          seatWs.onmessage = (event) => {
-            try {
-              const sMsg = parseServerMessage(event.data as string);
-              if (sMsg.type === 'error') {
-                showRefusal(sMsg.message);
-                return;
-              }
-              if (sMsg.type === 'seatView') {
-                if (sMsg.decisionRequest?.kind !== 'chooseNamed') {
-                  pendingNamedChoiceRef.current = false;
-                  setNamedChoiceError(null);
-                }
-                receive(s, sMsg);
-              }
-            } catch {}
-          };
+      for (let s = 0; s < msg.view.players.length; s++) {
+        if (sockets.seats.has(s)) {
+          continue;
         }
-      } catch {}
+        const seatWs = openGameSocket(gameId, s);
+        sockets.seats.set(s, seatWs);
+        seatWs.onmessage = (event) => {
+          const sMsg = parseServerMessage(event.data as string);
+          if (sMsg.type === 'error') {
+            showRefusal(sMsg.message);
+            return;
+          }
+          if (sMsg.type === 'seatView') {
+            if (sMsg.decisionRequest?.kind !== 'chooseNamed') {
+              pendingNamedChoiceRef.current = false;
+              setNamedChoiceError(null);
+            }
+            receive(s, sMsg);
+          }
+        };
+      }
     };
 
     fullWs.onerror = () => {
@@ -963,7 +964,7 @@ function ActiveGameScreen({
       const socket = seatWs?.readyState === WebSocket.OPEN ? seatWs : socketsRef.current.full;
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(message);
-        setSentFor(index ?? null);
+        setInFlightDecisionIndex(index ?? null);
       }
     },
     [activeRequest, currentView, readOnly],
@@ -1018,7 +1019,7 @@ function ActiveGameScreen({
     sendDecision({ action: 'passPriority' });
   };
 
-  const handlePlayLand = (groupId: GroupId, cardKey: string | null) => {
+  const handlePlayLand = (groupId: GroupId, cardKey: HandCardKey | null) => {
     const kind = viewerHand?.find((g) => g.id === groupId)?.state.kind;
     if (cardKey !== null && kind?.kind === 'card' && fullView) {
       pendingMoveRef.current = {
@@ -1726,7 +1727,8 @@ function ActiveGameScreen({
   const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
   const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
   const shownDecider = autoPassing ? heldStatus.decider : activeDeciderSeat;
-  const decisionInFlight = sentFor !== null && sentFor === currentView.decisionIndex;
+  const decisionInFlight =
+    inFlightDecisionIndex !== null && inFlightDecisionIndex === currentView.decisionIndex;
   const canPassPriority =
     activeRequest?.kind === 'priority' && canViewerAct && !autoPassing && !decisionInFlight;
   const askedText = choiceText(activeRequest, playerNames, currentView.step === 'cleanup');
@@ -1821,8 +1823,8 @@ function ActiveGameScreen({
     const revealedHand =
       pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand)
         ? player.hand
-        : 'revealedOpeningHand' in player
-          ? (player.revealedOpeningHand ?? null)
+        : 'revealedHandCards' in player
+          ? (player.revealedHandCards ?? null)
           : null;
     return (
       <SeatBattlefield
@@ -1934,7 +1936,7 @@ function ActiveGameScreen({
   );
 
   return (
-    <DialogOpenContext value={closeZoom}>
+    <CloseZoomOnDialogContext value={closeZoom}>
       <div
         className="table-screen"
         role="region"
@@ -2701,7 +2703,7 @@ function ActiveGameScreen({
           />
         )}
       </div>
-    </DialogOpenContext>
+    </CloseZoomOnDialogContext>
   );
 }
 

@@ -176,7 +176,8 @@ pub enum GameEventKind {
     },
     DoorUnlocked {
         object: GroupId,
-        door: usize,
+        #[ts(as = "usize")]
+        door: crate::room::Door,
     },
     Mutated {
         object: GroupId,

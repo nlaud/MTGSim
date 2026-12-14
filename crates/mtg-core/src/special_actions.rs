@@ -1,5 +1,6 @@
 use crate::decision::{DecisionError, PriorityAction, SpecialActionKind};
 use crate::game::{Game, LogEvent};
+use crate::mana_by_hand::Payment;
 use crate::object::{GroupId, ObjectKind};
 use crate::zone::ZoneId;
 use mtg_ir::ability::{Ability, SpecialAction};
@@ -9,7 +10,7 @@ use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
 
 impl Game {
-    pub(crate) fn end_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
+    pub(crate) fn end_aura_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
         let ObjectKind::Card(ref card_id) = group.state.kind else {
             return None;
         };
@@ -68,7 +69,7 @@ impl Game {
         for group in &self.battlefield.groups {
             let controller = self.effective_controller(group);
             if controller == seat
-                && let Some(cost) = self.end_effect_cost(group)
+                && let Some(cost) = self.end_aura_effect_cost(group)
                 && self.can_afford(seat, &cost)
             {
                 actions.push(PriorityAction::Special {
@@ -79,8 +80,7 @@ impl Game {
             let offered: Vec<(usize, Vec<Cost>, bool)> =
                 self.with_characteristics(group, |chars| {
                     chars
-                        .abilities
-                        .iter()
+                        .iter_abilities()
                         .enumerate()
                         .filter_map(|(index, ability)| match ability {
                             Ability::SpecialAction(SpecialAction::IgnorePreviousStatic {
@@ -120,7 +120,7 @@ impl Game {
         cost: &ManaCost,
         group_id: GroupId,
         special: SpecialActionKind,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         self.pay_for_action(
             seat,
             cost,
@@ -132,14 +132,16 @@ impl Game {
         &mut self,
         seat: usize,
         group_id: GroupId,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         let mana = self
             .battlefield
             .find(group_id)
-            .and_then(|group| self.end_effect_cost(group))
+            .and_then(|group| self.end_aura_effect_cost(group))
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-        if !self.pay_for_special(seat, &mana, group_id, SpecialActionKind::EndEffect)? {
-            return Ok(false);
+        if self.pay_for_special(seat, &mana, group_id, SpecialActionKind::EndEffect)?
+            == Payment::ByHand
+        {
+            return Ok(Payment::ByHand);
         }
         let ids: Vec<_> = self
             .continuous_effects
@@ -157,7 +159,7 @@ impl Game {
             "Seat {} pays to end an effect",
             seat + 1
         )));
-        Ok(true)
+        Ok(Payment::Paid)
     }
 
     pub(crate) fn use_special_ability(
@@ -165,10 +167,11 @@ impl Game {
         seat: usize,
         group_id: GroupId,
         ability_index: usize,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         if self.players[seat].hand.find(group_id).is_some() {
             let qty = crate::qty::Qty::ONE;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: group_id,
                 from: ZoneId::Hand(seat),
                 to: ZoneId::Graveyard(seat),
@@ -194,8 +197,8 @@ impl Game {
             };
             let mana = Self::special_action_mana(cost).unwrap_or_default();
             let special = SpecialActionKind::UseAbility { ability_index };
-            if !self.pay_for_special(seat, &mana, group_id, special)? {
-                return Ok(false);
+            if self.pay_for_special(seat, &mana, group_id, special)? == Payment::ByHand {
+                return Ok(Payment::ByHand);
             }
             self.ignored_statics
                 .push((group_id, ability_index.wrapping_sub(1), seat));
@@ -206,6 +209,6 @@ impl Game {
         } else {
             return Err(DecisionError::ObjectNotFound(group_id.0));
         }
-        Ok(true)
+        Ok(Payment::Paid)
     }
 }

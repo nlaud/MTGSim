@@ -28,7 +28,7 @@ impl Game {
                 let gid = self.gen_group_id();
                 self.players[p]
                     .hand
-                    .insert(group.state, group.qty, false, gid);
+                    .insert(group.state, group.qty, crate::PilePin::Unpinned, gid);
             }
         }
     }

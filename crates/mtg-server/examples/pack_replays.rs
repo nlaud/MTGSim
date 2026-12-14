@@ -66,23 +66,7 @@ fn main() {
     let mut game = 0u64;
     for _ in 0..repeat {
         for (file, decks) in files.iter().zip(&indexed) {
-            let seats = file.decks.len();
-            let winner = (game as usize) % seats;
-            let meta = ReplayMeta {
-                game,
-                seed: file.seed,
-                decks: decks.clone(),
-                bots: vec!["heuristic".to_string(); seats],
-                placements: (0..seats)
-                    .map(|s| if s == winner { 1 } else { 2 })
-                    .collect(),
-                starting_player: 0,
-                turns: 3 + (game % 17) as u32,
-                decisions: file.decisions.len() as u32,
-                mulligans: vec![0; seats],
-                capped: game % 11 == 10,
-                engine_error: false,
-            };
+            let meta = invented_meta(game, file, decks);
             writer
                 .write_game(&meta, &file.decisions)
                 .expect("write game");
@@ -90,6 +74,26 @@ fn main() {
         }
     }
     writer.finish().expect("finish pack");
+}
+
+fn invented_meta(game: u64, file: &ReplayFile, decks: &[u32]) -> ReplayMeta {
+    let seats = file.decks.len();
+    let winner = (game as usize) % seats;
+    ReplayMeta {
+        game,
+        seed: file.seed,
+        decks: decks.to_vec(),
+        bots: vec!["heuristic".to_string(); seats],
+        placements: (0..seats)
+            .map(|s| if s == winner { 1 } else { 2 })
+            .collect(),
+        starting_player: 0,
+        turns: 3 + (game % 17) as u32,
+        decisions: file.decisions.len() as u32,
+        mulligans: vec![0; seats],
+        capped: game % 11 == 10,
+        engine_error: false,
+    }
 }
 
 fn format_apart_from_seats(config: &FormatConfig) -> FormatConfig {

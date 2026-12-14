@@ -1,8 +1,8 @@
 use mtg_core::{
     AttackDeclaration, AttackTarget, CardDef, CardType, ContinuousEffectRecord, Decision,
-    DecisionError, DecisionRequest, EffectId, FormatConfig, FreeMulligan, Game, Group, ObjectKind,
-    ObjectState, PendingEvent, PlayerId, Qty, SimpleCatalog, Step, ZoneId, check_game_invariants,
-    generate_legal_decision,
+    DecisionError, DecisionRequest, EffectFilter, EffectId, FormatConfig, FreeMulligan, Game,
+    Group, ObjectKind, ObjectState, PendingEvent, PlayerId, Qty, SimpleCatalog, Step, ZoneId,
+    check_game_invariants, generate_legal_decision,
 };
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::Effect;
@@ -225,17 +225,20 @@ fn rule_802_1_attack_multiple_players_allowed() {
     let b1 = game.gen_group_id();
     let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
     s1.summoning_sick = false;
-    game.battlefield.insert(s1, Qty::ONE, true, b1);
+    game.battlefield
+        .insert(s1, Qty::ONE, mtg_core::PilePin::Pinned, b1);
 
     let b2 = game.gen_group_id();
     let mut s2 = ObjectState::new_card("test-bear", PlayerId(0));
     s2.summoning_sick = false;
-    game.battlefield.insert(s2, Qty::ONE, true, b2);
+    game.battlefield
+        .insert(s2, Qty::ONE, mtg_core::PilePin::Pinned, b2);
 
     let b3 = game.gen_group_id();
     let mut s3 = ObjectState::new_card("test-bear", PlayerId(0));
     s3.summoning_sick = false;
-    game.battlefield.insert(s3, Qty::ONE, true, b3);
+    game.battlefield
+        .insert(s3, Qty::ONE, mtg_core::PilePin::Pinned, b3);
 
     let req = game.advance();
     let DecisionRequest::DeclareAttackers {
@@ -276,17 +279,20 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
     let b1 = game.gen_group_id();
     let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
     s1.summoning_sick = false;
-    game.battlefield.insert(s1, Qty::ONE, true, b1);
+    game.battlefield
+        .insert(s1, Qty::ONE, mtg_core::PilePin::Pinned, b1);
 
     let b2 = game.gen_group_id();
     let mut s2 = ObjectState::new_card("test-bear", PlayerId(0));
     s2.summoning_sick = false;
-    game.battlefield.insert(s2, Qty::ONE, true, b2);
+    game.battlefield
+        .insert(s2, Qty::ONE, mtg_core::PilePin::Pinned, b2);
 
     let pw = game.gen_group_id();
     let mut pw_state = ObjectState::new_card("test-walker", PlayerId(1));
     pw_state.counters.insert(CounterKind::Loyalty, Qty::from(4));
-    game.battlefield.insert(pw_state, Qty::ONE, true, pw);
+    game.battlefield
+        .insert(pw_state, Qty::ONE, mtg_core::PilePin::Pinned, pw);
 
     let _req = game.advance();
 
@@ -325,12 +331,14 @@ fn rule_802_2_defenders_list_all_opponents_planeswalkers_and_battles() {
     let b1 = game.gen_group_id();
     let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
     s1.summoning_sick = false;
-    game.battlefield.insert(s1, Qty::ONE, true, b1);
+    game.battlefield
+        .insert(s1, Qty::ONE, mtg_core::PilePin::Pinned, b1);
 
     let pw_id = game.gen_group_id();
     let mut pw_state = ObjectState::new_card("test-walker", PlayerId(2));
     pw_state.counters.insert(CounterKind::Loyalty, Qty::from(4));
-    game.battlefield.insert(pw_state, Qty::ONE, true, pw_id);
+    game.battlefield
+        .insert(pw_state, Qty::ONE, mtg_core::PilePin::Pinned, pw_id);
 
     let battle_id = game.gen_group_id();
     let mut battle_state = ObjectState::new_card("test-battle", PlayerId(0));
@@ -339,7 +347,7 @@ fn rule_802_2_defenders_list_all_opponents_planeswalkers_and_battles() {
         .counters
         .insert(CounterKind::Defense, Qty::from(4));
     game.battlefield
-        .insert(battle_state, Qty::ONE, true, battle_id);
+        .insert(battle_state, Qty::ONE, mtg_core::PilePin::Pinned, battle_id);
 
     let req = game.advance();
     let DecisionRequest::DeclareAttackers { defenders, .. } = req else {
@@ -430,12 +438,12 @@ fn rule_800_4a_owned_objects_leave_game() {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(2)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         bear_id,
     );
 
     assert!(!game.players[2].hand.groups.is_empty());
-    assert!(!game.players[2].library.runs.is_empty());
+    assert!(!game.players[2].library.is_empty());
     assert!(
         game.battlefield
             .groups
@@ -446,8 +454,8 @@ fn rule_800_4a_owned_objects_leave_game() {
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
 
     assert!(game.players[2].hand.groups.is_empty());
-    assert!(game.players[2].library.runs.is_empty());
-    assert!(game.players[2].graveyard.runs.is_empty());
+    assert!(game.players[2].library.is_empty());
+    assert!(game.players[2].graveyard.is_empty());
     assert!(
         !game
             .battlefield
@@ -473,7 +481,7 @@ fn rule_800_4a_control_effects_end() {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(1)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         bear_id,
     );
 
@@ -485,7 +493,7 @@ fn rule_800_4a_control_effects_end() {
         controller: 2,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::ChangeController(2),
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     if let Some(g) = game.battlefield.find_mut(bear_id) {
@@ -517,7 +525,7 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(1));
     bear_state.controller = PlayerId(2);
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let ability_id = game.gen_group_id();
     let mut ability_state = ObjectState::new_token(
@@ -592,6 +600,7 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     game.players[1].graveyard.push_top(grp);
 
     game.apply_and_execute_event(PendingEvent::ZoneChange {
+        under: None,
         object: card_id,
         from: ZoneId::Graveyard(1),
         to: ZoneId::Battlefield,
@@ -612,7 +621,7 @@ fn rule_800_4c_control_effect_ends_after_default_controller_left_exiles_object()
     let mut bear_state = ObjectState::new_card("test-bear", PlayerId(3));
     bear_state.controller = PlayerId(1);
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_id);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_id);
 
     let eff_id = EffectId(200);
     game.continuous_effects.push(ContinuousEffectRecord {
@@ -622,7 +631,7 @@ fn rule_800_4c_control_effect_ends_after_default_controller_left_exiles_object()
         controller: 0,
         duration: EffectDuration::UntilEndOfTurn,
         modification: ContinuousModification::ChangeController(0),
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     if let Some(g) = game.battlefield.find_mut(bear_id) {
@@ -663,13 +672,13 @@ fn rule_800_4e_combat_damage_not_assigned_and_attackers_removed() {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        true,
+        mtg_core::PilePin::Pinned,
         b1,
     );
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        true,
+        mtg_core::PilePin::Pinned,
         b2,
     );
 
@@ -792,7 +801,7 @@ fn rule_800_4k_and_800_4m_turn_skipped_and_until_next_turn_expires() {
         controller: 1,
         duration: EffectDuration::UntilYourNextTurn,
         modification: ContinuousModification::CantAttack,
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
 
@@ -862,7 +871,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         source,
     );
 
@@ -882,6 +891,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         },
         one_shot: true,
         until_end_of_turn: true,
@@ -905,7 +915,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
             .iter()
             .any(|g| g.state.owner == PlayerId(2) || g.state.controller == PlayerId(2))
     );
-    assert!(game.stack.runs.is_empty());
+    assert!(game.stack.is_empty());
     assert!(game.pending_triggers.is_empty());
     assert_eq!(game.players[2].life, Qty::from(20));
     check_game_invariants(&game).unwrap();

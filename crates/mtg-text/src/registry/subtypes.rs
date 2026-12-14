@@ -106,6 +106,21 @@ pub fn lookup_subtype(word: &str) -> Option<String> {
     candidates.iter().find_map(|c| read.get(c).cloned())
 }
 
+pub(crate) fn lookup_or_capitalized_subtype(lower: &str, source: Option<&str>) -> Option<String> {
+    if let Some(known) = lookup_subtype(lower) {
+        return Some(known);
+    }
+    let is_capitalized_word = source.is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
+        && !lower.is_empty()
+        && lower.chars().all(|c| c.is_alphabetic() || c == '-');
+    if !is_capitalized_word {
+        return None;
+    }
+    let mut chars = lower.chars();
+    let first = chars.next()?.to_uppercase().collect::<String>();
+    Some(first + chars.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

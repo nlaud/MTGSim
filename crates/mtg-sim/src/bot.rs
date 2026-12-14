@@ -3,7 +3,6 @@ use mtg_core::decision::{
     BlockAssignment, Decision, DecisionRequest, PriorityAction, SpecialActionKind,
 };
 use mtg_core::game::Game;
-use mtg_core::invariants::generate_legal_decision;
 use mtg_core::object::GroupId;
 use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
@@ -16,7 +15,7 @@ pub use crate::bots::search::SearchBot;
 
 pub trait Bot: Send {
     fn name(&self) -> String;
-    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision;
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Option<Decision>;
 }
 
 pub struct BotContext<'a> {
@@ -175,22 +174,19 @@ impl Bot for RandomBot {
         self.name.clone()
     }
 
-    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision {
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Option<Decision> {
         let len = ctx.candidate_decisions().len();
         if len == 0 {
-            return Decision::PassPriority;
+            return None;
         }
         let idx = ctx.rng().next_bounded(len as u64) as usize;
-        ctx.candidate_decisions()[idx].clone()
+        Some(ctx.candidate_decisions()[idx].clone())
     }
 }
 
 pub fn is_legal(game: &Game, decision: &Decision) -> bool {
     let mut clone = game.clone();
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        clone.submit(decision.clone()).is_ok()
-    }))
-    .unwrap_or(false)
+    clone.submit(decision.clone()).is_ok()
 }
 
 pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
@@ -753,7 +749,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             }
         }
         DecisionRequest::ChooseSector { creatures, .. } => {
-            for sector in 0..3u8 {
+            for sector in mtg_core::sectors::Sector::ALL {
                 raw.push(Decision::ChooseSector {
                     sectors: creatures
                         .iter()
@@ -861,23 +857,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
     }
 
     deduped.sort_by_key(|d| matches!(d, Decision::CancelCast));
-
-    if deduped.is_empty() {
-        let mut fallback_rng = Rng::seed_from_u64(1337);
-        if let Some(legal) = generate_legal_decision(game, &mut fallback_rng)
-            && is_legal(game, &legal)
-        {
-            deduped.push(legal);
-        }
-        if deduped.is_empty() {
-            if is_legal(game, &Decision::PassPriority) {
-                deduped.push(Decision::PassPriority);
-            } else if is_legal(game, &Decision::Keep) {
-                deduped.push(Decision::Keep);
-            }
-        }
-    }
-
     deduped
 }
 
@@ -1483,14 +1462,16 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .into_iter()
                 .map(|first_pile| Decision::SeparatePiles { first_pile }),
         ),
-        DecisionRequest::ChooseSector { creatures, .. } => Box::new((0..3u8).map(move |sector| {
-            Decision::ChooseSector {
-                sectors: creatures
-                    .iter()
-                    .map(|(g, n)| (*g, vec![sector; *n]))
-                    .collect(),
-            }
-        })),
+        DecisionRequest::ChooseSector { creatures, .. } => Box::new(
+            mtg_core::sectors::Sector::ALL
+                .into_iter()
+                .map(move |sector| Decision::ChooseSector {
+                    sectors: creatures
+                        .iter()
+                        .map(|(g, n)| (*g, vec![sector; *n]))
+                        .collect(),
+                }),
+        ),
         DecisionRequest::ChooseParty { options, .. } => Box::new(
             std::iter::once(Decision::ChooseParty {
                 creatures: Vec::new(),

@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
-import { DialogOpenContext } from './dialogOpen';
+import { useBackdropClickToClose } from '../../hooks/useBackdropClickToClose';
+import { CloseZoomOnDialogContext } from './closeZoomOnDialog';
 
 interface TableDialogProps {
   title: string;
@@ -20,6 +21,14 @@ const FOCUSABLE = ['button', 'input', 'select']
   .join(', ');
 const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not(:disabled)';
 
+function initialFocusTarget(panel: HTMLElement): HTMLElement {
+  return (
+    panel.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ??
+    panel.querySelector<HTMLElement>(TEXT_FIELD) ??
+    panel
+  );
+}
+
 export function TableDialog({
   title,
   subtitle,
@@ -30,20 +39,18 @@ export function TableDialog({
   children,
 }: TableDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const pressedOutsideRef = useRef(false);
-  const onOpen = useContext(DialogOpenContext);
+  const backdropClick = useBackdropClickToClose(onCancel);
+  const closeZoom = useContext(CloseZoomOnDialogContext);
 
   useEffect(() => {
-    onOpen();
-  }, [onOpen]);
+    closeZoom();
+  }, [closeZoom]);
 
   useEffect(() => {
     const panel = panelRef.current;
-    (
-      panel?.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ??
-      panel?.querySelector<HTMLElement>(TEXT_FIELD) ??
-      panel
-    )?.focus();
+    if (panel) {
+      initialFocusTarget(panel).focus();
+    }
   }, []);
 
   useEffect(() => {
@@ -66,12 +73,7 @@ export function TableDialog({
   return createPortal(
     <div
       className={passThrough ? 'modal-backdrop pass-through' : 'modal-backdrop'}
-      onMouseDown={(e) => {
-        pressedOutsideRef.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (pressedOutsideRef.current && e.target === e.currentTarget) onCancel?.();
-      }}
+      {...backdropClick}
     >
       <div
         ref={panelRef}

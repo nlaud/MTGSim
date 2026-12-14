@@ -163,7 +163,7 @@ async fn two_seat_run_writes_every_output_file() {
             .unwrap();
         assert!(export.status.success(), "{}", text(&export.stderr));
     }
-    let from_pack = pack.game(3).unwrap();
+    let from_pack = pack.game_by_id(3).unwrap();
     let from_json: mtg_core::ReplayFile =
         serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
     assert_eq!(from_json, from_pack);

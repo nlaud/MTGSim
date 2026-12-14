@@ -4,6 +4,7 @@ import type { ArtSource } from "./ArtSource";
 import type { AttackTarget } from "./AttackTarget";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { CommanderId } from "./CommanderId";
 import type { CounterKind } from "./CounterKind";
 import type { DoorView } from "./DoorView";
 import type { EffectId } from "./EffectId";
@@ -22,11 +23,7 @@ export type ObjectViewState = { kind: ObjectKind | null, owner: number, controll
  * The name the object has now, when it is not the printed one: a copy has the name it
  * copied (rule 707.2), and stickers and other effects change names (rule 613.1c).
  */
-currentName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
-/**
- * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
- */
-sector: number | null, 
+currentName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
 /**
  * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
  */
@@ -41,7 +38,7 @@ typesInPlay: boolean, supertypes: Array<SuperType>, subtypes: Array<string>, col
  * The object whose art the permanent shows when it is a copy of something (rule 707.2).
  * None for a permanent that shows its own art, and for a face-down one.
  */
-artSource?: ArtSource, currentFace?: number, xValue: Qty | null, chosenModes: Array<number>, kickerPaid: boolean, castWithFlashback: boolean, commander: number | null, 
+artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, kickerPaid: boolean, castWithFlashback: boolean, commander: CommanderId | null, 
 /**
  * For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
  * (rule 709.5c).
@@ -55,7 +52,7 @@ classLevel: number, solved: boolean, prepared: boolean,
  * For a face-down permanent its controller sees: what turning it face up costs
  * (rules 708.5 and 708.7).
  */
-turnUpCost?: ManaCost, endEffectCost?: ManaCost, chosenText?: string, notedCardName?: string, 
+turnUpCost?: ManaCost, endAuraEffectCost?: ManaCost, chosenText?: string, notedCardName?: string, 
 /**
  * Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
  */

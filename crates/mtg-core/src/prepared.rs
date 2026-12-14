@@ -68,8 +68,12 @@ impl Game {
                 state.prepare_copy = true;
                 state.current_face = 1;
                 let gid = self.gen_group_id();
-                self.exile
-                    .insert(state, Qty::Small(need - have), false, gid);
+                self.exile.insert(
+                    state,
+                    Qty::Small(need - have),
+                    crate::PilePin::Unpinned,
+                    gid,
+                );
                 changed = true;
             }
         }

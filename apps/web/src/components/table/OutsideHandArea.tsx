@@ -11,6 +11,7 @@ import { activatedAbilityWords, type CardAction } from './cardActions';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { OutsideCardActionDialog } from './OutsideCardActionDialog';
 import { getGroupCardInfo, zoomUrls } from './types';
+import type { HandCardKey } from './handOrder';
 import { useHandDrag } from './useHandDrag';
 import { kindKey } from './zoneAnimation';
 import { ZONE_NAME, type OutsideCard } from './outsideHand';
@@ -23,7 +24,7 @@ interface OutsideHandAreaProps {
   cardCache: Record<string, CardDetail>;
   decisionRequest: DecisionRequest | null;
   canAct: boolean;
-  onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
+  onPlayLand: (groupId: GroupId, cardKey: HandCardKey | null) => void;
   onCastSpell: (groupId: GroupId) => void;
   onTakeCompanion?: ((groupId: GroupId) => void) | undefined;
   onActivateAbility?: ((groupId: GroupId, abilityIndex: number) => void) | undefined;

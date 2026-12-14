@@ -58,25 +58,16 @@ impl Game {
             self.reveal_hand_card(seat, group);
         }
         self.offer_pending_reveal();
-        if self.pending_request.is_none()
-            && self.pending_cast.is_none()
-            && self.pending_resolution.is_some()
-        {
-            self.continue_resolution();
-            self.release_pins();
-            if self.pending_request.is_none() && self.pending_resolution.is_none() {
-                self.collect_triggers();
-                if let Some(req) = self.process_pending_triggers_apnap() {
-                    self.pending_request = Some(req);
-                }
-                self.priority_player = Some(self.active_player);
-            }
+        if self.pending_request.is_none() {
+            self.resume_resolution_after_choice();
         }
         Ok(())
     }
 
     pub(crate) fn reveal_hand_card(&mut self, seat: usize, group: GroupId) {
-        let group = self.pin(ZoneId::Hand(seat), group).unwrap_or(group);
+        let group = self
+            .split_and_pin_one(ZoneId::Hand(seat), group)
+            .unwrap_or(group);
         self.players[seat].revealed_draw_cards.push(group);
         if let Some(state) = self.players[seat].hand.find(group).map(|g| g.state.clone())
             && let crate::object::ObjectKind::Card(card_id) = &state.kind

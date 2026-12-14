@@ -190,7 +190,7 @@ pub(crate) fn parse_create_token(
         stream.restore(cp);
     }
 
-    let (power, toughness) = if let Some(Token::Pt(p, t)) = stream.peek_token() {
+    let (power, toughness) = if let Some(Token::BasePt(p, t)) = stream.peek_token() {
         let p_val = *p;
         let t_val = *t;
         stream.next();
@@ -205,6 +205,25 @@ pub(crate) fn parse_create_token(
     let mut keywords = Vec::new();
     let mut abilities = Vec::new();
 
+    enum TokenDescriptor {
+        Color(Color),
+        Colorless,
+        CardType(CardType),
+        Subtype(String),
+    }
+
+    fn classify_token_word(w_lower: &str, source: Option<&str>) -> Option<TokenDescriptor> {
+        if let Some(c) = parse_color(w_lower) {
+            Some(TokenDescriptor::Color(c))
+        } else if w_lower == "colorless" {
+            Some(TokenDescriptor::Colorless)
+        } else if let Some(ct) = parse_card_type(w_lower) {
+            Some(TokenDescriptor::CardType(ct))
+        } else {
+            lookup_or_capitalized_subtype(w_lower, source).map(TokenDescriptor::Subtype)
+        }
+    }
+
     loop {
         if stream.match_word("token") || stream.match_word("tokens") {
             break;
@@ -216,25 +235,20 @@ pub(crate) fn parse_create_token(
             return Err(ParseError::Unparsed(stream.remaining_span()));
         };
         let w_lower = word.to_lowercase();
-        if let Some(c) = parse_color(&w_lower) {
-            if !colors.contains(&c) {
-                colors.push(c);
+        match classify_token_word(&w_lower, stream.peek_source()) {
+            Some(TokenDescriptor::Color(c)) => {
+                if !colors.contains(&c) {
+                    colors.push(c);
+                }
             }
-        } else if w_lower == "colorless" {
-        } else if let Some(ct) = parse_card_type(&w_lower) {
-            if !card_types.contains(&ct) {
-                card_types.push(ct);
+            Some(TokenDescriptor::Colorless) => {}
+            Some(TokenDescriptor::CardType(ct)) => {
+                if !card_types.contains(&ct) {
+                    card_types.push(ct);
+                }
             }
-        } else if let Some(st) = lookup_subtype(&w_lower) {
-            subtypes.push(st);
-        } else if stream
-            .peek_source()
-            .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
-            && w_lower.chars().all(|c| c.is_alphabetic() || c == '-')
-        {
-            subtypes.push(capitalize(&w_lower));
-        } else {
-            return Err(ParseError::Unparsed(stream.remaining_span()));
+            Some(TokenDescriptor::Subtype(st)) => subtypes.push(st),
+            None => return Err(ParseError::Unparsed(stream.remaining_span())),
         }
         stream.next();
     }

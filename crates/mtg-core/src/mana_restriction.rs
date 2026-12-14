@@ -41,7 +41,7 @@ impl Game {
         if pending.face_index == Some(1)
             && self
                 .catalog
-                .get(card_id)
+                .peek(card_id)
                 .is_some_and(|def| def.layout == mtg_ir::CardLayout::Adventure)
         {
             state.cast_as_adventure = true;
@@ -56,10 +56,10 @@ impl Game {
     ) -> bool {
         match (restriction, spell) {
             (ManaRestriction::CastSpells { filter }, Some(state)) => {
-                self.state_matches_filter(state, filter, seat)
+                self.state_matches_filter(state, filter, None, seat)
             }
             (ManaRestriction::NotCastSpells { filter }, Some(state)) => {
-                !self.state_matches_filter(state, filter, seat)
+                !self.state_matches_filter(state, filter, None, seat)
             }
             (ManaRestriction::NotCastSpells { .. }, None) => true,
             (ManaRestriction::CastSpells { .. }, None) => false,
@@ -92,7 +92,7 @@ impl Game {
         ObjectState::new_card(card_id, PlayerId(seat))
     }
 
-    pub(crate) fn pay_pool_for(
+    pub(crate) fn pay_pool_with_life_for(
         &mut self,
         seat: usize,
         cost: &ManaCost,

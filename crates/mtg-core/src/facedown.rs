@@ -2,9 +2,10 @@ use crate::catalog::CardDef;
 use crate::decision::{DecisionError, DecisionRequest, PriorityAction, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::mana_by_hand::Payment;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
-use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult};
 use crate::zone::ZoneId;
 use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
@@ -14,7 +15,18 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::CounterKind;
 use std::sync::LazyLock;
 
+pub(crate) struct TurnUpCost {
+    pub mana: ManaCost,
+    pub adds_p1p1_counter: bool,
+}
+
+struct AttachAsTurnedUp {
+    filter: Option<mtg_ir::Filter>,
+    optional: bool,
+}
+
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down card";
+pub(crate) const FACE_DOWN_NAME_SENTENCE_START: &str = "A face-down card";
 
 pub fn face_down_cast_cost() -> ManaCost {
     ManaCost {
@@ -23,25 +35,21 @@ pub fn face_down_cast_cost() -> ManaCost {
     }
 }
 
-pub fn face_down_card_face() -> CardFace {
-    CardFace {
-        mana_cost: Some(face_down_cast_cost()),
-        card_types: vec![CardType::Creature],
-        power: Some(2),
-        toughness: Some(2),
-        ..Default::default()
-    }
-}
-
-static SEEN_FACE_DOWN: LazyLock<CardFace> = LazyLock::new(|| CardFace {
-    mana_cost: None,
-    ..face_down_card_face()
+static FACE_DOWN: LazyLock<CardFace> = LazyLock::new(|| CardFace {
+    card_types: vec![CardType::Creature],
+    power: Some(2),
+    toughness: Some(2),
+    ..Default::default()
 });
+
+pub fn face_down_face() -> &'static CardFace {
+    &FACE_DOWN
+}
 
 impl CardDef {
     pub(crate) fn seen_face<'a>(&'a self, state: &ObjectState) -> &'a CardFace {
         if state.face_down {
-            &SEEN_FACE_DOWN
+            &FACE_DOWN
         } else {
             self.active_face(state)
         }
@@ -49,7 +57,7 @@ impl CardDef {
 }
 
 impl Game {
-    pub(crate) fn turn_up_cost(&self, gid: GroupId) -> Option<(ManaCost, bool)> {
+    pub(crate) fn turn_up_cost(&self, gid: GroupId) -> Option<TurnUpCost> {
         let group = self.battlefield.find(gid)?;
         if !group.state.face_down {
             return None;
@@ -58,13 +66,26 @@ impl Game {
         let face = def.faces.first().unwrap_or(&def.face);
         for cost in &face.alternative_costs {
             match cost {
-                Cost::Morph(mc) | Cost::Disguise(mc) => return Some((mc.clone(), false)),
-                Cost::Megamorph(mc) => return Some((mc.clone(), true)),
+                Cost::Morph(mc) | Cost::Disguise(mc) => {
+                    return Some(TurnUpCost {
+                        mana: mc.clone(),
+                        adds_p1p1_counter: false,
+                    });
+                }
+                Cost::Megamorph(mc) => {
+                    return Some(TurnUpCost {
+                        mana: mc.clone(),
+                        adds_p1p1_counter: true,
+                    });
+                }
                 _ => {}
             }
         }
         if group.state.manifested && face.card_types.contains(&CardType::Creature) {
-            return face.mana_cost.clone().map(|c| (c, false));
+            return face.mana_cost.clone().map(|mana| TurnUpCost {
+                mana,
+                adds_p1p1_counter: false,
+            });
         }
         None
     }
@@ -76,7 +97,7 @@ impl Game {
             .filter(|g| g.state.face_down && self.effective_controller(g) == seat)
             .filter(|g| {
                 self.turn_up_cost(g.id)
-                    .is_some_and(|(cost, _)| self.can_afford(seat, &cost))
+                    .is_some_and(|cost| self.can_afford(seat, &cost.mana))
             })
             .map(|g| PriorityAction::Special {
                 group_id: g.id,
@@ -104,15 +125,17 @@ impl Game {
         &mut self,
         seat: usize,
         gid: GroupId,
-    ) -> Result<bool, DecisionError> {
-        let (cost, megamorph) = self
+    ) -> Result<Payment, DecisionError> {
+        let cost = self
             .turn_up_cost(gid)
             .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-        if !self.pay_for_special(seat, &cost, gid, SpecialActionKind::TurnFaceUp)? {
-            return Ok(false);
+        if self.pay_for_special(seat, &cost.mana, gid, SpecialActionKind::TurnFaceUp)?
+            == Payment::ByHand
+        {
+            return Ok(Payment::ByHand);
         }
-        self.turn_face_up(gid, &Qty::ONE, megamorph);
-        Ok(true)
+        self.turn_face_up(gid, &Qty::ONE, cost.adds_p1p1_counter);
+        Ok(Payment::Paid)
     }
 
     pub(crate) fn turn_face_up(&mut self, gid: GroupId, qty: &Qty, megamorph: bool) {
@@ -123,7 +146,7 @@ impl Game {
             return;
         }
         if self.merged_has_instant_or_sorcery(&group.state) {
-            let name = self.revealed_name(&group.state);
+            let name = self.face_up_object_name(&group.state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
                 "The face-down card {name} is revealed and stays face down"
             )));
@@ -211,7 +234,6 @@ impl Game {
                     s.chosen = Some(c);
                 }
                 s.face_down = false;
-                s.timestamp = crate::object::Stamp(0);
                 for part in &mut s.merged {
                     part.face_down = false;
                 }
@@ -223,13 +245,14 @@ impl Game {
                 }
             })
             .unwrap_or(gid);
+        self.await_new_timestamp(new_gid);
         self.bump_characteristics_generation();
         self.game_events.push(GameEvent {
             kind: GameEventKind::TurnedFaceUp { object: new_gid },
             qty: qty.clone(),
         });
-        if let Some((extra_filter, optional)) = attach_effect {
-            self.attach_turned_up_aura(new_gid, extra_filter.as_ref(), optional);
+        if let Some(attach) = attach_effect {
+            self.attach_turned_up_aura(new_gid, attach.filter.as_ref(), attach.optional);
         }
     }
 
@@ -259,7 +282,7 @@ impl Game {
 
     pub(crate) fn reveal_if_face_down(&mut self, state: &crate::object::ObjectState) {
         if state.face_down {
-            let name = self.revealed_name(state);
+            let name = self.face_up_object_name(state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
                 "The face-down card {name} is revealed"
             )));
@@ -271,7 +294,7 @@ impl Game {
             .battlefield
             .groups
             .iter()
-            .chain(&self.stack.runs)
+            .chain(self.stack.iter_top_to_bottom())
             .filter(|g| g.state.face_down && owner.is_none_or(|o| g.state.owner == o))
             .map(|g| g.state.clone())
             .collect();
@@ -300,7 +323,7 @@ impl Game {
         found
     }
 
-    fn as_turned_face_up_attach(&self, gid: GroupId) -> Option<(Option<mtg_ir::Filter>, bool)> {
+    fn as_turned_face_up_attach(&self, gid: GroupId) -> Option<AttachAsTurnedUp> {
         let group = self.battlefield.find(gid)?;
         let def = self.get_card_def(&group.state.kind)?;
         for ability in def.faces.iter().flat_map(|f| f.abilities.iter()) {
@@ -311,7 +334,10 @@ impl Game {
                     optional,
                 } = &rep.kind
             {
-                return Some((filter.clone(), *optional));
+                return Some(AttachAsTurnedUp {
+                    filter: filter.clone(),
+                    optional: *optional,
+                });
             }
         }
         None
@@ -380,13 +406,14 @@ impl Game {
             return;
         }
         let one = Qty::ONE;
-        self.modify_battlefield_state(gid, &one, |s| {
+        if let Some(face_down) = self.modify_battlefield_state(gid, &one, |s| {
             s.face_down = true;
-            s.timestamp = crate::object::Stamp(0);
             for part in &mut s.merged {
                 part.face_down = true;
             }
-        });
+        }) {
+            self.await_new_timestamp(face_down);
+        }
         self.bump_characteristics_generation();
     }
 
@@ -442,9 +469,9 @@ impl Game {
                                 let source_name = self
                                     .stack
                                     .find(context.source)
-                                    .map(|g| self.object_name(&g.state))
+                                    .map(|g| self.public_object_name(&g.state))
                                     .unwrap_or_default();
-                                context.pending_reveal_turn_up = Some(gid);
+                                context.pending = Some(PendingResolutionChoice::RevealTurnUp(gid));
                                 self.pending_request = Some(DecisionRequest::ChooseOptional {
                                     seat: controller,
                                     ability: context.source,
@@ -469,21 +496,23 @@ impl Game {
     }
 
     fn begin_manifest(&mut self, seat: usize, kind: ManifestKind, context: &mut ResolutionContext) {
-        if self.players[seat].library.runs.is_empty() {
+        if self.players[seat].library.is_empty() {
             return;
         }
         if kind == ManifestKind::ManifestDread {
             let cards = expand_top(self, seat, 2);
             if cards.len() == 2 {
                 let piles = cards.iter().map(|c| vec![self.pile_card(c)]).collect();
-                context.pending_piles = Some(crate::piles::PileState {
-                    library_owner: seat,
-                    cards,
-                    first_pile: None,
-                    separator: seat,
-                    picker: seat,
+                context.pending = Some(PendingResolutionChoice::Piles {
+                    state: crate::piles::PileState {
+                        library_owner: seat,
+                        cards,
+                        first_pile: None,
+                        separator: seat,
+                        picker: seat,
+                    },
+                    manifest_dread: true,
                 });
-                context.manifest_dread = true;
                 self.pending_request = Some(DecisionRequest::ChoosePile {
                     seat,
                     piles,
@@ -496,7 +525,7 @@ impl Game {
     }
 
     pub(crate) fn manifest_top_card(&mut self, seat: usize, cloak: bool) {
-        let Some(top) = self.players[seat].library.runs.first().map(|g| g.id) else {
+        let Some(top) = self.players[seat].library.top().map(|g| g.id) else {
             return;
         };
         let new_id = self.gen_group_id();
@@ -515,7 +544,9 @@ impl Game {
         state.controller = crate::object::PlayerId(seat);
         state.summoning_sick = true;
         let new_gid = self.gen_group_id();
-        let gid = self.battlefield.insert(state, Qty::ONE, false, new_gid);
+        let gid = self
+            .battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, new_gid);
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(gid, seat);
         self.game_events.push(GameEvent {
@@ -531,7 +562,7 @@ impl Game {
 
 fn expand_top(game: &Game, seat: usize, n: usize) -> Vec<crate::object::ObjectState> {
     let mut cards = Vec::new();
-    'outer: for run in &game.players[seat].library.runs {
+    'outer: for run in game.players[seat].library.iter_top_to_bottom() {
         let times = run.qty.to_usize().unwrap_or(1);
         for _ in 0..times {
             if cards.len() >= n {

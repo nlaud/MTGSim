@@ -1,8 +1,8 @@
-use crate::decision::{Decision, DecisionError, DecisionRequest};
+use crate::decision::{Decision, DecisionRequest};
 use crate::game::{Game, PendingCast};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
-use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{CastCopyState, PendingResolutionChoice, ResolutionContext, StepResult};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
@@ -146,7 +146,8 @@ impl Game {
         let mut state = ObjectState::new_card(card_id.to_string(), PlayerId(controller));
         state.is_copy = true;
         let gid = self.gen_group_id();
-        self.exile.insert(state, Qty::ONE, true, gid);
+        self.exile
+            .insert(state, Qty::ONE, crate::PilePin::Pinned, gid);
         gid
     }
 
@@ -238,6 +239,7 @@ impl Game {
                 transformed,
                 without_paying,
             } => {
+                let mut queue = Vec::new();
                 if let ObjRef::Result(i) = object
                     && let Some(items) = context.steps.get(*i).map(|r| &r.objects)
                 {
@@ -251,32 +253,43 @@ impl Game {
                                     })
                             })
                         {
-                            context.cast_copy_queue.push(landed);
+                            queue.push(landed);
                         }
                     }
                 }
-                context.cast_copy_free = *without_paying;
-                context.cast_copy_transformed = *transformed;
+                context.pending = Some(PendingResolutionChoice::CastCopy(CastCopyState {
+                    queue,
+                    asked: None,
+                    in_progress: None,
+                    free: *without_paying,
+                    transformed: *transformed,
+                }));
                 self.ask_next_cast_copy(context, controller);
                 return;
             }
             _ => return,
         };
+        let mut queue = Vec::new();
         for card_id in copies {
             let gid = self.create_card_copy(&card_id, controller);
-            context.cast_copy_queue.push(gid);
+            queue.push(gid);
         }
-        context.cast_copy_free = without_paying;
-        context.cast_copy_transformed = matches!(
-            eff,
-            Effect::CastCopy {
-                transformed: true,
-                ..
-            } | Effect::CastExiled {
-                transformed: true,
-                ..
-            }
-        );
+        context.pending = Some(PendingResolutionChoice::CastCopy(CastCopyState {
+            queue,
+            asked: None,
+            in_progress: None,
+            free: without_paying,
+            transformed: matches!(
+                eff,
+                Effect::CastCopy {
+                    transformed: true,
+                    ..
+                } | Effect::CastExiled {
+                    transformed: true,
+                    ..
+                }
+            ),
+        }));
         self.ask_next_cast_copy(context, controller);
     }
 
@@ -285,16 +298,20 @@ impl Game {
         context: &mut ResolutionContext,
         controller: usize,
     ) {
-        context.cast_copy_asked = None;
-        while !context.cast_copy_queue.is_empty() {
-            let gid = context.cast_copy_queue.remove(0);
+        let Some(PendingResolutionChoice::CastCopy(state)) = context.pending.as_mut() else {
+            return;
+        };
+        state.asked = None;
+        let transformed = state.transformed;
+        while !state.queue.is_empty() {
+            let gid = state.queue.remove(0);
             let Some(group) = self.exile.find(gid) else {
                 continue;
             };
             let name = self
                 .get_card_def(&group.state.kind)
                 .map(|d| {
-                    if context.cast_copy_transformed
+                    if transformed
                         && d.layout == mtg_ir::CardLayout::Transform
                         && let Some(back) = d.faces.get(1)
                     {
@@ -309,7 +326,7 @@ impl Game {
             } else {
                 format!("Cast {name}")
             };
-            context.cast_copy_asked = Some(gid);
+            state.asked = Some(gid);
             self.pending_request = Some(DecisionRequest::ChooseOptional {
                 skips_step: false,
                 seat: controller,
@@ -319,6 +336,7 @@ impl Game {
             });
             return;
         }
+        context.pending = None;
     }
 
     fn drop_card_copy(&mut self, gid: GroupId) {
@@ -327,16 +345,25 @@ impl Game {
         }
     }
 
-    pub(crate) fn answer_cast_copy(&mut self, accept: bool) -> Option<Result<(), DecisionError>> {
-        let asked = self
-            .pending_resolution
-            .as_ref()
-            .and_then(|r| r.context.cast_copy_asked)?;
+    pub(crate) fn cast_copy_asked(&self) -> Option<GroupId> {
+        self.pending_resolution.as_ref().and_then(|r| {
+            let Some(PendingResolutionChoice::CastCopy(state)) = &r.context.pending else {
+                return None;
+            };
+            state.asked
+        })
+    }
+
+    pub(crate) fn answer_cast_copy(&mut self, asked: GroupId, accept: bool) {
+        let Some(mut res) = self.pending_resolution.take() else {
+            return;
+        };
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
-        let mut res = self.pending_resolution.take()?;
-        res.context.cast_copy_asked = None;
         let controller = res.controller;
+        if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
+            state.asked = None;
+        }
         if !accept {
             self.drop_card_copy(asked);
             self.ask_next_cast_copy(&mut res.context, controller);
@@ -346,10 +373,16 @@ impl Game {
                 self.continue_resolution();
                 self.release_pins();
             }
-            return Some(Ok(()));
+            return;
         }
-        res.context.cast_copy_in_progress = Some(res.context.cast_copy_free);
-        let transformed_face = (res.context.cast_copy_transformed
+        let transformed =
+            if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
+                state.in_progress = Some(state.free);
+                state.transformed
+            } else {
+                false
+            };
+        let transformed_face = (transformed
             && self.exile.find(asked).is_some_and(|g| {
                 self.get_card_def(&g.state.kind)
                     .is_some_and(|d| d.layout == mtg_ir::CardLayout::Transform)
@@ -361,18 +394,23 @@ impl Game {
             ..PendingCast::new(controller, asked)
         });
         self.cast_checkpoint = None;
-        if let Err(_e) = self.advance_cast(controller) {
-            self.pending_cast = None;
-            self.drop_card_copy(asked);
-            self.after_copy_cast(controller);
+        match self.advance_cast(controller) {
+            Ok(outcome) => self.store_decision_outcome(outcome),
+            Err(_e) => {
+                self.pending_cast = None;
+                self.drop_card_copy(asked);
+                self.after_copy_cast(controller);
+            }
         }
-        Some(Ok(()))
     }
 
     pub(crate) fn copy_cast_is_free(&self) -> bool {
         self.pending_resolution
             .as_ref()
-            .and_then(|r| r.context.cast_copy_in_progress)
+            .and_then(|r| match &r.context.pending {
+                Some(PendingResolutionChoice::CastCopy(state)) => state.in_progress,
+                _ => None,
+            })
             .unwrap_or(false)
     }
 
@@ -380,7 +418,14 @@ impl Game {
         let Some(mut res) = self.pending_resolution.take() else {
             return;
         };
-        if res.context.cast_copy_in_progress.take().is_none() {
+        let took_in_progress = matches!(
+            &mut res.context.pending,
+            Some(PendingResolutionChoice::CastCopy(state)) if state.in_progress.is_some()
+        );
+        if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
+            state.in_progress = None;
+        }
+        if !took_in_progress {
             self.pending_resolution = Some(res);
             return;
         }

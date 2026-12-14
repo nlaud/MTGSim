@@ -16,7 +16,7 @@ impl Game {
             if chars.controller != seat {
                 continue;
             }
-            for ability in &chars.abilities {
+            for ability in chars.iter_abilities() {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };
@@ -110,7 +110,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, times: Qty) {
+    pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, event_qty: Qty) {
         if self.player_cant_lose_life(seat) {
             return;
         }
@@ -120,7 +120,7 @@ impl Game {
                 player: seat,
                 delta: -amount.to_i64().unwrap_or(0),
             },
-            qty: times,
+            qty: event_qty,
         });
     }
 
@@ -132,7 +132,7 @@ impl Game {
         use mtg_ir::continuous::PlayerScope;
         self.battlefield.groups.iter().any(|group| {
             self.with_characteristics(group, |chars| {
-                chars.abilities.iter().any(|ability| {
+                chars.iter_abilities().any(|ability| {
                     let Ability::Static(sa) = ability else {
                         return false;
                     };
@@ -172,25 +172,19 @@ impl Game {
         state: &ObjectState,
         wanted: impl Fn(&ContinuousModification) -> bool,
     ) -> bool {
-        let says = |abilities: &[Ability], own: bool, viewer: usize| {
-            abilities.iter().any(|a| match a {
-                Ability::Static(sa) => {
-                    sa.modifications.iter().any(&wanted)
-                        && (own
-                            || (sa.filter != mtg_ir::filter::Filter::SelfRef
-                                && self.state_matches_filter(state, &sa.filter, viewer)))
-                }
-                _ => false,
-            })
-        };
-        if let Some(def) = self.get_card_def(&state.kind)
-            && says(&def.active_face(state).abilities, true, state.controller.0)
-        {
-            return true;
-        }
-        self.battlefield.groups.iter().any(|g| {
+        let own = self.get_card_def(&state.kind).is_some_and(|def| {
+            def.active_face(state)
+                .abilities
+                .iter()
+                .any(|a| matches!(a, Ability::Static(sa) if sa.modifications.iter().any(&wanted)))
+        });
+        own || self.battlefield.groups.iter().any(|g| {
             let chars = self.compute_characteristics(g);
-            says(&chars.abilities, false, chars.controller)
+            chars.iter_abilities().any(|a| {
+                matches!(a, Ability::Static(sa) if sa.modifications.iter().any(&wanted)
+                    && sa.filter != mtg_ir::filter::Filter::SelfRef
+                    && self.state_matches_filter(state, &sa.filter, Some(g.id), chars.controller))
+            })
         })
     }
 }

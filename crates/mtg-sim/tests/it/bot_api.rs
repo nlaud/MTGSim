@@ -66,7 +66,7 @@ async fn test_deck_loading_and_unsupported_rejection() {
     let catalog = build_catalog_for_decks(&ctx.db, &[green, red]).expect("build catalog");
     assert!(
         catalog
-            .get("00000000-0000-0000-0000-000000000018")
+            .peek("00000000-0000-0000-0000-000000000018")
             .is_some()
     );
 }

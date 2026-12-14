@@ -10,11 +10,11 @@ use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 
-const SEARCH_LIMIT: usize = 600;
+const MOST_COMBINATIONS_TRIED: usize = 600;
 
-const REPEATS: usize = 4;
+const MOST_USES_OF_A_FREE_UNTAPPED_ABILITY: usize = 4;
 
-const MOST_PAID: usize = 16;
+const MOST_USES_OF_A_TAKING_UNTAPPED_ABILITY: usize = 16;
 
 #[derive(Clone, Debug)]
 struct Made {
@@ -120,17 +120,30 @@ struct Source {
     ways: Vec<Way>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Stage(usize);
+
+impl Stage {
+    const BEFORE_ANY_CHOSEN_ABILITY: Stage = Stage(0);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DueFor {
+    Cost,
+    AbilityAt(Stage),
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Due {
     pip: Pip,
-    before: Option<usize>,
+    due_for: DueFor,
 }
 
 #[derive(Clone, Debug)]
 struct Unit {
     made: Made,
     snow: bool,
-    stage: usize,
+    made_at: Stage,
     from: Option<usize>,
 }
 
@@ -162,21 +175,24 @@ impl Search<'_> {
         let mut units = self.pool.clone();
         let mut due = Vec::new();
         for (index, &used) in self.used.iter().enumerate() {
-            let stage = (index + 1).saturating_sub(self.free);
+            let stage = Stage((index + 1).saturating_sub(self.free));
             let way = self.way(used);
             due.extend(way.input.iter().map(|&pip| Due {
                 pip,
-                before: Some(stage),
+                due_for: DueFor::AbilityAt(stage),
             }));
             units.extend(way.made.iter().map(|made| Unit {
                 made: made.clone(),
                 snow: self.sources[used.0].snow,
-                stage,
+                made_at: stage,
                 from: Some(index),
             }));
         }
         if with_cost {
-            due.extend(self.cost.iter().map(|&pip| Due { pip, before: None }));
+            due.extend(self.cost.iter().map(|&pip| Due {
+                pip,
+                due_for: DueFor::Cost,
+            }));
         }
         (due, units)
     }
@@ -272,9 +288,9 @@ impl Search<'_> {
 
 fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
     fn fits(due: Due, unit: &Unit) -> bool {
-        let usable = match due.before {
-            Some(stage) => unit.stage < stage && unit.made.pays_ability,
-            None => unit.made.pays_cost,
+        let usable = match due.due_for {
+            DueFor::AbilityAt(stage) => unit.made_at < stage && unit.made.pays_ability,
+            DueFor::Cost => unit.made.pays_cost,
         };
         usable
             && (unit.snow || !matches!(due.pip, Pip::Snow))
@@ -317,12 +333,24 @@ fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
     Some(matching)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct SpellToPay<'a> {
+    pub(crate) card: GroupId,
+    pub(crate) state: &'a ObjectState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Payment {
+    Paid,
+    ByHand,
+}
+
 impl Game {
     pub(crate) fn payable_by_hand(
         &self,
         seat: usize,
         cost: &ManaCost,
-        spell: Option<&ObjectState>,
+        spell: Option<SpellToPay>,
         without: Option<GroupId>,
     ) -> bool {
         self.search_by_hand(seat, cost, spell, without, |_| ())
@@ -343,30 +371,33 @@ impl Game {
         let Some(DecisionRequest::PayMana { seat, cost, .. }) = &self.pending_request else {
             return None;
         };
-        let spell = self
-            .pending_cast
-            .as_ref()
-            .and_then(|pending| self.pending_cast_spell_state(pending));
-        self.search_by_hand(*seat, cost, spell.as_ref(), None, |found| {
-            found.first_step()
-        })
-        .flatten()
+        let pending = self.pending_cast.as_ref();
+        let state = pending.and_then(|pending| self.pending_cast_spell_state(pending));
+        let spell = pending
+            .zip(state.as_ref())
+            .map(|(pending, state)| SpellToPay {
+                card: pending.spell_group_id,
+                state,
+            });
+        self.search_by_hand(*seat, cost, spell, None, |found| found.first_step())
+            .flatten()
     }
 
     fn search_by_hand<T>(
         &self,
         seat: usize,
         cost: &ManaCost,
-        spell: Option<&ObjectState>,
+        spell: Option<SpellToPay>,
         without: Option<GroupId>,
         found: impl Fn(&Search) -> T,
     ) -> Option<T> {
         let cost = self.payable_cost(seat, cost);
         let symbols = cost.phyrexian.len();
         let life = self.players[seat].life.to_i64().unwrap_or(i64::MAX);
-        let sources = self.sources_by_hand(seat, spell, without);
-        let stock = self.stock_by_hand(seat, &sources, spell, without);
-        let pool = self.pool_units(seat, spell);
+        let state = spell.map(|spell| spell.state);
+        let sources = self.sources_by_hand(seat, state, without);
+        let stock = self.stock_by_hand(seat, &sources, spell.map(|spell| spell.card), without);
+        let pool = self.pool_units(seat, state);
         let most: usize = sources
             .iter()
             .map(|s| {
@@ -423,7 +454,7 @@ impl Game {
                 free: used.len(),
                 used,
                 left,
-                tries: SEARCH_LIMIT,
+                tries: MOST_COMBINATIONS_TRIED,
             };
             if search.run((0, 0), false) {
                 return Some(found(&search));
@@ -457,7 +488,7 @@ impl Game {
                         pays_ability: index < ability,
                     },
                     snow: snow > 0,
-                    stage: 0,
+                    made_at: Stage::BEFORE_ANY_CHOSEN_ABILITY,
                     from: None,
                 });
                 snow = snow.saturating_sub(1);
@@ -470,15 +501,16 @@ impl Game {
         &self,
         seat: usize,
         sources: &[Source],
-        spell: Option<&ObjectState>,
+        spell: Option<GroupId>,
         without: Option<GroupId>,
     ) -> Stock {
+        let spell_in_hand = spell.is_some_and(|card| self.players[seat].hand.find(card).is_some());
         let mut stock = Stock {
             permanents: Vec::new(),
             cards: self
                 .hand_cards(seat)
                 .len()
-                .saturating_sub(usize::from(spell.is_some())),
+                .saturating_sub(usize::from(spell_in_hand)),
             counters: Vec::new(),
         };
         let ways = sources.iter().flat_map(|s| &s.ways);
@@ -604,7 +636,11 @@ impl Game {
                 } else if !new.is_empty() && uses > 0 {
                     sources.push(Source {
                         group: group.id,
-                        uses: if wants.is_empty() { REPEATS } else { MOST_PAID },
+                        uses: if wants.is_empty() {
+                            MOST_USES_OF_A_FREE_UNTAPPED_ABILITY
+                        } else {
+                            MOST_USES_OF_A_TAKING_UNTAPPED_ABILITY
+                        },
                         snow: self.is_snow_permanent(group),
                         ways: new,
                     });
@@ -724,7 +760,7 @@ impl Game {
                 amount,
                 options,
                 mode,
-            } => (amount_of(amount), options.clone(), *mode),
+            } => (amount_of(amount), options.iter().copied().collect(), *mode),
             ManaProduction::CommanderColorIdentity { amount, mode } => {
                 (amount_of(amount), self.commander_mana_options(seat), *mode)
             }
@@ -746,13 +782,13 @@ impl Game {
         seat: usize,
         cost: &ManaCost,
         action: Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         if std::mem::take(&mut self.cost_prepaid) {
-            return Ok(true);
+            return Ok(Payment::Paid);
         }
         if self.can_auto_pay(seat, cost, None) {
             self.auto_pay_mana(seat, cost, &[])?;
-            return Ok(true);
+            return Ok(Payment::Paid);
         }
         if !self.can_afford(seat, cost) {
             return Err(DecisionError::InvalidDecision(
@@ -774,11 +810,15 @@ impl Game {
             ..PendingCast::new(seat, GroupId(0))
         });
         self.decision_log.push(action);
-        self.continue_payment()?;
-        Ok(false)
+        let outcome = self.continue_payment()?;
+        self.store_decision_outcome(outcome);
+        Ok(Payment::ByHand)
     }
 
-    pub(crate) fn finish_paid_action(&mut self, paid: PaidAction) -> Result<(), DecisionError> {
+    pub(crate) fn finish_paid_action(
+        &mut self,
+        paid: PaidAction,
+    ) -> Result<crate::game::DecisionOutcome, DecisionError> {
         self.pending_cast = None;
         self.pending_request.clone_from(&paid.request);
         self.cost_prepaid = true;
@@ -786,13 +826,20 @@ impl Game {
         let result = self.apply_decision(paid.decision);
         self.cost_prepaid = false;
         self.decision_log.truncate(logged);
-        if result.is_err() {
-            return self.restore_cast_checkpoint();
+        match result {
+            Err(_) => {
+                self.restore_cast_checkpoint()?;
+                Ok(crate::game::DecisionOutcome::Handled)
+            }
+            Ok(crate::game::DecisionOutcome::ClearAnsweredIfUnchanged) => {
+                if self.pending_request == paid.request {
+                    Ok(crate::game::DecisionOutcome::Clear)
+                } else {
+                    Ok(crate::game::DecisionOutcome::Handled)
+                }
+            }
+            Ok(other) => Ok(other),
         }
-        if self.pending_request == paid.request {
-            self.pending_request = None;
-        }
-        Ok(())
     }
 }
 

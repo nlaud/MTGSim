@@ -55,7 +55,7 @@ fn setup_mid_game() -> Game {
             game.battlefield.insert(
                 ObjectState::new_card("forest", PlayerId(p)),
                 Qty::ONE,
-                false,
+                mtg_core::PilePin::Unpinned,
                 gid,
             );
         }
@@ -64,7 +64,7 @@ fn setup_mid_game() -> Game {
             game.battlefield.insert(
                 ObjectState::new_card("bear", PlayerId(p)),
                 Qty::ONE,
-                false,
+                mtg_core::PilePin::Unpinned,
                 gid,
             );
         }
@@ -80,7 +80,7 @@ fn setup_mid_game() -> Game {
                 power: 1,
                 toughness: 1,
             },
-            filter: Some(Filter::HasType(CardType::Creature)),
+            filter: mtg_core::EffectFilter::Matching(Filter::HasType(CardType::Creature)),
             condition: None,
             duration: EffectDuration::UntilEndOfTurn,
             timestamp: i + 1,

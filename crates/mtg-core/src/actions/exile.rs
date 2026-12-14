@@ -1,7 +1,7 @@
 use crate::game::Game;
 use crate::object::GroupId;
 use crate::qty::Qty;
-use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult, StepResultItem};
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
@@ -24,7 +24,9 @@ impl Game {
                 return;
             }
             let holder = context.source_permanent();
-            self.exile_hold = self.pin(ZoneId::Battlefield, holder).or(Some(holder));
+            self.exile_hold = self
+                .split_and_pin_one(ZoneId::Battlefield, holder)
+                .or(Some(holder));
         }
         let followed = matches!(target, Affected::Ref(ObjRef::Triggering))
             && self.exile_triggering_object_from_its_new_zone(context, step_res);
@@ -49,6 +51,7 @@ impl Game {
             });
 
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: ZoneId::Battlefield,
                 to: ZoneId::Exile,
@@ -73,6 +76,7 @@ impl Game {
             .collect();
         for (object, qty) in released {
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object,
                 from: ZoneId::Exile,
                 to: ZoneId::Battlefield,
@@ -89,7 +93,7 @@ impl Game {
         exile_pile: Option<u64>,
         context: &ResolutionContext,
     ) {
-        let link = self.new_exile_link(context);
+        let link = self.pin_exile_link(context);
         if !face_down && link.is_none() {
             return;
         }
@@ -151,7 +155,7 @@ impl Game {
             self.put_random_exiled_from_pile(&piles[0]);
             return;
         }
-        context.pending_exile_piles = piles;
+        context.pending = Some(PendingResolutionChoice::ExilePiles(piles));
         self.pending_request = Some(crate::decision::DecisionRequest::ChoosePile {
             seat: controller,
             piles: shown,
@@ -175,10 +179,11 @@ impl Game {
         let idx = if candidates.len() == 1 {
             0
         } else {
-            self.rng.next_roll(candidates.len() as u64) as usize
+            self.rng.next_bounded(candidates.len() as u64) as usize
         };
         let (object, owner) = candidates[idx];
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+            under: None,
             object,
             from: ZoneId::Exile,
             to: ZoneId::Graveyard(owner),

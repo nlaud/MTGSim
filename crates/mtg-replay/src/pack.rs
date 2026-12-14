@@ -409,16 +409,6 @@ impl PackReader {
         self.truncation_reason.as_deref()
     }
 
-    pub fn game(&self, n: u64) -> Result<ReplayFile, ReplayError> {
-        if let Some(&idx) = self.game_id_to_idx.get(&n) {
-            return self.decode_record_at_entry_index(idx);
-        }
-        if (n as usize) < self.entries.len() {
-            return self.decode_record_at_entry_index(n as usize);
-        }
-        Err(ReplayError::GameNotFound(n))
-    }
-
     pub fn game_by_id(&self, game_id: u64) -> Result<ReplayFile, ReplayError> {
         let &idx = self
             .game_id_to_idx

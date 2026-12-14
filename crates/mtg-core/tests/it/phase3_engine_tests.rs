@@ -108,10 +108,10 @@ fn test_catalog() -> Arc<SimpleCatalog> {
 #[test]
 fn test_catalog_setup() {
     let cat = test_catalog();
-    assert!(cat.get("test-zap").is_some());
-    assert!(cat.get("test-bear").is_some());
-    assert!(cat.get("test-mountain").is_some());
-    assert!(cat.get("test-petal").is_some());
+    assert!(cat.peek("test-zap").is_some());
+    assert!(cat.peek("test-bear").is_some());
+    assert!(cat.peek("test-mountain").is_some());
+    assert!(cat.peek("test-petal").is_some());
 }
 
 #[test]
@@ -342,7 +342,12 @@ fn test_equal_groups_merge_after_a_step_changes_their_state() {
         .push(Group::new(GroupId(1), Qty::from(2), tapped.clone()));
     zone.groups
         .push(Group::new(GroupId(2), Qty::from(3), untapped.clone()));
-    zone.insert(untapped.clone(), Qty::ONE, true, GroupId(3));
+    zone.insert(
+        untapped.clone(),
+        Qty::ONE,
+        mtg_core::PilePin::Pinned,
+        GroupId(3),
+    );
 
     zone.groups[0].state.tapped = false;
     zone.merge_equal_unpinned();

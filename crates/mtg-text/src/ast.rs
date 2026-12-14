@@ -94,7 +94,9 @@ pub enum ActionQualifier {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QualifierAst {
     YouControl,
+    YouOwn,
     AnOpponentControls,
+    ThatPlayerControls,
     YouDontControl,
     OfAnOpponentsChoice,
     WithKeyword(KeywordId),
@@ -1010,12 +1012,47 @@ pub enum ContinuousModificationAst {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TriggeredEffectsAst {
+    Mandatory(Vec<SentenceAst>),
+    Optional(SentenceAst),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TriggeredAbilityAst {
     pub trigger: TriggerAst,
-    pub effects: Vec<SentenceAst>,
-    pub optional: bool,
+    pub effects: TriggeredEffectsAst,
     pub intervening_if: Option<ConditionAst>,
     pub limit: Option<mtg_ir::trigger::TriggerLimit>,
+}
+
+impl TriggeredAbilityAst {
+    pub fn mandatory(
+        trigger: TriggerAst,
+        effects: Vec<SentenceAst>,
+        intervening_if: Option<ConditionAst>,
+        limit: Option<mtg_ir::trigger::TriggerLimit>,
+    ) -> Self {
+        Self {
+            trigger,
+            effects: TriggeredEffectsAst::Mandatory(effects),
+            intervening_if,
+            limit,
+        }
+    }
+
+    pub fn optional(
+        trigger: TriggerAst,
+        effect: SentenceAst,
+        intervening_if: Option<ConditionAst>,
+        limit: Option<mtg_ir::trigger::TriggerLimit>,
+    ) -> Self {
+        Self {
+            trigger,
+            effects: TriggeredEffectsAst::Optional(effect),
+            intervening_if,
+            limit,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

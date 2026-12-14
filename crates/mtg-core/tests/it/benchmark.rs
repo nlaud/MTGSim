@@ -31,7 +31,7 @@ fn counted_state_operations_do_not_scale_with_quantity() {
     let huge_qty = Qty::from(1_000_000_000_000i64);
 
     let start = Instant::now();
-    let gid = battlefield.insert(state, huge_qty, false, gen_id());
+    let gid = battlefield.insert(state, huge_qty, mtg_core::PilePin::Unpinned, gen_id());
     let create_duration = start.elapsed();
     assert!(
         create_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
@@ -63,7 +63,12 @@ fn counted_state_operations_do_not_scale_with_quantity() {
     let moved = battlefield
         .split_off(gid, &Qty::from(1_000), gen_id())
         .expect("split 1,000");
-    exile.insert(moved.state, moved.qty, false, gen_id());
+    exile.insert(
+        moved.state,
+        moved.qty,
+        mtg_core::PilePin::Unpinned,
+        gen_id(),
+    );
     let move_duration = start.elapsed();
     assert!(
         move_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
@@ -71,7 +76,9 @@ fn counted_state_operations_do_not_scale_with_quantity() {
     );
 
     let start = Instant::now();
-    let pinned_id = battlefield.pin(gid, gen_id()).expect("pin one");
+    let pinned_id = battlefield
+        .split_and_pin_one(gid, gen_id())
+        .expect("pin one");
     let pin_duration = start.elapsed();
     assert!(
         pin_duration < FAR_BELOW_A_PASS_OVER_TOKENS,
@@ -124,7 +131,7 @@ fn test_characteristic_caching_speedup_10000_groups_20_effects() {
                 power: 1,
                 toughness: 1,
             },
-            filter: Some(Filter::HasType(CardType::Creature)),
+            filter: mtg_core::EffectFilter::Matching(Filter::HasType(CardType::Creature)),
             condition: None,
             duration: EffectDuration::UntilEndOfTurn,
             timestamp: i + 1,
@@ -137,7 +144,7 @@ fn test_characteristic_caching_speedup_10000_groups_20_effects() {
         let inserted_gid = game.battlefield.insert(
             ObjectState::new_card("test-soldier", PlayerId(0)),
             Qty::ONE,
-            true,
+            mtg_core::PilePin::Pinned,
             gid,
         );
         group_ids.push(inserted_gid);

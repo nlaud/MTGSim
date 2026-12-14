@@ -46,13 +46,13 @@ impl Game {
                     count,
                 } => self.sacrifice_choice(seat, &filter, count, context),
                 QueuedChoice::OutsideCard { seat, filter } => {
-                    self.outside_card_choice(seat, &filter);
+                    self.outside_card_choice(seat, &filter, context.source_permanent());
                 }
                 QueuedChoice::Sticker {
                     seat,
                     class,
                     filter,
-                } => self.sticker_choice(seat, class, &filter),
+                } => self.sticker_choice(seat, class, &filter, context.source_permanent()),
             }
             if self.pending_request.is_some() {
                 return;

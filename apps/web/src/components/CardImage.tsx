@@ -31,15 +31,18 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
         setGrantedSrc(src);
       });
     };
-    const release = () => {
-      withdraw?.();
+    const releaseUnsettledSlot = () => {
       if (granted && !img.complete) {
         imageSettled(src);
       }
     };
+    const cancel = () => {
+      withdraw?.();
+      releaseUnsettledSlot();
+    };
     if (typeof IntersectionObserver === 'undefined') {
       ask();
-      return release;
+      return cancel;
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -53,7 +56,7 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
     observer.observe(img);
     return () => {
       observer.disconnect();
-      release();
+      cancel();
     };
   }, [src, priority]);
 

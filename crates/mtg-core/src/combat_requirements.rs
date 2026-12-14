@@ -226,6 +226,25 @@ impl Game {
             })
     }
 
+    fn required_blocks(
+        &self,
+        legal_blockers: &[GroupId],
+        attackers: &[GroupId],
+    ) -> Vec<BlockAssignment> {
+        let must_block_units: usize = legal_blockers
+            .iter()
+            .filter(|&&id| self.must_block(id))
+            .filter_map(|&id| self.battlefield.find(id))
+            .map(|g| g.qty.to_usize().unwrap_or(usize::MAX))
+            .fold(0, usize::saturating_add);
+        std::iter::successors(Some(Vec::new()), |blocks| {
+            self.better_blocks(blocks, legal_blockers, attackers)
+        })
+        .take(must_block_units.saturating_add(1))
+        .last()
+        .unwrap_or_default()
+    }
+
     pub(crate) fn check_block_requirements(
         &self,
         blocks: &[BlockAssignment],
@@ -260,13 +279,11 @@ impl Game {
                 block_cost,
                 ..
             } => {
-                let mut blocks = Vec::new();
-                if *block_cost == 0 {
-                    while let Some(better) = self.better_blocks(&blocks, legal_blockers, attackers)
-                    {
-                        blocks = better;
-                    }
-                }
+                let blocks = if *block_cost == 0 {
+                    self.required_blocks(legal_blockers, attackers)
+                } else {
+                    Vec::new()
+                };
                 Some(crate::decision::Decision::DeclareBlockers { blocks })
             }
             _ => None,

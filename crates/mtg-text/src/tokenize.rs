@@ -1,3 +1,4 @@
+use crate::normalize::{GRANTER_PLACEHOLDER, SELF_PLACEHOLDER};
 use mtg_ir::mana::ManaCost;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -8,7 +9,8 @@ pub enum Token {
     Mana(ManaCost),
     TapSymbol,
     UntapSymbol,
-    Pt(i32, i32),
+    BasePt(i32, i32),
+    PtModifier(i32, i32),
     PtX {
         power: i32,
         power_is_x: bool,
@@ -60,8 +62,8 @@ impl Token {
     pub fn as_str(&self) -> &str {
         match self {
             Token::Word(s) => s.as_str(),
-            Token::SelfRef => "~",
-            Token::GranterRef => "~granter",
+            Token::SelfRef => SELF_PLACEHOLDER,
+            Token::GranterRef => GRANTER_PLACEHOLDER,
             Token::TapSymbol => "{T}",
             Token::UntapSymbol => "{Q}",
             Token::Comma => ",",
@@ -100,12 +102,12 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
 
         match b {
             b'~' => {
-                if input[i..].starts_with("~granter")
+                if input[i..].starts_with(GRANTER_PLACEHOLDER)
                     && !bytes
-                        .get(i + "~granter".len())
+                        .get(i + GRANTER_PLACEHOLDER.len())
                         .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
                 {
-                    let end = start + "~granter".len();
+                    let end = start + GRANTER_PLACEHOLDER.len();
                     tokens.push(SpannedToken {
                         token: Token::GranterRef,
                         start,
@@ -440,11 +442,14 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     }
 
     let mut sign_t: i32 = 1;
+    let mut has_sign_t = false;
     if let Some(&(_, '+')) = chars.peek() {
         chars.next();
+        has_sign_t = true;
     } else if let Some(&(_, '-')) = chars.peek() {
         chars.next();
         sign_t = -1;
+        has_sign_t = true;
     }
 
     let mut tough_val = 0i32;
@@ -474,8 +479,14 @@ fn try_parse_pt(slice: &str) -> Option<(Token, usize)> {
     let p = power_val * sign_p;
     let t = tough_val * sign_t;
 
-    let _ = has_sign_p;
-    Some((Token::Pt(p, t), end_idx))
+    let token = if has_sign_p && has_sign_t {
+        Token::PtModifier(p, t)
+    } else if !has_sign_p && !has_sign_t {
+        Token::BasePt(p, t)
+    } else {
+        return None;
+    };
+    Some((token, end_idx))
 }
 
 #[cfg(test)]
@@ -495,7 +506,10 @@ mod tests {
     #[test]
     fn test_tokenize_pt_and_mana() {
         let tokens = tokenize("Target creature gets +3/+0 and {B}{B}{B}.");
-        assert_eq!(tokens[3].token, Token::Pt(3, 0));
+        assert_eq!(tokens[3].token, Token::PtModifier(3, 0));
         assert!(matches!(tokens[5].token, Token::Mana(_)));
+
+        let base = tokenize("Create a 3/3 Beast token.");
+        assert_eq!(base[2].token, Token::BasePt(3, 3));
     }
 }

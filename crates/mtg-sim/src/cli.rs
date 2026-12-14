@@ -167,35 +167,33 @@ impl BotSpec {
         }
     }
 
+    pub fn start(&self) -> std::io::Result<Box<dyn Bot>> {
+        Ok(match self {
+            Self::Random => Box::new(RandomBot::new()),
+            Self::Heuristic => Box::new(HeuristicBot::new()),
+            Self::Search { rollouts, depth } => Box::new(SearchBot::with_params(*rollouts, *depth)),
+            Self::Stdio { command } => Box::new(ExternalBot::spawn(command)?),
+        })
+    }
+
     pub fn factory(&self) -> BotFactory {
-        match self.clone() {
-            Self::Random => Arc::new(|| Box::new(RandomBot::new()) as Box<dyn Bot>),
-            Self::Heuristic => Arc::new(|| Box::new(HeuristicBot::new()) as Box<dyn Bot>),
-            Self::Search { rollouts, depth } => {
-                Arc::new(move || Box::new(SearchBot::with_params(rollouts, depth)) as Box<dyn Bot>)
-            }
-            Self::Stdio { command } => Arc::new(move || {
-                let bot = ExternalBot::spawn(&command)
-                    .unwrap_or_else(|e| panic!("cannot start bot '{command}': {e}"));
-                Box::new(bot) as Box<dyn Bot>
-            }),
-        }
+        let spec = self.clone();
+        Arc::new(move || spec.start())
     }
 
     pub fn label(&self) -> String {
         match self {
             Self::Stdio { command } => format!("stdio:{command}"),
-            _ => (self.factory())().name(),
+            Self::Random => RandomBot::new().name(),
+            Self::Heuristic => HeuristicBot::new().name(),
+            Self::Search { rollouts, depth } => SearchBot::with_params(*rollouts, *depth).name(),
         }
     }
 
     pub fn check(&self) -> Result<(), String> {
-        if let Self::Stdio { command } = self {
-            ExternalBot::spawn(command)
-                .map(drop)
-                .map_err(|e| format!("cannot start bot '{command}': {e}"))?;
-        }
-        Ok(())
+        self.start()
+            .map(drop)
+            .map_err(|e| format!("cannot start bot '{}': {e}", self.label()))
     }
 }
 
@@ -379,7 +377,7 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
         caps: GameCaps {
             max_turns: args.max_turns,
             max_decisions: args.max_decisions,
-            max_step_decisions: args.max_step_decisions,
+            seat_decisions_per_step_before_pass: args.max_step_decisions,
         },
         catalog,
         deck_table: loaded.iter().map(|d| d.cards.clone()).collect(),

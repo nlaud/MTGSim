@@ -1,6 +1,7 @@
 use crate::combat::{AttackDeclaration, AttackTarget};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
+use crate::mana_by_hand::Payment;
 use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
@@ -20,6 +21,13 @@ pub struct PendingCombatEntry {
     pub group: GroupId,
     pub qty: Qty,
     pub kind: PendingCombat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CombatEntrySettling {
+    Unchanged,
+    Changed,
+    Asked,
 }
 
 impl Game {
@@ -270,19 +278,19 @@ impl Game {
         options
     }
 
-    pub(crate) fn settle_combat_entries(&mut self) -> bool {
-        let mut changed = false;
+    pub(crate) fn settle_combat_entries(&mut self) -> CombatEntrySettling {
+        let mut settling = CombatEntrySettling::Unchanged;
         while let Some(entry) = self.pending_combat_entries.first().cloned() {
             let Some(group) = self.battlefield.find(entry.group) else {
                 self.pending_combat_entries.remove(0);
-                changed = true;
+                settling = CombatEntrySettling::Changed;
                 continue;
             };
             if !self.can_join_combat(entry.group)
                 || group.state.attacking.is_none() && matches!(entry.kind, PendingCombat::Reselect)
             {
                 self.pending_combat_entries.remove(0);
-                changed = true;
+                settling = CombatEntrySettling::Changed;
                 continue;
             }
             let seat = self.effective_controller(group);
@@ -299,13 +307,13 @@ impl Game {
                 && options.iter().all(|o| Some(*o) == current);
             if options.is_empty() || only_current {
                 self.pending_combat_entries.remove(0);
-                changed = true;
+                settling = CombatEntrySettling::Changed;
                 continue;
             }
             if let [only] = options[..] {
                 self.pending_combat_entries.remove(0);
                 self.apply_attack_target(entry, only);
-                changed = true;
+                settling = CombatEntrySettling::Changed;
                 continue;
             }
             self.pending_request = Some(DecisionRequest::ChooseAttackTarget {
@@ -313,9 +321,9 @@ impl Game {
                 creature: entry.group,
                 options,
             });
-            return true;
+            return CombatEntrySettling::Asked;
         }
-        changed
+        settling
     }
 
     fn apply_attack_target(&mut self, entry: PendingCombatEntry, target: AttackTarget) {
@@ -418,7 +426,7 @@ impl Game {
     pub(crate) fn pay_attack_costs(
         &mut self,
         attacks: &[(GroupId, Qty, AttackTarget)],
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         let mut total = 0u32;
         for (_, qty, target) in attacks {
             let each = self.attack_tax(*target);
@@ -430,7 +438,7 @@ impl Game {
             );
         }
         if total == 0 {
-            return Ok(true);
+            return Ok(Payment::Paid);
         }
         let cost = mtg_ir::mana::ManaCost {
             generic: total as _,
@@ -450,7 +458,7 @@ impl Game {
             attacks: attacks.to_vec(),
         };
         let paid = self.pay_for_action(seat, &cost, action);
-        if !matches!(paid, Ok(false)) {
+        if paid != Ok(Payment::ByHand) {
             self.declaring_attackers.clear();
         }
         paid.map_err(|_| {
@@ -495,10 +503,10 @@ impl Game {
         each: u32,
         count: u32,
         action: Decision,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         let total = each.saturating_mul(count);
         if total == 0 {
-            return Ok(true);
+            return Ok(Payment::Paid);
         }
         let cost = mtg_ir::mana::ManaCost {
             generic: total as _,

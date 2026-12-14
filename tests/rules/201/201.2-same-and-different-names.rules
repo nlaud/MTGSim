@@ -8,6 +8,11 @@ card "Test Clone Bane" {0} Creature - Hunter 1/1: When ~ enters, destroy each ot
 card "Test Odd Bane" {0} Creature - Hunter 1/1: When ~ enters, destroy each other creature with a different name than ~.
 card "Test Cub" {0} Creature - Bear 2/2
 card "Test Wolf" {0} Creature - Wolf 2/2
+card "Test Swamp" Land - Swamp
+card "Test Slay" {B} Instant: Destroy target creature.
+card "Test Mourner" {0} Creature - Spirit 1/1: Whenever another creature with a different name than ~ dies, you gain 1 life.
+card "Test Twin Mourner" {0} Creature - Spirit 1/1: Whenever another creature with the same name as ~ dies, you gain 1 life.
+card "Test Digger" {0} Creature - Hunter 1/1: When ~ enters, return target creature card with a different name than ~ from your graveyard to your hand.
 
 test "only the objects with the same name are chosen"
     given seat 1 battlefield: Test Clone Bane x1, Test Cub x1
@@ -30,3 +35,52 @@ test "objects with other names are the ones with a different name"
     and all pass
     then seat 1 battlefield has Test Odd Bane x2
     and seat 2 battlefield is empty
+
+test "a dying creature with the same name does not set off a different-name trigger"
+    given seat 1 battlefield: Test Swamp x1, Test Mourner x2
+    and seat 1 hand: Test Slay
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay targeting seat 1 "Test Mourner"
+    and all pass
+    then seat 1 life is 20
+
+test "a dying creature with another name sets off a different-name trigger"
+    given seat 1 battlefield: Test Swamp x1, Test Mourner x1, Test Cub x1
+    and seat 1 hand: Test Slay
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay targeting seat 1 "Test Cub"
+    and all pass
+    then seat 1 life is 21
+
+test "a dying creature with another name does not set off a same-name trigger"
+    given seat 1 battlefield: Test Swamp x1, Test Twin Mourner x1, Test Cub x1
+    and seat 1 hand: Test Slay
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay targeting seat 1 "Test Cub"
+    and all pass
+    then seat 1 life is 20
+
+test "a dying creature with the same name sets off a same-name trigger"
+    given seat 1 battlefield: Test Swamp x1, Test Twin Mourner x2
+    and seat 1 hand: Test Slay
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay targeting seat 1 "Test Twin Mourner"
+    and all pass
+    then seat 1 life is 21
+
+test "a card in a graveyard with the same name is not a target for a different-name ability"
+    given seat 1 graveyard: Test Digger x1
+    and seat 1 hand: Test Digger x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Digger
+    and all pass
+    then seat 1 graveyard has Test Digger x1
+
+test "a card in a graveyard with another name is a target for a different-name ability"
+    given seat 1 graveyard: Test Digger x1, Test Cub x1
+    and seat 1 hand: Test Digger x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Digger
+    and all pass
+    then seat 1 hand has Test Cub x1
+    and seat 1 graveyard has Test Digger x1

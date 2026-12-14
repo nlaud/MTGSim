@@ -14,7 +14,7 @@ fn take_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> S
         .filter(|(_, id)| {
             game_catalog
                 .catalog
-                .get(id)
+                .peek(id)
                 .is_some_and(|def| !def.is_land())
         })
         .map(|(i, _)| i)
@@ -111,6 +111,7 @@ fn bots_cast_commanders_and_take_companions() {
                 } else {
                     random.decide(&mut ctx)
                 }
+                .expect("a decision")
             };
             game.submit(decision)
                 .unwrap_or_else(|e| panic!("seed {seed} step {step}: {e:?}"));

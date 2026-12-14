@@ -3,7 +3,7 @@ use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
 use crate::replacement::collect_active_replacement_effects;
-use crate::resolution::ResolutionContext;
+use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{DieResultRow, DieRollModifier, Effect};
 use mtg_ir::replacement::ReplacementKind;
@@ -62,6 +62,14 @@ impl PendingDieRoll {
     }
 }
 
+fn applies_without_asking(modifier: &AvailableDieModifier) -> bool {
+    !modifier.optional && modifier.cost.is_empty()
+}
+
+fn needs_die_question(state: &PendingDieRoll, indices: &[usize]) -> bool {
+    !matches!(indices, [only] if applies_without_asking(&state.modifiers[*only]))
+}
+
 impl Game {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn begin_die_roll(
@@ -85,7 +93,7 @@ impl Game {
             .iter()
             .map(|&sides| {
                 let s = sides.max(1);
-                let natural = self.rng.next_roll(s as u64) as u32 + 1;
+                let natural = self.rng.roll_die(s);
                 DieRollEntry {
                     sides: s,
                     natural,
@@ -138,12 +146,12 @@ impl Game {
             phase: DieRollPhase::Reroll,
             reroll_count,
         };
-        context.pending_die_roll = Some(state);
+        context.pending = Some(PendingResolutionChoice::DieRoll(state));
         self.advance_die_roll(controller, context);
     }
 
     pub(crate) fn advance_die_roll(&mut self, controller: usize, context: &mut ResolutionContext) {
-        let Some(mut state) = context.pending_die_roll.take() else {
+        let Some(mut state) = context.take_die_roll() else {
             return;
         };
 
@@ -156,14 +164,15 @@ impl Game {
                 .map(|(i, _)| i)
                 .collect();
             if !reroll_indices.is_empty() {
-                if self.prompt_die_modifiers(&state, &reroll_indices, context.source) {
-                    context.pending_die_roll = Some(state);
+                if needs_die_question(&state, &reroll_indices) {
+                    self.ask_die_modifiers(&state, &reroll_indices, context.source);
+                    context.pending = Some(PendingResolutionChoice::DieRoll(state));
                     return;
                 }
                 let idx = reroll_indices[0];
                 state.modifiers[idx].used = true;
                 let s = state.rolls[0].sides;
-                state.rolls[0].natural = self.rng.next_roll(s as u64) as u32 + 1;
+                state.rolls[0].natural = self.rng.roll_die(s);
             }
             state.phase = DieRollPhase::AddSub;
         }
@@ -171,8 +180,7 @@ impl Game {
         if state.phase == DieRollPhase::AddSub {
             for m in &mut state.modifiers {
                 if !m.used
-                    && !m.optional
-                    && m.cost.is_empty()
+                    && applies_without_asking(m)
                     && let DieRollModifier::Add(delta) = m.modifier
                 {
                     m.used = true;
@@ -188,10 +196,9 @@ impl Game {
                 .filter(|(_, m)| !m.used && matches!(m.modifier, DieRollModifier::Add(_)))
                 .map(|(i, _)| i)
                 .collect();
-            if !add_indices.is_empty()
-                && self.prompt_die_modifiers(&state, &add_indices, context.source)
-            {
-                context.pending_die_roll = Some(state);
+            if !add_indices.is_empty() && needs_die_question(&state, &add_indices) {
+                self.ask_die_modifiers(&state, &add_indices, context.source);
+                context.pending = Some(PendingResolutionChoice::DieRoll(state));
                 return;
             }
             state.phase = DieRollPhase::IgnoreLowest;
@@ -222,7 +229,7 @@ impl Game {
                         .collect();
                     let asker = self.stack_group_asker(context.source);
                     let roller = state.roller;
-                    context.pending_die_roll = Some(state);
+                    context.pending = Some(PendingResolutionChoice::DieRoll(state));
                     self.pending_request = Some(DecisionRequest::IgnoreDieRoll {
                         seat: roller,
                         rolls,
@@ -240,12 +247,12 @@ impl Game {
         self.finalize_die_roll(state, controller, context);
     }
 
-    fn prompt_die_modifiers(
+    fn ask_die_modifiers(
         &mut self,
         state: &PendingDieRoll,
         indices: &[usize],
         source: crate::object::GroupId,
-    ) -> bool {
+    ) {
         let mut options = Vec::new();
         for &idx in indices {
             let m = &state.modifiers[idx];
@@ -257,10 +264,6 @@ impl Game {
                 cost: m.cost.clone(),
                 can_pay,
             });
-        }
-        if options.len() == 1 && !state.modifiers[indices[0]].optional && options[0].cost.is_empty()
-        {
-            return false;
         }
         let rolls: Vec<(u32, i32)> = state
             .rolls
@@ -276,14 +279,13 @@ impl Game {
             source_name: asker.source_name,
             text: asker.text,
         });
-        true
     }
 
     pub(crate) fn resume_die_roll_after_mana(&mut self) {
         let Some(res) = self.pending_resolution.as_ref() else {
             return;
         };
-        let Some(ref state) = res.context.pending_die_roll else {
+        let Some(PendingResolutionChoice::DieRoll(ref state)) = res.context.pending else {
             return;
         };
         let indices: Vec<usize> = state
@@ -302,7 +304,7 @@ impl Game {
             .collect();
         let state_clone = state.clone();
         let source = res.context.source;
-        self.prompt_die_modifiers(&state_clone, &indices, source);
+        self.ask_die_modifiers(&state_clone, &indices, source);
     }
 
     pub(crate) fn apply_modify_die_roll(
@@ -323,7 +325,7 @@ impl Game {
                 "No resolution is waiting for a die roll".to_string(),
             ));
         };
-        let Some(mut state) = res.context.pending_die_roll.take() else {
+        let Some(mut state) = res.context.take_die_roll() else {
             self.pending_resolution = Some(res);
             return Err(DecisionError::InvalidDecision(
                 "No die roll is pending".to_string(),
@@ -347,14 +349,14 @@ impl Game {
 
         if let Some(opt_idx) = option_index {
             let Some(&mod_idx) = matching_indices.get(opt_idx) else {
-                res.context.pending_die_roll = Some(state);
+                res.context.pending = Some(PendingResolutionChoice::DieRoll(state));
                 self.pending_resolution = Some(res);
                 return Err(DecisionError::InvalidDecision(
                     "Invalid die modifier option".to_string(),
                 ));
             };
             if die_index >= state.rolls.len() {
-                res.context.pending_die_roll = Some(state);
+                res.context.pending = Some(PendingResolutionChoice::DieRoll(state));
                 self.pending_resolution = Some(res);
                 return Err(DecisionError::InvalidDecision(
                     "Invalid die index".to_string(),
@@ -364,7 +366,7 @@ impl Game {
             if !cost.is_empty()
                 && let Err(e) = self.pay_ward_cost(state.roller, &cost)
             {
-                res.context.pending_die_roll = Some(state);
+                res.context.pending = Some(PendingResolutionChoice::DieRoll(state));
                 self.pending_resolution = Some(res);
                 return Err(e);
             }
@@ -372,7 +374,7 @@ impl Game {
             match state.modifiers[mod_idx].modifier {
                 DieRollModifier::Reroll => {
                     let s = state.rolls[die_index].sides;
-                    state.rolls[die_index].natural = self.rng.next_roll(s as u64) as u32 + 1;
+                    state.rolls[die_index].natural = self.rng.roll_die(s);
                 }
                 DieRollModifier::Add(delta) => {
                     state.rolls[die_index].add_mod += delta;
@@ -389,7 +391,7 @@ impl Game {
             die_index,
         });
         self.pending_request = None;
-        res.context.pending_die_roll = Some(state);
+        res.context.pending = Some(PendingResolutionChoice::DieRoll(state));
         self.advance_die_roll(res.controller, &mut res.context);
         self.pending_resolution = Some(res);
         if self.pending_request.is_none() {
@@ -417,7 +419,7 @@ impl Game {
                 "No resolution is waiting to ignore a die roll".to_string(),
             ));
         };
-        let Some(mut state) = res.context.pending_die_roll.take() else {
+        let Some(mut state) = res.context.take_die_roll() else {
             self.pending_resolution = Some(res);
             return Err(DecisionError::InvalidDecision(
                 "No die roll is pending".to_string(),

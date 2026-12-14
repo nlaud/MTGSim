@@ -45,7 +45,7 @@ impl Game {
         {
             return None;
         }
-        self.players[seat].library.runs.first()
+        self.players[seat].library.top()
     }
 
     /// A top card that stops being revealed, even for a moment, is a new object when it is
@@ -58,7 +58,7 @@ impl Game {
             let now = self.has_library_top_ability(seat, &wanted);
             if self.top_was_revealed[seat] && !now {
                 let fresh = self.gen_group_id();
-                if let Some(top) = self.players[seat].library.runs.first_mut() {
+                if let Some(top) = self.players[seat].library.top_mut() {
                     top.id = fresh;
                 }
             }
@@ -107,7 +107,7 @@ impl Game {
 
         let enters_as_creature = self
             .catalog
-            .get(&card_id)
+            .peek(&card_id)
             .is_some_and(|d| d.active_face(&battlefield_state).is_creature());
         battlefield_state.summoning_sick = enters_as_creature;
         if !enters_as_creature {
@@ -115,9 +115,12 @@ impl Game {
         }
 
         let new_gid = self.gen_group_id();
-        let actual_gid = self
-            .battlefield
-            .insert(battlefield_state, Qty::ONE, false, new_gid);
+        let actual_gid = self.battlefield.insert(
+            battlefield_state,
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            new_gid,
+        );
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(actual_gid, seat);
 
@@ -145,15 +148,19 @@ impl Game {
     }
 
     pub(crate) fn note_land_arrival(&mut self, card_id: &str, seat: usize) {
-        if let Some((_, _, n)) = self
+        if let Some(arrived) = self
             .lands_arrived_this_turn
             .iter_mut()
-            .find(|(id, s, _)| id == card_id && *s == seat)
+            .find(|a| a.card_id == card_id && a.seat == seat)
         {
-            *n += &Qty::ONE;
+            arrived.not_yet_creatures += &Qty::ONE;
         } else {
             self.lands_arrived_this_turn
-                .push((card_id.to_string(), seat, Qty::ONE));
+                .push(crate::game::ArrivedLands {
+                    card_id: card_id.to_string(),
+                    seat,
+                    not_yet_creatures: Qty::ONE,
+                });
         }
     }
 }
@@ -179,7 +186,7 @@ impl Game {
                     .hand
                     .find(group_id)
                     .and_then(|g| match &g.state.kind {
-                        ObjectKind::Card(id) => self.catalog.get(id),
+                        ObjectKind::Card(id) => self.catalog.peek(id),
                         _ => None,
                     })
                     .and_then(|def| {

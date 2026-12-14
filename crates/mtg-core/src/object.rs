@@ -25,32 +25,34 @@ impl ObjectState {
         self.stickers.extend(stickers);
         self.stickers.sort_by_key(|placed| placed.stamp.0);
         for placed in &mut self.stickers {
-            placed.stamp = Stamp::default();
+            placed.stamp = Stamp::UNSTAMPED;
         }
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct CounterStamps(pub Vec<(mtg_ir::keyword::KeywordId, Qty, u64)>);
-
-impl CounterStamps {
-    pub fn get(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<(Qty, u64)> {
-        let entry = self.0.iter().find(|e| e.0 == keyword)?;
-        Some((entry.1.clone(), entry.2))
-    }
+/// The timestamp of the keyword counters of one kind on a permanent, and how many there were
+/// when it was given (rule 613.7k).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CounterStamp {
+    pub keyword: mtg_ir::keyword::KeywordId,
+    pub count: Qty,
+    pub stamp: u64,
 }
 
-impl PartialEq for CounterStamps {
-    fn eq(&self, _other: &Self) -> bool {
-        true
-    }
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Timestamps {
+    pub object: Stamp,
+    pub counters: Vec<CounterStamp>,
 }
 
-impl Eq for CounterStamps {}
+impl Timestamps {
+    pub fn counter(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<&CounterStamp> {
+        self.counters.iter().find(|e| e.keyword == keyword)
+    }
 
-impl std::hash::Hash for CounterStamps {
-    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
+    pub fn await_new(&mut self) {
+        self.object = Stamp::UNSTAMPED;
+    }
 }
 
 #[derive(
@@ -77,6 +79,25 @@ impl fmt::Display for PlayerId {
 )]
 #[ts(export)]
 pub struct GroupId(#[ts(type = "number")] pub u64);
+
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[ts(export)]
+pub struct CommanderId(pub usize);
+
+impl From<usize> for CommanderId {
+    #[inline]
+    fn from(id: usize) -> Self {
+        CommanderId(id)
+    }
+}
+
+impl fmt::Display for CommanderId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Commander({})", self.0)
+    }
+}
 
 impl From<u64> for GroupId {
     #[inline]
@@ -166,23 +187,19 @@ pub enum TargetChoice {
     Player(PlayerId),
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct Stamp(pub u64);
 
-impl PartialEq for Stamp {
-    fn eq(&self, _other: &Self) -> bool {
-        true
+impl Stamp {
+    pub const UNSTAMPED: Self = Self(0);
+
+    pub fn is_unstamped(self) -> bool {
+        self.0 == 0
     }
 }
-
-impl Eq for Stamp {}
-
-impl std::hash::Hash for Stamp {
-    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
-}
-
-pub const ROOM_PERMANENT: u8 = 4;
 
 /// The full state that decides whether two objects are identical.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -213,16 +230,10 @@ pub struct ObjectState {
     /// The stickers on this object, in the order they were put on (rule 123).
     #[serde(default)]
     pub stickers: Vec<PlacedSticker>,
-    #[serde(default)]
-    #[ts(skip)]
-    pub counter_stamps: CounterStamps,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
     #[serde(default)]
     pub applied_effects: Vec<EffectId>,
-    #[serde(default)]
-    #[ts(type = "number")]
-    pub timestamp: Stamp,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<crate::combat::AttackTarget>,
     /// The seat of the defending player this creature attacked this combat, kept after it
@@ -244,9 +255,9 @@ pub struct ObjectState {
     pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub protector: Option<usize>,
-    /// The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
     #[serde(default)]
-    pub sector: Option<u8>,
+    #[ts(as = "Option<u8>")]
+    pub sector: Option<crate::sectors::Sector>,
     /// A Siege battle whose defeat has been announced and that waits for its triggered
     /// abilities to leave the stack (rule 704.5v).
     #[serde(default)]
@@ -290,11 +301,9 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub half_chosen: bool,
-    /// For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
-    /// for the right (rule 709.5c). Bit 2 (`ROOM_PERMANENT`) marks a Room card that is a
-    /// permanent, which has only its unlocked halves.
-    #[serde(default)]
-    pub unlocked: u8,
+    #[serde(default, rename = "unlocked")]
+    #[ts(rename = "unlocked", as = "u8")]
+    pub room: crate::room::RoomDoors,
     /// The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
     /// level counts as level 1 (rule 717.2d).
     #[serde(default)]
@@ -336,7 +345,7 @@ pub struct ObjectState {
     /// The designation stays with the card through every zone change, and a copy of the card
     /// never has it (rule 903.3d).
     #[serde(default)]
-    pub commander: Option<usize>,
+    pub commander: Option<CommanderId>,
     /// For a dungeon card in the command zone: the room the venture marker is in, as an index
     /// into the rooms of the card (rule 309.4).
     #[serde(default)]
@@ -403,7 +412,7 @@ pub struct MergedComponent {
     pub face_down: bool,
     /// Which commander this component card is, if any (rules 903.3c and 903.9c).
     #[serde(default)]
-    pub commander: Option<usize>,
+    pub commander: Option<CommanderId>,
 }
 
 /// The two cards of a melded permanent and its combined face (rule 713).
@@ -415,7 +424,7 @@ pub struct MeldInfo {
     pub result: String,
     /// Which commander the other card is, if any (rules 903.3b and 903.9c).
     #[serde(default)]
-    pub other_commander: Option<usize>,
+    pub other_commander: Option<CommanderId>,
 }
 
 impl ObjectState {
@@ -423,7 +432,7 @@ impl ObjectState {
         self.counters.values().any(|q| !q.is_zero())
     }
 
-    pub fn commander_ids(&self) -> Vec<usize> {
+    pub fn commander_ids(&self) -> Vec<CommanderId> {
         let mut ids = Vec::new();
         if let Some(c) = self.commander {
             ids.push(c);
@@ -444,7 +453,7 @@ impl ObjectState {
         ids
     }
 
-    pub fn commander_id(&self) -> Option<usize> {
+    pub fn commander_id(&self) -> Option<CommanderId> {
         self.commander
             .or_else(|| self.melded.as_ref().and_then(|m| m.other_commander))
             .or_else(|| self.merged.iter().find_map(|c| c.commander))
@@ -456,7 +465,7 @@ impl ObjectState {
         self.cast_as_adventure = false;
         self.is_fused = false;
         self.half_chosen = false;
-        self.unlocked = 0;
+        self.room = crate::room::RoomDoors::default();
         self.on_an_adventure = false;
     }
 
@@ -482,11 +491,9 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
-            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp(0),
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -516,7 +523,7 @@ impl ObjectState {
             chosen_copy: None,
             put_with: None,
             held_by: None,
-            unlocked: 0,
+            room: crate::room::RoomDoors::default(),
             class_level: 0,
             solved: false,
             prepared: false,
@@ -551,11 +558,9 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
-            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp(0),
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -585,7 +590,7 @@ impl ObjectState {
             chosen_copy: None,
             put_with: None,
             held_by: None,
-            unlocked: 0,
+            room: crate::room::RoomDoors::default(),
             class_level: 0,
             solved: false,
             prepared: false,
@@ -620,11 +625,9 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
-            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp(0),
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -654,7 +657,7 @@ impl ObjectState {
             chosen_copy: None,
             put_with: None,
             held_by: None,
-            unlocked: 0,
+            room: crate::room::RoomDoors::default(),
             class_level: 0,
             solved: false,
             prepared: false,
@@ -714,6 +717,8 @@ pub struct Group {
     pub qty: Qty,
     pub pinned: bool,
     pub state: ObjectState,
+    #[serde(skip)]
+    pub timestamps: Timestamps,
 }
 
 impl Group {
@@ -730,6 +735,7 @@ impl Group {
             qty,
             pinned: false,
             state,
+            timestamps: Timestamps::default(),
         }
     }
 
@@ -739,6 +745,22 @@ impl Group {
             qty: Qty::ONE,
             pinned: true,
             state,
+            timestamps: Timestamps::default(),
+        }
+    }
+
+    pub fn with_timestamp(mut self, stamp: Stamp) -> Self {
+        self.timestamps.object = stamp;
+        self
+    }
+
+    pub(crate) fn split(&self, id: GroupId, qty: Qty, state: ObjectState) -> Self {
+        Self {
+            id,
+            qty,
+            pinned: false,
+            state,
+            timestamps: self.timestamps.clone(),
         }
     }
 }

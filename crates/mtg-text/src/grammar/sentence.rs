@@ -2,7 +2,7 @@ use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::cost::parse_costs;
 use crate::grammar::effect::{
-    parse_restrictions, parse_sentence, parse_sentences, skip_regeneration_rider,
+    parse_restrictions, parse_sentence, parse_sentences, skip_unmodeled_regeneration_rider,
 };
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::static_ability::parse_static_line;
@@ -493,7 +493,7 @@ pub fn parse_line(
                 restrictions.extend(restrs);
                 continue;
             }
-            if skip_regeneration_rider(stream) {
+            if skip_unmodeled_regeneration_rider(stream) {
                 continue;
             }
             let prev_pos = stream.checkpoint();
@@ -541,6 +541,12 @@ pub fn parse_line(
             let mut all = vec![first];
             while stream.has_more() {
                 let cp_next = stream.checkpoint();
+                let _ = stream.match_exact_token(&Token::Period);
+                if let Some(special) = try_parse_special_action(stream)? {
+                    all.push(special);
+                    break;
+                }
+                stream.restore(cp_next);
                 if matches!(
                     stream.peek_word().map(str::to_lowercase).as_deref(),
                     Some("when" | "whenever" | "at")

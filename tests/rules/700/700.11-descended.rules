@@ -8,6 +8,8 @@ card "Test Probe" {B} Sorcery: You gain life equal to the number of times you de
 card "Test Mourner" {1}{B} Creature - Human 1/1: At the beginning of your end step, if you descended this turn, you gain 3 life.
 card "Test Bonfire" {B} Sorcery: Discard a card.
 card "Test Maker" {1} Sorcery: Create a 1/1 green Insect creature token.
+card "Test Ghoul" {1}{B} Creature - Zombie 2/2
+card "Test Gate" {2}{B} Enchantment: Creatures can't enter the battlefield.
 
 test "a permanent card put into your graveyard counts, and the count is the number of cards"
     given seat 1 battlefield: Test Swamp x4, Test Bear x2
@@ -66,3 +68,16 @@ test "a permanent card discarded from hand counts as descending"
     and all pass
     and all pass
     then seat 1 life is 13
+
+test "a permanent spell that cannot enter goes to your graveyard from the stack and counts as descending"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Ghoul x1, Test Probe x1
+    and seat 2 battlefield: Test Gate x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghoul
+    and all pass
+    then seat 1 graveyard has Test Ghoul x1
+    when seat 1 casts Test Probe
+    and all pass
+    then seat 1 life is 11

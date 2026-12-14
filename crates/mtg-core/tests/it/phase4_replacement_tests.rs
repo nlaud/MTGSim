@@ -92,7 +92,9 @@ fn test_enters_tapped_replacement() {
 
     let gid1 = game.gen_group_id();
     let state1 = ObjectState::new_card("test-tapped-stone".to_string(), PlayerId(0));
-    let act_id1 = game.battlefield.insert(state1, Qty::ONE, false, gid1);
+    let act_id1 = game
+        .battlefield
+        .insert(state1, Qty::ONE, mtg_core::PilePin::Unpinned, gid1);
     game.apply_enters_battlefield_replacements(act_id1, 0);
 
     let g1 = game.battlefield.find(act_id1).expect("find stone");
@@ -103,7 +105,8 @@ fn test_enters_tapped_replacement() {
 
     let orb_gid = game.gen_group_id();
     let orb_state = ObjectState::new_card("test-suppressor-orb".to_string(), PlayerId(0));
-    game.battlefield.insert(orb_state, Qty::ONE, false, orb_gid);
+    game.battlefield
+        .insert(orb_state, Qty::ONE, mtg_core::PilePin::Unpinned, orb_gid);
     game.bump_characteristics_generation();
 
     let tok_def = TokenDef {
@@ -124,6 +127,7 @@ fn test_enters_tapped_replacement() {
         room: None,
         interchangeable_key: None,
         granter: None,
+        is_emblem: false,
     };
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 1,
@@ -194,7 +198,9 @@ fn test_enters_with_counters_replacement() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-sprout-golem".to_string(), PlayerId(0));
-    let act_id = game.battlefield.insert(state, Qty::ONE, false, gid);
+    let act_id = game
+        .battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
     game.apply_enters_battlefield_replacements(act_id, 0);
 
     let g = game.battlefield.find(act_id).expect("find golem");
@@ -233,6 +239,7 @@ fn test_dies_to_exile_replacement_prevents_death_triggers() {
                     optional: false,
                     intervening_if: None,
                     limit: None,
+                    functions_in: None,
                 }),
                 Ability::Static(StaticAbility {
                     filter: Filter::SelfRef,
@@ -259,7 +266,9 @@ fn test_dies_to_exile_replacement_prevents_death_triggers() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-phoenix-spark".to_string(), PlayerId(0));
-    let act_id = game.battlefield.insert(state, Qty::ONE, false, gid);
+    let act_id = game
+        .battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
     game.bump_characteristics_generation();
 
     game.modify_battlefield_state(act_id, &Qty::ONE, |s| {
@@ -275,7 +284,7 @@ fn test_dies_to_exile_replacement_prevents_death_triggers() {
         "Creature should be in exile"
     );
     assert!(
-        game.players[0].graveyard.runs.is_empty(),
+        game.players[0].graveyard.is_empty(),
         "Graveyard should be empty"
     );
 
@@ -331,13 +340,13 @@ fn test_rest_in_peace_style_zone_change_replacement() {
     let void_gid = game.gen_group_id();
     let void_state = ObjectState::new_card("test-hallowed-void".to_string(), PlayerId(0));
     game.battlefield
-        .insert(void_state, Qty::ONE, false, void_gid);
+        .insert(void_state, Qty::ONE, mtg_core::PilePin::Unpinned, void_gid);
 
     let bear_gid = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear".to_string(), PlayerId(1));
-    let act_bear_gid = game
-        .battlefield
-        .insert(bear_state, Qty::ONE, false, bear_gid);
+    let act_bear_gid =
+        game.battlefield
+            .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_gid);
     game.bump_characteristics_generation();
 
     game.modify_battlefield_state(act_bear_gid, &Qty::ONE, |s| {
@@ -353,7 +362,7 @@ fn test_rest_in_peace_style_zone_change_replacement() {
         "Bear should be in exile"
     );
     assert!(
-        game.players[1].graveyard.runs.is_empty(),
+        game.players[1].graveyard.is_empty(),
         "Player 1 graveyard should be empty"
     );
 }
@@ -382,7 +391,7 @@ fn test_draw_replacement_skip_and_exile() {
         remaining_shield: None,
     });
 
-    game.players[0].library.runs.clear();
+    game.players[0].library.clear();
 
     game.step = mtg_core::Step::Draw;
     game.draw_cards(0, 1);
@@ -446,10 +455,13 @@ fn test_damage_doubling_replacement() {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         },
         PlayerId(0),
     );
-    let act_id = game.battlefield.insert(state, Qty::ONE, false, gid);
+    let act_id = game
+        .battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     let rep_id = game.gen_replacement_id();
     game.add_replacement_effect(ReplacementEffectRecord {
@@ -524,6 +536,7 @@ fn test_token_batch_doubling_counted() {
         room: None,
         interchangeable_key: None,
         granter: None,
+        is_emblem: false,
     };
 
     game.apply_and_execute_event(PendingEvent::CreateTokens {
@@ -780,10 +793,12 @@ fn test_prevent_all_combat_damage() {
             room: None,
             interchangeable_key: None,
             granter: None,
+            is_emblem: false,
         },
         PlayerId(1),
     );
-    game.battlefield.insert(att_state, Qty::ONE, false, att_gid);
+    game.battlefield
+        .insert(att_state, Qty::ONE, mtg_core::PilePin::Unpinned, att_gid);
     game.attacks.push(mtg_core::AttackDeclaration {
         attacker_group: att_gid,
         qty: Qty::ONE,

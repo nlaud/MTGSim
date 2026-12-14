@@ -3,10 +3,14 @@ import { expect, test } from '../e2e/fixtures';
 import type { KeywordId } from '../src/generated/KeywordId';
 import type { TokenDef } from '../src/generated/TokenDef';
 import {
+  CARD,
+  countCard,
   currentView,
   life,
+  moveCard,
   passButton,
   passUntil,
+  seatHeader,
   seedDeck,
   sendDecision,
   startSandboxGame,
@@ -18,6 +22,8 @@ import { clip, hoverShot, shot } from './evidence';
 
 const FEATURE = 'combat';
 const DECK = 'Verify Combat Deck';
+const SCRAPPER_DECK = 'Verify Scrapper Deck';
+const ARTIFACT_DECK = 'Verify Artifact Deck';
 
 function creature(name: string, power: number, keywords: KeywordId[] = ['haste']): TokenDef {
   return {
@@ -38,6 +44,12 @@ function creature(name: string, power: number, keywords: KeywordId[] = ['haste']
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
   await seedDeck(request, DECK, '40 Synthetic Plains');
+  await seedDeck(request, SCRAPPER_DECK, '8 Synthetic Scrapper\n32 Synthetic Plains');
+  await seedDeck(
+    request,
+    ARTIFACT_DECK,
+    '8 Synthetic Crystal\n8 Synthetic Blade\n24 Synthetic Plains',
+  );
 });
 
 async function boardsReady(page: Page) {
@@ -147,5 +159,83 @@ test("attacking as the defender: the charge down over the viewer's board", async
       await expect.poll(() => life(page, opp), { timeout: 15000 }).toBe('18');
     },
     1200,
+  );
+});
+
+test('a combat damage trigger at 3 seats targets only what the damaged player controls', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const artifacts = [CARD.crystal, CARD.blade];
+  const { me, opp, third } = await startSandboxGame(
+    page,
+    [SCRAPPER_DECK, ARTIFACT_DECK, ARTIFACT_DECK],
+    { needs: [CARD.scrapper], otherNeeds: artifacts, thirdNeeds: artifacts },
+  );
+  await moveCard(page, CARD.scrapper, 'hand', 'battlefield', me);
+  for (const seat of [opp, third]) {
+    for (const card of artifacts) await moveCard(page, card, 'hand', 'battlefield', seat);
+  }
+  await takeSeat(page, me);
+  await passUntil(page, (view) => view.step === 'declareAttackers');
+  await page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Scrapper' }).click();
+  await seatHeader(page, opp).first().click();
+  await page.getByRole('button', { name: /^Attack \(/ }).click();
+  await expect
+    .poll(async () => ((await currentView(page))?.log ?? []).join(' | '), { timeout: 10000 })
+    .toContain('attacks Seat');
+
+  await passUntil(page, (view) => view.step === 'combatDamage');
+  await switchPov(page, me.toString());
+  await page.waitForFunction(() => window.__activeRequest?.kind === 'chooseTargets');
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'damage-trigger-targets',
+    `The trigger of a creature that dealt combat damage to Seat ${(opp + 1).toString()}: only the artifacts of Seat ${(opp + 1).toString()} glow, and the prompt names that seat.`,
+  );
+  const legal = page.locator(`.seat[data-seat="${opp.toString()}"] .bf-tile.target-legal`);
+  await expect(legal).toHaveCount(2);
+  await expect(
+    page.locator(`.seat[data-seat="${third.toString()}"] .bf-tile.target-legal`),
+  ).toHaveCount(0);
+  await hoverShot(
+    page,
+    FEATURE,
+    'damage-trigger-target-hover',
+    'Hover on an artifact the trigger can target.',
+    legal.filter({ hasText: 'Synthetic Crystal' }),
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'damage-trigger-other-opponent-hover',
+    `Hover on an artifact of Seat ${(third + 1).toString()}, the opponent that was not dealt damage: it is not a target.`,
+    page.locator(`.seat[data-seat="${third.toString()}"] .bf-tile`, {
+      hasText: 'Synthetic Crystal',
+    }),
+  );
+  await legal.filter({ hasText: 'Synthetic Crystal' }).click();
+  await expect(page.getByText('Triggered', { exact: true })).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'damage-trigger-on-stack',
+    `The trigger on the stack with the card's text, and its target, the Crystal of Seat ${(opp + 1).toString()}.`,
+  );
+  await passUntil(page, (view) => view.stack.length === 0);
+  await switchPov(page, me.toString());
+  await expect
+    .poll(() => countCard(page, 'battlefield', opp, CARD.crystal), { timeout: 15000 })
+    .toBe(0);
+  expect(await countCard(page, 'battlefield', third, CARD.crystal)).toBe(1);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'damage-trigger-resolved',
+    `The Crystal of Seat ${(opp + 1).toString()} is back in its hand, and Seat ${(third + 1).toString()} keeps both artifacts.`,
   );
 });

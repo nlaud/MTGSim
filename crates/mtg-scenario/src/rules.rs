@@ -1,6 +1,6 @@
 use crate::parser::{
-    CardDefLine, ScenarioBlock, ScenarioCmd, TargetArg, parse_activate_args, parse_cast_args,
-    parse_color_pairs, parse_repeat_count, parse_scenario_line, parse_zone_items,
+    CardDefLine, CastMode, ScenarioBlock, ScenarioCmd, TargetArg, parse_activate_args,
+    parse_cast_args, parse_color_pairs, parse_repeat_count, parse_scenario_line, parse_zone_items,
 };
 use crate::runner::{dump_board_state, format_side_by_side, total_in_zone};
 use crate::setup::{Script, check_effects};
@@ -149,6 +149,9 @@ static RE_DAMAGE_CARD: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RE_PT_CARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+(-?\d+)/(-?\d+)$"#).unwrap()
+});
+static RE_MOST_X: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^the\s+most\s+X\s+seat\s+(\d+)\s+can\s+pay\s+is\s+(\d+)$").unwrap()
 });
 static RE_CAN_CAST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+can\s+cast\s+("([^"]+)"|.+)$"#).unwrap());
@@ -455,7 +458,12 @@ fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<Scena
         } else {
             (p, 1i64)
         };
-        attacks.push((bare_name(name_part), qty, defender, defender_object));
+        attacks.push(crate::parser::ScenarioAttack {
+            attacker: bare_name(name_part),
+            qty,
+            defender_seat: defender,
+            attacked_permanent: defender_object,
+        });
     }
     Ok(as_seat(seat, ScenarioCmd::Attack { attacks, refused }))
 }
@@ -487,7 +495,7 @@ fn parse_cast_sentence(seat: usize, verb: &str) -> Result<Option<ScenarioCmd>> {
     };
     let rest = &caps[4];
     let auto_pay = caps.get(1).is_none() && !rest.contains("without paying");
-    let name = bare_name(&caps[2]);
+    let (name, mode) = CastMode::split_from(&bare_name(&caps[2]));
     let targets = match RE_CAST_TARGETS.captures(rest) {
         Some(t) => parse_target_list(&t[1])?,
         None => Vec::new(),
@@ -507,6 +515,7 @@ fn parse_cast_sentence(seat: usize, verb: &str) -> Result<Option<ScenarioCmd>> {
         seat,
         ScenarioCmd::Cast {
             name,
+            mode,
             targets,
             sacrifice,
             auto_pay,
@@ -655,16 +664,11 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         }
         ScenarioCmd::SeparatePilesStep(first)
     } else if let Some(list) = with_text("chooses sectors ") {
-        let mut sectors = Vec::new();
-        for part in list.split(',') {
-            sectors.push(match part.trim() {
-                "alpha" => 0,
-                "beta" => 1,
-                "gamma" => 2,
-                other => return Err(anyhow::anyhow!("Unknown sector '{other}'")),
-            });
-        }
-        ScenarioCmd::ChooseSectorStep(sectors)
+        ScenarioCmd::ChooseSectorStep(
+            list.split(',')
+                .map(crate::parser::parse_sector)
+                .collect::<Result<_>>()?,
+        )
     } else if let Some(list) = with_text("chooses party ") {
         ScenarioCmd::ChoosePartyStep(
             list.split(',')
@@ -673,7 +677,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
                 .collect(),
         )
     } else if let Some(side) = with_text("chooses the door ") {
-        ScenarioCmd::ChooseDoorStep(usize::from(side == "right"))
+        ScenarioCmd::ChooseDoorStep(crate::parser::parse_door(side)?)
     } else if let Some(body) = with_text("turns ").filter(|b| b.ends_with(" face up")) {
         ScenarioCmd::SpecialStep {
             name: bare_name(body.trim_end_matches(" face up")),
@@ -685,7 +689,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             .ok_or_else(|| anyhow::anyhow!("Expected 'unlocks the left door of NAME'"))?;
         ScenarioCmd::SpecialStep {
             name: bare_name(name),
-            door: Some(usize::from(side == "right")),
+            door: Some(crate::parser::parse_door(side)?),
         }
     } else if let Some(name) = with_text("chooses the face ") {
         ScenarioCmd::ChooseFaceStep(bare_name(name))
@@ -804,7 +808,9 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     } else if let Some(name) = with_text("chooses the room ") {
         ScenarioCmd::ChooseRoom(bare_name(name))
     } else if let Some(n) = with_text("keeps legend ") {
-        ScenarioCmd::KeepLegend(n.parse::<usize>()?)
+        ScenarioCmd::KeepLegend {
+            option: crate::parser::parse_one_based(n)?,
+        }
     } else if let Some(names) = with_text("sacrifices ") {
         ScenarioCmd::SacrificeChoice(
             names
@@ -930,7 +936,7 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(caps) = RE_DOOR_STATE.captures(rest) {
         return Ok(Some(ScenarioCmd::ExpectDoor {
             name: bare_name(&caps[1]),
-            door: usize::from(&caps[2] == "right"),
+            door: crate::parser::parse_door(&caps[2])?,
             unlocked: &caps[3] == "unlocked",
         }));
     }
@@ -1168,7 +1174,7 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             }
             if let Some(list) = rest.strip_prefix("next random results:") {
                 return Ok(ScenarioCmd::Option {
-                    name: "scripted_rolls".to_string(),
+                    name: "scripted_results".to_string(),
                     value: list.trim().to_string(),
                 });
             }
@@ -1271,7 +1277,7 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             {
                 return Ok(ScenarioCmd::ExpectSector {
                     name: bare_name(name.trim()),
-                    sector: sector.trim().to_string(),
+                    sector: crate::parser::parse_sector(sector)?,
                 });
             }
             if let Some(r) = rest.strip_suffix(" stored die rolls")
@@ -1369,7 +1375,10 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             if let Some(caps) = RE_DUNGEON_IS.captures(rest) {
                 return Ok(ScenarioCmd::ExpectDungeon {
                     seat: caps[1].parse::<usize>()?,
-                    dungeon: Some((bare_name(&caps[2]), bare_name(&caps[3]))),
+                    dungeon: Some(crate::parser::DungeonRoom {
+                        dungeon: bare_name(&caps[2]),
+                        room: bare_name(&caps[3]),
+                    }),
                 });
             }
             if let Some(caps) = RE_NO_DUNGEON.captures(rest) {
@@ -1387,6 +1396,12 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             if let Some(caps) = RE_LOST.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 return Ok(ScenarioCmd::ExpectPlayerLost { seat });
+            }
+            if let Some(caps) = RE_MOST_X.captures(rest) {
+                return Ok(ScenarioCmd::ExpectMostX {
+                    seat: caps[1].parse()?,
+                    x: caps[2].parse()?,
+                });
             }
             if let Some(caps) = RE_CAN_CAST.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;

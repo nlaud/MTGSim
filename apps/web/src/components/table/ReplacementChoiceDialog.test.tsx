@@ -5,13 +5,11 @@ import { ReplacementChoiceDialog } from './ReplacementChoiceDialog';
 
 const testOptions: ReplacementOption[] = [
   {
-    effectId: 101n,
     sourceName: 'Synthetic Void',
     description: 'If a creature would die, exile it instead.',
     source: null,
   },
   {
-    effectId: 102n,
     sourceName: 'Synthetic Purifier',
     description: 'If a card would be put into a graveyard from anywhere, exile it instead.',
     source: null,

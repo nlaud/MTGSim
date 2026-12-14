@@ -88,7 +88,6 @@ fn test_modal_spell_choose_mode_and_resolve() {
                             )),
                             amount: Value::Fixed(Qty::from(3)),
                         }],
-                        targets: vec![TargetSpec::single(TargetFilter::Player)],
                         costs: Vec::new(),
                         pawprints: 0,
                     },
@@ -98,7 +97,6 @@ fn test_modal_spell_choose_mode_and_resolve() {
                             amount: Value::Fixed(Qty::from(4)),
                             player: PlayerRef::You,
                         }],
-                        targets: Vec::new(),
                         costs: Vec::new(),
                         pawprints: 0,
                     },
@@ -114,7 +112,7 @@ fn test_modal_spell_choose_mode_and_resolve() {
     game.players[0].hand.insert(
         ObjectState::new_card("test-charm", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
     game.players[0]
@@ -142,7 +140,7 @@ fn test_modal_spell_choose_mode_and_resolve() {
     game.submit(Decision::ChooseModes { modes: vec![1] })
         .expect("choose mode 1");
 
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
 
     pass_all_priority(&mut game);
 
@@ -186,7 +184,7 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
     game.players[0].hand.insert(
         ObjectState::new_card("test-fire", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
     game.players[0]
@@ -224,8 +222,8 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
     })
     .expect("choose target");
 
-    assert_eq!(game.stack.runs.len(), 1);
-    let stack_obj = &game.stack.runs[0];
+    assert_eq!(game.stack.len(), 1);
+    let stack_obj = &game.stack.top().unwrap();
     let mv_stack =
         game.get_object_property(&stack_obj.state, mtg_ir::obj_ref::ObjProperty::ManaValue);
     assert_eq!(mv_stack, 4);
@@ -296,7 +294,7 @@ fn test_sacrifice_additional_cost() {
     game.battlefield.insert(
         ObjectState::new_card("test-fodder", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         fodder_id,
     );
 
@@ -304,7 +302,7 @@ fn test_sacrifice_additional_cost() {
     game.battlefield.insert(
         ObjectState::new_card("test-fodder", PlayerId(1)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         enemy_id,
     );
 
@@ -312,7 +310,7 @@ fn test_sacrifice_additional_cost() {
     game.players[0].hand.insert(
         ObjectState::new_card("test-bone-splinters", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         spell_id,
     );
     game.players[0]
@@ -345,7 +343,7 @@ fn test_sacrifice_additional_cost() {
     })
     .expect("choose sacrifice");
 
-    assert_eq!(game.players[0].graveyard.runs.len(), 1);
+    assert_eq!(game.players[0].graveyard.len(), 1);
 
     pass_all_priority(&mut game);
 
@@ -408,7 +406,7 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
                 generic: 1,
                 ..Default::default()
             }),
-            filter: None,
+            filter: mtg_core::EffectFilter::Matching(Filter::ControlledByPlayer(0)),
             condition: None,
         });
     let c1 = game2.compute_spell_cost(0, &base, Some("test-spell"), 0, None);
@@ -428,7 +426,7 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
                 generic: 2,
                 ..Default::default()
             }),
-            filter: None,
+            filter: mtg_core::EffectFilter::Matching(Filter::ControlledByPlayer(0)),
             condition: None,
         });
     let c2 = game2.compute_spell_cost(0, &base, Some("test-spell"), 0, None);
@@ -502,12 +500,12 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast with flashback");
 
-    assert_eq!(game.stack.runs.len(), 1);
-    assert!(game.stack.runs[0].state.cast_with_flashback);
+    assert_eq!(game.stack.len(), 1);
+    assert!(game.stack.top().unwrap().state.cast_with_flashback);
 
     pass_all_priority(&mut game);
 
-    assert_eq!(game.players[0].graveyard.runs.len(), 0);
+    assert_eq!(game.players[0].graveyard.len(), 0);
     assert_eq!(game.exile.groups.len(), 1);
     assert_eq!(game.players[0].hand.groups.len(), 1);
 }
@@ -550,7 +548,7 @@ fn test_kicker_cast_choice_and_cost() {
     game.players[0].hand.insert(
         ObjectState::new_card("test-burst", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
     game.players[0]
@@ -587,8 +585,8 @@ fn test_kicker_cast_choice_and_cost() {
         other => panic!("expected ChooseFace request, got {other:?}"),
     }
 
-    assert_eq!(game.stack.runs.len(), 1);
-    assert!(game.stack.runs[0].state.kicker_paid);
+    assert_eq!(game.stack.len(), 1);
+    assert!(game.stack.top().unwrap().state.kicker_paid);
     assert_eq!(game.players[0].mana_pool.colorless, Qty::ZERO);
     assert_eq!(game.players[0].mana_pool.red, Qty::ZERO);
 }
@@ -629,7 +627,7 @@ fn test_alternative_cost_cast_choice_and_cost() {
     game.players[0].hand.insert(
         ObjectState::new_card("test-free-spell", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         gid,
     );
     let actions = game.legal_priority_actions(0);
@@ -655,5 +653,64 @@ fn test_alternative_cost_cast_choice_and_cost() {
         other => panic!("expected ChooseFace request, got {other:?}"),
     }
 
-    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.len(), 1);
+}
+
+fn aura_with_flashback() -> CardDef {
+    CardDef::from_face(
+        "test-charm",
+        CardFace {
+            name: "Test Charm".to_string(),
+            mana_cost: Some(ManaCost {
+                white: 1,
+                ..Default::default()
+            }),
+            additional_costs: Vec::new(),
+            alternative_costs: vec![Cost::Flashback(ManaCost {
+                generic: 2,
+                white: 1,
+                ..Default::default()
+            })],
+            card_types: vec![CardType::Enchantment],
+            supertypes: Vec::new(),
+            subtypes: vec!["Aura".to_string()],
+            power: None,
+            toughness: None,
+            loyalty: None,
+            defense: None,
+            enchant_filter: None,
+            keywords: Vec::new(),
+            abilities: Vec::new(),
+            ability_texts: Vec::new(),
+            rooms: Vec::new(),
+        },
+    )
+}
+
+fn resolve_aura_whose_target_is_gone(prepare: impl Fn(&mut ObjectState)) -> Game {
+    let mut game = make_test_game(vec![aura_with_flashback()]);
+    let gid = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-charm", PlayerId(0));
+    state.targets = vec![TargetChoice::Object(GroupId(999))];
+    prepare(&mut state);
+    game.stack
+        .push_top(mtg_core::object::Group::new(gid, Qty::ONE, state));
+    game.resolve_top_of_stack();
+    game
+}
+
+#[test]
+fn a_flashback_aura_whose_target_is_gone_is_exiled() {
+    let game = resolve_aura_whose_target_is_gone(|state| state.cast_with_flashback = true);
+    assert!(game.stack.is_empty());
+    assert!(game.players[0].graveyard.is_empty());
+    assert_eq!(game.exile.groups.len(), 1);
+}
+
+#[test]
+fn a_copy_of_an_aura_whose_target_is_gone_ceases_to_exist() {
+    let game = resolve_aura_whose_target_is_gone(|state| state.is_copy = true);
+    assert!(game.stack.is_empty());
+    assert!(game.players[0].graveyard.is_empty());
+    assert!(game.exile.groups.is_empty());
 }

@@ -148,7 +148,7 @@ fn check_hidden_information(game: &Game, viewer_seat: usize) {
 
     let mut hidden_cards_count = 0;
     for player in &game.players {
-        for run in &player.library.runs {
+        for run in player.library.iter_top_to_bottom() {
             hidden_cards_count += run.qty.to_usize().unwrap_or(0);
         }
     }

@@ -97,7 +97,7 @@ fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
     match &ta.trigger {
         Trigger::State(_) => true,
         Trigger::Event { event, .. } => classes.iter().any(|c| pattern_watches(event, *c)),
-        Trigger::Phase { .. } => false,
+        Trigger::Phase { .. } | Trigger::VenturedIntoRoom => false,
     }
 }
 
@@ -105,7 +105,7 @@ fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
     match &group.state.kind {
         ObjectKind::Ability(ab) => Some(ab.effects.clone()),
         ObjectKind::Card(card_id) => {
-            let def = game.catalog.get(card_id)?;
+            let def = game.catalog.peek(card_id)?;
             let is_aura = def.face.enchant_filter.is_some()
                 || def
                     .face
@@ -184,7 +184,12 @@ pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
     {
         return false;
     }
-    for g in game.battlefield.groups.iter().chain(game.stack.runs.iter()) {
+    for g in game
+        .battlefield
+        .groups
+        .iter()
+        .chain(game.stack.iter_top_to_bottom())
+    {
         let Some(def) = game.get_card_def(&g.state.kind) else {
             continue;
         };

@@ -8,15 +8,16 @@ use mtg_core::replay::{FormatConfig, SeatDeck};
 use mtg_core::rng::Rng;
 use mtg_core::turn::{Phase, Step};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+pub use mtg_core::calculate_placements;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameCaps {
     pub max_turns: u32,
     pub max_decisions: u32,
-    pub max_step_decisions: u32,
+    pub seat_decisions_per_step_before_pass: u32,
 }
 
 impl Default for GameCaps {
@@ -24,7 +25,7 @@ impl Default for GameCaps {
         Self {
             max_turns: 60,
             max_decisions: 20_000,
-            max_step_decisions: 200,
+            seat_decisions_per_step_before_pass: 200,
         }
     }
 }
@@ -42,6 +43,36 @@ pub struct GameRecord {
     pub bot_loops: u32,
     pub engine_error: Option<String>,
     pub decision_list: Vec<Decision>,
+}
+
+impl GameRecord {
+    fn not_started(seed: u64, options: GameOptions, error: String) -> Self {
+        let bot_names = options.bot_names.unwrap_or_default();
+        let seats = options
+            .deck_indices
+            .iter()
+            .enumerate()
+            .map(|(seat, &deck)| SeatRecord {
+                deck,
+                bot: bot_names.get(seat).cloned().unwrap_or_default(),
+                placement: 1,
+                mulligans: 0,
+                refused_decisions: 0,
+            })
+            .collect();
+        Self {
+            game: options.game_number,
+            seed,
+            seats,
+            starting_player: 0,
+            turns: 0,
+            decisions: 0,
+            capped: false,
+            bot_loops: 0,
+            engine_error: Some(error),
+            decision_list: Vec::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,7 +134,6 @@ pub fn play_game_with_options(
 
     let mut decision_list = Vec::new();
     let mut refused_decisions = vec![0u32; player_count];
-    let mut eliminations = EliminationOrder::new(player_count);
 
     let mut bot_rng = Rng::seed_from_u64(seed ^ 0x9e3779b97f4a7c15);
     let mut starting_player = 0;
@@ -112,7 +142,7 @@ pub fn play_game_with_options(
     let mut capped = false;
     let mut engine_error = None;
     let mut mulligans = vec![0u32; player_count];
-    let mut guard = LoopGuard::new(player_count, caps.max_step_decisions);
+    let mut guard = LoopGuard::new(player_count, caps.seat_decisions_per_step_before_pass);
 
     let run_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut game = match Game::new(config, decks, seed, catalog) {
@@ -134,8 +164,6 @@ pub fn play_game_with_options(
             }
 
             let req = game.advance();
-
-            eliminations.observe(&game);
 
             if let DecisionRequest::GameOver(_) = req {
                 turns = game.turn_number;
@@ -162,7 +190,7 @@ pub fn play_game_with_options(
             );
             guard.enter_window(game.turn_number, game.phase, game.step);
             let choice = if only_pass {
-                Decision::PassPriority
+                Some(Decision::PassPriority)
             } else if guard.exceeds_step_limit(seat) {
                 guard.bot_loops += 1;
                 guard.fired_in_window += 1;
@@ -173,20 +201,22 @@ pub fn play_game_with_options(
                     }
                     return (Some(game), None, true);
                 }
-                guard.fallback_for_loop(&game, &req, &mut bot_rng)
+                Some(guard.fallback_for_loop(&game, &req, &mut bot_rng))
             } else {
                 let mut ctx = BotContext::lazy(seat, &req, &mut bot_rng, &game)
                     .with_excluded_casts(guard.excluded_casts(seat));
-                let decision = bots[game.deciding_seat(seat)].decide(&mut ctx);
-                guard.sanitize(seat, decision, &req)
+                bots[game.deciding_seat(seat)]
+                    .decide(&mut ctx)
+                    .map(|decision| guard.sanitize(seat, decision, &req))
             };
-            match game.submit(choice.clone()) {
-                Ok(()) => {
+            let accepted = choice.filter(|choice| game.submit(choice.clone()).is_ok());
+            match accepted {
+                Some(choice) => {
                     guard.record(seat, &choice, &req);
                     decisions += 1;
                     decision_list.push(choice);
                 }
-                Err(_) => {
+                None => {
                     refused_decisions[seat] += 1;
                     if let Some(legal) = generate_legal_decision(&game, &mut bot_rng) {
                         if let Err(e) = game.submit(legal.clone()) {
@@ -241,10 +271,9 @@ pub fn play_game_with_options(
         engine_error = Some(err);
     }
 
-    if let Some(ref g) = final_game {
-        eliminations.observe(g);
-    }
-    let placements = eliminations.placements();
+    let placements = final_game
+        .as_ref()
+        .map_or_else(|| vec![1; player_count], Game::placements);
 
     let mut seats = Vec::with_capacity(player_count);
     for s in 0..player_count {
@@ -278,19 +307,19 @@ struct LoopGuard {
     last_cast: Vec<Option<GroupId>>,
     cancelled: Vec<Vec<GroupId>>,
     step_decisions: Vec<u32>,
-    max_step_decisions: u32,
+    seat_decisions_per_step_before_pass: u32,
     bot_loops: u32,
     fired_in_window: u32,
 }
 
 impl LoopGuard {
-    fn new(seats: usize, max_step_decisions: u32) -> Self {
+    fn new(seats: usize, seat_decisions_per_step_before_pass: u32) -> Self {
         Self {
             window: None,
             last_cast: vec![None; seats],
             cancelled: vec![Vec::new(); seats],
             step_decisions: vec![0; seats],
-            max_step_decisions,
+            seat_decisions_per_step_before_pass,
             bot_loops: 0,
             fired_in_window: 0,
         }
@@ -310,7 +339,8 @@ impl LoopGuard {
     }
 
     fn exceeds_step_limit(&self, seat: usize) -> bool {
-        self.max_step_decisions > 0 && self.step_decisions[seat] >= self.max_step_decisions
+        self.seat_decisions_per_step_before_pass > 0
+            && self.step_decisions[seat] >= self.seat_decisions_per_step_before_pass
     }
 
     fn excluded_casts(&self, seat: usize) -> Vec<GroupId> {
@@ -358,79 +388,6 @@ impl LoopGuard {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct EliminationOrder {
-    player_count: usize,
-    eliminated: HashSet<usize>,
-    history: Vec<Vec<usize>>,
-}
-
-impl EliminationOrder {
-    pub fn new(player_count: usize) -> Self {
-        Self {
-            player_count,
-            eliminated: HashSet::new(),
-            history: Vec::new(),
-        }
-    }
-
-    pub fn observe(&mut self, game: &Game) {
-        let mut newly_lost = Vec::new();
-        for (seat, p) in game.players.iter().enumerate() {
-            if p.lost && self.eliminated.insert(seat) {
-                newly_lost.push(seat);
-            }
-        }
-        if !newly_lost.is_empty() {
-            self.history.push(newly_lost);
-        }
-    }
-
-    pub fn placements(&self) -> Vec<u8> {
-        let alive: Vec<usize> = (0..self.player_count)
-            .filter(|s| !self.eliminated.contains(s))
-            .collect();
-        calculate_placements(self.player_count, &alive, &self.history)
-    }
-}
-
-pub fn calculate_placements(
-    player_count: usize,
-    alive: &[usize],
-    elimination_history: &[Vec<usize>],
-) -> Vec<u8> {
-    let mut placements = vec![1u8; player_count];
-
-    if !alive.is_empty() {
-        for &seat in alive {
-            if seat < player_count {
-                placements[seat] = 1;
-            }
-        }
-        let mut next_rank = 1 + alive.len() as u8;
-        for group in elimination_history.iter().rev() {
-            for &seat in group {
-                if seat < player_count {
-                    placements[seat] = next_rank;
-                }
-            }
-            next_rank = next_rank.saturating_add(group.len() as u8);
-        }
-    } else {
-        let mut next_rank = 1u8;
-        for group in elimination_history.iter().rev() {
-            for &seat in group {
-                if seat < player_count {
-                    placements[seat] = next_rank;
-                }
-            }
-            next_rank = next_rank.saturating_add(group.len() as u8);
-        }
-    }
-
-    placements
-}
-
 pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
     let mut sm = mtg_core::rng::SplitMix64::new(
         seed.wrapping_add(game_number.wrapping_mul(0x9e3779b97f4a7c15)),
@@ -438,7 +395,7 @@ pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
     sm.next_u64()
 }
 
-pub type BotFactory = Arc<dyn Fn() -> Box<dyn Bot> + Send + Sync>;
+pub type BotFactory = Arc<dyn Fn() -> std::io::Result<Box<dyn Bot>> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Entrant {
@@ -605,7 +562,13 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                             circled: Vec::new(),
                         })
                         .collect();
-                    let bots: Vec<Box<dyn Bot>> = pod.iter().map(|e| (e.bot)()).collect();
+                    let bots: Result<Vec<Box<dyn Bot>>, String> = pod
+                        .iter()
+                        .map(|e| {
+                            (e.bot)()
+                                .map_err(|err| format!("cannot start bot '{}': {err}", e.label))
+                        })
+                        .collect();
 
                     let options = GameOptions {
                         game_number: game_num,
@@ -614,14 +577,17 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                         bot_names: Some(bot_names),
                     };
 
-                    let record = play_game_with_options(
-                        spec.config.clone(),
-                        decks,
-                        seed,
-                        bots,
-                        Arc::clone(&spec.catalog),
-                        options,
-                    );
+                    let record = match bots {
+                        Ok(bots) => play_game_with_options(
+                            spec.config.clone(),
+                            decks,
+                            seed,
+                            bots,
+                            Arc::clone(&spec.catalog),
+                            options,
+                        ),
+                        Err(error) => GameRecord::not_started(seed, options, error),
+                    };
 
                     if tx.send(record).is_err() {
                         break;
@@ -635,47 +601,6 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
             on_game(record);
         }
     });
-}
-
-#[cfg(test)]
-mod elimination_tests {
-    use super::*;
-    use mtg_core::SimpleCatalog;
-
-    fn three_seat_game() -> Game {
-        let config = FormatConfig {
-            player_count: 3,
-            starting_hand_size: 0,
-            ..FormatConfig::default()
-        };
-        Game::new(
-            config,
-            mtg_core::SeatDeck::from_mains(vec![Vec::new(); 3]),
-            1,
-            Arc::new(SimpleCatalog::new()),
-        )
-        .expect("game")
-    }
-
-    #[test]
-    fn seats_place_by_the_order_they_left_the_game() {
-        let mut game = three_seat_game();
-        let mut order = EliminationOrder::new(3);
-        order.observe(&game);
-        assert_eq!(order.placements(), vec![1, 1, 1]);
-        game.players[2].lost = true;
-        order.observe(&game);
-        assert_eq!(order.placements(), vec![1, 1, 3]);
-        game.players[0].lost = true;
-        order.observe(&game);
-        assert_eq!(order.placements(), vec![2, 1, 3]);
-        let mut game = three_seat_game();
-        let mut order = EliminationOrder::new(3);
-        game.players[0].lost = true;
-        game.players[1].lost = true;
-        order.observe(&game);
-        assert_eq!(order.placements(), vec![2, 2, 1]);
-    }
 }
 
 #[cfg(test)]

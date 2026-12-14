@@ -107,29 +107,39 @@ pub use combat::{
     AttackDeclaration, AttackTarget, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
 };
 pub use commander::CommanderView;
-pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
+pub use continuous::{
+    ComputedAbility, ComputedCharacteristics, ContinuousEffectRecord, EffectFilter, EffectId,
+    LayerTraceStep,
+};
 pub use decision::{
     AbilityBlock, BlockAssignment, BlockedAbility, BlockedCard, CastBlock, Decision, DecisionError,
     DecisionRequest, GameOver, PriorityAction,
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};
+pub use game_end::calculate_placements;
 pub use invariants::{
     InvariantError, InvariantsChecker, PermanentSnapshot, check_decision_request_has_legal_answer,
     check_game_invariants, generate_legal_decision,
 };
 pub use mana_pool::ManaPool;
 pub use mtg_ir::Qty;
-pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+pub use object::{CommanderId, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 pub use replacement::{PendingEvent, ReplacementEffectRecord};
 pub use replay::{CommanderRules, FormatConfig, FreeMulligan, ReplayFile, SeatDeck, replay};
-pub use resolution::{ResolutionContext, StepResult, StepResultItem};
+pub use resolution::{
+    CastCopyState, PendingResolutionChoice, ResolutionContext, StepResult, StepResultItem,
+};
 pub use rng::Rng;
 pub use support::{Unsupported, engine_supports};
 pub use triggers::{DelayedTrigger, GrantedTrigger, PendingTrigger};
 pub use turn::{Phase, Step};
-pub use view::{FullView, GroupView, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView};
-pub use zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId, ZoneKind};
+pub use view::{
+    FullView, GroupView, LogViewer, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView,
+};
+pub use zone::{
+    LkiStore, ObjectSnapshot, OrderedZone, PilePin, TableSlot, UnorderedZone, ZoneId, ZoneKind,
+};
 
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 

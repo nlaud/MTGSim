@@ -62,6 +62,16 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
         )));
     }
 
+    const TWO_WORD_SUBTYPES: &[(&str, &str, &str)] = &[("Time", "Lord", "Time Lord")];
+
+    fn merge_two_word_subtype(subtypes: &[String], next: &str) -> Option<&'static str> {
+        let last = subtypes.last()?;
+        TWO_WORD_SUBTYPES
+            .iter()
+            .find(|(first, second, _)| last == first && next.eq_ignore_ascii_case(second))
+            .map(|(_, _, merged)| *merged)
+    }
+
     let is_creature_or_kindred =
         card_types.contains(&CardType::Creature) || card_types.contains(&CardType::Kindred);
     let mut subtypes = Vec::new();
@@ -71,22 +81,17 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
             if clean.is_empty() {
                 continue;
             }
-            if clean.eq_ignore_ascii_case("lord")
-                && subtypes.last().is_some_and(|last| last == "Time")
-            {
+            let subtype = if let Some(merged) = merge_two_word_subtype(&subtypes, clean) {
                 subtypes.pop();
-                crate::registry::register_subtype("Time Lord");
-                if is_creature_or_kindred {
-                    crate::registry::register_creature_subtype("Time Lord");
-                }
-                subtypes.push("Time Lord".to_string());
-                continue;
-            }
-            crate::registry::register_subtype(clean);
+                merged
+            } else {
+                clean
+            };
+            crate::registry::register_subtype(subtype);
             if is_creature_or_kindred {
-                crate::registry::register_creature_subtype(clean);
+                crate::registry::register_creature_subtype(subtype);
             }
-            subtypes.push(clean.to_string());
+            subtypes.push(subtype.to_string());
         }
     }
 

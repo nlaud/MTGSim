@@ -114,12 +114,12 @@ function CardNameSearch({
     cards: [],
   });
   const trimmed = query.trim();
-  const filterText = filter === null ? null : JSON.stringify(filter);
+  const filterKey = filter === null ? null : JSON.stringify(filter);
 
   useEffect(() => {
     if (!trimmed) return;
     let cancelled = false;
-    const wanted = filterText === null ? null : (JSON.parse(filterText) as Filter);
+    const wanted = filterKey === null ? null : (JSON.parse(filterKey) as Filter);
     void searchCards(trimmed, SUGGESTION_LIMIT, wanted)
       .catch((): CardNameSearchResult[] => [])
       .then((cards) => {
@@ -128,7 +128,7 @@ function CardNameSearch({
     return () => {
       cancelled = true;
     };
-  }, [trimmed, filterText]);
+  }, [trimmed, filterKey]);
 
   const suggestions = trimmed ? found.cards : [];
   const nothingFits = trimmed !== '' && found.query === trimmed && found.cards.length === 0;

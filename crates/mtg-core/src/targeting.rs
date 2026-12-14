@@ -1,5 +1,6 @@
 use crate::game::*;
 use crate::keywords::*;
+use crate::layers::FilterSource;
 use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use mtg_ir::obj_ref::Value;
 use mtg_ir::target::TargetFilter;
@@ -31,13 +32,14 @@ impl Game {
         chars: &crate::continuous::ComputedCharacteristics,
         group: &Group,
         filter: &Filter,
-        source: GroupId,
+        source: impl Into<FilterSource>,
         viewer: usize,
     ) -> bool {
-        let source_name = if source == group.id {
+        let source = source.into();
+        let source_name = if source.group() == group.id {
             chars.name_key()
         } else {
-            self.source_name_key(source)
+            self.source_name_key(source.group())
         };
         crate::layers::chars_match_filter(
             chars,
@@ -59,11 +61,11 @@ impl Game {
         &self,
         group: &Group,
         filter: &Filter,
-        source_id: GroupId,
+        source: impl Into<FilterSource>,
         viewer: usize,
     ) -> bool {
         let chars = self.compute_characteristics(group);
-        self.chars_match(&chars, group, filter, source_id, viewer)
+        self.chars_match(&chars, group, filter, source, viewer)
     }
 
     pub(crate) fn static_copies_on(
@@ -73,47 +75,100 @@ impl Game {
         source: &Group,
         viewer: usize,
     ) -> u32 {
-        let hits = |id| self.matches_static_ability_filter(group, filter, id, viewer);
+        let hits =
+            |from: FilterSource| self.matches_static_ability_filter(group, filter, from, viewer);
         let pile = source.copies() as u32;
         if group.id != source.id {
-            return if hits(source.id) { pile } else { 0 };
+            return if hits(FilterSource::Object(source.id)) {
+                pile
+            } else {
+                0
+            };
         }
-        let others = if pile > 1 && hits(crate::layers::ANOTHER_OF_PILE) {
+        let others = if pile > 1 && hits(FilterSource::OtherOfPile(source.id)) {
             pile - 1
         } else {
             0
         };
-        u32::from(hits(source.id)) + others
+        u32::from(hits(FilterSource::Object(source.id))) + others
+    }
+
+    fn filter_source_chosen(&self, source: GroupId) -> Option<&mtg_ir::ChosenValue> {
+        self.battlefield
+            .find(source)
+            .or_else(|| self.stack.find(source))
+            .map(|g| &g.state)
+            .or_else(|| self.lki.get(source).map(|snapshot| &snapshot.state))
+            .and_then(|state| state.chosen.as_ref())
+    }
+
+    fn printed_characteristics(
+        &self,
+        state: &ObjectState,
+    ) -> crate::continuous::ComputedCharacteristics {
+        crate::continuous::ComputedCharacteristics::from_base(state, self.catalog.as_ref())
     }
 
     pub fn state_matches_filter(
         &self,
         state: &ObjectState,
         filter: &Filter,
+        source: Option<GroupId>,
         viewer: usize,
     ) -> bool {
         match filter {
             Filter::SelfRef => true,
             Filter::DealtDamageThisTurn => state.marked_damage > 0,
-            Filter::ChosenColor
-            | Filter::ChosenName
-            | Filter::ChosenType
-            | Filter::CreatedWithSource => false,
+            Filter::ChosenColor => match source.and_then(|s| self.filter_source_chosen(s)) {
+                Some(mtg_ir::ChosenValue::Color { color }) => {
+                    self.state_matches_filter(state, &Filter::Color(*color), source, viewer)
+                }
+                _ => false,
+            },
+            Filter::ChosenName => source
+                .and_then(|s| self.filter_source_chosen(s)?.name_key())
+                .is_some_and(|wanted| {
+                    self.printed_characteristics(state).name_key() == Some(wanted)
+                }),
+            Filter::ChosenType => source
+                .and_then(|s| self.filter_source_chosen(s))
+                .is_some_and(|chosen| {
+                    let printed = self.printed_characteristics(state);
+                    chosen.is_type_of(&printed.card_types, &printed.subtypes)
+                }),
+            Filter::CreatedWithSource => source.is_some() && state.put_with == source,
             Filter::Stickered => !state.stickers.is_empty(),
-            Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => true,
+            Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => {
+                crate::layers::name_filter_matches(
+                    filter,
+                    self.printed_characteristics(state).name_key().as_deref(),
+                    source.and_then(|s| self.source_name_key(s)).as_deref(),
+                )
+            }
             Filter::TargetCount(n) => state.targets.len() == *n as usize,
             Filter::Targets(inner) => state
                 .targets
                 .iter()
-                .any(|t| self.target_matches_filter(t, inner, viewer)),
+                .any(|t| self.target_matches_filter(t, inner, source, viewer)),
             Filter::TargetsOnly(inner) => {
                 !state.targets.is_empty()
                     && state
                         .targets
                         .iter()
-                        .all(|t| self.target_matches_filter(t, inner, viewer))
+                        .all(|t| self.target_matches_filter(t, inner, source, viewer))
             }
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
+            Filter::ControlledBy(player) => {
+                **player == mtg_ir::obj_ref::PlayerRef::Chosen
+                    && source.and_then(|s| self.filter_source_chosen(s))
+                        == Some(&mtg_ir::ChosenValue::Player {
+                            seat: state.controller.0,
+                        })
+            }
+            Filter::Owner(tc) => match tc {
+                mtg_ir::filter::TargetController::You => state.owner.0 == viewer,
+                mtg_ir::filter::TargetController::Opponent => state.owner.0 != viewer,
+            },
             Filter::OwnedByPlayer(p) => state.owner.0 == *p,
             Filter::Token => matches!(state.kind, ObjectKind::Token(_)),
             Filter::Commander => !state.commander_ids().is_empty(),
@@ -122,11 +177,11 @@ impl Game {
             Filter::Modified => false,
             Filter::And(filters) => filters
                 .iter()
-                .all(|f| self.state_matches_filter(state, f, viewer)),
+                .all(|f| self.state_matches_filter(state, f, source, viewer)),
             Filter::Or(filters) => filters
                 .iter()
-                .any(|f| self.state_matches_filter(state, f, viewer)),
-            Filter::Not(inner) => !self.state_matches_filter(state, inner, viewer),
+                .any(|f| self.state_matches_filter(state, f, source, viewer)),
+            Filter::Not(inner) => !self.state_matches_filter(state, inner, source, viewer),
             Filter::PropertyCompare { prop, cmp, value } => {
                 let Value::Fixed(wanted) = &**value else {
                     return false;
@@ -166,6 +221,7 @@ impl Game {
                     state.tapped,
                     state.controller.0 == viewer,
                 )
+                .unwrap_or(true)
             }
         }
     }
@@ -174,6 +230,7 @@ impl Game {
         &self,
         state: &ObjectState,
         filter: &Filter,
+        source: Option<GroupId>,
         viewer: usize,
     ) -> bool {
         match filter {
@@ -186,26 +243,28 @@ impl Game {
             }
             Filter::And(parts) => parts
                 .iter()
-                .all(|f| self.stack_ability_matches(state, f, viewer)),
+                .all(|f| self.stack_ability_matches(state, f, source, viewer)),
             Filter::Or(parts) => parts
                 .iter()
-                .any(|f| self.stack_ability_matches(state, f, viewer)),
-            Filter::Not(inner) => !self.stack_ability_matches(state, inner, viewer),
-            other => self.state_matches_filter(state, other, viewer),
+                .any(|f| self.stack_ability_matches(state, f, source, viewer)),
+            Filter::Not(inner) => !self.stack_ability_matches(state, inner, source, viewer),
+            other => self.state_matches_filter(state, other, source, viewer),
         }
     }
 
-    fn target_matches_filter(&self, target: &TargetChoice, filter: &Filter, viewer: usize) -> bool {
+    fn target_matches_filter(
+        &self,
+        target: &TargetChoice,
+        filter: &Filter,
+        source: Option<GroupId>,
+        viewer: usize,
+    ) -> bool {
         match target {
             TargetChoice::Object(gid) => self
                 .battlefield
                 .find(*gid)
-                .map(|g| self.state_matches_filter(&g.state, filter, viewer))
-                .or_else(|| {
-                    self.stack
-                        .find(*gid)
-                        .map(|g| self.state_matches_filter(&g.state, filter, viewer))
-                })
+                .or_else(|| self.stack.find(*gid))
+                .map(|g| self.state_matches_filter(&g.state, filter, source, viewer))
                 .unwrap_or(false),
             TargetChoice::Player(_) => matches!(filter, Filter::And(parts) if parts.is_empty()),
         }
@@ -272,9 +331,9 @@ impl Game {
                 }
             }
             TargetFilter::CardInYourGraveyard(f) => {
-                for g in &self.players[seat].graveyard.runs {
+                for g in self.players[seat].graveyard.iter_top_to_bottom() {
                     if matches!(g.state.kind, ObjectKind::Card(_))
-                        && self.state_matches_filter(&g.state, f, seat)
+                        && self.state_matches_filter(&g.state, f, source, seat)
                     {
                         choices.push(TargetChoice::Object(g.id));
                     }
@@ -282,9 +341,9 @@ impl Game {
             }
             TargetFilter::CardInAnyGraveyard(f) => {
                 for p in &self.players {
-                    for g in &p.graveyard.runs {
+                    for g in p.graveyard.iter_top_to_bottom() {
                         if matches!(g.state.kind, ObjectKind::Card(_))
-                            && self.state_matches_filter(&g.state, f, seat)
+                            && self.state_matches_filter(&g.state, f, source, seat)
                         {
                             choices.push(TargetChoice::Object(g.id));
                         }
@@ -292,20 +351,20 @@ impl Game {
                 }
             }
             TargetFilter::Spell(f) => {
-                for r in &self.stack.runs {
+                for r in self.stack.iter_top_to_bottom() {
                     if Some(r.id) != source
                         && !matches!(r.state.kind, ObjectKind::Ability(_))
-                        && self.state_matches_filter(&r.state, f, seat)
+                        && self.state_matches_filter(&r.state, f, source, seat)
                     {
                         choices.push(TargetChoice::Object(r.id));
                     }
                 }
             }
             TargetFilter::Ability(f) => {
-                for r in &self.stack.runs {
+                for r in self.stack.iter_top_to_bottom() {
                     if Some(r.id) != source
                         && matches!(r.state.kind, ObjectKind::Ability(_))
-                        && self.stack_ability_matches(&r.state, f, seat)
+                        && self.stack_ability_matches(&r.state, f, source, seat)
                     {
                         choices.push(TargetChoice::Object(r.id));
                     }

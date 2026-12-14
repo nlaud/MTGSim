@@ -61,8 +61,12 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.adjectives.push(filter.color);
   } else if ('controller' in filter) {
     parts.suffixes.push(filter.controller === 'you' ? 'you control' : 'an opponent controls');
+  } else if ('owner' in filter) {
+    parts.suffixes.push(filter.owner === 'you' ? 'you own' : 'an opponent owns');
   } else if ('controlledByPlayer' in filter) {
     parts.suffixes.push(`controlled by ${seatLabel(filter.controlledByPlayer, names)}`);
+  } else if ('controlledBy' in filter) {
+    parts.suffixes.push('that player controls');
   } else if ('and' in filter) {
     for (const part of filter.and) collect(part, names, parts);
   } else if ('or' in filter) {

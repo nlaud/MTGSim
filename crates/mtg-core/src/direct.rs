@@ -20,7 +20,8 @@ impl Game {
         let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
         state.summoning_sick = false;
         let gid = self.gen_group_id();
-        self.battlefield.insert(state, qty.clone(), false, gid);
+        self.battlefield
+            .insert(state, qty.clone(), crate::PilePin::Unpinned, gid);
         self.bump_characteristics_generation();
         self.decision_log.push(Decision::CreateTokens {
             seat,
@@ -110,9 +111,13 @@ impl Game {
                 let controller = group.state.controller.0;
                 let is_saga = from_zone != ZoneId::Battlefield
                     && self.prepare_entering_state(&mut group.state, controller);
+                let mut entering = Group::new(new_gid, qty.clone(), group.state);
+                if from_zone == ZoneId::Battlefield {
+                    entering.timestamps = group.timestamps;
+                }
                 let landed = self
                     .battlefield
-                    .insert(group.state, qty.clone(), false, new_gid);
+                    .insert_group(entering, crate::PilePin::Unpinned);
                 if from_zone != ZoneId::Battlefield {
                     self.note_entering_aura(landed);
                 }
@@ -121,16 +126,20 @@ impl Game {
                 }
             }
             ZoneId::Exile => {
-                self.exile.insert(group.state, qty.clone(), false, new_gid);
+                self.exile
+                    .insert(group.state, qty.clone(), crate::PilePin::Unpinned, new_gid);
             }
             ZoneId::Command => {
                 self.command
-                    .insert(group.state, qty.clone(), false, new_gid);
+                    .insert(group.state, qty.clone(), crate::PilePin::Unpinned, new_gid);
             }
             ZoneId::Hand(s) => {
-                self.players[s]
-                    .hand
-                    .insert(group.state, qty.clone(), false, new_gid);
+                self.players[s].hand.insert(
+                    group.state,
+                    qty.clone(),
+                    crate::PilePin::Unpinned,
+                    new_gid,
+                );
             }
             ZoneId::Graveyard(s) => {
                 self.players[s]

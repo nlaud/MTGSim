@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackdropClickToClose } from '../hooks/useBackdropClickToClose';
 
 interface DecklistEditorProps {
   deckName: string;
@@ -29,7 +30,7 @@ export function DecklistEditor({
 }: DecklistEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const saveRef = useRef<HTMLButtonElement | null>(null);
-  const pressedOutsideRef = useRef(false);
+  const backdropClick = useBackdropClickToClose(onClose);
   const [opening] = useState(() => ({ text, selectLine }));
 
   useEffect(() => {
@@ -49,17 +50,7 @@ export function DecklistEditor({
   }, [opening]);
 
   return createPortal(
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => {
-        pressedOutsideRef.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (pressedOutsideRef.current && e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-    >
+    <div className="modal-backdrop" {...backdropClick}>
       <div
         className="modal"
         role="dialog"

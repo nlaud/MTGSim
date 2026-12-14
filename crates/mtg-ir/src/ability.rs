@@ -6,7 +6,7 @@ use crate::keyword::KeywordId;
 use crate::replacement::ReplacementEffect;
 pub use crate::trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
-    Trigger, TriggerLimit, TriggeredAbility,
+    Trigger, TriggerLimit, TriggerZones, TriggeredAbility,
 };
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +90,7 @@ pub enum Ability {
     Activated {
         costs: Vec<Cost>,
         effects: Vec<Effect>,
+        /// It could add mana, has no target and is no loyalty ability (rule 605.1a).
         is_mana_ability: bool,
         #[serde(default)]
         restrictions: Vec<ActivationRestriction>,
@@ -162,31 +163,11 @@ impl Ability {
     }
 
     pub fn targets_for_modes(&self, chosen_modes: &[usize]) -> Vec<crate::target::TargetSpec> {
-        let mut targets = Vec::new();
-        for eff in self.effects() {
-            match eff {
-                Effect::Modal(modes) => {
-                    for &idx in chosen_modes {
-                        if let Some(mode) = modes.modes.get(idx) {
-                            targets.extend(mode.targets.iter().cloned());
-                            for mode_eff in &mode.effects {
-                                if let Some(spec) = mode_eff.target_spec()
-                                    && !mode.targets.contains(spec)
-                                {
-                                    targets.push(spec.clone());
-                                }
-                            }
-                        }
-                    }
-                }
-                other => {
-                    if let Some(spec) = other.target_spec() {
-                        targets.push(spec.clone());
-                    }
-                }
-            }
-        }
-        targets
+        self.effects()
+            .iter()
+            .flat_map(|eff| eff.targets_for_modes(chosen_modes))
+            .cloned()
+            .collect()
     }
 
     pub fn has_x(&self) -> bool {

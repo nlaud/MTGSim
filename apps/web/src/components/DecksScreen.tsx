@@ -30,6 +30,7 @@ import { EditableTitle } from './EditableTitle';
 import { supportFlag } from './supportFlag';
 import { DeleteIcon, DuplicateIcon, EditIcon, ExportIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
+import { useLatestRequestWins } from '../hooks/useLatestRequestWins';
 import { ignoreFailure } from '../ignoreFailure';
 
 type PendingAction = 'create' | 'duplicate' | 'delete';
@@ -44,6 +45,11 @@ interface DeckContent {
   name: string;
   format: FormatKey;
   text: string;
+}
+
+interface LastValidation {
+  input: string;
+  report: ValidationReport;
 }
 
 const SAVED_NOTE_MS = 2000;
@@ -91,7 +97,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
 
   const [validationReport, setValidationReport] = useState<ValidationReport | null>(null);
   const [validatedInput, setValidatedInput] = useState<string | null>(null);
-  const validationRequestRef = useRef(0);
   const [selectedEntry, setSelectedEntry] = useState<ResolvedDeckEntry | null>(null);
   const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
 
@@ -99,9 +104,32 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const debounceTimerRef = useRef<number | null>(null);
   const loadedSlugRef = useRef<string | null>(null);
   const savedContentRef = useRef<DeckContent | null>(null);
-  const lastValidationRef = useRef<{ input: string; report: ValidationReport } | null>(null);
+  const lastValidationRef = useRef<LastValidation | null>(null);
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const savedNoteTimerRef = useRef<number | null>(null);
+  const runLatestValidation = useLatestRequestWins();
+
+  const validate = useCallback(
+    (text: string, format: FormatKey) => {
+      const input = validationInputKey(text, format);
+      return runLatestValidation(validateDeck({ text, format }), (report) => {
+        setValidationReport(report);
+        setValidatedInput(input);
+        lastValidationRef.current = { input, report };
+        setSelectedEntry((prev) => {
+          if (!prev) {
+            return report.entries[0] ?? null;
+          }
+          const match = report.entries.find(
+            (e: ResolvedDeckEntry) =>
+              e.typedName === prev.typedName && e.lineNumber === prev.lineNumber,
+          );
+          return match ?? report.entries[0] ?? null;
+        });
+      });
+    },
+    [runLatestValidation],
+  );
 
   const refreshDeckList = useCallback(async () => {
     try {
@@ -168,28 +196,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     }
 
     debounceTimerRef.current = window.setTimeout(() => {
-      const requestId = ++validationRequestRef.current;
-      const input = validationInputKey(deckText, currentFormat);
-      validateDeck({ text: deckText, format: currentFormat })
-        .then((report) => {
-          if (requestId !== validationRequestRef.current) {
-            return;
-          }
-          setValidationReport(report);
-          setValidatedInput(input);
-          lastValidationRef.current = { input, report };
-          setSelectedEntry((prev) => {
-            if (!prev) {
-              return report.entries[0] ?? null;
-            }
-            const match = report.entries.find(
-              (e: ResolvedDeckEntry) =>
-                e.typedName === prev.typedName && e.lineNumber === prev.lineNumber,
-            );
-            return match ?? report.entries[0] ?? null;
-          });
-        })
-        .catch(ignoreFailure);
+      validate(deckText, currentFormat).catch(ignoreFailure);
     }, 300);
 
     return () => {
@@ -197,7 +204,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         window.clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [deckText, currentFormat]);
+  }, [deckText, currentFormat, validate]);
 
   useEffect(() => {
     const oracleId = selectedEntry?.oracleId;
@@ -289,9 +296,8 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         savedNoteTimerRef.current = window.setTimeout(() => {
           setSaveState({ status: 'idle' });
         }, SAVED_NOTE_MS);
-        const validated = lastValidationRef.current;
-        if (validated?.input === validationInputKey(content.text, content.format)) {
-          const summary = deckSummaryFromReport(result, validated.report);
+        const summary = summaryFromLastValidation(result, content, lastValidationRef.current);
+        if (summary) {
           setDecks((list) => [
             ...list.filter((d) => d.slug !== deckSlug && d.slug !== summary.slug),
             summary,
@@ -409,12 +415,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     try {
       const result = await lookupCard({ name: cardName, set: null, number: null });
       if (result) {
-        const requestId = ++validationRequestRef.current;
-        const report = await validateDeck({ text: deckText, format: currentFormat });
-        if (requestId === validationRequestRef.current) {
-          setValidationReport(report);
-          setValidatedInput(validationInputKey(deckText, currentFormat));
-        }
+        await validate(deckText, currentFormat);
       } else {
         alert(`"${cardName}" was not found on Scryfall.`);
       }
@@ -968,6 +969,17 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
       </div>
     </div>
   );
+}
+
+function summaryFromLastValidation(
+  deck: DeckDetail,
+  saved: DeckContent,
+  lastValidation: LastValidation | null,
+): DeckSummary | null {
+  if (lastValidation?.input !== validationInputKey(saved.text, saved.format)) {
+    return null;
+  }
+  return deckSummaryFromReport(deck, lastValidation.report);
 }
 
 function deckSummaryFromReport(deck: DeckDetail, report: ValidationReport): DeckSummary {

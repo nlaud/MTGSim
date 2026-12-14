@@ -23,8 +23,6 @@ pub(crate) fn parse_put_counters(stream: &mut TokenStream) -> Result<VerbAst, Pa
         };
         if stream.match_word("sticker") && stream.match_word("on") {
             let target = parse_noun_phrase(stream)?;
-            let _ = stream.match_word("you");
-            let _ = stream.match_word("own");
             return Ok(VerbAst::PutSticker { class, target });
         }
     }

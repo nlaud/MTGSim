@@ -7,7 +7,23 @@ export interface HandGroupCount {
   qty: string;
 }
 
-export function groupIdOfKey(key: string): GroupId {
+export type HandCardKey = `${GroupId}:${number}`;
+
+export type GroupPickKey = `${GroupId}:pick${number}`;
+
+export function handCardKey(groupId: GroupId, serial: number): HandCardKey {
+  return `${groupId.toString()}:${serial.toString()}` as HandCardKey;
+}
+
+export function groupPickKey(groupId: GroupId, pick: number): GroupPickKey {
+  return `${groupId.toString()}:pick${pick.toString()}` as GroupPickKey;
+}
+
+export function isHandCardKey(key: HandCardKey | GroupPickKey): key is HandCardKey {
+  return !key.includes(':pick');
+}
+
+export function groupIdOfKey(key: HandCardKey | GroupPickKey): GroupId {
   return Number(key.slice(0, key.indexOf(':')));
 }
 
@@ -17,17 +33,17 @@ export function canShowEachCard(groups: HandGroupCount[]): boolean {
 }
 
 export function reconcileHandOrder(
-  previous: readonly string[],
+  previous: readonly HandCardKey[],
   groups: HandGroupCount[],
-  preferRemove: ReadonlySet<string>,
+  preferRemove: ReadonlySet<HandCardKey>,
   nextSerial: () => number,
-): string[] | null {
+): HandCardKey[] | null {
   if (!canShowEachCard(groups)) {
     return null;
   }
   const want = new Map<GroupId, number>(groups.map((g) => [g.id, Number(g.qty)]));
 
-  const kept = new Set<string>();
+  const kept = new Set<HandCardKey>();
   for (const [id, count] of want) {
     const keys = previous.filter((key) => groupIdOfKey(key) === id);
     const ordered = [
@@ -43,13 +59,13 @@ export function reconcileHandOrder(
   for (const group of groups) {
     const have = next.filter((key) => groupIdOfKey(key) === group.id).length;
     for (let i = have; i < Number(group.qty); i++) {
-      next.push(`${group.id.toString()}:${nextSerial().toString()}`);
+      next.push(handCardKey(group.id, nextSerial()));
     }
   }
   return next;
 }
 
-export function orderMatchesHand(order: readonly string[], groups: HandGroupCount[]): boolean {
+export function orderMatchesHand(order: readonly HandCardKey[], groups: HandGroupCount[]): boolean {
   if (!canShowEachCard(groups)) {
     return false;
   }
@@ -64,7 +80,7 @@ export function orderMatchesHand(order: readonly string[], groups: HandGroupCoun
   return groups.every((g) => counts.get(g.id) === Number(g.qty));
 }
 
-export function moveKey(order: readonly string[], from: number, to: number): string[] {
+export function moveKey<K>(order: readonly K[], from: number, to: number): K[] {
   const next = [...order];
   const [key] = next.splice(from, 1);
   if (key === undefined) {

@@ -114,7 +114,7 @@ impl LkiStore {
         self.snapshots.get(&id)
     }
 
-    pub fn record_split(&mut self, pile: GroupId, split: GroupId) {
+    pub fn copy_snapshot_to_split(&mut self, pile: GroupId, split: GroupId) {
         if pile != split
             && let Some(mut snapshot) = self.snapshots.get(&pile).cloned()
         {
@@ -135,6 +135,21 @@ impl LkiStore {
         self.snapshots.iter()
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PilePin {
+    Unpinned,
+    Pinned,
+}
+
+impl PilePin {
+    pub fn is_pinned(self) -> bool {
+        matches!(self, Self::Pinned)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TableSlot(usize);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnorderedZone {
@@ -184,40 +199,42 @@ impl UnorderedZone {
         &mut self,
         state: ObjectState,
         qty: Qty,
-        pinned: bool,
+        pin: PilePin,
         new_id: GroupId,
     ) -> GroupId {
-        self.insert_at(self.groups.len(), state, qty, pinned, new_id)
+        self.insert_at(TableSlot(self.groups.len()), state, qty, pin, new_id)
     }
 
     pub fn insert_at(
         &mut self,
-        index: usize,
+        slot: TableSlot,
         state: ObjectState,
         qty: Qty,
-        pinned: bool,
+        pin: PilePin,
         new_id: GroupId,
     ) -> GroupId {
-        if !pinned
+        self.insert_group_at(slot, Group::new(new_id, qty, state), pin)
+    }
+
+    pub fn insert_group(&mut self, group: Group, pin: PilePin) -> GroupId {
+        self.insert_group_at(TableSlot(self.groups.len()), group, pin)
+    }
+
+    pub fn insert_group_at(&mut self, slot: TableSlot, mut group: Group, pin: PilePin) -> GroupId {
+        group.pinned = pin.is_pinned();
+        if !group.pinned
             && let Some(existing) = self
                 .groups
                 .iter_mut()
-                .find(|g| !g.pinned && g.state == state)
+                .find(|g| !g.pinned && g.state == group.state)
         {
-            existing.qty += &qty;
+            existing.qty += &group.qty;
             return existing.id;
         }
-        let index = index.min(self.groups.len());
-        self.groups.insert(
-            index,
-            Group {
-                id: new_id,
-                state,
-                qty,
-                pinned,
-            },
-        );
-        new_id
+        let id = group.id;
+        let index = slot.0.min(self.groups.len());
+        self.groups.insert(index, group);
+        id
     }
 
     pub fn split_off_in_place(
@@ -225,26 +242,23 @@ impl UnorderedZone {
         id: GroupId,
         qty: &Qty,
         new_id: GroupId,
-    ) -> Option<(Group, usize)> {
+    ) -> Option<(Group, TableSlot)> {
         let idx = self.groups.iter().position(|g| g.id == id)?;
         let whole = &self.groups[idx].qty == qty;
         let group = self.split_off(id, qty, new_id)?;
-        Some((group, if whole { idx } else { idx + 1 }))
+        Some((group, TableSlot(if whole { idx } else { idx + 1 })))
     }
 
-    pub fn pin(&mut self, id: GroupId, new_id: GroupId) -> Option<GroupId> {
+    pub fn split_and_pin_one(&mut self, id: GroupId, new_id: GroupId) -> Option<GroupId> {
         let idx = self.groups.iter().position(|g| g.id == id)?;
         if self.groups[idx].qty == Qty::ONE {
             self.groups[idx].pinned = true;
             return Some(id);
         }
         self.groups[idx].qty -= &Qty::ONE;
-        let new_group = Group {
-            id: new_id,
-            state: self.groups[idx].state.clone(),
-            qty: Qty::ONE,
-            pinned: true,
-        };
+        let mut new_group =
+            self.groups[idx].split(new_id, Qty::ONE, self.groups[idx].state.clone());
+        new_group.pinned = true;
         self.groups.insert(idx + 1, new_group);
         Some(new_id)
     }
@@ -258,12 +272,7 @@ impl UnorderedZone {
             return Some(self.groups.remove(idx));
         }
         self.groups[idx].qty -= qty;
-        Some(Group {
-            id: new_id,
-            state: self.groups[idx].state.clone(),
-            qty: qty.clone(),
-            pinned: false,
-        })
+        Some(self.groups[idx].split(new_id, qty.clone(), self.groups[idx].state.clone()))
     }
 
     pub fn modify_state<F>(
@@ -311,15 +320,8 @@ impl UnorderedZone {
                 other.qty += qty;
                 Some(other.id)
             } else {
-                self.groups.insert(
-                    idx + 1,
-                    Group {
-                        id: new_id,
-                        state: new_state,
-                        qty: qty.clone(),
-                        pinned: false,
-                    },
-                );
+                let split = self.groups[idx].split(new_id, qty.clone(), new_state);
+                self.groups.insert(idx + 1, split);
                 Some(new_id)
             }
         }
@@ -328,12 +330,65 @@ impl UnorderedZone {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderedZone {
-    pub runs: Vec<Group>,
+    runs: Vec<Group>,
 }
 
 impl OrderedZone {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.runs.len()
+    }
+
+    pub fn top(&self) -> Option<&Group> {
+        self.runs.first()
+    }
+
+    pub fn top_mut(&mut self) -> Option<&mut Group> {
+        self.runs.first_mut()
+    }
+
+    pub fn bottom(&self) -> Option<&Group> {
+        self.runs.last()
+    }
+
+    pub fn get_from_top(&self, index: usize) -> Option<&Group> {
+        self.runs.get(index)
+    }
+
+    pub fn iter_top_to_bottom(&self) -> std::slice::Iter<'_, Group> {
+        self.runs.iter()
+    }
+
+    pub fn iter_top_to_bottom_mut(&mut self) -> std::slice::IterMut<'_, Group> {
+        self.runs.iter_mut()
+    }
+
+    pub fn clone_top_to_bottom(&self) -> Vec<Group> {
+        self.runs.clone()
+    }
+
+    pub fn clear(&mut self) {
+        self.runs.clear();
+    }
+
+    pub fn drain_top_to_bottom(&mut self) -> Vec<Group> {
+        std::mem::take(&mut self.runs)
+    }
+
+    pub fn retain(&mut self, f: impl FnMut(&Group) -> bool) {
+        self.runs.retain(f);
+    }
+
+    pub fn remove_group(&mut self, id: GroupId) -> Option<Group> {
+        let pos = self.iter_top_to_bottom().position(|g| g.id == id)?;
+        Some(self.runs.remove(pos))
     }
 
     pub fn total_count(&self) -> Qty {
@@ -345,7 +400,7 @@ impl OrderedZone {
     }
 
     pub fn push_top(&mut self, group: Group) {
-        if !self.runs.is_empty()
+        if !self.is_empty()
             && !group.pinned
             && !self.runs[0].pinned
             && self.runs[0].state == group.state
@@ -354,6 +409,10 @@ impl OrderedZone {
         } else {
             self.runs.insert(0, group);
         }
+    }
+
+    pub fn push_top_unmerged(&mut self, group: Group) {
+        self.runs.insert(0, group);
     }
 
     pub fn push_bottom(&mut self, group: Group) {
@@ -369,7 +428,7 @@ impl OrderedZone {
     }
 
     pub fn find(&self, id: GroupId) -> Option<&Group> {
-        self.runs.iter().find(|g| g.id == id)
+        self.iter_top_to_bottom().find(|g| g.id == id)
     }
 
     pub fn find_mut(&mut self, id: GroupId) -> Option<&mut Group> {
@@ -377,7 +436,7 @@ impl OrderedZone {
     }
 
     pub fn split_off(&mut self, id: GroupId, qty: &Qty, new_id: GroupId) -> Option<Group> {
-        let idx = self.runs.iter().position(|g| g.id == id)?;
+        let idx = self.iter_top_to_bottom().position(|g| g.id == id)?;
         if &self.runs[idx].qty < qty || !qty.is_positive() {
             return None;
         }
@@ -385,16 +444,11 @@ impl OrderedZone {
             return Some(self.runs.remove(idx));
         }
         self.runs[idx].qty -= qty;
-        Some(Group {
-            id: new_id,
-            state: self.runs[idx].state.clone(),
-            qty: qty.clone(),
-            pinned: false,
-        })
+        Some(self.runs[idx].split(new_id, qty.clone(), self.runs[idx].state.clone()))
     }
 
     pub fn pop_top_group(&mut self) -> Option<Group> {
-        if self.runs.is_empty() {
+        if self.is_empty() {
             None
         } else {
             Some(self.runs.remove(0))
@@ -407,7 +461,7 @@ impl OrderedZone {
         mut next_id: impl FnMut() -> GroupId,
     ) -> Vec<Group> {
         let mut result = Vec::new();
-        while count > 0 && !self.runs.is_empty() {
+        while count > 0 && !self.is_empty() {
             let top_qty_usize = self.runs[0].qty.to_usize();
             if let Some(top_qty) = top_qty_usize
                 && top_qty <= count
@@ -418,16 +472,96 @@ impl OrderedZone {
                 continue;
             }
             self.runs[0].qty -= &Qty::from(count);
-            let split_group = Group {
-                id: next_id(),
-                state: self.runs[0].state.clone(),
-                qty: Qty::from(count),
-                pinned: false,
-            };
+            let split_group =
+                self.runs[0].split(next_id(), Qty::from(count), self.runs[0].state.clone());
             result.push(split_group);
             count = 0;
         }
         result
+    }
+
+    pub fn split_run_at_from_top(
+        &mut self,
+        index: usize,
+        qty: &Qty,
+        new_id: GroupId,
+        mutate: impl FnOnce(&mut ObjectState),
+    ) -> bool {
+        if *qty >= self.runs[index].qty {
+            mutate(&mut self.runs[index].state);
+            return false;
+        }
+        let rest = &mut self.runs[index];
+        rest.qty -= qty;
+        let mut state = rest.state.clone();
+        mutate(&mut state);
+        let split = self.runs[index].split(new_id, qty.clone(), state);
+        self.runs.insert(index, split);
+        true
+    }
+
+    pub fn reorder_block(&mut self, members: &[GroupId], new_order: &[GroupId]) {
+        let start = self
+            .runs
+            .iter()
+            .position(|g| members.contains(&g.id))
+            .unwrap_or(0);
+        let mut block = Vec::with_capacity(new_order.len());
+        for id in new_order {
+            if let Some(i) = self.iter_top_to_bottom().position(|g| g.id == *id) {
+                block.push(self.runs.remove(i));
+            }
+        }
+        for (offset, group) in block.into_iter().enumerate() {
+            self.runs.insert(start + offset, group);
+        }
+    }
+
+    pub fn insert_at_depth(&mut self, from_top: usize, group: Group, split_id: GroupId) {
+        let total = self.total_count().to_usize().unwrap_or(usize::MAX);
+        if from_top >= total {
+            self.push_bottom(group);
+            return;
+        }
+        let mut seen = 0usize;
+        let mut at = self.len();
+        for i in 0..self.len() {
+            let run = self.runs[i].clone();
+            let size = run.qty.to_usize().unwrap_or(usize::MAX);
+            if seen + size > from_top {
+                at = i;
+                if seen < from_top {
+                    let first = from_top - seen;
+                    let tail_qty = &run.qty - &Qty::from(first);
+                    let mut tail = run.clone();
+                    tail.id = split_id;
+                    tail.qty = tail_qty;
+                    self.runs[i].qty = Qty::from(first);
+                    self.runs.insert(i + 1, tail);
+                    at = i + 1;
+                }
+                break;
+            }
+            seen += size;
+        }
+        self.runs.insert(at, group);
+    }
+
+    pub fn split_and_modify_first(
+        &mut self,
+        pred: impl Fn(&ObjectState) -> bool,
+        new_id: GroupId,
+        mutate: impl FnOnce(&mut ObjectState),
+    ) {
+        let Some(at) = self.iter_top_to_bottom().position(|run| pred(&run.state)) else {
+            return;
+        };
+        if self.runs[at].qty > Qty::ONE {
+            self.runs[at].qty -= &Qty::ONE;
+            let one = self.runs[at].split(new_id, Qty::ONE, self.runs[at].state.clone());
+            self.runs.insert(at, one);
+        }
+        mutate(&mut self.runs[at].state);
     }
 }
 

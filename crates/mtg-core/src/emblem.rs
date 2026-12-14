@@ -1,6 +1,6 @@
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::game::Game;
-use crate::object::{ObjectKind, ObjectState, PlayerId};
+use crate::object::{Group, ObjectKind, ObjectState, PlayerId};
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::ability::Ability;
 use mtg_ir::continuous::EffectDuration;
@@ -39,12 +39,16 @@ impl Game {
         let mut def = crate::catalog::TokenDef::new("Emblem", Vec::new(), None, None);
         def.abilities = abilities.clone();
         def.source = source;
+        def.is_emblem = true;
         let mut state = ObjectState::new_token(def, PlayerId(seat));
         state.summoning_sick = false;
         let timestamp = self.gen_timestamp();
-        state.timestamp = crate::object::Stamp(timestamp);
-        let gid = self.gen_group_id();
-        self.command.insert(state, crate::qty::Qty::ONE, false, gid);
+        let new_id = self.gen_group_id();
+        let gid = self.command.insert_group(
+            Group::new(new_id, crate::qty::Qty::ONE, state)
+                .with_timestamp(crate::object::Stamp(timestamp)),
+            crate::PilePin::Unpinned,
+        );
         for ability in abilities {
             let Ability::Static(sa) = ability else {
                 continue;
@@ -58,7 +62,7 @@ impl Game {
                     controller: seat,
                     duration: EffectDuration::Indefinite,
                     modification,
-                    filter: Some(sa.filter.clone()),
+                    filter: EffectFilter::Matching(sa.filter.clone()),
                     condition: sa.condition.clone(),
                 });
             }
@@ -67,7 +71,7 @@ impl Game {
     }
 
     pub fn is_emblem(&self, state: &ObjectState) -> bool {
-        matches!(&state.kind, ObjectKind::Token(def) if def.name == "Emblem")
+        matches!(&state.kind, ObjectKind::Token(def) if def.is_emblem)
             && self.command.groups.iter().any(|g| g.state == *state)
     }
 }

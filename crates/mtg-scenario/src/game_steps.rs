@@ -28,11 +28,18 @@ pub enum GameStep {
     ExpectRefusedRevealOpening(usize, String),
     StickerChoose(usize, u32),
     StickerTarget(usize, String),
-    StickerPosition(usize, usize),
+    StickerPosition {
+        seat: usize,
+        position: usize,
+    },
     ExpectNamed(usize, String),
     ExpectGraveyardNamed(usize, String),
     ExpectKeyword(usize, String, String, bool),
-    ExpectStickers(usize, String, usize),
+    ExpectStickers {
+        seat: usize,
+        name: String,
+        count: usize,
+    },
     ExpectCardStickers {
         seat: usize,
         exile: bool,
@@ -60,11 +67,11 @@ impl GameStep {
             | Self::ExpectNoRevealedOpening(s)
             | Self::StickerChoose(s, _)
             | Self::StickerTarget(s, _)
-            | Self::StickerPosition(s, _)
+            | Self::StickerPosition { seat: s, .. }
             | Self::ExpectNamed(s, _)
             | Self::ExpectGraveyardNamed(s, _)
             | Self::ExpectKeyword(s, ..)
-            | Self::ExpectStickers(s, ..)
+            | Self::ExpectStickers { seat: s, .. }
             | Self::ExpectCardStickers { seat: s, .. }
             | Self::ExpectRefusedRevealOpening(s, _) => Some(*s),
             _ => None,
@@ -203,7 +210,10 @@ pub fn parse_game_step(kind: StepKind, rest: &str) -> Result<Option<GameStep>> {
                 )));
             }
             if let Some(c) = RE_STICKER_POSITION.captures(rest) {
-                return Ok(Some(GameStep::StickerPosition(num(&c[1])?, c[2].parse()?)));
+                return Ok(Some(GameStep::StickerPosition {
+                    seat: num(&c[1])?,
+                    position: c[2].parse()?,
+                }));
             }
             if let Some(c) = RE_STICKER_CHOOSE.captures(rest) {
                 return Ok(Some(GameStep::StickerChoose(num(&c[1])?, c[2].parse()?)));
@@ -248,11 +258,11 @@ pub fn parse_game_step(kind: StepKind, rest: &str) -> Result<Option<GameStep>> {
                 }));
             }
             if let Some(c) = RE_STICKERS.captures(rest) {
-                return Ok(Some(GameStep::ExpectStickers(
-                    num(&c[1])?,
-                    c[2].to_string(),
-                    c[3].parse()?,
-                )));
+                return Ok(Some(GameStep::ExpectStickers {
+                    seat: num(&c[1])?,
+                    name: c[2].to_string(),
+                    count: c[3].parse()?,
+                }));
             }
             if let Some(c) = RE_REVEALED_OPENING.captures(rest) {
                 return Ok(Some(GameStep::ExpectRevealedOpening(
@@ -309,9 +319,12 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 game.next_group_id = next;
                 for group in drawn {
                     let gid = game.gen_group_id();
-                    game.players[seat]
-                        .hand
-                        .insert(group.state, group.qty, false, gid);
+                    game.players[seat].hand.insert(
+                        group.state,
+                        group.qty,
+                        mtg_core::PilePin::Unpinned,
+                        gid,
+                    );
                 }
             }
             game.pending_request = None;
@@ -457,7 +470,7 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             let other = if *seat == 1 { 1 } else { 0 };
             let view = game.seat_view(other);
             let revealed = view.players[seat - 1]
-                .revealed_opening_hand
+                .revealed_hand_cards
                 .as_ref()
                 .map(|groups| {
                     groups.iter().any(|g| match &g.state.kind {
@@ -502,7 +515,7 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 .map_err(|e| anyhow!("Failed to choose the permanent: {e}"))?;
             let _ = game.advance();
         }
-        GameStep::StickerPosition(_, position) => {
+        GameStep::StickerPosition { position, .. } => {
             game.submit(Decision::ChooseStickerPosition {
                 position: *position,
             })
@@ -551,13 +564,13 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 ));
             }
         }
-        GameStep::ExpectStickers(seat, name, count) => {
+        GameStep::ExpectStickers { seat, name, count } => {
             let owned_elsewhere = game
                 .exile
                 .groups
                 .iter()
-                .chain(&game.players[seat - 1].graveyard.runs)
-                .chain(&game.stack.runs)
+                .chain(game.players[seat - 1].graveyard.iter_top_to_bottom())
+                .chain(game.stack.iter_top_to_bottom())
                 .filter(|g| g.state.owner.0 == seat - 1);
             let actual: usize = game
                 .battlefield
@@ -586,7 +599,10 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                     .filter(|g| g.state.owner.0 == seat - 1)
                     .collect()
             } else {
-                game.players[seat - 1].graveyard.runs.iter().collect()
+                game.players[seat - 1]
+                    .graveyard
+                    .iter_top_to_bottom()
+                    .collect()
             };
             let cards: Vec<_> = groups
                 .into_iter()
@@ -604,7 +620,7 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             let other = if *seat == 1 { 1 } else { 0 };
             let view = game.seat_view(other);
             let count = view.players[seat - 1]
-                .revealed_opening_hand
+                .revealed_hand_cards
                 .as_ref()
                 .map(|v| v.len())
                 .unwrap_or(0);

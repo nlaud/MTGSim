@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, ContinuousEffectRecord, FormatConfig, Game, ObjectState, PlayerId, Qty,
-    SimpleCatalog, Step,
+    CardDef, CardType, ContinuousEffectRecord, EffectFilter, FormatConfig, Game, ObjectState,
+    PlayerId, Qty, SimpleCatalog, Step,
 };
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::filter::{Filter, TargetController};
@@ -176,7 +176,8 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-bear", PlayerId(0));
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     let group = game.battlefield.find(gid).unwrap().clone();
 
@@ -195,7 +196,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
             power: Value::Fixed(Qty::from(3)),
             toughness: Value::Fixed(Qty::from(3)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -214,7 +215,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
             power: Value::Fixed(Qty::from(4)),
             toughness: Value::Fixed(Qty::from(4)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -233,7 +234,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
             power: 2,
             toughness: 1,
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -253,7 +254,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::SwitchPt,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -268,7 +269,8 @@ fn test_same_layer_timestamp_order() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-bear", PlayerId(0));
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     let group = game.battlefield.find(gid).unwrap().clone();
 
@@ -283,7 +285,7 @@ fn test_same_layer_timestamp_order() {
             power: Value::Fixed(Qty::from(4)),
             toughness: Value::Fixed(Qty::from(4)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -298,7 +300,7 @@ fn test_same_layer_timestamp_order() {
             power: Value::Fixed(Qty::from(5)),
             toughness: Value::Fixed(Qty::from(5)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -319,7 +321,8 @@ fn test_layer_6_ability_removal_lose_all_abilities() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-chief", PlayerId(0));
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     let group = game.battlefield.find(gid).unwrap().clone();
 
@@ -334,7 +337,7 @@ fn test_layer_6_ability_removal_lose_all_abilities() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::LoseAllAbilities,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -349,7 +352,8 @@ fn test_static_anthem_dynamic_filter() {
 
     let b1_gid = game.gen_group_id();
     let b1_state = ObjectState::new_card("test-bear", PlayerId(0));
-    game.battlefield.insert(b1_state, Qty::ONE, false, b1_gid);
+    game.battlefield
+        .insert(b1_state, Qty::ONE, mtg_core::PilePin::Unpinned, b1_gid);
 
     let b1 = game.battlefield.find(b1_gid).unwrap().clone();
     assert_eq!(game.effective_power(&b1), Some(2));
@@ -357,8 +361,12 @@ fn test_static_anthem_dynamic_filter() {
 
     let anthem_gid = game.gen_group_id();
     let anthem_state = ObjectState::new_card("test-anthem", PlayerId(0));
-    game.battlefield
-        .insert(anthem_state, Qty::ONE, false, anthem_gid);
+    game.battlefield.insert(
+        anthem_state,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        anthem_gid,
+    );
 
     let b1 = game.battlefield.find(b1_gid).unwrap().clone();
     assert_eq!(game.effective_power(&b1), Some(3));
@@ -366,7 +374,8 @@ fn test_static_anthem_dynamic_filter() {
 
     let w_gid = game.gen_group_id();
     let w_state = ObjectState::new_card("test-wolf", PlayerId(0));
-    game.battlefield.insert(w_state, Qty::ONE, false, w_gid);
+    game.battlefield
+        .insert(w_state, Qty::ONE, mtg_core::PilePin::Unpinned, w_gid);
 
     let w = game.battlefield.find(w_gid).unwrap().clone();
     assert_eq!(game.effective_power(&w), Some(2));
@@ -388,13 +397,17 @@ fn test_static_other_creatures_pump() {
 
     let chief_gid = game.gen_group_id();
     let chief_state = ObjectState::new_card("test-chief", PlayerId(0));
-    game.battlefield
-        .insert(chief_state, Qty::ONE, false, chief_gid);
+    game.battlefield.insert(
+        chief_state,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        chief_gid,
+    );
 
     let bear_gid = game.gen_group_id();
     let bear_state = ObjectState::new_card("test-bear", PlayerId(0));
     game.battlefield
-        .insert(bear_state, Qty::ONE, false, bear_gid);
+        .insert(bear_state, Qty::ONE, mtg_core::PilePin::Unpinned, bear_gid);
 
     let chief = game.battlefield.find(chief_gid).unwrap().clone();
     let bear = game.battlefield.find(bear_gid).unwrap().clone();
@@ -412,8 +425,12 @@ fn test_static_condition_island_control() {
 
     let warrior_gid = game.gen_group_id();
     let warrior_state = ObjectState::new_card("test-water-warrior", PlayerId(0));
-    game.battlefield
-        .insert(warrior_state, Qty::ONE, false, warrior_gid);
+    game.battlefield.insert(
+        warrior_state,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        warrior_gid,
+    );
 
     let warrior = game.battlefield.find(warrior_gid).unwrap().clone();
 
@@ -422,8 +439,12 @@ fn test_static_condition_island_control() {
 
     let island_gid = game.gen_group_id();
     let island_state = ObjectState::new_card("test-island", PlayerId(0));
-    game.battlefield
-        .insert(island_state, Qty::ONE, false, island_gid);
+    game.battlefield.insert(
+        island_state,
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        island_gid,
+    );
 
     let warrior = game.battlefield.find(warrior_gid).unwrap().clone();
     assert_eq!(game.effective_power(&warrior), Some(3));
@@ -442,7 +463,8 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-bear", PlayerId(0));
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     let group = game.battlefield.find(gid).unwrap().clone();
 
@@ -459,7 +481,7 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::CantAttack,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -475,7 +497,7 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::CantBlock,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -487,7 +509,7 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::CantBeBlocked,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -503,7 +525,8 @@ fn test_cleanup_step_expires_until_end_of_turn() {
 
     let gid = game.gen_group_id();
     let state = ObjectState::new_card("test-bear", PlayerId(0));
-    game.battlefield.insert(state, Qty::ONE, false, gid);
+    game.battlefield
+        .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
 
     let eff_id = game.gen_effect_id();
     game.continuous_effects.push(ContinuousEffectRecord {
@@ -516,7 +539,7 @@ fn test_cleanup_step_expires_until_end_of_turn() {
             power: 3,
             toughness: 3,
         },
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     let group = game.battlefield.find_mut(gid).unwrap();
@@ -545,7 +568,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
     game.battlefield.insert(
         ObjectState::new_card("test-clay-idol", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         idol_id,
     );
 
@@ -560,7 +583,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
             power: 1,
             toughness: 1,
         },
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
 
@@ -572,7 +595,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
     let anim_pt_id = game.gen_effect_id();
@@ -586,7 +609,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
             power: Value::Fixed(Qty::from(1)),
             toughness: Value::Fixed(Qty::from(1)),
         },
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
 
@@ -602,7 +625,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
     game2.battlefield.insert(
         ObjectState::new_card("test-clay-idol", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         clay_id,
     );
 
@@ -614,7 +637,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Enchantment),
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
 
@@ -626,7 +649,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
 
@@ -645,7 +668,7 @@ fn test_rule_613_8a_ability_removal_existence_dependency() {
     game.battlefield.insert(
         ObjectState::new_card("test-chief", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         chief_id,
     );
 
@@ -653,7 +676,7 @@ fn test_rule_613_8a_ability_removal_existence_dependency() {
     game.battlefield.insert(
         ObjectState::new_card("test-bear", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         bear_id,
     );
 
@@ -665,7 +688,7 @@ fn test_rule_613_8a_ability_removal_existence_dependency() {
     game.battlefield.insert(
         ObjectState::new_card("test-humility", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         hum_id,
     );
 
@@ -685,7 +708,7 @@ fn test_rule_613_8b_dependency_loop_resolved_by_timestamp() {
     game.battlefield.insert(
         ObjectState::new_card("test-clay-idol", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         idol_id,
     );
 
@@ -697,7 +720,7 @@ fn test_rule_613_8b_dependency_loop_resolved_by_timestamp() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
 
@@ -709,7 +732,7 @@ fn test_rule_613_8b_dependency_loop_resolved_by_timestamp() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Artifact),
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
 
@@ -727,7 +750,7 @@ fn test_rule_613_4c_and_613_4d_switch_after_modify() {
     game.battlefield.insert(
         ObjectState::new_card("test-defender", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         def_id,
     );
 
@@ -742,7 +765,7 @@ fn test_rule_613_4c_and_613_4d_switch_after_modify() {
             power: 2,
             toughness: 0,
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -754,7 +777,7 @@ fn test_rule_613_4c_and_613_4d_switch_after_modify() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::SwitchPt,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -772,7 +795,7 @@ fn test_rule_613_layer_trace_order() {
     game.battlefield.insert(
         ObjectState::new_card("test-defender", PlayerId(0)),
         Qty::ONE,
-        false,
+        mtg_core::PilePin::Unpinned,
         def_id,
     );
 
@@ -787,7 +810,7 @@ fn test_rule_613_layer_trace_order() {
             power: 2,
             toughness: 0,
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -799,7 +822,7 @@ fn test_rule_613_layer_trace_order() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::SwitchPt,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -817,4 +840,56 @@ fn test_rule_613_layer_trace_order() {
     assert_eq!(trace[2].layer, mtg_ir::continuous::Layer::Pt7dSwitch);
     assert_eq!(trace[2].value_after, "4/3");
     assert_eq!(trace[2].effect_id, Some(eff_sw));
+}
+
+#[test]
+fn full_text_of_a_graveyard_card_is_traced_to_its_source_not_to_counters() {
+    let (mut game, catalog) = make_test_game();
+    let mut catalog = (*catalog).clone();
+    catalog.add(CardDef::from_face(
+        "test-shifter",
+        CardFace {
+            name: "Test Shifter".to_string(),
+            card_types: vec![CardType::Artifact, CardType::Creature],
+            power: Some(0),
+            toughness: Some(1),
+            abilities: vec![Ability::Static(StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: vec![ContinuousModification::FullTextOfTopGraveyardCreature],
+                condition: None,
+                replacement: None,
+            })],
+            ..Default::default()
+        },
+    ));
+    game.catalog = Arc::new(catalog);
+    let shifter = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-shifter", PlayerId(0)),
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        shifter,
+    );
+    let bear = game.gen_group_id();
+    game.players[0].graveyard.push_top(mtg_core::Group::new(
+        bear,
+        Qty::ONE,
+        ObjectState::new_card("test-bear", PlayerId(0)),
+    ));
+
+    let group = game.battlefield.find(shifter).unwrap().clone();
+    let chars = game.compute_characteristics(&group);
+    assert_eq!(chars.name, "Test Bear");
+    let text_steps: Vec<_> = chars
+        .trace
+        .iter()
+        .filter(|step| step.layer == mtg_ir::continuous::Layer::Text)
+        .collect();
+    assert!(!text_steps.is_empty());
+    assert!(
+        text_steps
+            .iter()
+            .all(|step| step.source_name.as_deref() != Some("Counters")),
+        "{text_steps:?}"
+    );
 }

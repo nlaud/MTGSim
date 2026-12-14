@@ -23,9 +23,13 @@ impl Game {
             .battlefield
             .groups
             .iter()
-            .chain(self.stack.runs.iter())
+            .chain(self.stack.iter_top_to_bottom())
             .chain(self.exile.groups.iter())
-            .chain(self.players.iter().flat_map(|p| p.graveyard.runs.iter()))
+            .chain(
+                self.players
+                    .iter()
+                    .flat_map(|p| p.graveyard.iter_top_to_bottom()),
+            )
             .flat_map(|g| {
                 std::iter::once(&g.state.kind).chain(g.state.merged.iter().map(|part| &part.kind))
             })
@@ -83,7 +87,11 @@ impl Game {
                 });
             }
         }
-        for group in self.players.iter().flat_map(|p| &p.graveyard.runs) {
+        for group in self
+            .players
+            .iter()
+            .flat_map(|p| p.graveyard.iter_top_to_bottom())
+        {
             let Some(def) = self.get_card_def(&group.state.kind) else {
                 continue;
             };
@@ -113,7 +121,7 @@ impl Game {
     ) -> Option<CardDef> {
         snapshot
             .and_then(|snap| self.get_card_def(&snap.state.kind))
-            .or_else(|| card_id.and_then(|id| self.catalog.get(id)))
+            .or_else(|| card_id.and_then(|id| self.catalog.peek(id)).cloned())
     }
 
     pub(crate) fn ability_source_look(
@@ -149,10 +157,10 @@ impl Game {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog
-                .get(id)
+                .peek(id)
                 .map(|def| def.active_face(state).name.clone())
-                .unwrap_or_else(|| self.object_name(state)),
-            _ => self.object_name(state),
+                .unwrap_or_else(|| self.public_object_name(state)),
+            _ => self.public_object_name(state),
         }
     }
 
@@ -233,10 +241,10 @@ impl Game {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog
-                .get(id)
+                .peek(id)
                 .map(|def| {
                     Self::spell_asker(
-                        &def,
+                        def,
                         def.active_face(state),
                         state.is_fused,
                         &state.chosen_modes,
@@ -248,7 +256,7 @@ impl Game {
                     self.snapshot_def(ab.source_snapshot.as_deref(), ab.source_card_id.as_deref());
                 let source_name = match self.ability_source_look(ab) {
                     Some((name, _)) => name,
-                    None => self.object_name(state),
+                    None => self.public_object_name(state),
                 };
                 let text = ab
                     .ability
@@ -300,11 +308,12 @@ fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<
         return None;
     };
     let room = face.rooms.get(room?)?;
-    if room.effects != trigger.effects {
+    let effects = room.effects.as_deref().unwrap_or_default();
+    if effects != trigger.effects.as_slice() {
         return None;
     }
     let words = if room.text.is_empty() {
-        describe_ability(&Ability::Spell(room.effects.clone()))
+        describe_ability(&Ability::Spell(effects.to_vec()))
     } else {
         room.text.clone()
     };
@@ -426,7 +435,6 @@ mod tests {
         Mode {
             description: description.to_string(),
             effects: Vec::new(),
-            targets: Vec::new(),
             costs: Vec::new(),
             pawprints: 0,
         }

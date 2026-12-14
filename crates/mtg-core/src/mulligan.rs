@@ -14,7 +14,7 @@ impl Game {
         let ObjectKind::Card(card_id) = &state.kind else {
             return None;
         };
-        let def = self.catalog.get(card_id)?;
+        let def = self.catalog.peek(card_id)?;
         def.face.abilities.iter().find_map(|ab| match ab {
             Ability::OpeningHand(oh) => Some(oh.clone()),
             _ => None,
@@ -56,7 +56,7 @@ impl Game {
     }
     pub(crate) fn redraw_opening_hand(&mut self, seat: usize) {
         let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
-        let library_runs = std::mem::take(&mut self.players[seat].library.runs);
+        let library_runs = self.players[seat].library.drain_top_to_bottom();
         let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
         let all = hand_groups
             .into_iter()
@@ -280,7 +280,8 @@ impl Game {
         for g in hand_groups {
             self.lki.record(g.id, g.state.clone(), ZoneId::Hand(seat));
             let new_gid = self.gen_group_id();
-            self.exile.insert(g.state, g.qty, false, new_gid);
+            self.exile
+                .insert(g.state, g.qty, crate::PilePin::Unpinned, new_gid);
         }
 
         self.draw_cards(seat, count);
@@ -329,7 +330,7 @@ impl Game {
                 "Card has no opening-hand action".to_string(),
             ));
         };
-        let name = self.object_name(&group.state);
+        let name = self.public_object_name(&group.state);
 
         match oh {
             OpeningHandAbility::BeginOnBattlefield => {
@@ -341,10 +342,12 @@ impl Game {
                 self.lki
                     .record(gid, split.state.clone(), ZoneId::Hand(seat));
                 split.state.summoning_sick = true;
-                split.state.timestamp = crate::object::Stamp(self.gen_timestamp());
+                let stamp = crate::object::Stamp(self.gen_timestamp());
                 let bf_gid = self.gen_group_id();
-                self.battlefield
-                    .insert(split.state, Qty::ONE, false, bf_gid);
+                self.battlefield.insert_group(
+                    Group::new(bf_gid, Qty::ONE, split.state).with_timestamp(stamp),
+                    crate::PilePin::Unpinned,
+                );
                 self.bump_characteristics_generation();
                 self.log_events.push(LogEvent::Note(format!(
                     "Seat {} begins the game with {name} on the battlefield",
@@ -359,9 +362,12 @@ impl Game {
                         .split_off(gid, &Qty::ONE, new_split_id)
                         .ok_or(DecisionError::ObjectNotFound(gid.0))?;
                     let pin_gid = self.gen_group_id();
-                    self.players[seat]
-                        .hand
-                        .insert(split.state, Qty::ONE, true, pin_gid);
+                    self.players[seat].hand.insert(
+                        split.state,
+                        Qty::ONE,
+                        crate::PilePin::Pinned,
+                        pin_gid,
+                    );
                     pin_gid
                 } else {
                     gid
@@ -383,6 +389,7 @@ impl Game {
                             optional: false,
                             intervening_if: None,
                             limit: None,
+                            functions_in: None,
                         },
                         one_shot: true,
                         until_end_of_turn: false,
@@ -419,13 +426,11 @@ impl Game {
                 let player = &self.players[seat];
                 if !player.lost && !player.declared_keep && !player.mulligan_pending {
                     let exile_cards = self.opening_hand_exile_and_draw_cards(seat);
-                    let req = DecisionRequest::Mulligan {
+                    return Some(DecisionRequest::Mulligan {
                         seat,
                         mulligan_count: player.mulligan_count,
                         exile_and_draw_cards: (!exile_cards.is_empty()).then_some(exile_cards),
-                    };
-                    self.pending_request = Some(req.clone());
-                    return Some(req);
+                    });
                 }
             }
 
@@ -453,13 +458,11 @@ impl Game {
                     .iter()
                     .map(|g| g.id)
                     .collect();
-                let req = DecisionRequest::LondonMulliganBottom {
+                return Some(DecisionRequest::LondonMulliganBottom {
                     seat,
                     count: owed,
                     cards,
-                };
-                self.pending_request = Some(req.clone());
-                return Some(req);
+                });
             }
         }
 
@@ -470,9 +473,7 @@ impl Game {
                 if cards.is_empty() {
                     self.players[seat].opening_hand_done = true;
                 } else {
-                    let req = DecisionRequest::OpeningHandActions { seat, cards };
-                    self.pending_request = Some(req.clone());
-                    return Some(req);
+                    return Some(DecisionRequest::OpeningHandActions { seat, cards });
                 }
             }
         }

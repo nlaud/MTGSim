@@ -15,8 +15,8 @@ impl Game {
         let mut extra = 0;
         for source in &self.battlefield.groups {
             let controller = self.effective_controller(source);
-            for ability in &self.abilities_in_play(source) {
-                let Ability::Static(sa) = ability else {
+            for entry in &self.compute_characteristics(source).abilities {
+                let Ability::Static(sa) = &entry.ability else {
                     continue;
                 };
                 for modification in &sa.modifications {
@@ -26,13 +26,19 @@ impl Game {
                     };
                     let copies = match group {
                         Some(g) => self.static_copies_on(g, &sa.filter, source, controller),
-                        None if self.state_matches_filter(state, &sa.filter, controller) => {
+                        None if self.state_matches_filter(
+                            state,
+                            &sa.filter,
+                            Some(source.id),
+                            controller,
+                        ) =>
+                        {
                             source.copies() as u32
                         }
                         None => 0,
                     };
                     if copies > 0 && self.trigger_cause_holds(cause, event, source.id, controller) {
-                        extra += copies;
+                        extra += copies.saturating_mul(entry.copies.max(1) as u32);
                     }
                 }
             }
@@ -74,7 +80,7 @@ impl Game {
                     _ => return false,
                 };
                 self.lki.get(object).is_some_and(|snapshot| {
-                    self.state_matches_filter(&snapshot.state, filter, controller)
+                    self.state_matches_filter(&snapshot.state, filter, Some(source), controller)
                 })
             }
         }

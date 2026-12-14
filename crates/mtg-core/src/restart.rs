@@ -1,5 +1,5 @@
 use crate::game::{Game, GameStage, LogEvent};
-use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
+use crate::object::{CommanderId, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replay::SeatDeck;
 use crate::resolution::ResolutionContext;
@@ -8,8 +8,16 @@ use mtg_ir::effect::Effect;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingRestart {
     pub controller: usize,
-    pub exempt: Vec<(String, usize, Option<usize>)>,
+    pub exempt: Vec<ExemptCard>,
     pub then_battlefield: bool,
+}
+
+/// A card the restart leaves in exile instead of shuffling it into its owner's new deck.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExemptCard {
+    pub card_id: String,
+    pub owner: usize,
+    pub commander: Option<CommanderId>,
 }
 
 impl Game {
@@ -17,7 +25,7 @@ impl Game {
         &mut self,
         eff: &Effect,
         controller: usize,
-        _context: &mut ResolutionContext,
+        context: &mut ResolutionContext,
     ) {
         let Effect::RestartGame {
             leave_in_exile,
@@ -32,9 +40,18 @@ impl Game {
                 let ObjectKind::Card(id) = &group.state.kind else {
                     continue;
                 };
-                if self.state_matches_filter(&group.state, filter, controller) {
+                if self.state_matches_filter(
+                    &group.state,
+                    filter,
+                    Some(context.source_permanent()),
+                    controller,
+                ) {
                     for _ in 0..group.qty.to_usize().unwrap_or(1) {
-                        exempt.push((id.clone(), group.state.owner.0, group.state.commander));
+                        exempt.push(ExemptCard {
+                            card_id: id.clone(),
+                            owner: group.state.owner.0,
+                            commander: group.state.commander,
+                        });
                     }
                 }
             }
@@ -62,13 +79,13 @@ impl Game {
             }
         };
         for player in &self.players {
-            for g in &player.library.runs {
+            for g in player.library.iter_top_to_bottom() {
                 count(&g.state, &g.qty);
             }
             for g in &player.hand.groups {
                 count(&g.state, &g.qty);
             }
-            for g in &player.graveyard.runs {
+            for g in player.graveyard.iter_top_to_bottom() {
                 count(&g.state, &g.qty);
             }
         }
@@ -81,7 +98,7 @@ impl Game {
         for g in &self.command.groups {
             count(&g.state, &g.qty);
         }
-        for g in &self.stack.runs {
+        for g in self.stack.iter_top_to_bottom() {
             count(&g.state, &g.qty);
         }
         for g in &self.outside_game.groups {
@@ -115,7 +132,7 @@ impl Game {
             let mut added = Vec::new();
             let mut rest = base;
             for id in owned_by_seat {
-                if self.catalog.get(id).is_some_and(|d| d.is_dungeon()) {
+                if self.catalog.peek(id).is_some_and(|d| d.is_dungeon()) {
                     continue;
                 }
                 if let Some(pos) = rest.iter().position(|b| b == id) {
@@ -126,9 +143,9 @@ impl Game {
             }
             let mut main = self.decks[seat].clone();
             main.extend(added);
-            for (id, owner, _) in &restart.exempt {
-                if *owner == seat
-                    && let Some(pos) = main.iter().position(|c| c == id)
+            for exempt in &restart.exempt {
+                if exempt.owner == seat
+                    && let Some(pos) = main.iter().position(|c| *c == exempt.card_id)
                 {
                     main.remove(pos);
                 }
@@ -153,13 +170,7 @@ impl Game {
         ) else {
             return;
         };
-        game.seed = self.seed;
-        game.decks = self.decks.clone();
-        game.sideboards = self.sideboards.clone();
-        game.decision_log = std::mem::take(&mut self.decision_log);
-        game.log_events = std::mem::take(&mut self.log_events);
-        game.log_events
-            .push(LogEvent::Note("The game is restarted".to_string()));
+        self.carry_replay_record_into(&mut game);
         game.starting_player = restart.controller;
         game.active_player = restart.controller;
         game.next_group_id = game.next_group_id.max(self.next_group_id);
@@ -176,7 +187,12 @@ impl Game {
         }
 
         let mut returning = Vec::new();
-        for (id, owner, commander) in &restart.exempt {
+        for ExemptCard {
+            card_id,
+            owner,
+            commander,
+        } in &restart.exempt
+        {
             if let Some(slot) = commander {
                 let doomed: Vec<GroupId> = game
                     .command
@@ -187,10 +203,12 @@ impl Game {
                     .collect();
                 game.command.groups.retain(|g| !doomed.contains(&g.id));
             }
-            let mut state = ObjectState::new_card(id.clone(), PlayerId(*owner));
+            let mut state = ObjectState::new_card(card_id.clone(), PlayerId(*owner));
             state.commander = *commander;
             let gid = game.gen_group_id();
-            let gid = game.exile.insert(state, Qty::ONE, true, gid);
+            let gid = game
+                .exile
+                .insert(state, Qty::ONE, crate::zone::PilePin::Pinned, gid);
             returning.push(gid);
         }
         if restart.then_battlefield {
@@ -200,12 +218,25 @@ impl Game {
         *self = game;
     }
 
+    /// Moves what a replay of the whole match needs into the restarted game: the first seed,
+    /// the decks, the decisions and the log.
+    fn carry_replay_record_into(&mut self, game: &mut Game) {
+        game.seed = self.seed;
+        game.decks = self.decks.clone();
+        game.sideboards = self.sideboards.clone();
+        game.decision_log = std::mem::take(&mut self.decision_log);
+        game.log_events = std::mem::take(&mut self.log_events);
+        game.log_events
+            .push(LogEvent::Note("The game is restarted".to_string()));
+    }
+
     pub(crate) fn put_restart_cards_onto_battlefield(&mut self) {
         let Some((controller, cards)) = self.restart_return.take() else {
             return;
         };
         for gid in cards {
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                under: None,
                 object: gid,
                 from: crate::zone::ZoneId::Exile,
                 to: crate::zone::ZoneId::Battlefield,

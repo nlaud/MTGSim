@@ -52,6 +52,7 @@ fn wombat(power: i32, keywords: Vec<KeywordId>, source: Option<&str>) -> TokenDe
         room: None,
         interchangeable_key: None,
         granter: None,
+        is_emblem: false,
     }
 }
 

@@ -1171,5 +1171,14 @@ When you unlock this door, you gain 1 life and draw a card.",
 Whenever Synthetic Rager attacks, the next spell you cast this turn costs {1} less to cast.",
             serde_json::json!({ "power": "3", "toughness": "2", "colors": ["R"], "color_identity": ["R"] }),
         ),
+        card(
+            607,
+            "Synthetic Scrapper",
+            "{0}",
+            "Creature - Goblin Rogue",
+            "Haste
+Whenever Synthetic Scrapper deals combat damage to a player, return target artifact that player controls to its owner's hand.",
+            serde_json::json!({ "power": "2", "toughness": "2", "colors": ["U"], "color_identity": ["U"] }),
+        ),
     ]
 }

@@ -8,7 +8,7 @@ import type { LayerTraceStep } from "./LayerTraceStep";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
-export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, abilities: Array<Ability>, trace: Array<LayerTraceStep>, endEffectCost?: ManaCost, 
+export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, abilities: Array<Ability>, trace: Array<LayerTraceStep>, endAuraEffectCost?: ManaCost, 
 /**
  * The name the permanent has now, when it is not the printed one.
  */

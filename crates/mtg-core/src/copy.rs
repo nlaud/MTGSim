@@ -1,9 +1,9 @@
 use crate::catalog::TokenDef;
-use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
+use crate::continuous::{ComputedCharacteristics, EffectFilter};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind};
-use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+use mtg_ir::continuous::ContinuousModification;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -37,7 +37,7 @@ impl FixedCopy {
 impl Game {
     pub(crate) fn static_copy_applies(&self, source: &Group, target: &Group) -> bool {
         let chars = self.compute_characteristics(source);
-        chars.abilities.iter().any(|ability| {
+        chars.iter_abilities().any(|ability| {
             let mtg_ir::Ability::Static(sa) = ability else {
                 return false;
             };
@@ -77,23 +77,17 @@ impl Game {
         if group.state.face_down {
             return None;
         }
-        if let Some(copied) = self.copy_effect_art(group_id) {
-            return Some(copied);
-        }
-        match &group.state.kind {
+        self.copied_art(group).or_else(|| match &group.state.kind {
             ObjectKind::Card(oracle_id) => Some(ArtSource::Card {
                 oracle_id: oracle_id.clone(),
                 face: group.state.current_face,
             }),
-            ObjectKind::Token(token) => Some(match &token.copy_art {
-                Some(art) => (**art).clone(),
-                None => ArtSource::Token(Box::new(token.clone())),
-            }),
+            ObjectKind::Token(token) => Some(ArtSource::Token(Box::new(token.clone()))),
             ObjectKind::Ability(_) => None,
-        }
+        })
     }
 
-    pub fn displayed_copy_art(&self, group: &crate::object::Group) -> Option<ArtSource> {
+    pub fn copied_art(&self, group: &crate::object::Group) -> Option<ArtSource> {
         if group.state.face_down {
             return None;
         }
@@ -115,7 +109,10 @@ impl Game {
             .continuous_effects
             .iter()
             .filter(|rec| rec.modification.layer() == mtg_ir::Layer::Copy)
-            .filter(|rec| rec.filter.is_none() && group.state.applied_effects.contains(&rec.id))
+            .filter(|rec| {
+                matches!(rec.filter, EffectFilter::AppliedObjects)
+                    && group.state.applied_effects.contains(&rec.id)
+            })
             .max_by_key(|rec| rec.timestamp)
             .map(|rec| {
                 let art = self.copy_art.iter().find(|(id, _)| *id == rec.id);
@@ -123,7 +120,7 @@ impl Game {
             });
         let from_static = self
             .static_copy_sources(group)
-            .map(|(source, copy)| (source.state.timestamp.0, copy.art.clone()));
+            .map(|(source, copy)| (source.timestamps.object.0, copy.art.clone()));
         from_static
             .chain(from_effect)
             .max_by_key(|(timestamp, _)| *timestamp)
@@ -137,9 +134,14 @@ impl Game {
         let ObjectKind::Card(oracle_id) = &state.kind else {
             return None;
         };
-        let def = self.catalog.get(oracle_id)?;
+        let def = self.catalog.peek(oracle_id)?;
         let make = |face_state: &crate::object::ObjectState| {
             let chars = ComputedCharacteristics::from_base(face_state, self.catalog.as_ref());
+            let abilities = chars
+                .abilities
+                .into_iter()
+                .map(|entry| entry.ability)
+                .collect();
             TokenDef {
                 name: chars.name,
                 card_types: chars.card_types,
@@ -149,7 +151,7 @@ impl Game {
                 power: chars.power,
                 toughness: chars.toughness,
                 keywords: chars.keywords,
-                abilities: chars.abilities,
+                abilities,
                 mana_cost: def.active_face(face_state).mana_cost.clone(),
                 source: Some(oracle_id.clone()),
                 copy_art: Some(Box::new(ArtSource::Card {
@@ -161,6 +163,7 @@ impl Game {
                 granter: None,
                 back: None,
                 room: None,
+                is_emblem: false,
             }
         };
         let double_faced = def.layout == mtg_ir::CardLayout::Transform && def.faces.len() >= 2;
@@ -188,25 +191,42 @@ impl Game {
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
         let group = self.battlefield.find(group_id)?;
         let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
-        let mut effects: Vec<ContinuousEffectRecord> = self
+        struct CopyStep {
+            timestamp: u64,
+            source: GroupId,
+            controller: usize,
+            modification: ContinuousModification,
+            filter: Option<mtg_ir::Filter>,
+        }
+        let mut effects: Vec<CopyStep> = self
             .continuous_effects
             .iter()
             .filter(|rec| rec.modification.layer() == mtg_ir::Layer::Copy)
-            .filter(|rec| rec.filter.is_some() || group.state.applied_effects.contains(&rec.id))
-            .cloned()
+            .filter(|rec| match &rec.filter {
+                EffectFilter::Matching(_) => true,
+                EffectFilter::AppliedObjects => group.state.applied_effects.contains(&rec.id),
+            })
+            .map(|rec| CopyStep {
+                timestamp: rec.timestamp,
+                source: rec.source,
+                controller: rec.controller,
+                modification: rec.modification.clone(),
+                filter: match &rec.filter {
+                    EffectFilter::Matching(f) => Some(f.clone()),
+                    EffectFilter::AppliedObjects => None,
+                },
+            })
             .collect();
-        effects.extend(self.static_copy_sources(group).map(|(source, copy)| {
-            ContinuousEffectRecord {
-                id: EffectId(0),
-                timestamp: source.state.timestamp.0,
-                source: source.id,
-                controller: self.effective_controller(source),
-                duration: EffectDuration::WhileSourceOnBattlefield,
-                modification: copy.modification(),
-                filter: None,
-                condition: None,
-            }
-        }));
+        effects.extend(
+            self.static_copy_sources(group)
+                .map(|(source, copy)| CopyStep {
+                    timestamp: source.timestamps.object.0,
+                    source: source.id,
+                    controller: self.effective_controller(source),
+                    modification: copy.modification(),
+                    filter: None,
+                }),
+        );
         if group.state.face_down {
             effects.retain(|rec| !matches!(rec.modification, ContinuousModification::Copy { .. }));
         }
@@ -242,7 +262,7 @@ impl Game {
             ObjectKind::Card(_) if group.state.melded.is_some() => None,
             ObjectKind::Card(card_id) => self
                 .catalog
-                .get(card_id)
+                .peek(card_id)
                 .and_then(|c| c.active_face(&group.state).mana_cost.clone()),
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,
@@ -250,9 +270,17 @@ impl Game {
         let granter = chars
             .abilities
             .iter()
-            .zip(&chars.ability_granters)
-            .find_map(|(a, g)| g.filter(|_| crate::granter::names_granter(a)))
+            .find_map(|entry| {
+                entry
+                    .granter
+                    .filter(|_| crate::granter::needs_granter(&entry.ability))
+            })
             .map(|g| g.0);
+        let abilities = chars
+            .abilities
+            .into_iter()
+            .map(|entry| entry.ability)
+            .collect();
         Some(mtg_ir::CopiableValues {
             granter,
             name: chars.name,
@@ -263,7 +291,7 @@ impl Game {
             power: chars.power,
             toughness: chars.toughness,
             keywords: chars.keywords,
-            abilities: chars.abilities,
+            abilities,
             mana_cost,
             enchant: chars.enchant,
             interchangeable_key: chars.interchangeable_key,

@@ -42,10 +42,26 @@ async fn test_identical_game_records_for_1_and_8_threads() {
         commander_table: Vec::new(),
         companion_table: Vec::new(),
         entrants: EntrantSchedule::Pool(vec![
-            Entrant::new(0, Arc::new(|| Box::new(RandomBot::new())), "random_green_0"),
-            Entrant::new(1, Arc::new(|| Box::new(RandomBot::new())), "random_red_0"),
-            Entrant::new(0, Arc::new(|| Box::new(RandomBot::new())), "random_green_1"),
-            Entrant::new(1, Arc::new(|| Box::new(RandomBot::new())), "random_red_1"),
+            Entrant::new(
+                0,
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
+                "random_green_0",
+            ),
+            Entrant::new(
+                1,
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
+                "random_red_0",
+            ),
+            Entrant::new(
+                0,
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
+                "random_green_1",
+            ),
+            Entrant::new(
+                1,
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
+                "random_red_1",
+            ),
         ]),
     };
 
@@ -84,10 +100,10 @@ async fn test_identical_game_records_for_1_and_8_threads() {
 #[test]
 fn test_schedule_4_entrants_2_seats_all_6_pairs() {
     let pool = vec![
-        Entrant::new(0, Arc::new(|| Box::new(RandomBot::new())), "e0"),
-        Entrant::new(1, Arc::new(|| Box::new(RandomBot::new())), "e1"),
-        Entrant::new(0, Arc::new(|| Box::new(RandomBot::new())), "e2"),
-        Entrant::new(1, Arc::new(|| Box::new(RandomBot::new())), "e3"),
+        Entrant::new(0, Arc::new(|| Ok(Box::new(RandomBot::new()))), "e0"),
+        Entrant::new(1, Arc::new(|| Ok(Box::new(RandomBot::new()))), "e1"),
+        Entrant::new(0, Arc::new(|| Ok(Box::new(RandomBot::new()))), "e2"),
+        Entrant::new(1, Arc::new(|| Ok(Box::new(RandomBot::new()))), "e3"),
     ];
     let schedule = build_entrant_schedule(&EntrantSchedule::Pool(pool), 2);
     assert_eq!(schedule.len(), 12);
@@ -115,7 +131,7 @@ fn test_schedule_5_entrants_3_seats_all_10_pods() {
         .map(|i| {
             Entrant::new(
                 i % 2,
-                Arc::new(|| Box::new(RandomBot::new())),
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
                 format!("e{i}"),
             )
         })
@@ -148,7 +164,7 @@ fn test_schedule_seat_counts_balance() {
         .map(|i| {
             Entrant::new(
                 i % 2,
-                Arc::new(|| Box::new(RandomBot::new())),
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
                 format!("e{i}"),
             )
         })
@@ -179,7 +195,7 @@ fn test_schedule_seat_counts_balance() {
         .map(|i| {
             Entrant::new(
                 i % 2,
-                Arc::new(|| Box::new(RandomBot::new())),
+                Arc::new(|| Ok(Box::new(RandomBot::new()))),
                 format!("e{i}"),
             )
         })
@@ -237,7 +253,7 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
             .map(|i| {
                 Entrant::new(
                     i % 2,
-                    Arc::new(|| Box::new(RandomBot::new())),
+                    Arc::new(|| Ok(Box::new(RandomBot::new()))),
                     format!("bot_{i}"),
                 )
             })
@@ -285,14 +301,9 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
     println!("Successfully ran 300 random games across 2, 3, and 4 seats with 0 engine errors!");
 }
 
-#[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
+#[ignore = "Slow; run in release with --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
-    if !common::slow_tests_enabled(
-        "test_2000_random_games_across_2_3_4_seats_with_no_engine_errors",
-    ) {
-        return;
-    }
     let ctx = setup_test_environment().await;
     write_green_and_red_decks(&ctx);
 
@@ -321,7 +332,7 @@ async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
             .map(|i| {
                 Entrant::new(
                     i % 2,
-                    Arc::new(|| Box::new(RandomBot::new())),
+                    Arc::new(|| Ok(Box::new(RandomBot::new()))),
                     format!("bot_{i}"),
                 )
             })
@@ -367,4 +378,46 @@ async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
 
     assert_eq!(total_run, 2000, "Must have run 2,000 total games");
     println!("Successfully ran 2,000 random games across 2, 3, and 4 seats with 0 engine errors!");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_that_cannot_start_records_an_error_for_its_game() {
+    let ctx = setup_test_environment().await;
+    write_green_and_red_decks(&ctx);
+    let green = load_deck("synthetic-green", &ctx.data_dir, &ctx.db).expect("green");
+    let catalog = build_catalog_for_decks(&ctx.db, std::slice::from_ref(&green)).expect("catalog");
+
+    let spec = BatchSpec {
+        games: 2,
+        run_seed: 7,
+        threads: Some(1),
+        config: FormatConfig::default(),
+        caps: GameCaps::default(),
+        catalog,
+        deck_table: vec![green.cards],
+        commander_table: Vec::new(),
+        companion_table: Vec::new(),
+        entrants: EntrantSchedule::Fixed(vec![
+            Entrant::new(0, Arc::new(|| Ok(Box::new(RandomBot::new()))), "random"),
+            Entrant::new(
+                0,
+                Arc::new(|| Err(std::io::Error::other("no such program"))),
+                "missing",
+            ),
+        ]),
+    };
+
+    let mut records = Vec::new();
+    run_batch(spec, |r| records.push(r));
+
+    assert_eq!(records.len(), 2);
+    for record in records {
+        assert_eq!(
+            record.engine_error.as_deref(),
+            Some("cannot start bot 'missing': no such program")
+        );
+        assert!(record.decision_list.is_empty());
+        let bots: Vec<&str> = record.seats.iter().map(|s| s.bot.as_str()).collect();
+        assert_eq!(bots, ["random", "missing"]);
+    }
 }

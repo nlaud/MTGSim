@@ -36,7 +36,7 @@ pub(crate) fn parse_pump_and_keywords(
                 stream.next();
                 continue;
             }
-            if let Some(Token::Pt(p, t)) = stream.peek_token() {
+            if let Some(Token::PtModifier(p, t)) = stream.peek_token() {
                 power_mod = *p;
                 toughness_mod = *t;
                 stream.next();

@@ -3,7 +3,7 @@ use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
 use crate::replacement::collect_active_replacement_effects;
-use crate::resolution::ResolutionContext;
+use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use mtg_ir::effect::{CoinSide, Effect};
 use mtg_ir::replacement::ReplacementKind;
 
@@ -36,13 +36,13 @@ impl Game {
             return;
         }
         let asker = self.stack_group_asker(context.source);
-        context.pending_coin_flip = Some(PendingCoinFlip {
+        context.pending = Some(PendingResolutionChoice::CoinFlip(PendingCoinFlip {
             flipper,
             on_win: on_win.to_vec(),
             on_lose: on_lose.to_vec(),
             on_heads: on_heads.to_vec(),
             on_tails: on_tails.to_vec(),
-        });
+        }));
         self.pending_request = Some(DecisionRequest::CallCoinFlip {
             seat: flipper,
             source_name: asker.source_name,
@@ -64,7 +64,7 @@ impl Game {
                 "No resolution is waiting for a coin flip".to_string(),
             ));
         };
-        let Some(pending) = res.context.pending_coin_flip.take() else {
+        let Some(pending) = res.context.take_coin_flip() else {
             self.pending_resolution = Some(res);
             return Err(DecisionError::InvalidDecision(
                 "No coin flip is pending".to_string(),
@@ -100,11 +100,7 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
-        let mut result = if self.rng.next_roll(2) == 0 {
-            CoinSide::Heads
-        } else {
-            CoinSide::Tails
-        };
+        let mut result = self.rng.flip_coin();
         let mut forced_win = false;
 
         let active = collect_active_replacement_effects(self, None);

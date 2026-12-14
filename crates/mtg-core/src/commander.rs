@@ -1,7 +1,8 @@
 use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
-use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
+use crate::mana_by_hand::Payment;
+use crate::object::{CommanderId, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
@@ -13,14 +14,25 @@ pub struct PendingCommandZone {
     pub seat: usize,
     pub object: GroupId,
     pub event: Option<PendingEvent>,
-    pub draw_remaining: Option<usize>,
+    pub interrupted_draw: Option<crate::draw::InterruptedDraw>,
+}
+
+struct CommanderLeaving {
+    owner: usize,
+    commander: CommanderId,
+}
+
+pub(crate) struct CommanderInLibrary {
+    pub cards_above: usize,
+    pub group: GroupId,
+    pub card_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct CommanderView {
-    pub commander: usize,
+    pub commander: CommanderId,
     pub owner: usize,
     pub card_id: String,
     pub cast_count: u32,
@@ -54,9 +66,9 @@ impl Game {
                 .flatten();
 
             let mut state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
-            state.commander = Some(index);
+            state.commander = Some(CommanderId(index));
 
-            let def_opt = self.catalog.get(&card_id);
+            let def_opt = self.catalog.peek(&card_id);
             let mut identity = def_opt
                 .as_ref()
                 .map(|d| d.color_identity())
@@ -94,7 +106,8 @@ impl Game {
             }
 
             let gid = self.gen_group_id();
-            self.command.insert(state, Qty::ONE, false, gid);
+            self.command
+                .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
         }
     }
 
@@ -178,7 +191,7 @@ impl Game {
             self.outside_game.insert(
                 ObjectState::new_card(card_id, PlayerId(seat)),
                 Qty::ONE,
-                false,
+                crate::PilePin::Unpinned,
                 gid,
             );
         }
@@ -228,13 +241,13 @@ impl Game {
             .iter()
             .chain(self.command.groups.iter())
             .chain(self.exile.groups.iter())
-            .chain(self.stack.runs.iter())
+            .chain(self.stack.iter_top_to_bottom())
             .chain(self.players.iter().flat_map(|p| {
                 p.hand
                     .groups
                     .iter()
-                    .chain(p.graveyard.runs.iter())
-                    .chain(p.library.runs.iter())
+                    .chain(p.graveyard.iter_top_to_bottom())
+                    .chain(p.library.iter_top_to_bottom())
             }))
             .any(|g| {
                 g.state.owner == owner
@@ -248,7 +261,7 @@ impl Game {
         };
         let card_cols = self
             .catalog
-            .get(card_id)
+            .peek(card_id)
             .map(|d| d.color_identity())
             .unwrap_or_default();
         card_cols.iter().all(|c| cmd_cols.contains(c))
@@ -269,7 +282,7 @@ impl Game {
                 crate::turn::Step::PreCombatMain | crate::turn::Step::PostCombatMain
             )
             && seat == self.active_player
-            && self.stack.runs.is_empty()
+            && self.stack.is_empty()
             && self.can_afford(seat, &Self::companion_cost())
     }
 
@@ -277,7 +290,7 @@ impl Game {
         &mut self,
         seat: usize,
         group_id: GroupId,
-    ) -> Result<bool, DecisionError> {
+    ) -> Result<Payment, DecisionError> {
         let card_id_check = self
             .outside_game
             .find(group_id)
@@ -293,8 +306,8 @@ impl Game {
             ));
         }
         let action = Decision::TakeCompanion { group_id };
-        if !self.pay_for_action(seat, &Self::companion_cost(), action)? {
-            return Ok(false);
+        if self.pay_for_action(seat, &Self::companion_cost(), action)? == Payment::ByHand {
+            return Ok(Payment::ByHand);
         }
         let Some(pos) = self
             .outside_game
@@ -313,19 +326,19 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.players[seat]
             .hand
-            .insert(group.state, group.qty, false, new_gid);
+            .insert(group.state, group.qty, crate::PilePin::Unpinned, new_gid);
         self.log_events.push(LogEvent::Note(format!(
             "Seat {} pays {{3}} and puts their companion {name} into their hand",
             seat + 1
         )));
-        Ok(true)
+        Ok(Payment::Paid)
     }
 
-    pub fn commander_tax(&self, commander: usize) -> u32 {
+    pub fn commander_tax(&self, commander: CommanderId) -> u32 {
         let Some(rules) = &self.config.commander else {
             return 0;
         };
-        let casts = self.commander_casts.get(commander).copied().unwrap_or(0);
+        let casts = self.commander_casts.get(commander.0).copied().unwrap_or(0);
         let per_cast = rules.tax_per_cast.to_i64().unwrap_or(0).max(0) as u32;
         per_cast.saturating_mul(casts)
     }
@@ -343,9 +356,14 @@ impl Game {
         }
     }
 
-    pub(crate) fn record_commander_cast(&mut self, seat: usize, commander: usize, card_id: &str) {
+    pub(crate) fn record_commander_cast(
+        &mut self,
+        seat: usize,
+        commander: CommanderId,
+        card_id: &str,
+    ) {
         let tax = self.commander_tax(commander);
-        if let Some(casts) = self.commander_casts.get_mut(commander) {
+        if let Some(casts) = self.commander_casts.get_mut(commander.0) {
             *casts += 1;
         }
         if tax > 0 {
@@ -367,7 +385,7 @@ impl Game {
         for commander in commanders {
             if let Some(slot) = self
                 .commander_damage
-                .get_mut(commander)
+                .get_mut(commander.0)
                 .and_then(|row| row.get_mut(player))
             {
                 *slot += amount;
@@ -395,7 +413,7 @@ impl Game {
         losers
     }
 
-    pub(crate) fn commander_zone_request(&mut self) -> Option<DecisionRequest> {
+    pub(crate) fn ask_command_zone_for_moved_commander(&mut self) -> bool {
         let player_count = self.players.len();
         self.commander_declined.retain(|gid| {
             self.exile.find(*gid).is_some()
@@ -411,8 +429,7 @@ impl Game {
             }
             let in_graveyard = self.players[seat]
                 .graveyard
-                .runs
-                .iter()
+                .iter_top_to_bottom()
                 .filter(|g| g.state.owner.0 == seat)
                 .map(|g| (g, ZoneId::Graveyard(seat)));
             let in_exile = self
@@ -421,27 +438,27 @@ impl Game {
                 .iter()
                 .filter(|g| g.state.owner.0 == seat && !g.state.on_an_adventure)
                 .map(|g| (g, ZoneId::Exile));
-            let found = in_graveyard.chain(in_exile).find(|(g, _)| {
-                g.state.commander.is_some() && !self.commander_declined.contains(&g.id)
+            let found = in_graveyard.chain(in_exile).find_map(|(g, zone)| {
+                let commander = g.state.commander?;
+                (!self.commander_declined.contains(&g.id)).then_some((g.id, zone, commander))
             });
-            if let Some((group, zone)) = found {
-                let object = group.id;
-                let commander = group.state.commander.unwrap_or(0);
+            if let Some((object, zone, commander)) = found {
                 self.pending_command_zone = Some(PendingCommandZone {
                     seat,
                     object,
                     event: None,
-                    draw_remaining: None,
+                    interrupted_draw: None,
                 });
-                return Some(DecisionRequest::ChooseCommandZone {
+                self.pending_request = Some(DecisionRequest::ChooseCommandZone {
                     seat,
                     object,
                     commander,
                     zone,
                 });
+                return true;
             }
         }
-        None
+        false
     }
 
     fn commander_going_to_hand_or_library(
@@ -449,7 +466,7 @@ impl Game {
         object: GroupId,
         from: ZoneId,
         to: ZoneId,
-    ) -> Option<(usize, usize)> {
+    ) -> Option<CommanderLeaving> {
         let (ZoneId::Hand(owner) | ZoneId::Library(owner)) = to else {
             return None;
         };
@@ -464,7 +481,7 @@ impl Game {
         }?;
         let commander = state.commander_id()?;
         let is_card = !state.merged.is_empty() || !matches!(state.kind, ObjectKind::Token(_));
-        (state.owner.0 == owner && is_card).then_some((owner, commander))
+        (state.owner.0 == owner && is_card).then_some(CommanderLeaving { owner, commander })
     }
 
     pub(crate) fn intercept_commander_zone_change(
@@ -478,7 +495,9 @@ impl Game {
             return Some(event);
         };
         let (object, from, to) = (*object, *from, *to);
-        let Some((seat, _)) = self.commander_going_to_hand_or_library(object, from, to) else {
+        let Some(CommanderLeaving { owner: seat, .. }) =
+            self.commander_going_to_hand_or_library(object, from, to)
+        else {
             return Some(event);
         };
         if self.players[seat].lost {
@@ -488,7 +507,7 @@ impl Game {
             seat,
             object,
             event: Some(event),
-            draw_remaining: None,
+            interrupted_draw: None,
         };
         if self.pending_command_zone.is_some() {
             self.queued_command_zone.push(question);
@@ -505,7 +524,10 @@ impl Game {
         else {
             return;
         };
-        let Some((seat, commander)) = self.commander_going_to_hand_or_library(object, from, to)
+        let Some(CommanderLeaving {
+            owner: seat,
+            commander,
+        }) = self.commander_going_to_hand_or_library(object, from, to)
         else {
             return;
         };
@@ -563,7 +585,7 @@ impl Game {
         self.pending_request = None;
         let name = self
             .commander_slots()
-            .get(commander)
+            .get(commander.0)
             .map(|(_, id)| self.card_name(id))
             .unwrap_or_default();
         match pending.event {
@@ -572,6 +594,7 @@ impl Game {
                 from,
                 to,
                 qty,
+                ..
             }) => {
                 if move_it
                     && from == ZoneId::Battlefield
@@ -588,7 +611,8 @@ impl Game {
                     if move_it {
                         self.log_commander_to_command_zone(pending.seat, &name);
                     }
-                    self.execute_final_event_inner(PendingEvent::ZoneChange {
+                    self.execute_event_after_command_zone_choice(PendingEvent::ZoneChange {
+                        under: None,
                         object,
                         from,
                         to,
@@ -596,11 +620,12 @@ impl Game {
                     });
                 }
             }
-            Some(other) => self.execute_final_event_inner(other),
+            Some(other) => self.execute_event_after_command_zone_choice(other),
             None => {
                 if move_it {
                     self.log_commander_to_command_zone(pending.seat, &name);
                     self.apply_and_execute_event(PendingEvent::ZoneChange {
+                        under: None,
                         object: pending.object,
                         from: self.zone_of_object(pending.object),
                         to: ZoneId::Command,
@@ -611,9 +636,8 @@ impl Game {
                 }
             }
         }
-        if let Some(remaining) = pending.draw_remaining {
-            self.note_drawn(pending.seat, Vec::new(), 1);
-            self.raw_draw_cards(pending.seat, remaining);
+        if let Some(draw) = pending.interrupted_draw {
+            self.finish_interrupted_draw(pending.seat, draw);
         }
         self.resume_after_command_zone();
         Ok(())
@@ -653,19 +677,23 @@ impl Game {
             match top_to {
                 ZoneId::Command => {
                     let gid = self.gen_group_id();
-                    Some(self.command.insert(group.state, group.qty, false, gid))
+                    Some(
+                        self.command
+                            .insert(group.state, group.qty, crate::PilePin::Unpinned, gid),
+                    )
                 }
                 ZoneId::Hand(s) => {
                     let gid = self.gen_group_id();
-                    Some(
-                        self.players[s]
-                            .hand
-                            .insert(group.state, group.qty, false, gid),
-                    )
+                    Some(self.players[s].hand.insert(
+                        group.state,
+                        group.qty,
+                        crate::PilePin::Unpinned,
+                        gid,
+                    ))
                 }
                 ZoneId::Library(s) => {
                     self.players[s].library.push_top(group);
-                    self.players[s].library.runs.first().map(|r| r.id)
+                    self.players[s].library.top().map(|r| r.id)
                 }
                 _ => None,
             }
@@ -707,18 +735,22 @@ impl Game {
         &self,
         seat: usize,
         count: usize,
-    ) -> Option<(usize, GroupId)> {
+    ) -> Option<CommanderInLibrary> {
         self.config.commander.as_ref()?;
         let mut above = 0usize;
-        for run in &self.players[seat].library.runs {
+        for run in self.players[seat].library.iter_top_to_bottom() {
             if above >= count {
                 break;
             }
             if run.state.commander.is_some()
                 && run.state.owner.0 == seat
-                && !matches!(run.state.kind, ObjectKind::Token(_))
+                && let ObjectKind::Card(card_id) = &run.state.kind
             {
-                return Some((above, run.id));
+                return Some(CommanderInLibrary {
+                    cards_above: above,
+                    group: run.id,
+                    card_id: card_id.clone(),
+                });
             }
             above = above.saturating_add(run.qty.to_usize().unwrap_or(usize::MAX));
         }
@@ -758,36 +790,36 @@ impl Game {
             .command
             .groups
             .iter()
-            .chain(self.stack.runs.iter())
+            .chain(self.stack.iter_top_to_bottom())
             .chain(self.exile.groups.iter())
             .chain(zones.hand.groups.iter())
-            .chain(zones.graveyard.runs.iter())
-            .chain(zones.library.runs.iter());
-        self.battlefield
+            .chain(zones.graveyard.iter_top_to_bottom())
+            .chain(zones.library.iter_top_to_bottom());
+        let on_battlefield = self
+            .battlefield
             .groups
             .iter()
-            .map(|g| (g, true))
-            .chain(elsewhere.map(|g| (g, false)))
-            .filter(|(g, _)| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
-            .map(|(g, on_battlefield)| {
-                self.commander_group_property(g, on_battlefield, prop.clone())
-            })
+            .filter(|g| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
+            .map(|g| self.commander_property_of(g, prop.clone()));
+        let off_battlefield = elsewhere
+            .filter(|g| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
+            .map(|g| self.commander_property_off_battlefield(g, prop.clone()));
+        on_battlefield
+            .chain(off_battlefield)
             .max()
             .map_or(Qty::ZERO, Qty::from)
     }
 
-    fn commander_group_property(
+    fn commander_property_off_battlefield(
         &self,
         group: &crate::object::Group,
-        on_battlefield: bool,
         prop: mtg_ir::obj_ref::ObjProperty,
     ) -> i64 {
         use mtg_ir::obj_ref::ObjProperty;
-        let chars = self.compute_characteristics(group);
-        let defined = if on_battlefield {
-            None
-        } else {
-            chars.abilities.iter().find_map(|ability| match ability {
+        let defined_pt = self
+            .compute_characteristics(group)
+            .iter_abilities()
+            .find_map(|ability| match ability {
                 mtg_ir::ability::Ability::Static(sa) => {
                     sa.modifications.iter().find_map(|m| match m {
                         mtg_ir::continuous::ContinuousModification::SetPtCda {
@@ -798,18 +830,29 @@ impl Game {
                     })
                 }
                 _ => None,
-            })
-        };
+            });
         let owner = group.state.owner.0;
+        match (prop, defined_pt) {
+            (ObjProperty::Power, Some((power, _))) => {
+                self.eval_board_value(&power, owner, group.id)
+            }
+            (ObjProperty::Toughness, Some((_, toughness))) => {
+                self.eval_board_value(&toughness, owner, group.id)
+            }
+            (prop, _) => self.commander_property_of(group, prop),
+        }
+    }
+
+    fn commander_property_of(
+        &self,
+        group: &crate::object::Group,
+        prop: mtg_ir::obj_ref::ObjProperty,
+    ) -> i64 {
+        use mtg_ir::obj_ref::ObjProperty;
+        let chars = self.compute_characteristics(group);
         match prop {
-            ObjProperty::Power => match defined {
-                Some((power, _)) => self.eval_board_value(&power, owner, group.id),
-                None => i64::from(chars.power.unwrap_or(0)),
-            },
-            ObjProperty::Toughness => match defined {
-                Some((_, toughness)) => self.eval_board_value(&toughness, owner, group.id),
-                None => i64::from(chars.toughness.unwrap_or(0)),
-            },
+            ObjProperty::Power => i64::from(chars.power.unwrap_or(0)),
+            ObjProperty::Toughness => i64::from(chars.toughness.unwrap_or(0)),
             ObjProperty::ManaValue => i64::from(chars.mana_value),
             other => self.get_object_property(&group.state, other),
         }
@@ -819,17 +862,20 @@ impl Game {
         self.commander_slots()
             .into_iter()
             .enumerate()
-            .map(|(index, (owner, card_id))| CommanderView {
-                commander: index,
-                owner,
-                card_id,
-                cast_count: self.commander_casts.get(index).copied().unwrap_or(0),
-                tax: Qty::from(i64::from(self.commander_tax(index))),
-                damage_taken: self
-                    .commander_damage
-                    .get(index)
-                    .cloned()
-                    .unwrap_or_default(),
+            .map(|(index, (owner, card_id))| {
+                let commander = CommanderId(index);
+                CommanderView {
+                    commander,
+                    owner,
+                    card_id,
+                    cast_count: self.commander_casts.get(index).copied().unwrap_or(0),
+                    tax: Qty::from(i64::from(self.commander_tax(commander))),
+                    damage_taken: self
+                        .commander_damage
+                        .get(index)
+                        .cloned()
+                        .unwrap_or_default(),
+                }
             })
             .collect()
     }
@@ -851,7 +897,7 @@ impl Game {
                 "Cannot take the companion right now".to_string(),
             ));
         }
-        if self.take_companion(seat, group_id)? {
+        if self.take_companion(seat, group_id)? == Payment::Paid {
             self.decision_log.push(Decision::TakeCompanion { group_id });
         }
         Ok(())

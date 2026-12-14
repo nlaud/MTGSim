@@ -1,6 +1,8 @@
 use crate::qty::Qty;
+use mtg_ir::CoinSide;
 use num_bigint::BigUint;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 pub struct SplitMix64(u64);
 
@@ -21,11 +23,26 @@ impl SplitMix64 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rng {
     s: [u64; 4],
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    script: Vec<u32>,
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    scripted_coins: VecDeque<CoinSide>,
+    #[serde(default, skip_serializing_if = "VecDeque::is_empty")]
+    scripted_faces: VecDeque<u32>,
 }
 
+/// A result a test fixes for the next coin flip or die roll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptedResult {
+    Coin(CoinSide),
+    Face(u32),
+}
+
+const SEATING_STREAM: u64 = 0x5ea7;
+
 impl Rng {
+    pub fn seating_from_game_seed(seed: u64) -> Self {
+        Self::seed_from_u64(seed.rotate_left(32) ^ SEATING_STREAM)
+    }
+
     pub fn seed_from_u64(seed: u64) -> Self {
         let mut sm = SplitMix64::new(seed);
         let mut s = [0u64; 4];
@@ -37,7 +54,8 @@ impl Rng {
         }
         Self {
             s,
-            script: Vec::new(),
+            scripted_coins: VecDeque::new(),
+            scripted_faces: VecDeque::new(),
         }
     }
 
@@ -56,16 +74,33 @@ impl Rng {
         result
     }
 
-    pub fn script_rolls(&mut self, results: Vec<u32>) {
-        self.script = results;
+    pub fn script_results(&mut self, results: impl IntoIterator<Item = ScriptedResult>) {
+        for result in results {
+            match result {
+                ScriptedResult::Coin(side) => self.scripted_coins.push_back(side),
+                ScriptedResult::Face(face) => self.scripted_faces.push_back(face),
+            }
+        }
     }
 
-    pub fn next_roll(&mut self, n: u64) -> u64 {
-        if self.script.is_empty() {
-            return self.next_bounded(n);
+    pub fn flip_coin(&mut self) -> CoinSide {
+        if let Some(side) = self.scripted_coins.pop_front() {
+            return side;
         }
-        let result = u64::from(self.script.remove(0));
-        result.saturating_sub(1).min(n.saturating_sub(1))
+        if self.next_bounded(2) == 0 {
+            CoinSide::Heads
+        } else {
+            CoinSide::Tails
+        }
+    }
+
+    /// The face a die with `sides` faces shows, from 1 to `sides`.
+    pub fn roll_die(&mut self, sides: u32) -> u32 {
+        let sides = sides.max(1);
+        if let Some(face) = self.scripted_faces.pop_front() {
+            return face.clamp(1, sides);
+        }
+        self.next_bounded(u64::from(sides)) as u32 + 1
     }
 
     pub fn next_bounded(&mut self, n: u64) -> u64 {
@@ -124,13 +159,13 @@ impl Rng {
             .collect();
         let mut total = remaining.iter().fold(Qty::ZERO, |acc, (_, q)| acc + q);
         let mut out: Vec<(T, Qty)> = Vec::new();
-        let mut last_item: Option<usize> = None;
-        let mut order: Vec<usize> = (0..remaining.len()).collect();
+        let mut last_run_input: Option<usize> = None;
+        let mut input_index: Vec<usize> = (0..remaining.len()).collect();
         while !remaining.is_empty() {
             if remaining.len() == 1 {
                 let (item, qty) = remaining.remove(0);
-                let id = order.remove(0);
-                if last_item == Some(id) {
+                let id = input_index.remove(0);
+                if last_run_input == Some(id) {
                     if let Some(last) = out.last_mut() {
                         last.1 += &qty;
                     }
@@ -148,20 +183,20 @@ impl Rng {
                 }
                 pick -= qty;
             }
-            let id = order[idx];
+            let id = input_index[idx];
             remaining[idx].1 -= &Qty::ONE;
             total -= &Qty::ONE;
-            if last_item == Some(id) {
+            if last_run_input == Some(id) {
                 if let Some(last) = out.last_mut() {
                     last.1 += &Qty::ONE;
                 }
             } else {
                 out.push((remaining[idx].0.clone(), Qty::ONE));
             }
-            last_item = Some(id);
+            last_run_input = Some(id);
             if remaining[idx].1.is_zero() {
                 remaining.remove(idx);
-                order.remove(idx);
+                input_index.remove(idx);
             }
         }
         out
@@ -232,15 +267,22 @@ mod multiset_tests {
 
     #[test]
     fn multiset_shuffle_is_uniform_for_two_cards() {
+        const SHUFFLES: u32 = 4000;
+        const CARDS: u32 = 4;
+        let expected_first_a = SHUFFLES / CARDS;
+        let tolerance = expected_first_a * 15 / 100;
         let mut rng = Rng::seed_from_u64(99);
         let mut first_a = 0u32;
-        for _ in 0..4000 {
+        for _ in 0..SHUFFLES {
             let out = rng.shuffle_multiset(vec![('a', Qty::from(1)), ('b', Qty::from(3))]);
             if out[0].0 == 'a' {
                 first_a += 1;
             }
         }
-        assert!((850..1150).contains(&first_a), "got {first_a}");
+        assert!(
+            first_a.abs_diff(expected_first_a) < tolerance,
+            "got {first_a}, expected about {expected_first_a}"
+        );
     }
 
     #[test]

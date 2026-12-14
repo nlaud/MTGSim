@@ -1,4 +1,4 @@
-use crate::continuous::{ContinuousEffectRecord, EffectId};
+use crate::continuous::{ContinuousEffectRecord, EffectFilter, EffectId};
 use crate::game::Game;
 use crate::object::{GroupId, ObjectState, TargetChoice};
 use crate::qty::Qty;
@@ -46,6 +46,32 @@ impl Game {
             .map(|g| (g.id, Qty::ONE, g.state.clone()))
     }
 
+    pub(crate) fn lock_in_spell_grant(
+        &mut self,
+        spell: GroupId,
+        source: GroupId,
+        controller: usize,
+        modification: mtg_ir::continuous::ContinuousModification,
+    ) {
+        const LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT: EffectDuration = EffectDuration::Indefinite;
+        let ts = self.gen_timestamp();
+        let eff_id = self.gen_effect_id();
+        self.continuous_effects.push(ContinuousEffectRecord {
+            id: eff_id,
+            timestamp: ts,
+            source,
+            controller,
+            duration: LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT,
+            modification,
+            filter: EffectFilter::AppliedObjects,
+            condition: None,
+        });
+        if let Some(run) = self.stack.find_mut(spell) {
+            run.state.applied_effects.push(eff_id);
+            self.bump_characteristics_generation();
+        }
+    }
+
     pub(crate) fn apply_spell_cast_static_grants(&mut self, stack_gid: GroupId) {
         let Some(stack_state) = self.stack.find(stack_gid).map(|r| r.state.clone()) else {
             return;
@@ -55,7 +81,7 @@ impl Game {
         for g in &self.battlefield.groups {
             let chars = self.compute_characteristics(g);
             let static_ctrl = chars.controller;
-            for ab in &chars.abilities {
+            for ab in chars.iter_abilities() {
                 if let Ability::Static(sa) = ab
                     && let Filter::SpellCast(ref inner) = sa.filter
                 {
@@ -69,7 +95,7 @@ impl Game {
                     {
                         continue;
                     }
-                    if self.state_matches_filter(&stack_state, inner, static_ctrl) {
+                    if self.state_matches_filter(&stack_state, inner, Some(g.id), static_ctrl) {
                         for modif in &sa.modifications {
                             grants.push((g.id, static_ctrl, modif.clone()));
                         }
@@ -77,28 +103,8 @@ impl Game {
                 }
             }
         }
-        if grants.is_empty() {
-            return;
-        }
-        let mut added_ids = Vec::with_capacity(grants.len());
         for (src_gid, static_ctrl, modif) in grants {
-            let ts = self.gen_timestamp();
-            let eff_id = self.gen_effect_id();
-            self.continuous_effects.push(ContinuousEffectRecord {
-                id: eff_id,
-                timestamp: ts,
-                source: src_gid,
-                controller: static_ctrl,
-                duration: EffectDuration::Indefinite,
-                modification: modif,
-                filter: None,
-                condition: None,
-            });
-            added_ids.push(eff_id);
-        }
-        if let Some(run) = self.stack.find_mut(stack_gid) {
-            run.state.applied_effects.extend(added_ids);
-            self.bump_characteristics_generation();
+            self.lock_in_spell_grant(stack_gid, src_gid, static_ctrl, modif);
         }
     }
 
@@ -140,7 +146,7 @@ impl Game {
                 .stack
                 .find(target_gid)
                 .or_else(|| self.battlefield.find(target_gid))
-                .map(|g| self.object_name(&g.state))
+                .map(|g| self.public_object_name(&g.state))
                 .unwrap_or_default();
             self.add_replacement_effect(ReplacementEffectRecord {
                 id: rep_id,

@@ -2,9 +2,11 @@ use crate::deck_check::check_format_deck;
 use crate::parser::{CardDefLine, ScenarioAttackTarget, ScenarioCmd};
 use crate::runner::execute_step;
 use anyhow::{Result, anyhow};
+use mtg_core::rng::ScriptedResult;
 use mtg_core::{
     CardCatalog, CardDef, FormatConfig, FreeMulligan, Game, GameStage, Qty, SimpleCatalog,
 };
+use mtg_ir::CoinSide;
 use mtg_ir::mana::Color;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -64,6 +66,16 @@ fn parse_color(word: &str) -> Option<Color> {
     }
 }
 
+fn parse_scripted_result(word: &str) -> Result<ScriptedResult> {
+    match word.to_ascii_lowercase().as_str() {
+        "heads" => Ok(ScriptedResult::Coin(CoinSide::Heads)),
+        "tails" => Ok(ScriptedResult::Coin(CoinSide::Tails)),
+        face => Ok(ScriptedResult::Face(face.parse().map_err(|_| {
+            anyhow!("A random result is heads, tails or a die face, not {word:?}")
+        })?)),
+    }
+}
+
 pub(crate) fn color_indicators<'a>(
     steps: impl Iterator<Item = &'a ScenarioCmd>,
 ) -> HashMap<String, Vec<Color>> {
@@ -89,6 +101,12 @@ pub(crate) fn color_indicators<'a>(
     indicators
 }
 
+fn learn_every_subtype_before_parsing(cards: &[&CardDefLine]) {
+    for card in cards {
+        mtg_text::registry::register_type_line(&card.type_line);
+    }
+}
+
 fn build_game<'a>(
     cards: impl Iterator<Item = &'a CardDefLine>,
     multifaces: impl Iterator<Item = &'a ScenarioCmd>,
@@ -112,9 +130,7 @@ fn build_game<'a>(
     let color_indicators = color_indicators(steps.clone());
 
     let cards: Vec<&CardDefLine> = cards.collect();
-    for c in &cards {
-        mtg_text::registry::register_type_line(&c.type_line);
-    }
+    learn_every_subtype_before_parsing(&cards);
 
     for c in cards {
         let card_id = c.name.to_lowercase().replace(' ', "-");
@@ -166,7 +182,7 @@ fn build_game<'a>(
                         .cloned()
                         .or_else(|| {
                             let f_id = f.to_lowercase().replace(' ', "-");
-                            catalog.get(&f_id).map(|d| d.face.clone())
+                            catalog.peek(&f_id).map(|d| d.face.clone())
                         })
                         .ok_or_else(|| anyhow!("Face '{f}' of '{name}' is not defined"))
                 })
@@ -190,13 +206,14 @@ fn build_game<'a>(
     let mut commander_damage_opt: Option<i64> = None;
     let mut commander_tax_opt: Option<i64> = None;
     let mut brawl_opt = false;
-    let mut scripted_rolls: Vec<u32> = Vec::new();
+    let mut scripted_results: Vec<ScriptedResult> = Vec::new();
 
     for cmd in steps.clone() {
         match cmd {
             ScenarioCmd::SetLife { seat, .. }
             | ScenarioCmd::SetMana { seat, .. }
             | ScenarioCmd::ZoneSetup { seat, .. }
+            | ScenarioCmd::CircleColors { seat, .. }
             | ScenarioCmd::TurnSetup { seat, .. }
             | ScenarioCmd::Activate { seat, .. }
             | ScenarioCmd::SpecialAction { seat, .. }
@@ -217,6 +234,7 @@ fn build_game<'a>(
             | ScenarioCmd::ExpectDungeonsCompleted { seat, .. }
             | ScenarioCmd::ExpectActivation { seat, .. }
             | ScenarioCmd::ExpectCanCast { seat, .. }
+            | ScenarioCmd::ExpectMostX { seat, .. }
             | ScenarioCmd::ExpectCannotBlock { seat, .. }
             | ScenarioCmd::ExpectDecisionKind { seat, .. }
             | ScenarioCmd::ExpectDecider { seat, .. }
@@ -297,11 +315,11 @@ fn build_game<'a>(
                 "seed" => {
                     seed = value.parse::<u64>()?;
                 }
-                "scripted_rolls" => {
-                    scripted_rolls = value
+                "scripted_results" => {
+                    scripted_results = value
                         .split(',')
-                        .map(|v| v.trim().parse::<u32>())
-                        .collect::<Result<Vec<_>, _>>()?;
+                        .map(|v| parse_scripted_result(v.trim()))
+                        .collect::<Result<Vec<_>>>()?;
                 }
                 "color_indicator" | "commander_color" | "not_legal_in" => {}
                 _ => return Err(anyhow!("Unknown option: {name}")),
@@ -360,11 +378,11 @@ fn build_game<'a>(
     let mut game = Game::new(config, seat_decks, seed, Arc::new(catalog))
         .map_err(|e| anyhow!("Failed to create game: {e}"))?;
 
-    game.rng.script_rolls(scripted_rolls);
+    game.rng.script_results(scripted_results);
 
     if deck_of.is_none() {
         for p in &mut game.players {
-            p.library.runs.clear();
+            p.library.clear();
             p.hand.groups.clear();
         }
         game.stage = GameStage::Play;

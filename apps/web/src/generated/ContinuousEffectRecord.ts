@@ -2,8 +2,8 @@
 import type { Condition } from "./Condition";
 import type { ContinuousModification } from "./ContinuousModification";
 import type { EffectDuration } from "./EffectDuration";
+import type { EffectFilter } from "./EffectFilter";
 import type { EffectId } from "./EffectId";
-import type { Filter } from "./Filter";
 import type { GroupId } from "./GroupId";
 
-export type ContinuousEffectRecord = { id: EffectId, timestamp: bigint, source: GroupId, controller: number, duration: EffectDuration, modification: ContinuousModification, filter: Filter | null, condition: Condition | null, };
+export type ContinuousEffectRecord = { id: EffectId, timestamp: bigint, source: GroupId, controller: number, duration: EffectDuration, modification: ContinuousModification, filter: EffectFilter, condition: Condition | null, };
