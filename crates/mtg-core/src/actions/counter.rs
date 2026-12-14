@@ -1,6 +1,7 @@
 use crate::decision::DecisionRequest;
 use crate::game::Game;
 use crate::object::{GroupId, ObjectKind, TargetChoice};
+use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::effect::Effect;
 
@@ -30,7 +31,7 @@ impl Game {
                     text: asker.text,
                 });
             } else {
-                self.counter_stack_object(spell);
+                self.counter_stack_object(spell, &Qty::ONE);
             }
         }
     }
@@ -46,15 +47,15 @@ impl Game {
             return;
         };
         let source = context.source_permanent();
-        let spells: Vec<GroupId> = self
+        let spells: Vec<(GroupId, Qty)> = self
             .stack
             .iter_top_to_bottom()
             .filter(|r| matches!(r.state.kind, ObjectKind::Card(_)))
             .filter(|r| !(*except_source && r.id == source))
-            .map(|r| r.id)
+            .map(|r| (r.id, r.qty.clone()))
             .collect();
-        for gid in spells {
-            self.counter_stack_object(gid);
+        for (gid, qty) in spells {
+            self.counter_stack_object(gid, &qty);
         }
     }
 
@@ -69,7 +70,7 @@ impl Game {
             return;
         };
         if let Some(TargetChoice::Object(gid)) = context.current_targets.first().copied() {
-            self.counter_stack_object(gid);
+            self.counter_stack_object(gid, &Qty::ONE);
         }
     }
 }

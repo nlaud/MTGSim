@@ -37,11 +37,14 @@ impl Game {
         };
         let pile_id = face_down.then(|| self.gen_group_id().0);
         for (gid, qty, state) in affected {
-            self.record_battlefield_lki(gid, state.clone());
+            let from = self.zone_of(gid).unwrap_or(ZoneId::Battlefield);
+            if from == ZoneId::Battlefield {
+                self.record_battlefield_lki(gid, state.clone());
+            }
             let snapshot = ObjectSnapshot {
                 old_group_id: gid,
                 state: state.clone(),
-                zone: ZoneId::Battlefield,
+                zone: from,
                 types: self.types_in_play(gid),
             };
             step_res.objects.push(StepResultItem {
@@ -53,7 +56,7 @@ impl Game {
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                 under: None,
                 object: gid,
-                from: ZoneId::Battlefield,
+                from,
                 to: ZoneId::Exile,
                 qty: qty.clone(),
             });

@@ -1225,7 +1225,7 @@ impl Game {
             match req {
                 DecisionRequest::PayWard { seat: s, spell, .. } if *s == seat => {
                     let sp = *spell;
-                    self.counter_stack_object(sp);
+                    self.counter_stack_object(sp, &Qty::ONE);
                     self.pending_request = None;
                 }
                 DecisionRequest::PayUnless { seat: s, .. } if *s == seat => {

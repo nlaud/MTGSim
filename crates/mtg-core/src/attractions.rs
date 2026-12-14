@@ -41,9 +41,10 @@ impl Game {
             return;
         }
         let state: ObjectState = self.attraction_decks[seat].remove(0);
-        let gid = self.gen_group_id();
-        self.command
-            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
+        let new_gid = self.gen_group_id();
+        let gid = self
+            .command
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, new_gid);
         self.apply_and_execute_event(PendingEvent::ZoneChange {
             under: None,
             object: gid,

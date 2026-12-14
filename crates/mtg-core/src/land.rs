@@ -126,7 +126,7 @@ impl Game {
 
         self.game_events.push(GameEvent {
             kind: GameEventKind::ZoneChange {
-                object: new_gid,
+                object: actual_gid,
                 from: from_zone,
                 to: ZoneId::Battlefield,
             },
@@ -135,7 +135,7 @@ impl Game {
         self.game_events.push(GameEvent {
             kind: GameEventKind::LandPlayed {
                 player: seat,
-                land: new_gid,
+                land: actual_gid,
             },
             qty: Qty::ONE,
         });

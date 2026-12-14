@@ -1298,7 +1298,10 @@ impl Game {
                         }
                         g
                     }
-                    ZoneId::Stack => self.stack.remove_group(object),
+                    ZoneId::Stack => {
+                        let new_split_id = self.gen_group_id();
+                        self.stack.split_off(object, &qty, new_split_id)
+                    }
                     ZoneId::Hand(s) => {
                         let new_split_id = self.gen_group_id();
                         self.players[s].hand.split_off(object, &qty, new_split_id)
