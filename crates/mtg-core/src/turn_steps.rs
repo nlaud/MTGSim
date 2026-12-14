@@ -260,14 +260,12 @@ impl Game {
                 return None;
             }
 
-            let req = DecisionRequest::DeclareAttackers {
+            return Some(DecisionRequest::DeclareAttackers {
                 seat: self.active_player,
                 legal_attackers,
                 defenders,
                 attack_costs,
-            };
-            self.pending_request = Some(req.clone());
-            return Some(req);
+            });
         }
 
         let seat = self.priority_player.unwrap_or(self.active_player);
@@ -277,7 +275,6 @@ impl Game {
     pub(crate) fn step_declare_blockers(&mut self) -> Option<DecisionRequest> {
         if !self.declared_blockers_this_step {
             if let Some(req) = self.next_block_request() {
-                self.pending_request = Some(req.clone());
                 return Some(req);
             }
             self.declared_blockers_this_step = true;
@@ -310,7 +307,6 @@ impl Game {
         if !self.first_strike_damage_done {
             self.note_first_strikers();
             if let Some(req) = self.damage_assignment_request(true) {
-                self.pending_request = Some(req.clone());
                 return Some(req);
             }
             self.perform_combat_damage(true);
@@ -329,7 +325,6 @@ impl Game {
     pub(crate) fn step_combat_damage(&mut self) -> Option<DecisionRequest> {
         if !self.regular_damage_done {
             if let Some(req) = self.damage_assignment_request(false) {
-                self.pending_request = Some(req.clone());
                 return Some(req);
             }
             self.perform_combat_damage(false);
@@ -358,7 +353,6 @@ impl Game {
         }
         self.cleanup_priority = false;
         if let Some(request) = self.discard_to_hand_size_request() {
-            self.pending_request = Some(request.clone());
             return Some(request);
         }
         self.end_until_end_of_turn_effects();

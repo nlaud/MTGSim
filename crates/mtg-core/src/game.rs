@@ -1205,6 +1205,7 @@ impl Game {
 
     pub fn advance(&mut self) -> DecisionRequest {
         let req = self.advance_step_loop();
+        self.pending_request = Some(req.clone());
         self.eliminations.observe_players(&self.players);
         req
     }
@@ -1219,9 +1220,7 @@ impl Game {
         }
 
         if let GameStage::Over(ref go) = self.stage {
-            let req = DecisionRequest::GameOver(go.clone());
-            self.pending_request = Some(req.clone());
-            return req;
+            return DecisionRequest::GameOver(go.clone());
         }
 
         if self.pending_restart.is_some() {
@@ -1229,7 +1228,6 @@ impl Game {
         }
 
         if let Some(req) = self.advance_arrangements() {
-            self.pending_request = Some(req.clone());
             return req;
         }
 
@@ -1291,12 +1289,9 @@ impl Game {
             return req.clone();
         }
         if let Some(req) = self.process_pending_triggers_apnap() {
-            self.pending_request = Some(req.clone());
             return req;
         }
-        let req = self.priority_request(seat);
-        self.pending_request = Some(req.clone());
-        req
+        self.priority_request(seat)
     }
 
     pub fn next_alive(&self, seat: usize) -> usize {

@@ -424,13 +424,11 @@ impl Game {
                 let player = &self.players[seat];
                 if !player.lost && !player.declared_keep && !player.mulligan_pending {
                     let exile_cards = self.opening_hand_exile_and_draw_cards(seat);
-                    let req = DecisionRequest::Mulligan {
+                    return Some(DecisionRequest::Mulligan {
                         seat,
                         mulligan_count: player.mulligan_count,
                         exile_and_draw_cards: (!exile_cards.is_empty()).then_some(exile_cards),
-                    };
-                    self.pending_request = Some(req.clone());
-                    return Some(req);
+                    });
                 }
             }
 
@@ -458,13 +456,11 @@ impl Game {
                     .iter()
                     .map(|g| g.id)
                     .collect();
-                let req = DecisionRequest::LondonMulliganBottom {
+                return Some(DecisionRequest::LondonMulliganBottom {
                     seat,
                     count: owed,
                     cards,
-                };
-                self.pending_request = Some(req.clone());
-                return Some(req);
+                });
             }
         }
 
@@ -475,9 +471,7 @@ impl Game {
                 if cards.is_empty() {
                     self.players[seat].opening_hand_done = true;
                 } else {
-                    let req = DecisionRequest::OpeningHandActions { seat, cards };
-                    self.pending_request = Some(req.clone());
-                    return Some(req);
+                    return Some(DecisionRequest::OpeningHandActions { seat, cards });
                 }
             }
         }
