@@ -14,7 +14,7 @@ fn take_spell(deck: &mut Vec<String>, game_catalog: &Workload, skip: usize) -> S
         .filter(|(_, id)| {
             game_catalog
                 .catalog
-                .get(id)
+                .peek(id)
                 .is_some_and(|def| !def.is_land())
         })
         .map(|(i, _)| i)

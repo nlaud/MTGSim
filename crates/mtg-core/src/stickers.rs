@@ -46,7 +46,7 @@ impl Game {
         for (index, card) in keeper.cards.iter().enumerate() {
             let name = self
                 .catalog
-                .get(card)
+                .peek(card)
                 .map_or_else(|| card.clone(), |def| def.name.clone());
             if options.iter().all(|o| o.name != name) {
                 options.push(FaceOption {

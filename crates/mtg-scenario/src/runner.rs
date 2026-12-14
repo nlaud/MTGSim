@@ -188,7 +188,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                                 state.commander = group.state.commander;
                             }
                         }
-                        if let Some(def) = game.catalog.get(&card_id) {
+                        if let Some(def) = game.catalog.peek(&card_id) {
                             if let Some(l) = def.face.loyalty {
                                 state
                                     .counters
@@ -742,7 +742,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         .is_some_and(|g| match &g.state.kind {
                             ObjectKind::Card(cid) => {
                                 game.catalog
-                                    .get(cid)
+                                    .peek(cid)
                                     .is_some_and(|def| def.face.name.eq_ignore_ascii_case(attacker))
                                     || cid.eq_ignore_ascii_case(attacker)
                             }
@@ -1196,7 +1196,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .find(|id| {
                         game.players[seat].library.find(*id).is_some_and(|g| {
                             matches!(&g.state.kind, ObjectKind::Card(cid)
-                                if game.catalog.get(cid).is_some_and(|d| def_has_name(&d, name)))
+                                if game.catalog.peek(cid).is_some_and(|d| def_has_name(d, name)))
                         })
                     })
                     .ok_or_else(|| anyhow!("Card '{name}' is not one of the cards to arrange"))?;
@@ -1231,7 +1231,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .as_ref()
                     .and_then(|g| match &g.state.kind {
                         Some(mtg_core::object::ObjectKind::Card(cid)) => {
-                            game.catalog.get(cid).map(|d| d.face.name.clone())
+                            game.catalog.peek(cid).map(|d| d.face.name.clone())
                         }
                         _ => None,
                     });
@@ -1248,7 +1248,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .iter()
                 .take(names.len())
                 .filter_map(|g| match &g.state.kind {
-                    ObjectKind::Card(cid) => game.catalog.get(cid).map(|d| d.face.name.clone()),
+                    ObjectKind::Card(cid) => game.catalog.peek(cid).map(|d| d.face.name.clone()),
                     _ => None,
                 })
                 .collect();
@@ -1479,7 +1479,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     game.stack.runs.iter().find_map(|g| match &g.state.kind {
                         ObjectKind::Card(cid)
                             if g.state.controller.0 == seat - 1
-                                && game.catalog.get(cid).is_some_and(|def| {
+                                && game.catalog.peek(cid).is_some_and(|def| {
                                     def.active_name(&g.state).eq_ignore_ascii_case(&name)
                                 }) =>
                         {
@@ -1494,7 +1494,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             if g.state.controller.0 == seat - 1
                                 && ability.source_card_id.as_ref().is_some_and(|cid| {
                                     game.catalog
-                                        .get(cid)
+                                        .peek(cid)
                                         .is_some_and(|def| def.name.eq_ignore_ascii_case(&name))
                                 }) =>
                         {
@@ -1543,7 +1543,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .find(|id| {
                         game.players[*seat].graveyard.find(*id).is_some_and(|g| {
                             matches!(&g.state.kind, ObjectKind::Card(cid)
-                            if game.catalog.get(cid).is_some_and(|def| {
+                            if game.catalog.peek(cid).is_some_and(|def| {
                                 def.active_name(&g.state).eq_ignore_ascii_case(name)
                             }))
                         })
@@ -2467,13 +2467,14 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::ExpectStackHas { name } => {
             let found = game.stack.runs.iter().any(|r| match &r.state.kind {
-                ObjectKind::Card(cid) => game.catalog.get(cid).is_some_and(|def| {
-                    def_has_name(&def, &name) || cid.eq_ignore_ascii_case(&name)
-                }),
+                ObjectKind::Card(cid) => game
+                    .catalog
+                    .peek(cid)
+                    .is_some_and(|def| def_has_name(def, &name) || cid.eq_ignore_ascii_case(&name)),
                 ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(&name),
                 ObjectKind::Ability(ab) => ab.source_card_id.as_deref().is_some_and(|cid| {
-                    game.catalog.get(cid).is_some_and(|def| {
-                        def_has_name(&def, &name) || cid.eq_ignore_ascii_case(&name)
+                    game.catalog.peek(cid).is_some_and(|def| {
+                        def_has_name(def, &name) || cid.eq_ignore_ascii_case(&name)
                     })
                 }),
             });
@@ -2750,7 +2751,7 @@ fn resolve_target_arg(game: &Game, target: &TargetArg) -> Result<TargetChoice> {
                     r.state.controller.0 == seat - 1
                         && matches!(&r.state.kind, ObjectKind::Ability(ab)
                         if ab.source_card_id.as_ref().is_some_and(|cid| {
-                            game.catalog.get(cid).is_some_and(|def| def_has_name(&def, source))
+                            game.catalog.peek(cid).is_some_and(|def| def_has_name(def, source))
                         }))
                 })
                 .map(|r| TargetChoice::Object(r.id))
@@ -2802,8 +2803,8 @@ fn parse_step(s: &str) -> Result<(Phase, Step)> {
 pub fn find_card_in_hand(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     for g in &game.players[seat].hand.groups {
         if let ObjectKind::Card(ref cid) = g.state.kind
-            && let Some(def) = game.catalog.get(cid)
-            && (def_has_name(&def, name)
+            && let Some(def) = game.catalog.peek(cid)
+            && (def_has_name(def, name)
                 || cid.eq_ignore_ascii_case(name)
                 || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
         {
@@ -2817,8 +2818,8 @@ pub fn find_card_in_exile(game: &Game, seat: usize, name: &str) -> Option<GroupI
     for g in &game.exile.groups {
         if (g.state.owner.0 == seat || g.state.may_cast_by == Some(seat))
             && let ObjectKind::Card(ref cid) = g.state.kind
-            && let Some(def) = game.catalog.get(cid)
-            && (def_has_name(&def, name)
+            && let Some(def) = game.catalog.peek(cid)
+            && (def_has_name(def, name)
                 || cid.eq_ignore_ascii_case(name)
                 || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
         {
@@ -2831,8 +2832,8 @@ pub fn find_card_in_exile(game: &Game, seat: usize, name: &str) -> Option<GroupI
 pub fn find_card_on_library_top(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     let g = game.players[seat].library.runs.first()?;
     if let ObjectKind::Card(ref cid) = g.state.kind
-        && let Some(def) = game.catalog.get(cid)
-        && def_has_name(&def, name)
+        && let Some(def) = game.catalog.peek(cid)
+        && def_has_name(def, name)
     {
         return Some(g.id);
     }
@@ -2842,8 +2843,8 @@ pub fn find_card_in_command_zone(game: &Game, seat: usize, name: &str) -> Option
     game.command.groups.iter().find_map(|g| {
         if g.state.owner.0 == seat
             && let ObjectKind::Card(ref cid) = g.state.kind
-            && let Some(def) = game.catalog.get(cid)
-            && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+            && let Some(def) = game.catalog.peek(cid)
+            && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
         {
             Some(g.id)
         } else {
@@ -2855,8 +2856,8 @@ pub fn find_card_in_command_zone(game: &Game, seat: usize, name: &str) -> Option
 pub fn find_card_in_graveyard(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     for r in &game.players[seat].graveyard.runs {
         if let ObjectKind::Card(ref cid) = r.state.kind
-            && let Some(def) = game.catalog.get(cid)
-            && (def_has_name(&def, name)
+            && let Some(def) = game.catalog.peek(cid)
+            && (def_has_name(def, name)
                 || cid.eq_ignore_ascii_case(name)
                 || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
         {
@@ -2871,13 +2872,13 @@ pub fn group_name(game: &Game, id: GroupId) -> Option<String> {
     match &g.state.kind {
         ObjectKind::Card(cid) => game
             .catalog
-            .get(cid)
+            .peek(cid)
             .map(|def| def.active_name(&g.state).to_string()),
         ObjectKind::Token(t) => Some(token_face(t, g.state.current_face).name.clone()),
         ObjectKind::Ability(ab) => ab
             .source_card_id
             .as_ref()
-            .and_then(|cid| game.catalog.get(cid))
+            .and_then(|cid| game.catalog.peek(cid))
             .map(|def| def.face.name.clone()),
     }
 }
@@ -2892,7 +2893,7 @@ pub fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<
                     }
                 }
                 ObjectKind::Card(cid) => {
-                    if let Some(def) = game.catalog.get(cid)
+                    if let Some(def) = game.catalog.peek(cid)
                         && (def.active_name(&g.state).eq_ignore_ascii_case(name)
                             || (def.layout == mtg_ir::CardLayout::Split
                                 && def.name.eq_ignore_ascii_case(name))
@@ -2908,7 +2909,7 @@ pub fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<
                 }
                 ObjectKind::Ability(ab) => {
                     if let Some(ref cid) = ab.source_card_id
-                        && let Some(def) = game.catalog.get(cid)
+                        && let Some(def) = game.catalog.peek(cid)
                         && (def.active_name(&g.state).eq_ignore_ascii_case(name)
                             || cid.eq_ignore_ascii_case(name))
                     {
@@ -2945,8 +2946,8 @@ pub fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupI
         if r.state.controller.0 == seat {
             match &r.state.kind {
                 ObjectKind::Card(cid) => {
-                    if let Some(def) = game.catalog.get(cid)
-                        && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    if let Some(def) = game.catalog.peek(cid)
+                        && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(r.id);
                     }
@@ -2958,8 +2959,8 @@ pub fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupI
                 }
                 ObjectKind::Ability(ab) => {
                     if let Some(ref cid) = ab.source_card_id
-                        && let Some(def) = game.catalog.get(cid)
-                        && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                        && let Some(def) = game.catalog.peek(cid)
+                        && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(r.id);
                     }
@@ -2977,7 +2978,7 @@ pub fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool 
             return true;
         }
         if chars.all_creature_names
-            && let Some(def) = game.catalog.get(&name.to_lowercase().replace(' ', "-"))
+            && let Some(def) = game.catalog.peek(&name.to_lowercase().replace(' ', "-"))
         {
             let face = &def.face;
             if face.card_types.contains(&mtg_ir::CardType::Creature)
@@ -2992,9 +2993,9 @@ pub fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool 
             .state
             .melded
             .as_ref()
-            .and_then(|m| game.catalog.get(&m.result))
+            .and_then(|m| game.catalog.peek(&m.result))
             .is_some_and(|def| def.name.eq_ignore_ascii_case(name)),
-        ObjectKind::Card(cid) => game.catalog.get(cid).is_some_and(|def| {
+        ObjectKind::Card(cid) => game.catalog.peek(cid).is_some_and(|def| {
             def.active_name(&group.state).eq_ignore_ascii_case(name)
                 || (def.layout == mtg_ir::CardLayout::Split && def.name.eq_ignore_ascii_case(name))
                 || cid.eq_ignore_ascii_case(name)
@@ -3005,13 +3006,13 @@ pub fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool 
                 .eq_ignore_ascii_case(name)
                 || t.room
                     .as_deref()
-                    .and_then(|id| game.catalog.get(id))
+                    .and_then(|id| game.catalog.peek(id))
                     .is_some_and(|def| def.name.eq_ignore_ascii_case(name))
         }
         ObjectKind::Ability(ab) => ab.source_card_id.as_deref().is_some_and(|cid| {
             game.catalog
-                .get(cid)
-                .is_some_and(|def| def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                .peek(cid)
+                .is_some_and(|def| def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
         }),
     }
 }
@@ -3029,7 +3030,7 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                             }
                         }
                         ObjectKind::Card(cid) => {
-                            if let Some(def) = game.catalog.get(cid)
+                            if let Some(def) = game.catalog.peek(cid)
                                 && (def.active_name(&g.state).eq_ignore_ascii_case(name)
                                     || cid.eq_ignore_ascii_case(name))
                             {
@@ -3043,8 +3044,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                         }
                         ObjectKind::Ability(ab) => {
                             if let Some(ref cid) = ab.source_card_id
-                                && let Some(def) = game.catalog.get(cid)
-                                && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                                && let Some(def) = game.catalog.peek(cid)
+                                && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                             {
                                 count += &g.qty;
                             }
@@ -3056,8 +3057,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
         "hand" => {
             for g in &game.players[seat].hand.groups {
                 if let ObjectKind::Card(ref cid) = g.state.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -3066,9 +3067,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
         "graveyard" => {
             for g in &game.players[seat].graveyard.runs {
                 if let ObjectKind::Card(ref cid) = g.state.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (public_card_has_name(&def, &g.state, name)
-                        || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (public_card_has_name(def, &g.state, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -3077,8 +3077,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
         "library" => {
             for g in &game.players[seat].library.runs {
                 if let ObjectKind::Card(ref cid) = g.state.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -3088,8 +3088,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.stack.runs {
                 if g.state.controller.0 == seat
                     && let ObjectKind::Card(ref cid) = g.state.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -3098,8 +3098,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
         "attractions" => {
             for st in &game.attraction_decks[seat] {
                 if let ObjectKind::Card(ref cid) = st.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &Qty::ONE;
                 }
@@ -3109,8 +3109,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.command.groups {
                 if g.state.owner.0 == seat
                     && let ObjectKind::Card(ref cid) = g.state.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (def_has_name(def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -3120,9 +3120,8 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.exile.groups {
                 if g.state.owner.0 == seat
                     && let ObjectKind::Card(ref cid) = g.state.kind
-                    && let Some(def) = game.catalog.get(cid)
-                    && (public_card_has_name(&def, &g.state, name)
-                        || cid.eq_ignore_ascii_case(name))
+                    && let Some(def) = game.catalog.peek(cid)
+                    && (public_card_has_name(def, &g.state, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -3247,7 +3246,7 @@ pub fn dump_board_state(game: &Game) -> String {
                     let name = match &g.state.kind {
                         ObjectKind::Card(cid) => game
                             .catalog
-                            .get(cid)
+                            .peek(cid)
                             .map(|d| d.face.name.clone())
                             .unwrap_or_else(|| cid.clone()),
                         _ => "Object".to_string(),
@@ -3269,7 +3268,7 @@ pub fn dump_board_state(game: &Game) -> String {
                     let name = match &r.state.kind {
                         ObjectKind::Card(cid) => game
                             .catalog
-                            .get(cid)
+                            .peek(cid)
                             .map(|d| d.face.name.clone())
                             .unwrap_or_else(|| cid.clone()),
                         _ => "Object".to_string(),
@@ -3293,7 +3292,7 @@ pub fn dump_board_state(game: &Game) -> String {
                     let name = match &g.state.kind {
                         ObjectKind::Card(cid) => game
                             .catalog
-                            .get(cid)
+                            .peek(cid)
                             .map(|d| d.face.name.clone())
                             .unwrap_or_else(|| cid.clone()),
                         _ => "Object".to_string(),
@@ -3313,7 +3312,7 @@ pub fn dump_board_state(game: &Game) -> String {
             let name = match &r.state.kind {
                 ObjectKind::Card(cid) => game
                     .catalog
-                    .get(cid)
+                    .peek(cid)
                     .map(|d| d.face.name.clone())
                     .unwrap_or_else(|| cid.clone()),
                 ObjectKind::Token(t) => t.name.clone(),

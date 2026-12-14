@@ -106,7 +106,7 @@ impl SearchBot {
 
         for run in &world.stack.runs {
             if let mtg_core::object::ObjectKind::Card(cid) = &run.state.kind
-                && let Some(def) = world.catalog.get(cid)
+                && let Some(def) = world.catalog.peek(cid)
                 && def
                     .card_types
                     .contains(&mtg_ir::card_type::CardType::Creature)

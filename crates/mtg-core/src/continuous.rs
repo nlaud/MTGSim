@@ -242,7 +242,7 @@ impl ComputedCharacteristics {
             let mut chars = Self::from_base(&as_card, catalog);
             let front_value = |id: &str| {
                 catalog
-                    .get(id)
+                    .peek(id)
                     .and_then(|d| d.face.mana_cost.as_ref().map(|c| c.mana_value()))
                     .unwrap_or(0)
             };
@@ -260,7 +260,7 @@ impl ComputedCharacteristics {
 
         match &state.kind {
             ObjectKind::Card(card_id) => {
-                if let Some(def) = catalog.get(card_id) {
+                if let Some(def) = catalog.peek(card_id) {
                     let active = def.active_face(state);
                     let mut keywords = active.keywords.clone();
                     for ab in &active.abilities {

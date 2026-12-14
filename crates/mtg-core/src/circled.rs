@@ -44,7 +44,7 @@ impl Game {
     fn deck_two_most_used_colors(&self, seat: usize) -> Vec<ManaColor> {
         let mut counts = [0u32; 5];
         for id in self.decks.get(seat).into_iter().flatten() {
-            if let Some(cost) = self.catalog.get(id).and_then(|d| d.face.mana_cost.clone()) {
+            if let Some(cost) = self.catalog.peek(id).and_then(|d| d.face.mana_cost.clone()) {
                 counts[0] += cost.white;
                 counts[1] += cost.blue;
                 counts[2] += cost.black;

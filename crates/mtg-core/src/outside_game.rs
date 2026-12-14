@@ -28,7 +28,7 @@ impl Game {
             if !self.state_matches_filter(&state, filter, seat) {
                 continue;
             }
-            let Some(def) = self.catalog.get(card_id) else {
+            let Some(def) = self.catalog.peek(card_id) else {
                 continue;
             };
             options.push(OutsideCardOption {

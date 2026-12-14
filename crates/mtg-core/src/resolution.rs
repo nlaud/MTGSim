@@ -229,7 +229,7 @@ impl Game {
                 return;
             }
         };
-        let Some(def) = self.catalog.get(&card_id) else {
+        let Some(def) = self.catalog.peek(&card_id).cloned() else {
             self.stack.pop_top_group();
             return;
         };
@@ -534,7 +534,7 @@ impl Game {
         };
         let effects: Vec<Effect> = if !res.effects.is_empty() {
             res.effects.clone()
-        } else if let Some(def) = self.catalog.get(&res.card_id) {
+        } else if let Some(def) = self.catalog.peek(&res.card_id) {
             def.face.spell_effects().into_iter().cloned().collect()
         } else {
             return;
@@ -750,7 +750,7 @@ impl Game {
                     };
                     let is_land = self
                         .catalog
-                        .get(&card_id)
+                        .peek(&card_id)
                         .is_some_and(|def| def.face.is_land());
                     if is_land {
                         continue;
@@ -1754,7 +1754,7 @@ impl Game {
                     && let Some(item) = res_step.objects.first()
                     && let Some(exiled) = self.exile.find(item.group_id)
                     && let ObjectKind::Card(ref cid) = exiled.state.kind
-                    && let Some(def) = self.catalog.get(cid)
+                    && let Some(def) = self.catalog.peek(cid)
                     && !def.face.is_land()
                 {
                     let targets =
@@ -2196,7 +2196,7 @@ impl Game {
             }
             ObjectKind::Card(card_id) => self
                 .catalog
-                .get(card_id)
+                .peek(card_id)
                 .map(|def| {
                     if state.is_fused && def.faces.len() >= 2 {
                         let mut specs = def.faces[0].targets_for_modes(&state.chosen_modes);
@@ -2377,7 +2377,7 @@ impl Game {
         let ObjectKind::Card(card_id) = &state.kind else {
             return true;
         };
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return true;
         };
         let double_faced = def.layout == mtg_ir::CardLayout::Transform && def.faces.len() >= 2;

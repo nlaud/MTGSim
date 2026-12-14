@@ -228,7 +228,7 @@ impl Game {
         for group in &self.exile.groups {
             if group.state.may_cast_by == Some(seat)
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && let Some(cost) = def.face.mana_cost.as_ref()
             {
@@ -250,10 +250,10 @@ impl Game {
             if group.state.face_down
                 && group.state.face_down_viewer == Some(PlayerId(seat))
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
             {
-                let mut spells = self.face_down_exile_spells(seat, &def);
+                let mut spells = self.face_down_exile_spells(seat, def);
                 let now = spells.iter().position(|(face, cost)| {
                     self.spell_blocker(seat, group.id, card_id, face, std::slice::from_ref(cost))
                         .is_none()
@@ -279,7 +279,7 @@ impl Game {
             if group.state.owner.0 == seat
                 && group.state.prepare_copy
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && let Some(spell) = def.faces.get(1)
             {
                 cards.push(OutsideHandCast {
@@ -328,7 +328,7 @@ impl Game {
                 &mtg_ir::continuous::ContinuousModification::MayCastFromLibraryTop,
             )
             && let ObjectKind::Card(ref card_id) = group.state.kind
-            && let Some(def) = self.catalog.get(card_id)
+            && let Some(def) = self.catalog.peek(card_id)
             && !def.is_land()
             && let Some(cost) = def.face.mana_cost.as_ref()
         {
@@ -408,7 +408,7 @@ impl Game {
         let mut cards = Vec::new();
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && !listed.iter().any(|c| c.group_id == group.id)
                 && def.face.mana_cost.is_some()
@@ -435,7 +435,7 @@ impl Game {
             .collect();
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && def.is_land()
                 && self.may_play_land_from_graveyard(seat, card_id, &def.face)
             {
@@ -759,7 +759,7 @@ impl Game {
         if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].graveyard.runs {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
-                    && let Some(def) = self.catalog.get(card_id)
+                    && let Some(def) = self.catalog.peek(card_id)
                     && def.is_land()
                     && self.may_play_land_from_graveyard(seat, card_id, &def.face)
                 {

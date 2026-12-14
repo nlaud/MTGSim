@@ -68,7 +68,7 @@ impl Game {
             let mut state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
             state.commander = Some(index);
 
-            let def_opt = self.catalog.get(&card_id);
+            let def_opt = self.catalog.peek(&card_id);
             let mut identity = def_opt
                 .as_ref()
                 .map(|d| d.color_identity())
@@ -260,7 +260,7 @@ impl Game {
         };
         let card_cols = self
             .catalog
-            .get(card_id)
+            .peek(card_id)
             .map(|d| d.color_identity())
             .unwrap_or_default();
         card_cols.iter().all(|c| cmd_cols.contains(c))

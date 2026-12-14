@@ -41,7 +41,7 @@ impl Game {
         let Some(crate::object::ObjectKind::Card(card_id)) = group.map(|g| &g.state.kind) else {
             return false;
         };
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return false;
         };
         let face = def

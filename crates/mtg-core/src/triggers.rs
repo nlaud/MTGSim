@@ -2964,7 +2964,8 @@ impl Game {
             .or_else(|| {
                 pt.source_card_id
                     .as_deref()
-                    .and_then(|id| self.catalog.get(id))
+                    .and_then(|id| self.catalog.peek(id))
+                    .cloned()
             });
         let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
         self.source_ability_text(pt.source_group_id, source, Some(pt.ability_index), &wanted)

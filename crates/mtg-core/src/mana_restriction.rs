@@ -41,7 +41,7 @@ impl Game {
         if pending.face_index == Some(1)
             && self
                 .catalog
-                .get(card_id)
+                .peek(card_id)
                 .is_some_and(|def| def.layout == mtg_ir::CardLayout::Adventure)
         {
             state.cast_as_adventure = true;

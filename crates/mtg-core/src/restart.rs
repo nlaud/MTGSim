@@ -127,7 +127,7 @@ impl Game {
             let mut added = Vec::new();
             let mut rest = base;
             for id in owned_by_seat {
-                if self.catalog.get(id).is_some_and(|d| d.is_dungeon()) {
+                if self.catalog.peek(id).is_some_and(|d| d.is_dungeon()) {
                     continue;
                 }
                 if let Some(pos) = rest.iter().position(|b| b == id) {

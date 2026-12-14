@@ -180,7 +180,7 @@ impl Game {
             total = total.add(kc);
         }
 
-        let cast_def = card_id.and_then(|id| self.catalog.get(id));
+        let cast_def = card_id.and_then(|id| self.catalog.peek(id));
         let cast_face = cast_def
             .as_ref()
             .zip(card_id)
@@ -443,7 +443,7 @@ impl Game {
         let ObjectKind::Card(card_id) = &group.state.kind else {
             return None;
         };
-        let def = self.catalog.get(card_id)?;
+        let def = self.catalog.peek(card_id)?;
         let active_face = if pending.face_down {
             crate::facedown::face_down_face()
         } else if pending.is_fused && def.faces.len() >= 2 {
@@ -453,7 +453,7 @@ impl Game {
                 .get(pending.face_index.unwrap_or(0))
                 .unwrap_or(&def.face)
         };
-        let base = Self::spell_base_cost(&def, active_face, pending)
+        let base = Self::spell_base_cost(def, active_face, pending)
             .add(&self.commander_tax_cost(group_id));
         let kicker = Self::spell_kicker_cost(active_face, pending);
         Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
@@ -653,12 +653,12 @@ impl Game {
         let group_owner = group.state.owner.0;
         let def = self
             .catalog
-            .get(&card_id)
+            .peek(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
         if pending.face_index.is_none() {
             let mut options = crate::multiface::available_face_options(
-                &def,
+                def,
                 seat,
                 is_flashback,
                 group.state.on_an_adventure,
@@ -875,7 +875,7 @@ impl Game {
             } else {
                 None
             };
-            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+            let asker = Self::spell_asker(def, active_face, is_fused, &pending.chosen_modes);
             self.pending_request = Some(DecisionRequest::ChooseX {
                 seat,
                 spell_group_id: group_id,
@@ -908,7 +908,7 @@ impl Game {
             for spec in &targets {
                 legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
             }
-            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+            let asker = Self::spell_asker(def, active_face, is_fused, &pending.chosen_modes);
             let request = self.targets_request(
                 seat,
                 group_id,
@@ -925,7 +925,7 @@ impl Game {
         }
 
         if pending.division.is_empty() && !targets.is_empty() {
-            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+            let asker = Self::spell_asker(def, active_face, is_fused, &pending.chosen_modes);
             if let Some(request) =
                 self.division_request(seat, active_face, asker.source_name, asker.text)
             {
@@ -948,7 +948,7 @@ impl Game {
                         _ => Qty::ONE,
                     };
                     let asker =
-                        Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+                        Self::spell_asker(def, active_face, is_fused, &pending.chosen_modes);
                     self.pending_request = Some(DecisionRequest::ChooseSacrifice {
                         seat,
                         filter: filter.clone(),
@@ -971,7 +971,7 @@ impl Game {
                         break;
                     }
                     let asker =
-                        Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+                        Self::spell_asker(def, active_face, is_fused, &pending.chosen_modes);
                     self.pending_request = Some(DecisionRequest::ChooseGraveyardCards {
                         seat,
                         object: group_id,
@@ -987,7 +987,7 @@ impl Game {
             }
         }
 
-        let base_cost = Self::spell_base_cost(&def, active_face, pending)
+        let base_cost = Self::spell_base_cost(def, active_face, pending)
             .add(&self.commander_tax_cost(group_id));
         let mut kicker_cost = Self::spell_kicker_cost(active_face, pending);
         if let Some(modes) = active_face.modal_modes()
@@ -1370,7 +1370,7 @@ impl Game {
             return None;
         }
         self.catalog
-            .get(card_id)
+            .peek(card_id)
             .and_then(|def| def.faces.get(1).map(|f| f.name.clone()))
     }
 
@@ -1454,7 +1454,7 @@ impl Game {
             stack_state.x_value = pending.x_value.clone();
             stack_state.division = pending.division.clone();
             stack_state.cast_with_flashback = pending.is_flashback
-                && self.catalog.get(&card_id).is_some_and(|def| {
+                && self.catalog.peek(&card_id).is_some_and(|def| {
                     def.face
                         .alternative_costs
                         .iter()
@@ -1466,7 +1466,7 @@ impl Game {
             stack_state.face_down_viewer = None;
             stack_state.mutating = pending.mutate;
             if pending.face_down {
-                stack_state.face_down_ward = self.catalog.get(&card_id).is_some_and(|d| {
+                stack_state.face_down_ward = self.catalog.peek(&card_id).is_some_and(|d| {
                     d.faces.first().is_some_and(|f| {
                         f.alternative_costs
                             .iter()
@@ -1537,7 +1537,7 @@ impl Game {
     }
 
     fn grant_keywords_to_cast_spell(&mut self, spell: GroupId, card_id: &str, seat: usize) {
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return;
         };
         let face = &def.face;
@@ -1590,7 +1590,7 @@ impl Game {
     }
 
     fn grant_abilities_to_graveyard_cast(&mut self, spell: GroupId, card_id: &str, seat: usize) {
-        let Some(def) = self.catalog.get(card_id) else {
+        let Some(def) = self.catalog.peek(card_id) else {
             return;
         };
         let Some(found) = self.graveyard_cast_gains(seat, card_id, &def.face) else {
@@ -2394,7 +2394,7 @@ impl Game {
 
         let _def = self
             .catalog
-            .get(&card_id)
+            .peek(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
         let mut checkpoint = self.clone();

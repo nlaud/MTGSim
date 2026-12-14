@@ -1305,7 +1305,7 @@ fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast
     use mtg_core::CardCatalog;
     use mtg_core::decision::{BlockedCard, CastBlock, PriorityAction};
     let mut cat = timing_catalog();
-    let base = cat.get("test-sorcery").expect("sorcery").face;
+    let base = cat.peek("test-sorcery").expect("sorcery").face.clone();
     cat.add(CardDef::from_face(
         "test-flashback",
         CardFace {

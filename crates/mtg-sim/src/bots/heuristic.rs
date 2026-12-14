@@ -544,7 +544,7 @@ fn count_lands_in_hand(ctx: &mut BotContext<'_>, seat: usize) -> usize {
     for g in groups {
         let is_land = if let Some(mtg_core::object::ObjectKind::Card(cid)) = &g.state.kind {
             catalog
-                .get(cid)
+                .peek(cid)
                 .map(|def| def.card_types.contains(&CardType::Land))
                 .unwrap_or(false)
         } else {
@@ -568,7 +568,7 @@ fn get_hand_card_info(ctx: &mut BotContext<'_>, seat: usize) -> Vec<CardInfo> {
     let catalog = ctx.catalog();
     for g in groups {
         let (is_land, cmc) = if let Some(mtg_core::object::ObjectKind::Card(cid)) = &g.state.kind {
-            if let Some(def) = catalog.get(cid) {
+            if let Some(def) = catalog.peek(cid) {
                 let is_land = def.card_types.contains(&CardType::Land);
                 let cmc = def
                     .faces
@@ -625,7 +625,7 @@ fn find_card_cmc_by_group(
             return cmc;
         }
         let cmc = catalog
-            .get(&cid)
+            .peek(&cid)
             .and_then(|def| {
                 def.faces.first().and_then(|f| {
                     f.mana_cost

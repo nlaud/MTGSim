@@ -247,7 +247,7 @@ impl Game {
                     .find(tgid)
                     .and_then(|g| match &g.state.kind {
                         ObjectKind::Card(id)
-                            if self.catalog.get(id).is_some_and(|d| d.is_room()) =>
+                            if self.catalog.peek(id).is_some_and(|d| d.is_room()) =>
                         {
                             Some(id.clone())
                         }

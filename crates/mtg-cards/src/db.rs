@@ -629,16 +629,15 @@ impl CardDatabase {
         let conn = self.reader.lock().unwrap();
         let pattern_contains = format!("%{}%", trimmed.to_lowercase());
         let pattern_prefix = format!("{}%", trimmed.to_lowercase());
-        let ignored = crate::names::IGNORED_LAYOUTS
-            .iter()
-            .map(|layout| format!("'{layout}'"))
+        let placeholders = (0..crate::names::IGNORED_LAYOUTS.len())
+            .map(|i| format!("?{}", i + 5))
             .collect::<Vec<_>>()
             .join(", ");
         let mut stmt = conn.prepare(&format!(
             "SELECT f.name, f.oracle_id, f.type_line
              FROM faces f
              JOIN cards c ON c.oracle_id = f.oracle_id
-             WHERE c.layout NOT IN ({ignored})
+             WHERE c.layout NOT IN ({placeholders})
                AND NOT (c.type_line = 'Card // Card' AND trim(c.oracle_text) = '')
                AND (?1 = '' OR lower(f.name) LIKE ?2)
              ORDER BY
@@ -647,16 +646,23 @@ impl CardDatabase {
                f.name
              LIMIT ?4"
         ))?;
-        let rows = stmt.query_map(
-            params![trimmed, pattern_contains, pattern_prefix, fetch as i64],
-            |row| {
-                Ok(CardNameSearchResult {
-                    name: row.get(0)?,
-                    oracle_id: row.get(1)?,
-                    type_line: row.get(2)?,
-                })
-            },
-        )?;
+        let fetch_i64 = fetch as i64;
+        let bound_params = std::iter::once(&trimmed as &dyn rusqlite::ToSql)
+            .chain(std::iter::once(&pattern_contains as &dyn rusqlite::ToSql))
+            .chain(std::iter::once(&pattern_prefix as &dyn rusqlite::ToSql))
+            .chain(std::iter::once(&fetch_i64 as &dyn rusqlite::ToSql))
+            .chain(
+                crate::names::IGNORED_LAYOUTS
+                    .iter()
+                    .map(|l| l as &dyn rusqlite::ToSql),
+            );
+        let rows = stmt.query_map(rusqlite::params_from_iter(bound_params), |row| {
+            Ok(CardNameSearchResult {
+                name: row.get(0)?,
+                oracle_id: row.get(1)?,
+                type_line: row.get(2)?,
+            })
+        })?;
         rows.collect()
     }
 

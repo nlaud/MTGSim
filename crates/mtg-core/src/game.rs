@@ -608,12 +608,12 @@ impl Game {
                 .sideboard
                 .iter()
                 .cloned()
-                .partition(|id| catalog.get(id).is_some_and(|d| d.is_dungeon()));
+                .partition(|id| catalog.peek(id).is_some_and(|d| d.is_dungeon()));
 
             let mut attractions = Vec::new();
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
             for card_id in deck {
-                if catalog.get(card_id).is_some_and(|d| d.is_attraction()) {
+                if catalog.peek(card_id).is_some_and(|d| d.is_attraction()) {
                     attractions.push(ObjectState::new_card(card_id.clone(), PlayerId(seat)));
                     continue;
                 }
@@ -1144,10 +1144,12 @@ impl Game {
 
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
         match kind {
-            ObjectKind::Card(id) => self.catalog.get(id),
-            ObjectKind::Token(t) if t.room.is_some() => {
-                t.room.as_ref().and_then(|id| self.catalog.get(id))
-            }
+            ObjectKind::Card(id) => self.catalog.peek(id).cloned(),
+            ObjectKind::Token(t) if t.room.is_some() => t
+                .room
+                .as_ref()
+                .and_then(|id| self.catalog.peek(id))
+                .cloned(),
             ObjectKind::Token(t) => {
                 let face = mtg_ir::CardFace {
                     name: t.name.clone(),
@@ -1165,7 +1167,7 @@ impl Game {
             }
             ObjectKind::Ability(ab) => {
                 if let Some(ref card_id) = ab.source_card_id {
-                    self.catalog.get(card_id)
+                    self.catalog.peek(card_id).cloned()
                 } else {
                     None
                 }

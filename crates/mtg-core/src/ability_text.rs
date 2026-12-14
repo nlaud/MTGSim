@@ -113,7 +113,7 @@ impl Game {
     ) -> Option<CardDef> {
         snapshot
             .and_then(|snap| self.get_card_def(&snap.state.kind))
-            .or_else(|| card_id.and_then(|id| self.catalog.get(id)))
+            .or_else(|| card_id.and_then(|id| self.catalog.peek(id)).cloned())
     }
 
     pub(crate) fn ability_source_look(
@@ -149,7 +149,7 @@ impl Game {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog
-                .get(id)
+                .peek(id)
                 .map(|def| def.active_face(state).name.clone())
                 .unwrap_or_else(|| self.object_name(state)),
             _ => self.object_name(state),
@@ -233,10 +233,10 @@ impl Game {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog
-                .get(id)
+                .peek(id)
                 .map(|def| {
                     Self::spell_asker(
-                        &def,
+                        def,
                         def.active_face(state),
                         state.is_fused,
                         &state.chosen_modes,

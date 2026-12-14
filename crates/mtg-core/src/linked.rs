@@ -171,7 +171,7 @@ impl Game {
         if state.face_down {
             return None;
         }
-        let def = self.catalog.get(state.noted_card.as_ref()?)?;
+        let def = self.catalog.peek(state.noted_card.as_ref()?)?;
         Some(def.name.clone())
     }
 
@@ -376,7 +376,7 @@ impl Game {
     fn resolution_effects(&self, res: &crate::game::PendingResolution) -> Vec<mtg_ir::Effect> {
         if res.effects.is_empty() {
             self.catalog
-                .get(&res.card_id)
+                .peek(&res.card_id)
                 .map(|def| def.face.spell_effects().into_iter().cloned().collect())
                 .unwrap_or_default()
         } else {

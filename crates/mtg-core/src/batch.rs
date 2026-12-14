@@ -105,7 +105,7 @@ fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
     match &group.state.kind {
         ObjectKind::Ability(ab) => Some(ab.effects.clone()),
         ObjectKind::Card(card_id) => {
-            let def = game.catalog.get(card_id)?;
+            let def = game.catalog.peek(card_id)?;
             let is_aura = def.face.enchant_filter.is_some()
                 || def
                     .face

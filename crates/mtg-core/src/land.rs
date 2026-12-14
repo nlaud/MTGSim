@@ -107,7 +107,7 @@ impl Game {
 
         let enters_as_creature = self
             .catalog
-            .get(&card_id)
+            .peek(&card_id)
             .is_some_and(|d| d.active_face(&battlefield_state).is_creature());
         battlefield_state.summoning_sick = enters_as_creature;
         if !enters_as_creature {
@@ -183,7 +183,7 @@ impl Game {
                     .hand
                     .find(group_id)
                     .and_then(|g| match &g.state.kind {
-                        ObjectKind::Card(id) => self.catalog.get(id),
+                        ObjectKind::Card(id) => self.catalog.peek(id),
                         _ => None,
                     })
                     .and_then(|def| {

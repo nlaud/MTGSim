@@ -554,10 +554,6 @@ pub fn validate_card_def_name(
 pub trait CardCatalog: Send + Sync {
     fn peek(&self, card_id: &str) -> Option<&CardDef>;
 
-    fn get(&self, card_id: &str) -> Option<CardDef> {
-        self.peek(card_id).cloned()
-    }
-
     fn get_by_name(&self, _name: &str) -> Option<CardDef> {
         None
     }

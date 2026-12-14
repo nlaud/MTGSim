@@ -132,13 +132,13 @@ fn give_mana(game: &mut Game, amount: u32) {
         .add(ManaColor::Green, &Qty::from(amount as i64));
 }
 
-fn fresh(game: &mut Game) -> DecisionRequest {
+fn fresh_request(game: &mut Game) -> DecisionRequest {
     game.pending_request = None;
     game.advance()
 }
 
 fn cast_and_resolve(game: &mut Game, gid: GroupId) {
-    fresh(game);
+    fresh_request(game);
     game.submit(Decision::CastSpell { group_id: gid })
         .expect("cast the commander");
     for _ in 0..20 {
@@ -155,7 +155,7 @@ fn cast_and_resolve(game: &mut Game, gid: GroupId) {
             other => panic!("unexpected request {other:?}"),
         }
     }
-    fresh(game);
+    fresh_request(game);
     assert!(game.stack.runs.is_empty());
 }
 
@@ -168,7 +168,7 @@ fn battlefield_commander(game: &Game, commander: usize) -> Option<GroupId> {
 }
 
 fn can_cast(game: &mut Game, gid: GroupId) -> bool {
-    fresh(game);
+    fresh_request(game);
     game.legal_priority_actions(0)
         .contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: gid })
 }
@@ -263,7 +263,7 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
     assert_eq!(game.players[0].graveyard.runs[0].state.commander, Some(0));
 
-    let req = fresh(&mut game);
+    let req = fresh_request(&mut game);
     let DecisionRequest::ChooseCommandZone {
         seat, commander, ..
     } = req
@@ -303,12 +303,15 @@ fn rule_903_9a_declining_leaves_the_commander_and_asks_once() {
         qty: Qty::ONE,
     });
     assert!(matches!(
-        fresh(&mut game),
+        fresh_request(&mut game),
         DecisionRequest::ChooseCommandZone { .. }
     ));
     game.submit(Decision::ChooseCommandZone { move_it: false })
         .expect("decline");
-    assert!(matches!(fresh(&mut game), DecisionRequest::Priority { .. }));
+    assert!(matches!(
+        fresh_request(&mut game),
+        DecisionRequest::Priority { .. }
+    ));
     assert!(
         game.exile
             .groups
@@ -440,14 +443,14 @@ fn rule_903_10a_twenty_one_commander_damage_from_one_commander_loses() {
     let source = commander_on_battlefield(&mut game, 0);
     deal(&mut game, source, 5, false);
     deal(&mut game, source, 20, true);
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(!game.players[1].lost, "20 combat damage is not enough");
     assert_eq!(
         game.seat_view(2).commanders[0].damage_taken[1],
         Qty::from(20)
     );
     deal(&mut game, source, 1, true);
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(game.players[1].lost);
     assert!(
         game.full_log()
@@ -469,7 +472,7 @@ fn rule_903_10a_combat_damage_from_attacking_commander_records_and_loses() {
     });
     game.step = Step::DeclareAttackers;
     game.priority_player = None;
-    let req = fresh(&mut game);
+    let req = fresh_request(&mut game);
     let DecisionRequest::DeclareAttackers { .. } = req else {
         panic!("expected DeclareAttackers, got {req:?}");
     };
@@ -482,7 +485,7 @@ fn rule_903_10a_combat_damage_from_attacking_commander_records_and_loses() {
         if game.players[1].lost {
             break;
         }
-        match fresh(&mut game) {
+        match fresh_request(&mut game) {
             DecisionRequest::Priority { .. } => {
                 game.submit(Decision::PassPriority).expect("pass");
             }
@@ -511,7 +514,7 @@ fn rule_903_10a_damage_from_different_commanders_is_counted_apart() {
     let second = commander_on_battlefield(&mut game, 2);
     deal(&mut game, first, 15, true);
     deal(&mut game, second, 15, true);
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(!game.players[1].lost);
     assert_eq!(game.players[1].life, Qty::from(10));
 }
@@ -522,7 +525,7 @@ fn a_format_without_commander_rules_has_no_commander_damage_loss() {
     game.config.commander = None;
     let source = commander_on_battlefield(&mut game, 0);
     deal(&mut game, source, 30, true);
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(!game.players[1].lost);
 }
 
@@ -551,14 +554,14 @@ fn rule_702_124d_partner_commanders_have_their_own_tax_and_damage() {
     let b = battlefield_commander(&game, 1).unwrap();
     deal(&mut game, a, 12, true);
     deal(&mut game, b, 12, true);
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(!game.players[1].lost);
     let view = game.seat_view(1);
     assert_eq!(view.commanders.len(), 3);
     assert_eq!(view.commanders[0].damage_taken[1], Qty::from(12));
     assert_eq!(view.commanders[1].damage_taken[1], Qty::from(12));
     deal(&mut game, b, 9, true);
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(game.players[1].lost);
     check_game_invariants(&game).unwrap();
 }
@@ -586,7 +589,7 @@ fn game_with_companion() -> Game {
 }
 
 fn companion_actions(game: &mut Game) -> Vec<mtg_core::decision::PriorityAction> {
-    fresh(game);
+    fresh_request(game);
     game.legal_priority_actions(0)
         .into_iter()
         .filter(|a| matches!(a, mtg_core::decision::PriorityAction::TakeCompanion { .. }))
@@ -684,7 +687,7 @@ fn rule_116_2g_companion_only_in_a_main_phase_with_an_empty_stack_on_your_turn()
 fn rule_116_2g_a_companion_decision_without_the_action_is_refused() {
     let mut game = game_with_companion();
     let companion = game.outside_game.groups[0].id;
-    fresh(&mut game);
+    fresh_request(&mut game);
     assert!(
         game.submit(Decision::TakeCompanion {
             group_id: companion
@@ -897,7 +900,7 @@ fn rule_704_5j_the_legend_rule_puts_away_every_other_legend_after_a_replacement_
         legends.push(game.battlefield.insert(state, Qty::ONE, false, gid));
     }
 
-    let DecisionRequest::ChooseLegend { options, .. } = fresh(&mut game) else {
+    let DecisionRequest::ChooseLegend { options, .. } = fresh_request(&mut game) else {
         panic!("the legend rule asks which legend to keep");
     };
     assert_eq!(options.len(), 3);

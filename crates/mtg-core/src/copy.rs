@@ -131,7 +131,7 @@ impl Game {
         let ObjectKind::Card(oracle_id) = &state.kind else {
             return None;
         };
-        let def = self.catalog.get(oracle_id)?;
+        let def = self.catalog.peek(oracle_id)?;
         let make = |face_state: &crate::object::ObjectState| {
             let chars = ComputedCharacteristics::from_base(face_state, self.catalog.as_ref());
             TokenDef {
@@ -237,7 +237,7 @@ impl Game {
             ObjectKind::Card(_) if group.state.melded.is_some() => None,
             ObjectKind::Card(card_id) => self
                 .catalog
-                .get(card_id)
+                .peek(card_id)
                 .and_then(|c| c.active_face(&group.state).mana_cost.clone()),
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,

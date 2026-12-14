@@ -178,7 +178,7 @@ fn build_game<'a>(
                         .cloned()
                         .or_else(|| {
                             let f_id = f.to_lowercase().replace(' ', "-");
-                            catalog.get(&f_id).map(|d| d.face.clone())
+                            catalog.peek(&f_id).map(|d| d.face.clone())
                         })
                         .ok_or_else(|| anyhow!("Face '{f}' of '{name}' is not defined"))
                 })

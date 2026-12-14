@@ -14,7 +14,7 @@ impl Game {
         let ObjectKind::Card(card_id) = &state.kind else {
             return None;
         };
-        let def = self.catalog.get(card_id)?;
+        let def = self.catalog.peek(card_id)?;
         def.face.abilities.iter().find_map(|ab| match ab {
             Ability::OpeningHand(oh) => Some(oh.clone()),
             _ => None,

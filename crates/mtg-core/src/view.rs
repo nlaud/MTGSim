@@ -815,8 +815,8 @@ impl Game {
 
     pub fn card_name(&self, card_id: &str) -> String {
         self.catalog
-            .get(card_id)
-            .map(|d| d.name)
+            .peek(card_id)
+            .map(|d| d.name.clone())
             .unwrap_or_else(|| card_id.to_string())
     }
 

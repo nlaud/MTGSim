@@ -108,10 +108,10 @@ fn test_catalog() -> Arc<SimpleCatalog> {
 #[test]
 fn test_catalog_setup() {
     let cat = test_catalog();
-    assert!(cat.get("test-zap").is_some());
-    assert!(cat.get("test-bear").is_some());
-    assert!(cat.get("test-mountain").is_some());
-    assert!(cat.get("test-petal").is_some());
+    assert!(cat.peek("test-zap").is_some());
+    assert!(cat.peek("test-bear").is_some());
+    assert!(cat.peek("test-mountain").is_some());
+    assert!(cat.peek("test-petal").is_some());
 }
 
 #[test]
