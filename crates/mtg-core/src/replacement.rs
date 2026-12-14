@@ -2562,7 +2562,7 @@ impl Game {
             Some(crate::object::ObjectKind::Ability(ability)) => ability.source_group_id,
             _ => source,
         };
-        if let Some(shield) = res.context.pending_shield.take() {
+        if let Some(shield) = res.context.take_shield() {
             let source = self
                 .split_and_pin_one(ZoneId::Battlefield, source)
                 .unwrap_or(source);

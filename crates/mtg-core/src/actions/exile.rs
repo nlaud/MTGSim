@@ -1,7 +1,7 @@
 use crate::game::Game;
 use crate::object::GroupId;
 use crate::qty::Qty;
-use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult, StepResultItem};
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
@@ -155,7 +155,7 @@ impl Game {
             self.put_random_exiled_from_pile(&piles[0]);
             return;
         }
-        context.pending_exile_piles = piles;
+        context.pending = Some(PendingResolutionChoice::ExilePiles(piles));
         self.pending_request = Some(crate::decision::DecisionRequest::ChoosePile {
             seat: controller,
             piles: shown,

@@ -531,7 +531,7 @@ impl Game {
             && self
                 .pending_resolution
                 .as_ref()
-                .is_some_and(|r| r.context.pending_die_roll.is_some())
+                .is_some_and(|r| r.context.has_die_roll())
         {
             self.resume_die_roll_after_mana();
         }

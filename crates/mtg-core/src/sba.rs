@@ -1230,8 +1230,14 @@ impl Game {
                 }
                 DecisionRequest::PayUnless { seat: s, .. } if *s == seat => {
                     if let Some(mut res) = self.pending_resolution.take() {
-                        if let Some(effect) = res.context.pending_unless.take()
-                            && !res.context.unless_if_paid
+                        if matches!(
+                            res.context.pending,
+                            Some(crate::resolution::PendingResolutionChoice::Unless { .. })
+                        ) && let Some(crate::resolution::PendingResolutionChoice::Unless {
+                            effect,
+                            if_paid,
+                        }) = res.context.pending.take()
+                            && !if_paid
                         {
                             self.execute_effect(&effect, res.controller, &mut res.context);
                         }

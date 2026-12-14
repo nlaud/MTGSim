@@ -618,7 +618,7 @@ impl Game {
         if self.pending_cast.is_some() {
             self.continue_payment()?;
         } else if let Some(ref res) = self.pending_resolution {
-            if res.context.pending_die_roll.is_some() {
+            if res.context.has_die_roll() {
                 self.resume_die_roll_after_mana();
             } else {
                 self.continue_resolution();

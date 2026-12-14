@@ -1380,10 +1380,12 @@ impl Game {
                     && self.pending_request == old_req
                     && self.pending_enter_copy.is_none()
                     && self.turn_up_choices.is_empty()
-                    && self
-                        .pending_resolution
-                        .as_ref()
-                        .is_none_or(|r| r.context.pending_repeat.is_none())
+                    && self.pending_resolution.as_ref().is_none_or(|r| {
+                        !matches!(
+                            r.context.pending,
+                            Some(crate::resolution::PendingResolutionChoice::Repeat { .. })
+                        )
+                    })
                 {
                     self.pending_request = None;
                 }

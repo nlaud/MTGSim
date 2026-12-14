@@ -127,7 +127,9 @@ pub use mtg_ir::Qty;
 pub use object::{CommanderId, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 pub use replacement::{PendingEvent, ReplacementEffectRecord};
 pub use replay::{CommanderRules, FormatConfig, FreeMulligan, ReplayFile, SeatDeck, replay};
-pub use resolution::{ResolutionContext, StepResult, StepResultItem};
+pub use resolution::{
+    CastCopyState, PendingResolutionChoice, ResolutionContext, StepResult, StepResultItem,
+};
 pub use rng::Rng;
 pub use support::{Unsupported, engine_supports};
 pub use triggers::{DelayedTrigger, GrantedTrigger, PendingTrigger};

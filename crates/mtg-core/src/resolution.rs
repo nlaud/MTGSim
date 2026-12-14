@@ -35,6 +35,42 @@ pub struct StepResult {
 }
 
 #[derive(Clone, Debug)]
+pub struct CastCopyState {
+    pub queue: Vec<GroupId>,
+    pub asked: Option<GroupId>,
+    pub in_progress: Option<bool>,
+    pub free: bool,
+    pub transformed: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum PendingResolutionChoice {
+    Unless {
+        effect: Effect,
+        if_paid: bool,
+    },
+    Repeat {
+        cost: Vec<mtg_ir::cost::Cost>,
+        times: u32,
+    },
+    Piles {
+        state: crate::piles::PileState,
+        manifest_dread: bool,
+    },
+    ExilePiles(Vec<Vec<GroupId>>),
+    Party(crate::party::PartyState),
+    CoinFlip(crate::coin::PendingCoinFlip),
+    DieRoll(crate::die::PendingDieRoll),
+    Shield(PendingShield),
+    Door {
+        group: GroupId,
+        unlock: bool,
+    },
+    RevealTurnUp(GroupId),
+    CastCopy(CastCopyState),
+}
+
+#[derive(Clone, Debug)]
 pub struct ResolutionContext {
     pub source: GroupId,
     pub source_snapshot: Option<ObjectSnapshot>,
@@ -48,32 +84,16 @@ pub struct ResolutionContext {
     pub target_cursor: usize,
     pub target_base: usize,
     pub current_targets: Vec<TargetChoice>,
-    pub pending_unless: Option<Effect>,
-    pub pending_repeat: Option<(Vec<mtg_ir::cost::Cost>, u32)>,
     pub stop: bool,
-    pub pending_piles: Option<crate::piles::PileState>,
-    pub pending_party: Option<crate::party::PartyState>,
-    pub pending_coin_flip: Option<crate::coin::PendingCoinFlip>,
-    pub pending_die_roll: Option<crate::die::PendingDieRoll>,
     pub last_die_result: Option<i64>,
     pub excess_damage: Qty,
     pub last_sticker: Option<mtg_ir::sticker::StickerDef>,
-    pub unless_if_paid: bool,
     pub illegal_targets: Vec<bool>,
     pub division: Vec<u32>,
-    pub pending_shield: Option<PendingShield>,
-    pub cast_copy_queue: Vec<GroupId>,
-    pub cast_copy_asked: Option<GroupId>,
-    pub cast_copy_in_progress: Option<bool>,
-    pub cast_copy_free: bool,
-    pub cast_copy_transformed: bool,
-    pub pending_door: Option<(GroupId, bool)>,
-    pub manifest_dread: bool,
     pub queued_choices: Vec<crate::queued_choices::QueuedChoice>,
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
-    pub pending_exile_piles: Vec<Vec<GroupId>>,
-    pub pending_reveal_turn_up: Option<GroupId>,
+    pub pending: Option<PendingResolutionChoice>,
 }
 
 #[derive(Clone, Debug)]
@@ -100,32 +120,70 @@ impl ResolutionContext {
             target_cursor: 0,
             target_base: 0,
             current_targets: Vec::new(),
-            pending_unless: None,
-            pending_repeat: None,
             stop: false,
-            pending_piles: None,
-            pending_party: None,
-            pending_coin_flip: None,
-            pending_die_roll: None,
             last_die_result: None,
             excess_damage: Qty::ZERO,
             last_sticker: None,
-            unless_if_paid: false,
             illegal_targets: Vec::new(),
             division: Vec::new(),
-            pending_shield: None,
-            cast_copy_queue: Vec::new(),
-            cast_copy_asked: None,
-            cast_copy_in_progress: None,
-            cast_copy_transformed: false,
-            cast_copy_free: false,
-            pending_door: None,
-            manifest_dread: false,
             queued_choices: Vec::new(),
             granter: None,
             copy_link: None,
-            pending_exile_piles: Vec::new(),
-            pending_reveal_turn_up: None,
+            pending: None,
+        }
+    }
+
+    pub(crate) fn has_die_roll(&self) -> bool {
+        matches!(self.pending, Some(PendingResolutionChoice::DieRoll(_)))
+    }
+
+    pub(crate) fn take_die_roll(&mut self) -> Option<crate::die::PendingDieRoll> {
+        if matches!(self.pending, Some(PendingResolutionChoice::DieRoll(_)))
+            && let Some(PendingResolutionChoice::DieRoll(state)) = self.pending.take()
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_coin_flip(&mut self) -> Option<crate::coin::PendingCoinFlip> {
+        if matches!(self.pending, Some(PendingResolutionChoice::CoinFlip(_)))
+            && let Some(PendingResolutionChoice::CoinFlip(state)) = self.pending.take()
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_party(&mut self) -> Option<crate::party::PartyState> {
+        if matches!(self.pending, Some(PendingResolutionChoice::Party(_)))
+            && let Some(PendingResolutionChoice::Party(state)) = self.pending.take()
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_shield(&mut self) -> Option<PendingShield> {
+        if matches!(self.pending, Some(PendingResolutionChoice::Shield(_)))
+            && let Some(PendingResolutionChoice::Shield(shield)) = self.pending.take()
+        {
+            Some(shield)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn take_reveal_turn_up(&mut self) -> Option<GroupId> {
+        if matches!(self.pending, Some(PendingResolutionChoice::RevealTurnUp(_)))
+            && let Some(PendingResolutionChoice::RevealTurnUp(gid)) = self.pending.take()
+        {
+            Some(gid)
+        } else {
+            None
         }
     }
 
@@ -1168,7 +1226,10 @@ impl Game {
             }
             Effect::PayAnyNumberOfTimes { cost } => {
                 if self.can_pay_ward_cost(controller, cost) {
-                    context.pending_repeat = Some((cost.clone(), 0));
+                    context.pending = Some(PendingResolutionChoice::Repeat {
+                        cost: cost.clone(),
+                        times: 0,
+                    });
                     let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
                         seat: controller,
@@ -1271,8 +1332,10 @@ impl Game {
             } => {
                 let resolved = self.resolve_effect_costs(cost, context);
                 if self.can_pay_ward_cost(controller, &resolved) {
-                    context.pending_unless = Some((**effect).clone());
-                    context.unless_if_paid = *if_paid;
+                    context.pending = Some(PendingResolutionChoice::Unless {
+                        effect: (**effect).clone(),
+                        if_paid: *if_paid,
+                    });
                     let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
                         seat: controller,
@@ -1797,13 +1860,13 @@ impl Game {
                         .as_ref()
                         .map(|v| &self.eval_context_value(v, context) * &context.batch_qty);
                     let asker = self.stack_group_asker(context.source);
-                    context.pending_shield = Some(PendingShield {
+                    context.pending = Some(PendingResolutionChoice::Shield(PendingShield {
                         source_filter: source_filter.clone(),
                         target: target.clone(),
                         amount,
                         source_name: asker.source_name.clone(),
                         creator: context.source,
-                    });
+                    }));
                     self.pending_request = Some(DecisionRequest::ChooseDamageSource {
                         seat: controller,
                         options,
@@ -3385,40 +3448,48 @@ impl Game {
         self.decision_log.push(Decision::PayUnless { pay });
         self.pending_request = None;
         if let Some(mut res) = self.pending_resolution.take() {
-            if let Some((again, times)) = res.context.pending_repeat.take() {
-                let times = times + u32::from(pay);
-                if pay && self.can_pay_ward_cost(seat, &again) {
-                    res.context.pending_repeat = Some((again.clone(), times));
-                    let asker = self.stack_group_asker(res.context.source);
-                    self.pending_request = Some(DecisionRequest::PayUnless {
-                        seat,
-                        source: res.context.source_permanent(),
-                        cost: again,
-                        source_name: asker.source_name,
-                        text: asker.text,
-                    });
+            match res.context.pending.take() {
+                Some(PendingResolutionChoice::Repeat { cost: again, times }) => {
+                    let times = times + u32::from(pay);
+                    if pay && self.can_pay_ward_cost(seat, &again) {
+                        res.context.pending = Some(PendingResolutionChoice::Repeat {
+                            cost: again.clone(),
+                            times,
+                        });
+                        let asker = self.stack_group_asker(res.context.source);
+                        self.pending_request = Some(DecisionRequest::PayUnless {
+                            seat,
+                            source: res.context.source_permanent(),
+                            cost: again,
+                            source_name: asker.source_name,
+                            text: asker.text,
+                        });
+                        self.pending_resolution = Some(res);
+                        return Ok(());
+                    }
+                    if times == 0 {
+                        res.context.stop = true;
+                    } else {
+                        let mut trigger_context =
+                            res.context.trigger_context.take().unwrap_or_default();
+                        trigger_context.amount = Some(Qty::from(i64::from(times)));
+                        res.context.trigger_context = Some(trigger_context);
+                    }
                     self.pending_resolution = Some(res);
+                    self.continue_resolution();
+                    self.release_pins();
                     return Ok(());
                 }
-                if times == 0 {
-                    res.context.stop = true;
-                } else {
-                    let mut trigger_context =
-                        res.context.trigger_context.take().unwrap_or_default();
-                    trigger_context.amount = Some(Qty::from(i64::from(times)));
-                    res.context.trigger_context = Some(trigger_context);
+                Some(PendingResolutionChoice::Unless { effect, if_paid }) => {
+                    if pay == if_paid {
+                        self.execute_effect(&effect, res.controller, &mut res.context);
+                    } else {
+                        res.context
+                            .skip_targets(effect_target_slots(&effect, self.players.len()));
+                    }
                 }
-                self.pending_resolution = Some(res);
-                self.continue_resolution();
-                self.release_pins();
-                return Ok(());
-            }
-            if let Some(effect) = res.context.pending_unless.take() {
-                if pay == res.context.unless_if_paid {
-                    self.execute_effect(&effect, res.controller, &mut res.context);
-                } else {
-                    res.context
-                        .skip_targets(effect_target_slots(&effect, self.players.len()));
+                other => {
+                    res.context.pending = other;
                 }
             }
             self.pending_resolution = Some(res);
@@ -3481,7 +3552,7 @@ impl Game {
         let gid = self
             .pending_resolution
             .as_mut()
-            .and_then(|res| res.context.pending_reveal_turn_up.take());
+            .and_then(|res| res.context.take_reveal_turn_up());
         let Some(gid) = gid else {
             return false;
         };

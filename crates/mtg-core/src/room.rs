@@ -4,7 +4,7 @@ use crate::game::Game;
 use crate::mana_by_hand::Payment;
 use crate::object::GroupId;
 use crate::qty::Qty;
-use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult};
 use crate::turn::Step;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
@@ -288,7 +288,7 @@ impl Game {
                 0 => {}
                 1 => self.change_door(gid, doors[0], unlock),
                 _ => {
-                    context.pending_door = Some((gid, unlock));
+                    context.pending = Some(PendingResolutionChoice::Door { group: gid, unlock });
                     self.pending_request = Some(DecisionRequest::ChooseDoor {
                         seat: controller,
                         group_id: gid,
@@ -328,8 +328,13 @@ impl Game {
         }
         self.decision_log.push(Decision::ChooseDoor { door });
         self.pending_request = None;
-        if let Some(res) = self.pending_resolution.as_mut() {
-            res.context.pending_door = None;
+        if let Some(res) = self.pending_resolution.as_mut()
+            && matches!(
+                res.context.pending,
+                Some(PendingResolutionChoice::Door { .. })
+            )
+        {
+            res.context.pending = None;
         }
         self.change_door(group_id, door, unlock);
         if self.pending_resolution.is_some() {

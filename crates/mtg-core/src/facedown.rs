@@ -5,7 +5,7 @@ use crate::game::Game;
 use crate::mana_by_hand::Payment;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
-use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult};
 use crate::zone::ZoneId;
 use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
@@ -470,7 +470,7 @@ impl Game {
                                     .find(context.source)
                                     .map(|g| self.public_object_name(&g.state))
                                     .unwrap_or_default();
-                                context.pending_reveal_turn_up = Some(gid);
+                                context.pending = Some(PendingResolutionChoice::RevealTurnUp(gid));
                                 self.pending_request = Some(DecisionRequest::ChooseOptional {
                                     seat: controller,
                                     ability: context.source,
@@ -502,14 +502,16 @@ impl Game {
             let cards = expand_top(self, seat, 2);
             if cards.len() == 2 {
                 let piles = cards.iter().map(|c| vec![self.pile_card(c)]).collect();
-                context.pending_piles = Some(crate::piles::PileState {
-                    library_owner: seat,
-                    cards,
-                    first_pile: None,
-                    separator: seat,
-                    picker: seat,
+                context.pending = Some(PendingResolutionChoice::Piles {
+                    state: crate::piles::PileState {
+                        library_owner: seat,
+                        cards,
+                        first_pile: None,
+                        separator: seat,
+                        picker: seat,
+                    },
+                    manifest_dread: true,
                 });
-                context.manifest_dread = true;
                 self.pending_request = Some(DecisionRequest::ChoosePile {
                     seat,
                     piles,

@@ -3,7 +3,7 @@ use crate::game::Game;
 use crate::object::GroupId;
 use crate::player_stats::{PARTY_TYPES, PartyCandidate, party_size};
 use crate::qty::Qty;
-use crate::resolution::ResolutionContext;
+use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use crate::zone::ZoneId;
 use mtg_ir::card_type::CardType;
 
@@ -53,16 +53,16 @@ impl Game {
             .map(|d| (self.active_player + d) % count)
             .filter(|s| !self.players[*s].lost)
             .collect();
-        context.pending_party = Some(PartyState {
+        context.pending = Some(PendingResolutionChoice::Party(PartyState {
             waiting,
             chosen: Vec::new(),
-        });
+        }));
         self.ask_next_party(context);
     }
 
     fn ask_next_party(&mut self, context: &mut ResolutionContext) {
         loop {
-            let Some(state) = context.pending_party.as_mut() else {
+            let Some(PendingResolutionChoice::Party(state)) = context.pending.as_mut() else {
                 return;
             };
             let Some(&seat) = state.waiting.first() else {
@@ -80,7 +80,7 @@ impl Game {
             });
             return;
         }
-        let Some(state) = context.pending_party.take() else {
+        let Some(state) = context.take_party() else {
             return;
         };
         for (seat, kept) in state.chosen {
@@ -159,7 +159,7 @@ impl Game {
             creatures: creatures.clone(),
         });
         self.pending_request = None;
-        if let Some(state) = res.context.pending_party.as_mut()
+        if let Some(PendingResolutionChoice::Party(state)) = res.context.pending.as_mut()
             && !state.waiting.is_empty()
         {
             let seat = state.waiting.remove(0);
