@@ -114,13 +114,10 @@ impl Game {
             c.abilities
                 .iter()
                 .enumerate()
-                .filter_map(|(index, ability)| match ability {
-                    mtg_ir::Ability::Triggered(ta) => Some((
-                        index,
-                        ta.clone(),
-                        c.ability_granter(index),
-                        c.ability_copy(index),
-                    )),
+                .filter_map(|(index, entry)| match &entry.ability {
+                    mtg_ir::Ability::Triggered(ta) => {
+                        Some((index, ta.clone(), entry.granter, entry.copy_link))
+                    }
                     _ => None,
                 })
                 .collect::<Vec<_>>()
@@ -698,28 +695,24 @@ impl Game {
                     _ => None,
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
-                    let (mut lki_abilities, lki_granters, lki_copy_links): (
-                        Vec<mtg_ir::Ability>,
-                        Vec<Option<GroupId>>,
-                        Vec<Option<u64>>,
-                    ) = if snapshot.state.applied_effects.is_empty() {
-                        let abilities = def.active_face(&snapshot.state).abilities.clone();
-                        let token_granter = match &snapshot.state.kind {
-                            ObjectKind::Token(token) => token.granter,
-                            _ => None,
+                    let mut lki_abilities: Vec<crate::continuous::ComputedAbility> =
+                        if snapshot.state.applied_effects.is_empty() {
+                            let token_granter = match &snapshot.state.kind {
+                                ObjectKind::Token(token) => token.granter,
+                                _ => None,
+                            };
+                            def.active_face(&snapshot.state)
+                                .abilities
+                                .iter()
+                                .cloned()
+                                .map(|ab| {
+                                    crate::continuous::ComputedAbility::new(ab, token_granter)
+                                })
+                                .collect()
+                        } else {
+                            let group = Group::new(object, Qty::ONE, snapshot.state.clone());
+                            self.compute_characteristics(&group).abilities
                         };
-                        let granters = vec![token_granter; abilities.len()];
-                        let copy_links = vec![None; abilities.len()];
-                        (abilities, granters, copy_links)
-                    } else {
-                        let group = Group::new(object, Qty::ONE, snapshot.state.clone());
-                        let chars = self.compute_characteristics(&group);
-                        (
-                            chars.abilities,
-                            chars.ability_granters,
-                            chars.ability_copies,
-                        )
-                    };
                     if !snapshot.state.face_down && snapshot.state.applied_effects.is_empty() {
                         for part in &snapshot.state.merged {
                             if part.face_down {
@@ -728,13 +721,21 @@ impl Game {
                             if let Some(part_def) = self.get_card_def(&part.kind) {
                                 let mut part_state = snapshot.state.clone();
                                 part_state.current_face = part.current_face;
-                                lki_abilities
-                                    .extend(part_def.active_face(&part_state).abilities.clone());
+                                lki_abilities.extend(
+                                    part_def
+                                        .active_face(&part_state)
+                                        .abilities
+                                        .iter()
+                                        .cloned()
+                                        .map(|ab| {
+                                            crate::continuous::ComputedAbility::new(ab, None)
+                                        }),
+                                );
                             }
                         }
                     }
-                    for (ab_idx, ab) in lki_abilities.iter().enumerate() {
-                        let mtg_ir::Ability::Triggered(ta) = ab else {
+                    for (ab_idx, entry) in lki_abilities.iter().enumerate() {
+                        let mtg_ir::Ability::Triggered(ta) = &entry.ability else {
                             continue;
                         };
 
@@ -762,11 +763,8 @@ impl Game {
                                 qty: trigger_qty,
                                 ordered: false,
                                 x_value: None,
-                                granter: self.trigger_granter(
-                                    ta,
-                                    lki_granters.get(ab_idx).copied().flatten(),
-                                ),
-                                copy_link: lki_copy_links.get(ab_idx).copied().flatten(),
+                                granter: self.trigger_granter(ta, entry.granter),
+                                copy_link: entry.copy_link,
                             };
                             if !self.players[ctrl].lost {
                                 self.pending_triggers.push(pt);

@@ -30,7 +30,7 @@ impl Game {
         }
         self.battlefield.groups.iter().any(|g| {
             let chars = self.compute_characteristics(g);
-            blocks(&chars.abilities, false, chars.controller)
+            blocks(&chars.clone_abilities(), false, chars.controller)
         })
     }
 
@@ -56,8 +56,7 @@ impl Game {
         self.battlefield.groups.iter().any(|source| {
             let (controller, bars) = self.with_characteristics(source, |chars| {
                 let bars: Vec<Filter> = chars
-                    .abilities
-                    .iter()
+                    .iter_abilities()
                     .enumerate()
                     .filter_map(|(index, ability)| match ability {
                         Ability::Static(sa)
@@ -252,8 +251,7 @@ impl Game {
                         if kind.is_none_or(|k| k == counter))
                 };
                 chars
-                    .abilities
-                    .iter()
+                    .iter_abilities()
                     .filter(|a| {
                         matches!(a, Ability::Static(sa) if sa.modifications.iter().any(doubles))
                     })

@@ -374,7 +374,7 @@ impl Game {
         let mut trims: Vec<(GroupId, CounterKind, i64)> = Vec::new();
         for group in &self.battlefield.groups {
             self.with_characteristics(group, |chars| {
-                for ab in &chars.abilities {
+                for ab in chars.iter_abilities() {
                     let mtg_ir::Ability::Static(st) = ab else {
                         continue;
                     };

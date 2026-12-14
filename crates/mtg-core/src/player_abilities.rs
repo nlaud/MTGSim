@@ -16,7 +16,7 @@ impl Game {
             if chars.controller != seat {
                 continue;
             }
-            for ability in &chars.abilities {
+            for ability in chars.iter_abilities() {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };
@@ -132,7 +132,7 @@ impl Game {
         use mtg_ir::continuous::PlayerScope;
         self.battlefield.groups.iter().any(|group| {
             self.with_characteristics(group, |chars| {
-                chars.abilities.iter().any(|ability| {
+                chars.iter_abilities().any(|ability| {
                     let Ability::Static(sa) = ability else {
                         return false;
                     };
@@ -190,7 +190,7 @@ impl Game {
         }
         self.battlefield.groups.iter().any(|g| {
             let chars = self.compute_characteristics(g);
-            says(&chars.abilities, false, chars.controller)
+            says(&chars.clone_abilities(), false, chars.controller)
         })
     }
 }

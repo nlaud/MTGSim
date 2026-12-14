@@ -212,13 +212,11 @@ impl Game {
         index: usize,
     ) -> Option<(Ability, Option<GroupId>, Option<u64>)> {
         let chars = self.compute_characteristics(group);
-        let granter = chars.ability_granter(index);
-        let copy = chars.ability_copy(index);
         chars
             .abilities
             .into_iter()
             .nth(index)
-            .map(|a| (a, granter, copy))
+            .map(|entry| (entry.ability, entry.granter, entry.copy_link))
     }
 }
 

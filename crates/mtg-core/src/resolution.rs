@@ -1835,7 +1835,7 @@ impl Game {
                                         found.push(t.clone());
                                     }
                                 }
-                                collect_text_subtypes(&chars.abilities, &mut found);
+                                collect_text_subtypes(&chars.clone_abilities(), &mut found);
                             }
                         }
                         found.iter().map(String::as_str).collect()
@@ -2168,7 +2168,7 @@ impl Game {
                 ObjectKind::Card(id) => Some(id.clone()),
                 _ => None,
             };
-            for ability in &chars.abilities {
+            for ability in chars.iter_abilities() {
                 if let mtg_ir::Ability::Ward(cost) = ability {
                     wards.push((gid, chars.controller, source_card_id.clone(), cost.clone()));
                 }
@@ -3631,14 +3631,12 @@ impl Game {
 
 fn printed_abilities(game: &Game, group: &crate::object::Group) -> Vec<mtg_ir::Ability> {
     match game.get_card_def(&group.state.kind) {
-        Some(_) => {
-            crate::continuous::ComputedCharacteristics::from_base(
-                &group.state,
-                game.catalog.as_ref(),
-            )
-            .abilities
-        }
-        None => game.compute_characteristics(group).abilities,
+        Some(_) => crate::continuous::ComputedCharacteristics::from_base(
+            &group.state,
+            game.catalog.as_ref(),
+        )
+        .into_abilities(),
+        None => game.compute_characteristics(group).into_abilities(),
     }
 }
 

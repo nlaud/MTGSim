@@ -190,7 +190,9 @@ impl GroupView {
                 sector: g.state.sector,
                 stored_die_rolls: g.state.stored_die_rolls.clone(),
                 trace: chars.map(|c| c.trace.clone()).unwrap_or_default(),
-                abilities: chars.map(|c| c.abilities.clone()).unwrap_or_default(),
+                abilities: chars
+                    .map(ComputedCharacteristics::clone_abilities)
+                    .unwrap_or_default(),
                 card_types: chars.map(|c| c.card_types.clone()).unwrap_or_default(),
                 types_in_play: chars.is_some(),
                 supertypes: chars.map(|c| c.supertypes.clone()).unwrap_or_default(),
@@ -709,6 +711,8 @@ impl Game {
                 .iter()
                 .map(|g| {
                     let c = self.compute_characteristics(g);
+                    let current_name = self.changed_name(g, &c.name);
+                    let abilities = c.abilities.into_iter().map(|entry| entry.ability).collect();
                     BattlefieldCharacteristics {
                         group_id: g.id,
                         card_types: c.card_types,
@@ -718,10 +722,10 @@ impl Game {
                         effective_power: c.power,
                         effective_toughness: c.toughness,
                         effective_keywords: c.keywords,
-                        abilities: c.abilities,
+                        abilities,
                         trace: c.trace,
                         end_aura_effect_cost: self.end_aura_effect_cost(g),
-                        current_name: self.changed_name(g, &c.name),
+                        current_name,
                         chosen_text: self.chosen_text(&g.state),
                         noted_card_name: self.noted_card_name(&g.state),
                     }

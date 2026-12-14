@@ -141,8 +141,8 @@ impl LayerInputs<'_> {
                 continue;
             };
             let src_ctrl = src_chars.controller;
-            for (ability_index, ab) in src_chars.abilities.iter().enumerate() {
-                let Ability::Static(sa) = ab else {
+            for entry in &src_chars.abilities {
+                let Ability::Static(sa) = &entry.ability else {
                     continue;
                 };
                 if let Some(ref cond) = sa.condition
@@ -150,15 +150,7 @@ impl LayerInputs<'_> {
                 {
                     continue;
                 }
-                // A granted ability has the timestamp of the effect that granted it when that
-                // is later than the object's own (rule 613.7a).
-                let ability_stamp = src.state.timestamp.0.max(
-                    src_chars
-                        .ability_stamps
-                        .get(ability_index)
-                        .copied()
-                        .unwrap_or(0),
-                );
+                let ability_stamp = src.state.timestamp.0.max(entry.stamp);
                 if layer == Layer::Text
                     && sa.modifications.iter().any(|m| {
                         matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature)
@@ -221,7 +213,7 @@ fn push_graveyard_text(
 ) {
     records.push(text(ContinuousModification::SetName(top.name.clone())));
     records.push(text(ContinuousModification::ReplaceRulesText(
-        top.abilities.clone(),
+        top.clone_abilities(),
     )));
     deferred.push(text(ContinuousModification::SetColors(top.colors.clone())));
     if let (Some(p), Some(t)) = (top.power, top.toughness) {
@@ -612,7 +604,7 @@ fn apply_layer_record(
     let chosen_rec = &record.rec;
     let still_exists = if record.origin == RecordOrigin::StaticAbility {
         if let Some(src_chars) = current_chars.get(&chosen_rec.source) {
-            src_chars.abilities.iter().any(|ab| {
+            src_chars.iter_abilities().any(|ab| {
                 if let Ability::Static(sa) = ab {
                     // "You control it" names the source's controller, which the record
                     // already holds instead of the printed seat (rule 613.1b).
@@ -679,6 +671,7 @@ fn apply_layer_record(
                         }
                     });
                 for _ in 0..times {
+                    let prev_len = chars.abilities.len();
                     apply_continuous_modification_with_copy(
                         chars,
                         &modification,
@@ -688,10 +681,11 @@ fn apply_layer_record(
                         Some(chosen_rec.controller),
                         copy_link,
                     );
-                    chars.ability_stamps.truncate(chars.abilities.len());
-                    if matches!(*modification, ContinuousModification::AddAbility(_)) {
-                        chars.ability_stamps.resize(chars.abilities.len() - 1, 0);
-                        chars.ability_stamps.push(chosen_rec.timestamp);
+                    if matches!(*modification, ContinuousModification::AddAbility(_))
+                        && chars.abilities.len() > prev_len
+                        && let Some(last) = chars.abilities.last_mut()
+                    {
+                        last.stamp = chosen_rec.timestamp;
                     }
                 }
                 if matches!(
@@ -1041,7 +1035,11 @@ fn apply_continuous_modification_with_copy(
                     *st = to.clone();
                 }
             }
-            change_words_in_abilities(&mut chars.abilities, from, to);
+            let mut raw = chars.clone_abilities();
+            change_words_in_abilities(&mut raw, from, to);
+            for (entry, ab) in chars.abilities.iter_mut().zip(raw) {
+                entry.ability = ab;
+            }
         }
         ContinuousModification::AddType(t) => {
             if !chars.card_types.contains(t) {

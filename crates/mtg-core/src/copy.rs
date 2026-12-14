@@ -37,7 +37,7 @@ impl FixedCopy {
 impl Game {
     pub(crate) fn static_copy_applies(&self, source: &Group, target: &Group) -> bool {
         let chars = self.compute_characteristics(source);
-        chars.abilities.iter().any(|ability| {
+        chars.iter_abilities().any(|ability| {
             let mtg_ir::Ability::Static(sa) = ability else {
                 return false;
             };
@@ -134,6 +134,11 @@ impl Game {
         let def = self.catalog.peek(oracle_id)?;
         let make = |face_state: &crate::object::ObjectState| {
             let chars = ComputedCharacteristics::from_base(face_state, self.catalog.as_ref());
+            let abilities = chars
+                .abilities
+                .into_iter()
+                .map(|entry| entry.ability)
+                .collect();
             TokenDef {
                 name: chars.name,
                 card_types: chars.card_types,
@@ -143,7 +148,7 @@ impl Game {
                 power: chars.power,
                 toughness: chars.toughness,
                 keywords: chars.keywords,
-                abilities: chars.abilities,
+                abilities,
                 mana_cost: def.active_face(face_state).mana_cost.clone(),
                 source: Some(oracle_id.clone()),
                 copy_art: Some(Box::new(ArtSource::Card {
@@ -245,9 +250,17 @@ impl Game {
         let granter = chars
             .abilities
             .iter()
-            .zip(&chars.ability_granters)
-            .find_map(|(a, g)| g.filter(|_| crate::granter::needs_granter(a)))
+            .find_map(|entry| {
+                entry
+                    .granter
+                    .filter(|_| crate::granter::needs_granter(&entry.ability))
+            })
             .map(|g| g.0);
+        let abilities = chars
+            .abilities
+            .into_iter()
+            .map(|entry| entry.ability)
+            .collect();
         Some(mtg_ir::CopiableValues {
             granter,
             name: chars.name,
@@ -258,7 +271,7 @@ impl Game {
             power: chars.power,
             toughness: chars.toughness,
             keywords: chars.keywords,
-            abilities: chars.abilities,
+            abilities,
             mana_cost,
             enchant: chars.enchant,
             interchangeable_key: chars.interchangeable_key,

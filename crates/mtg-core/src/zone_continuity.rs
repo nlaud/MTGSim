@@ -81,7 +81,7 @@ impl Game {
         for g in &self.battlefield.groups {
             let chars = self.compute_characteristics(g);
             let static_ctrl = chars.controller;
-            for ab in &chars.abilities {
+            for ab in chars.iter_abilities() {
                 if let Ability::Static(sa) = ab
                     && let Filter::SpellCast(ref inner) = sa.filter
                 {

@@ -1074,7 +1074,7 @@ impl Game {
     /// sets them, then the abilities effects grant it, and none after it loses all abilities
     /// (rules 613.1a, 613.1f). An activated ability is named by its index in this list.
     pub fn abilities_in_play(&self, group: &Group) -> Vec<Ability> {
-        self.compute_characteristics(group).abilities
+        self.compute_characteristics(group).into_abilities()
     }
 
     /// The state of a permanent as it is in play, with the player who controls it now: an

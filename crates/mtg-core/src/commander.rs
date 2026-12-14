@@ -818,8 +818,7 @@ impl Game {
         use mtg_ir::obj_ref::ObjProperty;
         let defined_pt = self
             .compute_characteristics(group)
-            .abilities
-            .iter()
+            .iter_abilities()
             .find_map(|ability| match ability {
                 mtg_ir::ability::Ability::Static(sa) => {
                     sa.modifications.iter().find_map(|m| match m {

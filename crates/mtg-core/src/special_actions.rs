@@ -80,8 +80,7 @@ impl Game {
             let offered: Vec<(usize, Vec<Cost>, bool)> =
                 self.with_characteristics(group, |chars| {
                     chars
-                        .abilities
-                        .iter()
+                        .iter_abilities()
                         .enumerate()
                         .filter_map(|(index, ability)| match ability {
                             Ability::SpecialAction(SpecialAction::IgnorePreviousStatic {

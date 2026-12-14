@@ -221,7 +221,7 @@ fn a_token_has_the_abilities_it_is_created_with() {
             .contains(&mtg_ir::KeywordId::Haste)
     );
     assert!(
-        game.compute_characteristics(token).abilities.iter().any(
+        game.compute_characteristics(token).iter_abilities().any(
             |a| matches!(a, Ability::Activated { costs, .. } if costs == &vec![Cost::Crew(2)])
         )
     );

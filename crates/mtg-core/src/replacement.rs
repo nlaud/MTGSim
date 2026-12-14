@@ -243,7 +243,7 @@ pub fn collect_active_replacement_effects(
 
     for group in &game.battlefield.groups {
         let chars = game.compute_characteristics(group);
-        for (ab_index, ab) in chars.abilities.iter().enumerate() {
+        for (ab_index, ab) in chars.iter_abilities().enumerate() {
             if let Ability::Static(sa) = ab {
                 if let Some(ref repl) = sa.replacement {
                     if let Some(ref cond) = sa.condition {

@@ -107,7 +107,9 @@ pub use combat::{
     AttackDeclaration, AttackTarget, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
 };
 pub use commander::CommanderView;
-pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
+pub use continuous::{
+    ComputedAbility, ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep,
+};
 pub use decision::{
     AbilityBlock, BlockAssignment, BlockedAbility, BlockedCard, CastBlock, Decision, DecisionError,
     DecisionRequest, GameOver, PriorityAction,

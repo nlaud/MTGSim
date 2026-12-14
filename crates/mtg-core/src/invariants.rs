@@ -2388,7 +2388,7 @@ fn verify_create_token(check: &EffectCheck, player: &PlayerRef) -> Result<(), St
     let actual_created = cur_token_count.saturating_sub(snap.token_count);
 
     let barred = game.battlefield.groups.iter().any(|g| {
-        game.compute_characteristics(g).abilities.iter().any(|a| {
+        game.compute_characteristics(g).iter_abilities().any(|a| {
             matches!(a, mtg_ir::Ability::Static(sa) if sa.modifications.iter().any(|m|
                 matches!(m, mtg_ir::continuous::ContinuousModification::CantEnterBattlefield)))
         })
