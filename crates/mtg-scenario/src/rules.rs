@@ -1,6 +1,6 @@
 use crate::parser::{
-    CardDefLine, ScenarioBlock, ScenarioCmd, TargetArg, parse_activate_args, parse_cast_args,
-    parse_color_pairs, parse_repeat_count, parse_scenario_line, parse_zone_items,
+    CardDefLine, CastMode, ScenarioBlock, ScenarioCmd, TargetArg, parse_activate_args,
+    parse_cast_args, parse_color_pairs, parse_repeat_count, parse_scenario_line, parse_zone_items,
 };
 use crate::runner::{dump_board_state, format_side_by_side, total_in_zone};
 use crate::setup::{Script, check_effects};
@@ -492,7 +492,7 @@ fn parse_cast_sentence(seat: usize, verb: &str) -> Result<Option<ScenarioCmd>> {
     };
     let rest = &caps[4];
     let auto_pay = caps.get(1).is_none() && !rest.contains("without paying");
-    let name = bare_name(&caps[2]);
+    let (name, mode) = CastMode::split_from(&bare_name(&caps[2]));
     let targets = match RE_CAST_TARGETS.captures(rest) {
         Some(t) => parse_target_list(&t[1])?,
         None => Vec::new(),
@@ -512,6 +512,7 @@ fn parse_cast_sentence(seat: usize, verb: &str) -> Result<Option<ScenarioCmd>> {
         seat,
         ScenarioCmd::Cast {
             name,
+            mode,
             targets,
             sacrifice,
             auto_pay,

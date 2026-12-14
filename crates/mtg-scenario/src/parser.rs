@@ -1,4 +1,5 @@
 use anyhow::{Result, anyhow};
+use mtg_ir::mana::ManaColor;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -185,6 +186,53 @@ pub struct ScenarioBlock {
     pub with: Option<usize>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastMode {
+    Fuse,
+    Prototype,
+    Kicked,
+    Alternative,
+    FaceDown,
+    Mutate,
+}
+
+impl CastMode {
+    const ALL: [Self; 6] = [
+        Self::Fuse,
+        Self::Prototype,
+        Self::Kicked,
+        Self::Alternative,
+        Self::FaceDown,
+        Self::Mutate,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Fuse => "Fuse",
+            Self::Prototype => "Prototype",
+            Self::Kicked => "Kicked",
+            Self::Alternative => "Alternative",
+            Self::FaceDown => "Face down",
+            Self::Mutate => "Mutate",
+        }
+    }
+
+    pub fn face_option_name(self, card: &str) -> String {
+        format!("{card} ({})", self.label())
+    }
+
+    pub fn split_from(spell: &str) -> (String, Option<Self>) {
+        Self::ALL
+            .into_iter()
+            .find_map(|mode| {
+                spell
+                    .strip_suffix(&format!(" ({})", mode.label()))
+                    .map(|card| (card.to_string(), Some(mode)))
+            })
+            .unwrap_or_else(|| (spell.to_string(), None))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioCmd {
     Card(CardDefLine),
@@ -211,6 +259,11 @@ pub enum ScenarioCmd {
         zone: String,
         items: Vec<ZoneItem>,
     },
+    CircleColors {
+        seat: usize,
+        colors: Vec<ManaColor>,
+        items: Vec<ZoneItem>,
+    },
     TurnSetup {
         turn: u64,
         step: String,
@@ -221,6 +274,7 @@ pub enum ScenarioCmd {
     },
     Cast {
         name: String,
+        mode: Option<CastMode>,
         targets: Vec<TargetArg>,
         sacrifice: Option<String>,
         auto_pay: bool,
@@ -706,7 +760,14 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                     empty.name
                 ));
             }
-            cmds.push(ScenarioCmd::ZoneSetup { seat, zone, items });
+            cmds.push(match zone.strip_prefix("circled") {
+                Some(letters) => ScenarioCmd::CircleColors {
+                    seat,
+                    colors: mtg_core::circled::parse_circled(letters),
+                    items,
+                },
+                None => ScenarioCmd::ZoneSetup { seat, zone, items },
+            });
             continue;
         }
 
@@ -726,12 +787,13 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if let Some(caps) = RE_CAST.captures(line) {
             let auto_pay = caps.get(1).is_none();
-            let name = caps.get(2).unwrap().as_str().to_string();
+            let (name, mode) = CastMode::split_from(caps.get(2).unwrap().as_str());
             let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
             let (targets, sacrifice) = parse_cast_args(rest)?;
             let (modes, x) = parse_cast_choices(rest)?;
             cmds.push(ScenarioCmd::Cast {
                 name,
+                mode,
                 targets,
                 sacrifice,
                 auto_pay,

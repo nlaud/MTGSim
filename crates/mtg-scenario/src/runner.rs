@@ -259,12 +259,20 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             game.players[s].sideboard.push(card_id.clone());
                         }
                     }
-                    z if z.starts_with("circled") => {
-                        let colors = mtg_core::circled::parse_circled(&z["circled".len()..]);
-                        game.players[s].circled.push((card_id.clone(), colors));
-                    }
                     _ => return Err(anyhow!("Unknown zone for setup: '{zone}'")),
                 }
+            }
+        }
+        ScenarioCmd::CircleColors {
+            seat,
+            colors,
+            items,
+        } => {
+            for item in items {
+                let card_id = item.name.to_lowercase().replace(' ', "-");
+                game.players[seat - 1]
+                    .circled
+                    .push((card_id, colors.clone()));
             }
         }
         ScenarioCmd::TurnSetup { turn, step, seat } => {
@@ -316,7 +324,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })?;
         }
         ScenarioCmd::Cast {
-            name,
+            name: card,
+            mode,
             targets,
             sacrifice,
             auto_pay,
@@ -327,19 +336,12 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let _ = game.advance();
             }
             let seat = game.priority_player.unwrap_or(game.active_player);
-            let lookup = name
-                .trim_end_matches(" (Fuse)")
-                .trim_end_matches(" (Prototype)")
-                .trim_end_matches(" (Kicked)")
-                .trim_end_matches(" (Alternative)")
-                .trim_end_matches(" (Face down)")
-                .trim_end_matches(" (Mutate)")
-                .to_string();
-            let gid = find_card_in_hand(game, seat, &lookup)
-                .or_else(|| find_card_in_exile(game, seat, &lookup))
-                .or_else(|| find_card_in_graveyard(game, seat, &lookup))
-                .or_else(|| find_card_on_library_top(game, seat, &lookup))
-                .or_else(|| find_card_in_command_zone(game, seat, &lookup))
+            let name = mode.map_or_else(|| card.clone(), |m| m.face_option_name(&card));
+            let gid = find_card_in_hand(game, seat, &card)
+                .or_else(|| find_card_in_exile(game, seat, &card))
+                .or_else(|| find_card_in_graveyard(game, seat, &card))
+                .or_else(|| find_card_on_library_top(game, seat, &card))
+                .or_else(|| find_card_in_command_zone(game, seat, &card))
                 .ok_or_else(|| {
                     anyhow!(
                         "Spell '{name}' not found in seat {} hand, exile, or graveyard",

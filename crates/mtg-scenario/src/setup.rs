@@ -209,6 +209,7 @@ fn build_game<'a>(
             ScenarioCmd::SetLife { seat, .. }
             | ScenarioCmd::SetMana { seat, .. }
             | ScenarioCmd::ZoneSetup { seat, .. }
+            | ScenarioCmd::CircleColors { seat, .. }
             | ScenarioCmd::TurnSetup { seat, .. }
             | ScenarioCmd::Activate { seat, .. }
             | ScenarioCmd::SpecialAction { seat, .. }
