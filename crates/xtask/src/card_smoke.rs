@@ -276,6 +276,17 @@ fn make_basic_deck() -> Vec<String> {
     deck
 }
 
+fn settle_injected_board(game: &mut Game) -> Result<(), SmokeFailure> {
+    game.pending_request = None;
+    if let Err(p) = catch_unwind(AssertUnwindSafe(|| game.advance())) {
+        return Err(SmokeFailure::Panic {
+            step: 0,
+            message: downcast_panic(p),
+        });
+    }
+    Ok(())
+}
+
 pub fn run_smoke_test_for_card_def(
     card_def: &CardDef,
     seed: u64,
@@ -456,13 +467,7 @@ pub fn run_smoke_test_for_card_def(
             .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bf_gid);
     }
 
-    game.pending_request = None;
-    if let Err(p) = catch_unwind(AssertUnwindSafe(|| game.advance())) {
-        return Err(SmokeFailure::Panic {
-            step: 0,
-            message: downcast_panic(p),
-        });
-    }
+    settle_injected_board(&mut game)?;
 
     let mut checker = InvariantsChecker::new();
     checker.seed_battlefield(&game);
@@ -500,7 +505,7 @@ pub fn run_smoke_test_for_card_def(
             break;
         }
 
-        let mut decision = match generate_legal_decision(&game, &mut rng) {
+        let decision = match generate_legal_decision(&game, &mut rng) {
             Some(d) => d,
             None => {
                 return Err(SmokeFailure::NoLegalDecision {
@@ -524,59 +529,28 @@ pub fn run_smoke_test_for_card_def(
             );
         }
 
-        let is_declaration = matches!(
-            decision,
-            Decision::DeclareAttackers { .. } | Decision::DeclareBlockers { .. }
-        );
-        let mut attempts = 0;
-        loop {
-            let decision_clone = decision.clone();
-            let sub_res = catch_unwind(AssertUnwindSafe(|| game.submit(decision_clone)));
-            match sub_res {
-                Ok(Ok(())) => break,
-                Ok(Err(e)) => {
-                    if !is_declaration {
-                        if std::env::var("SMOKE_DEBUG").is_ok() {
-                            eprintln!(
-                                "REQ {:?}
+        let decision_clone = decision.clone();
+        match catch_unwind(AssertUnwindSafe(|| game.submit(decision_clone))) {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                if std::env::var("SMOKE_DEBUG").is_ok() {
+                    eprintln!(
+                        "REQ {:?}
 BF {:?}",
-                                req, game.battlefield.groups
-                            );
-                        }
-                        return Err(SmokeFailure::InvalidDecision {
-                            step: step_idx,
-                            decision: format!("{decision:?}"),
-                            error: e.to_string(),
-                        });
-                    }
-                    attempts += 1;
-                    if attempts > 10 {
-                        return Err(SmokeFailure::InvalidDecision {
-                            step: step_idx,
-                            decision: format!("{decision:?}"),
-                            error: e.to_string(),
-                        });
-                    }
-                    decision = if attempts == 10 {
-                        match decision {
-                            Decision::DeclareAttackers { .. } => {
-                                Decision::DeclareAttackers { attacks: vec![] }
-                            }
-                            _ => Decision::DeclareBlockers { blocks: vec![] },
-                        }
-                    } else {
-                        match generate_legal_decision(&game, &mut rng) {
-                            Some(d) => d,
-                            None => decision,
-                        }
-                    };
+                        req, game.battlefield.groups
+                    );
                 }
-                Err(p) => {
-                    return Err(SmokeFailure::Panic {
-                        step: step_idx,
-                        message: downcast_panic(p),
-                    });
-                }
+                return Err(SmokeFailure::InvalidDecision {
+                    step: step_idx,
+                    decision: format!("{decision:?}"),
+                    error: e.to_string(),
+                });
+            }
+            Err(p) => {
+                return Err(SmokeFailure::Panic {
+                    step: step_idx,
+                    message: downcast_panic(p),
+                });
             }
         }
 
@@ -634,6 +608,17 @@ fn card_seed(base: u64, name: &str) -> u64 {
     base ^ h
 }
 
+struct CandidateCard {
+    oracle_id: String,
+    name: String,
+}
+
+struct CardFailure {
+    card_name: String,
+    step: usize,
+    detail: String,
+}
+
 pub fn run_card_smoke(
     repo_root: &Path,
     db_path: Option<&Path>,
@@ -666,7 +651,7 @@ pub fn run_card_smoke(
         }
     }
 
-    let mut candidate_cards: Vec<(String, String)> = Vec::new();
+    let mut candidate_cards: Vec<CandidateCard> = Vec::new();
     {
         let conn =
             Connection::open_with_flags(&resolved_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -682,9 +667,9 @@ pub fn run_card_smoke(
                 ))
             })?;
             for r in rows {
-                let (oid, name, layout) = r?;
+                let (oracle_id, name, layout) = r?;
                 if !is_ignored_layout(&layout) {
-                    candidate_cards.push((oid, name));
+                    candidate_cards.push(CandidateCard { oracle_id, name });
                 }
             }
         } else {
@@ -699,9 +684,9 @@ pub fn run_card_smoke(
                 ))
             })?;
             for r in rows {
-                let (oid, name, layout) = r?;
+                let (oracle_id, name, layout) = r?;
                 if !is_ignored_layout(&layout) {
-                    candidate_cards.push((oid, name));
+                    candidate_cards.push(CandidateCard { oracle_id, name });
                 }
             }
         }
@@ -713,8 +698,8 @@ pub fn run_card_smoke(
     );
 
     let mut supported_cards: Vec<CardDef> = Vec::new();
-    for (oid, name) in candidate_cards {
-        match db.get_or_parse_card_def(&oid) {
+    for card in candidate_cards {
+        match db.get_or_parse_card_def(&card.oracle_id) {
             Ok((card_def, status)) => {
                 if matches!(status, SupportStatus::Implemented) {
                     supported_cards.push(card_def);
@@ -722,7 +707,7 @@ pub fn run_card_smoke(
             }
             Err(e) => {
                 if card_name.is_some() {
-                    eprintln!("Card {name} error: {e}");
+                    eprintln!("Card {} error: {e}", card.name);
                 }
             }
         }
@@ -773,19 +758,20 @@ pub fn run_card_smoke(
 
     let final_results = results.into_inner().unwrap();
     let mut passed_count = 0;
-    let mut failure_groups: BTreeMap<String, Vec<(String, usize, String)>> = BTreeMap::new();
+    let mut failure_groups: BTreeMap<String, Vec<CardFailure>> = BTreeMap::new();
 
-    for (name, res) in final_results {
+    for (card_name, res) in final_results {
         match res {
             Ok(()) => passed_count += 1,
             Err(fail) => {
                 let kind = fail.kind();
                 let step = fail.step();
                 let detail = fail.detail();
-                failure_groups
-                    .entry(kind)
-                    .or_default()
-                    .push((name, step, detail));
+                failure_groups.entry(kind).or_default().push(CardFailure {
+                    card_name,
+                    step,
+                    detail,
+                });
             }
         }
     }
@@ -802,15 +788,15 @@ pub fn run_card_smoke(
         println!("\nFailures grouped by failure kind:");
         for (kind, cards) in &failure_groups {
             println!("\n[{}] - {} cards", kind, cards.len());
-            let examples: Vec<&str> = cards.iter().take(5).map(|(n, _, _)| n.as_str()).collect();
+            let examples: Vec<&str> = cards.iter().take(5).map(|c| c.card_name.as_str()).collect();
             println!("  Examples: {}", examples.join(", "));
-            if let Some((first_name, first_step, first_detail)) = cards.first() {
-                println!("  Sample failure detail: {first_detail}");
+            if let Some(first) = cards.first() {
+                println!("  Sample failure detail: {}", first.detail);
                 println!(
                     "  Repro: cargo xtask card-smoke --card \"{}\" --seed {} --steps {}",
-                    first_name,
+                    first.card_name,
                     seed,
-                    steps.max(*first_step + 1)
+                    steps.max(first.step + 1)
                 );
             }
         }

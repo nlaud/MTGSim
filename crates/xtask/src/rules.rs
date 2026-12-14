@@ -42,6 +42,16 @@ pub fn find_rule_links(html: &str) -> Vec<(String, String)> {
     links
 }
 
+fn skip_table_of_contents(
+    current_rule: &mut Option<String>,
+    current_body_lines: &mut Vec<String>,
+    rules: &mut BTreeMap<String, String>,
+) {
+    *current_rule = None;
+    current_body_lines.clear();
+    rules.clear();
+}
+
 pub fn parse_rules(bytes: &[u8]) -> BTreeMap<String, String> {
     let raw_text = String::from_utf8_lossy(bytes);
     let text = raw_text.strip_prefix('\u{feff}').unwrap_or(&raw_text);
@@ -69,12 +79,9 @@ pub fn parse_rules(bytes: &[u8]) -> BTreeMap<String, String> {
         if trimmed == "Glossary" {
             if seen_subrules {
                 break;
-            } else {
-                current_rule = None;
-                current_body_lines.clear();
-                rules.clear();
-                continue;
             }
+            skip_table_of_contents(&mut current_rule, &mut current_body_lines, &mut rules);
+            continue;
         }
 
         if let Some(caps) = RULE_START_RE.captures(line) {
