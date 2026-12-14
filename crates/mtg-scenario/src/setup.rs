@@ -101,6 +101,12 @@ pub(crate) fn color_indicators<'a>(
     indicators
 }
 
+fn learn_every_subtype_before_parsing(cards: &[&CardDefLine]) {
+    for card in cards {
+        mtg_text::registry::register_type_line(&card.type_line);
+    }
+}
+
 fn build_game<'a>(
     cards: impl Iterator<Item = &'a CardDefLine>,
     multifaces: impl Iterator<Item = &'a ScenarioCmd>,
@@ -124,9 +130,7 @@ fn build_game<'a>(
     let color_indicators = color_indicators(steps.clone());
 
     let cards: Vec<&CardDefLine> = cards.collect();
-    for c in &cards {
-        mtg_text::registry::register_type_line(&c.type_line);
-    }
+    learn_every_subtype_before_parsing(&cards);
 
     for c in cards {
         let card_id = c.name.to_lowercase().replace(' ', "-");
