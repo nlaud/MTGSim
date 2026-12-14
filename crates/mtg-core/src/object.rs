@@ -86,6 +86,25 @@ impl fmt::Display for PlayerId {
 #[ts(export)]
 pub struct GroupId(#[ts(type = "number")] pub u64);
 
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[ts(export)]
+pub struct CommanderId(pub usize);
+
+impl From<usize> for CommanderId {
+    #[inline]
+    fn from(id: usize) -> Self {
+        CommanderId(id)
+    }
+}
+
+impl fmt::Display for CommanderId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Commander({})", self.0)
+    }
+}
+
 impl From<u64> for GroupId {
     #[inline]
     fn from(id: u64) -> Self {
@@ -348,7 +367,7 @@ pub struct ObjectState {
     /// The designation stays with the card through every zone change, and a copy of the card
     /// never has it (rule 903.3d).
     #[serde(default)]
-    pub commander: Option<usize>,
+    pub commander: Option<CommanderId>,
     /// For a dungeon card in the command zone: the room the venture marker is in, as an index
     /// into the rooms of the card (rule 309.4).
     #[serde(default)]
@@ -415,7 +434,7 @@ pub struct MergedComponent {
     pub face_down: bool,
     /// Which commander this component card is, if any (rules 903.3c and 903.9c).
     #[serde(default)]
-    pub commander: Option<usize>,
+    pub commander: Option<CommanderId>,
 }
 
 /// The two cards of a melded permanent and its combined face (rule 713).
@@ -427,7 +446,7 @@ pub struct MeldInfo {
     pub result: String,
     /// Which commander the other card is, if any (rules 903.3b and 903.9c).
     #[serde(default)]
-    pub other_commander: Option<usize>,
+    pub other_commander: Option<CommanderId>,
 }
 
 impl ObjectState {
@@ -439,7 +458,7 @@ impl ObjectState {
         self.counters.values().any(|q| !q.is_zero())
     }
 
-    pub fn commander_ids(&self) -> Vec<usize> {
+    pub fn commander_ids(&self) -> Vec<CommanderId> {
         let mut ids = Vec::new();
         if let Some(c) = self.commander {
             ids.push(c);
@@ -460,7 +479,7 @@ impl ObjectState {
         ids
     }
 
-    pub fn commander_id(&self) -> Option<usize> {
+    pub fn commander_id(&self) -> Option<CommanderId> {
         self.commander
             .or_else(|| self.melded.as_ref().and_then(|m| m.other_commander))
             .or_else(|| self.merged.iter().find_map(|c| c.commander))

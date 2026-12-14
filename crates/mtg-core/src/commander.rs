@@ -2,7 +2,7 @@ use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
 use crate::mana_by_hand::Payment;
-use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
+use crate::object::{CommanderId, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
@@ -19,7 +19,7 @@ pub struct PendingCommandZone {
 
 struct CommanderLeaving {
     owner: usize,
-    commander: usize,
+    commander: CommanderId,
 }
 
 pub(crate) struct CommanderInLibrary {
@@ -32,7 +32,7 @@ pub(crate) struct CommanderInLibrary {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct CommanderView {
-    pub commander: usize,
+    pub commander: CommanderId,
     pub owner: usize,
     pub card_id: String,
     pub cast_count: u32,
@@ -66,7 +66,7 @@ impl Game {
                 .flatten();
 
             let mut state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
-            state.commander = Some(index);
+            state.commander = Some(CommanderId(index));
 
             let def_opt = self.catalog.peek(&card_id);
             let mut identity = def_opt
@@ -334,11 +334,11 @@ impl Game {
         Ok(Payment::Paid)
     }
 
-    pub fn commander_tax(&self, commander: usize) -> u32 {
+    pub fn commander_tax(&self, commander: CommanderId) -> u32 {
         let Some(rules) = &self.config.commander else {
             return 0;
         };
-        let casts = self.commander_casts.get(commander).copied().unwrap_or(0);
+        let casts = self.commander_casts.get(commander.0).copied().unwrap_or(0);
         let per_cast = rules.tax_per_cast.to_i64().unwrap_or(0).max(0) as u32;
         per_cast.saturating_mul(casts)
     }
@@ -356,9 +356,14 @@ impl Game {
         }
     }
 
-    pub(crate) fn record_commander_cast(&mut self, seat: usize, commander: usize, card_id: &str) {
+    pub(crate) fn record_commander_cast(
+        &mut self,
+        seat: usize,
+        commander: CommanderId,
+        card_id: &str,
+    ) {
         let tax = self.commander_tax(commander);
-        if let Some(casts) = self.commander_casts.get_mut(commander) {
+        if let Some(casts) = self.commander_casts.get_mut(commander.0) {
             *casts += 1;
         }
         if tax > 0 {
@@ -380,7 +385,7 @@ impl Game {
         for commander in commanders {
             if let Some(slot) = self
                 .commander_damage
-                .get_mut(commander)
+                .get_mut(commander.0)
                 .and_then(|row| row.get_mut(player))
             {
                 *slot += amount;
@@ -433,12 +438,11 @@ impl Game {
                 .iter()
                 .filter(|g| g.state.owner.0 == seat && !g.state.on_an_adventure)
                 .map(|g| (g, ZoneId::Exile));
-            let found = in_graveyard.chain(in_exile).find(|(g, _)| {
-                g.state.commander.is_some() && !self.commander_declined.contains(&g.id)
+            let found = in_graveyard.chain(in_exile).find_map(|(g, zone)| {
+                let commander = g.state.commander?;
+                (!self.commander_declined.contains(&g.id)).then_some((g.id, zone, commander))
             });
-            if let Some((group, zone)) = found {
-                let object = group.id;
-                let commander = group.state.commander.unwrap_or(0);
+            if let Some((object, zone, commander)) = found {
                 self.pending_command_zone = Some(PendingCommandZone {
                     seat,
                     object,
@@ -581,7 +585,7 @@ impl Game {
         self.pending_request = None;
         let name = self
             .commander_slots()
-            .get(commander)
+            .get(commander.0)
             .map(|(_, id)| self.card_name(id))
             .unwrap_or_default();
         match pending.event {
@@ -859,17 +863,20 @@ impl Game {
         self.commander_slots()
             .into_iter()
             .enumerate()
-            .map(|(index, (owner, card_id))| CommanderView {
-                commander: index,
-                owner,
-                card_id,
-                cast_count: self.commander_casts.get(index).copied().unwrap_or(0),
-                tax: Qty::from(i64::from(self.commander_tax(index))),
-                damage_taken: self
-                    .commander_damage
-                    .get(index)
-                    .cloned()
-                    .unwrap_or_default(),
+            .map(|(index, (owner, card_id))| {
+                let commander = CommanderId(index);
+                CommanderView {
+                    commander,
+                    owner,
+                    card_id,
+                    cast_count: self.commander_casts.get(index).copied().unwrap_or(0),
+                    tax: Qty::from(i64::from(self.commander_tax(commander))),
+                    damage_taken: self
+                        .commander_damage
+                        .get(index)
+                        .cloned()
+                        .unwrap_or_default(),
+                }
             })
             .collect()
     }

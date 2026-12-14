@@ -1,5 +1,5 @@
 use crate::game::{Game, GameStage, LogEvent};
-use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
+use crate::object::{CommanderId, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replay::SeatDeck;
 use crate::resolution::ResolutionContext;
@@ -17,7 +17,7 @@ pub struct PendingRestart {
 pub struct ExemptCard {
     pub card_id: String,
     pub owner: usize,
-    pub commander: Option<usize>,
+    pub commander: Option<CommanderId>,
 }
 
 impl Game {

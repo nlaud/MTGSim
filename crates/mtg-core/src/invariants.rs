@@ -457,41 +457,41 @@ fn check_commander_designations(
     let slots = game.commander_slots();
     let mut found = vec![0usize; slots.len()];
     for (g, loc) in all {
-        for index in g.state.commander_ids() {
-            let Some((owner, card_id)) = slots.get(index) else {
+        for id in g.state.commander_ids() {
+            let Some((owner, card_id)) = slots.get(id.0) else {
                 return Err(InvariantError::CommanderDesignation(format!(
-                    "group {} in {loc} is commander {index}, which does not exist",
-                    g.id
+                    "group {} in {loc} is commander {}, which does not exist",
+                    g.id, id.0
                 )));
             };
-            let matches_card = if g.state.commander == Some(index) {
+            let matches_card = if g.state.commander == Some(id) {
                 g.state.kind == crate::object::ObjectKind::Card(card_id.clone())
             } else if g
                 .state
                 .melded
                 .as_ref()
-                .is_some_and(|m| m.other_commander == Some(index))
+                .is_some_and(|m| m.other_commander == Some(id))
             {
                 g.state.melded.as_ref().is_some_and(|m| m.other == *card_id)
             } else {
                 g.state.merged.iter().any(|c| {
-                    c.commander == Some(index)
+                    c.commander == Some(id)
                         && c.kind == crate::object::ObjectKind::Card(card_id.clone())
                 })
             };
             if g.state.owner.0 != *owner || !matches_card {
                 return Err(InvariantError::CommanderDesignation(format!(
-                    "group {} in {loc} is commander {index} but is another card or has another owner",
-                    g.id
+                    "group {} in {loc} is commander {} but is another card or has another owner",
+                    g.id, id.0
                 )));
             }
             if g.qty != Qty::ONE {
                 return Err(InvariantError::CommanderDesignation(format!(
-                    "commander {index} is a pile of {} objects in {loc}",
-                    g.qty
+                    "commander {} is a pile of {} objects in {loc}",
+                    id.0, g.qty
                 )));
             }
-            found[index] += 1;
+            found[id.0] += 1;
         }
     }
     for (index, (owner, _)) in slots.iter().enumerate() {

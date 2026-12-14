@@ -1,7 +1,7 @@
 use mtg_core::{
-    AttackTarget, CardDef, CommanderRules, Decision, DecisionRequest, FormatConfig, Game,
-    GameStage, GroupId, ObjectState, PendingEvent, Phase, PlayerId, Qty, SeatDeck, SimpleCatalog,
-    Step, TargetChoice, ZoneId, check_game_invariants,
+    AttackTarget, CardDef, CommanderId, CommanderRules, Decision, DecisionRequest, FormatConfig,
+    Game, GameStage, GroupId, ObjectState, PendingEvent, Phase, PlayerId, Qty, SeatDeck,
+    SimpleCatalog, Step, TargetChoice, ZoneId, check_game_invariants,
 };
 use mtg_ir::ability::{Ability, StaticAbility};
 use mtg_ir::card_face::CardFace;
@@ -121,7 +121,7 @@ fn command_zone_gid(game: &Game, commander: usize) -> GroupId {
     game.command
         .groups
         .iter()
-        .find(|g| g.state.commander == Some(commander))
+        .find(|g| g.state.commander == Some(CommanderId(commander)))
         .expect("commander is in the command zone")
         .id
 }
@@ -163,7 +163,7 @@ fn battlefield_commander(game: &Game, commander: usize) -> Option<GroupId> {
     game.battlefield
         .groups
         .iter()
-        .find(|g| g.state.commander == Some(commander))
+        .find(|g| g.state.commander == Some(CommanderId(commander)))
         .map(|g| g.id)
 }
 
@@ -179,7 +179,7 @@ fn rule_903_6_commanders_start_face_up_in_the_command_zone() {
     assert_eq!(game.command.groups.len(), 4);
     for (seat, group) in game.command.groups.iter().enumerate() {
         assert_eq!(group.state.owner, PlayerId(seat));
-        assert_eq!(group.state.commander, Some(seat));
+        assert_eq!(group.state.commander, Some(CommanderId(seat)));
         assert!(!group.state.face_down);
     }
     for player in &game.players {
@@ -215,7 +215,7 @@ fn rule_903_8_commander_tax_grows_with_each_cast() {
     give_mana(&mut game, 1);
     cast_and_resolve(&mut game, gid);
     assert!(battlefield_commander(&game, 0).is_some());
-    assert_eq!(game.commander_tax(0), 2);
+    assert_eq!(game.commander_tax(CommanderId(0)), 2);
     assert_eq!(game.seat_view(1).commanders[0].cast_count, 1);
 
     let bf = battlefield_commander(&game, 0).unwrap();
@@ -236,7 +236,7 @@ fn rule_903_8_commander_tax_grows_with_each_cast() {
     );
     give_mana(&mut game, 1);
     cast_and_resolve(&mut game, gid);
-    assert_eq!(game.commander_tax(0), 4);
+    assert_eq!(game.commander_tax(CommanderId(0)), 4);
     assert_eq!(game.players[0].mana_pool.total(), Qty::ZERO);
     assert!(
         game.full_log()
@@ -263,7 +263,7 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
     assert_eq!(
         game.players[0].graveyard.top().unwrap().state.commander,
-        Some(0)
+        Some(CommanderId(0))
     );
 
     let req = fresh_request(&mut game);
@@ -273,7 +273,7 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
     else {
         panic!("expected a command zone question, got {req:?}");
     };
-    assert_eq!((seat, commander), (0, 0));
+    assert_eq!((seat, commander), (0, CommanderId(0)));
     game.submit(Decision::ChooseCommandZone { move_it: true })
         .expect("answer");
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ZERO);
@@ -281,7 +281,7 @@ fn rule_903_9a_commander_in_graveyard_may_go_to_the_command_zone() {
         game.command
             .groups
             .iter()
-            .any(|g| g.state.commander == Some(0))
+            .any(|g| g.state.commander == Some(CommanderId(0)))
     );
     assert!(
         game.full_log()
@@ -319,7 +319,7 @@ fn rule_903_9a_declining_leaves_the_commander_and_asks_once() {
         game.exile
             .groups
             .iter()
-            .any(|g| g.state.commander == Some(0)),
+            .any(|g| g.state.commander == Some(CommanderId(0))),
         "it stays in exile and keeps being a commander"
     );
     check_game_invariants(&game).unwrap();
@@ -359,13 +359,13 @@ fn rule_903_9b_commander_going_to_hand_or_library_may_go_to_the_command_zone() {
             game.players[0]
                 .library
                 .iter_top_to_bottom()
-                .any(|g| g.state.commander == Some(0))
+                .any(|g| g.state.commander == Some(CommanderId(0)))
         } else {
             game.players[0]
                 .hand
                 .groups
                 .iter()
-                .any(|g| g.state.commander == Some(0))
+                .any(|g| g.state.commander == Some(CommanderId(0)))
         };
         assert!(kept, "the designation survives the zone change");
         check_game_invariants(&game).unwrap();
@@ -389,7 +389,7 @@ fn rule_903_9b_commander_going_to_hand_or_library_may_go_to_the_command_zone() {
         game.command
             .groups
             .iter()
-            .any(|g| g.state.commander == Some(0))
+            .any(|g| g.state.commander == Some(CommanderId(0)))
     );
     assert_eq!(game.players[0].hand.total_count(), Qty::from(7));
     check_game_invariants(&game).unwrap();
@@ -540,9 +540,9 @@ fn rule_702_124d_partner_commanders_have_their_own_tax_and_damage() {
 
     give_mana(&mut game, 2);
     cast_and_resolve(&mut game, first);
-    assert_eq!(game.commander_tax(0), 2);
+    assert_eq!(game.commander_tax(CommanderId(0)), 2);
     assert_eq!(
-        game.commander_tax(1),
+        game.commander_tax(CommanderId(1)),
         0,
         "the other commander ignores how often this one was cast"
     );
@@ -550,7 +550,7 @@ fn rule_702_124d_partner_commanders_have_their_own_tax_and_damage() {
     give_mana(&mut game, 2);
     cast_and_resolve(&mut game, second);
     assert_eq!(game.players[0].mana_pool.total(), Qty::ZERO);
-    assert_eq!(game.commander_tax(1), 2);
+    assert_eq!(game.commander_tax(CommanderId(1)), 2);
 
     let a = battlefield_commander(&game, 0).unwrap();
     let b = battlefield_commander(&game, 1).unwrap();
@@ -705,7 +705,7 @@ fn invariants_catch_a_broken_commander_designation() {
     check_game_invariants(&game).unwrap();
     let gid = game.gen_group_id();
     let mut state = ObjectState::new_card("test-captain", PlayerId(0));
-    state.commander = Some(0);
+    state.commander = Some(CommanderId(0));
     game.battlefield
         .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
     assert!(check_game_invariants(&game).is_err());
@@ -811,12 +811,12 @@ fn rule_903_9b_a_commander_drawn_from_the_library_may_go_to_the_command_zone() {
             .hand
             .groups
             .iter()
-            .any(|g| g.state.commander == Some(0));
+            .any(|g| g.state.commander == Some(CommanderId(0)));
         let in_command = game
             .command
             .groups
             .iter()
-            .any(|g| g.state.commander == Some(0));
+            .any(|g| g.state.commander == Some(CommanderId(0)));
         assert_eq!(in_hand, !move_it);
         assert_eq!(in_command, move_it);
         let drawn = if move_it { 1 } else { 2 };

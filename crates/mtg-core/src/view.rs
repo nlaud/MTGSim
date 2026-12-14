@@ -3,7 +3,7 @@ use crate::events::CombatDamageEvent;
 use crate::facedown::{FACE_DOWN_NAME, FACE_DOWN_NAME_SENTENCE_START};
 use crate::game::{Game, LogEvent};
 use crate::mana_pool::ManaPool;
-use crate::object::{Group, GroupId, ObjectKind, PlayerId, TargetChoice};
+use crate::object::{CommanderId, Group, GroupId, ObjectKind, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replay::ReplayFile;
 use crate::turn::{Phase, Step};
@@ -85,7 +85,7 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub cast_with_flashback: bool,
     #[serde(default)]
-    pub commander: Option<usize>,
+    pub commander: Option<CommanderId>,
     /// For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
     /// (rule 709.5c).
     #[serde(default)]

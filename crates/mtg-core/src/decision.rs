@@ -446,7 +446,7 @@ pub enum DecisionRequest {
     ChooseCommandZone {
         seat: usize,
         object: GroupId,
-        commander: usize,
+        commander: crate::object::CommanderId,
         /// The zone it is in now, or is about to go to when it would go to a hand or library.
         zone: crate::zone::ZoneId,
     },

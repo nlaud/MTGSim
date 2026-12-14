@@ -121,7 +121,7 @@ pub use invariants::{
 };
 pub use mana_pool::ManaPool;
 pub use mtg_ir::Qty;
-pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+pub use object::{CommanderId, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 pub use replacement::{PendingEvent, ReplacementEffectRecord};
 pub use replay::{CommanderRules, FormatConfig, FreeMulligan, ReplayFile, SeatDeck, replay};
 pub use resolution::{ResolutionContext, StepResult, StepResultItem};
