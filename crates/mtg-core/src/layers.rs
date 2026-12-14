@@ -1470,6 +1470,17 @@ fn record_copies_on(
     i32::from(matches) + others
 }
 
+pub(crate) fn name_filter_matches(
+    filter: &Filter,
+    object_name_key: Option<&str>,
+    source_name_key: Option<&str>,
+) -> bool {
+    let (Some(object), Some(source)) = (object_name_key, source_name_key) else {
+        return false;
+    };
+    (object == source) == matches!(filter, Filter::SameNameAsSelf)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilterSource {
     Object(GroupId),
@@ -1551,14 +1562,7 @@ pub fn chars_match_filter(
         Filter::CreatedWithSource => group.state.put_with == Some(source_id),
         Filter::Stickered => !group.state.stickers.is_empty(),
         Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => {
-            let mine = chars.name_key();
-            let both = mine.is_some() && source_name_key.is_some();
-            let same = both && mine.as_deref() == source_name_key;
-            if matches!(filter, Filter::SameNameAsSelf) {
-                same
-            } else {
-                both && !same
-            }
+            name_filter_matches(filter, chars.name_key().as_deref(), source_name_key)
         }
         Filter::ControlledByPlayer(p) => chars.controller == *p,
         Filter::Owner(tc) => match tc {

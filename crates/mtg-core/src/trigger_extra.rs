@@ -26,7 +26,13 @@ impl Game {
                     };
                     let copies = match group {
                         Some(g) => self.static_copies_on(g, &sa.filter, source, controller),
-                        None if self.state_matches_filter(state, &sa.filter, controller) => {
+                        None if self.state_matches_filter(
+                            state,
+                            &sa.filter,
+                            Some(source.id),
+                            controller,
+                        ) =>
+                        {
                             source.copies() as u32
                         }
                         None => 0,
@@ -74,7 +80,7 @@ impl Game {
                     _ => return false,
                 };
                 self.lki.get(object).is_some_and(|snapshot| {
-                    self.state_matches_filter(&snapshot.state, filter, controller)
+                    self.state_matches_filter(&snapshot.state, filter, Some(source), controller)
                 })
             }
         }

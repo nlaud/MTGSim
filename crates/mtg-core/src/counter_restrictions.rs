@@ -1,36 +1,30 @@
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectState};
-use mtg_ir::ability::Ability;
+use mtg_ir::ability::{Ability, StaticAbility};
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
     pub(crate) fn counters_blocked(&self, state: &ObjectState, counter: CounterKind) -> bool {
-        let blocks = |abilities: &[Ability], own: bool, viewer: usize| {
-            abilities.iter().any(|a| {
-                let Ability::Static(sa) = a else {
-                    return false;
-                };
-                sa.modifications.iter().any(|m| {
-                    matches!(m, ContinuousModification::CantHaveCounters(kind)
-                        if kind.is_none() || *kind == Some(counter))
-                }) && if own {
-                    sa.filter == Filter::SelfRef
-                } else {
-                    sa.filter != Filter::SelfRef
-                        && self.state_matches_filter(state, &sa.filter, viewer)
-                }
+        let blocks = |sa: &StaticAbility| {
+            sa.modifications.iter().any(|m| {
+                matches!(m, ContinuousModification::CantHaveCounters(kind)
+                    if kind.is_none() || *kind == Some(counter))
             })
         };
-        if let Some(def) = self.get_card_def(&state.kind)
-            && blocks(&def.active_face(state).abilities, true, state.controller.0)
-        {
-            return true;
-        }
-        self.battlefield.groups.iter().any(|g| {
+        let own = self.get_card_def(&state.kind).is_some_and(|def| {
+            def.active_face(state).abilities.iter().any(
+                |a| matches!(a, Ability::Static(sa) if blocks(sa) && sa.filter == Filter::SelfRef),
+            )
+        });
+        own || self.battlefield.groups.iter().any(|g| {
             let chars = self.compute_characteristics(g);
-            blocks(&chars.clone_abilities(), false, chars.controller)
+            chars.iter_abilities().any(|a| {
+                matches!(a, Ability::Static(sa) if blocks(sa)
+                    && sa.filter != Filter::SelfRef
+                    && self.state_matches_filter(state, &sa.filter, Some(g.id), chars.controller))
+            })
         })
     }
 

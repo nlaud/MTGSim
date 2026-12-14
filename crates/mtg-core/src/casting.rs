@@ -228,7 +228,7 @@ impl Game {
             }
             match &rec.filter {
                 crate::continuous::EffectFilter::Matching(filter) => {
-                    if !self.state_matches_filter(&spell, filter, seat) {
+                    if !self.state_matches_filter(&spell, filter, Some(rec.source), seat) {
                         continue;
                     }
                 }

@@ -1076,12 +1076,13 @@ impl Game {
             }
             Effect::ReturnAllFromGraveyard { filter, to } => {
                 let seat = controller;
+                let source = context.source_permanent();
                 let ids: Vec<GroupId> = self.players[seat]
                     .graveyard
                     .iter_top_to_bottom()
                     .filter(|g| {
                         matches!(g.state.kind, ObjectKind::Card(_))
-                            && self.state_matches_filter(&g.state, filter, seat)
+                            && self.state_matches_filter(&g.state, filter, Some(source), seat)
                     })
                     .map(|g| g.id)
                     .collect();

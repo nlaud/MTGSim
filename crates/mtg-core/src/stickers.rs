@@ -15,6 +15,7 @@ use mtg_ir::sticker::{
 pub struct PendingSticker {
     pub seat: usize,
     pub filter: Filter,
+    pub source: GroupId,
     pub sticker: Option<StickerDef>,
     pub object: Option<GroupId>,
 }
@@ -211,12 +212,13 @@ impl Game {
             .collect()
     }
 
-    fn sticker_candidates(&self, seat: usize, filter: &Filter) -> Vec<GroupId> {
+    fn sticker_candidates(&self, seat: usize, filter: &Filter, source: GroupId) -> Vec<GroupId> {
         self.battlefield
             .groups
             .iter()
             .filter(|g| {
-                g.state.owner.0 == seat && self.state_matches_filter(&g.state, filter, seat)
+                g.state.owner.0 == seat
+                    && self.state_matches_filter(&g.state, filter, Some(source), seat)
             })
             .map(|g| g.id)
             .collect()
@@ -242,15 +244,23 @@ impl Game {
         self.run_queued_choices(context);
     }
 
-    pub(crate) fn sticker_choice(&mut self, seat: usize, class: StickerClass, filter: &Filter) {
+    pub(crate) fn sticker_choice(
+        &mut self,
+        seat: usize,
+        class: StickerClass,
+        filter: &Filter,
+        source: GroupId,
+    ) {
         let options = self.sticker_options(seat, class);
-        if !options.iter().any(|o| o.affordable) || self.sticker_candidates(seat, filter).is_empty()
+        if !options.iter().any(|o| o.affordable)
+            || self.sticker_candidates(seat, filter, source).is_empty()
         {
             return;
         }
         self.pending_sticker = Some(PendingSticker {
             seat,
             filter: filter.clone(),
+            source,
             sticker: None,
             object: None,
         });
@@ -270,7 +280,7 @@ impl Game {
             .find(|o| o.sticker.id == sticker && o.affordable)
             .ok_or_else(|| DecisionError::InvalidDecision("That sticker can't be chosen".into()))?;
         self.decision_log.push(Decision::ChooseSticker { sticker });
-        let candidates = self.sticker_candidates(seat, &pending.filter);
+        let candidates = self.sticker_candidates(seat, &pending.filter, pending.source);
         pending.sticker = Some(chosen.sticker.clone());
         self.pending_sticker = Some(pending);
         self.pending_request = Some(DecisionRequest::ChooseStickerTarget {

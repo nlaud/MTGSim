@@ -25,7 +25,7 @@ impl Game {
         &mut self,
         eff: &Effect,
         controller: usize,
-        _context: &mut ResolutionContext,
+        context: &mut ResolutionContext,
     ) {
         let Effect::RestartGame {
             leave_in_exile,
@@ -40,7 +40,12 @@ impl Game {
                 let ObjectKind::Card(id) = &group.state.kind else {
                     continue;
                 };
-                if self.state_matches_filter(&group.state, filter, controller) {
+                if self.state_matches_filter(
+                    &group.state,
+                    filter,
+                    Some(context.source_permanent()),
+                    controller,
+                ) {
                     for _ in 0..group.qty.to_usize().unwrap_or(1) {
                         exempt.push(ExemptCard {
                             card_id: id.clone(),

@@ -649,9 +649,9 @@ pub fn replacement_applies_to_event(
             tapped.is_positive()
                 && player_matches(rec.controller, player, *seat)
                 && filter.as_ref().is_none_or(|f| {
-                    game.battlefield
-                        .find(*source)
-                        .is_some_and(|g| game.state_matches_filter(&g.state, f, rec.controller))
+                    game.battlefield.find(*source).is_some_and(|g| {
+                        game.state_matches_filter(&g.state, f, Some(rec.source), rec.controller)
+                    })
                 })
         }
         _ => false,
@@ -2058,7 +2058,7 @@ impl Game {
                 .iter_top_to_bottom()
                 .filter(|g| {
                     matches!(g.state.kind, crate::ObjectKind::Card(_))
-                        && self.state_matches_filter(&g.state, filter, controller)
+                        && self.state_matches_filter(&g.state, filter, Some(gid), controller)
                 })
                 .map(|g| g.id)
                 .collect();

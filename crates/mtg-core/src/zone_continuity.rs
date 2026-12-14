@@ -95,7 +95,7 @@ impl Game {
                     {
                         continue;
                     }
-                    if self.state_matches_filter(&stack_state, inner, static_ctrl) {
+                    if self.state_matches_filter(&stack_state, inner, Some(g.id), static_ctrl) {
                         for modif in &sa.modifications {
                             grants.push((g.id, static_ctrl, modif.clone()));
                         }

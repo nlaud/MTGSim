@@ -1,6 +1,6 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::object::{ObjectState, PlayerId};
+use crate::object::{GroupId, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::queued_choices::QueuedChoice;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -18,14 +18,19 @@ pub struct OutsideCardOption {
 }
 
 impl Game {
-    fn outside_card_options(&self, seat: usize, filter: &Filter) -> Vec<OutsideCardOption> {
+    fn outside_card_options(
+        &self,
+        seat: usize,
+        filter: &Filter,
+        source: GroupId,
+    ) -> Vec<OutsideCardOption> {
         let mut options: Vec<OutsideCardOption> = Vec::new();
         for card_id in &self.players[seat].sideboard {
             if options.iter().any(|o| &o.card_id == card_id) {
                 continue;
             }
             let state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
-            if !self.state_matches_filter(&state, filter, seat) {
+            if !self.state_matches_filter(&state, filter, Some(source), seat) {
                 continue;
             }
             let Some(def) = self.catalog.peek(card_id) else {
@@ -56,8 +61,8 @@ impl Game {
             .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
     }
 
-    pub(crate) fn outside_card_choice(&mut self, seat: usize, filter: &Filter) {
-        let options = self.outside_card_options(seat, filter);
+    pub(crate) fn outside_card_choice(&mut self, seat: usize, filter: &Filter, source: GroupId) {
+        let options = self.outside_card_options(seat, filter, source);
         match options.len() {
             0 => {}
             1 => self.take_outside_card(seat, &options[0].card_id.clone()),

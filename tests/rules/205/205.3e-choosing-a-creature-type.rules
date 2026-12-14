@@ -9,6 +9,9 @@ card "Test Doctor" {1} Creature - Time Lord 1/3
 card "Test Kind Lock" {1} Artifact: As ~ enters, choose a card type.\nActivated abilities of permanents of the chosen type can't be activated.
 card "Test Rod" {0} Artifact: {T}: You gain 1 life.
 card "Test Priest" {1} Creature - Cleric 1/1: {T}: You gain 1 life.
+card "Test Totem" {0} Artifact: As ~ enters, choose a creature type.\nWhenever you cast a creature spell of the chosen type, you gain 1 life.
+card "Test Cub" {0} Creature - Bear 2/2
+card "Test Wolf" {0} Creature - Wolf 2/2
 
 test "only valid single creature subtypes are accepted and pump matching creatures"
     given seat 1 hand: Test Banner x1
@@ -51,3 +54,16 @@ test "a bot can answer the choice of a creature type"
     and all pass
     and a bot answers
     then seat 1 is asked to priority
+
+test "a creature spell of the chosen type sets off a cast trigger and another type does not"
+    given seat 1 hand: Test Totem x1, Test Cub x1, Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Totem
+    and all pass
+    and seat 1 chooses the creature type "Bear"
+    and seat 1 casts Test Wolf
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Cub
+    and all pass
+    then seat 1 life is 21

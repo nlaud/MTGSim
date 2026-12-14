@@ -1064,12 +1064,22 @@ impl Game {
                 }
 
                 if let Some(run) = self.stack.find(spell) {
-                    if !self.state_matches_filter(&run.state, filter, source_controller) {
+                    if !self.state_matches_filter(
+                        &run.state,
+                        filter,
+                        Some(source.group()),
+                        source_controller,
+                    ) {
                         return None;
                     }
                 } else if let Some(cid) = card_id {
                     let dummy_state = ObjectState::new_card(cid.clone(), PlayerId(ev_caster));
-                    if !self.state_matches_filter(&dummy_state, filter, source_controller) {
+                    if !self.state_matches_filter(
+                        &dummy_state,
+                        filter,
+                        Some(source.group()),
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -1086,7 +1096,12 @@ impl Game {
                     return None;
                 };
                 if let Some(run) = self.stack.find(*spell) {
-                    if !self.state_matches_filter(&run.state, filter, source_controller) {
+                    if !self.state_matches_filter(
+                        &run.state,
+                        filter,
+                        Some(source.group()),
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -2795,9 +2810,12 @@ impl Game {
             | Filter::Token
             | Filter::Commander
             | Filter::FaceDown
-            | Filter::ActivatedThisTurn => {
-                self.state_matches_filter(&snapshot.state, filter, source_controller)
-            }
+            | Filter::ActivatedThisTurn => self.state_matches_filter(
+                &snapshot.state,
+                filter,
+                Some(source_gid),
+                source_controller,
+            ),
             Filter::Modified => snapshot.types.as_ref().is_some_and(|t| t.modified),
             leaf => match &snapshot.types {
                 Some(types) => leaf
@@ -2810,7 +2828,12 @@ impl Game {
                         snapshot.state.controller.0 == source_controller,
                     )
                     .unwrap_or(true),
-                None => self.state_matches_filter(&snapshot.state, filter, source_controller),
+                None => self.state_matches_filter(
+                    &snapshot.state,
+                    filter,
+                    Some(source_gid),
+                    source_controller,
+                ),
             },
         }
     }

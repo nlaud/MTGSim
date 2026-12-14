@@ -56,10 +56,10 @@ impl Game {
     ) -> bool {
         match (restriction, spell) {
             (ManaRestriction::CastSpells { filter }, Some(state)) => {
-                self.state_matches_filter(state, filter, seat)
+                self.state_matches_filter(state, filter, None, seat)
             }
             (ManaRestriction::NotCastSpells { filter }, Some(state)) => {
-                !self.state_matches_filter(state, filter, seat)
+                !self.state_matches_filter(state, filter, None, seat)
             }
             (ManaRestriction::NotCastSpells { .. }, None) => true,
             (ManaRestriction::CastSpells { .. }, None) => false,

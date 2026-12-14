@@ -106,7 +106,7 @@ impl Game {
             .filter(|g| {
                 g.id != spell
                     && matches!(g.state.kind, ObjectKind::Card(_))
-                    && self.state_matches_filter(&g.state, filter, seat)
+                    && self.state_matches_filter(&g.state, filter, Some(spell), seat)
             })
             .map(|g| g.id)
             .collect()
