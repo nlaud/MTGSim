@@ -1833,54 +1833,37 @@ fn char_summary(chars: &ComputedCharacteristics, layer: Layer) -> String {
     }
 }
 
-fn change_words_in_abilities(abilities: &mut Vec<mtg_ir::Ability>, from: &str, to: &str) {
-    fn same(value: &str, from: &str) -> bool {
-        value.eq_ignore_ascii_case(from)
+fn change_words_in_abilities(abilities: &mut [mtg_ir::Ability], from: &str, to: &str) {
+    struct WordChanger<'a> {
+        from: &'a str,
+        to: &'a str,
+        from_color: Option<mtg_ir::Color>,
+        to_color: Option<mtg_ir::Color>,
     }
-    fn walk(value: &mut serde_json::Value, from: &str, to: &str) {
-        match value {
-            serde_json::Value::Object(map) => {
-                for (key, inner) in map.iter_mut() {
-                    match (key.as_str(), &mut *inner) {
-                        ("color" | "hasSubtype", serde_json::Value::String(word))
-                            if same(word, from) =>
-                        {
-                            *word = if key == "color" {
-                                to.to_ascii_lowercase()
-                            } else {
-                                to.to_string()
-                            };
-                        }
-                        ("colors" | "subtypes", serde_json::Value::Array(items)) => {
-                            for item in items.iter_mut() {
-                                if let serde_json::Value::String(word) = item
-                                    && same(word, from)
-                                {
-                                    *word = if key == "colors" {
-                                        to.to_ascii_lowercase()
-                                    } else {
-                                        to.to_string()
-                                    };
-                                }
-                            }
-                        }
-                        _ => walk(inner, from, to),
-                    }
-                }
+
+    impl mtg_ir::visit::VisitMut for WordChanger<'_> {
+        fn visit_color(&mut self, color: &mut mtg_ir::Color) {
+            if Some(*color) == self.from_color
+                && let Some(new_color) = self.to_color
+            {
+                *color = new_color;
             }
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    walk(item, from, to);
-                }
+        }
+
+        fn visit_subtype(&mut self, subtype: &mut String) {
+            if self.from_color.is_none() && subtype.eq_ignore_ascii_case(self.from) {
+                *subtype = self.to.to_string();
             }
-            _ => {}
         }
     }
-    let Ok(mut value) = serde_json::to_value(&*abilities) else {
-        return;
+
+    let mut changer = WordChanger {
+        from,
+        to,
+        from_color: mtg_ir::Color::from_name(from),
+        to_color: mtg_ir::Color::from_name(to),
     };
-    walk(&mut value, from, to);
-    if let Ok(changed) = serde_json::from_value(value) {
-        *abilities = changed;
+    for ability in abilities {
+        mtg_ir::visit::VisitMut::visit_ability(&mut changer, ability);
     }
 }

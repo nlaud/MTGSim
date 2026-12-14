@@ -15,6 +15,17 @@ pub enum Color {
 }
 
 impl Color {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "white" => Some(Self::White),
+            "blue" => Some(Self::Blue),
+            "black" => Some(Self::Black),
+            "red" => Some(Self::Red),
+            "green" => Some(Self::Green),
+            _ => None,
+        }
+    }
+
     pub fn to_mana_color(self) -> Option<ManaColor> {
         match self {
             Self::White => Some(ManaColor::White),

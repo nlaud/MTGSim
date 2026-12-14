@@ -453,38 +453,19 @@ impl Game {
 }
 
 fn bake_chosen_color(effect: &mut mtg_ir::Effect, color: Color) {
-    fn walk(value: &mut serde_json::Value, chosen: &serde_json::Value, color: &serde_json::Value) {
-        if value == chosen {
-            *value = color.clone();
-            return;
-        }
-        match value {
-            serde_json::Value::Object(map) => {
-                for v in map.values_mut() {
-                    walk(v, chosen, color);
-                }
+    struct BakeChosenColor(Color);
+
+    impl mtg_ir::visit::VisitMut for BakeChosenColor {
+        fn visit_filter(&mut self, filter: &mut mtg_ir::Filter) {
+            if matches!(filter, mtg_ir::Filter::ChosenColor) {
+                *filter = mtg_ir::Filter::Color(self.0);
+                return;
             }
-            serde_json::Value::Array(items) => {
-                for v in items {
-                    walk(v, chosen, color);
-                }
-            }
-            _ => {}
+            mtg_ir::visit::visit_filter_mut(self, filter);
         }
     }
-    let (Ok(chosen), Ok(replacement)) = (
-        serde_json::to_value(mtg_ir::Filter::ChosenColor),
-        serde_json::to_value(mtg_ir::Filter::Color(color)),
-    ) else {
-        return;
-    };
-    let Ok(mut json) = serde_json::to_value(&*effect) else {
-        return;
-    };
-    walk(&mut json, &chosen, &replacement);
-    if let Ok(baked) = serde_json::from_value(json) {
-        *effect = baked;
-    }
+
+    mtg_ir::visit::VisitMut::visit_effect(&mut BakeChosenColor(color), effect);
 }
 
 impl Game {

@@ -20,6 +20,7 @@ pub mod replacement;
 pub mod sticker;
 pub mod target;
 pub mod trigger;
+pub mod visit;
 pub mod zone;
 
 pub use ability::{
