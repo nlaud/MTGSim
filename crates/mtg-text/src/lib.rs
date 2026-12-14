@@ -1445,6 +1445,8 @@ pub fn parse_single_face(
         }
     }
 
+    lower::name_that_player(&mut abilities)?;
+
     let ability_texts = (0..abilities.len())
         .map(|i| {
             line_starts

@@ -666,6 +666,19 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
+        let bound;
+        let eff = if mtg_ir::controlled_by::mentions_controlled_by(eff) {
+            let mut named = eff.clone();
+            mtg_ir::controlled_by::rewrite_controlled_by(&mut named, |player| {
+                Some(controlled_by_seats(
+                    self.eval_context_player(player, controller, context),
+                ))
+            });
+            bound = named;
+            &bound
+        } else {
+            eff
+        };
         if let Some(moved) = self.where_act_moved_granter(context.granter, |game| {
             game.execute_effect_step(eff, controller, context);
         }) {
@@ -2671,7 +2684,8 @@ impl Game {
             | PlayerRef::Controller(_)
             | PlayerRef::Owner(_)
             | PlayerRef::DefendingPlayer(_)
-            | PlayerRef::TriggeringPlayer => Vec::new(),
+            | PlayerRef::TriggeringPlayer
+            | PlayerRef::Chosen => Vec::new(),
         };
         let most = seats
             .into_iter()
@@ -2888,6 +2902,18 @@ impl Game {
                 self.context_controllers(obj_ref, controller, context)
             }
             PlayerRef::Owner(obj_ref) => self.context_owners(obj_ref, controller, context),
+            PlayerRef::Chosen => {
+                let source = context.source_permanent();
+                let state = self
+                    .battlefield
+                    .find(source)
+                    .map(|g| &g.state)
+                    .or_else(|| context.source_snapshot.as_ref().map(|s| &s.state));
+                match state.and_then(|s| s.chosen.as_ref()) {
+                    Some(mtg_ir::ChosenValue::Player { seat }) => vec![*seat],
+                    _ => Vec::new(),
+                }
+            }
             PlayerRef::DefendingPlayer(_) => {
                 let named = self.defending_player_ref(pref, context);
                 if named.is_empty() {
@@ -3341,6 +3367,14 @@ impl Game {
                 list
             }
         }
+    }
+}
+
+/// The filter for permanents controlled by one of these seats. With no seat it matches nothing.
+pub(crate) fn controlled_by_seats(seats: Vec<usize>) -> Filter {
+    match seats[..] {
+        [seat] => Filter::ControlledByPlayer(seat),
+        _ => Filter::Or(seats.into_iter().map(Filter::ControlledByPlayer).collect()),
     }
 }
 

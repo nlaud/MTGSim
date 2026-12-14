@@ -39,6 +39,9 @@ pub enum Filter {
     Controller(TargetController),
     Owner(TargetController),
     ControlledByPlayer(usize),
+    /// Controlled by a player the ability names, as in "target artifact that player controls".
+    /// The engine binds it to `ControlledByPlayer` once it knows the player (rule 608.2c).
+    ControlledBy(Box<crate::obj_ref::PlayerRef>),
     Color(Color),
     Tapped,
     Attacking,
@@ -152,6 +155,7 @@ impl Filter {
             | Self::DifferentNameThanSelf
             | Self::TargetCount(_)
             | Self::ControlledByPlayer(_)
+            | Self::ControlledBy(_)
             | Self::Owner(_)
             | Self::OwnedByPlayer(_)
             | Self::Token

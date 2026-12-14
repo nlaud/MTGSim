@@ -233,7 +233,8 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Controller(TargetController::Opponent) => "an opponent controls".into(),
         Filter::Owner(TargetController::You) => "you own".into(),
         Filter::Owner(TargetController::Opponent) => "an opponent owns".into(),
-        Filter::ControlledByPlayer(n) => format!("controlled by player {n}"),
+        Filter::ControlledByPlayer(n) => format!("Seat {} controls", n + 1),
+        Filter::ControlledBy(_) => "that player controls".into(),
         Filter::Color(c) => color_word(*c).into(),
         Filter::Tapped => "tapped".into(),
         Filter::Attacking => "attacking".into(),
@@ -249,7 +250,7 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::HasOmen => "that has an Omen".into(),
         Filter::HasPrepareSpell => "that has a prepare spell".into(),
         Filter::Worthy => "worthy".into(),
-        Filter::OwnedByPlayer(n) => format!("owned by player {n}"),
+        Filter::OwnedByPlayer(n) => format!("Seat {} owns", n + 1),
         Filter::Token => "token".into(),
         Filter::Commander => "commander".into(),
         Filter::ActivatedThisTurn => "that was activated this turn".into(),
@@ -338,6 +339,7 @@ fn render_player(p: &PlayerRef) -> String {
         PlayerRef::Each(_) => "each player".into(),
         PlayerRef::TriggeringPlayer => "that".into(),
         PlayerRef::DefendingPlayer(_) => "defending player".into(),
+        PlayerRef::Chosen => "the chosen player".into(),
     }
 }
 
@@ -2570,7 +2572,6 @@ const PHRASES: &[(&str, &str)] = &[
     ("have base power and toughness", "base power and toughness"),
     ("in addition to its other types", ""),
     ("in addition to their other types", ""),
-    ("that player controls", "an opponent controls"),
     ("on the battlefield", ""),
     ("any target", "anytarget"),
     ("it targets", "that targets"),

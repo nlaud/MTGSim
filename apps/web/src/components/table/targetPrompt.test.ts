@@ -35,6 +35,14 @@ describe('describeFilter', () => {
     ).toBe('creature controlled by Seat 3');
   });
 
+  it('says that player for a player the ability names', () => {
+    expect(
+      describeFilter({
+        and: [{ hasType: 'artifact' }, { controlledBy: 'triggeringPlayer' }],
+      }),
+    ).toBe('artifact that player controls');
+  });
+
   it('puts adjectives first and falls back to permanent', () => {
     expect(describeFilter({ and: [{ color: 'red' }, 'tapped', { hasType: 'artifact' }] })).toBe(
       'red tapped artifact',

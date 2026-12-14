@@ -34,6 +34,8 @@ pub enum PlayerRef {
     /// the planeswalker or the protector of the battle it attacks. After the creature leaves
     /// combat, it is the one it was attacking (rule 508.5).
     DefendingPlayer(ObjRef),
+    /// The player the source chose as it entered, as in "choose an opponent" (rule 607.2d).
+    Chosen,
 }
 
 /// It travels as a text, so it can be the key of a map: "p1P1", "stun" and so on, and

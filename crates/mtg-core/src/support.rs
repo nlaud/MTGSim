@@ -1376,6 +1376,7 @@ fn check_player_ref(pref: &PlayerRef) -> Result<(), Unsupported> {
             check_filter(f)
         }
         PlayerRef::TriggeringPlayer => check_variant("PlayerRef::TriggeringPlayer"),
+        PlayerRef::Chosen => check_variant("PlayerRef::Chosen"),
         PlayerRef::DefendingPlayer(obj) => {
             check_variant("PlayerRef::DefendingPlayer")?;
             check_obj_ref(obj)
@@ -2117,6 +2118,10 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
             check_target_controller(*ctrl)
         }
         Filter::ControlledByPlayer(_) => check_variant("Filter::ControlledByPlayer"),
+        Filter::ControlledBy(player) => {
+            check_variant("Filter::ControlledBy")?;
+            check_player_ref(player)
+        }
         Filter::OwnedByPlayer(_) => check_variant("Filter::OwnedByPlayer"),
         Filter::Token => check_variant("Filter::Token"),
         Filter::Commander => check_variant("Filter::Commander"),

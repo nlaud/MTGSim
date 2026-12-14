@@ -695,7 +695,7 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
 
         if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls")
         {
-            qualifiers.push(QualifierAst::AnOpponentControls);
+            qualifiers.push(QualifierAst::ThatPlayerControls);
             continue;
         }
         if stream.match_word("opponents") && stream.match_word("control") {

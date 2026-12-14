@@ -26590,7 +26590,7 @@
                               "hasType": "artifact"
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -140257,7 +140257,7 @@
                               ]
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -168700,7 +168700,7 @@
                         "hasType": "creature"
                       },
                       {
-                        "controller": "opponent"
+                        "controlledBy": "chosen"
                       }
                     ]
                   }
@@ -190192,7 +190192,7 @@
                           "hasType": "land"
                         },
                         {
-                          "controller": "opponent"
+                          "controlledBy": "triggeringPlayer"
                         }
                       ]
                     }
@@ -203593,7 +203593,7 @@
                               "hasType": "creature"
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -241077,7 +241077,11 @@
                         "hasType": "creature"
                       },
                       {
-                        "controller": "opponent"
+                        "controlledBy": {
+                          "controller": {
+                            "target": 0
+                          }
+                        }
                       }
                     ]
                   }
@@ -244824,7 +244828,7 @@
                           "hasType": "artifact"
                         },
                         {
-                          "controller": "opponent"
+                          "controlledBy": "triggeringPlayer"
                         }
                       ]
                     }
@@ -299228,7 +299232,7 @@
                               "hasSubtype": "Equipment"
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -370619,7 +370623,7 @@
                             "hasType": "artifact"
                           },
                           {
-                            "controller": "opponent"
+                            "controlledBy": "triggeringPlayer"
                           }
                         ]
                       }
@@ -379202,7 +379206,7 @@
                           "hasType": "land"
                         },
                         {
-                          "controller": "opponent"
+                          "controlledBy": "triggeringPlayer"
                         }
                       ]
                     }
@@ -394770,7 +394774,7 @@
                               "hasType": "enchantment"
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -432959,7 +432963,7 @@
                               ]
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -497639,7 +497643,7 @@
                               ]
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }
@@ -520507,7 +520511,7 @@
                                         "hasType": "artifact"
                                       },
                                       {
-                                        "controller": "opponent"
+                                        "controlledBy": "triggeringPlayer"
                                       }
                                     ]
                                   }
@@ -547026,7 +547030,7 @@
                           "hasType": "artifact"
                         },
                         {
-                          "controller": "opponent"
+                          "controlledBy": "triggeringPlayer"
                         }
                       ]
                     }
@@ -577053,7 +577057,7 @@
                                     "hasType": "creature"
                                   },
                                   {
-                                    "controller": "opponent"
+                                    "controlledBy": "triggeringPlayer"
                                   }
                                 ]
                               }
@@ -639466,7 +639470,7 @@
                               "hasType": "artifact"
                             },
                             {
-                              "controller": "opponent"
+                              "controlledBy": "triggeringPlayer"
                             }
                           ]
                         }

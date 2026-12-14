@@ -158,6 +158,13 @@ impl Game {
                         .all(|t| self.target_matches_filter(t, inner, source, viewer))
             }
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
+            Filter::ControlledBy(player) => {
+                **player == mtg_ir::obj_ref::PlayerRef::Chosen
+                    && source.and_then(|s| self.filter_source_chosen(s))
+                        == Some(&mtg_ir::ChosenValue::Player {
+                            seat: state.controller.0,
+                        })
+            }
             Filter::Owner(tc) => match tc {
                 mtg_ir::filter::TargetController::You => state.owner.0 == viewer,
                 mtg_ir::filter::TargetController::Opponent => state.owner.0 != viewer,

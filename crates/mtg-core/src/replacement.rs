@@ -40,13 +40,33 @@ pub struct ReplacementEffectRecord {
     pub remaining_shield: Option<Qty>,
 }
 
+/// Counters a permanent enters with. They are counted as it enters, after the choices made as
+/// it enters (rule 614.12), and then changed by the effects that change their number, in the
+/// order those effects applied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnterCounters {
+    pub kind: CounterKind,
+    pub count: Value,
+    pub changes: Vec<mtg_ir::replacement::CounterModification>,
+}
+
+impl EnterCounters {
+    pub fn new(kind: CounterKind, count: Value) -> Self {
+        Self {
+            kind,
+            count,
+            changes: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingEvent {
     EntersBattlefield {
         object: GroupId,
         controller: usize,
         tapped: bool,
-        counters: Vec<(CounterKind, Qty)>,
+        counters: Vec<EnterCounters>,
         as_enters_choice: Option<AsEntersChoice>,
         chosen: Option<mtg_ir::ChosenValue>,
     },
@@ -760,12 +780,9 @@ pub fn apply_replacement_to_event(
         }
         (
             ReplacementKind::EntersWithCounters { counter, count, .. },
-            PendingEvent::EntersBattlefield {
-                counters, object, ..
-            },
+            PendingEvent::EntersBattlefield { counters, .. },
         ) => {
-            let val = game.eval_enters_count(count, *object);
-            counters.push((*counter, val));
+            counters.push(EnterCounters::new(*counter, count.clone()));
         }
         (
             ReplacementKind::AsEntersChoose { choice },
@@ -972,8 +989,8 @@ pub fn apply_replacement_to_event(
             ReplacementKind::Counters { modification, .. },
             PendingEvent::EntersBattlefield { counters, .. },
         ) => {
-            for (_, n) in counters.iter_mut() {
-                *n = change_counter_count(n, *modification);
+            for entering in counters.iter_mut() {
+                entering.changes.push(*modification);
             }
         }
         (
@@ -1232,10 +1249,15 @@ impl Game {
                 }
                 self.note_entering_aura(object);
                 self.sync_static_copy_effects();
-                for (counter_kind, count) in counters {
+                for entering in counters {
+                    let counter_kind = entering.kind;
                     if self.permanent_blocks_counters(object, counter_kind) {
                         continue;
                     }
+                    let count = entering.changes.iter().fold(
+                        self.eval_enters_count(&entering.count, object),
+                        |n, change| change_counter_count(&n, *change),
+                    );
                     let count =
                         &count * &Qty::from(self.counters_put_factor(controller, counter_kind));
                     self.modify_battlefield_state(object, &pile, |state| {
@@ -2386,13 +2408,9 @@ impl Game {
             } => Some((*object, *controller)),
             _ => None,
         };
-        if let PendingEvent::EntersBattlefield {
-            counters, object, ..
-        } = &mut ev
-        {
+        if let PendingEvent::EntersBattlefield { counters, .. } = &mut ev {
             for (counter, count) in held {
-                let qty = self.eval_enters_count(&count, *object);
-                counters.push((counter, qty));
+                counters.push(EnterCounters::new(counter, count));
             }
         }
         if choice.is_some()

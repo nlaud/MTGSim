@@ -647,6 +647,7 @@ pub fn visit_filter_mut<V: VisitMut>(v: &mut V, node: &mut Filter) {
         | Filter::SpellCast(inner)
         | Filter::Targets(inner)
         | Filter::TargetsOnly(inner) => v.visit_filter(inner),
+        Filter::ControlledBy(player) => v.visit_player_ref(player),
         Filter::SelfRef
         | Filter::TriggeredAbility
         | Filter::ActivatedAbility
@@ -1013,7 +1014,8 @@ pub fn visit_player_ref_mut<V: VisitMut>(v: &mut V, node: &mut PlayerRef) {
         | PlayerRef::Controller(_)
         | PlayerRef::Owner(_)
         | PlayerRef::TriggeringPlayer
-        | PlayerRef::DefendingPlayer(_) => {}
+        | PlayerRef::DefendingPlayer(_)
+        | PlayerRef::Chosen => {}
     }
 }
 

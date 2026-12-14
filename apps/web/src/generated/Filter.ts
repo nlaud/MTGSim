@@ -3,9 +3,10 @@ import type { CardType } from "./CardType";
 import type { Cmp } from "./Cmp";
 import type { Color } from "./Color";
 import type { ObjProperty } from "./ObjProperty";
+import type { PlayerRef } from "./PlayerRef";
 import type { SubtypeBatchKind } from "./SubtypeBatchKind";
 import type { SuperType } from "./SuperType";
 import type { TargetController } from "./TargetController";
 import type { Value } from "./Value";
 
-export type Filter = "selfRef" | "triggeredAbility" | "activatedAbility" | "attachedToSelf" | { "hasType": CardType } | { "hasSupertype": SuperType } | { "hasSubtype": string } | { "subtypeBatch": SubtypeBatchKind } | { "controller": TargetController } | { "owner": TargetController } | { "controlledByPlayer": number } | { "color": Color } | "tapped" | "attacking" | "dealtDamageThisTurn" | "chosenColor" | "chosenName" | "chosenType" | "createdWithSource" | { "propertyCompare": { prop: ObjProperty, cmp: Cmp, value: Value, } } | { "and": Array<Filter> } | { "or": Array<Filter> } | { "not": Filter } | { "spellCast": Filter } | "modified" | "historic" | "faceDown" | "hasAdventure" | "hasOmen" | "hasPrepareSpell" | "worthy" | "activatedThisTurn" | { "ownedByPlayer": number } | "token" | "commander" | { "targets": Filter } | { "targetsOnly": Filter } | { "targetCount": number } | "stickered" | "sameNameAsSelf" | "differentNameThanSelf";
+export type Filter = "selfRef" | "triggeredAbility" | "activatedAbility" | "attachedToSelf" | { "hasType": CardType } | { "hasSupertype": SuperType } | { "hasSubtype": string } | { "subtypeBatch": SubtypeBatchKind } | { "controller": TargetController } | { "owner": TargetController } | { "controlledByPlayer": number } | { "controlledBy": PlayerRef } | { "color": Color } | "tapped" | "attacking" | "dealtDamageThisTurn" | "chosenColor" | "chosenName" | "chosenType" | "createdWithSource" | { "propertyCompare": { prop: ObjProperty, cmp: Cmp, value: Value, } } | { "and": Array<Filter> } | { "or": Array<Filter> } | { "not": Filter } | { "spellCast": Filter } | "modified" | "historic" | "faceDown" | "hasAdventure" | "hasOmen" | "hasPrepareSpell" | "worthy" | "activatedThisTurn" | { "ownedByPlayer": number } | "token" | "commander" | { "targets": Filter } | { "targetsOnly": Filter } | { "targetCount": number } | "stickered" | "sameNameAsSelf" | "differentNameThanSelf";

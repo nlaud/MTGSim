@@ -1565,6 +1565,16 @@ pub fn chars_match_filter(
             name_filter_matches(filter, chars.name_key().as_deref(), source_name_key)
         }
         Filter::ControlledByPlayer(p) => chars.controller == *p,
+        Filter::ControlledBy(player) => {
+            **player == mtg_ir::obj_ref::PlayerRef::Chosen
+                && battlefield
+                    .iter()
+                    .find(|g| g.id == source_id)
+                    .and_then(|s| s.state.chosen.as_ref())
+                    == Some(&mtg_ir::ChosenValue::Player {
+                        seat: chars.controller,
+                    })
+        }
         Filter::Owner(tc) => match tc {
             mtg_ir::TargetController::You => group.state.owner.0 == viewer,
             mtg_ir::TargetController::Opponent => group.state.owner.0 != viewer,

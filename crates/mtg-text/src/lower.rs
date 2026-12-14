@@ -1,8 +1,10 @@
 use crate::ast::*;
 use crate::error::ParseError;
 use mtg_ir::Ability;
+use mtg_ir::ability::StaticAbility;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::ContinuousModification;
+use mtg_ir::controlled_by::{rewrite_controlled_by, rewrite_controlled_by_in_static};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, TargetController};
@@ -10,6 +12,7 @@ use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{ObjRef, PlayerRef, Value};
 use mtg_ir::qty::Qty;
+use mtg_ir::replacement::{AsEntersChoice, ReplacementEffect, ReplacementKind};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
 fn unsupported(what: &str) -> ParseError {
@@ -844,6 +847,10 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
                 };
                 for verb in &sentence.verbs {
                     let mut eff = lower_verb(verb, sentence, ctx)?;
+                    rewrite_controlled_by(&mut eff, |player| {
+                        (*player == PlayerRef::TriggeringPlayer)
+                            .then_some(Filter::Controller(TargetController::Opponent))
+                    });
                     if let Some(spec) = eff.target_spec_mut() {
                         spec.filter = TargetFilter::PerOpponent(Box::new(spec.filter.clone()));
                     }
@@ -2618,6 +2625,7 @@ pub fn qualifier_to_string(q: &QualifierAst) -> String {
         QualifierAst::YouControl => "you control".to_string(),
         QualifierAst::YouOwn => "you own".to_string(),
         QualifierAst::AnOpponentControls => "an opponent controls".to_string(),
+        QualifierAst::ThatPlayerControls => "that player controls".to_string(),
         QualifierAst::YouDontControl => "you don't control".to_string(),
         QualifierAst::OfAnOpponentsChoice => "of an opponent's choice".to_string(),
         QualifierAst::WithKeyword(kw) => format!("with {}", kw.name()),
@@ -2740,6 +2748,9 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
             QualifierAst::YouOwn => parts.push(Filter::Owner(TargetController::You)),
             QualifierAst::AnOpponentControls => {
                 parts.push(Filter::Controller(TargetController::Opponent));
+            }
+            QualifierAst::ThatPlayerControls => {
+                parts.push(Filter::ControlledBy(Box::new(PlayerRef::TriggeringPlayer)));
             }
             QualifierAst::YouDontControl => {
                 parts.push(Filter::Not(Box::new(Filter::Controller(
@@ -3260,4 +3271,75 @@ fn lower_continuous_modification(
             Ok(ContinuousModification::CostIncrease(mc.clone()))
         }
     }
+}
+
+/// Names the player that "that player controls" means where no trigger names one. In a spell or
+/// an activated ability it is the controller of its one target. In a static ability it is the
+/// opponent the permanent chose as it entered (rule 607.2d).
+pub fn name_that_player(abilities: &mut [Ability]) -> Result<(), ParseError> {
+    let chose_opponent = abilities.iter().any(chooses_opponent_as_it_enters);
+    let mut unnamed = false;
+    for ability in abilities.iter_mut() {
+        match ability {
+            Ability::Spell(effects) | Ability::Activated { effects, .. } => {
+                let named = has_one_object_target(effects)
+                    .then_some(PlayerRef::Controller(ObjRef::Target(0)));
+                for effect in effects.iter_mut() {
+                    rewrite_controlled_by(effect, |player| {
+                        rename_that_player(player, named.as_ref(), &mut unnamed)
+                    });
+                }
+            }
+            Ability::Static(ability) => {
+                let named = chose_opponent.then_some(PlayerRef::Chosen);
+                rewrite_controlled_by_in_static(ability, |player| {
+                    rename_that_player(player, named.as_ref(), &mut unnamed)
+                });
+            }
+            _ => {}
+        }
+    }
+    if unnamed {
+        return Err(unsupported("\"That player\" with no player for it to mean"));
+    }
+    Ok(())
+}
+
+fn rename_that_player(
+    player: &PlayerRef,
+    named: Option<&PlayerRef>,
+    unnamed: &mut bool,
+) -> Option<Filter> {
+    if *player != PlayerRef::TriggeringPlayer {
+        return None;
+    }
+    *unnamed |= named.is_none();
+    named.map(|named| Filter::ControlledBy(Box::new(named.clone())))
+}
+
+fn has_one_object_target(effects: &[Effect]) -> bool {
+    let specs: Vec<&TargetSpec> = effects.iter().filter_map(Effect::target_spec).collect();
+    matches!(
+        specs[..],
+        [TargetSpec {
+            filter: TargetFilter::Permanent(_),
+            count: 1,
+            ..
+        }]
+    )
+}
+
+fn chooses_opponent_as_it_enters(ability: &Ability) -> bool {
+    matches!(
+        ability,
+        Ability::Static(StaticAbility {
+            replacement: Some(ReplacementEffect {
+                kind: ReplacementKind::AsEntersChoose {
+                    choice: AsEntersChoice::Opponent,
+                },
+                ..
+            }),
+            ..
+        })
+    )
 }

@@ -84,7 +84,8 @@ impl Game {
             | PlayerRef::Controller(_)
             | PlayerRef::Owner(_)
             | PlayerRef::TriggeringPlayer
-            | PlayerRef::DefendingPlayer(_) => Vec::new(),
+            | PlayerRef::DefendingPlayer(_)
+            | PlayerRef::Chosen => Vec::new(),
         }
     }
 

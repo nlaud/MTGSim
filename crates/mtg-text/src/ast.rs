@@ -96,6 +96,7 @@ pub enum QualifierAst {
     YouControl,
     YouOwn,
     AnOpponentControls,
+    ThatPlayerControls,
     YouDontControl,
     OfAnOpponentsChoice,
     WithKeyword(KeywordId),

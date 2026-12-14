@@ -61,6 +61,22 @@ pub struct PendingTrigger {
 }
 
 impl PendingTrigger {
+    /// Its effects with "that player" bound to the player its event names, so its targets are
+    /// chosen among what that player controls (rule 603.3d). The ability keeps the printed
+    /// effects, so its text stays the card's.
+    pub(crate) fn bound_effects(&self) -> Vec<Effect> {
+        let mut effects = self.ability.effects.clone();
+        if let Some(seat) = self.trigger_context.triggering_player {
+            for effect in &mut effects {
+                mtg_ir::controlled_by::rewrite_controlled_by(effect, |player| {
+                    (*player == PlayerRef::TriggeringPlayer)
+                        .then(|| crate::resolution::controlled_by_seats(vec![seat]))
+                });
+            }
+        }
+        effects
+    }
+
     /// A triggered ability that only adds mana and has no targets is a mana ability (rule 605.1b).
     pub(crate) fn is_mana_ability(&self) -> bool {
         !self.ability.effects.is_empty()
@@ -2806,6 +2822,7 @@ impl Game {
             | Filter::SameNameAsSelf
             | Filter::DifferentNameThanSelf
             | Filter::ControlledByPlayer(_)
+            | Filter::ControlledBy(_)
             | Filter::OwnedByPlayer(_)
             | Filter::Token
             | Filter::Commander
@@ -2939,7 +2956,7 @@ impl Game {
             }
 
             let mut target_specs = Vec::new();
-            for eff in &pt.ability.effects {
+            for eff in &pt.bound_effects() {
                 if let Some(ts) = eff.target_spec() {
                     target_specs.push(ts.clone());
                 }
@@ -3030,6 +3047,7 @@ impl Game {
         })
         .flatten();
         let granter = self.pin_granter_if_needed(pt.granter, &pt.ability);
+        let effects = pt.bound_effects();
         let ab_on_stack = AbilityOnStack {
             source_group_id: pt.source_group_id,
             source_card_id: pt.source_card_id,
@@ -3041,7 +3059,7 @@ impl Game {
             targets: chosen_targets.clone(),
             chosen_modes: Vec::new(),
             x_value: enters_x.or(pt.x_value),
-            effects: pt.ability.effects,
+            effects,
             trigger_context: Some(pt.trigger_context),
             granter,
             copy_link: pt.copy_link,
@@ -3069,7 +3087,7 @@ impl Game {
 
     pub fn put_triggered_ability_on_stack(&mut self, pt: PendingTrigger) {
         let mut target_specs = Vec::new();
-        for eff in &pt.ability.effects {
+        for eff in &pt.bound_effects() {
             if let Some(ts) = eff.target_spec() {
                 target_specs.push(ts.clone());
             }

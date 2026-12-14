@@ -2,6 +2,7 @@ pub mod ability;
 pub mod card_face;
 pub mod card_type;
 pub mod continuous;
+pub mod controlled_by;
 pub mod copiable;
 pub mod cost;
 pub mod effect;

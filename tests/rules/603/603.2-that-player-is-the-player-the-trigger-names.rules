@@ -1,0 +1,74 @@
+rule 603.2
+rule 608.2c
+title "That player" in an ability is the one player its trigger or its text names, not every opponent
+
+card "Test Mountain" Land - Mountain
+card "Test Relic" {1} Artifact
+card "Test Idol" {2} Artifact
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Rustbiter" {2}{R} Creature - Ogre 2/2: Whenever ~ deals combat damage to a player, destroy target artifact that player controls.
+card "Test Hoarder" {4}{R} Creature - Dragon 2/2: Whenever ~ deals combat damage to a player, gain control of all artifacts that player controls.
+card "Test Surveyor" {3}{G} Creature - Elf 2/2: Whenever ~ deals combat damage to a player, put a +1/+1 counter on ~ for each land that player controls.
+card "Test Verdict" {R} Sorcery: Destroy target creature an opponent controls. Each other creature that player controls gets -2/-0 until end of turn.
+card "Test Grudge" {1}{R} Creature - Horror 4/4: As ~ enters, choose an opponent. ~ enters with a -1/-1 counter on it for each creature that player controls.
+
+test "a combat damage trigger targets only an artifact of the player it damaged"
+    given seat 1 battlefield: Test Rustbiter x1
+    and seat 2 battlefield: Test Relic x1, Test Idol x1
+    and seat 3 battlefield: Test Relic x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Rustbiter against seat 2
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and the legal targets for target 1 are seat 2 "Test Relic", seat 2 "Test Idol"
+    when seat 1 targets seat 2 "Test Relic"
+    then the stack entry from "Test Rustbiter" says: Whenever ~ deals combat damage to a player, destroy target artifact that player controls.
+
+test "a combat damage trigger takes the artifacts of the player it damaged and no other"
+    given seat 1 battlefield: Test Hoarder x1
+    and seat 2 battlefield: Test Relic x1
+    and seat 3 battlefield: Test Relic x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Hoarder against seat 2
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 has 1 pile of Test Relic
+    and seat 3 has 1 pile of Test Relic
+
+test "a combat damage trigger counts the lands of the player it damaged"
+    given seat 1 battlefield: Test Surveyor x1
+    and seat 2 battlefield: Test Mountain x2
+    and seat 3 battlefield: Test Mountain x3
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Surveyor against seat 2
+    and all pass
+    and all pass
+    and all pass
+    then Test Surveyor has 2 +1/+1 counters
+
+test "that player is the controller of the target, and the other opponents keep their power"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Verdict x1
+    and seat 2 battlefield: Test Bear x2
+    and seat 3 battlefield: Test Rustbiter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Verdict targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Bear
+    and Test Bear is 0/2
+    and Test Rustbiter is 2/2
+
+test "that player is the opponent chosen as the creature enters"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Grudge x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grudge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option seat 2
+    then Test Grudge has 1 -1/-1 counters
