@@ -93,6 +93,7 @@ pub(crate) struct BattlefieldTrigger {
     pub ability: TriggeredAbility,
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
+    pub copies: i32,
 }
 
 impl Game {
@@ -116,21 +117,28 @@ impl Game {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, entry)| match &entry.ability {
-                    mtg_ir::Ability::Triggered(ta) => {
-                        Some((index, ta.clone(), entry.granter, entry.copy_link))
-                    }
+                    mtg_ir::Ability::Triggered(ta) => Some((
+                        index,
+                        ta.clone(),
+                        entry.granter,
+                        entry.copy_link,
+                        entry.copies,
+                    )),
                     _ => None,
                 })
                 .collect::<Vec<_>>()
         });
         linked
             .into_iter()
-            .map(|(index, ability, granter, copy_link)| BattlefieldTrigger {
-                granter: self.trigger_granter(&ability, granter),
-                index,
-                ability,
-                copy_link,
-            })
+            .map(
+                |(index, ability, granter, copy_link, copies)| BattlefieldTrigger {
+                    granter: self.trigger_granter(&ability, granter),
+                    index,
+                    ability,
+                    copy_link,
+                    copies,
+                },
+            )
             .collect()
     }
 
@@ -330,7 +338,7 @@ impl Game {
                     ta.clone(),
                     ctrl,
                     TriggerContext::default(),
-                    pile.clone(),
+                    &pile * &Qty::from(i64::from(trigger.copies)),
                     trigger.granter,
                     trigger.copy_link,
                 );
@@ -447,7 +455,7 @@ impl Game {
                             ta.clone(),
                             ctrl,
                             TriggerContext::default(),
-                            pile.clone(),
+                            &pile * &Qty::from(i64::from(trigger.copies)),
                             granter,
                             copy_link,
                         );
@@ -611,7 +619,9 @@ impl Game {
                         &state,
                         event,
                     );
-                    let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
+                    let trigger_qty = &trigger_qty
+                        * &Qty::from(i64::from(1 + extra))
+                        * Qty::from(i64::from(trigger.copies));
 
                     self.try_add_pending_trigger(
                         gid,
@@ -751,7 +761,9 @@ impl Game {
                             .is_none_or(|key| once.insert(key))
                         {
                             let extra = self.additional_trigger_times(None, &snapshot.state, event);
-                            let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
+                            let trigger_qty = &trigger_qty
+                                * &Qty::from(i64::from(1 + extra))
+                                * Qty::from(i64::from(entry.copies));
 
                             let pt = PendingTrigger {
                                 source_group_id: snapshot.old_group_id,

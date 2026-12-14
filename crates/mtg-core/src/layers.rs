@@ -44,6 +44,7 @@ impl RecordOrigin {
 struct LayerRecord {
     rec: ContinuousEffectRecord,
     origin: RecordOrigin,
+    ability_copies: i32,
 }
 
 impl LayerRecord {
@@ -68,7 +69,13 @@ impl LayerRecord {
                 condition,
             },
             origin,
+            ability_copies: 1,
         }
+    }
+
+    fn with_ability_copies(mut self, copies: i32) -> Self {
+        self.ability_copies = copies.max(1);
+        self
     }
 
     fn layer(&self) -> Layer {
@@ -125,6 +132,7 @@ impl LayerInputs<'_> {
             .map(|rec| LayerRecord {
                 rec: rec.clone(),
                 origin: RecordOrigin::Registered,
+                ability_copies: 1,
             })
             .collect()
     }
@@ -190,15 +198,18 @@ impl LayerInputs<'_> {
                         }
                         other => other.clone(),
                     };
-                    records.push(LayerRecord::unregistered(
-                        RecordOrigin::StaticAbility,
-                        ability_stamp,
-                        src.id,
-                        src_ctrl,
-                        modification,
-                        sa.filter.clone(),
-                        sa.condition.clone(),
-                    ));
+                    records.push(
+                        LayerRecord::unregistered(
+                            RecordOrigin::StaticAbility,
+                            ability_stamp,
+                            src.id,
+                            src_ctrl,
+                            modification,
+                            sa.filter.clone(),
+                            sa.condition.clone(),
+                        )
+                        .with_ability_copies(entry.copies),
+                    );
                 }
             }
         }
@@ -645,7 +656,8 @@ fn apply_layer_record(
             {
                 continue;
             }
-            let copies = record_copies_on(record, source_pile, g, current_chars, battlefield);
+            let copies = record_copies_on(record, source_pile, g, current_chars, battlefield)
+                .saturating_mul(record.ability_copies);
             if copies > 0 {
                 let src_name = match record.origin {
                     RecordOrigin::KeywordCounter => Some("Counters".to_string()),
@@ -658,19 +670,22 @@ fn apply_layer_record(
                 let (eval_p, eval_t) = evaluated_pt(chosen_rec, g.id, current_chars, battlefield);
                 let chars = current_chars.get_mut(&g.id).unwrap();
                 let keywords_before = chars.keywords.clone();
-                let (modification, times) = stacked(&chosen_rec.modification, copies);
+                let modification = stacked_modification(&chosen_rec.modification, copies);
                 let total = |v: Option<i32>| {
-                    v.map(|v| v.saturating_mul(value_factor(&modification, copies)))
+                    v.map(|v| v.saturating_mul(value_factor(&chosen_rec.modification, copies)))
                 };
-                let copy_link =
-                    matches!(&*modification, ContinuousModification::Copy { .. }).then(|| {
-                        if record.origin == RecordOrigin::StaticAbility {
-                            chosen_rec.source.0 | (1u64 << 63)
-                        } else {
-                            chosen_rec.id.0
-                        }
-                    });
-                for _ in 0..times {
+                let copy_link = matches!(
+                    &chosen_rec.modification,
+                    ContinuousModification::Copy { .. }
+                )
+                .then(|| {
+                    if record.origin == RecordOrigin::StaticAbility {
+                        chosen_rec.source.0 | (1u64 << 63)
+                    } else {
+                        chosen_rec.id.0
+                    }
+                });
+                if let Some(modification) = modification {
                     let prev_len = chars.abilities.len();
                     apply_continuous_modification_with_copy(
                         chars,
@@ -680,6 +695,7 @@ fn apply_layer_record(
                         Some(chosen_rec.source),
                         Some(chosen_rec.controller),
                         copy_link,
+                        copies,
                     );
                     if matches!(*modification, ContinuousModification::AddAbility(_))
                         && chars.abilities.len() > prev_len
@@ -950,9 +966,11 @@ pub fn apply_continuous_modification(
         source,
         effect_controller,
         None,
+        1,
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_continuous_modification_with_copy(
     chars: &mut ComputedCharacteristics,
     m: &ContinuousModification,
@@ -961,6 +979,7 @@ fn apply_continuous_modification_with_copy(
     source: Option<GroupId>,
     effect_controller: Option<usize>,
     copy_link: Option<u64>,
+    ability_copies: i32,
 ) {
     match m {
         ContinuousModification::Copy { values, exceptions } => {
@@ -1137,7 +1156,11 @@ fn apply_continuous_modification_with_copy(
                     chars.keywords.push(*kw);
                 }
             }
-            chars.push_ability(*ab.clone(), source);
+            let granted_copies = match ab.as_ref() {
+                Ability::Keyword(_) | Ability::Activated { .. } => 1,
+                _ => ability_copies.max(1),
+            };
+            chars.push_ability_copies(*ab.clone(), source, granted_copies);
         }
         ContinuousModification::LoseTapActivatedAbilities => {
             chars.retain_abilities(|a| {
@@ -1467,30 +1490,20 @@ impl From<GroupId> for FilterSource {
     }
 }
 
-const MAX_GRANTED_COPIES: i32 = 64;
-
-fn stacked(
+fn stacked_modification(
     modification: &ContinuousModification,
     copies: i32,
-) -> (std::borrow::Cow<'_, ContinuousModification>, i32) {
+) -> Option<std::borrow::Cow<'_, ContinuousModification>> {
     use std::borrow::Cow;
     match modification {
-        ContinuousModification::ModifyPt { power, toughness } if copies > 1 => (
-            Cow::Owned(ContinuousModification::ModifyPt {
+        ContinuousModification::ModifyPt { power, toughness } if copies > 1 => {
+            Some(Cow::Owned(ContinuousModification::ModifyPt {
                 power: power.saturating_mul(copies),
                 toughness: toughness.saturating_mul(copies),
-            }),
-            1,
-        ),
-        ContinuousModification::SwitchPt => (Cow::Borrowed(modification), copies % 2),
-        ContinuousModification::AddAbility(ability) => {
-            let times = match ability.as_ref() {
-                Ability::Keyword(_) | Ability::Activated { .. } => 1,
-                _ => copies.min(MAX_GRANTED_COPIES),
-            };
-            (Cow::Borrowed(modification), times)
+            }))
         }
-        _ => (Cow::Borrowed(modification), 1),
+        ContinuousModification::SwitchPt if copies % 2 == 0 => None,
+        _ => Some(Cow::Borrowed(modification)),
     }
 }
 

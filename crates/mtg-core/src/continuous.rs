@@ -52,6 +52,14 @@ pub struct LayerTraceStep {
     pub granted_keywords: Vec<KeywordId>,
 }
 
+fn default_ability_copies() -> i32 {
+    1
+}
+
+fn is_single_copy(copies: &i32) -> bool {
+    *copies == 1
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -65,6 +73,12 @@ pub struct ComputedAbility {
     #[serde(skip)]
     #[ts(skip)]
     pub stamp: u64,
+    #[serde(
+        default = "default_ability_copies",
+        skip_serializing_if = "is_single_copy"
+    )]
+    #[ts(skip)]
+    pub copies: i32,
 }
 
 impl ComputedAbility {
@@ -74,6 +88,7 @@ impl ComputedAbility {
             granter,
             copy_link: None,
             stamp: 0,
+            copies: 1,
         }
     }
 }
@@ -162,8 +177,18 @@ impl ComputedCharacteristics {
         self.abilities.get(index).and_then(|entry| entry.copy_link)
     }
 
+    pub fn ability_copies(&self, index: usize) -> i32 {
+        self.abilities.get(index).map_or(1, |entry| entry.copies)
+    }
+
     pub fn push_ability(&mut self, ability: Ability, granter: Option<GroupId>) {
-        self.abilities.push(ComputedAbility::new(ability, granter));
+        self.push_ability_copies(ability, granter, 1);
+    }
+
+    pub fn push_ability_copies(&mut self, ability: Ability, granter: Option<GroupId>, copies: i32) {
+        let mut entry = ComputedAbility::new(ability, granter);
+        entry.copies = copies.max(1);
+        self.abilities.push(entry);
     }
 
     pub fn set_abilities(&mut self, abilities: Vec<Ability>, granter: Option<GroupId>) {
@@ -183,6 +208,7 @@ impl ComputedCharacteristics {
                 granter,
                 copy_link,
                 stamp: 0,
+                copies: 1,
             })
             .collect();
     }

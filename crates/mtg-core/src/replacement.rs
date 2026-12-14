@@ -323,12 +323,23 @@ pub(crate) fn replacement_copies(game: &Game, rec: &ReplacementEffectRecord) -> 
             | ReplacementKind::ManaProduction { .. } => true,
             _ => false,
         };
+    let ability_copies = match rec.id {
+        ReplacementId::Static { source, ability } => game
+            .battlefield
+            .find(source)
+            .map_or(1, |g| {
+                game.compute_characteristics(g).ability_copies(ability)
+            })
+            .max(1) as usize,
+        ReplacementId::Created(_) => 1,
+    };
     if !stacks || matches!(rec.id, ReplacementId::Created(_)) {
-        return 1;
+        return ability_copies.min(MAX_REPLACEMENT_COPIES);
     }
     game.battlefield
         .find(rec.source)
         .map_or(1, |g| g.copies() as usize)
+        .saturating_mul(ability_copies)
         .min(MAX_REPLACEMENT_COPIES)
 }
 

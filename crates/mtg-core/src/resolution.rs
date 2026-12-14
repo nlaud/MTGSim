@@ -2231,13 +2231,19 @@ impl Game {
                 ObjectKind::Card(id) => Some(id.clone()),
                 _ => None,
             };
-            for ability in chars.iter_abilities() {
-                if let mtg_ir::Ability::Ward(cost) = ability {
-                    wards.push((gid, chars.controller, source_card_id.clone(), cost.clone()));
+            for entry in &chars.abilities {
+                if let mtg_ir::Ability::Ward(cost) = &entry.ability {
+                    wards.push((
+                        gid,
+                        chars.controller,
+                        source_card_id.clone(),
+                        cost.clone(),
+                        entry.copies,
+                    ));
                 }
             }
         }
-        for (source, controller, source_card_id, cost) in wards {
+        for (source, controller, source_card_id, cost, copies) in wards {
             let ab = crate::object::AbilityOnStack {
                 source_group_id: source,
                 source_card_id,
@@ -2257,7 +2263,8 @@ impl Game {
             let mut state = ObjectState::new_ability(ab, PlayerId(controller));
             state.targets = vec![TargetChoice::Object(stack_object)];
             let gid = self.gen_group_id();
-            self.stack.push_top(Group::new(gid, Qty::ONE, state));
+            self.stack
+                .push_top(Group::new(gid, Qty::from(i64::from(copies.max(1))), state));
         }
     }
 

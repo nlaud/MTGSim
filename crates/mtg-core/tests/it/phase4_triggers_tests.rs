@@ -1021,3 +1021,88 @@ fn test_other_of_pile_with_chosen_color_trigger() {
     assert_eq!(game.pending_triggers.len(), 1);
     assert_eq!(game.pending_triggers[0].qty, Qty::from(6));
 }
+
+#[test]
+fn test_granted_triggered_ability_beyond_64_copies() {
+    let mut cat = SimpleCatalog::new();
+    let granted_trigger = Ability::Triggered(TriggeredAbility {
+        trigger: Trigger::Event {
+            event: EventPattern::Attacks {
+                filter: Filter::SelfRef,
+                alone: false,
+            },
+            one_or_more: false,
+        },
+        effects: vec![Effect::GainLife {
+            player: PlayerRef::You,
+            amount: Value::Fixed(Qty::from(1)),
+        }],
+        optional: false,
+        intervening_if: None,
+        limit: None,
+        functions_in: None,
+    });
+    cat.add(CardDef::from_face(
+        "test-granter-pile",
+        CardFace {
+            name: "Test Granter".to_string(),
+            card_types: vec![CardType::Creature],
+            abilities: vec![Ability::Static(mtg_ir::ability::StaticAbility {
+                filter: Filter::And(vec![
+                    Filter::Controller(TargetController::You),
+                    Filter::HasType(CardType::Creature),
+                    Filter::Not(Box::new(Filter::SelfRef)),
+                ]),
+                modifications: vec![mtg_ir::continuous::ContinuousModification::AddAbility(
+                    Box::new(granted_trigger),
+                )],
+                condition: None,
+                replacement: None,
+            })],
+            ..Default::default()
+        },
+    ));
+    cat.add(CardDef::from_face(
+        "test-attacker",
+        CardFace {
+            name: "Test Attacker".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(1),
+            toughness: Some(1),
+            ..Default::default()
+        },
+    ));
+
+    let mut game = setup_game(Arc::new(cat));
+    let granter_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-granter-pile", PlayerId(0)),
+        Qty::from(100),
+        mtg_core::PilePin::Unpinned,
+        granter_gid,
+    );
+    let attacker_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-attacker", PlayerId(0)),
+        Qty::ONE,
+        mtg_core::PilePin::Unpinned,
+        attacker_gid,
+    );
+
+    let attacker_group = game.battlefield.find(attacker_gid).unwrap();
+    let chars = game.compute_characteristics(attacker_group);
+    assert_eq!(chars.abilities.len(), 1);
+    assert_eq!(chars.abilities[0].copies, 100);
+
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::Attacks {
+            attacker: attacker_gid,
+            defender_seat: 1,
+        },
+        qty: Qty::ONE,
+    });
+
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 1);
+    assert_eq!(game.pending_triggers[0].qty, Qty::from(100));
+}
