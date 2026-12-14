@@ -2736,7 +2736,7 @@ impl Game {
             if let Some(req) = self.process_pending_triggers_apnap() {
                 self.pending_request = Some(req);
             }
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self
             .pending_cast
@@ -2789,7 +2789,7 @@ impl Game {
         }
         if self.pending_modal_trigger.is_some() && self.pending_cast.is_none() {
             self.finish_modal_trigger(modes)?;
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if !modes.is_empty() {
             self.note_dilemma(seat);
@@ -2808,7 +2808,7 @@ impl Game {
     ) -> Result<DecisionOutcome, DecisionError> {
         if self.pending_enter_copy.is_some() {
             self.apply_enter_pay_amount(x_value)?;
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         let req = self
             .pending_request
@@ -2920,11 +2920,11 @@ impl Game {
     ) -> Result<DecisionOutcome, DecisionError> {
         if self.pending_read_ahead.is_some() {
             self.apply_read_ahead_choice(choice_index)?;
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self.pending_mutate.is_some() {
             self.apply_mutate_choice(choice_index)?;
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self
             .pending_sticker_keepers
@@ -2932,11 +2932,11 @@ impl Game {
             .is_some_and(|k| k.asking)
         {
             self.apply_sticker_keeper_choice(choice_index)?;
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         if self.pending_arrangements.first().is_some_and(|a| a.asking) {
             self.apply_arrangement_choice(choice_index)?;
-            return Ok(DecisionOutcome::Legacy);
+            return Ok(DecisionOutcome::ClearAnsweredIfUnchanged);
         }
         let (seat, opt) = {
             let req = self

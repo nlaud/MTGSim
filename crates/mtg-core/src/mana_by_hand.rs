@@ -831,7 +831,7 @@ impl Game {
                 self.restore_cast_checkpoint()?;
                 Ok(crate::game::DecisionOutcome::Handled)
             }
-            Ok(crate::game::DecisionOutcome::Legacy) => {
+            Ok(crate::game::DecisionOutcome::ClearAnsweredIfUnchanged) => {
                 if self.pending_request == paid.request {
                     Ok(crate::game::DecisionOutcome::Clear)
                 } else {

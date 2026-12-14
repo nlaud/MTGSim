@@ -27,14 +27,16 @@ pub enum GameStage {
 }
 
 pub(crate) enum DecisionOutcome {
-    Legacy,
+    ClearAnsweredIfUnchanged,
     Handled,
     Ask(DecisionRequest),
     Clear,
 }
 
-fn legacy(result: Result<(), DecisionError>) -> Result<DecisionOutcome, DecisionError> {
-    result.map(|()| DecisionOutcome::Legacy)
+fn clear_answered_if_unchanged(
+    result: Result<(), DecisionError>,
+) -> Result<DecisionOutcome, DecisionError> {
+    result.map(|()| DecisionOutcome::ClearAnsweredIfUnchanged)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1366,7 +1368,7 @@ impl Game {
         match outcome {
             DecisionOutcome::Ask(req) => self.pending_request = Some(req),
             DecisionOutcome::Clear => self.pending_request = None,
-            DecisionOutcome::Handled | DecisionOutcome::Legacy => {}
+            DecisionOutcome::Handled | DecisionOutcome::ClearAnsweredIfUnchanged => {}
         }
     }
 
@@ -1397,7 +1399,7 @@ impl Game {
                 Ok(())
             }
             Ok(DecisionOutcome::Handled) => Ok(()),
-            Ok(DecisionOutcome::Legacy) => {
+            Ok(DecisionOutcome::ClearAnsweredIfUnchanged) => {
                 if answers_request
                     && self.pending_request == old_req
                     && self.pending_enter_copy.is_none()
@@ -1470,20 +1472,26 @@ impl Game {
         decision: Decision,
     ) -> Result<DecisionOutcome, DecisionError> {
         match decision {
-            Decision::Concede { seat } => legacy(self.apply_concede(seat)),
-            Decision::StartRecording => legacy(self.start_recording()),
-            Decision::StopRecording => legacy(self.stop_recording()),
-            Decision::RepeatRecorded { times } => legacy(self.repeat_recorded(times)),
-            Decision::AcceptShortcut => legacy(self.answer_shortcut(None)),
-            Decision::ShortenShortcut { times } => legacy(self.answer_shortcut(Some(times))),
-            Decision::Keep => legacy(self.apply_keep()),
-            Decision::Mulligan => legacy(self.apply_mulligan()),
+            Decision::Concede { seat } => clear_answered_if_unchanged(self.apply_concede(seat)),
+            Decision::StartRecording => clear_answered_if_unchanged(self.start_recording()),
+            Decision::StopRecording => clear_answered_if_unchanged(self.stop_recording()),
+            Decision::RepeatRecorded { times } => {
+                clear_answered_if_unchanged(self.repeat_recorded(times))
+            }
+            Decision::AcceptShortcut => clear_answered_if_unchanged(self.answer_shortcut(None)),
+            Decision::ShortenShortcut { times } => {
+                clear_answered_if_unchanged(self.answer_shortcut(Some(times)))
+            }
+            Decision::Keep => clear_answered_if_unchanged(self.apply_keep()),
+            Decision::Mulligan => clear_answered_if_unchanged(self.apply_mulligan()),
             Decision::LondonMulliganBottom { card_ids } => {
-                legacy(self.apply_london_mulligan_bottom(card_ids))
+                clear_answered_if_unchanged(self.apply_london_mulligan_bottom(card_ids))
             }
             Decision::CancelCast => self.apply_cancel_cast(),
-            Decision::PassPriority => legacy(self.apply_pass_priority()),
-            Decision::PlayLand { group_id } => legacy(self.apply_play_land(group_id)),
+            Decision::PassPriority => clear_answered_if_unchanged(self.apply_pass_priority()),
+            Decision::PlayLand { group_id } => {
+                clear_answered_if_unchanged(self.apply_play_land(group_id))
+            }
             Decision::CastSpell { group_id } => self.apply_cast_spell(group_id),
             Decision::ChooseTargets { targets } => self.apply_choose_targets(targets),
             Decision::PayMana { auto } => self.apply_pay_mana(auto),
@@ -1494,100 +1502,144 @@ impl Game {
                 qty,
                 color_choices,
             } => self.apply_activate_ability(group_id, ability_index, qty, color_choices),
-            Decision::DeclareAttackers { attacks } => legacy(self.apply_declare_attackers(attacks)),
-            Decision::DeclareBlockers { blocks } => legacy(self.apply_declare_blockers(blocks)),
+            Decision::DeclareAttackers { attacks } => {
+                clear_answered_if_unchanged(self.apply_declare_attackers(attacks))
+            }
+            Decision::DeclareBlockers { blocks } => {
+                clear_answered_if_unchanged(self.apply_declare_blockers(blocks))
+            }
             Decision::AssignCombatDamage { assignments } => {
-                legacy(self.apply_assign_combat_damage(assignments))
+                clear_answered_if_unchanged(self.apply_assign_combat_damage(assignments))
             }
             Decision::Discard { card_ids } => {
                 if self.pending_apnap_discard.is_some() {
-                    legacy(self.apply_resolution_discard(card_ids))
+                    clear_answered_if_unchanged(self.apply_resolution_discard(card_ids))
                 } else {
-                    legacy(self.apply_discard(card_ids))
+                    clear_answered_if_unchanged(self.apply_discard(card_ids))
                 }
             }
             Decision::CreateTokens {
                 seat,
                 definition,
                 qty,
-            } => legacy(self.apply_create_tokens(seat, definition, qty)),
+            } => clear_answered_if_unchanged(self.apply_create_tokens(seat, definition, qty)),
             Decision::MoveObjects {
                 from_zone,
                 to_zone,
                 group_id,
                 qty,
-            } => legacy(self.apply_move_objects(from_zone, to_zone, group_id, qty)),
-            Decision::SetLife { seat, life } => legacy(self.apply_set_life(seat, life)),
-            Decision::OrderTriggers { order } => legacy(self.apply_order_triggers(order)),
+            } => clear_answered_if_unchanged(
+                self.apply_move_objects(from_zone, to_zone, group_id, qty),
+            ),
+            Decision::SetLife { seat, life } => {
+                clear_answered_if_unchanged(self.apply_set_life(seat, life))
+            }
+            Decision::OrderTriggers { order } => {
+                clear_answered_if_unchanged(self.apply_order_triggers(order))
+            }
             Decision::ChooseReplacement { option_index } => {
-                legacy(self.apply_choose_replacement(option_index))
+                clear_answered_if_unchanged(self.apply_choose_replacement(option_index))
             }
-            Decision::PayWard { pay } => legacy(self.apply_pay_ward(pay)),
-            Decision::PayUnless { pay } => legacy(self.apply_pay_unless(pay)),
-            Decision::TakeCompanion { group_id } => legacy(self.apply_take_companion(group_id)),
+            Decision::PayWard { pay } => clear_answered_if_unchanged(self.apply_pay_ward(pay)),
+            Decision::PayUnless { pay } => clear_answered_if_unchanged(self.apply_pay_unless(pay)),
+            Decision::TakeCompanion { group_id } => {
+                clear_answered_if_unchanged(self.apply_take_companion(group_id))
+            }
             Decision::Special { group_id, special } => {
-                legacy(self.apply_special_action(group_id, special))
+                clear_answered_if_unchanged(self.apply_special_action(group_id, special))
             }
-            Decision::ChooseDoor { door } => legacy(self.apply_choose_door(door)),
+            Decision::ChooseDoor { door } => {
+                clear_answered_if_unchanged(self.apply_choose_door(door))
+            }
             Decision::ChooseCommandZone { move_it } => {
-                legacy(self.apply_choose_command_zone(move_it))
+                clear_answered_if_unchanged(self.apply_choose_command_zone(move_it))
             }
-            Decision::ChooseLegend { keep } => legacy(self.apply_choose_legend(keep)),
-            Decision::ChooseAttachment { target } => legacy(self.apply_choose_attachment(target)),
+            Decision::ChooseLegend { keep } => {
+                clear_answered_if_unchanged(self.apply_choose_legend(keep))
+            }
+            Decision::ChooseAttachment { target } => {
+                clear_answered_if_unchanged(self.apply_choose_attachment(target))
+            }
             Decision::ChooseAttackTarget { target } => {
-                legacy(self.apply_choose_attack_target(target))
+                clear_answered_if_unchanged(self.apply_choose_attack_target(target))
             }
-            Decision::OrderLibraryCards { order } => legacy(self.apply_order_library_cards(order)),
-            Decision::ChooseDungeon { card_id } => legacy(self.apply_choose_dungeon(card_id)),
-            Decision::ChooseRoom { room } => legacy(self.apply_choose_room(room)),
-            Decision::ChooseCopy { choice } => legacy(self.apply_choose_copy(choice)),
+            Decision::OrderLibraryCards { order } => {
+                clear_answered_if_unchanged(self.apply_order_library_cards(order))
+            }
+            Decision::ChooseDungeon { card_id } => {
+                clear_answered_if_unchanged(self.apply_choose_dungeon(card_id))
+            }
+            Decision::ChooseRoom { room } => {
+                clear_answered_if_unchanged(self.apply_choose_room(room))
+            }
+            Decision::ChooseCopy { choice } => {
+                clear_answered_if_unchanged(self.apply_choose_copy(choice))
+            }
             Decision::ChooseDamageSource { source } => {
-                legacy(self.apply_choose_damage_source(source))
+                clear_answered_if_unchanged(self.apply_choose_damage_source(source))
             }
-            Decision::ChooseNamed { choice, name } => legacy(self.apply_choose_named(choice, name)),
+            Decision::ChooseNamed { choice, name } => {
+                clear_answered_if_unchanged(self.apply_choose_named(choice, name))
+            }
             Decision::ChooseGraveyardCards { choices } => {
                 if self.pending_enter_copy.is_none() && self.pending_cast.is_some() {
                     self.apply_exile_cost(choices)
                 } else {
-                    legacy(self.apply_choose_graveyard_cards(choices))
+                    clear_answered_if_unchanged(self.apply_choose_graveyard_cards(choices))
                 }
             }
             Decision::ChooseModes { modes } => self.apply_choose_modes(modes),
-            Decision::SeparatePiles { first_pile } => legacy(self.apply_separate_piles(first_pile)),
-            Decision::ChoosePile { pile } => legacy(self.apply_choose_pile(pile)),
-            Decision::ChooseSector { sectors } => legacy(self.apply_choose_sector(sectors)),
-            Decision::ChooseParty { creatures } => legacy(self.apply_choose_party(creatures)),
+            Decision::SeparatePiles { first_pile } => {
+                clear_answered_if_unchanged(self.apply_separate_piles(first_pile))
+            }
+            Decision::ChoosePile { pile } => {
+                clear_answered_if_unchanged(self.apply_choose_pile(pile))
+            }
+            Decision::ChooseSector { sectors } => {
+                clear_answered_if_unchanged(self.apply_choose_sector(sectors))
+            }
+            Decision::ChooseParty { creatures } => {
+                clear_answered_if_unchanged(self.apply_choose_party(creatures))
+            }
             Decision::ChooseX { x_value } => self.apply_choose_x(x_value),
             Decision::ChooseDivision { parts } => self.apply_choose_division(parts),
             Decision::ChooseSacrifice { choices } => self.apply_choose_sacrifice(choices),
             Decision::ChooseCrew { choices } => self.apply_choose_crew(choices),
             Decision::ChooseOptional { accept } => self.apply_choose_optional(accept),
             Decision::ChooseFace { choice_index } => self.apply_choose_face(choice_index),
-            Decision::CallCoinFlip { side } => legacy(self.apply_call_coin_flip(side)),
+            Decision::CallCoinFlip { side } => {
+                clear_answered_if_unchanged(self.apply_call_coin_flip(side))
+            }
             Decision::ModifyDieRoll {
                 option_index,
                 die_index,
-            } => legacy(self.apply_modify_die_roll(option_index, die_index)),
-            Decision::IgnoreDieRoll { die_index } => legacy(self.apply_ignore_die_roll(die_index)),
-            Decision::ChooseStoredDieRolls { indices } => {
-                legacy(self.apply_choose_stored_die_rolls(indices))
+            } => clear_answered_if_unchanged(self.apply_modify_die_roll(option_index, die_index)),
+            Decision::IgnoreDieRoll { die_index } => {
+                clear_answered_if_unchanged(self.apply_ignore_die_roll(die_index))
             }
-            Decision::RevealDrawnCard { reveal } => legacy(self.apply_reveal_drawn_card(reveal)),
-            Decision::ChooseSticker { sticker } => legacy(self.apply_choose_sticker(sticker)),
+            Decision::ChooseStoredDieRolls { indices } => {
+                clear_answered_if_unchanged(self.apply_choose_stored_die_rolls(indices))
+            }
+            Decision::RevealDrawnCard { reveal } => {
+                clear_answered_if_unchanged(self.apply_reveal_drawn_card(reveal))
+            }
+            Decision::ChooseSticker { sticker } => {
+                clear_answered_if_unchanged(self.apply_choose_sticker(sticker))
+            }
             Decision::ChooseStickerTarget { target } => {
-                legacy(self.apply_choose_sticker_target(target))
+                clear_answered_if_unchanged(self.apply_choose_sticker_target(target))
             }
             Decision::ChooseStickerPosition { position } => {
-                legacy(self.apply_choose_sticker_position(position))
+                clear_answered_if_unchanged(self.apply_choose_sticker_position(position))
             }
             Decision::ChooseOutsideGameCard { choice_index } => {
-                legacy(self.apply_choose_outside_game_card(choice_index))
+                clear_answered_if_unchanged(self.apply_choose_outside_game_card(choice_index))
             }
             Decision::MulliganExileAndDraw { card_id } => {
-                legacy(self.apply_mulligan_exile_and_draw(card_id))
+                clear_answered_if_unchanged(self.apply_mulligan_exile_and_draw(card_id))
             }
             Decision::OpeningHandAction { card_id } => {
-                legacy(self.apply_opening_hand_action(card_id))
+                clear_answered_if_unchanged(self.apply_opening_hand_action(card_id))
             }
         }
     }
