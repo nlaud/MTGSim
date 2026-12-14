@@ -31,7 +31,10 @@ enum ReplayCommand {
 }
 
 fn main() {
-    if mtg_sim::stdio_bot::dispatch() {
+    if matches!(
+        mtg_sim::stdio_bot::dispatch(),
+        mtg_sim::stdio_bot::DispatchOutcome::RanStdioBot
+    ) {
         return;
     }
     let result = match Cli::parse().command {

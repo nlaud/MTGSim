@@ -19,6 +19,31 @@ pub fn builtin_bot(name: &str) -> Option<Box<dyn Bot>> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WireAnswer {
+    Decision(Box<Decision>),
+    NoAnswer,
+}
+
+impl WireAnswer {
+    fn decision(decision: Decision) -> Self {
+        Self::Decision(Box::new(decision))
+    }
+
+    pub fn into_wire_decision(self) -> Decision {
+        match self {
+            Self::Decision(decision) => *decision,
+            Self::NoAnswer => Decision::PassPriority,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DispatchOutcome {
+    RanStdioBot,
+    NotStdioBot,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum WireBot {
     Random,
@@ -65,7 +90,7 @@ pub fn serve(
         if request.seat() != Some(view.viewer_seat) {
             continue;
         }
-        let decision = wire_decision(&request, args.bot, &mut rng);
+        let decision = wire_decision(&request, args.bot, &mut rng).into_wire_decision();
         let reply = serde_json::to_string(&ClientMessage::Decision {
             decision,
             answers: Some(view.decision_index),
@@ -84,8 +109,8 @@ fn cycle(cards: &[GroupId], count: usize) -> Vec<GroupId> {
     (0..count).map(|i| cards[i % cards.len()]).collect()
 }
 
-pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> Decision {
-    match request {
+pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> WireAnswer {
+    let answer = match request {
         DecisionRequest::Mulligan { .. } => Decision::Keep,
         DecisionRequest::OpeningHandActions { cards, .. } => Decision::OpeningHandAction {
             card_id: cards.first().copied(),
@@ -173,7 +198,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             } else if *cancellable {
                 Decision::CancelCast
             } else {
-                Decision::PassPriority
+                return WireAnswer::NoAnswer;
             }
         }
         DecisionRequest::PayMana {
@@ -186,7 +211,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             } else if *cancellable {
                 Decision::CancelCast
             } else {
-                Decision::PassPriority
+                return WireAnswer::NoAnswer;
             }
         }
         DecisionRequest::ChooseColorChoice {
@@ -195,7 +220,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             Some(color) => Decision::ChooseColorChoice {
                 choices: vec![(*color, amount.clone())],
             },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::DeclareAttackers { .. } => Decision::DeclareAttackers {
             attacks: Vec::new(),
@@ -235,7 +260,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         },
         DecisionRequest::ChooseStickerTarget { candidates, .. } => match candidates.first() {
             Some(target) => Decision::ChooseStickerTarget { target: *target },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::ChooseStickerPosition { .. } => {
             Decision::ChooseStickerPosition { position: 0 }
@@ -274,11 +299,11 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             Some(card_id) => Decision::ChooseDungeon {
                 card_id: card_id.clone(),
             },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::ChooseRoom { options, .. } => match options.first() {
             Some(&room) => Decision::ChooseRoom { room },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::OrderLibraryCards { cards, .. } => Decision::OrderLibraryCards {
             order: cards.clone(),
@@ -287,11 +312,11 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             Some(target) => Decision::ChooseAttachment {
                 target: Some(*target),
             },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::ChooseAttackTarget { options, .. } => match options.first() {
             Some(target) => Decision::ChooseAttackTarget { target: *target },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::ShortcutProposal { .. } => Decision::AcceptShortcut,
         DecisionRequest::SeparatePiles { cards, .. } => Decision::SeparatePiles {
@@ -325,7 +350,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         },
         DecisionRequest::ChooseLegend { options, .. } => match options.first() {
             Some(keep) => Decision::ChooseLegend { keep: *keep },
-            None => Decision::PassPriority,
+            None => return WireAnswer::NoAnswer,
         },
         DecisionRequest::ChooseSacrifice { options, count, .. } => {
             let want = count.to_usize().unwrap_or(1);
@@ -339,19 +364,51 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         }
         DecisionRequest::AssignCombatDamage { .. }
         | DecisionRequest::ChooseCrew { .. }
-        | DecisionRequest::GameOver(_) => Decision::PassPriority,
-    }
+        | DecisionRequest::GameOver(_) => return WireAnswer::NoAnswer,
+    };
+    WireAnswer::decision(answer)
 }
 
-pub fn dispatch() -> bool {
+pub fn dispatch() -> DispatchOutcome {
     let mut args = std::env::args_os();
     if args.nth(1).is_none_or(|a| a != "stdio-bot") {
-        return false;
+        return DispatchOutcome::NotStdioBot;
     }
     let parsed = StdioBotArgs::parse_from(std::iter::once("stdio-bot".into()).chain(args));
     if let Err(e) = run(&parsed) {
         eprintln!("stdio-bot: {e}");
         std::process::exit(1);
     }
-    true
+    DispatchOutcome::RanStdioBot
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unanswerable_requests_return_no_answer_distinct_from_priority_pass() {
+        let mut rng = Rng::seed_from_u64(1);
+        let priority = DecisionRequest::Priority {
+            seat: 0,
+            actions: Vec::new(),
+            blocked: Vec::new(),
+            blocked_abilities: Vec::new(),
+        };
+        assert_eq!(
+            wire_decision(&priority, WireBot::Heuristic, &mut rng),
+            WireAnswer::decision(Decision::PassPriority)
+        );
+
+        let crew = DecisionRequest::ChooseCrew {
+            seat: 0,
+            vehicle: GroupId(1),
+            power: 3,
+            options: Vec::new(),
+            cancellable: false,
+        };
+        let answer = wire_decision(&crew, WireBot::Heuristic, &mut rng);
+        assert_eq!(answer, WireAnswer::NoAnswer);
+        assert_eq!(answer.into_wire_decision(), Decision::PassPriority);
+    }
 }

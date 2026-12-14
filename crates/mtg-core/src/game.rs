@@ -430,6 +430,7 @@ pub struct Game {
         Vec<mtg_ir::effect::Effect>,
     )>,
     pub log_events: Vec<LogEvent>,
+    pub(crate) eliminations: crate::game_end::EliminationOrder,
 }
 
 pub use crate::combat::CombatMove;
@@ -570,6 +571,7 @@ impl Clone for Game {
             color_choice_restriction: self.color_choice_restriction.clone(),
             pending_mana_effects: self.pending_mana_effects.clone(),
             log_events: self.log_events.clone(),
+            eliminations: self.eliminations.clone(),
         }
     }
 }
@@ -800,6 +802,7 @@ impl Game {
             color_choice_restriction: None,
             pending_mana_effects: None,
             log_events: Vec::new(),
+            eliminations: crate::game_end::EliminationOrder::new(player_count),
         };
 
         game.place_commanders(&seat_decks);
@@ -1191,7 +1194,17 @@ impl Game {
         }
     }
 
+    pub fn placements(&self) -> Vec<u8> {
+        self.eliminations.placements()
+    }
+
     pub fn advance(&mut self) -> DecisionRequest {
+        let req = self.advance_step_loop();
+        self.eliminations.observe_players(&self.players);
+        req
+    }
+
+    fn advance_step_loop(&mut self) -> DecisionRequest {
         if let Some(ref req) = self.pending_request {
             return req.clone();
         }

@@ -379,7 +379,7 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
         caps: GameCaps {
             max_turns: args.max_turns,
             max_decisions: args.max_decisions,
-            max_step_decisions: args.max_step_decisions,
+            seat_decisions_per_step_before_pass: args.max_step_decisions,
         },
         catalog,
         deck_table: loaded.iter().map(|d| d.cards.clone()).collect(),

@@ -1368,6 +1368,7 @@ impl Game {
             ));
         }
         self.players[seat].lost = true;
+        self.eliminations.observe_players(&self.players);
         self.log_events.push(LogEvent::PlayerLoss {
             seat,
             reason: "Conceded".to_string(),

@@ -288,7 +288,7 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
 #[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
-    if !common::slow_tests_enabled(
+    if !common::slow_ignored_test_opted_in(
         "test_2000_random_games_across_2_3_4_seats_with_no_engine_errors",
     ) {
         return;

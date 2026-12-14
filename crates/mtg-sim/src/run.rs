@@ -149,7 +149,7 @@ pub fn execute(
             engine_version: mtg_core::ENGINE_VERSION.to_string(),
             format: plan.format.display_name().to_lowercase(),
             players: args.players,
-            games: args.games,
+            requested_games: args.games,
             stopped: played < args.games,
             seed: args.seed,
             max_turns: args.max_turns,

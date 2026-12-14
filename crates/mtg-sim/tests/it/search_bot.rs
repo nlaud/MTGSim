@@ -305,7 +305,7 @@ async fn test_search_beats_heuristic_fast_40_mirror_games() {
 #[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_search_beats_heuristic_full_100_mirror_games() {
-    if !common::slow_tests_enabled("test_search_beats_heuristic_full_100_mirror_games") {
+    if !common::slow_ignored_test_opted_in("test_search_beats_heuristic_full_100_mirror_games") {
         return;
     }
     let ctx = setup_test_environment().await;

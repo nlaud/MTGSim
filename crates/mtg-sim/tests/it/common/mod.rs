@@ -182,12 +182,14 @@ pub fn mirror_match(
     result
 }
 
-pub fn slow_tests_enabled(name: &str) -> bool {
-    let enabled = std::env::var("MTGSIM_SLOW_TESTS").is_ok_and(|v| v == "1");
-    if !enabled {
-        println!("skipping {name}: set MTGSIM_SLOW_TESTS=1 and run with --release to run it");
+pub fn slow_ignored_test_opted_in(name: &str) -> bool {
+    let opted_in = std::env::var("MTGSIM_SLOW_TESTS").is_ok_and(|v| v == "1");
+    if !opted_in {
+        println!(
+            "skipping {name}: set MTGSIM_SLOW_TESTS=1 and run with --release to run it (guards debug --ignored CI runs)"
+        );
     }
-    enabled
+    opted_in
 }
 
 pub fn write_green_and_red_decks(ctx: &TestContext) {

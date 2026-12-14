@@ -16,9 +16,10 @@ const SLUGS: [&str; 4] = [
 ];
 
 fn write_commander_decks(ctx: &TestContext) {
-    let mut decks = fake_scryfall::four_invented_commander_decks();
-    decks[3] = decks[0].clone();
-    for (slug, text) in SLUGS.iter().zip(decks) {
+    let [single, partner, partner_with, _unsupported_background] =
+        fake_scryfall::four_invented_commander_decks();
+    let engine_supported_decks = [single.clone(), partner, partner_with, single];
+    for (slug, text) in SLUGS.iter().zip(engine_supported_decks) {
         std::fs::write(ctx.data_dir.join("decks").join(format!("{slug}.txt")), text).unwrap();
     }
 }

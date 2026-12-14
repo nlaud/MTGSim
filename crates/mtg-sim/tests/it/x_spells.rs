@@ -77,6 +77,7 @@ fn play(bots: Vec<Box<dyn Bot>>, seed: u64) -> GameRecord {
 
 #[test]
 fn a_heuristic_bot_announces_x_and_does_not_cancel_casts() {
+    const MAX_DECISIONS_PER_TURN: u32 = 30;
     for seed in 1..=6 {
         let bots: Vec<Box<dyn Bot>> =
             vec![Box::new(HeuristicBot::new()), Box::new(HeuristicBot::new())];
@@ -89,7 +90,7 @@ fn a_heuristic_bot_announces_x_and_does_not_cancel_casts() {
             "seed {seed} cancelled a cast"
         );
         assert!(
-            record.decisions <= record.turns.max(1) * 30,
+            record.decisions <= record.turns.max(1) * MAX_DECISIONS_PER_TURN,
             "seed {seed}: {} decisions in {} turns",
             record.decisions,
             record.turns

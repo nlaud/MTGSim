@@ -6,7 +6,7 @@ use http_body_util::BodyExt;
 use mtg_core::DecisionRequest;
 use mtg_core::rng::Rng;
 use mtg_server::{ServerOptions, app_with_options};
-use mtg_sim::stdio_bot::{WireBot, wire_decision};
+use mtg_sim::stdio_bot::{WireAnswer, WireBot, wire_decision};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
@@ -137,7 +137,10 @@ async fn play_seat_zero(server: &Server, game_id: &str, player_count: u64) -> Va
                 }
                 answered += 1;
                 assert!(answered < 20_000, "the game never ended");
-                let decision = wire_decision(&request, WireBot::Heuristic, &mut rng);
+                let decision = match wire_decision(&request, WireBot::Heuristic, &mut rng) {
+                    WireAnswer::Decision(decision) => *decision,
+                    WireAnswer::NoAnswer => panic!("unexpected unanswered request: {request:?}"),
+                };
                 let reply = json!({"type": "decision", "decision": decision});
                 socket
                     .send(Message::Text(reply.to_string().into()))

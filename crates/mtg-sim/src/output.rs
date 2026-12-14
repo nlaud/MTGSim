@@ -31,7 +31,8 @@ pub struct RunInfo {
     pub format: String,
     pub players: usize,
     #[ts(type = "number")]
-    pub games: u64,
+    #[serde(rename = "games")]
+    pub requested_games: u64,
     #[serde(default)]
     pub stopped: bool,
     #[ts(type = "number")]
@@ -175,9 +176,9 @@ pub fn matchups_csv(stats: &Stats) -> String {
             num(m.a_ci_low),
             num(m.a_ci_high),
             m.mirror.to_string(),
-            num(m.turns.mean),
-            num(m.turns.median),
-            num(m.turns.p90),
+            opt(m.turns.as_ref().map(|t| num(t.mean))),
+            opt(m.turns.as_ref().map(|t| num(t.median))),
+            opt(m.turns.as_ref().map(|t| num(t.p90))),
             m.set.game_ranges.clone(),
             opt(m.set.first_kept_game.map(|g| g.to_string())),
             opt(m.set.link.clone()),
@@ -245,7 +246,12 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
     let _ = writeln!(
         out,
         "{} games, {} seats, seed {}, {} ({:.1} games/s on {} threads)",
-        info.games, info.players, info.seed, info.format, timing.games_per_second, timing.threads
+        info.requested_games,
+        info.players,
+        info.seed,
+        info.format,
+        timing.games_per_second,
+        timing.threads
     );
     let _ = writeln!(
         out,
@@ -331,10 +337,14 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
     } else if !stats.matchups.is_empty() {
         let _ = writeln!(out, "\nmatchups");
         for m in &stats.matchups {
+            let mean_turns = m
+                .turns
+                .as_ref()
+                .map_or_else(|| "-".to_string(), |t| format!("{:.1}", t.mean));
             if m.a == m.b {
                 let _ = writeln!(
                     out,
-                    "  {} mirror: {} - {} - {} ties on the play ({}, {} - {}), turns mean {:.1}",
+                    "  {} mirror: {} - {} - {} ties on the play ({}, {} - {}), turns mean {}",
                     m.a,
                     m.a_wins,
                     m.b_wins,
@@ -342,12 +352,12 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
                     pct(m.a_win_rate),
                     pct(m.a_ci_low),
                     pct(m.a_ci_high),
-                    m.turns.mean
+                    mean_turns
                 );
             } else {
                 let _ = writeln!(
                     out,
-                    "  {} vs {}: {} - {} - {} ties ({}, {} - {}), turns mean {:.1}",
+                    "  {} vs {}: {} - {} - {} ties ({}, {} - {}), turns mean {}",
                     m.a,
                     m.b,
                     m.a_wins,
@@ -356,7 +366,7 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
                     pct(m.a_win_rate),
                     pct(m.a_ci_low),
                     pct(m.a_ci_high),
-                    m.turns.mean
+                    mean_turns
                 );
             }
         }
@@ -369,15 +379,19 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
 mirrors"
         );
         for m in mirrors {
+            let mean_turns = m
+                .turns
+                .as_ref()
+                .map_or_else(|| "-".to_string(), |t| format!("{:.1}", t.mean));
             let _ = writeln!(
                 out,
-                "  {}: {} games, on the play wins {} ({} - {}), turns mean {:.1}",
+                "  {}: {} games, on the play wins {} ({} - {}), turns mean {}",
                 m.a,
                 m.games,
                 pct(m.a_win_rate),
                 pct(m.a_ci_low),
                 pct(m.a_ci_high),
-                m.turns.mean
+                mean_turns
             );
         }
     }
