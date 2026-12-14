@@ -156,6 +156,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then the stack is empty`
 - `then seat 1 can cast Test Growth`
 - `then seat 1 cannot cast Test Bolt`
+- `then the most X seat 1 can pay is 2` (while seat 1 chooses X for a spell or an ability)
 - `then seat 1 cannot turn Test Morpher face up`
 - `then seat 2 cannot block with Test Wall`
 - `then seat 1 is asked to <kind>`

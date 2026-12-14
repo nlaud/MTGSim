@@ -606,6 +606,10 @@ pub enum ScenarioCmd {
         seat: usize,
         name: String,
     },
+    ExpectMostX {
+        seat: usize,
+        x: u32,
+    },
     ExpectActivation {
         seat: usize,
         name: String,

@@ -234,6 +234,7 @@ fn build_game<'a>(
             | ScenarioCmd::ExpectDungeonsCompleted { seat, .. }
             | ScenarioCmd::ExpectActivation { seat, .. }
             | ScenarioCmd::ExpectCanCast { seat, .. }
+            | ScenarioCmd::ExpectMostX { seat, .. }
             | ScenarioCmd::ExpectCannotBlock { seat, .. }
             | ScenarioCmd::ExpectDecisionKind { seat, .. }
             | ScenarioCmd::ExpectDecider { seat, .. }

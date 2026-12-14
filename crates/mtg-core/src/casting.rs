@@ -494,7 +494,12 @@ impl Game {
             }
             self.pending_spell_cost(pending, x)
         };
-        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_afford(seat, &c));
+        let state = self.pending_cast_spell_state(pending);
+        let spell = state.as_ref().map(|state| SpellToPay {
+            card: pending.spell_group_id,
+            state,
+        });
+        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_afford_for(seat, &c, spell));
         if !affordable(0) {
             return Some(0);
         }
@@ -1092,7 +1097,7 @@ impl Game {
     }
 
     pub(crate) fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
-        self.can_auto_pay(seat, cost, None) || self.payable_by_hand(seat, cost, None, None)
+        self.can_afford_for(seat, cost, None)
     }
 
     pub(crate) fn can_afford_spell(
@@ -1107,8 +1112,12 @@ impl Game {
             card,
             state: &state,
         };
-        self.can_auto_pay(seat, cost, Some(&state))
-            || self.payable_by_hand(seat, cost, Some(spell), None)
+        self.can_afford_for(seat, cost, Some(spell))
+    }
+
+    fn can_afford_for(&self, seat: usize, cost: &ManaCost, spell: Option<SpellToPay>) -> bool {
+        self.can_auto_pay(seat, cost, spell.map(|spell| spell.state))
+            || self.payable_by_hand(seat, cost, spell, None)
     }
 
     fn plan_affordable(

@@ -2515,6 +2515,23 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 return Err(anyhow!("Seat {seat} cannot cast '{name}', expected it can"));
             }
         }
+        ScenarioCmd::ExpectMostX { seat, x } => {
+            let Some(DecisionRequest::ChooseX { seat: asked, .. }) = &game.pending_request else {
+                return Err(anyhow!("No choice of X is pending"));
+            };
+            if *asked != seat - 1 {
+                return Err(anyhow!(
+                    "Seat {} chooses X, expected seat {seat}",
+                    asked + 1
+                ));
+            }
+            let most = game.max_affordable_x();
+            if most != Some(x) {
+                return Err(anyhow!(
+                    "The most X seat {seat} can pay is {most:?}, expected {x}"
+                ));
+            }
+        }
         ScenarioCmd::ExpectActivation {
             seat,
             name,

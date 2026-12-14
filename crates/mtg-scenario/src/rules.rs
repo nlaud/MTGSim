@@ -150,6 +150,9 @@ static RE_DAMAGE_CARD: LazyLock<Regex> = LazyLock::new(|| {
 static RE_PT_CARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+(-?\d+)/(-?\d+)$"#).unwrap()
 });
+static RE_MOST_X: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^the\s+most\s+X\s+seat\s+(\d+)\s+can\s+pay\s+is\s+(\d+)$").unwrap()
+});
 static RE_CAN_CAST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+can\s+cast\s+("([^"]+)"|.+)$"#).unwrap());
 static RE_CANNOT_CAST: LazyLock<Regex> =
@@ -1393,6 +1396,12 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             if let Some(caps) = RE_LOST.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 return Ok(ScenarioCmd::ExpectPlayerLost { seat });
+            }
+            if let Some(caps) = RE_MOST_X.captures(rest) {
+                return Ok(ScenarioCmd::ExpectMostX {
+                    seat: caps[1].parse()?,
+                    x: caps[2].parse()?,
+                });
             }
             if let Some(caps) = RE_CAN_CAST.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
