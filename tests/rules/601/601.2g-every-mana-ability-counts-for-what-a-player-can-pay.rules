@@ -27,6 +27,8 @@ card "Test Rite" {B}{B} Instant: You gain 1 life.
 card "Test Triple" {U}{U}{U} Instant: You gain 1 life.
 card "Test Mix" {U}{B}{R} Instant: You gain 1 life.
 card "Test Fireball" {X}{U} Sorcery: You gain X life.
+card "Test Pyre" {2} Artifact: Discard a card: Add {R}.
+card "Test Ember" {R} Sorcery: You gain 1 life.\nFlashback {R}
 
 test "an ability that costs life counts"
     given seat 1 battlefield: Test Well x2
@@ -144,3 +146,21 @@ test "a permanent is sacrificed for one ability only"
     given turn 1 main1, seat 1
     then seat 1 can cast Test Four
     and seat 1 cannot cast Test Five
+
+test "a spell cast from the hand cannot discard itself to pay for itself"
+    given seat 1 battlefield: Test Pyre x1
+    and seat 1 hand: Test Ember x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Ember
+
+test "a spell cast from the graveyard can discard the only card in the hand"
+    given seat 1 battlefield: Test Pyre x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 graveyard: Test Ember x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Ember
+    when seat 1 casts Test Ember without paying
+    and seat 1 pays by hand
+    then the stack has Test Ember
+    and seat 1 graveyard has Test Bear
+    and seat 1 hand is empty

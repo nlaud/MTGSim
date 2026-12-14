@@ -142,7 +142,7 @@ impl Game {
 
         let can_afford = costs.iter().any(|cost| {
             let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-            self.can_afford_spell(seat, &total_cost, Some(card_id))
+            self.can_afford_spell(seat, &total_cost, group_id, card_id)
         });
         if !can_afford {
             return Some(CastBlock::NotEnoughMana);

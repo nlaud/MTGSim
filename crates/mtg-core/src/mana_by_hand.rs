@@ -333,6 +333,12 @@ fn match_due(due: &[Due], units: &[Unit]) -> Option<Vec<usize>> {
     Some(matching)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct SpellToPay<'a> {
+    pub(crate) card: GroupId,
+    pub(crate) state: &'a ObjectState,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Payment {
     Paid,
@@ -344,7 +350,7 @@ impl Game {
         &self,
         seat: usize,
         cost: &ManaCost,
-        spell: Option<&ObjectState>,
+        spell: Option<SpellToPay>,
         without: Option<GroupId>,
     ) -> bool {
         self.search_by_hand(seat, cost, spell, without, |_| ())
@@ -365,30 +371,33 @@ impl Game {
         let Some(DecisionRequest::PayMana { seat, cost, .. }) = &self.pending_request else {
             return None;
         };
-        let spell = self
-            .pending_cast
-            .as_ref()
-            .and_then(|pending| self.pending_cast_spell_state(pending));
-        self.search_by_hand(*seat, cost, spell.as_ref(), None, |found| {
-            found.first_step()
-        })
-        .flatten()
+        let pending = self.pending_cast.as_ref();
+        let state = pending.and_then(|pending| self.pending_cast_spell_state(pending));
+        let spell = pending
+            .zip(state.as_ref())
+            .map(|(pending, state)| SpellToPay {
+                card: pending.spell_group_id,
+                state,
+            });
+        self.search_by_hand(*seat, cost, spell, None, |found| found.first_step())
+            .flatten()
     }
 
     fn search_by_hand<T>(
         &self,
         seat: usize,
         cost: &ManaCost,
-        spell: Option<&ObjectState>,
+        spell: Option<SpellToPay>,
         without: Option<GroupId>,
         found: impl Fn(&Search) -> T,
     ) -> Option<T> {
         let cost = self.payable_cost(seat, cost);
         let symbols = cost.phyrexian.len();
         let life = self.players[seat].life.to_i64().unwrap_or(i64::MAX);
-        let sources = self.sources_by_hand(seat, spell, without);
-        let stock = self.stock_by_hand(seat, &sources, spell, without);
-        let pool = self.pool_units(seat, spell);
+        let state = spell.map(|spell| spell.state);
+        let sources = self.sources_by_hand(seat, state, without);
+        let stock = self.stock_by_hand(seat, &sources, spell.map(|spell| spell.card), without);
+        let pool = self.pool_units(seat, state);
         let most: usize = sources
             .iter()
             .map(|s| {
@@ -492,15 +501,16 @@ impl Game {
         &self,
         seat: usize,
         sources: &[Source],
-        spell: Option<&ObjectState>,
+        spell: Option<GroupId>,
         without: Option<GroupId>,
     ) -> Stock {
+        let spell_in_hand = spell.is_some_and(|card| self.players[seat].hand.find(card).is_some());
         let mut stock = Stock {
             permanents: Vec::new(),
             cards: self
                 .hand_cards(seat)
                 .len()
-                .saturating_sub(usize::from(spell.is_some())),
+                .saturating_sub(usize::from(spell_in_hand)),
             counters: Vec::new(),
         };
         let ways = sources.iter().flat_map(|s| &s.ways);

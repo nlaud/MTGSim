@@ -2,6 +2,7 @@ use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::facedown::FACE_DOWN_NAME;
 use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
+use crate::mana_by_hand::SpellToPay;
 use crate::mana_payment::{
     ManaSource, SourceMana, combine_mana_abilities, plan_payment, unpaid_part,
 };
@@ -736,18 +737,18 @@ impl Game {
                         let can_afford = if let Some(ref cost) = opt.mana_cost {
                             let total_cost =
                                 self.compute_spell_cost(seat, cost, Some(&card_id), 0, None);
-                            self.can_afford_spell(seat, &total_cost, Some(&card_id))
+                            self.can_afford_spell(seat, &total_cost, group.id, &card_id)
                         } else {
                             let can_base = face.mana_cost.as_ref().is_some_and(|c| {
                                 let total_cost =
                                     self.compute_spell_cost(seat, c, Some(&card_id), 0, None);
-                                self.can_afford_spell(seat, &total_cost, Some(&card_id))
+                                self.can_afford_spell(seat, &total_cost, group.id, &card_id)
                             });
                             let can_alt = face.alternative_costs.iter().any(|c| match c {
                                 Cost::Mana(mc) => {
                                     let total_cost =
                                         self.compute_spell_cost(seat, mc, Some(&card_id), 0, None);
-                                    self.can_afford_spell(seat, &total_cost, Some(&card_id))
+                                    self.can_afford_spell(seat, &total_cost, group.id, &card_id)
                                 }
                                 _ => false,
                             });
@@ -1091,18 +1092,23 @@ impl Game {
     }
 
     pub(crate) fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
-        self.can_afford_spell(seat, cost, None)
+        self.can_auto_pay(seat, cost, None) || self.payable_by_hand(seat, cost, None, None)
     }
 
     pub(crate) fn can_afford_spell(
         &self,
         seat: usize,
         cost: &ManaCost,
-        card_id: Option<&str>,
+        card: GroupId,
+        card_id: &str,
     ) -> bool {
-        let spell = card_id.map(|id| Self::card_spell_state(seat, id));
-        self.can_auto_pay(seat, cost, spell.as_ref())
-            || self.payable_by_hand(seat, cost, spell.as_ref(), None)
+        let state = Self::card_spell_state(seat, card_id);
+        let spell = SpellToPay {
+            card,
+            state: &state,
+        };
+        self.can_auto_pay(seat, cost, Some(&state))
+            || self.payable_by_hand(seat, cost, Some(spell), None)
     }
 
     fn plan_affordable(
