@@ -180,13 +180,6 @@ impl LoweringContext {
     }
 }
 
-pub fn lower_ability(
-    ast: &AbilityAst,
-    additional_costs: &mut Vec<Cost>,
-) -> Result<Ability, ParseError> {
-    lower_ability_in(ast, LowerScope::default(), additional_costs)
-}
-
 fn lower_triggered_ability(
     ta: &TriggeredAbilityAst,
     scope: LowerScope,
@@ -222,7 +215,7 @@ fn lower_triggered_ability(
     })
 }
 
-pub fn lower_ability_in(
+pub fn lower_ability(
     ast: &AbilityAst,
     scope: LowerScope,
     _additional_costs: &mut Vec<Cost>,
@@ -1145,7 +1138,7 @@ pub fn lower_verb(
             let mut lowered = Vec::new();
             for ab in abilities {
                 let mut sub_costs = Vec::new();
-                lowered.push(lower_ability_in(ab, granted_scope, &mut sub_costs)?);
+                lowered.push(lower_ability(ab, granted_scope, &mut sub_costs)?);
             }
             Ok(Effect::CreateEmblem {
                 player: ctx.resolve_player(player)?,
@@ -1197,7 +1190,7 @@ pub fn lower_verb(
             let mut token_abilities = Vec::new();
             for ability in abilities {
                 let mut ignored_costs = Vec::new();
-                token_abilities.push(lower_ability_in(ability, ctx.scope, &mut ignored_costs)?);
+                token_abilities.push(lower_ability(ability, ctx.scope, &mut ignored_costs)?);
             }
             Ok(Effect::CreateToken {
                 count: amount_with_for_each(count, sentence, ctx)?,
@@ -2759,14 +2752,13 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
                 }
             }
             QualifierAst::PropertyCompare { prop, cmp, value } => {
-                let v = lower_value(value, &LoweringContext::new())?;
-                if !matches!(v, Value::Fixed(_)) {
+                let ValueAst::Fixed(n) = value else {
                     return Err(unsupported("A computed value in a comparison"));
-                }
+                };
                 parts.push(Filter::PropertyCompare {
                     prop: prop.clone(),
                     cmp: *cmp,
-                    value: Box::new(v),
+                    value: Box::new(Value::Fixed(Qty::from(*n))),
                 });
             }
             QualifierAst::WithKeyword(_) | QualifierAst::WithoutKeyword(_) => {
@@ -3204,7 +3196,7 @@ fn lower_continuous_modification(
         ContinuousModificationAst::AddAbility(ab) => {
             let granted_scope = ctx.scope.granted();
             let mut sub_costs = Vec::new();
-            let lowered_ab = lower_ability_in(ab, granted_scope, &mut sub_costs)?;
+            let lowered_ab = lower_ability(ab, granted_scope, &mut sub_costs)?;
             Ok(ContinuousModification::AddAbility(Box::new(lowered_ab)))
         }
         ContinuousModificationAst::LoseAllAbilities => Ok(ContinuousModification::LoseAllAbilities),

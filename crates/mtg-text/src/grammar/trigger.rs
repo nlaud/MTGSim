@@ -622,32 +622,26 @@ pub(crate) fn parse_triggered_body(
         stream.restore(cp_cant);
 
         let prev = stream.checkpoint();
-        let sentence = match optionality {
-            TriggerOptionality::Mandatory => {
-                let s = parse_sentence(stream)?;
-                if stream.pos() == prev {
-                    break;
-                }
-                mandatory_sentences.push(s);
-                continue;
-            }
-            TriggerOptionality::YouMayConsumed | TriggerOptionality::SubjectMayPending => {
-                if optional_sentence.is_some() {
-                    return Err(ParseError::Unparsed(
-                        "\"may\" over several sentences".to_string(),
-                    ));
-                }
-                if matches!(optionality, TriggerOptionality::SubjectMayPending) {
-                    parse_sentence_allowing_may(stream)?
-                } else {
-                    parse_sentence(stream)?
-                }
-            }
+        let subject_may_pending = matches!(optionality, TriggerOptionality::SubjectMayPending)
+            && optional_sentence.is_none();
+        let sentence = if subject_may_pending {
+            parse_sentence_allowing_may(stream)?
+        } else {
+            parse_sentence(stream)?
         };
         if stream.pos() == prev {
             break;
         }
-        optional_sentence = Some(sentence);
+        match optionality {
+            TriggerOptionality::Mandatory => mandatory_sentences.push(sentence),
+            TriggerOptionality::YouMayConsumed | TriggerOptionality::SubjectMayPending => {
+                if optional_sentence.replace(sentence).is_some() {
+                    return Err(ParseError::Unparsed(
+                        "\"may\" over several sentences".to_string(),
+                    ));
+                }
+            }
+        }
     }
 
     let ability = match optionality {

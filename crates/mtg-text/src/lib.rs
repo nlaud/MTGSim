@@ -241,7 +241,10 @@ fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
     }))
 }
 
-fn parse_die_table_row(line: &str) -> Result<Option<mtg_ir::DieResultRow>, ParseError> {
+fn parse_die_table_row(
+    line: &str,
+    scope: lower::LowerScope,
+) -> Result<Option<mtg_ir::DieResultRow>, ParseError> {
     let Some((range_part, body_part)) = line.split_once(" | ") else {
         return Ok(None);
     };
@@ -283,7 +286,7 @@ fn parse_die_table_row(line: &str) -> Result<Option<mtg_ir::DieResultRow>, Parse
         let mut stream = grammar::TokenStream::new(&tokens, &body);
         let sentences = grammar::effect::parse_sentences(&mut stream)?;
         ensure_line_consumed(&mut stream)?;
-        let mut ctx = lower::LoweringContext::new();
+        let mut ctx = lower::LoweringContext::with_scope(scope);
         for s in &sentences {
             lower::lower_sentence(s, &mut ctx)?;
         }
@@ -556,7 +559,7 @@ fn is_mode_line(trimmed: &str) -> bool {
         || trimmed.starts_with("+ {")
 }
 
-fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
+fn parse_mode(full_text: &str, scope: lower::LowerScope) -> Result<mtg_ir::mode::Mode, ParseError> {
     let mut text = full_text.trim();
     let mut pawprints = 0u32;
     let mut costs = Vec::new();
@@ -588,7 +591,7 @@ fn parse_mode(full_text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
     let mut effects = Vec::new();
     for a in ast.flatten() {
         let mut dummy_costs = Vec::new();
-        match lower::lower_ability(&a, &mut dummy_costs)? {
+        match lower::lower_ability(&a, scope, &mut dummy_costs)? {
             Ability::Spell(effs) => effects.extend(effs),
             _ => return Err(ParseError::Unparsed(text.to_string())),
         }
@@ -1224,7 +1227,7 @@ pub fn parse_single_face(
                 }
                 let mut modes = Vec::new();
                 for m_text in mode_texts {
-                    modes.push(parse_mode(&m_text)?);
+                    modes.push(parse_mode(&m_text, scope)?);
                 }
                 let modal = Effect::Modal(mtg_ir::mode::Modes {
                     selection: header.selection,
@@ -1267,7 +1270,7 @@ pub fn parse_single_face(
                     None,
                 )?;
                 ensure_line_consumed(&mut stream)?;
-                abilities.push(lower::lower_ability_in(&ast, scope, &mut additional_costs)?);
+                abilities.push(lower::lower_ability(&ast, scope, &mut additional_costs)?);
                 continue;
             }
 
@@ -1359,8 +1362,8 @@ pub fn parse_single_face(
             let parsed_ab = grammar::parse_line(&mut stream, &mut line_additional)?;
             ensure_line_consumed(&mut stream)?;
             for c in line_additional {
-                let mut dummy_ctx = lower::LoweringContext::new();
-                additional_costs.push(lower::lower_cost(&c, &mut dummy_ctx)?);
+                let mut cost_ctx = lower::LoweringContext::with_scope(scope);
+                additional_costs.push(lower::lower_cost(&c, &mut cost_ctx)?);
             }
 
             if let Some(ast) = parsed_ab {
@@ -1369,7 +1372,7 @@ pub fn parse_single_face(
                         let filter = lower::lower_filter(&np)?;
                         enchant_filter = Some(filter);
                     } else {
-                        let ab = lower::lower_ability_in(&a, scope, &mut additional_costs)?;
+                        let ab = lower::lower_ability(&a, scope, &mut additional_costs)?;
                         if let Ability::Keyword(kw) = ab
                             && !keywords.contains(&kw)
                         {
@@ -1388,7 +1391,7 @@ pub fn parse_single_face(
             if rolls_a_die && let Some(last_ab) = abilities.last_mut() {
                 let mut rows = Vec::new();
                 while let Some(&next_line) = lines.peek() {
-                    if let Some(row) = parse_die_table_row(next_line.trim())? {
+                    if let Some(row) = parse_die_table_row(next_line.trim(), scope)? {
                         rows.push(row);
                         lines.next();
                     } else {
