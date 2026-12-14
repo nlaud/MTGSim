@@ -28,6 +28,8 @@ pub struct GameSession {
     updates: broadcast::Sender<()>,
 }
 
+const MAX_BOT_DECISIONS_IN_A_ROW: usize = 200_000;
+
 struct BotSeats {
     bots: Vec<Option<Box<dyn Bot>>>,
     rng: Rng,
@@ -49,7 +51,7 @@ impl BotSeats {
         if self.bots.iter().all(Option::is_none) {
             return;
         }
-        for _ in 0..200_000 {
+        for _ in 0..MAX_BOT_DECISIONS_IN_A_ROW {
             let Some(request) = game.pending_request.clone() else {
                 return;
             };
@@ -513,16 +515,18 @@ fn is_sandbox(decision: &Decision) -> bool {
     )
 }
 
+fn request_answered_since(game: &Game, decision_index: usize) -> bool {
+    game.decision_log
+        .get(decision_index..)
+        .is_none_or(|later| later.iter().any(Decision::answers_request))
+}
+
 fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Result<(), String> {
     let ClientMessage::Decision { decision, answers } =
         serde_json::from_str(text).map_err(|e| format!("Bad message: {e}"))?;
     let mut game = session.lock();
     let concede = matches!(decision, Decision::Concede { .. });
-    let stale = answers.is_some_and(|index| {
-        game.decision_log
-            .get(index..)
-            .is_none_or(|later| later.iter().any(Decision::answers_request))
-    });
+    let stale = answers.is_some_and(|index| request_answered_since(&game, index));
     if !concede && stale {
         return Ok(());
     }
