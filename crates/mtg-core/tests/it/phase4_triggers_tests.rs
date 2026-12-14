@@ -960,3 +960,64 @@ fn test_trigger_targeting_autopick_single_choice() {
         vec![TargetChoice::Object(gid1)]
     );
 }
+
+#[test]
+fn test_other_of_pile_with_chosen_color_trigger() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-chosen-kin",
+        CardFace {
+            name: "Test Chosen Kin".to_string(),
+            card_types: vec![CardType::Creature],
+            mana_cost: Some(ManaCost {
+                red: 1,
+                ..Default::default()
+            }),
+            abilities: vec![Ability::Triggered(TriggeredAbility {
+                trigger: Trigger::Event {
+                    event: EventPattern::ZoneChange {
+                        filter: Filter::And(vec![
+                            Filter::Not(Box::new(Filter::SelfRef)),
+                            Filter::HasType(CardType::Creature),
+                            Filter::ChosenColor,
+                        ]),
+                        from: None,
+                        to: Some(ZoneKind::Battlefield),
+                    },
+                    one_or_more: false,
+                },
+                effects: vec![Effect::GainLife {
+                    player: PlayerRef::You,
+                    amount: Value::Fixed(Qty::from(1)),
+                }],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+                functions_in: None,
+            })],
+            ..Default::default()
+        },
+    ));
+
+    let mut game = setup_game(Arc::new(cat));
+    let gid = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-chosen-kin", PlayerId(0));
+    state.chosen = Some(mtg_ir::ChosenValue::Color {
+        color: mtg_ir::Color::Red,
+    });
+    game.battlefield
+        .insert(state, Qty::from(3), mtg_core::PilePin::Unpinned, gid);
+
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::ZoneChange {
+            object: gid,
+            from: ZoneId::Command,
+            to: ZoneId::Battlefield,
+        },
+        qty: Qty::from(3),
+    });
+
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 1);
+    assert_eq!(game.pending_triggers[0].qty, Qty::from(6));
+}

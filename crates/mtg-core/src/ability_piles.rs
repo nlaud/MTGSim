@@ -1,5 +1,6 @@
 use crate::events::{CombatDamageTarget, GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
+use crate::layers::FilterSource;
 use crate::object::{AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
@@ -236,8 +237,6 @@ impl ResolutionContext {
     }
 }
 
-const ANOTHER_OF_PILE: GroupId = GroupId(u64::MAX);
-
 impl Game {
     pub(crate) fn pile_event_triggers(
         &self,
@@ -248,9 +247,10 @@ impl Game {
         state: &ObjectState,
         event: &GameEvent,
     ) -> Option<(TriggerContext, Qty)> {
-        let matches =
-            |source| self.matches_event_trigger(ability, source, controller, state, event);
-        let for_itself = matches(source);
+        let matches = |from: FilterSource| {
+            self.matches_event_trigger(ability, from, controller, state, event)
+        };
+        let for_itself = matches(FilterSource::Object(source));
         let Trigger::Event { event: pattern, .. } = &ability.trigger else {
             return None;
         };
@@ -262,7 +262,7 @@ impl Game {
             (for_itself?, Qty::ONE)
         } else if mentions(pattern, &*SELF_REF) {
             let others = pile - &Qty::ONE;
-            match (for_itself, matches(ANOTHER_OF_PILE)) {
+            match (for_itself, matches(FilterSource::OtherOfPile(source))) {
                 (Some(context), Some(_)) => (context, pile.clone()),
                 (Some(context), None) => (context, Qty::ONE),
                 (None, Some(context)) => (context, others),

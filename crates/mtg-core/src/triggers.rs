@@ -4,6 +4,7 @@ use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, TriggerGroupView};
 use crate::events::{GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
+use crate::layers::FilterSource;
 use crate::object::{
     AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
 };
@@ -897,7 +898,7 @@ impl Game {
     pub(crate) fn matches_event_trigger(
         &self,
         ta: &TriggeredAbility,
-        source_gid: GroupId,
+        source: impl Into<FilterSource>,
         source_controller: usize,
         source_state: &ObjectState,
         event: &GameEvent,
@@ -922,13 +923,29 @@ impl Game {
                 return None;
             }
         }
-        self.matches_event_pattern(pattern, source_gid, source_controller, event)
+        self.matches_event_pattern(pattern, source.into(), source_controller, event)
+    }
+
+    fn object_matches_event_filter(
+        &self,
+        object: GroupId,
+        filter: &Filter,
+        source: FilterSource,
+        source_controller: usize,
+    ) -> bool {
+        if matches!(filter, Filter::SelfRef) {
+            source == FilterSource::Object(object)
+        } else if let Some(g) = self.battlefield.find(object) {
+            self.matches_static_ability_filter(g, filter, source, source_controller)
+        } else {
+            true
+        }
     }
 
     fn matches_event_pattern(
         &self,
         pattern: &EventPattern,
-        source_gid: GroupId,
+        source: FilterSource,
         source_controller: usize,
         event: &GameEvent,
     ) -> Option<TriggerContext> {
@@ -968,7 +985,7 @@ impl Game {
 
                 let snap = snapshot?;
 
-                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                     return None;
                 }
 
@@ -991,7 +1008,7 @@ impl Game {
                 };
 
                 let snap = self.lki.get(object)?;
-                if !self.snapshot_matches_filter(snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(snap, filter, source, source_controller) {
                     return None;
                 }
 
@@ -1080,7 +1097,7 @@ impl Game {
                     return None;
                 }
                 let g = self.battlefield.find(*object)?;
-                if !self.matches_static_ability_filter(g, filter, source_gid, source_controller) {
+                if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1093,21 +1110,24 @@ impl Game {
                 })
             }
             EventPattern::AbilityActivated { filter, not_mana } => {
-                let GameEventKind::AbilityActivated { source, is_mana } = &event.kind else {
+                let GameEventKind::AbilityActivated {
+                    source: act_source,
+                    is_mana,
+                } = &event.kind
+                else {
                     return None;
                 };
                 if *not_mana && *is_mana {
                     return None;
                 }
-                if let Some(g) = self.battlefield.find(*source) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
+                if let Some(g) = self.battlefield.find(*act_source) {
+                    if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                         return None;
                     }
                 }
                 Some(TriggerContext {
                     triggering_object: self
-                        .snapshot_object(*source, ZoneId::Battlefield)
+                        .snapshot_object(*act_source, ZoneId::Battlefield)
                         .map(Box::new),
                     triggering_player: None,
                     amount: Some(Qty::ONE),
@@ -1126,8 +1146,7 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(*attacker) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
+                    if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                         return None;
                     }
                 }
@@ -1149,12 +1168,7 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attacker,
-                        source_gid,
-                        source_controller,
-                    ) {
+                    if !self.matches_static_ability_filter(g, attacker, source, source_controller) {
                         return None;
                     }
                 }
@@ -1185,12 +1199,7 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.battlefield.find(*blk) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        blocker,
-                        source_gid,
-                        source_controller,
-                    ) {
+                    if !self.matches_static_ability_filter(g, blocker, source, source_controller) {
                         return None;
                     }
                 }
@@ -1199,7 +1208,7 @@ impl Game {
                         if !self.matches_static_ability_filter(
                             g,
                             att_filter,
-                            source_gid,
+                            source,
                             source_controller,
                         ) {
                             return None;
@@ -1216,7 +1225,7 @@ impl Game {
                 })
             }
             EventPattern::DealsDamage {
-                source,
+                source: src_filter,
                 target,
                 combat_only,
             } => {
@@ -1243,15 +1252,8 @@ impl Game {
                     return None;
                 }
 
-                if matches!(source, Filter::SelfRef) {
-                    if src != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(src) {
-                    if !self.matches_static_ability_filter(g, source, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(src, src_filter, source, source_controller) {
+                    return None;
                 }
 
                 let (damaged_snap, triggering_p) = match tgt {
@@ -1268,7 +1270,7 @@ impl Game {
                                     if !self.snapshot_matches_filter(
                                         s,
                                         f,
-                                        source_gid,
+                                        source,
                                         source_controller,
                                     ) {
                                         return None;
@@ -1336,19 +1338,9 @@ impl Game {
                 }
                 match tgt {
                     TargetChoice::Object(gid) => {
-                        if matches!(target, Filter::SelfRef) {
-                            if gid != source_gid {
-                                return None;
-                            }
-                        } else if let Some(g) = self.battlefield.find(gid) {
-                            if !self.matches_static_ability_filter(
-                                g,
-                                target,
-                                source_gid,
-                                source_controller,
-                            ) {
-                                return None;
-                            }
+                        if !self.object_matches_event_filter(gid, target, source, source_controller)
+                        {
+                            return None;
                         }
                         Some(TriggerContext {
                             triggering_object: self
@@ -1466,15 +1458,8 @@ impl Game {
                 let GameEventKind::BecomesTapped { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1489,15 +1474,8 @@ impl Game {
                 let GameEventKind::BecomesUntapped { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1538,15 +1516,8 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1571,15 +1542,8 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1599,8 +1563,7 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(obj) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
+                    if !self.matches_static_ability_filter(g, filter, source, source_controller) {
                         return None;
                     }
                 }
@@ -1622,7 +1585,7 @@ impl Game {
                 } else {
                     return None;
                 };
-                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1656,15 +1619,8 @@ impl Game {
                 else {
                     return None;
                 };
-                if matches!(target, Filter::SelfRef) {
-                    if *tgt != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*tgt) {
-                    if !self.matches_static_ability_filter(g, target, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*tgt, target, source, source_controller) {
+                    return None;
                 }
                 if let Some(trg_filter) = targeter {
                     if let Some(trg_id) = trg {
@@ -1676,7 +1632,7 @@ impl Game {
                             if !self.matches_static_ability_filter(
                                 g,
                                 trg_filter,
-                                source_gid,
+                                source,
                                 source_controller,
                             ) {
                                 return None;
@@ -1726,19 +1682,8 @@ impl Game {
                 let GameEventKind::Unblocked { attacker: att } = &event.kind else {
                     return None;
                 };
-                if matches!(attacker, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attacker,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attacker, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1754,8 +1699,7 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.stack.find(*spell) {
-                    if !self.matches_static_ability_filter(g, target, source_gid, source_controller)
-                    {
+                    if !self.matches_static_ability_filter(g, target, source, source_controller) {
                         return None;
                     }
                 }
@@ -1812,15 +1756,8 @@ impl Game {
                 let GameEventKind::Transforms { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1839,7 +1776,7 @@ impl Game {
                 else {
                     return None;
                 };
-                if *object != source_gid || level.is_some_and(|n| n != *reached) {
+                if source != FilterSource::Object(*object) || level.is_some_and(|n| n != *reached) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1857,7 +1794,7 @@ impl Game {
                     (GameEventKind::FullyUnlocked { object }, true) => *object,
                     _ => return None,
                 };
-                if object != source_gid {
+                if source != FilterSource::Object(object) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -1873,15 +1810,8 @@ impl Game {
                 let GameEventKind::Mutated { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1896,15 +1826,8 @@ impl Game {
                 let GameEventKind::TurnedFaceUp { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1923,19 +1846,8 @@ impl Game {
                 else {
                     return None;
                 };
-                if matches!(attachment, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attachment,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attachment, source, source_controller) {
+                    return None;
                 }
                 if let Some(tgt_f) = target {
                     if let Some(tgt_id) = tgt {
@@ -1943,7 +1855,7 @@ impl Game {
                             if !self.matches_static_ability_filter(
                                 g,
                                 tgt_f,
-                                source_gid,
+                                source,
                                 source_controller,
                             ) {
                                 return None;
@@ -1972,19 +1884,8 @@ impl Game {
                     } => (object, self.lki.get(*object)?.state.attached_to?),
                     _ => return None,
                 };
-                if matches!(attachment, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attachment,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attachment, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2002,13 +1903,7 @@ impl Game {
                 if *from != source_controller {
                     return None;
                 }
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object)
-                    && !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                {
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -2033,14 +1928,8 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(saga, Filter::SelfRef) {
-                    if *s != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*s) {
-                    if !self.matches_static_ability_filter(g, saga, source_gid, source_controller) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*s, saga, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*s, ZoneId::Battlefield).map(Box::new),
@@ -2053,15 +1942,8 @@ impl Game {
                 let GameEventKind::BattleDefeated { battle } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *battle != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*battle) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*battle, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2105,15 +1987,8 @@ impl Game {
                 let GameEventKind::Explore { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2132,7 +2007,7 @@ impl Game {
                     return None;
                 }
                 if let Some(snap) = self.snapshot_object(*card, ZoneId::Graveyard(*p)) {
-                    if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                    if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                         return None;
                     }
                 }
@@ -2149,19 +2024,8 @@ impl Game {
                 let GameEventKind::Crew { vehicle: v } = &event.kind else {
                     return None;
                 };
-                if matches!(vehicle, Filter::SelfRef) {
-                    if *v != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*v) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        vehicle,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*v, vehicle, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*v, ZoneId::Battlefield).map(Box::new),
@@ -2174,19 +2038,8 @@ impl Game {
                 let GameEventKind::Equip { equipment: eq } = &event.kind else {
                     return None;
                 };
-                if matches!(equipment, Filter::SelfRef) {
-                    if *eq != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*eq) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        equipment,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*eq, equipment, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*eq, ZoneId::Battlefield).map(Box::new),
@@ -2199,15 +2052,8 @@ impl Game {
                 let GameEventKind::Fight { object } = &event.kind else {
                     return None;
                 };
-                if matches!(filter, Filter::SelfRef) {
-                    if *object != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                    {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*object, filter, source, source_controller) {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -2255,26 +2101,15 @@ impl Game {
                         return None;
                     }
                 }
-                if matches!(attacker, Filter::SelfRef) {
-                    if *att != source_gid {
-                        return None;
-                    }
-                } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_static_ability_filter(
-                        g,
-                        attacker,
-                        source_gid,
-                        source_controller,
-                    ) {
-                        return None;
-                    }
+                if !self.object_matches_event_filter(*att, attacker, source, source_controller) {
+                    return None;
                 }
                 if let Some(blocker_filter) = blocker {
                     if let Some(g) = self.battlefield.find(*blk) {
                         if !self.matches_static_ability_filter(
                             g,
                             blocker_filter,
-                            source_gid,
+                            source,
                             source_controller,
                         ) {
                             return None;
@@ -2303,7 +2138,7 @@ impl Game {
             }
             EventPattern::AnyOf(patterns) => patterns
                 .iter()
-                .find_map(|p| self.matches_event_pattern(p, source_gid, source_controller, event)),
+                .find_map(|p| self.matches_event_pattern(p, source, source_controller, event)),
             EventPattern::CommitsCrime { player } => {
                 let GameEventKind::CommitsCrime { player: p } = &event.kind else {
                     return None;
@@ -2456,7 +2291,7 @@ impl Game {
                     return None;
                 }
                 let snap = self.snapshot_object(*card, ZoneId::Hand(*p))?;
-                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                if !self.snapshot_matches_filter(&snap, filter, source, source_controller) {
                     return None;
                 }
                 Some(TriggerContext {
@@ -2633,8 +2468,13 @@ impl Game {
                 };
                 branches.iter().all(|branch| {
                     self.turn_events.1.iter().any(|ev| {
-                        self.matches_event_pattern(branch, ab.source_group_id, controller, ev)
-                            .is_some()
+                        self.matches_event_pattern(
+                            branch,
+                            FilterSource::Object(ab.source_group_id),
+                            controller,
+                            ev,
+                        )
+                        .is_some()
                     })
                 })
             }
@@ -2827,11 +2667,13 @@ impl Game {
         &self,
         snapshot: &ObjectSnapshot,
         filter: &Filter,
-        source_gid: GroupId,
+        source: impl Into<FilterSource>,
         source_controller: usize,
     ) -> bool {
+        let source = source.into();
+        let source_gid = source.group();
         match filter {
-            Filter::SelfRef => snapshot.old_group_id == source_gid,
+            Filter::SelfRef => source == FilterSource::Object(snapshot.old_group_id),
             Filter::AttachedToSelf => {
                 let source_attached = self
                     .battlefield
@@ -2857,12 +2699,12 @@ impl Game {
             },
             Filter::And(parts) => parts
                 .iter()
-                .all(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
+                .all(|f| self.snapshot_matches_filter(snapshot, f, source, source_controller)),
             Filter::Or(parts) => parts
                 .iter()
-                .any(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
+                .any(|f| self.snapshot_matches_filter(snapshot, f, source, source_controller)),
             Filter::Not(inner) => {
-                !self.snapshot_matches_filter(snapshot, inner, source_gid, source_controller)
+                !self.snapshot_matches_filter(snapshot, inner, source, source_controller)
             }
             Filter::CreatedWithSource => snapshot.state.put_with == Some(source_gid),
             Filter::ChosenColor => {
@@ -2874,7 +2716,7 @@ impl Game {
                     Some(mtg_ir::ChosenValue::Color { color: c }) => self.snapshot_matches_filter(
                         snapshot,
                         &Filter::Color(*c),
-                        source_gid,
+                        source,
                         source_controller,
                     ),
                     _ => false,
