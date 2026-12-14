@@ -43,9 +43,9 @@ impl Game {
         let mut state = ObjectState::new_token(def, PlayerId(seat));
         state.summoning_sick = false;
         let timestamp = self.gen_timestamp();
-        let gid = self.gen_group_id();
-        self.command.insert_group(
-            Group::new(gid, crate::qty::Qty::ONE, state)
+        let new_id = self.gen_group_id();
+        let gid = self.command.insert_group(
+            Group::new(new_id, crate::qty::Qty::ONE, state)
                 .with_timestamp(crate::object::Stamp(timestamp)),
             crate::PilePin::Unpinned,
         );
