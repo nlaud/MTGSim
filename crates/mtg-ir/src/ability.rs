@@ -6,7 +6,7 @@ use crate::keyword::KeywordId;
 use crate::replacement::ReplacementEffect;
 pub use crate::trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
-    Trigger, TriggerLimit, TriggeredAbility,
+    Trigger, TriggerLimit, TriggerZones, TriggeredAbility,
 };
 use serde::{Deserialize, Serialize};
 

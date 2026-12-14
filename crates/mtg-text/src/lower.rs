@@ -16,6 +16,36 @@ fn unsupported(what: &str) -> ParseError {
     ParseError::Unparsed(format!("{what} not supported"))
 }
 
+fn infer_trigger_zones(
+    trigger: &mtg_ir::trigger::Trigger,
+    effects: &[Effect],
+    intervening_if: Option<&mtg_ir::trigger::Condition>,
+) -> Option<mtg_ir::trigger::TriggerZones> {
+    use mtg_ir::trigger::{Condition, EventPattern, Trigger, TriggerZones};
+    if let Trigger::Event {
+        event:
+            EventPattern::SpellCast {
+                filter: Filter::SelfRef,
+                ..
+            },
+        ..
+    } = trigger
+    {
+        return Some(TriggerZones::Only(mtg_ir::ZoneKind::Stack));
+    }
+    match intervening_if {
+        Some(Condition::SourceInZone(zone)) => return Some(TriggerZones::Only(*zone)),
+        Some(Condition::SourceNotInZones(excluded)) => {
+            return Some(TriggerZones::Except(excluded.clone()));
+        }
+        _ => {}
+    }
+    effects.iter().find_map(|e| match e {
+        Effect::ReturnSource { from, .. } => Some(TriggerZones::Only(*from)),
+        _ => None,
+    })
+}
+
 thread_local! {
     static TARGET_FILTER_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static CARD_HAS_X: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -201,12 +231,14 @@ pub fn lower_ability(
                 .as_ref()
                 .map(|c| lower_condition(c, &mut ctx))
                 .transpose()?;
+            let functions_in = infer_trigger_zones(&trigger, &ctx.steps, intervening_if.as_ref());
             Ok(Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
                 trigger,
                 effects: ctx.steps,
                 optional: ta.optional,
                 intervening_if,
                 limit: ta.limit,
+                functions_in,
             }))
         }
         AbilityAst::Static(sa) => {
@@ -1344,6 +1376,7 @@ pub fn lower_verb(
                 optional: ability.optional,
                 intervening_if: i_if,
                 limit: ability.limit,
+                functions_in: None,
             };
             Ok(Effect::CreateDelayedTrigger {
                 ability: Box::new(ir_ability),
@@ -1374,6 +1407,7 @@ pub fn lower_verb(
                 optional: ability.optional,
                 intervening_if: i_if,
                 limit: ability.limit,
+                functions_in: None,
             };
             Ok(Effect::GrantTrigger {
                 target: aff,
@@ -1455,6 +1489,7 @@ pub fn lower_verb(
                 optional: ability.optional,
                 intervening_if: i_if,
                 limit: ability.limit,
+                functions_in: None,
             };
             Ok(Effect::ReflexiveTrigger {
                 ability: Box::new(ir_ability),
@@ -2087,6 +2122,7 @@ pub fn lower_replacement(
                         optional: ability.optional,
                         intervening_if: None,
                         limit: ability.limit,
+                        functions_in: None,
                     }))
                 }
                 None => None,
@@ -3103,6 +3139,7 @@ fn lower_continuous_modification(
                         optional: ability.optional,
                         intervening_if: None,
                         limit: ability.limit,
+                        functions_in: None,
                     },
                 ));
             }
@@ -3122,6 +3159,7 @@ fn lower_continuous_modification(
                     optional: ability.optional,
                     intervening_if: None,
                     limit: ability.limit,
+                    functions_in: None,
                 }),
             ))
         }

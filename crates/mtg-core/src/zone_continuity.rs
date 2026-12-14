@@ -46,6 +46,32 @@ impl Game {
             .map(|g| (g.id, Qty::ONE, g.state.clone()))
     }
 
+    pub(crate) fn lock_in_spell_grant(
+        &mut self,
+        spell: GroupId,
+        source: GroupId,
+        controller: usize,
+        modification: mtg_ir::continuous::ContinuousModification,
+    ) {
+        const LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT: EffectDuration = EffectDuration::Indefinite;
+        let ts = self.gen_timestamp();
+        let eff_id = self.gen_effect_id();
+        self.continuous_effects.push(ContinuousEffectRecord {
+            id: eff_id,
+            timestamp: ts,
+            source,
+            controller,
+            duration: LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT,
+            modification,
+            filter: None,
+            condition: None,
+        });
+        if let Some(run) = self.stack.find_mut(spell) {
+            run.state.applied_effects.push(eff_id);
+            self.bump_characteristics_generation();
+        }
+    }
+
     pub(crate) fn apply_spell_cast_static_grants(&mut self, stack_gid: GroupId) {
         let Some(stack_state) = self.stack.find(stack_gid).map(|r| r.state.clone()) else {
             return;
@@ -77,28 +103,8 @@ impl Game {
                 }
             }
         }
-        if grants.is_empty() {
-            return;
-        }
-        let mut added_ids = Vec::with_capacity(grants.len());
         for (src_gid, static_ctrl, modif) in grants {
-            let ts = self.gen_timestamp();
-            let eff_id = self.gen_effect_id();
-            self.continuous_effects.push(ContinuousEffectRecord {
-                id: eff_id,
-                timestamp: ts,
-                source: src_gid,
-                controller: static_ctrl,
-                duration: EffectDuration::Indefinite,
-                modification: modif,
-                filter: None,
-                condition: None,
-            });
-            added_ids.push(eff_id);
-        }
-        if let Some(run) = self.stack.find_mut(stack_gid) {
-            run.state.applied_effects.extend(added_ids);
-            self.bump_characteristics_generation();
+            self.lock_in_spell_grant(stack_gid, src_gid, static_ctrl, modif);
         }
     }
 

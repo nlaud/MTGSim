@@ -94,6 +94,7 @@ fn gain_life_trigger(chapter: u32, amount: i64) -> Ability {
         optional: false,
         intervening_if: None,
         limit: None,
+        functions_in: None,
     })
 }
 
@@ -656,6 +657,7 @@ fn mimic_catalog() -> SimpleCatalog {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },

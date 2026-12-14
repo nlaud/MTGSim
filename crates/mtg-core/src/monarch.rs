@@ -199,6 +199,7 @@ impl Game {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             },
             controller,
             trigger_context,

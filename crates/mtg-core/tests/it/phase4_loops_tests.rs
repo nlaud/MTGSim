@@ -57,6 +57,7 @@ fn restorer_ability() -> Ability {
         optional: false,
         intervening_if: None,
         limit: None,
+        functions_in: None,
     })
 }
 
@@ -370,6 +371,7 @@ fn a_mandatory_loop_is_a_draw() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         })
     };
     let mut cat = SimpleCatalog::new();

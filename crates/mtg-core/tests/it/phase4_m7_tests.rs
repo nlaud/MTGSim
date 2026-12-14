@@ -136,6 +136,7 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -163,6 +164,7 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
                     optional: false,
                     intervening_if: None,
                     limit: None,
+                    functions_in: None,
                 }),
                 Ability::Triggered(TriggeredAbility {
                     trigger: Trigger::Event {
@@ -179,6 +181,7 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
                     optional: false,
                     intervening_if: None,
                     limit: None,
+                    functions_in: None,
                 }),
                 Ability::Triggered(TriggeredAbility {
                     trigger: Trigger::Event {
@@ -195,6 +198,7 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
                     optional: false,
                     intervening_if: None,
                     limit: None,
+                    functions_in: None,
                 }),
             ],
             ..Default::default()

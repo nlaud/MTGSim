@@ -1571,21 +1571,12 @@ impl Game {
             }
         }
         for (source, keyword) in gained {
-            let id = self.gen_effect_id();
-            let timestamp = self.gen_timestamp();
-            self.continuous_effects.push(crate::ContinuousEffectRecord {
-                id,
-                timestamp,
+            self.lock_in_spell_grant(
+                spell,
                 source,
-                controller: seat,
-                duration: mtg_ir::EffectDuration::Indefinite,
-                modification: ContinuousModification::AddKeyword(keyword),
-                filter: None,
-                condition: None,
-            });
-            if let Some(group) = self.stack.find_mut(spell) {
-                group.state.applied_effects.push(id);
-            }
+                seat,
+                ContinuousModification::AddKeyword(keyword),
+            );
         }
     }
 
@@ -1598,21 +1589,12 @@ impl Game {
         };
         for (source, gains) in found {
             for ability in gains {
-                let id = self.gen_effect_id();
-                let timestamp = self.gen_timestamp();
-                self.continuous_effects.push(crate::ContinuousEffectRecord {
-                    id,
-                    timestamp,
+                self.lock_in_spell_grant(
+                    spell,
                     source,
-                    controller: seat,
-                    duration: mtg_ir::EffectDuration::Indefinite,
-                    modification: ContinuousModification::AddAbility(Box::new(ability)),
-                    filter: None,
-                    condition: None,
-                });
-                if let Some(group) = self.stack.find_mut(spell) {
-                    group.state.applied_effects.push(id);
-                }
+                    seat,
+                    ContinuousModification::AddAbility(Box::new(ability)),
+                );
             }
         }
     }

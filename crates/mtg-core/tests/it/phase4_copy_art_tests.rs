@@ -83,6 +83,7 @@ fn catalog() -> SimpleCatalog {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..CardFace::default()
         },

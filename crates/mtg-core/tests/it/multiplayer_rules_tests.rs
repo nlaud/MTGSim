@@ -883,6 +883,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         },
         one_shot: true,
         until_end_of_turn: true,

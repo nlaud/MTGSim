@@ -81,6 +81,7 @@ static NEEDS_GRANTER: LazyLock<Vec<Variant>> = LazyLock::new(|| {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             }),
         )),
         Variant::of(&OpeningHandAbility::MulliganExileAndDraw),

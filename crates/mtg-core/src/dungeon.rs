@@ -178,6 +178,7 @@ impl Game {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             },
             controller: seat,
             trigger_context: Default::default(),

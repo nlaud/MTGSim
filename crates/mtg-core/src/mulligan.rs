@@ -383,6 +383,7 @@ impl Game {
                             optional: false,
                             intervening_if: None,
                             limit: None,
+                            functions_in: None,
                         },
                         one_shot: true,
                         until_end_of_turn: false,

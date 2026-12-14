@@ -46,6 +46,7 @@ fn watcher(id: &str, event: EventPattern, limit: Option<TriggerLimit>) -> CardDe
                 optional: false,
                 intervening_if: None,
                 limit,
+                functions_in: None,
             })],
             ..CardFace::default()
         },

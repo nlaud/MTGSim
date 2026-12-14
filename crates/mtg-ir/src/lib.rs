@@ -50,6 +50,6 @@ pub use replacement::{
 pub use target::{TargetFilter, TargetSpec};
 pub use trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
-    Trigger, TriggerLimit, TriggeredAbility,
+    Trigger, TriggerLimit, TriggerZones, TriggeredAbility,
 };
 pub use zone::ZoneKind;

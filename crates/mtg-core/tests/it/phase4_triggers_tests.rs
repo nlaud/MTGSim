@@ -61,6 +61,7 @@ fn test_etb_and_dies_triggers() {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -111,6 +112,7 @@ fn test_intervening_if_evaluated_at_trigger_and_resolution() {
                     count: Value::Fixed(Qty::from(2)),
                 }),
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -172,6 +174,7 @@ fn test_apnap_trigger_ordering() {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -197,6 +200,7 @@ fn test_apnap_trigger_ordering() {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -275,6 +279,7 @@ fn test_rule_603_3d_legal_target_check() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         },
         controller: 0,
         trigger_context: Default::default(),
@@ -316,6 +321,7 @@ fn test_rule_605_1b_mana_triggers() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         },
         controller: 0,
         trigger_context: Default::default(),
@@ -359,6 +365,7 @@ fn test_once_each_turn_limit() {
                 optional: false,
                 intervening_if: None,
                 limit: Some(TriggerLimit::OnceEachTurn),
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -440,6 +447,7 @@ fn test_counted_entering_tokens_1000() {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -498,6 +506,7 @@ fn test_counted_dies_pile_500_and_one_or_more() {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -522,6 +531,7 @@ fn test_counted_dies_pile_500_and_one_or_more() {
                 optional: false,
                 intervening_if: None,
                 limit: None,
+                functions_in: None,
             })],
             ..Default::default()
         },
@@ -586,6 +596,7 @@ fn test_combat_damage_its_controller_draws() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         })],
         ..Default::default()
     };
@@ -706,6 +717,7 @@ fn test_second_spell_and_second_draw_counts() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         })],
         ..Default::default()
     };
@@ -728,6 +740,7 @@ fn test_second_spell_and_second_draw_counts() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         })],
         ..Default::default()
     };
@@ -845,6 +858,7 @@ fn test_trigger_targeting_player_choice() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         },
         controller: 0,
         trigger_context: Default::default(),
@@ -916,6 +930,7 @@ fn test_trigger_targeting_autopick_single_choice() {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         },
         controller: 0,
         trigger_context: Default::default(),

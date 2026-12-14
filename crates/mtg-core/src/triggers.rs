@@ -214,6 +214,7 @@ impl Game {
             optional: false,
             intervening_if: None,
             limit: None,
+            functions_in: None,
         };
         self.try_add_pending_trigger(
             *battle,
@@ -335,20 +336,22 @@ impl Game {
             }
         }
         for src in self.off_battlefield_trigger_sources() {
-            for (ab_idx, ta) in &src.abilities {
+            for ab in &src.abilities {
+                let ab_idx = ab.face_ability_index;
+                let ta = &ab.ability;
                 let Trigger::State(cond) = &ta.trigger else {
                     continue;
                 };
                 let waiting = self
                     .pending_triggers
                     .iter()
-                    .any(|pt| pt.source_group_id == src.gid && pt.ability_index == *ab_idx)
+                    .any(|pt| pt.source_group_id == src.gid && pt.ability_index == ab_idx)
                     || self.pending_trigger.as_ref().is_some_and(|pt| {
-                        pt.source_group_id == src.gid && pt.ability_index == *ab_idx
+                        pt.source_group_id == src.gid && pt.ability_index == ab_idx
                     })
                     || self.stack.runs.iter().any(|run| match &run.state.kind {
                         ObjectKind::Ability(a) => {
-                            a.source_group_id == src.gid && a.ability_index == Some(*ab_idx)
+                            a.source_group_id == src.gid && a.ability_index == Some(ab_idx)
                         }
                         _ => false,
                     });
@@ -365,7 +368,7 @@ impl Game {
                 self.try_add_pending_trigger(
                     src.gid,
                     src.card_id.clone(),
-                    *ab_idx,
+                    ab_idx,
                     ta.clone(),
                     src.controller,
                     TriggerContext::default(),
@@ -452,7 +455,9 @@ impl Game {
 
     fn off_battlefield_step_triggers(&mut self, step_pattern: StepPattern) {
         for src in self.off_battlefield_trigger_sources() {
-            for (ab_idx, ta) in &src.abilities {
+            for ab in &src.abilities {
+                let ab_idx = ab.face_ability_index;
+                let ta = &ab.ability;
                 if let Trigger::Phase {
                     step: p_step,
                     whose,
@@ -463,7 +468,7 @@ impl Game {
                     self.try_add_pending_trigger(
                         src.gid,
                         src.card_id.clone(),
-                        *ab_idx,
+                        ab_idx,
                         ta.clone(),
                         src.controller,
                         TriggerContext::default(),
@@ -622,7 +627,9 @@ impl Game {
 
     fn off_battlefield_event_triggers(&mut self, event: &GameEvent, once: &mut HashSet<OnceKey>) {
         for src in self.off_battlefield_trigger_sources() {
-            for (ab_idx, ta) in &src.abilities {
+            for ab in &src.abilities {
+                let ab_idx = ab.face_ability_index;
+                let ta = &ab.ability;
                 if src.zone == ZoneId::Stack
                     && !matches!(&event.kind, GameEventKind::SpellCast { spell, .. } if *spell == src.gid)
                 {
@@ -635,12 +642,12 @@ impl Game {
                     src.controller,
                     &src.state,
                     event,
-                ) && once_key(ta, src.gid, *ab_idx, event).is_none_or(|key| once.insert(key))
+                ) && once_key(ta, src.gid, ab_idx, event).is_none_or(|key| once.insert(key))
                 {
                     self.try_add_pending_trigger(
                         src.gid,
                         src.card_id.clone(),
-                        *ab_idx,
+                        ab_idx,
                         ta.clone(),
                         src.controller,
                         ctx,

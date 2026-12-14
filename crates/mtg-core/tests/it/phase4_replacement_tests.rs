@@ -234,6 +234,7 @@ fn test_dies_to_exile_replacement_prevents_death_triggers() {
                     optional: false,
                     intervening_if: None,
                     limit: None,
+                    functions_in: None,
                 }),
                 Ability::Static(StaticAbility {
                     filter: Filter::SelfRef,
