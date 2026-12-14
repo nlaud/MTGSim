@@ -32,33 +32,27 @@ impl ObjectState {
 
 /// The timestamp of the keyword counters of one kind on a permanent, and how many there were
 /// when it was given (rule 613.7k).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CounterStamp {
     pub keyword: mtg_ir::keyword::KeywordId,
     pub count: Qty,
     pub stamp: u64,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct CounterStamps(pub Vec<CounterStamp>);
-
-impl CounterStamps {
-    pub fn get(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<&CounterStamp> {
-        self.0.iter().find(|e| e.keyword == keyword)
-    }
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Timestamps {
+    pub object: Stamp,
+    pub counters: Vec<CounterStamp>,
 }
 
-impl PartialEq for CounterStamps {
-    fn eq(&self, _other: &Self) -> bool {
-        true
+impl Timestamps {
+    pub fn counter(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<&CounterStamp> {
+        self.counters.iter().find(|e| e.keyword == keyword)
     }
-}
 
-impl Eq for CounterStamps {}
-
-impl std::hash::Hash for CounterStamps {
-    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
+    pub fn await_new(&mut self) {
+        self.object = Stamp::UNSTAMPED;
+    }
 }
 
 #[derive(
@@ -193,21 +187,11 @@ pub enum TargetChoice {
     Player(PlayerId),
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct Stamp(pub u64);
-
-impl PartialEq for Stamp {
-    fn eq(&self, _other: &Self) -> bool {
-        true
-    }
-}
-
-impl Eq for Stamp {}
-
-impl std::hash::Hash for Stamp {
-    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
-}
 
 impl Stamp {
     pub const UNSTAMPED: Self = Self(0);
@@ -246,16 +230,10 @@ pub struct ObjectState {
     /// The stickers on this object, in the order they were put on (rule 123).
     #[serde(default)]
     pub stickers: Vec<PlacedSticker>,
-    #[serde(default)]
-    #[ts(skip)]
-    pub counter_stamps: CounterStamps,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
     #[serde(default)]
     pub applied_effects: Vec<EffectId>,
-    #[serde(default)]
-    #[ts(type = "number")]
-    pub timestamp: Stamp,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<crate::combat::AttackTarget>,
     /// The seat of the defending player this creature attacked this combat, kept after it
@@ -450,10 +428,6 @@ pub struct MeldInfo {
 }
 
 impl ObjectState {
-    pub fn await_new_timestamp(&mut self) {
-        self.timestamp = Stamp::UNSTAMPED;
-    }
-
     pub fn has_counters(&self) -> bool {
         self.counters.values().any(|q| !q.is_zero())
     }
@@ -517,11 +491,9 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
-            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp::UNSTAMPED,
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -586,11 +558,9 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
-            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp::UNSTAMPED,
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -655,11 +625,9 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
-            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: Stamp::UNSTAMPED,
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -749,6 +717,8 @@ pub struct Group {
     pub qty: Qty,
     pub pinned: bool,
     pub state: ObjectState,
+    #[serde(skip)]
+    pub timestamps: Timestamps,
 }
 
 impl Group {
@@ -765,6 +735,7 @@ impl Group {
             qty,
             pinned: false,
             state,
+            timestamps: Timestamps::default(),
         }
     }
 
@@ -774,6 +745,22 @@ impl Group {
             qty: Qty::ONE,
             pinned: true,
             state,
+            timestamps: Timestamps::default(),
+        }
+    }
+
+    pub fn with_timestamp(mut self, stamp: Stamp) -> Self {
+        self.timestamps.object = stamp;
+        self
+    }
+
+    pub(crate) fn split(&self, id: GroupId, qty: Qty, state: ObjectState) -> Self {
+        Self {
+            id,
+            qty,
+            pinned: false,
+            state,
+            timestamps: self.timestamps.clone(),
         }
     }
 }

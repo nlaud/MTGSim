@@ -899,7 +899,7 @@ impl Game {
             .groups
             .iter()
             .enumerate()
-            .filter(|(_, g)| g.state.timestamp.is_unstamped())
+            .filter(|(_, g)| g.timestamps.object.is_unstamped())
             .map(|(i, g)| {
                 let owner = self.effective_controller(g);
                 ((owner + players - active % players) % players, i)
@@ -908,18 +908,26 @@ impl Game {
         fresh.sort();
         for (_, index) in fresh {
             let stamp = self.gen_timestamp();
-            self.battlefield.groups[index].state.timestamp = crate::object::Stamp(stamp);
+            self.battlefield.groups[index].timestamps.object = crate::object::Stamp(stamp);
         }
         self.stamp_marks();
     }
 
+    pub(crate) fn await_new_timestamp(&mut self, gid: GroupId) {
+        if let Some(group) = self.battlefield.find_mut(gid) {
+            group.timestamps.await_new();
+            self.bump_characteristics_generation();
+        }
+    }
+
     fn stamp_marks(&mut self) {
         for index in 0..self.battlefield.groups.len() {
-            let state = &self.battlefield.groups[index].state;
+            let group = &self.battlefield.groups[index];
             // A new sticker, or one on an object that has received a newer timestamp, gets one
             // right after it. The stickers keep their order, a new one last.
-            let object = state.timestamp.0;
-            let mut stale: Vec<(u64, usize)> = state
+            let object = group.timestamps.object.0;
+            let mut stale: Vec<(u64, usize)> = group
+                .state
                 .stickers
                 .iter()
                 .enumerate()
@@ -935,11 +943,12 @@ impl Game {
 
             // A counter put on an object that has some of its kind gives all of them the
             // timestamp of the new one. Removing counters changes no timestamp.
-            let state = &self.battlefield.groups[index].state;
-            if state.counters.is_empty() && state.counter_stamps.0.is_empty() {
+            let group = &self.battlefield.groups[index];
+            if group.state.counters.is_empty() && group.timestamps.counters.is_empty() {
                 continue;
             }
-            let now: Vec<_> = state
+            let now: Vec<_> = group
+                .state
                 .counters
                 .iter()
                 .filter_map(|(kind, count)| match kind {
@@ -950,9 +959,8 @@ impl Game {
             let mut stamps = Vec::with_capacity(now.len());
             for (kw, count) in now {
                 let old = self.battlefield.groups[index]
-                    .state
-                    .counter_stamps
-                    .get(kw)
+                    .timestamps
+                    .counter(kw)
                     .filter(|old| count <= old.count)
                     .map(|old| old.stamp);
                 let stamp = old.unwrap_or_else(|| self.gen_timestamp());
@@ -962,7 +970,7 @@ impl Game {
                     stamp,
                 });
             }
-            self.battlefield.groups[index].state.counter_stamps.0 = stamps;
+            self.battlefield.groups[index].timestamps.counters = stamps;
         }
     }
 

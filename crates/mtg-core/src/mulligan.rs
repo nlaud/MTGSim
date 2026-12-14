@@ -342,10 +342,12 @@ impl Game {
                 self.lki
                     .record(gid, split.state.clone(), ZoneId::Hand(seat));
                 split.state.summoning_sick = true;
-                split.state.timestamp = crate::object::Stamp(self.gen_timestamp());
+                let stamp = crate::object::Stamp(self.gen_timestamp());
                 let bf_gid = self.gen_group_id();
-                self.battlefield
-                    .insert(split.state, Qty::ONE, crate::PilePin::Unpinned, bf_gid);
+                self.battlefield.insert_group(
+                    Group::new(bf_gid, Qty::ONE, split.state).with_timestamp(stamp),
+                    crate::PilePin::Unpinned,
+                );
                 self.bump_characteristics_generation();
                 self.log_events.push(LogEvent::Note(format!(
                     "Seat {} begins the game with {name} on the battlefield",

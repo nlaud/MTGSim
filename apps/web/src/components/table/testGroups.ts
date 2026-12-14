@@ -23,7 +23,6 @@ export function makeObjectState(overrides: Partial<ObjectState> = {}): ObjectSta
     markedDamage: 0,
     deathtouchDamage: false,
     appliedEffects: [],
-    timestamp: 0,
     targets: [],
     attacking: null,
     blocking: null,

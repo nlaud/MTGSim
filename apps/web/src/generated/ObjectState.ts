@@ -23,7 +23,7 @@ artSource?: ArtSource, counters: { [key in CounterKind]?: Qty },
 /**
  * The stickers on this object, in the order they were put on (rule 123).
  */
-stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
+stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, sector: number | null, 
 /**
  * A Siege battle whose defeat has been announced and that waits for its triggered
  * abilities to leave the stack (rule 704.5v).

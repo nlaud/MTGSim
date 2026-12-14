@@ -461,10 +461,10 @@ impl Game {
         if world_count <= 1 {
             return Vec::new();
         }
-        let newest = worlds.iter().map(|g| g.state.timestamp.0).max();
+        let newest = worlds.iter().map(|g| g.timestamps.object.0).max();
         let newest: Vec<&&Group> = worlds
             .iter()
-            .filter(|g| Some(g.state.timestamp.0) == newest)
+            .filter(|g| Some(g.timestamps.object.0) == newest)
             .collect();
         let keeps = match newest[..] {
             [only] if only.qty.to_i64() == Some(1) => Some(only.id),
@@ -518,7 +518,7 @@ impl Game {
                 roles.iter().any(|(other, other_host, other_controller)| {
                     other_host == host
                         && other_controller == controller
-                        && other.state.timestamp.0 > role.state.timestamp.0
+                        && other.timestamps.object > role.timestamps.object
                 })
             })
             .map(|(role, _, _)| Doomed::of(role))

@@ -213,27 +213,28 @@ impl UnorderedZone {
         pin: PilePin,
         new_id: GroupId,
     ) -> GroupId {
-        let pinned = pin.is_pinned();
-        if !pinned
+        self.insert_group_at(slot, Group::new(new_id, qty, state), pin)
+    }
+
+    pub fn insert_group(&mut self, group: Group, pin: PilePin) -> GroupId {
+        self.insert_group_at(TableSlot(self.groups.len()), group, pin)
+    }
+
+    pub fn insert_group_at(&mut self, slot: TableSlot, mut group: Group, pin: PilePin) -> GroupId {
+        group.pinned = pin.is_pinned();
+        if !group.pinned
             && let Some(existing) = self
                 .groups
                 .iter_mut()
-                .find(|g| !g.pinned && g.state == state)
+                .find(|g| !g.pinned && g.state == group.state)
         {
-            existing.qty += &qty;
+            existing.qty += &group.qty;
             return existing.id;
         }
+        let id = group.id;
         let index = slot.0.min(self.groups.len());
-        self.groups.insert(
-            index,
-            Group {
-                id: new_id,
-                state,
-                qty,
-                pinned,
-            },
-        );
-        new_id
+        self.groups.insert(index, group);
+        id
     }
 
     pub fn split_off_in_place(
@@ -255,12 +256,9 @@ impl UnorderedZone {
             return Some(id);
         }
         self.groups[idx].qty -= &Qty::ONE;
-        let new_group = Group {
-            id: new_id,
-            state: self.groups[idx].state.clone(),
-            qty: Qty::ONE,
-            pinned: true,
-        };
+        let mut new_group =
+            self.groups[idx].split(new_id, Qty::ONE, self.groups[idx].state.clone());
+        new_group.pinned = true;
         self.groups.insert(idx + 1, new_group);
         Some(new_id)
     }
@@ -274,12 +272,7 @@ impl UnorderedZone {
             return Some(self.groups.remove(idx));
         }
         self.groups[idx].qty -= qty;
-        Some(Group {
-            id: new_id,
-            state: self.groups[idx].state.clone(),
-            qty: qty.clone(),
-            pinned: false,
-        })
+        Some(self.groups[idx].split(new_id, qty.clone(), self.groups[idx].state.clone()))
     }
 
     pub fn modify_state<F>(
@@ -327,15 +320,8 @@ impl UnorderedZone {
                 other.qty += qty;
                 Some(other.id)
             } else {
-                self.groups.insert(
-                    idx + 1,
-                    Group {
-                        id: new_id,
-                        state: new_state,
-                        qty: qty.clone(),
-                        pinned: false,
-                    },
-                );
+                let split = self.groups[idx].split(new_id, qty.clone(), new_state);
+                self.groups.insert(idx + 1, split);
                 Some(new_id)
             }
         }
@@ -458,12 +444,7 @@ impl OrderedZone {
             return Some(self.runs.remove(idx));
         }
         self.runs[idx].qty -= qty;
-        Some(Group {
-            id: new_id,
-            state: self.runs[idx].state.clone(),
-            qty: qty.clone(),
-            pinned: false,
-        })
+        Some(self.runs[idx].split(new_id, qty.clone(), self.runs[idx].state.clone()))
     }
 
     pub fn pop_top_group(&mut self) -> Option<Group> {
@@ -491,12 +472,8 @@ impl OrderedZone {
                 continue;
             }
             self.runs[0].qty -= &Qty::from(count);
-            let split_group = Group {
-                id: next_id(),
-                state: self.runs[0].state.clone(),
-                qty: Qty::from(count),
-                pinned: false,
-            };
+            let split_group =
+                self.runs[0].split(next_id(), Qty::from(count), self.runs[0].state.clone());
             result.push(split_group);
             count = 0;
         }
@@ -518,8 +495,8 @@ impl OrderedZone {
         rest.qty -= qty;
         let mut state = rest.state.clone();
         mutate(&mut state);
-        self.runs
-            .insert(index, Group::new(new_id, qty.clone(), state));
+        let split = self.runs[index].split(new_id, qty.clone(), state);
+        self.runs.insert(index, split);
         true
     }
 
@@ -581,7 +558,7 @@ impl OrderedZone {
         };
         if self.runs[at].qty > Qty::ONE {
             self.runs[at].qty -= &Qty::ONE;
-            let one = Group::new(new_id, Qty::ONE, self.runs[at].state.clone());
+            let one = self.runs[at].split(new_id, Qty::ONE, self.runs[at].state.clone());
             self.runs.insert(at, one);
         }
         mutate(&mut self.runs[at].state);

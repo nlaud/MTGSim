@@ -55,7 +55,7 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
     group.state.current_face = if group.state.current_face == 0 { 1 } else { 0 };
-    group.state.await_new_timestamp();
+    group.timestamps.await_new();
     game.bump_characteristics_generation();
 
     game.game_events.push(GameEvent {

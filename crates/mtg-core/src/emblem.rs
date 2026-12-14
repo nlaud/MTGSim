@@ -1,6 +1,6 @@
 use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::game::Game;
-use crate::object::{ObjectKind, ObjectState, PlayerId};
+use crate::object::{Group, ObjectKind, ObjectState, PlayerId};
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::ability::Ability;
 use mtg_ir::continuous::EffectDuration;
@@ -43,10 +43,12 @@ impl Game {
         let mut state = ObjectState::new_token(def, PlayerId(seat));
         state.summoning_sick = false;
         let timestamp = self.gen_timestamp();
-        state.timestamp = crate::object::Stamp(timestamp);
         let gid = self.gen_group_id();
-        self.command
-            .insert(state, crate::qty::Qty::ONE, crate::PilePin::Unpinned, gid);
+        self.command.insert_group(
+            Group::new(gid, crate::qty::Qty::ONE, state)
+                .with_timestamp(crate::object::Stamp(timestamp)),
+            crate::PilePin::Unpinned,
+        );
         for ability in abilities {
             let Ability::Static(sa) = ability else {
                 continue;

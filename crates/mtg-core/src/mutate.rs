@@ -315,7 +315,7 @@ impl Game {
             for (gid, _) in &order {
                 let timestamp = crate::object::Stamp(self.gen_timestamp());
                 if let Some(group) = self.exile.groups.iter_mut().find(|g| g.id == *gid) {
-                    group.state.timestamp = timestamp;
+                    group.timestamps.object = timestamp;
                 }
             }
             if let Some(back) = job.then_return {
@@ -437,11 +437,11 @@ impl Game {
                         .push_top(Group::new(gid, Qty::ONE, state));
                 }
                 ZoneId::Exile => {
-                    state.timestamp = crate::object::Stamp(self.gen_timestamp());
-                    placed.push(
-                        self.exile
-                            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid),
-                    );
+                    let stamp = crate::object::Stamp(self.gen_timestamp());
+                    placed.push(self.exile.insert_group(
+                        Group::new(gid, Qty::ONE, state).with_timestamp(stamp),
+                        crate::PilePin::Unpinned,
+                    ));
                 }
                 ZoneId::Command => {
                     self.command

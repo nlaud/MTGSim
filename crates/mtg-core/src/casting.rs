@@ -1555,10 +1555,9 @@ impl Game {
             } else {
                 crate::zone::PilePin::Unpinned
             };
-            let keep_id = split.id;
-            let tapped_id =
-                self.battlefield
-                    .insert_at(place, split.state, Qty::ONE, targeted_land, keep_id);
+            let tapped_id = self
+                .battlefield
+                .insert_group_at(place, split, targeted_land);
             let mana: Vec<_> = tap
                 .mana
                 .into_iter()
@@ -2068,14 +2067,9 @@ impl Game {
         qty: &Qty,
         tapped_for_cost: bool,
     ) -> GroupId {
-        let keep_id = source.id;
-        let returned = self.battlefield.insert_at(
-            place,
-            source.state,
-            qty.clone(),
-            crate::zone::PilePin::Unpinned,
-            keep_id,
-        );
+        let returned =
+            self.battlefield
+                .insert_group_at(place, source, crate::zone::PilePin::Unpinned);
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesTapped { object: returned },

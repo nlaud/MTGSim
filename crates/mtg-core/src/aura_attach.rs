@@ -29,12 +29,12 @@ impl Game {
         let Some(attachment) = self.modify_battlefield_state(attachment, qty, |state| {
             state.attached_to = to;
             state.awaiting_attachment = false;
-            if to.is_some() {
-                state.await_new_timestamp();
-            }
         }) else {
             return;
         };
+        if to.is_some() {
+            self.await_new_timestamp(attachment);
+        }
         let left = from.map(|from| GameEventKind::Unattached { attachment, from });
         let joined = to.map(|_| GameEventKind::Attached {
             attachment,

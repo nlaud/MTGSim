@@ -120,7 +120,7 @@ impl Game {
             });
         let from_static = self
             .static_copy_sources(group)
-            .map(|(source, copy)| (source.state.timestamp.0, copy.art.clone()));
+            .map(|(source, copy)| (source.timestamps.object.0, copy.art.clone()));
         from_static
             .chain(from_effect)
             .max_by_key(|(timestamp, _)| *timestamp)
@@ -220,7 +220,7 @@ impl Game {
         effects.extend(
             self.static_copy_sources(group)
                 .map(|(source, copy)| CopyStep {
-                    timestamp: source.state.timestamp.0,
+                    timestamp: source.timestamps.object.0,
                     source: source.id,
                     controller: self.effective_controller(source),
                     modification: copy.modification(),

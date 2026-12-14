@@ -158,15 +158,12 @@ impl Game {
             split.state.attacking = Some(*target);
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
-            let keep_id = split.id;
             let was_pinned = if split.pinned {
                 crate::zone::PilePin::Pinned
             } else {
                 crate::zone::PilePin::Unpinned
             };
-            let new_gid =
-                self.battlefield
-                    .insert_at(place, split.state, qty.clone(), was_pinned, keep_id);
+            let new_gid = self.battlefield.insert_group_at(place, split, was_pinned);
             self.attacks.push(AttackDeclaration {
                 attacker_group: new_gid,
                 qty: qty.clone(),
@@ -398,14 +395,9 @@ impl Game {
                 .battlefield
                 .split_off_in_place(block.attacker, &block.attackers, new_att_split_id)
                 .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
-            let new_att_gid = split_att.id;
-            self.battlefield.insert_at(
-                place,
-                split_att.state,
-                block.attackers.clone(),
-                crate::zone::PilePin::Pinned,
-                new_att_gid,
-            );
+            let new_att_gid =
+                self.battlefield
+                    .insert_group_at(place, split_att, crate::zone::PilePin::Pinned);
             self.bump_characteristics_generation();
 
             if let Some(pos) = self
@@ -432,14 +424,9 @@ impl Game {
             .split_off_in_place(block.blocker, &block.blockers, new_split_id)
             .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
         split.state.blocking = Some(target_att_gid);
-        let new_gid = split.id;
-        self.battlefield.insert_at(
-            place,
-            split.state,
-            block.blockers.clone(),
-            crate::zone::PilePin::Pinned,
-            new_gid,
-        );
+        let new_gid = self
+            .battlefield
+            .insert_group_at(place, split, crate::zone::PilePin::Pinned);
         self.blocks.push(BlockDeclaration {
             blocker_group: new_gid,
             qty: block.blockers.clone(),

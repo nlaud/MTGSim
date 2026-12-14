@@ -234,7 +234,6 @@ impl Game {
                     s.chosen = Some(c);
                 }
                 s.face_down = false;
-                s.await_new_timestamp();
                 for part in &mut s.merged {
                     part.face_down = false;
                 }
@@ -246,6 +245,7 @@ impl Game {
                 }
             })
             .unwrap_or(gid);
+        self.await_new_timestamp(new_gid);
         self.bump_characteristics_generation();
         self.game_events.push(GameEvent {
             kind: GameEventKind::TurnedFaceUp { object: new_gid },
@@ -406,13 +406,14 @@ impl Game {
             return;
         }
         let one = Qty::ONE;
-        self.modify_battlefield_state(gid, &one, |s| {
+        if let Some(face_down) = self.modify_battlefield_state(gid, &one, |s| {
             s.face_down = true;
-            s.await_new_timestamp();
             for part in &mut s.merged {
                 part.face_down = true;
             }
-        });
+        }) {
+            self.await_new_timestamp(face_down);
+        }
         self.bump_characteristics_generation();
     }
 

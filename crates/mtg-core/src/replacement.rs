@@ -5,7 +5,7 @@ use crate::decision::DecisionRequest;
 use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
-use crate::object::{GroupId, ObjectState, PlayerId, TargetChoice};
+use crate::object::{Group, GroupId, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
@@ -1352,17 +1352,15 @@ impl Game {
                     let mut saga_entered: Option<GroupId> = None;
                     match to {
                         ZoneId::Exile => {
-                            if !merged_components.is_empty() {
-                                group.state.timestamp = crate::object::Stamp(self.gen_timestamp());
-                            }
                             let exile_gid = self.gen_group_id();
                             group.state.held_by = self.exile_hold;
-                            landed = Some(self.exile.insert(
-                                group.state,
-                                group.qty,
-                                crate::PilePin::Unpinned,
-                                exile_gid,
-                            ));
+                            let mut exiled = Group::new(exile_gid, group.qty, group.state);
+                            if !merged_components.is_empty() {
+                                exiled = exiled
+                                    .with_timestamp(crate::object::Stamp(self.gen_timestamp()));
+                            }
+                            landed =
+                                Some(self.exile.insert_group(exiled, crate::PilePin::Unpinned));
                         }
                         ZoneId::Command => {
                             let command_gid = self.gen_group_id();

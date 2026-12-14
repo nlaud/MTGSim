@@ -1017,7 +1017,14 @@ pub fn state_hash(game: &Game) -> u64 {
     for zone in zone_list(game) {
         let mut parts: Vec<String> = zone_groups(game, zone)
             .iter()
-            .map(|g| format!("{:?}x{}", behavior_state(&g.state), g.qty))
+            .map(|g| {
+                format!(
+                    "{:?}x{}@{:?}",
+                    behavior_state(&g.state),
+                    g.qty,
+                    g.timestamps
+                )
+            })
             .collect();
         if !zone.is_ordered() {
             parts.sort();

@@ -158,7 +158,7 @@ impl LayerInputs<'_> {
                 {
                     continue;
                 }
-                let ability_stamp = src.state.timestamp.0.max(entry.stamp);
+                let ability_stamp = src.timestamps.object.0.max(entry.stamp);
                 if layer == Layer::Text
                     && sa.modifications.iter().any(|m| {
                         matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature)
@@ -302,7 +302,7 @@ fn base_characteristics(
             effect_id: None,
             source_group: Some(g.id),
             source_name: Some(chars.name.clone()),
-            timestamp: g.state.timestamp.0,
+            timestamp: g.timestamps.object.0,
             characteristic: "base".to_string(),
             value_after: base_summary,
             duration: None,
@@ -432,7 +432,7 @@ fn apply_pt_counters(
                 effect_id: None,
                 source_group: Some(g.id),
                 source_name: Some("Counters".to_string()),
-                timestamp: g.state.timestamp.0,
+                timestamp: g.timestamps.object.0,
                 characteristic: "Counters (+1/+1 / -1/-1)".to_string(),
                 value_after: after_str,
                 duration: None,
@@ -559,7 +559,7 @@ fn mark_records(
     let record = |origin, stamp: Option<u64>, modification| {
         LayerRecord::unregistered(
             origin,
-            stamp.filter(|s| *s != 0).unwrap_or(g.state.timestamp.0),
+            stamp.filter(|s| *s != 0).unwrap_or(g.timestamps.object.0),
             g.id,
             chars.controller,
             modification,
@@ -572,7 +572,7 @@ fn mark_records(
             if let CounterKind::Keyword(kw) = kind
                 && count.is_positive()
             {
-                let stamp = g.state.counter_stamps.get(*kw).map(|entry| entry.stamp);
+                let stamp = g.timestamps.counter(*kw).map(|entry| entry.stamp);
                 records.push(record(
                     RecordOrigin::KeywordCounter,
                     stamp,
