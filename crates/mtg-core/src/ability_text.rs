@@ -159,8 +159,8 @@ impl Game {
                 .catalog
                 .peek(id)
                 .map(|def| def.active_face(state).name.clone())
-                .unwrap_or_else(|| self.object_name(state)),
-            _ => self.object_name(state),
+                .unwrap_or_else(|| self.public_object_name(state)),
+            _ => self.public_object_name(state),
         }
     }
 
@@ -256,7 +256,7 @@ impl Game {
                     self.snapshot_def(ab.source_snapshot.as_deref(), ab.source_card_id.as_deref());
                 let source_name = match self.ability_source_look(ab) {
                     Some((name, _)) => name,
-                    None => self.object_name(state),
+                    None => self.public_object_name(state),
                 };
                 let text = ab
                     .ability

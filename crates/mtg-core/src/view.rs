@@ -1,6 +1,6 @@
 use crate::continuous::{ComputedCharacteristics, EffectId};
 use crate::events::CombatDamageEvent;
-use crate::facedown::FACE_DOWN_NAME;
+use crate::facedown::{FACE_DOWN_NAME, FACE_DOWN_NAME_SENTENCE_START};
 use crate::game::{Game, LogEvent};
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, PlayerId, TargetChoice};
@@ -74,9 +74,8 @@ pub struct ObjectViewState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub art_source: Option<crate::copy::ArtSource>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub current_face: Option<usize>,
+    #[serde(default)]
+    pub current_face: usize,
     #[serde(default)]
     pub x_value: Option<Qty>,
     #[serde(default)]
@@ -105,7 +104,7 @@ pub struct ObjectViewState {
     pub turn_up_cost: Option<mtg_ir::mana::ManaCost>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
+    pub end_aura_effect_cost: Option<mtg_ir::mana::ManaCost>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub chosen_text: Option<String>,
@@ -198,7 +197,7 @@ impl GroupView {
                 subtypes: chars.map(|c| c.subtypes.clone()).unwrap_or_default(),
                 colors: chars.map(|c| c.colors.clone()).unwrap_or_default(),
                 art_source: None,
-                current_face: Some(g.state.current_face),
+                current_face: g.state.current_face,
                 x_value: g.state.x_value.clone(),
                 chosen_modes: g.state.chosen_modes.clone(),
                 kicker_paid: g.state.kicker_paid,
@@ -211,7 +210,7 @@ impl GroupView {
                 solved: g.state.solved,
                 prepared: g.state.prepared,
                 turn_up_cost: None,
-                end_effect_cost: None,
+                end_aura_effect_cost: None,
                 chosen_text: None,
                 noted_card_name: None,
                 face_down_ward: g.state.face_down_ward,
@@ -277,7 +276,7 @@ pub struct PlayerSeatView {
     pub counters: Option<std::collections::BTreeMap<mtg_ir::obj_ref::CounterKind, Qty>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub revealed_opening_hand: Option<Vec<GroupView>>,
+    pub revealed_hand_cards: Option<Vec<GroupView>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -378,7 +377,7 @@ pub struct PlayerFullView {
     pub counters: Option<std::collections::BTreeMap<mtg_ir::obj_ref::CounterKind, Qty>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub revealed_opening_hand: Option<Vec<GroupView>>,
+    pub revealed_hand_cards: Option<Vec<GroupView>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -397,7 +396,7 @@ pub struct BattlefieldCharacteristics {
     pub trace: Vec<crate::continuous::LayerTraceStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
+    pub end_aura_effect_cost: Option<mtg_ir::mana::ManaCost>,
     /// The name the permanent has now, when it is not the printed one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -478,6 +477,12 @@ pub struct FullView {
     pub decision_index: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LogViewer {
+    Seat(usize),
+    Omniscient,
+}
+
 fn zone_name(zone: &ZoneId) -> String {
     match zone {
         ZoneId::Library(seat) => format!("Seat {}'s library", seat + 1),
@@ -490,9 +495,10 @@ fn zone_name(zone: &ZoneId) -> String {
     }
 }
 
-fn is_zone_visible_to(zone: &ZoneId, viewer: Option<usize>) -> bool {
-    let Some(viewer_seat) = viewer else {
-        return true;
+fn is_zone_visible_to(zone: &ZoneId, viewer: LogViewer) -> bool {
+    let viewer_seat = match viewer {
+        LogViewer::Omniscient => return true,
+        LogViewer::Seat(seat) => seat,
     };
     match zone {
         ZoneId::Library(_) => false,
@@ -502,6 +508,13 @@ fn is_zone_visible_to(zone: &ZoneId, viewer: Option<usize>) -> bool {
         | ZoneId::Stack
         | ZoneId::Exile
         | ZoneId::Command => true,
+    }
+}
+
+fn capitalize_leading_face_down(line: String) -> String {
+    match line.strip_prefix(FACE_DOWN_NAME) {
+        Some(rest) => format!("{FACE_DOWN_NAME_SENTENCE_START}{rest}"),
+        None => line,
     }
 }
 
@@ -535,7 +548,7 @@ impl Game {
                 has_left: p.lost,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
                 counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
-                revealed_opening_hand: self.revealed_hand_cards(p),
+                revealed_hand_cards: self.revealed_hand_cards(p),
             })
             .collect();
 
@@ -558,7 +571,7 @@ impl Game {
                     view.state.art_source = self.copied_art(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
                     self.show_doors(g, &mut view);
-                    view.state.end_effect_cost = self.end_effect_cost(g);
+                    view.state.end_aura_effect_cost = self.end_aura_effect_cost(g);
                     view.state.chosen_text = self.chosen_text(&g.state);
                     view.state.noted_card_name = self.noted_card_name(&g.state);
                     self.show_flipped(g, &mut view);
@@ -668,7 +681,7 @@ impl Game {
                 has_left: p.lost,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
                 counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
-                revealed_opening_hand: self.revealed_hand_cards(p),
+                revealed_hand_cards: self.revealed_hand_cards(p),
             })
             .collect();
 
@@ -707,7 +720,7 @@ impl Game {
                         effective_keywords: c.keywords,
                         abilities: c.abilities,
                         trace: c.trace,
-                        end_effect_cost: self.end_effect_cost(g),
+                        end_aura_effect_cost: self.end_aura_effect_cost(g),
                         current_name: self.changed_name(g, &c.name),
                         chosen_text: self.chosen_text(&g.state),
                         noted_card_name: self.noted_card_name(&g.state),
@@ -758,7 +771,7 @@ impl Game {
         if !has_name_sticker || view.state.kind.is_none() {
             return;
         }
-        let mut name = self.revealed_name(&g.state);
+        let mut name = self.face_up_object_name(&g.state);
         for placed in &g.state.stickers {
             crate::stickers::add_name_sticker(&mut name, placed);
         }
@@ -770,14 +783,14 @@ impl Game {
             .then(|| now.to_string())
     }
 
-    pub fn object_name(&self, state: &crate::object::ObjectState) -> String {
+    pub fn public_object_name(&self, state: &crate::object::ObjectState) -> String {
         if state.face_down {
             return FACE_DOWN_NAME.to_string();
         }
-        self.revealed_name(state)
+        self.face_up_object_name(state)
     }
 
-    pub(crate) fn revealed_name(&self, state: &crate::object::ObjectState) -> String {
+    pub(crate) fn face_up_object_name(&self, state: &crate::object::ObjectState) -> String {
         match &state.kind {
             ObjectKind::Card(id) => self.card_name(id),
             ObjectKind::Token(t) => t.name.clone(),
@@ -795,8 +808,8 @@ impl Game {
             .find(gid)
             .or_else(|| self.command.find(gid))
             .or_else(|| self.outside_game.find(gid))
-            .map(|g| self.object_name(&g.state))
-            .or_else(|| self.lki.get(gid).map(|s| self.object_name(&s.state)))
+            .map(|g| self.public_object_name(&g.state))
+            .or_else(|| self.lki.get(gid).map(|s| self.public_object_name(&s.state)))
             .unwrap_or_else(|| "a permanent".to_string())
     }
 
@@ -817,15 +830,11 @@ impl Game {
             .unwrap_or_else(|| card_id.to_string())
     }
 
-    pub fn format_event(&self, event: &LogEvent, viewer: Option<usize>) -> String {
-        let mut line = self.event_text(event, viewer);
-        if line.starts_with(FACE_DOWN_NAME) {
-            line.replace_range(..1, "A");
-        }
-        line
+    pub fn format_event(&self, event: &LogEvent, viewer: LogViewer) -> String {
+        capitalize_leading_face_down(self.event_text(event, viewer))
     }
 
-    fn event_text(&self, event: &LogEvent, viewer: Option<usize>) -> String {
+    fn event_text(&self, event: &LogEvent, viewer: LogViewer) -> String {
         match event {
             LogEvent::TurnStart {
                 turn_number,
@@ -906,7 +915,7 @@ impl Game {
                 card_ids,
             } => {
                 let s = seat + 1;
-                if viewer.is_none() || viewer == Some(*seat) {
+                if matches!(viewer, LogViewer::Omniscient) || viewer == LogViewer::Seat(*seat) {
                     let names: Vec<_> = card_ids.iter().map(|id| self.card_name(id)).collect();
                     format!("Seat {s} puts {} on the bottom", names.join(", "))
                 } else {
@@ -965,55 +974,70 @@ impl Game {
     pub fn seat_log(&self, viewer_seat: usize) -> Vec<String> {
         self.log_events
             .iter()
-            .map(|e| self.format_event(e, Some(viewer_seat)))
+            .map(|e| self.format_event(e, LogViewer::Seat(viewer_seat)))
             .collect()
     }
 
     pub fn random_results(&self) -> Vec<RandomResult> {
+        const RECENT_RANDOM_RESULTS: usize = 8;
+        struct UnnumberedRandomResult {
+            seat: usize,
+            kind: RandomKind,
+            coin: Option<mtg_ir::CoinSide>,
+            won: Option<bool>,
+            sides: u32,
+            natural: u32,
+            result: u32,
+        }
         let all: Vec<RandomResult> = self
             .log_events
             .iter()
             .filter_map(|e| match e {
-                LogEvent::CoinFlip { seat, result, won } => {
-                    Some((*seat, RandomKind::Coin, *result, *won, 0, 0))
-                }
+                LogEvent::CoinFlip { seat, result, won } => Some(UnnumberedRandomResult {
+                    seat: *seat,
+                    kind: RandomKind::Coin,
+                    coin: Some(*result),
+                    won: *won,
+                    sides: 0,
+                    natural: 0,
+                    result: 0,
+                }),
                 LogEvent::DieRoll {
                     seat,
                     sides,
                     natural,
                     result,
-                } => Some((
-                    *seat,
-                    RandomKind::Die,
-                    mtg_ir::CoinSide::Heads,
-                    None,
-                    *sides,
-                    (*natural << 16) | *result,
-                )),
+                } => Some(UnnumberedRandomResult {
+                    seat: *seat,
+                    kind: RandomKind::Die,
+                    coin: None,
+                    won: None,
+                    sides: *sides,
+                    natural: *natural,
+                    result: *result,
+                }),
                 _ => None,
             })
             .enumerate()
-            .map(
-                |(seq, (seat, kind, side, won, sides, packed))| RandomResult {
-                    seq,
-                    seat,
-                    kind,
-                    coin: (kind == RandomKind::Coin).then_some(side),
-                    won,
-                    sides,
-                    natural: packed >> 16,
-                    result: packed & 0xffff,
-                },
-            )
+            .map(|(seq_from_game_start, item)| RandomResult {
+                seq: seq_from_game_start,
+                seat: item.seat,
+                kind: item.kind,
+                coin: item.coin,
+                won: item.won,
+                sides: item.sides,
+                natural: item.natural,
+                result: item.result,
+            })
             .collect();
-        let skip = all.len().saturating_sub(8);
+        let skip = all.len().saturating_sub(RECENT_RANDOM_RESULTS);
         all.into_iter().skip(skip).collect()
     }
 
     pub fn full_log(&self) -> Vec<String> {
         self.log_events
             .iter()
-            .map(|e| self.format_event(e, None))
+            .map(|e| self.format_event(e, LogViewer::Omniscient))
             .collect()
     }
 

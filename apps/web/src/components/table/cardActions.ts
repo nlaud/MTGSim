@@ -219,12 +219,12 @@ export function permanentActions(
     });
   });
 
-  if ('endEffectCost' in state) {
+  if ('endAuraEffectCost' in state) {
     addSpecial(
       { kind: 'endEffect' },
       {
         label: 'Special',
-        cost: formatManaCost(state.endEffectCost),
+        cost: formatManaCost(state.endAuraEffectCost),
         effect: `End the effect that made ${cardName} an Aura.`,
       },
     );

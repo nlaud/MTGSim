@@ -2242,7 +2242,7 @@ impl Game {
         stack_state.chosen_modes = activation.chosen_modes;
         stack_state.x_value = activation.x_value;
 
-        let ability_name = self.object_name(&stack_state);
+        let ability_name = self.public_object_name(&stack_state);
         self.log_events.push(crate::game::LogEvent::Note(format!(
             "Seat {} activates {ability_name}",
             seat + 1

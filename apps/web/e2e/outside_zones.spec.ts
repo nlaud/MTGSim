@@ -124,7 +124,7 @@ test('a player who may reveal a drawn card is asked and the revealed card shows 
   await dialog.getByRole('button', { name: /^Reveal/ }).click();
   await expect(dialog).toHaveCount(0);
   const view = (await currentView(page)) as FullView;
-  expect(view.players[me]?.revealedOpeningHand?.length ?? 0).toBe(1);
+  expect(view.players[me]?.revealedHandCards?.length ?? 0).toBe(1);
 });
 
 const STAMPER_DECK = 'R1 Stamper Deck';

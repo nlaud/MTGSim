@@ -16,6 +16,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       controller: 0,
       tapped: false,
       faceDown: false,
+      currentFace: 0,
       unlocked: 0,
       classLevel: 0,
       solved: false,

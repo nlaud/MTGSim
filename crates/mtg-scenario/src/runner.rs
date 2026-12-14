@@ -1783,7 +1783,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::ExpectSector { name, sector } => {
             let found = game.battlefield.groups.iter().any(|g| {
-                game.object_name(&g.state).eq_ignore_ascii_case(&name)
+                game.public_object_name(&g.state)
+                    .eq_ignore_ascii_case(&name)
                     && g.state.sector == Some(sector)
             });
             if !found {
@@ -1804,7 +1805,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .iter()
                     .find(|g| {
                         game.effective_controller(g) == seat
-                            && game.object_name(&g.state).eq_ignore_ascii_case(name)
+                            && game.public_object_name(&g.state).eq_ignore_ascii_case(name)
                             && creatures.iter().filter(|c| **c == g.id).count()
                                 < g.qty.to_usize().unwrap_or(1)
                     })
@@ -2087,11 +2088,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::ExpectStoredDieRolls { name, count } => {
-            let found = game
-                .battlefield
-                .groups
-                .iter()
-                .find(|g| game.object_name(&g.state).eq_ignore_ascii_case(&name));
+            let found = game.battlefield.groups.iter().find(|g| {
+                game.public_object_name(&g.state)
+                    .eq_ignore_ascii_case(&name)
+            });
             let actual = found.map_or(0, |g| g.state.stored_die_rolls.len());
             if actual != count {
                 return Err(anyhow!(
@@ -3329,7 +3329,9 @@ pub fn dump_board_state(game: &Game) -> String {
                     .map(|d| d.face.name.clone())
                     .unwrap_or_else(|| cid.clone()),
                 ObjectKind::Token(t) => t.name.clone(),
-                ObjectKind::Ability(_) => format!("Ability of {}", game.object_name(&r.state)),
+                ObjectKind::Ability(_) => {
+                    format!("Ability of {}", game.public_object_name(&r.state))
+                }
             };
             out.push_str(&format!(
                 "  - {} x{} (controller seat {})\n",

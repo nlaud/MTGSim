@@ -40,7 +40,7 @@ pub struct PileState {
 impl Game {
     pub(crate) fn pile_card(&self, card: &ObjectState) -> PileCard {
         PileCard {
-            name: self.object_name(card),
+            name: self.public_object_name(card),
             card_id: match &card.kind {
                 ObjectKind::Card(id) => Some(id.clone()),
                 _ => None,

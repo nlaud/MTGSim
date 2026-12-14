@@ -231,7 +231,7 @@ impl Game {
             let names: Vec<String> = job
                 .remaining
                 .iter()
-                .map(|(_, s)| self.object_name(s))
+                .map(|(_, s)| self.public_object_name(s))
                 .collect();
             let all_same = names.windows(2).all(|w| w[0] == w[1]);
             if job.remaining.len() <= 1 || all_same {

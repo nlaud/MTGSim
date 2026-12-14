@@ -146,7 +146,7 @@ impl Game {
                 .stack
                 .find(target_gid)
                 .or_else(|| self.battlefield.find(target_gid))
-                .map(|g| self.object_name(&g.state))
+                .map(|g| self.public_object_name(&g.state))
                 .unwrap_or_default();
             self.add_replacement_effect(ReplacementEffectRecord {
                 id: rep_id,

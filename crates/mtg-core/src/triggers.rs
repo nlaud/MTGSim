@@ -3172,7 +3172,7 @@ impl Game {
         self.note_crime_if_committed(pt.controller, &chosen_targets);
         stack_state.targets = chosen_targets;
 
-        let trigger_name = self.object_name(&stack_state);
+        let trigger_name = self.public_object_name(&stack_state);
         self.log_events.push(crate::game::LogEvent::Note(format!(
             "{trigger_name} triggers"
         )));

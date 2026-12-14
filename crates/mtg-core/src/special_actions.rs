@@ -10,7 +10,7 @@ use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
 
 impl Game {
-    pub(crate) fn end_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
+    pub(crate) fn end_aura_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
         let ObjectKind::Card(ref card_id) = group.state.kind else {
             return None;
         };
@@ -69,7 +69,7 @@ impl Game {
         for group in &self.battlefield.groups {
             let controller = self.effective_controller(group);
             if controller == seat
-                && let Some(cost) = self.end_effect_cost(group)
+                && let Some(cost) = self.end_aura_effect_cost(group)
                 && self.can_afford(seat, &cost)
             {
                 actions.push(PriorityAction::Special {
@@ -137,7 +137,7 @@ impl Game {
         let mana = self
             .battlefield
             .find(group_id)
-            .and_then(|group| self.end_effect_cost(group))
+            .and_then(|group| self.end_aura_effect_cost(group))
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         if self.pay_for_special(seat, &mana, group_id, SpecialActionKind::EndEffect)?
             == Payment::ByHand

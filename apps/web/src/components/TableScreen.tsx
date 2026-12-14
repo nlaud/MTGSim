@@ -1823,8 +1823,8 @@ function ActiveGameScreen({
     const revealedHand =
       pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand)
         ? player.hand
-        : 'revealedOpeningHand' in player
-          ? (player.revealedOpeningHand ?? null)
+        : 'revealedHandCards' in player
+          ? (player.revealedHandCards ?? null)
           : null;
     return (
       <SeatBattlefield

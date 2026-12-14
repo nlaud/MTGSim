@@ -470,7 +470,7 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             let other = if *seat == 1 { 1 } else { 0 };
             let view = game.seat_view(other);
             let revealed = view.players[seat - 1]
-                .revealed_opening_hand
+                .revealed_hand_cards
                 .as_ref()
                 .map(|groups| {
                     groups.iter().any(|g| match &g.state.kind {
@@ -620,7 +620,7 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             let other = if *seat == 1 { 1 } else { 0 };
             let view = game.seat_view(other);
             let count = view.players[seat - 1]
-                .revealed_opening_hand
+                .revealed_hand_cards
                 .as_ref()
                 .map(|v| v.len())
                 .unwrap_or(0);

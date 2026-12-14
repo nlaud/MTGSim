@@ -26,6 +26,7 @@ struct AttachAsTurnedUp {
 }
 
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down card";
+pub(crate) const FACE_DOWN_NAME_SENTENCE_START: &str = "A face-down card";
 
 pub fn face_down_cast_cost() -> ManaCost {
     ManaCost {
@@ -145,7 +146,7 @@ impl Game {
             return;
         }
         if self.merged_has_instant_or_sorcery(&group.state) {
-            let name = self.revealed_name(&group.state);
+            let name = self.face_up_object_name(&group.state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
                 "The face-down card {name} is revealed and stays face down"
             )));
@@ -281,7 +282,7 @@ impl Game {
 
     pub(crate) fn reveal_if_face_down(&mut self, state: &crate::object::ObjectState) {
         if state.face_down {
-            let name = self.revealed_name(state);
+            let name = self.face_up_object_name(state);
             self.log_events.push(crate::game::LogEvent::Note(format!(
                 "The face-down card {name} is revealed"
             )));
@@ -467,7 +468,7 @@ impl Game {
                                 let source_name = self
                                     .stack
                                     .find(context.source)
-                                    .map(|g| self.object_name(&g.state))
+                                    .map(|g| self.public_object_name(&g.state))
                                     .unwrap_or_default();
                                 context.pending_reveal_turn_up = Some(gid);
                                 self.pending_request = Some(DecisionRequest::ChooseOptional {

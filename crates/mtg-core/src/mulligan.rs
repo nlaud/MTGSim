@@ -330,7 +330,7 @@ impl Game {
                 "Card has no opening-hand action".to_string(),
             ));
         };
-        let name = self.object_name(&group.state);
+        let name = self.public_object_name(&group.state);
 
         match oh {
             OpeningHandAbility::BeginOnBattlefield => {

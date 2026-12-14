@@ -201,7 +201,7 @@ export function getGroupCardInfo(
     };
   }
 
-  const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
+  const faceIndex = 'currentFace' in group.state ? group.state.currentFace : 0;
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
   const doors = 'doors' in group.state ? group.state.doors : [];

@@ -128,7 +128,9 @@ pub use rng::Rng;
 pub use support::{Unsupported, engine_supports};
 pub use triggers::{DelayedTrigger, GrantedTrigger, PendingTrigger};
 pub use turn::{Phase, Step};
-pub use view::{FullView, GroupView, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView};
+pub use view::{
+    FullView, GroupView, LogViewer, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView,
+};
 pub use zone::{
     LkiStore, ObjectSnapshot, OrderedZone, PilePin, TableSlot, UnorderedZone, ZoneId, ZoneKind,
 };

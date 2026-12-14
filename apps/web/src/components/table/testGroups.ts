@@ -85,6 +85,7 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
     subtypes: [],
     colors: [],
     xValue: null,
+    currentFace: 0,
     chosenModes: [],
     kickerPaid: false,
     castWithFlashback: false,

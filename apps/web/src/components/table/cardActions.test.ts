@@ -152,7 +152,7 @@ describe('permanentActions', () => {
   });
 
   it('offers to end the effect that made the permanent an Aura', () => {
-    const group = permanent({ endEffectCost: mana(1) });
+    const group = permanent({ endAuraEffectCost: mana(1) });
     const actions = permanentActions(
       group,
       context({ legalActions: [special({ kind: 'endEffect' })] }),
