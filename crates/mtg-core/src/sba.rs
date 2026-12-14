@@ -83,18 +83,28 @@ impl Game {
         options: &[crate::object::GroupId],
         keep: crate::object::GroupId,
     ) {
-        for &gid in options {
+        let moves = options
+            .iter()
+            .filter_map(|&gid| {
+                let group = self.battlefield.find(gid)?;
+                let qty = if gid == keep {
+                    &group.qty - &Qty::ONE
+                } else {
+                    group.qty.clone()
+                };
+                (!qty.is_zero()).then_some((gid, qty))
+            })
+            .collect();
+        self.put_away_legends(moves);
+    }
+
+    fn put_away_legends(&mut self, moves: Vec<(crate::object::GroupId, Qty)>) {
+        let mut moves = moves.into_iter();
+        while let Some((gid, qty)) = moves.next() {
             let Some(group) = self.battlefield.find(gid) else {
                 continue;
             };
-            let qty = if gid == keep {
-                &group.qty - &Qty::ONE
-            } else {
-                group.qty.clone()
-            };
-            if qty.is_zero() {
-                continue;
-            }
+            let qty = qty.min(group.qty.clone());
             let state = group.state.clone();
             self.record_battlefield_lki(gid, state.clone());
             self.apply_and_execute_event(PendingEvent::ZoneChange {
@@ -105,6 +115,7 @@ impl Game {
                 qty,
             });
             if self.pending_request.is_some() {
+                self.legend_moves_left = moves.collect();
                 return;
             }
         }
@@ -797,6 +808,14 @@ impl Game {
     /// (rule 704.5j).
     fn apply_legend_rule_to_conflicts(&mut self) -> SbaOutcome {
         let mut outcome = SbaOutcome::Unchanged;
+        let left = std::mem::take(&mut self.legend_moves_left);
+        if !left.is_empty() {
+            self.put_away_legends(left);
+            outcome = SbaOutcome::Changed;
+            if self.pending_request.is_some() {
+                return SbaOutcome::Asked;
+            }
+        }
         for (seat, name, options) in self.legend_conflicts() {
             let [only] = options[..] else {
                 self.pending_request = Some(DecisionRequest::ChooseLegend {

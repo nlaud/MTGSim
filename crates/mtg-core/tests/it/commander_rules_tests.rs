@@ -9,6 +9,8 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::filter::Filter;
 use mtg_ir::mana::{Color, ManaColor, ManaCost};
+use mtg_ir::replacement::{ReplacementEffect, ReplacementKind};
+use mtg_ir::zone::ZoneKind;
 use std::sync::Arc;
 
 fn catalog() -> Arc<SimpleCatalog> {
@@ -38,6 +40,46 @@ fn catalog() -> Arc<SimpleCatalog> {
             },
         ));
     }
+    for (id, name, to) in [
+        ("test-void", "Test Void", ZoneKind::Exile),
+        ("test-recall", "Test Recall", ZoneKind::Hand),
+    ] {
+        catalog.add(CardDef::from_face(
+            id,
+            CardFace {
+                name: name.to_string(),
+                card_types: vec![CardType::Enchantment],
+                abilities: vec![Ability::Static(StaticAbility {
+                    filter: Filter::SelfRef,
+                    modifications: Vec::new(),
+                    condition: None,
+                    replacement: Some(ReplacementEffect {
+                        is_self: false,
+                        condition: None,
+                        kind: ReplacementKind::ZoneChange {
+                            filter: None,
+                            from: None,
+                            to: ZoneKind::Graveyard,
+                            replacement_to: to,
+                            delayed: None,
+                        },
+                    }),
+                })],
+                ..CardFace::default()
+            },
+        ));
+    }
+    catalog.add(CardDef::from_face(
+        "test-hero",
+        CardFace {
+            name: "Test Hero".to_string(),
+            card_types: vec![CardType::Creature],
+            supertypes: vec![mtg_ir::card_type::SuperType::Legendary],
+            power: Some(2),
+            toughness: Some(2),
+            ..Default::default()
+        },
+    ));
     Arc::new(catalog)
 }
 
@@ -825,4 +867,61 @@ fn rule_903_4b_a_replay_keeps_the_color_chosen_for_a_commander() {
         again.commander_color_identity,
         game.commander_color_identity
     );
+}
+
+#[test]
+fn rule_704_5j_the_legend_rule_puts_away_every_other_legend_after_a_replacement_choice() {
+    let mut game = game_with(2, &["test-captain"]);
+    for redirect in ["test-void", "test-recall"] {
+        let gid = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card(redirect, PlayerId(0)),
+            Qty::ONE,
+            false,
+            gid,
+        );
+    }
+    let keep = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-hero", PlayerId(0)),
+        Qty::ONE,
+        false,
+        keep,
+    );
+    let mut legends = Vec::new();
+    for tapped in [true, false] {
+        let mut state = ObjectState::new_card("test-hero", PlayerId(0));
+        state.tapped = tapped;
+        state.summoning_sick = !tapped;
+        let gid = game.gen_group_id();
+        legends.push(game.battlefield.insert(state, Qty::ONE, false, gid));
+    }
+
+    let DecisionRequest::ChooseLegend { options, .. } = fresh(&mut game) else {
+        panic!("the legend rule asks which legend to keep");
+    };
+    assert_eq!(options.len(), 3);
+    game.submit(Decision::ChooseLegend { keep }).expect("keep");
+    assert!(matches!(
+        game.advance(),
+        DecisionRequest::ChooseReplacement { .. }
+    ));
+    game.submit(Decision::ChooseReplacement { option_index: 0 })
+        .expect("first replacement");
+    while let DecisionRequest::ChooseReplacement { .. } = game.advance() {
+        game.submit(Decision::ChooseReplacement { option_index: 0 })
+            .expect("next replacement");
+    }
+
+    let next = game.advance();
+    assert!(matches!(next, DecisionRequest::Priority { .. }), "{next:?}");
+    let heroes: Vec<GroupId> = game
+        .battlefield
+        .groups
+        .iter()
+        .filter(|g| g.state.kind == mtg_core::ObjectKind::Card("test-hero".to_string()))
+        .map(|g| g.id)
+        .collect();
+    assert_eq!(heroes, vec![keep]);
+    check_game_invariants(&game).unwrap();
 }
