@@ -59,7 +59,7 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             break;
         }
 
-        if skip_regeneration_rider(stream) {
+        if skip_unmodeled_regeneration_rider(stream) {
             continue;
         }
 
@@ -261,7 +261,7 @@ pub(crate) fn parse_restrictions(
     restrictions
 }
 
-pub(crate) fn skip_regeneration_rider(stream: &mut TokenStream) -> bool {
+pub(crate) fn skip_unmodeled_regeneration_rider(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if (stream.match_word("it") || stream.match_word("they"))
         && (stream.match_word("can't") || stream.match_word("cant"))

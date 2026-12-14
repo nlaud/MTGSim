@@ -37,6 +37,7 @@ pub enum Filter {
     HasSubtype(String),
     SubtypeBatch(SubtypeBatchKind),
     Controller(TargetController),
+    Owner(TargetController),
     ControlledByPlayer(usize),
     Color(Color),
     Tapped,
@@ -151,6 +152,7 @@ impl Filter {
             | Self::DifferentNameThanSelf
             | Self::TargetCount(_)
             | Self::ControlledByPlayer(_)
+            | Self::Owner(_)
             | Self::OwnedByPlayer(_)
             | Self::Token
             | Self::Commander

@@ -1057,10 +1057,7 @@ pub fn parse_verb_clause_for(
         let cp_reveal = stream.checkpoint();
         if stream.match_word("reveal")
             && let Ok(card) = parse_noun_phrase(stream)
-            && {
-                let _ = stream.match_word("you");
-                stream.match_word("own")
-            }
+            && card.qualifiers.contains(&QualifierAst::YouOwn)
             && stream.match_word("from")
             && stream.match_word("outside")
             && stream.match_word("the")
@@ -1913,7 +1910,7 @@ fn parse_base_pt_change(stream: &mut TokenStream) -> Option<Vec<ContinuousModifi
             && stream.match_word("power")
             && stream.match_word("and")
             && stream.match_word("toughness"));
-    if lead && let Some(crate::tokenize::Token::Pt(p, t)) = stream.peek_token().cloned() {
+    if lead && let Some(crate::tokenize::Token::BasePt(p, t)) = stream.peek_token().cloned() {
         stream.next();
         if stream.match_word("until")
             && stream.match_word("end")

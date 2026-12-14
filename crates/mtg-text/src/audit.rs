@@ -231,6 +231,8 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::SubtypeBatch(SubtypeBatchKind::Outlaw) => "outlaw".into(),
         Filter::Controller(TargetController::You) => "you control".into(),
         Filter::Controller(TargetController::Opponent) => "an opponent controls".into(),
+        Filter::Owner(TargetController::You) => "you own".into(),
+        Filter::Owner(TargetController::Opponent) => "an opponent owns".into(),
         Filter::ControlledByPlayer(n) => format!("controlled by player {n}"),
         Filter::Color(c) => color_word(*c).into(),
         Filter::Tapped => "tapped".into(),
@@ -321,7 +323,7 @@ pub fn render_filter(f: &Filter) -> String {
 fn render_obj_ref(r: &ObjRef) -> String {
     match r {
         ObjRef::Source => "~".into(),
-        ObjRef::Granter => "~granter".into(),
+        ObjRef::Granter => crate::normalize::GRANTER_PLACEHOLDER.into(),
         ObjRef::Target(_) | ObjRef::Result(_) | ObjRef::Triggering => "that".into(),
     }
 }
@@ -717,7 +719,14 @@ pub fn render_effect(e: &Effect) -> String {
             counter_word(*counter),
             render_affected(target)
         ),
-        Effect::PutSticker { .. } => "put a sticker on a permanent you own".to_string(),
+        Effect::PutSticker { filter, .. } => {
+            let target_text = render_filter(filter);
+            if matches!(filter, Filter::Owner(_)) {
+                format!("put a sticker on a permanent {target_text}")
+            } else {
+                format!("put a sticker on a {target_text}")
+            }
+        }
         Effect::MoveAllCounters { to, .. } => {
             format!("put its counters on {}", render_affected(to))
         }
@@ -2816,14 +2825,22 @@ pub fn canonical_words(text: &str) -> Vec<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mismatch {
     pub kind: MismatchKind,
-    pub clause: String,
     pub words: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MismatchKind {
-    Missing,
-    Extra,
+    Missing { oracle_clause: String },
+    Extra { rendered_ir: String },
+}
+
+impl Mismatch {
+    pub fn source(&self) -> &str {
+        match &self.kind {
+            MismatchKind::Missing { oracle_clause } => oracle_clause,
+            MismatchKind::Extra { rendered_ir } => rendered_ir,
+        }
+    }
 }
 
 pub fn split_clauses(normalized: &str) -> Vec<String> {
@@ -2884,8 +2901,9 @@ pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
         }
         if !missing.is_empty() {
             mismatches.push(Mismatch {
-                kind: MismatchKind::Missing,
-                clause,
+                kind: MismatchKind::Missing {
+                    oracle_clause: clause,
+                },
                 words: missing,
             });
         }
@@ -2897,8 +2915,9 @@ pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
     extra.sort();
     if !extra.is_empty() {
         mismatches.push(Mismatch {
-            kind: MismatchKind::Extra,
-            clause: rendered.join(" | "),
+            kind: MismatchKind::Extra {
+                rendered_ir: rendered.join(" | "),
+            },
             words: extra,
         });
     }
@@ -2981,8 +3000,12 @@ mod tests {
         let text = "~ deals 2 damage to any target. Draw a card.";
         let found = audit_face("Test Zap", Some(text), &f);
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].kind, MismatchKind::Missing);
-        assert_eq!(found[0].clause, "Draw a card");
+        assert_eq!(
+            found[0].kind,
+            MismatchKind::Missing {
+                oracle_clause: "Draw a card".to_string()
+            }
+        );
         assert_eq!(found[0].words, vec!["draw", "card"]);
     }
 
@@ -3006,7 +3029,7 @@ mod tests {
         ];
         let found = compare("Destroy target creature.", &rendered);
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].kind, MismatchKind::Extra);
+        assert!(matches!(found[0].kind, MismatchKind::Extra { .. }));
         assert_eq!(found[0].words, vec!["card", "draw"]);
     }
 

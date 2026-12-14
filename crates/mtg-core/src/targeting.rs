@@ -121,6 +121,10 @@ impl Game {
                         .all(|t| self.target_matches_filter(t, inner, viewer))
             }
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
+            Filter::Owner(tc) => match tc {
+                mtg_ir::filter::TargetController::You => state.owner.0 == viewer,
+                mtg_ir::filter::TargetController::Opponent => state.owner.0 != viewer,
+            },
             Filter::OwnedByPlayer(p) => state.owner.0 == *p,
             Filter::Token => matches!(state.kind, ObjectKind::Token(_)),
             Filter::Commander => !state.commander_ids().is_empty(),

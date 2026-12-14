@@ -118,7 +118,7 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
             break;
         }
 
-        if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+        if let Some(Token::BasePt(p, t)) = stream.peek_token().cloned() {
             if matches!(stream.peek_at(1).map(|t| &t.token), Some(Token::Word(_))) {
                 stream.next();
                 adjectives.push(AdjectiveAst::PowerToughness(p, t));
@@ -526,6 +526,10 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
                 qualifiers.push(QualifierAst::YouControl);
                 continue;
             }
+            if stream.match_word("own") {
+                qualifiers.push(QualifierAst::YouOwn);
+                continue;
+            }
             if (stream.match_word("don't") || stream.match_word("dont"))
                 && stream.match_word("control")
             {
@@ -862,11 +866,11 @@ const KEYWORD_COUNTERS: [mtg_ir::keyword::KeywordId; 12] = {
 pub fn parse_counter_kind(stream: &mut TokenStream) -> Option<mtg_ir::obj_ref::CounterKind> {
     use mtg_ir::obj_ref::CounterKind;
     match stream.peek_token() {
-        Some(Token::Pt(1, 1)) => {
+        Some(Token::PtModifier(1, 1)) => {
             stream.next();
             return Some(CounterKind::P1P1);
         }
-        Some(Token::Pt(-1, -1)) => {
+        Some(Token::PtModifier(-1, -1)) => {
             stream.next();
             return Some(CounterKind::M1M1);
         }
@@ -1103,10 +1107,9 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
         let _ = stream.match_word("the");
         if stream.match_word("stored") && stream.match_word("results") {
             let cp_on = stream.checkpoint();
-            if stream.match_word("on")
-                && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
-            {
-            } else {
+            let has_on_self = stream.match_word("on")
+                && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"));
+            if !has_on_self {
                 stream.restore(cp_on);
             }
             return Ok(ValueAst::StoredDieSum);

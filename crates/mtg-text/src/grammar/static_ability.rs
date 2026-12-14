@@ -2046,7 +2046,7 @@ pub(crate) fn parse_type_change(
             && stream.match_word("power")
             && stream.match_word("and")
             && stream.match_word("toughness");
-        let Some(Token::Pt(p, t)) = stream.peek_token().cloned() else {
+        let Some(Token::BasePt(p, t)) = stream.peek_token().cloned() else {
             return Err(ParseError::Unparsed(stream.remaining_span()));
         };
         if !pt {
@@ -2263,7 +2263,7 @@ pub(crate) fn parse_static_clause(
     stream.restore(cp);
 
     if stream.match_word("get") || stream.match_word("gets") {
-        if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+        if let Some(Token::PtModifier(p, t)) = stream.peek_token().cloned() {
             stream.next();
             let cp_each = stream.checkpoint();
             if stream.match_word("for") && stream.match_word("each") {
@@ -2328,7 +2328,7 @@ pub(crate) fn parse_static_clause(
             && stream.match_word("power")
             && stream.match_word("and")
             && stream.match_word("toughness")
-            && let Some(Token::Pt(p, t)) = stream.peek_token().cloned()
+            && let Some(Token::BasePt(p, t)) = stream.peek_token().cloned()
         {
             stream.next();
             modifications.push(ContinuousModificationAst::SetPt {
@@ -2347,7 +2347,7 @@ pub(crate) fn parse_static_clause(
             && stream.match_word("and")
             && stream.match_word("toughness")
         {
-            if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+            if let Some(Token::BasePt(p, t)) = stream.peek_token().cloned() {
                 stream.next();
                 modifications.push(ContinuousModificationAst::SetPt {
                     power: ValueAst::Fixed(i64::from(p)),
@@ -3161,7 +3161,7 @@ fn parse_one_characteristic_option(
     let cp = stream.checkpoint();
     let _ = stream.match_word("a") || stream.match_word("an");
     let (power, toughness) = match stream.peek_token() {
-        Some(Token::Pt(p, t)) => (*p, *t),
+        Some(Token::BasePt(p, t)) => (*p, *t),
         _ => {
             stream.restore(cp);
             return None;

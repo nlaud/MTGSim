@@ -2112,6 +2112,10 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
             check_variant("Filter::Controller")?;
             check_target_controller(*ctrl)
         }
+        Filter::Owner(ctrl) => {
+            check_variant("Filter::Owner")?;
+            check_target_controller(*ctrl)
+        }
         Filter::ControlledByPlayer(_) => check_variant("Filter::ControlledByPlayer"),
         Filter::OwnedByPlayer(_) => check_variant("Filter::OwnedByPlayer"),
         Filter::Token => check_variant("Filter::Token"),

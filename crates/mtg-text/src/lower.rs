@@ -2639,7 +2639,7 @@ pub fn head_noun_to_string(head: &HeadNounAst) -> String {
         HeadNounAst::ThoseCreatures => "those creatures".to_string(),
         HeadNounAst::SelfToken => "~".to_string(),
         HeadNounAst::Commander => "commander".to_string(),
-        HeadNounAst::GranterToken => "~granter".to_string(),
+        HeadNounAst::GranterToken => crate::normalize::GRANTER_PLACEHOLDER.to_string(),
         HeadNounAst::Subtype(st) => st.clone(),
         HeadNounAst::CompoundOr(parts) => parts
             .iter()
@@ -2692,6 +2692,7 @@ pub fn adjective_to_string(adj: &AdjectiveAst) -> String {
 pub fn qualifier_to_string(q: &QualifierAst) -> String {
     match q {
         QualifierAst::YouControl => "you control".to_string(),
+        QualifierAst::YouOwn => "you own".to_string(),
         QualifierAst::AnOpponentControls => "an opponent controls".to_string(),
         QualifierAst::YouDontControl => "you don't control".to_string(),
         QualifierAst::OfAnOpponentsChoice => "of an opponent's choice".to_string(),
@@ -2767,6 +2768,7 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
     for q in &np.qualifiers {
         match q {
             QualifierAst::YouControl => parts.push(Filter::Controller(TargetController::You)),
+            QualifierAst::YouOwn => parts.push(Filter::Owner(TargetController::You)),
             QualifierAst::AnOpponentControls => {
                 parts.push(Filter::Controller(TargetController::Opponent));
             }

@@ -1550,6 +1550,10 @@ pub fn chars_match_filter(
             }
         }
         Filter::ControlledByPlayer(p) => chars.controller == *p,
+        Filter::Owner(tc) => match tc {
+            mtg_ir::TargetController::You => group.state.owner.0 == viewer,
+            mtg_ir::TargetController::Opponent => group.state.owner.0 != viewer,
+        },
         Filter::OwnedByPlayer(p) => group.state.owner.0 == *p,
         Filter::Token => matches!(group.state.kind, crate::object::ObjectKind::Token(_)),
         Filter::Commander => !group.state.commander_ids().is_empty(),

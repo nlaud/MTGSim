@@ -2853,6 +2853,10 @@ impl Game {
                 TargetController::You => snapshot.state.controller.0 == source_controller,
                 TargetController::Opponent => snapshot.state.controller.0 != source_controller,
             },
+            Filter::Owner(tc) => match tc {
+                TargetController::You => snapshot.state.owner.0 == source_controller,
+                TargetController::Opponent => snapshot.state.owner.0 != source_controller,
+            },
             Filter::And(parts) => parts
                 .iter()
                 .all(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),

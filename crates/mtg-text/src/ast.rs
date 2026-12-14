@@ -94,6 +94,7 @@ pub enum ActionQualifier {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QualifierAst {
     YouControl,
+    YouOwn,
     AnOpponentControls,
     YouDontControl,
     OfAnOpponentsChoice,

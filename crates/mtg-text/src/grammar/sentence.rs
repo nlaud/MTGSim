@@ -2,7 +2,7 @@ use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::cost::parse_costs;
 use crate::grammar::effect::{
-    parse_restrictions, parse_sentence, parse_sentences, skip_regeneration_rider,
+    parse_restrictions, parse_sentence, parse_sentences, skip_unmodeled_regeneration_rider,
 };
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::static_ability::parse_static_line;
@@ -493,7 +493,7 @@ pub fn parse_line(
                 restrictions.extend(restrs);
                 continue;
             }
-            if skip_regeneration_rider(stream) {
+            if skip_unmodeled_regeneration_rider(stream) {
                 continue;
             }
             let prev_pos = stream.checkpoint();

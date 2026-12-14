@@ -157,7 +157,7 @@ fn parse_copy_exceptions_body(
         stream.restore(cp_enters);
         let cp_is = stream.checkpoint();
         if stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")) {
-            if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+            if let Some(Token::BasePt(p, t)) = stream.peek_token().cloned() {
                 stream.next();
                 return Ok(vec![ContinuousModificationAst::SetPt {
                     power: ValueAst::Fixed(p as i64),

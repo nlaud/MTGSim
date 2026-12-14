@@ -1,3 +1,24 @@
+pub const SELF_PLACEHOLDER: &str = "~";
+pub const GRANTER_PLACEHOLDER: &str = "~granter";
+
+const SHORTENED_NAME_STOPWORDS: &[&str] = &[
+    "the", "and", "for", "you", "all", "any", "one", "two", "its",
+];
+
+fn shortened_legend_name(trimmed_name: &str) -> Option<&str> {
+    let (first, _) = trimmed_name.split_once(',')?;
+    let first_trimmed = first.trim();
+    if first_trimmed.len() >= 3
+        && !SHORTENED_NAME_STOPWORDS
+            .iter()
+            .any(|stop| first_trimmed.eq_ignore_ascii_case(stop))
+    {
+        Some(first_trimmed)
+    } else {
+        None
+    }
+}
+
 pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     let mut normalized = String::with_capacity(text.len());
 
@@ -24,23 +45,21 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
     let trimmed_name = card_name.trim();
     if !trimmed_name.is_empty() {
         card_phrases.push(trimmed_name.to_string());
-        if let Some((first, _)) = trimmed_name.split_once(',') {
-            let first_trimmed = first.trim();
-            if first_trimmed.len() >= 3
-                && !matches!(
-                    first_trimmed.to_ascii_lowercase().as_str(),
-                    "the" | "and" | "for" | "you" | "all" | "any" | "one" | "two" | "its"
-                )
-            {
-                card_phrases.push(first_trimmed.to_string());
-            }
+        if let Some(shortened) = shortened_legend_name(trimmed_name) {
+            card_phrases.push(shortened.to_string());
         }
     }
     card_phrases.sort_by_key(|b| std::cmp::Reverse(b.len()));
 
     for phrase in card_phrases {
         let shortened = phrase != trimmed_name;
-        result = replace_case_insensitive_quoted(&result, &phrase, "~", "~granter", shortened);
+        result = replace_case_insensitive_quoted(
+            &result,
+            &phrase,
+            SELF_PLACEHOLDER,
+            GRANTER_PLACEHOLDER,
+            shortened,
+        );
     }
 
     let mut this_phrases = vec![
