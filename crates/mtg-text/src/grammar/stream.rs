@@ -5,7 +5,6 @@ pub struct TokenStream<'a> {
     tokens: &'a [SpannedToken],
     pos: usize,
     source: &'a str,
-    pub may_allowed: bool,
 }
 
 impl<'a> TokenStream<'a> {
@@ -14,7 +13,6 @@ impl<'a> TokenStream<'a> {
             tokens,
             pos: 0,
             source,
-            may_allowed: false,
         }
     }
 

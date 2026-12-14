@@ -978,7 +978,7 @@ pub fn parse_single_face(
         }
     }
 
-    let _x_guard = lower::enter_card(parsed_cost.as_ref().is_some_and(|c| c.x > 0));
+    let scope = lower::LowerScope::for_card(parsed_cost.as_ref().is_some_and(|c| c.x > 0));
 
     if let Some(text) = oracle_text {
         let normalized = normalize_oracle_text(text, name).replace(
@@ -1065,7 +1065,7 @@ Any player may pay",
                     return Err(ParseError::Unparsed(line.to_string()));
                 };
                 for a in ast.flatten() {
-                    match lower::lower_ability(&a, &mut additional_costs)? {
+                    match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
                         Ability::Triggered(mut t) => {
                             let not_solved = mtg_ir::trigger::Condition::Not(Box::new(
                                 mtg_ir::trigger::Condition::Solved,
@@ -1108,7 +1108,7 @@ Any player may pay",
                         };
                         let mut done = false;
                         for a in ast.flatten() {
-                            match lower::lower_ability(&a, &mut additional_costs)? {
+                            match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
                                 Ability::Activated {
                                     costs,
                                     is_mana_ability,
@@ -1148,7 +1148,7 @@ Any player may pay",
                 };
                 let mut done = false;
                 for a in ast.flatten() {
-                    match lower::lower_ability(&a, &mut additional_costs)? {
+                    match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
                         Ability::Activated {
                             costs,
                             is_mana_ability,
@@ -1242,7 +1242,7 @@ Any player may pay",
                         };
                         let mut done = false;
                         for a in ast.flatten() {
-                            match lower::lower_ability(&a, &mut additional_costs)? {
+                            match lower::lower_ability_in(&a, scope, &mut additional_costs)? {
                                 Ability::Triggered(mut t) if !done => {
                                     t.effects = vec![modal.clone()];
                                     abilities.push(Ability::Triggered(t));
@@ -1269,7 +1269,7 @@ Any player may pay",
                     return Err(ParseError::Unparsed(line.to_string()));
                 };
                 for a in ast.flatten() {
-                    let mut ability = lower::lower_ability(&a, &mut additional_costs)?;
+                    let mut ability = lower::lower_ability_in(&a, scope, &mut additional_costs)?;
                     if let Ability::Triggered(t) = &mut ability
                         && let mtg_ir::trigger::Trigger::Event {
                             event: mtg_ir::trigger::EventPattern::RollsToVisit { lit: l, .. },
@@ -1294,7 +1294,7 @@ Any player may pay",
                 };
                 for a in ast.flatten() {
                     let Ability::Activated { costs, .. } =
-                        lower::lower_ability(&a, &mut additional_costs)?
+                        lower::lower_ability_in(&a, scope, &mut additional_costs)?
                     else {
                         return Err(ParseError::Unparsed(line.to_string()));
                     };
@@ -1362,7 +1362,7 @@ Any player may pay",
                     return Err(ParseError::Unparsed(line.to_string()));
                 };
                 for a in ast.flatten() {
-                    abilities.push(lower::lower_ability(&a, &mut additional_costs)?);
+                    abilities.push(lower::lower_ability_in(&a, scope, &mut additional_costs)?);
                 }
                 continue;
             }
@@ -1398,7 +1398,7 @@ Any player may pay",
                         let filter = lower::lower_filter(&np)?;
                         enchant_filter = Some(filter);
                     } else {
-                        let ab = lower::lower_ability(&a, &mut additional_costs)?;
+                        let ab = lower::lower_ability_in(&a, scope, &mut additional_costs)?;
                         if let Ability::Keyword(kw) = ab
                             && !keywords.contains(&kw)
                         {

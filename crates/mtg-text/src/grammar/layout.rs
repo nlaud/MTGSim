@@ -41,16 +41,15 @@ pub(crate) fn parse_saga_chapters(
         let abilities: Vec<AbilityAst> = chapters
             .into_iter()
             .map(|ch| {
-                AbilityAst::Triggered(TriggeredAbilityAst {
-                    trigger: TriggerAst::When(EventPatternAst::SagaChapter {
+                AbilityAst::Triggered(TriggeredAbilityAst::mandatory(
+                    TriggerAst::When(EventPatternAst::SagaChapter {
                         saga: NounPhraseAst::self_ref(),
                         chapter: Some(ch),
                     }),
-                    intervening_if: None,
-                    limit: None,
-                    optional: false,
-                    effects: sentences.clone(),
-                })
+                    sentences.clone(),
+                    None,
+                    None,
+                ))
             })
             .collect();
         if abilities.len() == 1 {

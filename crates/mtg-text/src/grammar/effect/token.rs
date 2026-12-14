@@ -219,14 +219,8 @@ pub(crate) fn parse_create_token(
             Some(TokenDescriptor::Colorless)
         } else if let Some(ct) = parse_card_type(w_lower) {
             Some(TokenDescriptor::CardType(ct))
-        } else if let Some(st) = lookup_subtype(w_lower) {
-            Some(TokenDescriptor::Subtype(st))
-        } else if source.is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
-            && w_lower.chars().all(|c| c.is_alphabetic() || c == '-')
-        {
-            Some(TokenDescriptor::Subtype(capitalize(w_lower)))
         } else {
-            None
+            lookup_or_capitalized_subtype(w_lower, source).map(TokenDescriptor::Subtype)
         }
     }
 

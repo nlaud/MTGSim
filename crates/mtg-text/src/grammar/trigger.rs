@@ -1,7 +1,7 @@
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::condition::parse_condition;
-use crate::grammar::effect::parse_sentence;
+use crate::grammar::effect::{parse_sentence, parse_sentence_allowing_may};
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
@@ -517,8 +517,14 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         let _ = stream.match_exact_token(&Token::Comma);
     }
 
+    enum TriggerOptionality {
+        Mandatory,
+        YouMayConsumed,
+        SubjectMayPending,
+    }
+
     let cp_opt = stream.checkpoint();
-    let optional = if stream.match_word("you") && stream.match_word("may") {
+    let optionality = if stream.match_word("you") && stream.match_word("may") {
         let cp_pay = stream.checkpoint();
         let is_repeat_pay =
             stream.match_word("pay") && matches!(stream.peek_token(), Some(Token::Mana(_))) && {
@@ -531,24 +537,24 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         stream.restore(cp_pay);
         if is_repeat_pay {
             stream.restore(cp_opt);
-            false
+            TriggerOptionality::Mandatory
         } else {
-            true
+            TriggerOptionality::YouMayConsumed
         }
     } else {
         let cp_sub = stream.checkpoint();
         let (_sub, has_sub) = crate::grammar::effect::subject::try_parse_subject(stream);
         if has_sub && stream.peek_word() == Some("may") {
             stream.restore(cp_sub);
-            stream.may_allowed = true;
-            true
+            TriggerOptionality::SubjectMayPending
         } else {
             stream.restore(cp_opt);
-            false
+            TriggerOptionality::Mandatory
         }
     };
 
-    let mut sentences = Vec::new();
+    let mut mandatory_sentences = Vec::new();
+    let mut optional_sentence: Option<SentenceAst> = None;
     let mut limit = None;
 
     while stream.has_more() {
@@ -604,31 +610,50 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         stream.restore(cp_cant);
 
         let prev = stream.checkpoint();
-        let sentence = parse_sentence(stream)?;
-        stream.may_allowed = false;
+        let sentence = match optionality {
+            TriggerOptionality::Mandatory => {
+                let s = parse_sentence(stream)?;
+                if stream.pos() == prev {
+                    break;
+                }
+                mandatory_sentences.push(s);
+                continue;
+            }
+            TriggerOptionality::YouMayConsumed | TriggerOptionality::SubjectMayPending => {
+                if optional_sentence.is_some() {
+                    return Err(ParseError::Unparsed(
+                        "\"may\" over several sentences".to_string(),
+                    ));
+                }
+                if matches!(optionality, TriggerOptionality::SubjectMayPending) {
+                    parse_sentence_allowing_may(stream)?
+                } else {
+                    parse_sentence(stream)?
+                }
+            }
+        };
         if stream.pos() == prev {
             break;
         }
-        sentences.push(sentence);
-    }
-    stream.may_allowed = false;
-
-    if sentences.is_empty() {
-        return Err(ParseError::Unparsed(stream.remaining_span()));
-    }
-    if optional && sentences.len() > 1 {
-        return Err(ParseError::Unparsed(
-            "\"may\" over several sentences".to_string(),
-        ));
+        optional_sentence = Some(sentence);
     }
 
-    Ok(Some(AbilityAst::Triggered(TriggeredAbilityAst {
-        trigger,
-        effects: sentences,
-        optional,
-        intervening_if,
-        limit,
-    })))
+    let ability = match optionality {
+        TriggerOptionality::Mandatory => {
+            if mandatory_sentences.is_empty() {
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            }
+            TriggeredAbilityAst::mandatory(trigger, mandatory_sentences, intervening_if, limit)
+        }
+        TriggerOptionality::YouMayConsumed | TriggerOptionality::SubjectMayPending => {
+            let Some(sentence) = optional_sentence else {
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            };
+            TriggeredAbilityAst::optional(trigger, sentence, intervening_if, limit)
+        }
+    };
+
+    Ok(Some(AbilityAst::Triggered(ability)))
 }
 
 fn parse_whenever_body(
