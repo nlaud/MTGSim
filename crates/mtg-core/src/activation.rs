@@ -300,8 +300,10 @@ impl Game {
                 Cost::PayPlayerCounters { kind, count } => {
                     self.pay_player_counters_cost(seat, kind, &count)?;
                 }
-                Cost::DiscardCard(_)
-                | Cost::Kicker(_)
+                Cost::DiscardCard(count) => {
+                    self.pay_discard_cost(seat, &count)?;
+                }
+                Cost::Kicker(_)
                 | Cost::Flashback(_)
                 | Cost::Morph(_)
                 | Cost::Mutate(_)

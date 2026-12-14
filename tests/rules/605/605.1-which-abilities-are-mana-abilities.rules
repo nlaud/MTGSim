@@ -9,6 +9,8 @@ card "Test Cub" {R} Creature - Bear 1/1: Vigilance
 card "Test Hill" Land - Mountain
 card "Test Thorn" {1} Artifact: {T}: Add {R}. You lose 1 life.
 card "Test Lens" {1} Artifact: {T}: Add {C}. ~ deals 1 damage to target player.
+card "Test Pyre" {2} Artifact: Discard a card: Add {R}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
 
 test "a timing restriction does not move a mana ability onto the stack"
     given seat 1 battlefield: Test Cave x1
@@ -64,3 +66,14 @@ test "paying automatically picks the mana ability that makes the right color"
     and all pass
     then seat 1 battlefield has Test Cub
     and Test Ford is tapped
+
+test "a mana ability that costs a card discards the card the player picks"
+    given seat 1 battlefield: Test Pyre x1
+    and seat 1 hand: Test Bear x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pyre
+    and seat 1 discards Test Cub
+    then the stack is empty
+    and seat 1 has 1 red mana
+    and seat 1 graveyard has Test Cub
+    and seat 1 hand has Test Bear x1

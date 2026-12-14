@@ -2112,7 +2112,11 @@ impl Game {
         Ok(CostChoice::Asked)
     }
 
-    fn pay_discard_cost(&mut self, seat: usize, count: &Value) -> Result<(), DecisionError> {
+    pub(crate) fn pay_discard_cost(
+        &mut self,
+        seat: usize,
+        count: &Value,
+    ) -> Result<(), DecisionError> {
         let chosen = match self.activation_discard.take() {
             Some(chosen) => chosen,
             None => {
