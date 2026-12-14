@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, ContinuousEffectRecord, FormatConfig, Game, GroupId, ObjectState, PlayerId,
-    Qty, SimpleCatalog,
+    CardDef, CardType, ContinuousEffectRecord, EffectFilter, FormatConfig, Game, GroupId,
+    ObjectState, PlayerId, Qty, SimpleCatalog,
 };
 use mtg_ir::CardFace;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
@@ -113,7 +113,7 @@ fn test_counter_moves_and_invalidates_cache_on_all_relevant_changes() {
             power: 2,
             toughness: 2,
         },
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
     assert!(game.characteristics_generation > gen1);
@@ -189,7 +189,7 @@ fn test_random_actions_cached_equals_freshly_computed() {
                         power: 1,
                         toughness: 0,
                     },
-                    filter: Some(Filter::SelfRef),
+                    filter: EffectFilter::Matching(Filter::SelfRef),
                     condition: None,
                 });
             }

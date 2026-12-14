@@ -218,10 +218,13 @@ impl Game {
             {
                 continue;
             }
-            if let Some(filter) = &rec.filter
-                && !self.state_matches_filter(&spell, filter, seat)
-            {
-                continue;
+            match &rec.filter {
+                crate::continuous::EffectFilter::Matching(filter) => {
+                    if !self.state_matches_filter(&spell, filter, seat) {
+                        continue;
+                    }
+                }
+                crate::continuous::EffectFilter::AppliedObjects => continue,
             }
             match &rec.modification {
                 ContinuousModification::CostIncrease(mc) => {

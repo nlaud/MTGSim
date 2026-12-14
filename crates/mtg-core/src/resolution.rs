@@ -1,4 +1,4 @@
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::decision::DecisionRequest;
 use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
@@ -804,7 +804,7 @@ impl Game {
                             controller,
                             duration: EffectDuration::UntilSourceLeaves,
                             modification,
-                            filter: None,
+                            filter: EffectFilter::AppliedObjects,
                             condition: None,
                         });
                         let _ = self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
@@ -1314,7 +1314,7 @@ impl Game {
                             power: power_mod.saturating_mul(times),
                             toughness: toughness_mod.saturating_mul(times),
                         },
-                        filter: None,
+                        filter: EffectFilter::AppliedObjects,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
@@ -1330,7 +1330,7 @@ impl Game {
                         controller,
                         duration: EffectDuration::UntilEndOfTurn,
                         modification: ContinuousModification::AddKeyword(*kw),
-                        filter: None,
+                        filter: EffectFilter::AppliedObjects,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
@@ -1376,7 +1376,7 @@ impl Game {
                         controller,
                         duration: *duration,
                         modification: mod_to_apply,
-                        filter: None,
+                        filter: EffectFilter::AppliedObjects,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
@@ -1546,7 +1546,7 @@ impl Game {
                     modification: ContinuousModification::AddAbility(Box::new(
                         mtg_ir::Ability::Triggered(*ability.clone()),
                     )),
-                    filter: None,
+                    filter: EffectFilter::AppliedObjects,
                     condition: None,
                 });
                 for (gid, qty, _) in &affected {
@@ -1856,7 +1856,7 @@ impl Game {
                                 from: from.clone(),
                                 to: to.clone(),
                             },
-                            filter: None,
+                            filter: EffectFilter::AppliedObjects,
                             condition: None,
                         });
                         for (gid, qty, _) in &groups {
@@ -1917,7 +1917,7 @@ impl Game {
                             modification: ContinuousModification::ReplaceRulesText(
                                 texts[1 - i].clone(),
                             ),
-                            filter: None,
+                            filter: EffectFilter::AppliedObjects,
                             condition: None,
                         });
                         let _ = self.modify_battlefield_state(*gid, qty, |state| {
@@ -1937,7 +1937,7 @@ impl Game {
                     controller,
                     duration: EffectDuration::UntilEndOfTurn,
                     modification: ContinuousModification::CostReduction(reduction.clone()),
-                    filter: Some(Filter::ControlledByPlayer(controller)),
+                    filter: EffectFilter::Matching(Filter::ControlledByPlayer(controller)),
                     condition: None,
                 });
                 self.next_spell_effects.push((controller, id));

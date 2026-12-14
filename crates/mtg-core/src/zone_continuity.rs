@@ -1,4 +1,4 @@
-use crate::continuous::{ContinuousEffectRecord, EffectId};
+use crate::continuous::{ContinuousEffectRecord, EffectFilter, EffectId};
 use crate::game::Game;
 use crate::object::{GroupId, ObjectState, TargetChoice};
 use crate::qty::Qty;
@@ -63,7 +63,7 @@ impl Game {
             controller,
             duration: LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT,
             modification,
-            filter: None,
+            filter: EffectFilter::AppliedObjects,
             condition: None,
         });
         if let Some(run) = self.stack.find_mut(spell) {

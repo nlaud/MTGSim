@@ -1,6 +1,6 @@
 use crate::catalog::CardCatalog;
 use crate::continuous::{
-    ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep,
+    ComputedCharacteristics, ContinuousEffectRecord, EffectFilter, EffectId, LayerTraceStep,
 };
 use crate::object::{Group, GroupId};
 use mtg_ir::ability::Ability;
@@ -64,7 +64,7 @@ impl LayerRecord {
                 controller,
                 duration: EffectDuration::WhileSourceOnBattlefield,
                 modification,
-                filter: Some(filter),
+                filter: EffectFilter::Matching(filter),
                 condition,
             },
             origin,
@@ -526,7 +526,7 @@ pub fn compute_characteristics(
 
 fn is_characteristic_defining(record: &LayerRecord) -> bool {
     record.origin == RecordOrigin::StaticAbility
-        && matches!(record.rec.filter, Some(Filter::SelfRef))
+        && matches!(record.rec.filter, EffectFilter::Matching(Filter::SelfRef))
         && matches!(
             record.rec.modification,
             ContinuousModification::AddAllCreatureTypes | ContinuousModification::SetColors(_)
@@ -854,7 +854,7 @@ fn changes_what_it_applies_to(
     battlefield: &[Group],
 ) -> bool {
     let (a, b) = (&a.rec, &b.rec);
-    let Some(ref b_filter) = b.filter else {
+    let EffectFilter::Matching(ref b_filter) = b.filter else {
         return false;
     };
     if !could_change_filter_match(&a.modification, b_filter) {
@@ -1391,25 +1391,26 @@ fn record_filter_matches(
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
 ) -> bool {
-    if let Some(ref filter) = rec.filter {
-        if let Some(chars) = current_chars.get(&group.id) {
-            let src_key = current_chars
-                .get(&source.group())
-                .and_then(|s| s.name_key());
-            chars_match_filter(
-                chars,
-                group,
-                filter,
-                source,
-                src_key.as_deref(),
-                rec.controller,
-                battlefield,
-            )
-        } else {
-            false
+    match &rec.filter {
+        EffectFilter::Matching(filter) => {
+            if let Some(chars) = current_chars.get(&group.id) {
+                let src_key = current_chars
+                    .get(&source.group())
+                    .and_then(|s| s.name_key());
+                chars_match_filter(
+                    chars,
+                    group,
+                    filter,
+                    source,
+                    src_key.as_deref(),
+                    rec.controller,
+                    battlefield,
+                )
+            } else {
+                false
+            }
         }
-    } else {
-        group.state.applied_effects.contains(&rec.id)
+        EffectFilter::AppliedObjects => group.state.applied_effects.contains(&rec.id),
     }
 }
 

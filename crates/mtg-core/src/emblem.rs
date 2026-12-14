@@ -1,4 +1,4 @@
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState, PlayerId};
 use crate::resolution::{ResolutionContext, StepResult};
@@ -60,7 +60,7 @@ impl Game {
                     controller: seat,
                     duration: EffectDuration::Indefinite,
                     modification,
-                    filter: Some(sa.filter.clone()),
+                    filter: EffectFilter::Matching(sa.filter.clone()),
                     condition: sa.condition.clone(),
                 });
             }

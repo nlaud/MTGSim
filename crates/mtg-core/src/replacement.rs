@@ -1,6 +1,6 @@
 use crate::catalog::TokenDef;
 use crate::combat::CombatMove;
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::decision::DecisionRequest;
 use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
@@ -2224,7 +2224,7 @@ impl Game {
                 values: Box::new(copiable),
                 exceptions,
             },
-            filter: None,
+            filter: EffectFilter::AppliedObjects,
             condition: None,
         });
         if let Some(art) = art {

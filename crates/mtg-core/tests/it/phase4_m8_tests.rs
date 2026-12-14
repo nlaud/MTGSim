@@ -406,7 +406,7 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
                 generic: 1,
                 ..Default::default()
             }),
-            filter: None,
+            filter: mtg_core::EffectFilter::Matching(Filter::ControlledByPlayer(0)),
             condition: None,
         });
     let c1 = game2.compute_spell_cost(0, &base, Some("test-spell"), 0, None);
@@ -426,7 +426,7 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
                 generic: 2,
                 ..Default::default()
             }),
-            filter: None,
+            filter: mtg_core::EffectFilter::Matching(Filter::ControlledByPlayer(0)),
             condition: None,
         });
     let c2 = game2.compute_spell_cost(0, &base, Some("test-spell"), 0, None);

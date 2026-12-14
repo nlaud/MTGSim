@@ -865,7 +865,7 @@ fn rule_205_3m_every_creature_type_matches_any_subtype_filter() {
             controller: 0,
             duration: EffectDuration::UntilEndOfTurn,
             modification: ContinuousModification::AddAllCreatureTypes,
-            filter: None,
+            filter: mtg_core::EffectFilter::AppliedObjects,
             condition: None,
         });
     game.modify_battlefield_state(bear, &Qty::ONE, |s| s.applied_effects.push(id));

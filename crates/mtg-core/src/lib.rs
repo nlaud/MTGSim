@@ -108,7 +108,8 @@ pub use combat::{
 };
 pub use commander::CommanderView;
 pub use continuous::{
-    ComputedAbility, ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep,
+    ComputedAbility, ComputedCharacteristics, ContinuousEffectRecord, EffectFilter, EffectId,
+    LayerTraceStep,
 };
 pub use decision::{
     AbilityBlock, BlockAssignment, BlockedAbility, BlockedCard, CastBlock, Decision, DecisionError,

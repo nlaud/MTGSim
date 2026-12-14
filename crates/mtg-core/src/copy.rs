@@ -1,9 +1,9 @@
 use crate::catalog::TokenDef;
-use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
+use crate::continuous::{ComputedCharacteristics, EffectFilter};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind};
-use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+use mtg_ir::continuous::ContinuousModification;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -109,7 +109,10 @@ impl Game {
             .continuous_effects
             .iter()
             .filter(|rec| rec.modification.layer() == mtg_ir::Layer::Copy)
-            .filter(|rec| rec.filter.is_none() && group.state.applied_effects.contains(&rec.id))
+            .filter(|rec| {
+                matches!(rec.filter, EffectFilter::AppliedObjects)
+                    && group.state.applied_effects.contains(&rec.id)
+            })
             .max_by_key(|rec| rec.timestamp)
             .map(|rec| {
                 let art = self.copy_art.iter().find(|(id, _)| *id == rec.id);
@@ -188,25 +191,42 @@ impl Game {
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
         let group = self.battlefield.find(group_id)?;
         let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
-        let mut effects: Vec<ContinuousEffectRecord> = self
+        struct CopyStep {
+            timestamp: u64,
+            source: GroupId,
+            controller: usize,
+            modification: ContinuousModification,
+            filter: Option<mtg_ir::Filter>,
+        }
+        let mut effects: Vec<CopyStep> = self
             .continuous_effects
             .iter()
             .filter(|rec| rec.modification.layer() == mtg_ir::Layer::Copy)
-            .filter(|rec| rec.filter.is_some() || group.state.applied_effects.contains(&rec.id))
-            .cloned()
+            .filter(|rec| match &rec.filter {
+                EffectFilter::Matching(_) => true,
+                EffectFilter::AppliedObjects => group.state.applied_effects.contains(&rec.id),
+            })
+            .map(|rec| CopyStep {
+                timestamp: rec.timestamp,
+                source: rec.source,
+                controller: rec.controller,
+                modification: rec.modification.clone(),
+                filter: match &rec.filter {
+                    EffectFilter::Matching(f) => Some(f.clone()),
+                    EffectFilter::AppliedObjects => None,
+                },
+            })
             .collect();
-        effects.extend(self.static_copy_sources(group).map(|(source, copy)| {
-            ContinuousEffectRecord {
-                id: EffectId(0),
-                timestamp: source.state.timestamp.0,
-                source: source.id,
-                controller: self.effective_controller(source),
-                duration: EffectDuration::WhileSourceOnBattlefield,
-                modification: copy.modification(),
-                filter: None,
-                condition: None,
-            }
-        }));
+        effects.extend(
+            self.static_copy_sources(group)
+                .map(|(source, copy)| CopyStep {
+                    timestamp: source.state.timestamp.0,
+                    source: source.id,
+                    controller: self.effective_controller(source),
+                    modification: copy.modification(),
+                    filter: None,
+                }),
+        );
         if group.state.face_down {
             effects.retain(|rec| !matches!(rec.modification, ContinuousModification::Copy { .. }));
         }

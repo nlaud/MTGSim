@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, ContinuousEffectRecord, FormatConfig, Game, ObjectState, PlayerId, Qty,
-    SimpleCatalog, Step,
+    CardDef, CardType, ContinuousEffectRecord, EffectFilter, FormatConfig, Game, ObjectState,
+    PlayerId, Qty, SimpleCatalog, Step,
 };
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::filter::{Filter, TargetController};
@@ -196,7 +196,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
             power: Value::Fixed(Qty::from(3)),
             toughness: Value::Fixed(Qty::from(3)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -215,7 +215,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
             power: Value::Fixed(Qty::from(4)),
             toughness: Value::Fixed(Qty::from(4)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -234,7 +234,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
             power: 2,
             toughness: 1,
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -254,7 +254,7 @@ fn test_layer_7_sublayers_cda_set_modify_counters_switch() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::SwitchPt,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -285,7 +285,7 @@ fn test_same_layer_timestamp_order() {
             power: Value::Fixed(Qty::from(4)),
             toughness: Value::Fixed(Qty::from(4)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -300,7 +300,7 @@ fn test_same_layer_timestamp_order() {
             power: Value::Fixed(Qty::from(5)),
             toughness: Value::Fixed(Qty::from(5)),
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -337,7 +337,7 @@ fn test_layer_6_ability_removal_lose_all_abilities() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::LoseAllAbilities,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -481,7 +481,7 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::CantAttack,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -497,7 +497,7 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::CantBlock,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -509,7 +509,7 @@ fn test_cant_attack_cant_block_cant_be_blocked() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::CantBeBlocked,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -539,7 +539,7 @@ fn test_cleanup_step_expires_until_end_of_turn() {
             power: 3,
             toughness: 3,
         },
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     let group = game.battlefield.find_mut(gid).unwrap();
@@ -583,7 +583,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
             power: 1,
             toughness: 1,
         },
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
 
@@ -595,7 +595,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
     let anim_pt_id = game.gen_effect_id();
@@ -609,7 +609,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
             power: Value::Fixed(Qty::from(1)),
             toughness: Value::Fixed(Qty::from(1)),
         },
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
 
@@ -637,7 +637,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Enchantment),
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
 
@@ -649,7 +649,7 @@ fn test_rule_613_8a_type_change_and_anthem_dependency() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
 
@@ -720,7 +720,7 @@ fn test_rule_613_8b_dependency_loop_resolved_by_timestamp() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::HasType(CardType::Artifact)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Artifact)),
         condition: None,
     });
 
@@ -732,7 +732,7 @@ fn test_rule_613_8b_dependency_loop_resolved_by_timestamp() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::AddType(CardType::Artifact),
-        filter: Some(Filter::HasType(CardType::Creature)),
+        filter: EffectFilter::Matching(Filter::HasType(CardType::Creature)),
         condition: None,
     });
 
@@ -765,7 +765,7 @@ fn test_rule_613_4c_and_613_4d_switch_after_modify() {
             power: 2,
             toughness: 0,
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -777,7 +777,7 @@ fn test_rule_613_4c_and_613_4d_switch_after_modify() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::SwitchPt,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -810,7 +810,7 @@ fn test_rule_613_layer_trace_order() {
             power: 2,
             toughness: 0,
         },
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 
@@ -822,7 +822,7 @@ fn test_rule_613_layer_trace_order() {
         controller: 0,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::SwitchPt,
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     });
 

@@ -1,8 +1,8 @@
 use mtg_core::{
     AttackDeclaration, AttackTarget, CardDef, CardType, ContinuousEffectRecord, Decision,
-    DecisionError, DecisionRequest, EffectId, FormatConfig, FreeMulligan, Game, Group, ObjectKind,
-    ObjectState, PendingEvent, PlayerId, Qty, SimpleCatalog, Step, ZoneId, check_game_invariants,
-    generate_legal_decision,
+    DecisionError, DecisionRequest, EffectFilter, EffectId, FormatConfig, FreeMulligan, Game,
+    Group, ObjectKind, ObjectState, PendingEvent, PlayerId, Qty, SimpleCatalog, Step, ZoneId,
+    check_game_invariants, generate_legal_decision,
 };
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::Effect;
@@ -493,7 +493,7 @@ fn rule_800_4a_control_effects_end() {
         controller: 2,
         duration: EffectDuration::Indefinite,
         modification: ContinuousModification::ChangeController(2),
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     if let Some(g) = game.battlefield.find_mut(bear_id) {
@@ -631,7 +631,7 @@ fn rule_800_4c_control_effect_ends_after_default_controller_left_exiles_object()
         controller: 0,
         duration: EffectDuration::UntilEndOfTurn,
         modification: ContinuousModification::ChangeController(0),
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     if let Some(g) = game.battlefield.find_mut(bear_id) {
@@ -801,7 +801,7 @@ fn rule_800_4k_and_800_4m_turn_skipped_and_until_next_turn_expires() {
         controller: 1,
         duration: EffectDuration::UntilYourNextTurn,
         modification: ContinuousModification::CantAttack,
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
 

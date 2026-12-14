@@ -510,8 +510,8 @@ fn test_copy_creature_k_times_makes_one_counted_pile() {
 
 #[test]
 fn test_copy_shows_art_of_latest_copy_effect() {
-    use mtg_core::ContinuousEffectRecord;
     use mtg_core::copy::ArtSource;
+    use mtg_core::{ContinuousEffectRecord, EffectFilter};
 
     let creature = |id: &str, name: &str| {
         CardDef::from_face(
@@ -625,7 +625,7 @@ fn test_copy_shows_art_of_latest_copy_effect() {
             values: Box::new(values),
             exceptions: Vec::new(),
         },
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     game.copy_art.push((effect_id, card("test-bear")));
@@ -654,7 +654,7 @@ fn test_copy_shows_art_of_latest_copy_effect() {
             values: Box::new(game.copiable_values_of(bear).expect("bear values")),
             exceptions: Vec::new(),
         },
-        filter: None,
+        filter: EffectFilter::AppliedObjects,
         condition: None,
     });
     game.modify_battlefield_state(mimic, &Qty::ONE, |s| s.face_down = true);

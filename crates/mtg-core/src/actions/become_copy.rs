@@ -1,4 +1,4 @@
-use crate::continuous::ContinuousEffectRecord;
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::game::Game;
 use crate::object::TargetChoice;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -64,7 +64,7 @@ impl Game {
                 values: Box::new(copiable),
                 exceptions: Vec::new(),
             },
-            filter: None,
+            filter: EffectFilter::AppliedObjects,
             condition: None,
         });
         if let Some(art) = art {

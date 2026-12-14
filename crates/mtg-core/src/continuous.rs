@@ -18,6 +18,14 @@ pub struct EffectId(pub u64);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
+pub enum EffectFilter {
+    Matching(Filter),
+    AppliedObjects,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
 pub struct ContinuousEffectRecord {
     pub id: EffectId,
     pub timestamp: u64,
@@ -25,7 +33,7 @@ pub struct ContinuousEffectRecord {
     pub controller: usize,
     pub duration: EffectDuration,
     pub modification: ContinuousModification,
-    pub filter: Option<Filter>,
+    pub filter: EffectFilter,
     pub condition: Option<Condition>,
 }
 

@@ -131,7 +131,7 @@ fn test_characteristic_caching_speedup_10000_groups_20_effects() {
                 power: 1,
                 toughness: 1,
             },
-            filter: Some(Filter::HasType(CardType::Creature)),
+            filter: mtg_core::EffectFilter::Matching(Filter::HasType(CardType::Creature)),
             condition: None,
             duration: EffectDuration::UntilEndOfTurn,
             timestamp: i + 1,

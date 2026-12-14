@@ -1,7 +1,7 @@
 use mtg_core::combat::{AttackDeclaration, AttackTarget};
 use mtg_core::{
-    CardDef, CardType, ContinuousEffectRecord, FormatConfig, Game, ObjectState, PendingEvent,
-    Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
+    CardDef, CardType, ContinuousEffectRecord, EffectFilter, FormatConfig, Game, ObjectState,
+    PendingEvent, Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
 };
 use mtg_ir::card_face::CardFace;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
@@ -338,7 +338,7 @@ fn test_vehicle_crew_and_combat() {
         controller: 0,
         duration: EffectDuration::UntilEndOfTurn,
         modification: ContinuousModification::AddType(CardType::Creature),
-        filter: Some(Filter::SelfRef),
+        filter: EffectFilter::Matching(Filter::SelfRef),
         condition: None,
     };
     game.continuous_effects.push(rec);

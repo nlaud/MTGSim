@@ -80,7 +80,7 @@ fn setup_mid_game() -> Game {
                 power: 1,
                 toughness: 1,
             },
-            filter: Some(Filter::HasType(CardType::Creature)),
+            filter: mtg_core::EffectFilter::Matching(Filter::HasType(CardType::Creature)),
             condition: None,
             duration: EffectDuration::UntilEndOfTurn,
             timestamp: i + 1,

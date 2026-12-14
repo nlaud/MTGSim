@@ -338,7 +338,7 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
             controller: 0,
             duration: EffectDuration::UntilEndOfTurn,
             modification: ContinuousModification::ChangeController(0),
-            filter: None,
+            filter: mtg_core::EffectFilter::AppliedObjects,
             condition: None,
         });
     game.modify_battlefield_state(bear_id, &Qty::ONE, |s| s.applied_effects.push(eff_id));
