@@ -88,6 +88,8 @@ export const CARD = {
   rager: 605,
   room: 606,
   scrapper: 607,
+  wayrock: 608,
+  mending: 609,
   trainee: 501,
   pennant: 502,
   epic: 503,

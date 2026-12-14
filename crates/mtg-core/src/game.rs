@@ -279,6 +279,8 @@ pub struct CharacteristicsCache {
     pub battlefield_len: usize,
     pub effects_len: usize,
     pub life: Vec<i64>,
+    pub zone_statics: Vec<GroupId>,
+    pub zone_fingerprint: u64,
     pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
 }
 
@@ -996,6 +998,31 @@ impl Game {
             && self.life_matches(&cache.life)
     }
 
+    fn zone_statics_are_current(&self) -> bool {
+        let fingerprint = self.zone_fingerprint();
+        let Ok(cache) = self.characteristics_cache.try_borrow() else {
+            return false;
+        };
+        if cache.zone_fingerprint == fingerprint {
+            return true;
+        }
+        let same = cache.zone_statics == self.zone_static_sources();
+        drop(cache);
+        if same && let Ok(mut cache) = self.characteristics_cache.try_borrow_mut() {
+            cache.zone_fingerprint = fingerprint;
+        }
+        same
+    }
+
+    fn zone_fingerprint(&self) -> u64 {
+        self.players
+            .iter()
+            .flat_map(|p| p.hand.groups.iter().chain(p.graveyard.iter_top_to_bottom()))
+            .fold(0xcbf2_9ce4_8422_2325, |hash, group| {
+                (hash ^ group.id.0).wrapping_mul(0x0100_0000_01b3)
+            })
+    }
+
     pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
         self.with_characteristics(group, ComputedCharacteristics::clone)
     }
@@ -1006,7 +1033,8 @@ impl Game {
         read: impl FnOnce(&ComputedCharacteristics) -> R,
     ) -> R {
         if self.battlefield.groups.iter().any(|g| g.id == group.id) {
-            if let Ok(cache) = self.characteristics_cache.try_borrow()
+            if self.zone_statics_are_current()
+                && let Ok(cache) = self.characteristics_cache.try_borrow()
                 && self.cache_is_current(&cache)
                 && let Some(cached) = cache.entries.get(&group.id)
             {
@@ -1022,9 +1050,15 @@ impl Game {
                     })
                 })
                 .collect();
+            let zone_statics = self.zone_static_records();
+            let effects: std::borrow::Cow<[ContinuousEffectRecord]> = if zone_statics.is_empty() {
+                std::borrow::Cow::Borrowed(&self.continuous_effects)
+            } else {
+                std::borrow::Cow::Owned([self.continuous_effects.clone(), zone_statics].concat())
+            };
             let all = crate::layers::compute_battlefield_characteristics_seeing_graveyard_tops(
                 &self.battlefield.groups,
-                &self.continuous_effects,
+                &effects,
                 self.catalog.as_ref(),
                 &tops,
                 &self.player_facts(),
@@ -1038,6 +1072,8 @@ impl Game {
                 cache_mut.battlefield_len = self.battlefield.groups.len();
                 cache_mut.effects_len = self.continuous_effects.len();
                 cache_mut.life = self.life_totals();
+                cache_mut.zone_statics = self.zone_static_sources();
+                cache_mut.zone_fingerprint = self.zone_fingerprint();
                 cache_mut.entries = all;
             }
 

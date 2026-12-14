@@ -729,6 +729,11 @@ pub fn lower_condition(
         ConditionAst::SourceNotInZones(zones) => {
             Ok(mtg_ir::trigger::Condition::SourceNotInZones(zones.clone()))
         }
+        ConditionAst::All(parts) => parts
+            .iter()
+            .map(|part| lower_condition(part, ctx))
+            .collect::<Result<_, _>>()
+            .map(mtg_ir::trigger::Condition::All),
         ConditionAst::HasCounter { counter } => Ok(mtg_ir::trigger::Condition::HasCounter {
             target: ObjRef::Source,
             counter: *counter,

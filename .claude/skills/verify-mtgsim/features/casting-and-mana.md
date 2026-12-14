@@ -16,6 +16,7 @@ Casting a spell or activating an ability, from the click to the stack: targets, 
 - A target for each opponent, and two targets from one pile.
 - Dividing damage among targets, with plus and minus on the table.
 - A refused action: the table says why and the game goes on.
+- A land with two mana abilities, one of them granted by a card in the graveyard: a click on it opens the abilities dialog, and a mana ability of two colors asks which.
 
 ## How to get to it (user POV)
 
@@ -29,8 +30,8 @@ Casting a spell or activating an ability, from the click to the stack: targets, 
 - Journey: `apps/web/verify/casting-and-mana.spec.ts`.
 - Targets: `.other-seats .who.target-legal` (a player), `.bf-tile.target-legal` (a permanent). Rules text: `getByLabel('Rules text')`. Prompt: `.pass-status`.
 - Payment: `getByRole('button', { name: 'Auto pay' })`, a land tile to click, `Cancel`.
-- Dialogs: `Modes: <card>`, `Choose X: <card>`, `Sacrifice <card>`.
-- Cards: Synthetic Flare ({R}, any target), Synthetic Charm (choose one), Synthetic Duet (choose two), Synthetic Surge (X), Synthetic Altar (sacrifice a creature).
+- Dialogs: `Modes: <card>`, `Choose X: <card>`, `Sacrifice <card>`, `Abilities: <card>` (buttons `Mana ability: <text>`), `Choose a mana color`.
+- Cards: Synthetic Flare ({R}, any target), Synthetic Charm (choose one), Synthetic Duet (choose two), Synthetic Surge (X), Synthetic Altar (sacrifice a creature), Synthetic Wayrock (in the graveyard, lands you control tap for {W} or {U}), Synthetic Mending ({W}).
 - The e2e checks: `e2e/phase3_combat_spells.spec.ts`, `e2e/phase4_costs.spec.ts`, `e2e/exile_cost.spec.ts`, `e2e/block_cost.spec.ts`, `e2e/division.spec.ts`, `e2e/pile_targets.spec.ts`, `e2e/special_actions.spec.ts`, `e2e/refusal.spec.ts`.
 
 ## Gotchas

@@ -1101,6 +1101,7 @@ pub enum ConditionAst {
     PaidAsEntered,
     SourceInZone(ZoneKind),
     SourceNotInZones(Vec<ZoneKind>),
+    All(Vec<ConditionAst>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
