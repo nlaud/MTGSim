@@ -1,4 +1,4 @@
-use mtg_core::ReplayFile;
+use mtg_core::{FormatConfig, ReplayFile};
 use mtg_replay::{PackHeader, PackWriter, ReplayMeta};
 use std::path::PathBuf;
 
@@ -29,8 +29,11 @@ fn main() {
     let out = out.expect("usage: pack_replays OUT.mtgpack [--repeat N] FILE.json...");
     let first = files.first().expect("at least one replay file");
     assert!(
-        files.iter().all(|file| file.config == first.config),
-        "every replay file must have the same format config"
+        files
+            .iter()
+            .all(|file| format_apart_from_seats(&file.config)
+                == format_apart_from_seats(&first.config)),
+        "every replay file must have the same format apart from its player count"
     );
 
     let mut deck_table: Vec<Vec<String>> = Vec::new();
@@ -87,4 +90,11 @@ fn main() {
         }
     }
     writer.finish().expect("finish pack");
+}
+
+fn format_apart_from_seats(config: &FormatConfig) -> FormatConfig {
+    FormatConfig {
+        player_count: 0,
+        ..config.clone()
+    }
 }
