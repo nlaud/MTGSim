@@ -99,6 +99,10 @@ impl GameSession {
     fn lock(&self) -> std::sync::MutexGuard<'_, Game> {
         self.game.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn notify_connected_seats(&self) {
+        let _no_seat_connected = self.updates.send(());
+    }
 }
 
 #[derive(Clone, Default)]
@@ -550,8 +554,7 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
     game.advance();
     session.lock_bots().play(&mut game);
     drop(game);
-    // No receivers just means nobody is connected.
-    let _ = session.updates.send(());
+    session.notify_connected_seats();
     Ok(())
 }
 
