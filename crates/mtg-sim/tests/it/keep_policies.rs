@@ -27,7 +27,7 @@ fn make_decks(ctx: &TestContext) -> Vec<Vec<String>> {
 fn run(ctx: &TestContext, players: usize, games: u64) -> (BatchSpec, Vec<GameRecord>) {
     let decks = make_decks(ctx);
     let catalog = catalog_for(ctx, &["synthetic-balanced", "synthetic-green"]);
-    let bot: BotFactory = Arc::new(|| Box::new(RandomBot::new()) as Box<dyn Bot>);
+    let bot: BotFactory = Arc::new(|| Ok(Box::new(RandomBot::new()) as Box<dyn Bot>));
     let entrants: Vec<Entrant> = (0..players)
         .map(|i| Entrant::new(i, bot.clone(), "random"))
         .collect();

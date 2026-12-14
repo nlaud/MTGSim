@@ -65,7 +65,8 @@ impl BotSeats {
                     BotContext::new(seat, &view, &request, &mut self.rng, &candidates, game);
                 bot.decide(&mut ctx)
             };
-            let accepted = !is_sandbox(&choice) && game.submit(choice).is_ok();
+            let accepted =
+                choice.is_some_and(|choice| !is_sandbox(&choice) && game.submit(choice).is_ok());
             if !accepted {
                 let Some(first) = candidates.into_iter().next() else {
                     return;

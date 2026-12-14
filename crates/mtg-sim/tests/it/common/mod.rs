@@ -131,8 +131,8 @@ pub fn mirror_match(
     tested: impl Fn() -> Box<dyn Bot> + Send + Sync + 'static,
     opponent: impl Fn() -> Box<dyn Bot> + Send + Sync + 'static,
 ) -> MirrorResult {
-    let tested: BotFactory = Arc::new(tested);
-    let opponent: BotFactory = Arc::new(opponent);
+    let tested: BotFactory = Arc::new(move || Ok(tested()));
+    let opponent: BotFactory = Arc::new(move || Ok(opponent()));
     let spec = BatchSpec {
         games,
         run_seed,

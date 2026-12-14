@@ -146,7 +146,7 @@ fn a_cancelled_cast_is_not_offered_again_in_the_same_step() {
         let req = game.advance();
         let Some(seat) = req.seat() else { break };
         let mut ctx = BotContext::lazy(seat, &req, &mut rng, &game);
-        let choice = bots[seat].decide(&mut ctx);
+        let choice = bots[seat].decide(&mut ctx).expect("a decision");
         if let Decision::CastSpell { group_id } = choice {
             group = Some((seat, group_id));
             break;

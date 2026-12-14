@@ -150,8 +150,10 @@ async fn run_hidden_info_determinization_check(
 
         let view = game.seat_view(seat);
         let mut ctx = BotContext::new(seat, &view, &req, &mut game_bot_rng, &candidates, &game);
-        let choice = heuristic_bots[seat].decide(&mut ctx);
-        if game.submit(choice).is_err() {
+        let accepted = heuristic_bots[seat]
+            .decide(&mut ctx)
+            .is_some_and(|choice| game.submit(choice).is_ok());
+        if !accepted {
             break;
         }
     }
@@ -260,8 +262,10 @@ async fn test_measure_search_bot_decision_time() {
 
         let view = game.seat_view(seat);
         let mut bot_ctx = BotContext::new(seat, &view, &req, &mut rng, &candidates, &game);
-        let choice = heuristic_bots[seat].decide(&mut bot_ctx);
-        if game.submit(choice).is_err() {
+        let accepted = heuristic_bots[seat]
+            .decide(&mut bot_ctx)
+            .is_some_and(|choice| game.submit(choice).is_ok());
+        if !accepted {
             break;
         }
     }

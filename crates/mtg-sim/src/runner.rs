@@ -45,6 +45,36 @@ pub struct GameRecord {
     pub decision_list: Vec<Decision>,
 }
 
+impl GameRecord {
+    fn not_started(seed: u64, options: GameOptions, error: String) -> Self {
+        let bot_names = options.bot_names.unwrap_or_default();
+        let seats = options
+            .deck_indices
+            .iter()
+            .enumerate()
+            .map(|(seat, &deck)| SeatRecord {
+                deck,
+                bot: bot_names.get(seat).cloned().unwrap_or_default(),
+                placement: 1,
+                mulligans: 0,
+                refused_decisions: 0,
+            })
+            .collect();
+        Self {
+            game: options.game_number,
+            seed,
+            seats,
+            starting_player: 0,
+            turns: 0,
+            decisions: 0,
+            capped: false,
+            bot_loops: 0,
+            engine_error: Some(error),
+            decision_list: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeatRecord {
     pub deck: usize,
@@ -160,7 +190,7 @@ pub fn play_game_with_options(
             );
             guard.enter_window(game.turn_number, game.phase, game.step);
             let choice = if only_pass {
-                Decision::PassPriority
+                Some(Decision::PassPriority)
             } else if guard.exceeds_step_limit(seat) {
                 guard.bot_loops += 1;
                 guard.fired_in_window += 1;
@@ -171,20 +201,22 @@ pub fn play_game_with_options(
                     }
                     return (Some(game), None, true);
                 }
-                guard.fallback_for_loop(&game, &req, &mut bot_rng)
+                Some(guard.fallback_for_loop(&game, &req, &mut bot_rng))
             } else {
                 let mut ctx = BotContext::lazy(seat, &req, &mut bot_rng, &game)
                     .with_excluded_casts(guard.excluded_casts(seat));
-                let decision = bots[game.deciding_seat(seat)].decide(&mut ctx);
-                guard.sanitize(seat, decision, &req)
+                bots[game.deciding_seat(seat)]
+                    .decide(&mut ctx)
+                    .map(|decision| guard.sanitize(seat, decision, &req))
             };
-            match game.submit(choice.clone()) {
-                Ok(()) => {
+            let accepted = choice.filter(|choice| game.submit(choice.clone()).is_ok());
+            match accepted {
+                Some(choice) => {
                     guard.record(seat, &choice, &req);
                     decisions += 1;
                     decision_list.push(choice);
                 }
-                Err(_) => {
+                None => {
                     refused_decisions[seat] += 1;
                     if let Some(legal) = generate_legal_decision(&game, &mut bot_rng) {
                         if let Err(e) = game.submit(legal.clone()) {
@@ -363,7 +395,7 @@ pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
     sm.next_u64()
 }
 
-pub type BotFactory = Arc<dyn Fn() -> Box<dyn Bot> + Send + Sync>;
+pub type BotFactory = Arc<dyn Fn() -> std::io::Result<Box<dyn Bot>> + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Entrant {
@@ -530,7 +562,13 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                             circled: Vec::new(),
                         })
                         .collect();
-                    let bots: Vec<Box<dyn Bot>> = pod.iter().map(|e| (e.bot)()).collect();
+                    let bots: Result<Vec<Box<dyn Bot>>, String> = pod
+                        .iter()
+                        .map(|e| {
+                            (e.bot)()
+                                .map_err(|err| format!("cannot start bot '{}': {err}", e.label))
+                        })
+                        .collect();
 
                     let options = GameOptions {
                         game_number: game_num,
@@ -539,14 +577,17 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                         bot_names: Some(bot_names),
                     };
 
-                    let record = play_game_with_options(
-                        spec.config.clone(),
-                        decks,
-                        seed,
-                        bots,
-                        Arc::clone(&spec.catalog),
-                        options,
-                    );
+                    let record = match bots {
+                        Ok(bots) => play_game_with_options(
+                            spec.config.clone(),
+                            decks,
+                            seed,
+                            bots,
+                            Arc::clone(&spec.catalog),
+                            options,
+                        ),
+                        Err(error) => GameRecord::not_started(seed, options, error),
+                    };
 
                     if tx.send(record).is_err() {
                         break;

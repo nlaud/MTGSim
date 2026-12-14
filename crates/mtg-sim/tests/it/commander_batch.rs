@@ -54,9 +54,9 @@ async fn four_seat_commander_batch_has_no_refused_decisions_or_errors() {
 
     let bot = |heuristic: bool| -> mtg_sim::runner::BotFactory {
         if heuristic {
-            Arc::new(|| Box::new(HeuristicBot::new()))
+            Arc::new(|| Ok(Box::new(HeuristicBot::new())))
         } else {
-            Arc::new(|| Box::new(RandomBot::new()))
+            Arc::new(|| Ok(Box::new(RandomBot::new())))
         }
     };
     let spec = BatchSpec {

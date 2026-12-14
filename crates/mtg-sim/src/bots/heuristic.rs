@@ -468,17 +468,16 @@ impl Bot for HeuristicBot {
         self.name.clone()
     }
 
-    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision {
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Option<Decision> {
         let candidates = ctx.candidate_decisions().to_vec();
-        if candidates.is_empty() {
-            return Decision::PassPriority;
-        }
-        if candidates.len() == 1 {
-            return candidates[0].clone();
+        match candidates.as_slice() {
+            [] => return None,
+            [only] => return Some(only.clone()),
+            _ => {}
         }
 
         let req = ctx.request().clone();
-        match req {
+        Some(match req {
             DecisionRequest::Mulligan { mulligan_count, .. } => {
                 self.decide_mulligan(ctx, mulligan_count)
             }
@@ -492,7 +491,7 @@ impl Bot for HeuristicBot {
                         .iter()
                         .find(|d| matches!(d, Decision::PayMana { auto: true }))
                 {
-                    return auto.clone();
+                    return Some(auto.clone());
                 }
                 first_choice(&candidates)
             }
@@ -515,7 +514,7 @@ impl Bot for HeuristicBot {
             DecisionRequest::ChooseX { .. } => self.decide_x(ctx),
             DecisionRequest::DiscardToHandSize { count, .. } => self.decide_discard(ctx, count),
             _ => first_choice(&candidates),
-        }
+        })
     }
 }
 

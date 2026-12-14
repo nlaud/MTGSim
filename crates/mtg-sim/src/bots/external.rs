@@ -18,12 +18,6 @@ pub struct ExternalBot {
     dead: bool,
 }
 
-fn refused_decision() -> Decision {
-    Decision::ChooseFace {
-        choice_index: usize::MAX,
-    }
-}
-
 fn is_sandbox(decision: &Decision) -> bool {
     matches!(
         decision,
@@ -145,17 +139,15 @@ impl Bot for ExternalBot {
         format!("stdio:{}", self.command)
     }
 
-    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision {
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Option<Decision> {
         if self.dead {
-            return refused_decision();
+            return None;
         }
-        match self.ask(ctx) {
-            Some(decision) => decision,
-            None => {
-                self.kill();
-                refused_decision()
-            }
+        let decision = self.ask(ctx);
+        if decision.is_none() {
+            self.kill();
         }
+        decision
     }
 }
 

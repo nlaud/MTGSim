@@ -32,8 +32,8 @@ pub enum WorkloadBot {
 impl WorkloadBot {
     fn factory(self) -> BotFactory {
         match self {
-            Self::Random => Arc::new(|| Box::new(RandomBot::new()) as Box<dyn Bot>),
-            Self::Heuristic => Arc::new(|| Box::new(HeuristicBot::new()) as Box<dyn Bot>),
+            Self::Random => Arc::new(|| Ok(Box::new(RandomBot::new()) as Box<dyn Bot>)),
+            Self::Heuristic => Arc::new(|| Ok(Box::new(HeuristicBot::new()) as Box<dyn Bot>)),
         }
     }
 }
@@ -111,7 +111,7 @@ impl Workload {
             let view = game.seat_view(seat);
             let mut ctx =
                 crate::bot::BotContext::new(seat, &view, &request, &mut rng, &candidates, &game);
-            let choice = bots[seat].decide(&mut ctx);
+            let choice = bots[seat].decide(&mut ctx).expect("a decision");
             game.submit(choice).expect("legal decision");
         }
         game

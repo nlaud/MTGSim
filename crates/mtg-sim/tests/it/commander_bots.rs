@@ -111,6 +111,7 @@ fn bots_cast_commanders_and_take_companions() {
                 } else {
                     random.decide(&mut ctx)
                 }
+                .expect("a decision")
             };
             game.submit(decision)
                 .unwrap_or_else(|e| panic!("seed {seed} step {step}: {e:?}"));
