@@ -6,6 +6,7 @@ card "Test Swamp" Land - Swamp
 card "Test Fine" {1}{G} Creature - Bear 2/2
 card "Test Rot" {B} Sorcery: Target opponent discards two cards.
 card "Test Dull" {1} Artifact
+card "Test Fog" {1}{B} Sorcery: Kicker {5}\nTarget player discards a card. If this spell was kicked, that player discards four cards instead.
 
 test "a player with no more cards than asked discards them all"
     given seat 1 battlefield: Test Swamp x1
@@ -28,3 +29,24 @@ test "the player who discards chooses which cards go"
     and seat 2 discards Test Dull, Test Dull
     then seat 2 graveyard has Test Dull x2
     and seat 2 hand has Test Fine x1
+
+test "a kicked spell makes the target player discard as many cards as the kicked text says"
+    given seat 1 battlefield: Test Swamp x7
+    and seat 1 hand: Test Fog x1
+    and seat 2 hand: Test Dull x4, Test Fine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fog (Kicked) targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 discards Test Dull, Test Dull, Test Dull, Test Fine
+    then seat 2 hand has Test Dull x1
+
+test "a kicked spell makes a target player with fewer cards discard them all"
+    given seat 1 battlefield: Test Swamp x7
+    and seat 1 hand: Test Fog x1
+    and seat 2 hand: Test Dull x1, Test Fine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fog (Kicked) targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Dull x1, Test Fine x1

@@ -99433,7 +99433,14 @@
                       "count": {
                         "fixed": "3"
                       },
-                      "player": "triggeringPlayer"
+                      "player": {
+                        "target": {
+                          "filter": "player",
+                          "count": 1,
+                          "chooser": "controller",
+                          "upTo": false
+                        }
+                      }
                     }
                   }
                 ],
@@ -555852,7 +555859,14 @@
                         "amount": {
                           "fixed": "3"
                         },
-                        "player": "triggeringPlayer"
+                        "player": {
+                          "target": {
+                            "filter": "opponent",
+                            "count": 1,
+                            "chooser": "controller",
+                            "upTo": false
+                          }
+                        }
                       }
                     }
                   ],
