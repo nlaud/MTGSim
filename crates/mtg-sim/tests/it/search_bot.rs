@@ -302,12 +302,9 @@ async fn test_search_beats_heuristic_fast_40_mirror_games() {
     );
 }
 
-#[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
+#[ignore = "Slow; run in release with --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_search_beats_heuristic_full_100_mirror_games() {
-    if !common::slow_ignored_test_opted_in("test_search_beats_heuristic_full_100_mirror_games") {
-        return;
-    }
     let ctx = setup_test_environment().await;
     let start = std::time::Instant::now();
     let result = search_vs_heuristic(&ctx, 100, 20_000, SearchBot::new);

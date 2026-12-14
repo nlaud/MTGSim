@@ -285,14 +285,9 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
     println!("Successfully ran 300 random games across 2, 3, and 4 seats with 0 engine errors!");
 }
 
-#[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
+#[ignore = "Slow; run in release with --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
-    if !common::slow_ignored_test_opted_in(
-        "test_2000_random_games_across_2_3_4_seats_with_no_engine_errors",
-    ) {
-        return;
-    }
     let ctx = setup_test_environment().await;
     write_green_and_red_decks(&ctx);
 

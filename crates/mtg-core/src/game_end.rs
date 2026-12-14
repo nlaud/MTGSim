@@ -8,14 +8,14 @@ use std::collections::HashSet;
 const POISON_LIMIT: i64 = 10;
 
 #[derive(Clone, Debug)]
-pub struct EliminationOrder {
+pub(crate) struct EliminationOrder {
     player_count: usize,
     eliminated: HashSet<usize>,
     history: Vec<Vec<usize>>,
 }
 
 impl EliminationOrder {
-    pub fn new(player_count: usize) -> Self {
+    pub(crate) fn new(player_count: usize) -> Self {
         Self {
             player_count,
             eliminated: HashSet::new(),
@@ -35,11 +35,7 @@ impl EliminationOrder {
         }
     }
 
-    pub fn observe(&mut self, game: &Game) {
-        self.observe_players(&game.players);
-    }
-
-    pub fn placements(&self) -> Vec<u8> {
+    pub(crate) fn placements(&self) -> Vec<u8> {
         let alive: Vec<usize> = (0..self.player_count)
             .filter(|s| !self.eliminated.contains(s))
             .collect();

@@ -114,7 +114,7 @@ pub use decision::{
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};
-pub use game_end::{EliminationOrder, calculate_placements};
+pub use game_end::calculate_placements;
 pub use invariants::{
     InvariantError, InvariantsChecker, PermanentSnapshot, check_decision_request_has_legal_answer,
     check_game_invariants, generate_legal_decision,
