@@ -308,11 +308,12 @@ fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<
         return None;
     };
     let room = face.rooms.get(room?)?;
-    if room.effects != trigger.effects {
+    let effects = room.effects.as_deref().unwrap_or_default();
+    if effects != trigger.effects.as_slice() {
         return None;
     }
     let words = if room.text.is_empty() {
-        describe_ability(&Ability::Spell(room.effects.clone()))
+        describe_ability(&Ability::Spell(effects.to_vec()))
     } else {
         room.text.clone()
     };

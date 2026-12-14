@@ -1501,6 +1501,30 @@ fn station_creature_ability(
     }))
 }
 
+fn parse_room_effects(room_text: &str) -> Result<Vec<Effect>, ParseError> {
+    let face = parse_single_face(
+        "Room",
+        None,
+        "Instant",
+        Some(room_text),
+        None,
+        None,
+        None,
+        None,
+    )?;
+    let mut effects = Vec::new();
+    for ability in face.abilities {
+        let Ability::Spell(spell) = ability else {
+            return Err(ParseError::Unparsed(room_text.to_string()));
+        };
+        effects.extend(spell);
+    }
+    if effects.is_empty() {
+        return Err(ParseError::Unparsed(room_text.to_string()));
+    }
+    Ok(effects)
+}
+
 fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseError> {
     let mut heads: Vec<(String, Option<Vec<String>>, String)> = Vec::new();
     for raw in text.lines() {
@@ -1544,26 +1568,7 @@ fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseErro
             None if index + 1 < heads.len() => vec![index + 1],
             None => Vec::new(),
         };
-        let effects = parse_single_face(
-            "Room",
-            None,
-            "Instant",
-            Some(effect),
-            None,
-            None,
-            None,
-            None,
-        )
-        .map(|face| {
-            face.abilities
-                .iter()
-                .flat_map(|a| match a {
-                    Ability::Spell(effects) => effects.clone(),
-                    _ => Vec::new(),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+        let effects = parse_room_effects(effect).ok();
         rooms.push(mtg_ir::DungeonRoom {
             name: name.clone(),
             exits,

@@ -41,7 +41,7 @@ pub struct CardFace {
 pub struct DungeonRoom {
     pub name: String,
     pub exits: Vec<usize>,
-    pub effects: Vec<Effect>,
+    pub effects: Option<Vec<Effect>>,
     #[serde(default)]
     pub text: String,
 }

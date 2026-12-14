@@ -55,7 +55,7 @@ impl Game {
                         .map(|r| RoomView {
                             name: r.name.clone(),
                             exits: r.exits.clone(),
-                            works: !r.effects.is_empty(),
+                            works: r.effects.is_some(),
                         })
                         .collect(),
                 })
@@ -157,10 +157,12 @@ impl Game {
             ObjectKind::Card(id) => id.clone(),
             _ => return,
         };
-        let Some(effects) = self
-            .get_card_def(&state.kind)
-            .and_then(|d| d.face.rooms.get(room).map(|r| r.effects.clone()))
-        else {
+        let Some(effects) = self.get_card_def(&state.kind).and_then(|d| {
+            d.face
+                .rooms
+                .get(room)
+                .map(|r| r.effects.clone().unwrap_or_default())
+        }) else {
             return;
         };
         self.pending_triggers.push(PendingTrigger {

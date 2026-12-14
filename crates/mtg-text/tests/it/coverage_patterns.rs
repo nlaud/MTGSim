@@ -924,7 +924,7 @@ fn a_dungeon_card_parses_its_rooms_and_arrows() {
     assert_eq!(face.rooms.len(), 3);
     assert_eq!(face.rooms[0].exits, vec![1, 2]);
     assert!(face.rooms[2].exits.is_empty());
-    assert_eq!(face.rooms[1].effects.len(), 1);
+    assert_eq!(face.rooms[1].effects.as_ref().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -940,6 +940,6 @@ fn dungeon_arrows_can_follow_the_effect_and_an_unread_room_keeps_its_place() {
     assert_eq!(face.rooms.len(), 3);
     assert_eq!(face.rooms[0].exits, vec![1, 2]);
     assert_eq!(face.rooms[1].exits, vec![2]);
-    assert!(face.rooms[1].effects.is_empty());
-    assert_eq!(face.rooms[2].effects.len(), 1);
+    assert!(face.rooms[1].effects.is_none());
+    assert_eq!(face.rooms[2].effects.as_ref().map(Vec::len), Some(1));
 }
