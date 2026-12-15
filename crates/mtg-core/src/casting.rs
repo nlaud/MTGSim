@@ -25,6 +25,14 @@ use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 use std::sync::Arc;
 
+/// How paying the costs of an ability changed the status of its source.
+#[derive(Clone, Copy)]
+pub(crate) enum PaidStatus {
+    Unchanged,
+    Tapped,
+    Untapped,
+}
+
 enum CastFaceStep {
     Ask(DecisionRequest),
     PlayedLand,
@@ -1922,7 +1930,7 @@ impl Game {
         let mut sacrifices_granter = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
         let mut crew_power: Option<u32> = None;
-        let mut tapped_for_cost = false;
+        let mut status_paid = PaidStatus::Unchanged;
         let mut station = false;
 
         *split_group
@@ -1935,7 +1943,7 @@ impl Game {
             match cost {
                 Cost::Tap => {
                     split_group.state.tapped = true;
-                    tapped_for_cost = true;
+                    status_paid = PaidStatus::Tapped;
                 }
                 Cost::Loyalty(delta) => {
                     split_group.state.loyalty_activated_this_turn = true;
@@ -2007,6 +2015,7 @@ impl Game {
                 }
                 Cost::Untap => {
                     split_group.state.tapped = false;
+                    status_paid = PaidStatus::Untapped;
                 }
                 Cost::PayPlayerCounters { kind, count } => {
                     self.pay_player_counters_cost(seat, *kind, count)?;
@@ -2026,7 +2035,7 @@ impl Game {
             }
         }
 
-        let actual = self.return_paying_source(split_group, place, &qty, tapped_for_cost);
+        let actual = self.return_paying_source(split_group, place, &qty, status_paid);
         let mut station_power: Option<i64> = None;
         if let Some(power) = crew_power {
             let tapped_power = self.pay_crew(seat, actual, power)?;
@@ -2098,14 +2107,16 @@ impl Game {
         source: crate::object::Group,
         place: crate::zone::TableSlot,
         qty: &Qty,
-        tapped_for_cost: bool,
+        status_paid: PaidStatus,
     ) -> GroupId {
         let returned = self.battlefield.put_back(place, source);
-        if tapped_for_cost {
-            self.game_events.push(crate::events::GameEvent {
+        match status_paid {
+            PaidStatus::Unchanged => {}
+            PaidStatus::Tapped => self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesTapped { object: returned },
                 qty: qty.clone(),
-            });
+            }),
+            PaidStatus::Untapped => self.emit_becomes_untapped(returned, qty.clone()),
         }
         returned
     }

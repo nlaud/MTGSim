@@ -1,4 +1,4 @@
-use crate::casting::{CostChoice, CostSacrifices};
+use crate::casting::{CostChoice, CostSacrifices, PaidStatus};
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest, PriorityAction};
 use crate::game::validate_color_choices;
@@ -359,14 +359,14 @@ impl Game {
         let source_state = split_group.state.clone();
 
         let mut sacrificed = false;
-        let mut tapped_for_cost = false;
+        let mut status_paid = PaidStatus::Unchanged;
         let mut sacrifices_granter = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
         for cost in act.costs.clone() {
             match cost {
                 Cost::Tap => {
                     split_group.state.tapped = true;
-                    tapped_for_cost = true;
+                    status_paid = PaidStatus::Tapped;
                 }
                 Cost::SacrificeSelf => {
                     sacrificed = true;
@@ -412,6 +412,7 @@ impl Game {
                 }
                 Cost::Untap => {
                     split_group.state.tapped = false;
+                    status_paid = PaidStatus::Untapped;
                 }
                 Cost::PayPlayerCounters { kind, count } => {
                     self.pay_player_counters_cost(seat, kind, &count)?;
@@ -432,7 +433,7 @@ impl Game {
             }
         }
 
-        let source_now = self.return_paying_source(split_group, place, qty, tapped_for_cost);
+        let source_now = self.return_paying_source(split_group, place, qty, status_paid);
         let mut granter = match act.granter {
             Some(g) if g.group == act.group_id => Some(Granter {
                 group: source_now,
