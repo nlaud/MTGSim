@@ -167,6 +167,12 @@ impl Game {
         }
 
         let events = std::mem::take(&mut self.game_events);
+        for event in &events {
+            debug_assert!(
+                self.event_object_known(event),
+                "{event:?} names an object that was never in its zone"
+            );
+        }
         if self.turn_events.0 != self.turn_number {
             self.turn_events.0 = self.turn_number;
             self.turn_events.1.clear();
@@ -2672,6 +2678,21 @@ impl Game {
             .record_with_types(id, state, ZoneId::Battlefield, types);
     }
 
+    fn event_object_known(&self, event: &GameEvent) -> bool {
+        let GameEventKind::ZoneChange { object, from, to } = &event.kind else {
+            return true;
+        };
+        if *from == ZoneId::Battlefield {
+            return true;
+        }
+        let landed = self
+            .lki
+            .moved_to(*object)
+            .filter(|(zone, _)| zone == to)
+            .map_or(*object, |(_, group)| group);
+        self.snapshot_object(landed, *to).is_some() || self.lki.get(landed).is_some()
+    }
+
     pub fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
         let state = match zone {
             ZoneId::Battlefield => self.battlefield.find(id).map(|g| self.state_in_play(g)),
@@ -3074,7 +3095,8 @@ impl Game {
             "{trigger_name} triggers"
         )));
         let new_gid = self.gen_group_id();
-        self.stack
+        let new_gid = self
+            .stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));
         self.hold_acted_on(new_gid);
         self.trigger_ward(new_gid);
