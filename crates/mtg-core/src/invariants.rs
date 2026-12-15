@@ -1580,6 +1580,13 @@ pub struct EffectSnapshot {
     pub affected_qty: HashMap<GroupId, Qty>,
     pub token_count: usize,
     pub tokens_per_recipient: Option<usize>,
+    pub token_source_ready: bool,
+    pub emblem_count: usize,
+    pub continuous_effects_len: usize,
+    pub become_copy_targets: Vec<GroupId>,
+    pub expected_stack_copies: usize,
+    pub stack_copy_count: usize,
+    pub meld_pair: Option<(GroupId, GroupId)>,
     pub evaluated_qty: Option<Qty>,
     pub undefined_commander_quality: bool,
     pub exile_count: usize,
@@ -1749,12 +1756,154 @@ impl EffectSnapshot {
             .sum();
 
         let tokens_per_recipient = match eff {
-            Effect::CreateToken { count, .. } => Some(
+            Effect::CreateToken { count, .. }
+            | Effect::CreateTokenCopy { count, .. }
+            | Effect::CreateTokenCopyOfLastTarget { count, .. } => Some(
                 game.eval_context_value(count, context)
                     .to_usize()
                     .unwrap_or(1)
                     * context.batch_qty.to_usize().unwrap_or(1),
             ),
+            Effect::CreateNamedToken { .. } => Some(context.batch_qty.to_usize().unwrap_or(1)),
+            _ => None,
+        };
+
+        let token_source_ready = match eff {
+            Effect::CreateNamedToken { name, .. } => game.catalog.get_by_name(name).is_some(),
+            Effect::CreateTokenCopy { .. } => context
+                .current_targets
+                .first()
+                .and_then(|t| match t {
+                    TargetChoice::Object(gid) => game.copiable_values_of(*gid),
+                    _ => None,
+                })
+                .is_some(),
+            Effect::CreateTokenCopyOfLastTarget { .. } => context
+                .targets
+                .get(context.claimed_from(1))
+                .and_then(|t| match t {
+                    TargetChoice::Object(gid) => game.copiable_values_of(*gid),
+                    _ => None,
+                })
+                .is_some(),
+            _ => true,
+        };
+
+        let emblem_count: usize = game
+            .command
+            .groups
+            .iter()
+            .filter(|g| game.is_emblem(&g.state))
+            .map(|g| g.qty.to_usize().unwrap_or(1))
+            .sum();
+
+        let become_copy_targets = match eff {
+            Effect::BecomeCopy { becomers, .. } => {
+                let target_ready = context
+                    .current_targets
+                    .first()
+                    .and_then(|t| match t {
+                        TargetChoice::Object(gid) => game.copiable_values_of(*gid),
+                        _ => None,
+                    })
+                    .is_some();
+                if target_ready {
+                    match becomers {
+                        Some(filter) => game
+                            .get_affected_groups(
+                                &Affected::Filtered(filter.clone()),
+                                controller,
+                                context,
+                            )
+                            .into_iter()
+                            .map(|(gid, _, _)| gid)
+                            .collect(),
+                        None => game
+                            .battlefield
+                            .find(context.source_permanent())
+                            .map(|_| vec![context.source_permanent()])
+                            .unwrap_or_default(),
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        };
+
+        let stack_copy_count: usize = game
+            .stack
+            .iter_top_to_bottom()
+            .filter(|g| g.state.is_copy)
+            .map(|g| g.qty.to_usize().unwrap_or(1))
+            .sum();
+
+        let expected_stack_copies = match eff {
+            Effect::CopySpell { target, .. } | Effect::CopyAbility { target, .. } => {
+                let target_gid = match target {
+                    Affected::Ref(mtg_ir::obj_ref::ObjRef::Triggering) => context
+                        .trigger_context
+                        .as_ref()
+                        .and_then(|tc| tc.triggering_object.as_ref())
+                        .map(|snap| snap.old_group_id),
+                    _ => context.current_targets.first().and_then(|t| match t {
+                        TargetChoice::Object(gid) => Some(*gid),
+                        _ => None,
+                    }),
+                };
+                target_gid
+                    .and_then(|gid| game.stack.find(gid))
+                    .filter(|run| {
+                        !(matches!(eff, Effect::CopySpell { .. })
+                            && game.stack_object_cant_be_copied(&run.state))
+                    })
+                    .map(|run| run.qty.to_usize().unwrap_or(1))
+                    .unwrap_or(0)
+            }
+            Effect::CopyForEachCouldTarget { spell, candidates } => {
+                if let Some(original) = game.copied_stack_object(spell, context)
+                    && let Some(run) = game.stack.find(original)
+                {
+                    let current = &run.state.targets;
+                    let run_qty = run.qty.to_usize().unwrap_or(1);
+                    let mut total = 0usize;
+                    for choice in game.get_legal_target_choices(controller, candidates) {
+                        if !current.contains(&choice)
+                            && game.legal_for_every_target(original, controller, &choice)
+                        {
+                            let objs = match choice {
+                                TargetChoice::Object(gid) => game.objects_in_pile(gid, 1000).max(1),
+                                TargetChoice::Player(_) => 1,
+                            };
+                            total += objs * run_qty;
+                        }
+                    }
+                    total
+                } else {
+                    0
+                }
+            }
+            Effect::CopyWithTarget { spell, .. } => {
+                if let Some(original) = game.copied_stack_object(spell, context)
+                    && let Some(choice) = context.current_targets.first()
+                    && let Some(run) = game.stack.find(original)
+                    && game.legal_for_every_target(original, controller, choice)
+                {
+                    run.qty.to_usize().unwrap_or(1)
+                } else {
+                    0
+                }
+            }
+            _ => 0,
+        };
+
+        let meld_pair = match eff {
+            Effect::Meld { partner, into } => {
+                let source = context.source_permanent();
+                game.meld_partner(controller, source, partner)
+                    .filter(|_| game.catalog.get_by_name(into).is_some())
+                    .map(|p| (source, p))
+            }
             _ => None,
         };
 
@@ -2075,6 +2224,13 @@ impl EffectSnapshot {
             affected_qty,
             token_count,
             tokens_per_recipient,
+            token_source_ready,
+            emblem_count,
+            continuous_effects_len: game.continuous_effects.len(),
+            become_copy_targets,
+            expected_stack_copies,
+            stack_copy_count,
+            meld_pair,
             evaluated_qty,
             undefined_commander_quality,
             exile_count: game.exile.total_count().to_usize().unwrap_or(0),
@@ -2235,7 +2391,29 @@ pub fn verify_effect(
             counter,
             count,
         } => verify_give_player_counters(&check, player, counter, count)?,
-        Effect::CreateToken { player, .. } => verify_create_token(&check, player)?,
+        Effect::CreateToken { player, .. } => verify_token_creation(&check, "CreateToken", player)?,
+        Effect::CreateNamedToken { player, .. } => {
+            verify_token_creation(&check, "CreateNamedToken", player)?
+        }
+        Effect::CreateTokenCopy { player, .. } => {
+            verify_token_creation(&check, "CreateTokenCopy", player)?
+        }
+        Effect::CreateTokenCopyOfLastTarget { player, .. } => {
+            verify_token_creation(&check, "CreateTokenCopyOfLastTarget", player)?
+        }
+        Effect::CreateEmblem { player, .. } => verify_create_emblem(&check, player)?,
+        Effect::BecomeCopy { .. } => verify_become_copy(&check)?,
+        Effect::CopySpell { .. } => verify_stack_copies(&check, "CopySpell")?,
+        Effect::CopyAbility { .. } => verify_stack_copies(&check, "CopyAbility")?,
+        Effect::CopyForEachCouldTarget { .. } => {
+            verify_stack_copies(&check, "CopyForEachCouldTarget")?
+        }
+        Effect::CopyWithTarget { .. } => verify_stack_copies(&check, "CopyWithTarget")?,
+        Effect::CastCopy { .. }
+        | Effect::CastNotedCopy { .. }
+        | Effect::CastCopyByName { .. }
+        | Effect::CastExiled { .. } => verify_cast_copy(&check)?,
+        Effect::Meld { .. } => verify_meld(&check)?,
         Effect::Destroy { .. } => verify_destroy(&check)?,
         Effect::Sacrifice { .. } => verify_sacrifice(&check)?,
         Effect::SacrificeChoice { player, count, .. } => {
@@ -3651,7 +3829,11 @@ fn verify_give_player_counters(
     Ok(())
 }
 
-fn verify_create_token(check: &EffectCheck, player: &PlayerRef) -> Result<(), String> {
+fn verify_token_creation(
+    check: &EffectCheck,
+    label: &str,
+    player: &PlayerRef,
+) -> Result<(), String> {
     let EffectCheck {
         game,
         controller,
@@ -3660,10 +3842,18 @@ fn verify_create_token(check: &EffectCheck, player: &PlayerRef) -> Result<(), St
         modified_by_other_rules,
     } = *check;
 
-    let expected_cnt = snap.tokens_per_recipient.unwrap_or(0);
+    if !snap.token_source_ready {
+        return Ok(());
+    }
 
+    let expected_cnt = snap.tokens_per_recipient.unwrap_or(0);
     let recipients = game.eval_context_player(player, controller, context);
-    let total_expected = expected_cnt * recipients.len();
+    check_player_ref_resolved(player, &recipients, label)?;
+    let alive_recipients = recipients
+        .iter()
+        .filter(|&&s| !snap.players[s].lost)
+        .count();
+    let total_expected = expected_cnt * alive_recipients;
 
     let cur_token_count: usize = game
         .battlefield
@@ -3683,8 +3873,149 @@ fn verify_create_token(check: &EffectCheck, player: &PlayerRef) -> Result<(), St
     });
     if actual_created != total_expected && !modified_by_other_rules && !barred {
         return Err(format!(
-            "CreateToken: expected {} tokens, got {}",
+            "{label}: expected {} tokens, got {}",
             total_expected, actual_created
+        ));
+    }
+    Ok(())
+}
+
+fn verify_create_emblem(check: &EffectCheck, player: &PlayerRef) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        controller,
+        context,
+        snap,
+        modified_by_other_rules,
+    } = *check;
+
+    let recipients = game.eval_context_player(player, controller, context);
+    check_player_ref_resolved(player, &recipients, "CreateEmblem")?;
+    let alive = recipients
+        .iter()
+        .filter(|&&s| !snap.players[s].lost)
+        .count();
+
+    let cur_emblems: usize = game
+        .command
+        .groups
+        .iter()
+        .filter(|g| game.is_emblem(&g.state))
+        .map(|g| g.qty.to_usize().unwrap_or(1))
+        .sum();
+
+    if cur_emblems != snap.emblem_count + alive && !modified_by_other_rules {
+        return Err(format!(
+            "CreateEmblem: expected {} emblems, got {}",
+            snap.emblem_count + alive,
+            cur_emblems
+        ));
+    }
+    Ok(())
+}
+
+fn verify_become_copy(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    if snap.become_copy_targets.is_empty() || modified_by_other_rules {
+        return Ok(());
+    }
+    if game.continuous_effects.len() <= snap.continuous_effects_len {
+        return Err("BecomeCopy: no copy continuous effect was created".to_string());
+    }
+    for &gid in &snap.become_copy_targets {
+        let Some(before) = snap.battlefield.get(&gid) else {
+            continue;
+        };
+        if let Some(cur) = game.battlefield.find(gid)
+            && cur.state.applied_effects.len() <= before.applied_effects_len
+        {
+            return Err(format!(
+                "BecomeCopy: permanent {} did not receive copy effect",
+                gid
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn verify_stack_copies(check: &EffectCheck, label: &str) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    if modified_by_other_rules {
+        return Ok(());
+    }
+    let cur_copies: usize = game
+        .stack
+        .iter_top_to_bottom()
+        .filter(|g| g.state.is_copy)
+        .map(|g| g.qty.to_usize().unwrap_or(1))
+        .sum();
+    if cur_copies != snap.stack_copy_count + snap.expected_stack_copies {
+        return Err(format!(
+            "{label}: expected {} stack copies, got {}",
+            snap.expected_stack_copies,
+            cur_copies.saturating_sub(snap.stack_copy_count)
+        ));
+    }
+    Ok(())
+}
+
+fn verify_cast_copy(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck { game, snap, .. } = *check;
+    let before_exile: HashSet<GroupId> = snap.exile_ids.iter().copied().collect();
+    for g in &game.exile.groups {
+        if !before_exile.contains(&g.id) && g.state.is_copy && !g.state.prepare_copy {
+            return Err(format!(
+                "CastCopy: orphaned copy {} remained in exile",
+                g.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn verify_meld(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    let Some((src, partner)) = snap.meld_pair else {
+        return Ok(());
+    };
+    if modified_by_other_rules {
+        return Ok(());
+    }
+    if game.battlefield.find(partner).is_some() {
+        return Err(format!("Meld: partner {} remained on battlefield", partner));
+    }
+    let mut melded_id = src;
+    while let Some((zone, next)) = game.lki.moved_to(melded_id) {
+        melded_id = next;
+        if zone == crate::zone::ZoneId::Battlefield {
+            break;
+        }
+    }
+    let Some(melded) = game.battlefield.find(melded_id) else {
+        return Err(format!("Meld: combined permanent for {} missing", src));
+    };
+    if melded.state.melded.is_none() {
+        return Err(format!(
+            "Meld: permanent {} is not marked as melded",
+            melded_id
         ));
     }
     Ok(())
@@ -5476,5 +5807,80 @@ mod tests {
         assert!(verify_effect(&game, &gp, 0, &ctx, &snap_gp).is_err());
         game.give_player_counters(0, CounterKind::Poison, &Qty::from(2));
         assert!(verify_effect(&game, &gp, 0, &ctx, &snap_gp).is_ok());
+    }
+
+    #[test]
+    fn test_verify_effect_tokens_and_copies() {
+        let mut game = make_test_game();
+        let creature = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(0)),
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            creature,
+        );
+        let ctx = ResolutionContext::new(creature, Vec::new());
+
+        let emblem = Effect::CreateEmblem {
+            player: PlayerRef::You,
+            abilities: Vec::new(),
+        };
+        let snap_e = EffectSnapshot::take(&game, &emblem, 0, &ctx);
+        assert!(verify_effect(&game, &emblem, 0, &ctx, &snap_e).is_err());
+        game.put_emblem_in_command_zone(0, Vec::new(), None);
+        assert!(verify_effect(&game, &emblem, 0, &ctx, &snap_e).is_ok());
+
+        let spell = game.gen_group_id();
+        game.stack.push_top(Group::new(
+            spell,
+            Qty::ONE,
+            ObjectState::new_card("test-creature", PlayerId(0)),
+        ));
+        let mut copy_ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Object(spell)]);
+        copy_ctx.current_targets = copy_ctx.targets.clone();
+        let copy_spell = Effect::CopySpell {
+            target: Affected::Target(mtg_ir::TargetSpec {
+                filter: mtg_ir::TargetFilter::Spell(mtg_ir::Filter::And(Vec::new())),
+                count: 1,
+                chooser: Default::default(),
+                up_to: false,
+            }),
+            choose_new_targets: false,
+        };
+        let snap_cs = EffectSnapshot::take(&game, &copy_spell, 0, &copy_ctx);
+        assert!(verify_effect(&game, &copy_spell, 0, &copy_ctx, &snap_cs).is_err());
+        let mut copy_state = ObjectState::new_card("test-creature", PlayerId(0));
+        copy_state.is_copy = true;
+        let copy_id = game.gen_group_id();
+        game.stack
+            .push_top(Group::new(copy_id, Qty::ONE, copy_state));
+        assert!(verify_effect(&game, &copy_spell, 0, &copy_ctx, &snap_cs).is_ok());
+
+        let token_copy = Effect::CreateTokenCopy {
+            target: mtg_ir::TargetSpec {
+                filter: mtg_ir::TargetFilter::Permanent(mtg_ir::Filter::HasType(
+                    CardType::Creature,
+                )),
+                count: 1,
+                chooser: Default::default(),
+                up_to: false,
+            },
+            count: Value::Fixed(Qty::from(2)),
+            exceptions: Vec::new(),
+            player: PlayerRef::You,
+        };
+        copy_ctx.current_targets = vec![TargetChoice::Object(creature)];
+        let snap_tc = EffectSnapshot::take(&game, &token_copy, 0, &copy_ctx);
+        assert!(verify_effect(&game, &token_copy, 0, &copy_ctx, &snap_tc).is_err());
+        let tok_def =
+            crate::catalog::TokenDef::new("Copy", vec![CardType::Creature], Some(2), Some(2));
+        let tok_id = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_token(tok_def, PlayerId(0)),
+            Qty::from(2),
+            crate::PilePin::Unpinned,
+            tok_id,
+        );
+        assert!(verify_effect(&game, &token_copy, 0, &copy_ctx, &snap_tc).is_ok());
     }
 }

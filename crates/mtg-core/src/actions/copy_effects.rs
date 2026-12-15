@@ -7,7 +7,7 @@ use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
 impl Game {
-    fn copied_stack_object(
+    pub(crate) fn copied_stack_object(
         &self,
         spell: &Affected,
         context: &ResolutionContext,
@@ -45,7 +45,7 @@ impl Game {
         Some(copy)
     }
 
-    fn legal_for_every_target(
+    pub(crate) fn legal_for_every_target(
         &self,
         original: GroupId,
         controller: usize,
