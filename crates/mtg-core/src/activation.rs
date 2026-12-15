@@ -83,8 +83,13 @@ impl Game {
             )?;
         }
         self.validate_activation_life_costs(seat, &act.costs)?;
+        let mana_snap = self
+            .activity
+            .is_some()
+            .then(|| crate::activity::StateFingerprint::capture(self));
         let paid = self.pay_mana_ability_costs(seat, &act, &qty)?;
         let mana_out = self.produce_mana_from_ability(seat, &act, &qty, &paid, &color_choices);
+        let color_pending = mana_out.color_request.is_some();
 
         self.decision_log.push(Decision::ActivateAbility {
             group_id,
@@ -92,7 +97,14 @@ impl Game {
             qty,
             color_choices,
         });
-        self.finish_mana_ability(seat, mana_out, resume_request)
+        let res = self.finish_mana_ability(seat, mana_out, resume_request);
+        if let Some(snap) = mana_snap
+            && !color_pending
+        {
+            let changed = crate::activity::StateFingerprint::capture(self) != snap;
+            self.record_mana_activation(&act.group.state, ability_index, changed);
+        }
+        res
     }
 
     fn validate_ability_activation_request(

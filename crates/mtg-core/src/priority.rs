@@ -350,21 +350,27 @@ impl Game {
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && let Some(cost) = def.face.mana_cost.as_ref()
-                && def.face.abilities.iter().any(|a| match a {
-                    Ability::Static(sa) => {
-                        sa.modifications.iter().any(|m| {
-                            matches!(
+                && let Some((ab_idx, _)) =
+                    def.face
+                        .abilities
+                        .iter()
+                        .enumerate()
+                        .find(|(_, a)| match a {
+                            Ability::Static(sa) => {
+                                sa.modifications.iter().any(|m| {
+                                    matches!(
                                 m,
                                 mtg_ir::continuous::ContinuousModification::CastableFromGraveyard
                             )
-                        }) && sa
-                            .condition
-                            .as_ref()
-                            .is_none_or(|c| self.eval_condition(c, seat))
-                    }
-                    _ => false,
-                })
+                                }) && sa
+                                    .condition
+                                    .as_ref()
+                                    .is_none_or(|c| self.eval_condition(c, seat))
+                            }
+                            _ => false,
+                        })
             {
+                self.record_static_rule_hit_by_state(&group.state, ab_idx);
                 cards.push(OutsideHandCast {
                     group_id: group.id,
                     card_id: card_id.clone(),

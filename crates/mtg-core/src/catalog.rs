@@ -162,6 +162,59 @@ impl CardDef {
         self.layout == CardLayout::Adventure && !self.has_omen()
     }
 
+    pub fn active_face_index(&self, state: &crate::object::ObjectState) -> usize {
+        match self.layout {
+            CardLayout::Prototype => {
+                if state.cast_prototyped && self.faces.len() > 1 {
+                    1
+                } else {
+                    0
+                }
+            }
+            CardLayout::Split
+                if self.is_room()
+                    && !state.half_chosen
+                    && (state.room.is_permanent()
+                        || matches!(state.kind, crate::object::ObjectKind::Token(_))) =>
+            {
+                match state.room.room_face() {
+                    2 => 1,
+                    _ => 0,
+                }
+            }
+            CardLayout::Split => {
+                if state.is_fused || !state.half_chosen {
+                    0
+                } else if state.current_face < self.faces.len() {
+                    state.current_face
+                } else {
+                    0
+                }
+            }
+            CardLayout::Adventure => {
+                if state.cast_as_adventure && self.faces.len() > 1 {
+                    1
+                } else {
+                    0
+                }
+            }
+            CardLayout::Prepare | CardLayout::Flip | CardLayout::Transform => {
+                if state.current_face == 1 && self.faces.len() > 1 {
+                    1
+                } else {
+                    0
+                }
+            }
+            _ => {
+                if !self.faces.is_empty() && state.current_face < self.faces.len() {
+                    state.current_face
+                } else {
+                    0
+                }
+            }
+        }
+    }
+
     pub fn active_face<'a>(&'a self, state: &crate::object::ObjectState) -> &'a CardFace {
         match self.layout {
             CardLayout::Prototype => {
@@ -585,6 +638,10 @@ pub trait CardCatalog: Send + Sync {
     fn dungeons(&self, _subtype: Option<&str>) -> Vec<String> {
         Vec::new()
     }
+
+    fn all_cards(&self) -> Vec<&CardDef> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -622,6 +679,10 @@ impl CardCatalog for SimpleCatalog {
 
     fn peek(&self, card_id: &str) -> Option<&CardDef> {
         self.cards.get(card_id)
+    }
+
+    fn all_cards(&self) -> Vec<&CardDef> {
+        self.cards.values().collect()
     }
 
     fn get_by_name(&self, name: &str) -> Option<CardDef> {

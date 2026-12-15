@@ -47,6 +47,7 @@ pub struct PendingDieRoll {
     pub phase: DieRollPhase,
     pub reroll_count: u32,
     pub is_visit: bool,
+    pub activity_branches: Vec<String>,
 }
 
 impl PendingDieRoll {
@@ -199,6 +200,11 @@ impl Game {
             phase: DieRollPhase::Reroll,
             reroll_count: spec.reroll_count,
             is_visit: spec.is_visit,
+            activity_branches: context
+                .as_ref()
+                .filter(|ctx| ctx.activity_tracker.is_some())
+                .map(|ctx| ctx.activity_branches.clone())
+                .unwrap_or_default(),
         };
         self.advance_die_roll(state, controller, context);
     }
@@ -589,17 +595,33 @@ impl Game {
             });
         }
 
+        let track = ctx.activity_tracker.is_some();
+        let saved_branches = track.then(|| {
+            std::mem::replace(&mut ctx.activity_branches, state.activity_branches.clone())
+        });
         if !state.on_doubles.is_empty()
             && kept_results.len() >= 2
             && kept_results.windows(2).all(|w| w[0] == w[1])
         {
+            if track {
+                ctx.activity_branches.push("die(doubles)".to_string());
+            }
             for eff in &state.on_doubles {
                 self.execute_effect(eff, controller, ctx);
             }
+            if track {
+                ctx.activity_branches.pop();
+            }
         }
 
+        if track && !state.effects.is_empty() {
+            ctx.activity_branches.push("die(effects)".to_string());
+        }
         for eff in &state.effects {
             self.execute_effect(eff, controller, ctx);
+        }
+        if track && !state.effects.is_empty() {
+            ctx.activity_branches.pop();
         }
 
         if !state.results_table.is_empty() {
@@ -610,8 +632,16 @@ impl Game {
                 .find(|row| lookup >= row.min && row.max.is_none_or(|m| lookup <= m))
                 .cloned();
             if let Some(row) = matched {
+                if track && !row.effects.is_empty() {
+                    let max_s = row.max.map_or("+".to_string(), |m| format!("-{m}"));
+                    ctx.activity_branches
+                        .push(format!("die({}{max_s})", row.min));
+                }
                 for eff in &row.effects {
                     self.execute_effect(eff, controller, ctx);
+                }
+                if track && !row.effects.is_empty() {
+                    ctx.activity_branches.pop();
                 }
                 if row.roll_again && state.reroll_count < 64 {
                     self.begin_die_roll(
@@ -632,6 +662,9 @@ impl Game {
                     );
                 }
             }
+        }
+        if let Some(prev) = saved_branches {
+            ctx.activity_branches = prev;
         }
     }
 

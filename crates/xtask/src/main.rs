@@ -149,6 +149,14 @@ enum Commands {
         #[arg(long, default_value_t = 30)]
         steps: usize,
 
+        /// Write ability activity JSON report under target/ and print a summary
+        #[arg(
+            long,
+            value_name = "PATH",
+            num_args = 0..=1,
+            default_missing_value = "target/card-smoke-activity.json"
+        )]
+        activity_report: Option<PathBuf>,
         /// Compare every Nth step with the same step played with every pile split into single
         /// objects (0 turns the comparison off)
         #[arg(long, default_value_t = 4)]
@@ -263,16 +271,20 @@ fn main() -> anyhow::Result<()> {
             card,
             seed,
             steps,
+            activity_report,
             pile_check_every,
         } => {
             card_smoke::run_card_smoke(
                 &repo_root(),
                 db.as_deref(),
-                limit,
-                card.as_deref(),
-                seed,
-                steps,
-                pile_check_every,
+                card_smoke::SmokeOptions {
+                    limit,
+                    card_name: card.as_deref(),
+                    seed,
+                    steps,
+                    activity_report_path: activity_report.as_deref(),
+                    pile_check_every,
+                },
             )?;
         }
         Commands::RealScenario { path, db, ir } => {

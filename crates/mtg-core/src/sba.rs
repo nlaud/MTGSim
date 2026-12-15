@@ -1222,6 +1222,7 @@ impl Game {
                         ) && let Some(crate::resolution::PendingResolutionChoice::Unless {
                             effect,
                             if_paid,
+                            ..
                         }) = res.context.pending.take()
                             && !if_paid
                         {

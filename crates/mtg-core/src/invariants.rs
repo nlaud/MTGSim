@@ -2303,7 +2303,7 @@ fn other_rules_modify_result(
     had_replacement_or_prevention(game, snap)
         || game.source_has_lifelink(context.source_permanent())
         || (0..game.players.len())
-            .any(|s| game.player_cant_gain_life(s) || game.player_cant_lose_life(s))
+            .any(|s| game.player_cant_gain_life_raw(s) || game.player_cant_lose_life_raw(s))
 }
 
 fn had_replacement_or_prevention(game: &Game, snap: &EffectSnapshot) -> bool {

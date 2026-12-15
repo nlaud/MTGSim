@@ -47,6 +47,7 @@ struct LayerRecord {
     rec: ContinuousEffectRecord,
     origin: RecordOrigin,
     ability_copies: i32,
+    ability_index: Option<usize>,
 }
 
 impl LayerRecord {
@@ -72,7 +73,13 @@ impl LayerRecord {
             },
             origin,
             ability_copies: 1,
+            ability_index: None,
         }
+    }
+
+    fn with_ability_index(mut self, index: Option<usize>) -> Self {
+        self.ability_index = index;
+        self
     }
 
     fn with_ability_copies(mut self, copies: i32) -> Self {
@@ -171,6 +178,7 @@ impl LayerInputs<'_> {
                 rec: rec.clone(),
                 origin: RecordOrigin::Registered,
                 ability_copies: 1,
+                ability_index: None,
             })
             .collect()
     }
@@ -187,7 +195,7 @@ impl LayerInputs<'_> {
                 continue;
             };
             let src_ctrl = src_chars.controller;
-            for entry in &src_chars.abilities {
+            for (ab_idx, entry) in src_chars.abilities.iter().enumerate() {
                 let Ability::Static(sa) = &entry.ability else {
                     continue;
                 };
@@ -196,6 +204,7 @@ impl LayerInputs<'_> {
                 {
                     continue;
                 }
+                let idx_opt = entry.granter.is_none().then_some(ab_idx);
                 let ability_stamp = src.timestamps.object.0.max(entry.stamp);
                 if layer == Layer::Text
                     && sa.modifications.iter().any(|m| {
@@ -214,6 +223,7 @@ impl LayerInputs<'_> {
                             sa.filter.clone(),
                             None,
                         )
+                        .with_ability_index(idx_opt)
                     };
                     push_graveyard_text(top, text, records, deferred);
                 }
@@ -246,7 +256,8 @@ impl LayerInputs<'_> {
                             sa.filter.clone(),
                             sa.condition.clone(),
                         )
-                        .with_ability_copies(entry.copies),
+                        .with_ability_copies(entry.copies)
+                        .with_ability_index(idx_opt),
                     );
                 }
             }
@@ -295,6 +306,24 @@ pub fn compute_battlefield_characteristics_seeing_graveyard_tops(
     graveyard_tops: &[Option<ComputedCharacteristics>],
     players: &PlayerFacts,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
+    compute_battlefield_characteristics_with_activity(
+        battlefield,
+        continuous_effects,
+        catalog,
+        graveyard_tops,
+        players,
+        None,
+    )
+}
+
+pub fn compute_battlefield_characteristics_with_activity(
+    battlefield: &[Group],
+    continuous_effects: &[ContinuousEffectRecord],
+    catalog: &dyn CardCatalog,
+    graveyard_tops: &[Option<ComputedCharacteristics>],
+    players: &PlayerFacts,
+    mut activity: Option<&mut crate::activity::LayerActivity>,
+) -> HashMap<GroupId, ComputedCharacteristics> {
     let inputs = LayerInputs {
         battlefield,
         continuous_effects,
@@ -311,7 +340,12 @@ pub fn compute_battlefield_characteristics_seeing_graveyard_tops(
         records.extend(inputs.registered_records(layer, &current_chars));
         inputs.static_ability_records(layer, &current_chars, &mut records, &mut deferred);
         records.extend(deferred.iter().filter(|r| r.layer() == layer).cloned());
-        apply_in_dependency_order(records, &mut current_chars, battlefield);
+        apply_in_dependency_order(
+            records,
+            &mut current_chars,
+            battlefield,
+            activity.as_deref_mut(),
+        );
         finish_layer(layer, battlefield, &mut current_chars);
     }
     current_chars
@@ -349,12 +383,18 @@ fn apply_in_dependency_order(
     records: Vec<LayerRecord>,
     current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
+    mut activity: Option<&mut crate::activity::LayerActivity>,
 ) {
     let (defining, others): (Vec<_>, Vec<_>) =
         records.into_iter().partition(is_characteristic_defining);
     for mut remaining in [defining, others] {
         if remaining.len() == 1 {
-            apply_layer_record(&remaining[0], current_chars, battlefield);
+            apply_layer_record(
+                &remaining[0],
+                current_chars,
+                battlefield,
+                activity.as_deref_mut(),
+            );
             continue;
         }
         while !remaining.is_empty() {
@@ -369,7 +409,12 @@ fn apply_in_dependency_order(
             if independent.len() == remaining.len() {
                 remaining.sort_by_key(|r| r.rec.timestamp);
                 for record in remaining {
-                    apply_layer_record(&record, current_chars, battlefield);
+                    apply_layer_record(
+                        &record,
+                        current_chars,
+                        battlefield,
+                        activity.as_deref_mut(),
+                    );
                 }
                 break;
             }
@@ -387,7 +432,7 @@ fn apply_in_dependency_order(
                 break;
             };
             let chosen = remaining.remove(chosen_idx);
-            apply_layer_record(&chosen, current_chars, battlefield);
+            apply_layer_record(&chosen, current_chars, battlefield, activity.as_deref_mut());
         }
     }
 }
@@ -643,6 +688,7 @@ fn apply_layer_record(
     record: &LayerRecord,
     current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
     battlefield: &[Group],
+    mut activity: Option<&mut crate::activity::LayerActivity>,
 ) {
     let chosen_rec = &record.rec;
     let still_exists = if record.origin == RecordOrigin::StaticAbility {
@@ -701,6 +747,8 @@ fn apply_layer_record(
                 let from_mark = record.origin.is_mark();
                 let (eval_p, eval_t) = evaluated_pt(chosen_rec, g.id, current_chars, battlefield);
                 let chars = current_chars.get_mut(&g.id).unwrap();
+                let track = activity.is_some() && !record.origin.is_mark();
+                let before_fp = track.then(|| crate::activity::CharsFingerprint::of(chars));
                 let keywords_before = chars.keywords.clone();
                 let modification = stacked_modification(&chosen_rec.modification, copies);
                 let total = |v: Option<i32>| {
@@ -755,6 +803,15 @@ fn apply_layer_record(
                             chars.keywords.push(kw);
                         }
                     }
+                }
+                if let (Some(before), Some(act)) = (before_fp, activity.as_deref_mut())
+                    && crate::activity::CharsFingerprint::of(chars) != before
+                {
+                    act.record_change(
+                        chosen_rec.source,
+                        record.ability_index,
+                        &chosen_rec.modification,
+                    );
                 }
                 let granted_keywords = chars
                     .keywords

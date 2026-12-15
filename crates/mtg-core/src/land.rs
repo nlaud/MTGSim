@@ -26,12 +26,26 @@ impl Game {
         wanted: &mtg_ir::continuous::ContinuousModification,
     ) -> bool {
         use mtg_ir::ability::Ability;
-        self.battlefield.groups.iter().any(|g| {
+        let mut hit = None;
+        let found = self.battlefield.groups.iter().any(|g| {
             self.effective_controller(g) == seat
-                && self.abilities_in_play(g).iter().any(
-                    |ab| matches!(ab, Ability::Static(sa) if sa.modifications.contains(wanted)),
-                )
-        })
+                && self
+                    .abilities_in_play(g)
+                    .iter()
+                    .enumerate()
+                    .any(|(ab_idx, ab)| {
+                        let matched =
+                            matches!(ab, Ability::Static(sa) if sa.modifications.contains(wanted));
+                        if matched {
+                            hit = Some((g.id, ab_idx));
+                        }
+                        matched
+                    })
+        });
+        if let Some((gid, ab_idx)) = hit {
+            self.record_static_rule_hit_by_group(gid, ab_idx);
+        }
+        found
     }
 
     /// The top card of the library of a seat when it is revealed to everyone (rule 401.5).

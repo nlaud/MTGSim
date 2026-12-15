@@ -449,6 +449,7 @@ pub struct Game {
     )>,
     pub log_events: Vec<LogEvent>,
     pub(crate) eliminations: crate::game_end::EliminationOrder,
+    pub activity: Option<Box<std::cell::RefCell<crate::activity::ActivityRecorder>>>,
 }
 
 pub use crate::combat::CombatMove;
@@ -593,6 +594,7 @@ impl Clone for Game {
             pending_mana_effects: self.pending_mana_effects.clone(),
             log_events: self.log_events.clone(),
             eliminations: self.eliminations.clone(),
+            activity: None,
         }
     }
 }
@@ -841,6 +843,7 @@ impl Game {
             pending_mana_effects: None,
             log_events: Vec::new(),
             eliminations: crate::game_end::EliminationOrder::new(player_count),
+            activity: None,
         };
 
         game.place_commanders(&seat_decks);
@@ -1079,13 +1082,28 @@ impl Game {
             } else {
                 std::borrow::Cow::Owned([self.continuous_effects.clone(), zone_statics].concat())
             };
-            let all = crate::layers::compute_battlefield_characteristics_seeing_graveyard_tops(
-                &self.battlefield.groups,
-                &effects,
-                self.catalog.as_ref(),
-                &tops,
-                &self.player_facts(),
-            );
+            let facts = self.player_facts();
+            let all = if self.activity.is_some() {
+                let mut layer_act = crate::activity::LayerActivity::default();
+                let all = crate::layers::compute_battlefield_characteristics_with_activity(
+                    &self.battlefield.groups,
+                    &effects,
+                    self.catalog.as_ref(),
+                    &tops,
+                    &facts,
+                    Some(&mut layer_act),
+                );
+                self.record_layer_activity(&layer_act, &all, &facts);
+                all
+            } else {
+                crate::layers::compute_battlefield_characteristics_seeing_graveyard_tops(
+                    &self.battlefield.groups,
+                    &effects,
+                    self.catalog.as_ref(),
+                    &tops,
+                    &facts,
+                )
+            };
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
             });

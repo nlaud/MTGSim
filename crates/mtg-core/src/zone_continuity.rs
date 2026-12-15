@@ -81,7 +81,7 @@ impl Game {
         for g in &self.battlefield.groups {
             let chars = self.compute_characteristics(g);
             let static_ctrl = chars.controller;
-            for ab in chars.iter_abilities() {
+            for (ab_idx, ab) in chars.iter_abilities().enumerate() {
                 if let Ability::Static(sa) = ab
                     && let Filter::SpellCast(ref inner) = sa.filter
                 {
@@ -98,6 +98,9 @@ impl Game {
                     if self.state_matches_filter(&stack_state, inner, Some(g.id), static_ctrl) {
                         for modif in &sa.modifications {
                             grants.push((g.id, static_ctrl, modif.clone()));
+                        }
+                        if !sa.modifications.is_empty() {
+                            self.record_static_rule_hit_by_group(g.id, ab_idx);
                         }
                     }
                 }

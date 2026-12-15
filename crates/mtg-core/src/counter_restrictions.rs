@@ -49,7 +49,7 @@ impl Game {
     pub(crate) fn cant_enter_battlefield(&self, entering: &Group, seat: usize) -> bool {
         self.battlefield.groups.iter().any(|source| {
             let (controller, bars) = self.with_characteristics(source, |chars| {
-                let bars: Vec<Filter> = chars
+                let bars: Vec<(usize, Filter)> = chars
                     .iter_abilities()
                     .enumerate()
                     .filter_map(|(index, ability)| match ability {
@@ -63,19 +63,23 @@ impl Game {
                                     .as_ref()
                                     .is_none_or(|c| self.eval_condition(c, chars.controller)) =>
                         {
-                            Some(sa.filter.clone())
+                            Some((index, sa.filter.clone()))
                         }
                         _ => None,
                     })
                     .collect();
                 (chars.controller, bars)
             });
-            bars.iter().any(|filter| {
+            bars.iter().any(|(ab_idx, filter)| {
                 let chars = crate::continuous::ComputedCharacteristics::from_base(
                     &entering.state,
                     &*self.catalog,
                 );
-                self.chars_match(&chars, entering, filter, source.id, controller)
+                let blocked = self.chars_match(&chars, entering, filter, source.id, controller);
+                if blocked {
+                    self.record_static_rule_hit_by_group(source.id, *ab_idx);
+                }
+                blocked
             })
         })
     }
@@ -246,8 +250,13 @@ impl Game {
                 };
                 chars
                     .iter_abilities()
-                    .filter(|a| {
-                        matches!(a, Ability::Static(sa) if sa.modifications.iter().any(doubles))
+                    .enumerate()
+                    .filter(|(ab_idx, a)| {
+                        let matched = matches!(a, Ability::Static(sa) if sa.modifications.iter().any(doubles));
+                        if matched {
+                            self.record_static_rule_hit_by_group(g.id, *ab_idx);
+                        }
+                        matched
                     })
                     .count()
             });

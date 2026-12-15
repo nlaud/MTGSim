@@ -48,6 +48,7 @@ pub enum PendingResolutionChoice {
     Unless {
         effect: Effect,
         if_paid: bool,
+        activity_branches: Vec<String>,
     },
     Repeat {
         cost: Vec<mtg_ir::cost::Cost>,
@@ -109,6 +110,8 @@ pub struct ResolutionContext {
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
     pub pending: Option<PendingResolutionChoice>,
+    pub activity_branches: Vec<String>,
+    pub activity_tracker: Option<Box<crate::activity::ActiveResolutionTracker>>,
     pub deferred_checks: Vec<crate::invariants::DeferredEffectCheck>,
 }
 
@@ -146,6 +149,8 @@ impl ResolutionContext {
             granter: None,
             copy_link: None,
             pending: None,
+            activity_branches: Vec::new(),
+            activity_tracker: None,
             deferred_checks: Vec::new(),
         }
     }
@@ -365,6 +370,19 @@ impl Game {
                     Some(ab.source_group_id),
                     &ctx_ref,
                 ) {
+                    if self.activity.is_some()
+                        && let Some(ref card_id) = ab.source_card_id
+                        && let Some(idx) = ab.ability_index
+                    {
+                        let state = ab.source_snapshot.as_ref().map(|s| &s.state);
+                        self.record_resolution_condition_false(
+                            card_id,
+                            state,
+                            idx,
+                            crate::activity::RecordedAbilityKind::Triggered,
+                            "main",
+                        );
+                    }
                     self.stack.pop_top_group();
                     return;
                 }
@@ -375,6 +393,19 @@ impl Game {
             && ta.optional
             && self.draw_choice_blocked(controller, &ab.effects)
         {
+            if self.activity.is_some()
+                && let Some(ref card_id) = ab.source_card_id
+                && let Some(idx) = ab.ability_index
+            {
+                let state = ab.source_snapshot.as_ref().map(|s| &s.state);
+                self.record_resolution_declined(
+                    card_id,
+                    state,
+                    idx,
+                    crate::activity::RecordedAbilityKind::Triggered,
+                    "main",
+                );
+            }
             self.stack.pop_top_group();
             return;
         }
@@ -412,6 +443,21 @@ impl Game {
         context.whole_pile = whole_pile;
         context.granter = ab.granter;
         context.copy_link = ab.copy_link;
+        if self.activity.is_some()
+            && let Some(ref card_id) = ab.source_card_id
+            && let Some(idx) = ab.ability_index
+        {
+            let kind = match ab.kind {
+                crate::object::AbilityKind::Activated => {
+                    crate::activity::RecordedAbilityKind::Activated
+                }
+                crate::object::AbilityKind::Triggered => {
+                    crate::activity::RecordedAbilityKind::Triggered
+                }
+            };
+            let state = ab.source_snapshot.as_ref().map(|s| &s.state);
+            context.activity_tracker = self.make_ability_tracker(card_id, state, idx, kind);
+        }
         let effects = ab.effects.clone();
         self.pending_resolution = Some(PendingResolution {
             spell: spell_group.id,
@@ -577,6 +623,21 @@ impl Game {
                 .collect()
         };
 
+        if self.activity.is_some() {
+            let face = def.active_face(&spell_group.state);
+            let ab_idx = face
+                .abilities
+                .iter()
+                .position(|a| matches!(a, mtg_ir::Ability::Spell(_)))
+                .unwrap_or(0);
+            context.activity_tracker = self.make_ability_tracker(
+                &card_id,
+                Some(&spell_group.state),
+                ab_idx,
+                crate::activity::RecordedAbilityKind::Spell,
+            );
+        }
+
         self.pending_resolution = Some(PendingResolution {
             spell: spell_group.id,
             card_id,
@@ -635,6 +696,9 @@ impl Game {
                 }
                 continue;
             }
+            if res.context.pending.is_none() && res.context.activity_tracker.is_some() {
+                self.finish_pending_activity_step(&mut res.context);
+            }
             if self.verify_effects
                 && !res.context.deferred_checks.is_empty()
                 && !self.has_pending_effect_wait(&res.context)
@@ -653,6 +717,9 @@ impl Game {
                 self.pending_resolution = Some(res);
                 return;
             }
+        }
+        if res.context.activity_tracker.is_some() {
+            self.finish_pending_activity_step(&mut res.context);
         }
 
         let is_spell_card = !res.card_id.is_empty();
@@ -700,10 +767,36 @@ impl Game {
         } else {
             eff
         };
+        let track_leaf =
+            context.activity_tracker.is_some() && !crate::activity::is_branching_effect(eff);
+        let leaf_snap = if track_leaf {
+            let branch = crate::activity::join_branch(&context.activity_branches);
+            self.record_tracker_branch_chance(context.activity_tracker.as_deref_mut(), &branch);
+            Some((
+                branch,
+                crate::activity::StateFingerprint::capture(self),
+                self.pending_request.clone(),
+            ))
+        } else {
+            None
+        };
         if let Some(moved) = self.where_act_moved_granter(context.granter, |game| {
             game.execute_effect_step(eff, controller, context);
         }) {
             context.granter = Some(moved);
+        }
+        if let Some((branch, snap, req_before)) = leaf_snap {
+            if self.pending_request.is_some() && self.pending_request != req_before {
+                if let Some(ref mut tracker) = context.activity_tracker {
+                    tracker.pending_step = Some(crate::activity::PendingStepSnap {
+                        branch,
+                        snap,
+                        declined: false,
+                    });
+                }
+            } else if crate::activity::StateFingerprint::capture(self) != snap {
+                self.record_tracker_branch_change(context.activity_tracker.as_deref_mut(), &branch);
+            }
         }
     }
 
@@ -1288,23 +1381,92 @@ impl Game {
                 let tc = context.trigger_context.clone().unwrap_or_default();
                 let after = context.target_cursor;
                 let start = context.claimed_from(effect_target_slots(eff, self.players.len()));
-                if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
+                let track = context.activity_tracker.is_some();
+                let cond_holds =
+                    self.evaluate_condition_from(condition, controller, Some(context.source), &tc);
+                if cond_holds {
+                    if track {
+                        let label =
+                            format!("instead({})", crate::activity::condition_label(condition));
+                        context.activity_branches.push(label);
+                        let full = crate::activity::join_branch(&context.activity_branches);
+                        self.record_tracker_branch_chance(
+                            context.activity_tracker.as_deref_mut(),
+                            &full,
+                        );
+                        self.record_tracker_condition_true(
+                            context.activity_tracker.as_deref(),
+                            &full,
+                        );
+                    }
                     for sub in replacement {
                         context.target_cursor = start;
                         self.execute_effect(sub, controller, context);
                     }
+                    if track {
+                        context.activity_branches.pop();
+                    }
                 } else {
+                    if track {
+                        let cond_name = crate::activity::condition_label(condition);
+                        context
+                            .activity_branches
+                            .push(format!("instead({cond_name})"));
+                        let instead_full = crate::activity::join_branch(&context.activity_branches);
+                        self.record_tracker_condition_false(
+                            context.activity_tracker.as_deref(),
+                            &instead_full,
+                        );
+                        context.activity_branches.pop();
+
+                        context.activity_branches.push(format!("base({cond_name})"));
+                        let base_full = crate::activity::join_branch(&context.activity_branches);
+                        self.record_tracker_branch_chance(
+                            context.activity_tracker.as_deref_mut(),
+                            &base_full,
+                        );
+                    }
                     context.target_cursor = start;
                     self.execute_effect(replaced, controller, context);
+                    if track {
+                        context.activity_branches.pop();
+                    }
                 }
                 context.target_cursor = after;
             }
             Effect::Conditional { condition, effects } => {
                 let tc = context.trigger_context.clone().unwrap_or_default();
+                let track = context.activity_tracker.is_some();
                 if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
+                    if track {
+                        context.activity_branches.push(format!(
+                            "if({})",
+                            crate::activity::condition_label(condition)
+                        ));
+                        let full = crate::activity::join_branch(&context.activity_branches);
+                        self.record_tracker_branch_chance(
+                            context.activity_tracker.as_deref_mut(),
+                            &full,
+                        );
+                        self.record_tracker_condition_true(
+                            context.activity_tracker.as_deref(),
+                            &full,
+                        );
+                    }
                     for sub in effects {
                         self.execute_effect(sub, controller, context);
                     }
+                    if track {
+                        context.activity_branches.pop();
+                    }
+                } else if track {
+                    context.activity_branches.push(format!(
+                        "if({})",
+                        crate::activity::condition_label(condition)
+                    ));
+                    let full = crate::activity::join_branch(&context.activity_branches);
+                    self.record_tracker_condition_false(context.activity_tracker.as_deref(), &full);
+                    context.activity_branches.pop();
                 }
             }
             Effect::RemoveCounters {
@@ -1369,10 +1531,17 @@ impl Game {
                 if_paid,
             } => {
                 let resolved = self.resolve_effect_costs(cost, context);
+                let track = context.activity_tracker.is_some();
+                let branch_label = if *if_paid { "if_paid" } else { "unless_paid" };
                 if self.can_pay_ward_cost(controller, &resolved) {
                     context.pending = Some(PendingResolutionChoice::Unless {
                         effect: (**effect).clone(),
                         if_paid: *if_paid,
+                        activity_branches: if track {
+                            context.activity_branches.clone()
+                        } else {
+                            Vec::new()
+                        },
                     });
                     let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
@@ -1383,9 +1552,26 @@ impl Game {
                         text: asker.text,
                     });
                 } else if *if_paid {
+                    if track {
+                        context.activity_branches.push(branch_label.to_string());
+                        let full = crate::activity::join_branch(&context.activity_branches);
+                        self.record_tracker_declined(context.activity_tracker.as_deref(), &full);
+                        context.activity_branches.pop();
+                    }
                     context.skip_targets(effect_target_slots(effect, self.players.len()));
                 } else {
+                    if track {
+                        context.activity_branches.push(branch_label.to_string());
+                        let full = crate::activity::join_branch(&context.activity_branches);
+                        self.record_tracker_branch_chance(
+                            context.activity_tracker.as_deref_mut(),
+                            &full,
+                        );
+                    }
                     self.execute_effect(effect, controller, context);
+                    if track {
+                        context.activity_branches.pop();
+                    }
                 }
             }
             Effect::ContinuousMod {
@@ -1763,11 +1949,23 @@ impl Game {
             }
             Effect::Modal(modes) => {
                 let outer_base = context.target_base;
+                let track = context.activity_tracker.is_some();
                 for mode_idx in &context.chosen_modes.clone() {
                     if let Some(m) = modes.modes.get(*mode_idx) {
                         context.target_base = context.target_cursor;
+                        if track {
+                            context.activity_branches.push(format!("mode({mode_idx})"));
+                            let full = crate::activity::join_branch(&context.activity_branches);
+                            self.record_tracker_branch_chance(
+                                context.activity_tracker.as_deref_mut(),
+                                &full,
+                            );
+                        }
                         for sub_eff in &m.effects {
                             self.execute_effect(sub_eff, controller, context);
+                        }
+                        if track {
+                            context.activity_branches.pop();
                         }
                     }
                 }
@@ -3639,10 +3837,43 @@ impl Game {
                     self.release_pins();
                     return Ok(());
                 }
-                Some(PendingResolutionChoice::Unless { effect, if_paid }) => {
+                Some(PendingResolutionChoice::Unless {
+                    effect,
+                    if_paid,
+                    activity_branches,
+                }) => {
+                    let track = res.context.activity_tracker.is_some();
+                    let label = if if_paid { "if_paid" } else { "unless_paid" };
                     if pay == if_paid {
+                        let saved = if track {
+                            let prev = std::mem::replace(
+                                &mut res.context.activity_branches,
+                                activity_branches,
+                            );
+                            res.context.activity_branches.push(label.to_string());
+                            let full = crate::activity::join_branch(&res.context.activity_branches);
+                            self.record_tracker_branch_chance(
+                                res.context.activity_tracker.as_deref_mut(),
+                                &full,
+                            );
+                            Some(prev)
+                        } else {
+                            None
+                        };
                         self.execute_effect(&effect, res.controller, &mut res.context);
+                        if let Some(prev) = saved {
+                            res.context.activity_branches = prev;
+                        }
                     } else {
+                        if track {
+                            let mut branches = activity_branches;
+                            branches.push(label.to_string());
+                            let full = crate::activity::join_branch(&branches);
+                            self.record_tracker_declined(
+                                res.context.activity_tracker.as_deref(),
+                                &full,
+                            );
+                        }
                         res.context
                             .skip_targets(effect_target_slots(&effect, self.players.len()));
                     }
@@ -3683,6 +3914,12 @@ impl Game {
                 });
                 self.advance_cast(seat)?
             } else {
+                if let Some(ref mut res) = self.pending_resolution
+                    && let Some(ref mut tracker) = res.context.activity_tracker
+                    && let Some(ref mut step) = tracker.pending_step
+                {
+                    step.declined = true;
+                }
                 self.continue_resolution();
                 crate::game::DecisionOutcome::Handled
             };
@@ -3705,6 +3942,21 @@ impl Game {
         if accept {
             self.resolve_top_object(MayAnswer::Accepted(ability));
         } else {
+            if self.activity.is_some()
+                && let Some(top) = self.stack.top()
+                && let ObjectKind::Ability(ref ab) = top.state.kind
+                && let Some(ref card_id) = ab.source_card_id
+                && let Some(idx) = ab.ability_index
+            {
+                let state = ab.source_snapshot.as_ref().map(|s| &s.state);
+                self.record_resolution_declined(
+                    card_id,
+                    state,
+                    idx,
+                    crate::activity::RecordedAbilityKind::Triggered,
+                    "main",
+                );
+            }
             self.stack.pop_top_group();
         }
         self.release_pins();
@@ -3726,6 +3978,11 @@ impl Game {
             if self.pending_request.is_some() {
                 return true;
             }
+        } else if let Some(ref mut res) = self.pending_resolution
+            && let Some(ref mut tracker) = res.context.activity_tracker
+            && let Some(ref mut step) = tracker.pending_step
+        {
+            step.declined = true;
         }
         self.continue_resolution();
         self.release_pins();

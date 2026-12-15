@@ -59,22 +59,31 @@ impl Game {
     ) -> bool {
         self.battlefield.groups.iter().any(|source| {
             let controller = self.effective_controller(source);
-            self.abilities_in_play(source).iter().any(|ability| {
-                let Ability::Static(sa) = ability else {
-                    return false;
-                };
-                sa.modifications.iter().any(|m| {
-                    matches!(
-                        m,
-                        ContinuousModification::CantActivateAbilities { except_mana, .. }
-                            if !(is_mana_ability && *except_mana)
-                    )
-                }) && sa
-                    .condition
-                    .as_ref()
-                    .is_none_or(|c| self.eval_condition(c, controller))
-                    && self.matches_static_ability_filter(target, &sa.filter, source.id, controller)
-            })
+            self.abilities_in_play(source)
+                .iter()
+                .enumerate()
+                .any(|(ab_idx, ability)| {
+                    let Ability::Static(sa) = ability else {
+                        return false;
+                    };
+                    let matched = sa.modifications.iter().any(|m| {
+                        matches!(
+                            m,
+                            ContinuousModification::CantActivateAbilities { except_mana, .. }
+                                if !(is_mana_ability && *except_mana)
+                        )
+                    }) && sa
+                        .condition
+                        .as_ref()
+                        .is_none_or(|c| self.eval_condition(c, controller))
+                        && self.matches_static_ability_filter(
+                            target, &sa.filter, source.id, controller,
+                        );
+                    if matched {
+                        self.record_static_rule_hit_by_group(source.id, ab_idx);
+                    }
+                    matched
+                })
         })
     }
 
@@ -84,21 +93,28 @@ impl Game {
     ) -> bool {
         self.battlefield.groups.iter().any(|source| {
             let controller = self.effective_controller(source);
-            self.abilities_in_play(source).iter().any(|ability| {
-                let Ability::Static(sa) = ability else {
-                    return false;
-                };
-                sa.modifications.iter().any(|m| {
-                    matches!(
-                        m,
-                        ContinuousModification::CantActivateAbilities { any_zone: true, .. }
-                    )
-                }) && sa
-                    .condition
-                    .as_ref()
-                    .is_none_or(|c| self.eval_condition(c, controller))
-                    && self.snapshot_matches_filter(card, &sa.filter, source.id, controller)
-            })
+            self.abilities_in_play(source)
+                .iter()
+                .enumerate()
+                .any(|(ab_idx, ability)| {
+                    let Ability::Static(sa) = ability else {
+                        return false;
+                    };
+                    let matched = sa.modifications.iter().any(|m| {
+                        matches!(
+                            m,
+                            ContinuousModification::CantActivateAbilities { any_zone: true, .. }
+                        )
+                    }) && sa
+                        .condition
+                        .as_ref()
+                        .is_none_or(|c| self.eval_condition(c, controller))
+                        && self.snapshot_matches_filter(card, &sa.filter, source.id, controller);
+                    if matched {
+                        self.record_static_rule_hit_by_group(source.id, ab_idx);
+                    }
+                    matched
+                })
         })
     }
 
@@ -117,10 +133,11 @@ impl Game {
             .any(|c| matches!(c, mtg_ir::cost::Cost::Loyalty(_)));
         for source in &self.battlefield.groups {
             let controller = self.effective_controller(source);
-            for ability in &self.abilities_in_play(source) {
+            for (ab_idx, ability) in self.abilities_in_play(source).iter().enumerate() {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };
+                let mut applied = false;
                 for m in &sa.modifications {
                     match m {
                         ContinuousModification::ActivationCostChange {
@@ -144,9 +161,11 @@ impl Game {
                             }
                             if *increase {
                                 more = more.saturating_add(generic.saturating_mul(copies));
+                                applied = true;
                             } else {
                                 less = less.saturating_add(generic.saturating_mul(copies));
                                 floor_one |= *floor;
+                                applied = true;
                             }
                         }
                         ContinuousModification::LoyaltyCostChange { delta } if is_loyalty => {
@@ -157,11 +176,17 @@ impl Game {
                             {
                                 let copies =
                                     self.static_copies_on(target, &sa.filter, source, controller);
-                                loyalty_delta += delta * i64::from(copies);
+                                if copies > 0 {
+                                    loyalty_delta += delta * i64::from(copies);
+                                    applied = true;
+                                }
                             }
                         }
                         _ => {}
                     }
+                }
+                if applied {
+                    self.record_static_rule_hit_by_group(source.id, ab_idx);
                 }
             }
         }
@@ -248,26 +273,35 @@ impl Game {
         self.battlefield.groups.iter().any(|group| {
             let controller = self.effective_controller(group);
             controller == seat
-                && self.abilities_in_play(group).iter().any(|ability| {
-                    let Ability::Static(sa) = ability else {
-                        return false;
-                    };
-                    sa.modifications
-                        .contains(&ContinuousModification::CastFromFaceDownExile)
-                        && sa
-                            .condition
-                            .as_ref()
-                            .is_none_or(|c| self.eval_condition(c, controller))
-                        && self.spell_matches(
-                            card_id,
-                            &sa.filter,
-                            face,
-                            &colors,
-                            true,
-                            0,
-                            group.state.chosen.as_ref(),
-                        )
-                })
+                && self
+                    .abilities_in_play(group)
+                    .iter()
+                    .enumerate()
+                    .any(|(ab_idx, ability)| {
+                        let Ability::Static(sa) = ability else {
+                            return false;
+                        };
+                        let matched = sa
+                            .modifications
+                            .contains(&ContinuousModification::CastFromFaceDownExile)
+                            && sa
+                                .condition
+                                .as_ref()
+                                .is_none_or(|c| self.eval_condition(c, controller))
+                            && self.spell_matches(
+                                card_id,
+                                &sa.filter,
+                                face,
+                                &colors,
+                                true,
+                                0,
+                                group.state.chosen.as_ref(),
+                            );
+                        if matched {
+                            self.record_static_rule_hit_by_group(group.id, ab_idx);
+                        }
+                        matched
+                    })
         })
     }
 
@@ -470,7 +504,7 @@ impl Game {
         let colors = face.colors();
         for group in &self.battlefield.groups {
             let controller = self.effective_controller(group);
-            for ability in self.abilities_in_play(group) {
+            for (ab_idx, ability) in self.abilities_in_play(group).iter().enumerate() {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };
@@ -499,18 +533,29 @@ impl Game {
                 ) {
                     continue;
                 }
+                let mut applied = false;
                 for m in &sa.modifications {
                     match m {
                         ContinuousModification::CantCastSpells(scope) => {
-                            prohibited |= match scope {
+                            let blocks = match scope {
                                 CastScope::Players => true,
                                 CastScope::Controller => controller == seat,
                                 CastScope::Opponents => controller != seat,
                             };
+                            prohibited |= blocks;
+                            applied |= blocks;
                         }
-                        ContinuousModification::CastAsThoughFlash => flash |= controller == seat,
+                        ContinuousModification::CastAsThoughFlash => {
+                            if controller == seat {
+                                flash = true;
+                                applied = true;
+                            }
+                        }
                         _ => {}
                     }
+                }
+                if applied {
+                    self.record_static_rule_hit_by_group(group.id, ab_idx);
                 }
             }
         }

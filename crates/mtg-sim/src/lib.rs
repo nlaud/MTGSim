@@ -18,6 +18,6 @@ pub use bots::ExternalBot;
 pub use decks::{LoadedDeck, build_catalog_for_decks, load_deck};
 pub use runner::{
     BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps, GameOptions, GameRecord, SeatRecord,
-    build_entrant_schedule, calculate_placements, play_game, play_game_with_options, run_batch,
-    run_batch_until, splitmix64,
+    build_entrant_schedule, calculate_placements, play_game, play_game_with_activity,
+    play_game_with_options, run_batch, run_batch_until, run_batch_with_activity, splitmix64,
 };
