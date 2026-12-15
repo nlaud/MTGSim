@@ -7,8 +7,9 @@ use mtg_ir::ability::Ability;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration, Layer};
 use mtg_ir::filter::Filter;
-use mtg_ir::obj_ref::{CounterKind, ObjProperty, Value};
+use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, Value};
 use mtg_ir::trigger::Condition;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 const ALL_LAYERS: [Layer; 11] = [
@@ -96,8 +97,19 @@ pub type PlayerStatLookup<'a> = Box<dyn Fn(&mtg_ir::PlayerStat, usize) -> Option
 
 pub struct PlayerFacts<'a> {
     pub life: Vec<i64>,
+    /// The number of cards in the hand of each seat.
+    pub hands: Vec<i64>,
     pub stats: PlayerStatLookup<'a>,
     pub attacked_this_turn: &'a [usize],
+    pub reads: FactReads,
+}
+
+/// What the layers read from outside the battlefield, so that a cached result is dropped when
+/// one of those facts changes and not when nothing reads it.
+#[derive(Default)]
+pub struct FactReads {
+    pub hands: Cell<bool>,
+    properties: Cell<u32>,
 }
 
 fn player_stat_value(
@@ -141,6 +153,12 @@ struct LayerInputs<'a> {
     continuous_effects: &'a [ContinuousEffectRecord],
     graveyard_tops: &'a [Option<ComputedCharacteristics>],
     players: &'a PlayerFacts<'a>,
+    /// The characteristics an earlier round of the layers left. A condition that reads a
+    /// property of an object reads it here: a condition is not an effect, it looks at the game as
+    /// it is (rule 611.3a), so it sees what every layer did.
+    settled: Option<&'a HashMap<GroupId, ComputedCharacteristics>>,
+    /// What each condition that read a property of an object found, in the order they were checked.
+    property_outcomes: RefCell<Vec<bool>>,
 }
 
 impl LayerInputs<'_> {
@@ -151,14 +169,20 @@ impl LayerInputs<'_> {
         source: GroupId,
         current_chars: &HashMap<GroupId, ComputedCharacteristics>,
     ) -> bool {
-        eval_condition(
+        let reads_before = self.players.reads.properties.get();
+        let holds = eval_condition_settled(
             cond,
             controller,
             source,
             self.players,
             self.battlefield,
             current_chars,
-        )
+            self.settled,
+        );
+        if self.players.reads.properties.get() != reads_before {
+            self.property_outcomes.borrow_mut().push(holds);
+        }
+        holds
     }
 
     fn registered_records(
@@ -316,20 +340,57 @@ pub fn compute_battlefield_characteristics_seeing_graveyard_tops(
     )
 }
 
+/// How many times the layers run for conditions that read a property of an object. Most
+/// battlefields have no such condition and run them once.
+const SETTLING_ROUNDS: usize = 4;
+
 pub fn compute_battlefield_characteristics_with_activity(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
     graveyard_tops: &[Option<ComputedCharacteristics>],
     players: &PlayerFacts,
+    activity: Option<&mut crate::activity::LayerActivity>,
+) -> HashMap<GroupId, ComputedCharacteristics> {
+    // A condition that reads a property of an object, such as "as long as its power is 4 or
+    // greater", looks at the characteristics every layer left, so the layers run again with
+    // what the last run left until the conditions give the same answers twice. A condition that
+    // answers against itself ends after `SETTLING_ROUNDS` rounds with the last result.
+    let mut settled: Option<HashMap<GroupId, ComputedCharacteristics>> = None;
+    let mut previous: Option<Vec<bool>> = None;
+    for round in 1.. {
+        let inputs = LayerInputs {
+            battlefield,
+            continuous_effects,
+            graveyard_tops,
+            players,
+            settled: settled.as_ref(),
+            property_outcomes: RefCell::new(Vec::new()),
+        };
+        let mut round_activity = activity
+            .is_some()
+            .then(crate::activity::LayerActivity::default);
+        let chars = run_layers(&inputs, catalog, round_activity.as_mut());
+        let outcomes = inputs.property_outcomes.into_inner();
+        if outcomes.is_empty() || previous.as_ref() == Some(&outcomes) || round == SETTLING_ROUNDS {
+            if let (Some(total), Some(last)) = (activity, round_activity) {
+                total.changed_indexed.extend(last.changed_indexed);
+                total.changed_unindexed.extend(last.changed_unindexed);
+            }
+            return chars;
+        }
+        previous = Some(outcomes);
+        settled = Some(chars);
+    }
+    unreachable!("the rounds end at SETTLING_ROUNDS")
+}
+
+fn run_layers(
+    inputs: &LayerInputs,
+    catalog: &dyn CardCatalog,
     mut activity: Option<&mut crate::activity::LayerActivity>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
-    let inputs = LayerInputs {
-        battlefield,
-        continuous_effects,
-        graveyard_tops,
-        players,
-    };
+    let battlefield = inputs.battlefield;
     let mut current_chars = base_characteristics(battlefield, catalog);
     let mut deferred: Vec<LayerRecord> = Vec::new();
     for layer in ALL_LAYERS {
@@ -1780,6 +1841,28 @@ pub fn eval_condition(
     battlefield: &[Group],
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
 ) -> bool {
+    eval_condition_settled(
+        cond,
+        controller,
+        source,
+        players,
+        battlefield,
+        current_chars,
+        None,
+    )
+}
+
+/// `settled` holds the characteristics a property of an object is read from, when they are not
+/// `current_chars`.
+fn eval_condition_settled(
+    cond: &Condition,
+    controller: usize,
+    source: GroupId,
+    players: &PlayerFacts,
+    battlefield: &[Group],
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    settled: Option<&HashMap<GroupId, ComputedCharacteristics>>,
+) -> bool {
     match cond {
         Condition::YourTurn => true,
         Condition::TargetsMatch(_) => true,
@@ -1838,6 +1921,20 @@ pub fn eval_condition(
                     battlefield,
                     current_chars,
                 ),
+                Value::CardsInHand => {
+                    players.reads.hands.set(true);
+                    players.hands.get(controller).copied().unwrap_or(0)
+                }
+                Value::Property {
+                    of: ObjRef::Source,
+                    prop,
+                } => {
+                    players
+                        .reads
+                        .properties
+                        .set(players.reads.properties.get() + 1);
+                    source_property(prop, source, battlefield, settled.unwrap_or(current_chars))
+                }
                 other => i64::from(eval_val(
                     other,
                     controller,
@@ -1848,13 +1945,14 @@ pub fn eval_condition(
             };
             cmp.compare_i64(value(lhs), value(rhs))
         }
-        Condition::Not(inner) => !eval_condition(
+        Condition::Not(inner) => !eval_condition_settled(
             inner,
             controller,
             source,
             players,
             battlefield,
             current_chars,
+            settled,
         ),
         Condition::LifeTotal { player, cmp, value } => {
             let seat = match player {
@@ -1869,9 +1967,17 @@ pub fn eval_condition(
             .iter()
             .find(|g| g.id == source)
             .is_some_and(|g| g.state.solved),
-        Condition::All(all) => all
-            .iter()
-            .all(|c| eval_condition(c, controller, source, players, battlefield, current_chars)),
+        Condition::All(all) => all.iter().all(|c| {
+            eval_condition_settled(
+                c,
+                controller,
+                source,
+                players,
+                battlefield,
+                current_chars,
+                settled,
+            )
+        }),
         Condition::ClassLevel { min } => battlefield
             .iter()
             .find(|g| g.id == source)
@@ -1906,6 +2012,43 @@ pub fn eval_condition(
         | Condition::ChoseWord(_) => false,
         Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,
         Condition::SourceNotInZones(zones) => !zones.contains(&mtg_ir::zone::ZoneKind::Battlefield),
+    }
+}
+
+/// A property of the object whose ability is read, as the characteristics in `chars` have it.
+/// The properties of other things than that are not read here (see `layers_value_unread`).
+fn source_property(
+    prop: &ObjProperty,
+    source: GroupId,
+    battlefield: &[Group],
+    chars: &HashMap<GroupId, ComputedCharacteristics>,
+) -> i64 {
+    let Some(c) = chars.get(&source) else {
+        return 0;
+    };
+    let state = battlefield
+        .iter()
+        .find(|g| g.id == source)
+        .map(|g| &g.state);
+    match prop {
+        ObjProperty::Power => c.power.unwrap_or(0) as i64,
+        ObjProperty::Toughness => c.toughness.unwrap_or(0) as i64,
+        ObjProperty::BasePower => c.base_power.or(c.power).unwrap_or(0) as i64,
+        ObjProperty::BaseToughness => c.base_toughness.or(c.toughness).unwrap_or(0) as i64,
+        ObjProperty::ManaValue => c.mana_value as i64,
+        ObjProperty::CounterCount(kind) => state
+            .and_then(|s| s.counters.get(kind))
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0),
+        ObjProperty::XValue => state
+            .and_then(|s| s.x_value.as_ref())
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0),
+        ObjProperty::Controller
+        | ObjProperty::Owner
+        | ObjProperty::Colors
+        | ObjProperty::CardTypes
+        | ObjProperty::Subtypes => 0,
     }
 }
 
