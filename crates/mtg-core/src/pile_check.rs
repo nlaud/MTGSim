@@ -1,13 +1,11 @@
-use crate::combat::{
-    AttackDeclaration, BlockerDamage, BlockerShare, CopyDamage, DamageAssignment,
-};
+use crate::combat::{AttackDeclaration, BlockerDamage, BlockerShare, CopyDamage, DamageAssignment};
 use crate::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
 use crate::game::Game;
 use crate::object::{Group, GroupId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{OrderedZone, UnorderedZone};
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -67,18 +65,14 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
     let piles = pile_sizes(before);
     let decisions = match translate(decision, &piles) {
         Ok(decisions) => decisions,
-        Err(reason) => {
-            if std::env::var("PILE_DEBUG").is_ok() {
-                eprintln!("SKIP {reason}: {decision:?}");
-            }
-            return PileCheck::Skipped(reason);
-        }
+        Err(reason) => return PileCheck::Skipped(reason),
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         for decision in decisions {
             split.submit(decision)?;
             split.advance();
         }
+        answer_choices_between_equal_objects(&mut split, after)?;
         Ok::<(), crate::DecisionError>(())
     }));
     match outcome {
@@ -97,28 +91,6 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
         merged_form.sections.iter().zip(&split_form.sections)
     {
         if merged_text != split_text {
-            if std::env::var("PILE_DEBUG").is_ok() {
-                let mut again = before.clone();
-                let _ = again.submit(decision.clone());
-                again.advance();
-                eprintln!("RERUN merged request: {:?}", again.pending_request);
-                eprintln!(
-                    "MISMATCH {section}
- before: {:?}
- merged request: {:?}
- split request: {:?}
- bf before: {:?}",
-                    before.pending_request,
-                    after.pending_request,
-                    split.pending_request,
-                    before
-                        .battlefield
-                        .groups
-                        .iter()
-                        .map(|g| (g.id, g.qty.clone(), format!("{:?}", g.state.kind)))
-                        .collect::<Vec<_>>()
-                );
-            }
             return PileCheck::Mismatch(PileMismatch {
                 section: section.clone(),
                 merged: describe_difference(
@@ -137,6 +109,35 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
         }
     }
     PileCheck::Matched
+}
+
+fn answer_choices_between_equal_objects(
+    split: &mut Game,
+    after: &Game,
+) -> Result<(), crate::DecisionError> {
+    loop {
+        let answer = match (&split.pending_request, &after.pending_request) {
+            (
+                Some(DecisionRequest::OrderLibraryCards { .. }),
+                Some(DecisionRequest::OrderLibraryCards { .. }),
+            ) => return Ok(()),
+            (Some(DecisionRequest::OrderLibraryCards { cards, .. }), _) => {
+                Decision::OrderLibraryCards {
+                    order: cards.clone(),
+                }
+            }
+            (
+                Some(DecisionRequest::OrderTriggers { .. }),
+                Some(DecisionRequest::OrderTriggers { .. }),
+            ) => return Ok(()),
+            (Some(DecisionRequest::OrderTriggers { groups, .. }), _) => Decision::OrderTriggers {
+                order: (0..groups.len()).collect(),
+            },
+            _ => return Ok(()),
+        };
+        split.submit(answer)?;
+        split.advance();
+    }
 }
 
 fn mismatch(section: &str, merged: &str, split: &str) -> PileCheck {
@@ -169,14 +170,26 @@ fn describe_difference(
         .filter(|l| !own.lines().any(|o| o == *l))
         .map(|l| readable(l, other_texts))
         .collect();
-    let clip = |text: String| text.chars().take(std::env::var("PILE_CLIP").ok().and_then(|v| v.parse().ok()).unwrap_or(700)).collect::<String>();
-    if let ([mine], [theirs]) = (only_here.as_slice(), only_there.as_slice()) {
-        let theirs: BTreeSet<&str> = theirs.split(", ").collect();
-        let differing: Vec<&str> = mine.split(", ").filter(|t| !theirs.contains(t)).collect();
-        return clip(differing.join(", "));
+    let clip = |text: String| text.chars().take(700).collect::<String>();
+    let mut described = Vec::new();
+    for mine in &only_here {
+        let mine_tokens: Vec<&str> = mine.split(", ").collect();
+        let nearest = only_there.iter().max_by_key(|theirs| {
+            let theirs: BTreeSet<&str> = theirs.split(", ").collect();
+            mine_tokens.iter().filter(|t| theirs.contains(*t)).count()
+        });
+        let against: BTreeSet<&str> = nearest.map_or(BTreeSet::new(), |n| n.split(", ").collect());
+        let differing: Vec<&str> = mine_tokens
+            .iter()
+            .copied()
+            .filter(|t| !against.contains(t))
+            .collect();
+        described.push(differing.join(", "));
     }
-    clip(only_here.join("
-"))
+    clip(described.join(
+        "
+",
+    ))
 }
 
 pub fn split_game(game: &Game) -> Result<Game, &'static str> {
@@ -196,10 +209,7 @@ fn expand_ids(ids: &mut Vec<GroupId>, piles: &HashMap<GroupId, usize>) {
     *ids = ids.iter().flat_map(|id| members_of(*id, piles)).collect();
 }
 
-fn expand_counted<T: Clone>(
-    options: &mut Vec<(GroupId, Qty, T)>,
-    piles: &HashMap<GroupId, usize>,
-) {
+fn expand_counted<T: Clone>(options: &mut Vec<(GroupId, Qty, T)>, piles: &HashMap<GroupId, usize>) {
     *options = options
         .iter()
         .flat_map(|(id, qty, extra)| {
@@ -225,7 +235,9 @@ fn expand_actions(actions: &mut Vec<PriorityAction>, piles: &HashMap<GroupId, us
             };
             members_of(pile, piles)
                 .map(|member| match action.clone() {
-                    PriorityAction::PlayLand { .. } => PriorityAction::PlayLand { group_id: member },
+                    PriorityAction::PlayLand { .. } => {
+                        PriorityAction::PlayLand { group_id: member }
+                    }
                     PriorityAction::CastSpell { .. } => {
                         PriorityAction::CastSpell { group_id: member }
                     }
@@ -261,9 +273,9 @@ fn expand_request(
         | DecisionRequest::OpeningHandActions { cards, .. }
         | DecisionRequest::DiscardToHandSize { cards, .. }
         | DecisionRequest::OrderLibraryCards { cards, .. } => expand_ids(cards, piles),
-        DecisionRequest::DeclareAttackers { legal_attackers, .. } => {
-            expand_ids(legal_attackers, piles)
-        }
+        DecisionRequest::DeclareAttackers {
+            legal_attackers, ..
+        } => expand_ids(legal_attackers, piles),
         DecisionRequest::DeclareBlockers {
             legal_blockers,
             attackers,
@@ -280,8 +292,10 @@ fn expand_request(
         DecisionRequest::ChooseStickerTarget { candidates, .. }
         | DecisionRequest::ChooseCopy { candidates, .. } => expand_ids(candidates, piles),
         DecisionRequest::ChooseSacrifice { options, .. } => {
-            let mut counted: Vec<(GroupId, Qty, ())> =
-                options.iter().map(|(id, qty)| (*id, qty.clone(), ())).collect();
+            let mut counted: Vec<(GroupId, Qty, ())> = options
+                .iter()
+                .map(|(id, qty)| (*id, qty.clone(), ()))
+                .collect();
             expand_counted(&mut counted, piles);
             *options = counted.into_iter().map(|(id, qty, ())| (id, qty)).collect();
         }
@@ -318,6 +332,21 @@ fn expand_request(
         }
     }
     Ok(())
+}
+
+fn spread_targets(targets: &mut [TargetChoice], piles: &HashMap<GroupId, usize>) {
+    let mut seen: HashMap<GroupId, usize> = HashMap::new();
+    for target in targets {
+        if let TargetChoice::Object(id) = target
+            && let Some(size) = piles.get(id)
+        {
+            let used = seen.entry(*id).or_default();
+            if *used < *size {
+                *target = TargetChoice::Object(member_id(*id, *used));
+            }
+            *used += 1;
+        }
+    }
 }
 
 fn explode(groups: Vec<Group>) -> Result<Vec<Group>, &'static str> {
@@ -401,15 +430,24 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
             .chain(&game.activation_crew)
             .flatten()
             .any(|(_, qty)| *qty != Qty::ONE)
-        || game.legend_moves_left.iter().any(|(_, qty)| *qty != Qty::ONE)
+        || game
+            .legend_moves_left
+            .iter()
+            .any(|(_, qty)| *qty != Qty::ONE)
     {
         return Err("a pile waits in the middle of an effect");
     }
     let sizes = pile_sizes(game);
     let attacks = std::mem::take(&mut game.attacks);
     for attack in attacks {
-        let count = attack.qty.to_usize().ok_or("an attack is too large to split")?;
-        if sizes.get(&attack.attacker_group).is_some_and(|n| *n != count) {
+        let count = attack
+            .qty
+            .to_usize()
+            .ok_or("an attack is too large to split")?;
+        if sizes
+            .get(&attack.attacker_group)
+            .is_some_and(|n| *n != count)
+        {
             return Err("an attack takes part of a pile");
         }
         for index in 0..count {
@@ -426,13 +464,22 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
         if sizes.contains_key(&block.attacker_group) {
             return Err("a pile of attackers is blocked");
         }
-        let count = block.qty.to_usize().ok_or("a block is too large to split")?;
+        let count = block
+            .qty
+            .to_usize()
+            .ok_or("a block is too large to split")?;
         for index in 0..count {
             game.blocks.push(crate::combat::BlockDeclaration {
                 blocker_group: member_id(block.blocker_group, index),
                 qty: Qty::ONE,
                 attacker_group: block.attacker_group,
             });
+        }
+    }
+    for run in game.stack.iter_top_to_bottom_mut() {
+        spread_targets(&mut run.state.targets, &sizes);
+        if let crate::object::ObjectKind::Ability(ability) = &mut run.state.kind {
+            spread_targets(&mut ability.targets, &sizes);
         }
     }
     explode_unordered(&mut game.battlefield)?;
@@ -598,10 +645,7 @@ fn translate(
             target: target.map(|id| members.one(id)).transpose()?,
         }),
         Decision::OrderLibraryCards { order } => single(Decision::OrderLibraryCards {
-            order: order
-                .iter()
-                .map(|id| members.one(*id))
-                .collect::<Result<_, _>>()?,
+            order: order.iter().flat_map(|id| members_of(*id, piles)).collect(),
         }),
         Decision::ChooseStickerTarget { target } => single(Decision::ChooseStickerTarget {
             target: members.one(*target)?,
@@ -744,7 +788,10 @@ fn rank_exile_piles(text: &str, ranks: &BTreeMap<u64, usize>) -> String {
         out.push_str(&rest[..at + MARK.len()]);
         let after = &rest[at + MARK.len()..];
         let digits = after.chars().take_while(char::is_ascii_digit).count();
-        let rank = after[..digits].parse::<u64>().ok().and_then(|n| ranks.get(&n));
+        let rank = after[..digits]
+            .parse::<u64>()
+            .ok()
+            .and_then(|n| ranks.get(&n));
         out.push_str(&rank.map_or("?".to_string(), usize::to_string));
         rest = &after[digits..];
     }
@@ -765,7 +812,7 @@ fn erase_ids(text: &str, labels: &HashMap<GroupId, String>) -> String {
             .ok()
             .and_then(|id| labels.get(&GroupId(id)))
             .map_or("gone", String::as_str);
-        out.push_str("#");
+        out.push('#');
         out.push_str(label);
         rest = &after[digits..];
         if let Some(stripped) = rest.strip_prefix(')') {
@@ -779,7 +826,11 @@ fn erase_ids(text: &str, labels: &HashMap<GroupId, String>) -> String {
 fn placed(game: &Game) -> (Vec<Placed<'_>>, BTreeSet<String>) {
     let mut out = Vec::new();
     let mut ordered = BTreeSet::new();
-    fn extend<'a>(out: &mut Vec<Placed<'a>>, name: String, groups: impl Iterator<Item = &'a Group>) {
+    fn extend<'a>(
+        out: &mut Vec<Placed<'a>>,
+        name: String,
+        groups: impl Iterator<Item = &'a Group>,
+    ) {
         for group in groups {
             out.push(Placed {
                 zone: name.clone(),
@@ -787,7 +838,11 @@ fn placed(game: &Game) -> (Vec<Placed<'_>>, BTreeSet<String>) {
             });
         }
     }
-    extend(&mut out, "battlefield".into(), game.battlefield.groups.iter());
+    extend(
+        &mut out,
+        "battlefield".into(),
+        game.battlefield.groups.iter(),
+    );
     extend(&mut out, "exile".into(), game.exile.groups.iter());
     extend(&mut out, "command".into(), game.command.groups.iter());
     extend(&mut out, "outside".into(), game.outside_game.groups.iter());
@@ -799,8 +854,16 @@ fn placed(game: &Game) -> (Vec<Placed<'_>>, BTreeSet<String>) {
     for (seat, player) in game.players.iter().enumerate() {
         ordered.insert(format!("library{seat}"));
         ordered.insert(format!("graveyard{seat}"));
-        extend(&mut out, format!("library{seat}"), player.library.iter_top_to_bottom());
-        extend(&mut out, format!("graveyard{seat}"), player.graveyard.iter_top_to_bottom());
+        extend(
+            &mut out,
+            format!("library{seat}"),
+            player.library.iter_top_to_bottom(),
+        );
+        extend(
+            &mut out,
+            format!("graveyard{seat}"),
+            player.graveyard.iter_top_to_bottom(),
+        );
     }
     (out, ordered)
 }
@@ -817,6 +880,12 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
     let mut texts = HashMap::new();
     let (objects, ordered) = placed(game);
     let mut labels: HashMap<GroupId, String> = HashMap::new();
+    let mut references: HashMap<GroupId, String> = HashMap::new();
+    let referable: HashSet<GroupId> = objects
+        .iter()
+        .filter(|o| o.zone == "battlefield" || o.zone == "stack")
+        .map(|o| o.group.id)
+        .collect();
     let mut signatures = vec![String::new(); objects.len()];
     let exile_piles: BTreeMap<u64, usize> = objects
         .iter()
@@ -831,11 +900,16 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
         for (index, object) in objects.iter().enumerate() {
             let state = erase_ids(
                 &rank_exile_piles(&format!("{:?}", object.group.state), &exile_piles),
-                &labels,
+                &references,
             );
             signatures[index] = digest(&format!("{}|{state}", object.zone), &mut texts);
             next.insert(object.group.id, signatures[index].clone());
         }
+        references = next
+            .iter()
+            .filter(|(id, _)| referable.contains(id))
+            .map(|(id, label)| (*id, label.clone()))
+            .collect();
         labels = next;
     }
     let mut form = Vec::new();
@@ -873,7 +947,7 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
         }
         let traits = erase_stamps(&erase_ids(
             &format!("{:?}", game.compute_characteristics(object.group)),
-            &labels,
+            &references,
         ));
         *computed
             .entry(format!("{signature} {}", digest(&traits, &mut texts)))
@@ -948,10 +1022,7 @@ fn request_form(game: &Game, labels: &HashMap<GroupId, String>) -> String {
         return "none".into();
     };
     let name = format!("{request:?}");
-    let name = name
-        .split(|c: char| c == ' ' || c == '{' || c == '(')
-        .next()
-        .unwrap_or_default();
+    let name = name.split([' ', '{', '(']).next().unwrap_or_default();
     let label = |id: &GroupId| labels.get(id).map_or("gone", String::as_str).to_string();
     let seat = request.seat();
     let DecisionRequest::Priority { actions, .. } = request else {
