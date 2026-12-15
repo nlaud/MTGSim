@@ -1470,6 +1470,7 @@ mod tests {
 
     #[test]
     fn modal_conditional_and_optional_branches_are_distinguished() {
+        mtg_text::registry::register_type_line("Creature - Bear");
         let dual = CardDef::from_face(
             "dual-choice",
             mtg_text::parse_card(
