@@ -120,7 +120,6 @@ fn event_supplies(event: &EventPattern) -> Supplies {
 pub fn event_pattern_emitted(event: &EventPattern) -> bool {
     match event {
         EventPattern::SpellCopied { .. }
-        | EventPattern::BecomesTarget { .. }
         | EventPattern::SearchesLibrary { .. }
         | EventPattern::TakeInitiative { .. } => false,
         EventPattern::AnyOf(branches) => branches.iter().all(event_pattern_emitted),
@@ -140,6 +139,7 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::DrawCard { .. }
         | EventPattern::Discards { .. }
         | EventPattern::BecomesTapped { .. }
+        | EventPattern::BecomesTarget { .. }
         | EventPattern::BecomesUntapped { .. }
         | EventPattern::CounterAdded { .. }
         | EventPattern::CounterRemoved { .. }

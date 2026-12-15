@@ -3121,6 +3121,7 @@ impl Game {
             .stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));
         self.hold_acted_on(new_gid);
+        self.emit_becomes_target(new_gid, &[]);
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;

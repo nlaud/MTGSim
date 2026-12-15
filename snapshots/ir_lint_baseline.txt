@@ -13,10 +13,3 @@ unread-value	7fe361ef-a168-4847-92a2-21c1661aac06
 unread-value	91f95d83-3637-4cf8-af6c-56bc4e4b2591
 unread-value	9b205900-ec39-455e-900b-615ece08a07f
 unread-value	d9717522-358b-41ac-9183-8a6b3981f921
-unemitted-event	2692dd66-c200-4d0b-9427-30deaa2342ab
-unemitted-event	42bbef66-967b-4922-8b2e-e57d1b8244bb
-unemitted-event	44e8d51e-0885-49df-a77c-cf4a88e41bc1
-unemitted-event	7a0514d0-db8f-402d-abf1-cddda87405cf
-unemitted-event	b80415cd-5887-4146-852e-73119fcd3ec6
-unemitted-event	e58a5631-dd00-4b1b-a2aa-2558bb0ff62f
-unemitted-event	eb1baf72-4ef6-4967-8a22-2022c633f3d3
