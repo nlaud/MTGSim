@@ -966,19 +966,19 @@ mod tests {
     #[test]
     fn a_kicked_instead_branch_names_its_target_player() {
         let text = "Kicker {2}\nTarget player loses 2 life. If this spell was kicked, that player loses 5 life instead.";
-        assert!(lint_text("Instant", text).is_empty());
+        assert_eq!(lint_text("Instant", text), vec![]);
     }
 
     #[test]
     fn a_stat_condition_in_a_static_ability_is_read() {
         let text = "This creature gets +3/+0 as long as you've committed a crime this turn.";
-        assert!(lint_text("Creature - Goblin Rogue", text).is_empty());
+        assert_eq!(lint_text("Creature - Goblin Rogue", text), vec![]);
     }
 
     #[test]
     fn a_static_ability_that_works_from_the_graveyard_is_evaluated() {
         let text = "As long as this card is in your graveyard, creatures you control get +1/+1.";
-        assert!(lint_text("Sorcery", text).is_empty());
+        assert_eq!(lint_text("Sorcery", text), vec![]);
     }
 
     #[test]
