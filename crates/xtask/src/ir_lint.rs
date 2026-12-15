@@ -1,7 +1,8 @@
 use mtg_core::ir_facts::{
     Supplies, event_pattern_emitted, graveyard_activation_honors, graveyard_activation_pays,
-    layers_condition_unevaluated, layers_value_unread, stat_player_is_read,
-    static_zone_condition_works, trigger_condition_value_unread, trigger_supplies,
+    layers_compare_value_read, layers_condition_unevaluated, layers_value_unread,
+    stat_player_is_read, static_zone_condition_works, trigger_condition_value_unread,
+    trigger_supplies,
 };
 use mtg_core::player_stats::layers_read_stat;
 use mtg_ir::ability::{Ability, StaticAbility, TriggeredAbility};
@@ -407,7 +408,9 @@ impl VisitMut for Walker<'_> {
                     self.report(Kind::UnreadValue, format!("{} in a comparison", tag(node)));
                 }
                 Site::Static
-                    if layers_value_unread(node) && !matches!(node, Value::EventAmount) =>
+                    if layers_value_unread(node)
+                        && !matches!(node, Value::EventAmount)
+                        && !(direct && layers_compare_value_read(node)) =>
                 {
                     self.report(Kind::UnreadValue, tag(node));
                 }
