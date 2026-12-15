@@ -537,6 +537,25 @@ fn is_self_cast_or_stack_only(sa: &StaticAbility) -> bool {
     })
 }
 
+fn filter_requires_attachment(filter: &mtg_ir::Filter) -> bool {
+    match filter {
+        mtg_ir::Filter::AttachedToSelf => true,
+        mtg_ir::Filter::And(parts) => parts.iter().any(filter_requires_attachment),
+        _ => false,
+    }
+}
+
+fn filter_requires_chosen(filter: &mtg_ir::Filter) -> bool {
+    match filter {
+        mtg_ir::Filter::ChosenColor | mtg_ir::Filter::ChosenName | mtg_ir::Filter::ChosenType => {
+            true
+        }
+        mtg_ir::Filter::ControlledBy(p) => **p == mtg_ir::PlayerRef::Chosen,
+        mtg_ir::Filter::And(parts) => parts.iter().any(filter_requires_chosen),
+        _ => false,
+    }
+}
+
 pub fn static_zone_condition<'a>(
     sa: &'a StaticAbility,
     zone: ZoneKind,
@@ -1054,6 +1073,22 @@ impl Game {
                 let Ability::Static(sa) = ab else {
                     continue;
                 };
+                if sa.modifications.is_empty() && sa.replacement.is_some() {
+                    continue;
+                }
+                if filter_requires_attachment(&sa.filter)
+                    && group.state.attached_to.is_none()
+                    && !self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .any(|o| o.state.attached_to == Some(group.id))
+                {
+                    continue;
+                }
+                if filter_requires_chosen(&sa.filter) && group.state.chosen.is_none() {
+                    continue;
+                }
                 let Some(rest_conds) = static_zone_condition(sa, zone) else {
                     continue;
                 };

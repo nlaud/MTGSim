@@ -273,26 +273,35 @@ impl Game {
         self.battlefield.groups.iter().any(|group| {
             let controller = self.effective_controller(group);
             controller == seat
-                && self.abilities_in_play(group).iter().any(|ability| {
-                    let Ability::Static(sa) = ability else {
-                        return false;
-                    };
-                    sa.modifications
-                        .contains(&ContinuousModification::CastFromFaceDownExile)
-                        && sa
-                            .condition
-                            .as_ref()
-                            .is_none_or(|c| self.eval_condition(c, controller))
-                        && self.spell_matches(
-                            card_id,
-                            &sa.filter,
-                            face,
-                            &colors,
-                            true,
-                            0,
-                            group.state.chosen.as_ref(),
-                        )
-                })
+                && self
+                    .abilities_in_play(group)
+                    .iter()
+                    .enumerate()
+                    .any(|(ab_idx, ability)| {
+                        let Ability::Static(sa) = ability else {
+                            return false;
+                        };
+                        let matched = sa
+                            .modifications
+                            .contains(&ContinuousModification::CastFromFaceDownExile)
+                            && sa
+                                .condition
+                                .as_ref()
+                                .is_none_or(|c| self.eval_condition(c, controller))
+                            && self.spell_matches(
+                                card_id,
+                                &sa.filter,
+                                face,
+                                &colors,
+                                true,
+                                0,
+                                group.state.chosen.as_ref(),
+                            );
+                        if matched {
+                            self.record_static_rule_hit_by_group(group.id, ab_idx);
+                        }
+                        matched
+                    })
         })
     }
 
