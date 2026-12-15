@@ -363,6 +363,7 @@ pub fn run_smoke_test_for_card_def(
             });
         }
     };
+    game.verify_effects = true;
 
     loop {
         let adv_res = catch_unwind(AssertUnwindSafe(|| game.advance()));
