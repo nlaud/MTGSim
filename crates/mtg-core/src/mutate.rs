@@ -328,8 +328,12 @@ impl Game {
             let gid = self.gen_group_id();
             let group = Group::new(gid, Qty::ONE, state);
             match job.zone {
-                ZoneId::Graveyard(s) => self.players[s].graveyard.push_top(group),
-                ZoneId::Library(s) => self.players[s].library.push_top(group),
+                ZoneId::Graveyard(s) => {
+                    self.players[s].graveyard.push_top(group);
+                }
+                ZoneId::Library(s) => {
+                    self.players[s].library.push_top(group);
+                }
                 _ => {}
             }
         }

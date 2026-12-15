@@ -1181,6 +1181,22 @@ Whenever Synthetic Scrapper deals combat damage to a player, return target artif
             serde_json::json!({ "power": "2", "toughness": "2", "colors": ["U"], "color_identity": ["U"] }),
         ),
         card(
+            608,
+            "Synthetic Wayrock",
+            "",
+            "Land",
+            "As long as Synthetic Wayrock is in your graveyard, lands you control have \"{T}: Add {W} or {U}.\"",
+            serde_json::json!({ "color_identity": ["W", "U"] }),
+        ),
+        card(
+            609,
+            "Synthetic Mending",
+            "{W}",
+            "Instant",
+            "Synthetic Mending deals 1 damage to each opponent and you gain 2 life.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
             610,
             "Synthetic Reins",
             "{0}",

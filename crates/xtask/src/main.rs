@@ -158,6 +158,10 @@ enum Commands {
         /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
         #[arg(long)]
         db: Option<PathBuf>,
+
+        /// Print the parsed abilities of each real card
+        #[arg(long)]
+        ir: bool,
     },
 
     /// Verifies or updates the committed IR snapshot of all supported cards
@@ -244,8 +248,8 @@ fn main() -> anyhow::Result<()> {
                 steps,
             )?;
         }
-        Commands::RealScenario { path, db } => {
-            real_scenario::run_real_scenario(&repo_root(), &path, db.as_deref())?;
+        Commands::RealScenario { path, db, ir } => {
+            real_scenario::run_real_scenario(&repo_root(), &path, db.as_deref(), ir)?;
         }
         Commands::IrSnapshot { update, db } => {
             ir_snapshot::run_ir_snapshot(&repo_root(), db.as_deref(), update)?;

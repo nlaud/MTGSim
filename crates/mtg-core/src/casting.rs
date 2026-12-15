@@ -1721,7 +1721,8 @@ impl Game {
             .and_then(|p| p.exile_cost.clone())
             .unwrap_or_default();
         let new_gid = self.gen_group_id();
-        self.stack
+        let new_gid = self
+            .stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
         self.pay_exile_cost(seat, new_gid, &exile_cost);
         self.apply_spell_cast_static_grants(new_gid);
@@ -2474,7 +2475,8 @@ impl Game {
             seat + 1
         )));
         let new_gid = self.gen_group_id();
-        self.stack
+        let new_gid = self
+            .stack
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
         self.hold_acted_on(new_gid);
         self.trigger_ward(new_gid);

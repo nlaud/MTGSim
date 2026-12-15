@@ -1,0 +1,15 @@
+rule 603.2
+title A land that enters and joins a pile of equal lands triggers abilities like any other
+
+card "Test Forest" Land - Forest
+card "Test Scout" {1}{G} Creature - Insect Scout 2/2: Whenever a land you control enters, you gain 1 life.
+
+test "a land played into a pile of equal lands triggers"
+    given seat 1 battlefield: Test Scout x1, Test Forest x1
+    and seat 1 hand: Test Forest x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    then seat 1 has 1 pile of Test Forest
+    and seat 1 life is 21

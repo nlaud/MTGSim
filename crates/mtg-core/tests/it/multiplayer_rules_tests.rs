@@ -222,23 +222,11 @@ fn rule_802_1_attack_multiple_players_allowed() {
     game.declared_attackers_this_step = false;
     game.pending_request = None;
 
-    let b1 = game.gen_group_id();
-    let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
-    s1.summoning_sick = false;
+    let bears = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-bear", PlayerId(0));
+    state.summoning_sick = false;
     game.battlefield
-        .insert(s1, Qty::ONE, mtg_core::PilePin::Pinned, b1);
-
-    let b2 = game.gen_group_id();
-    let mut s2 = ObjectState::new_card("test-bear", PlayerId(0));
-    s2.summoning_sick = false;
-    game.battlefield
-        .insert(s2, Qty::ONE, mtg_core::PilePin::Pinned, b2);
-
-    let b3 = game.gen_group_id();
-    let mut s3 = ObjectState::new_card("test-bear", PlayerId(0));
-    s3.summoning_sick = false;
-    game.battlefield
-        .insert(s3, Qty::ONE, mtg_core::PilePin::Pinned, b3);
+        .insert(state, Qty::from(3), mtg_core::PilePin::Unpinned, bears);
 
     let req = game.advance();
     let DecisionRequest::DeclareAttackers {
@@ -249,17 +237,15 @@ fn rule_802_1_attack_multiple_players_allowed() {
     else {
         panic!("expected DeclareAttackers, got {req:?}");
     };
-    assert!(legal_attackers.contains(&b1));
-    assert!(legal_attackers.contains(&b2));
-    assert!(legal_attackers.contains(&b3));
+    assert!(legal_attackers.contains(&bears));
     assert!(defenders.contains(&mtg_core::AttackTarget::Player(1)));
     assert!(defenders.contains(&mtg_core::AttackTarget::Player(2)));
     assert!(defenders.contains(&mtg_core::AttackTarget::Player(3)));
 
     let attacks = vec![
-        (b1, Qty::ONE, mtg_core::AttackTarget::Player(1)),
-        (b2, Qty::ONE, mtg_core::AttackTarget::Player(2)),
-        (b3, Qty::ONE, mtg_core::AttackTarget::Player(3)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Player(1)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Player(2)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Player(3)),
     ];
     game.submit(Decision::DeclareAttackers { attacks })
         .expect("multiple attacks allowed");
@@ -276,17 +262,11 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
     game.declared_attackers_this_step = false;
     game.pending_request = None;
 
-    let b1 = game.gen_group_id();
-    let mut s1 = ObjectState::new_card("test-bear", PlayerId(0));
-    s1.summoning_sick = false;
+    let bears = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-bear", PlayerId(0));
+    state.summoning_sick = false;
     game.battlefield
-        .insert(s1, Qty::ONE, mtg_core::PilePin::Pinned, b1);
-
-    let b2 = game.gen_group_id();
-    let mut s2 = ObjectState::new_card("test-bear", PlayerId(0));
-    s2.summoning_sick = false;
-    game.battlefield
-        .insert(s2, Qty::ONE, mtg_core::PilePin::Pinned, b2);
+        .insert(state, Qty::from(2), mtg_core::PilePin::Unpinned, bears);
 
     let pw = game.gen_group_id();
     let mut pw_state = ObjectState::new_card("test-walker", PlayerId(1));
@@ -297,8 +277,8 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
     let _req = game.advance();
 
     let mixed_attacks = vec![
-        (b1, Qty::ONE, mtg_core::AttackTarget::Player(1)),
-        (b2, Qty::ONE, mtg_core::AttackTarget::Player(2)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Player(1)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Player(2)),
     ];
     let err = game
         .submit(Decision::DeclareAttackers {
@@ -308,8 +288,8 @@ fn rule_802_1_attack_multiple_players_rejected_when_disabled() {
     assert!(matches!(err, DecisionError::InvalidDecision(_)));
 
     let single_defender_attacks = vec![
-        (b1, Qty::ONE, mtg_core::AttackTarget::Player(1)),
-        (b2, Qty::ONE, mtg_core::AttackTarget::Planeswalker(pw)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Player(1)),
+        (bears, Qty::ONE, mtg_core::AttackTarget::Planeswalker(pw)),
     ];
     game.submit(Decision::DeclareAttackers {
         attacks: single_defender_attacks,
