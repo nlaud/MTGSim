@@ -265,9 +265,12 @@ impl Game {
                 Qty::ONE,
             );
             let gid = if to_hand {
-                self.players[owner]
-                    .hand
-                    .insert(card, qty.clone(), crate::PilePin::Unpinned, new_gid)
+                self.players[owner].hand.insert(
+                    card,
+                    qty.clone(),
+                    crate::PilePin::Unpinned,
+                    new_gid,
+                )
             } else {
                 self.players[owner]
                     .graveyard
