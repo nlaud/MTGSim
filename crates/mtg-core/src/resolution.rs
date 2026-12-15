@@ -70,6 +70,21 @@ pub enum PendingResolutionChoice {
     CastCopy(CastCopyState),
 }
 
+struct EffectWaitMarker {
+    pending_request: Option<DecisionRequest>,
+    queued_choices_len: usize,
+    has_context_pending: bool,
+    has_apnap_discard: bool,
+    has_resolution_cast: bool,
+    has_retarget: bool,
+    has_sticker: bool,
+    turn_up_choices_len: usize,
+    has_command_zone: bool,
+    has_replacement: bool,
+    has_enter_copy: bool,
+    has_cast: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct ResolutionContext {
     pub source: GroupId,
@@ -94,6 +109,7 @@ pub struct ResolutionContext {
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
     pub pending: Option<PendingResolutionChoice>,
+    pub deferred_checks: Vec<crate::invariants::DeferredEffectCheck>,
 }
 
 #[derive(Clone, Debug)]
@@ -130,6 +146,7 @@ impl ResolutionContext {
             granter: None,
             copy_link: None,
             pending: None,
+            deferred_checks: Vec::new(),
         }
     }
 
@@ -618,6 +635,12 @@ impl Game {
                 }
                 continue;
             }
+            if self.verify_effects
+                && !res.context.deferred_checks.is_empty()
+                && !self.has_pending_effect_wait(&res.context)
+            {
+                self.flush_deferred_effect_checks(&mut res.context);
+            }
             let Some(eff) = effects.get(res.next) else {
                 break;
             };
@@ -696,7 +719,9 @@ impl Game {
             context.claim_targets(effect_target_slots(eff, self.players.len()));
         }
 
-        let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
+        let snap = (self.verify_effects && !crate::invariants::is_control_flow_effect(eff))
+            .then(|| crate::invariants::EffectSnapshot::take(self, eff, controller, context));
+        let wait_before = snap.as_ref().map(|_| self.effect_wait_marker(context));
 
         let handled_special = match eff {
             Effect::Discard { count, player } => {
@@ -2125,10 +2150,96 @@ impl Game {
         }
 
         context.steps.push(step_res);
-        if let Err(mismatch) =
-            crate::invariants::verify_effect(self, eff, controller, context, &snap)
-        {
-            self.effect_mismatches.push(mismatch);
+        if let (Some(snap), Some(before)) = (snap, wait_before) {
+            if self.effect_started_wait(&before, context) {
+                let mut check_ctx = context.clone();
+                check_ctx.deferred_checks.clear();
+                context
+                    .deferred_checks
+                    .push(crate::invariants::DeferredEffectCheck {
+                        eff: eff.clone(),
+                        controller,
+                        context: check_ctx,
+                        snap,
+                    });
+            } else if let Err(mismatch) =
+                crate::invariants::verify_effect(self, eff, controller, context, &snap)
+            {
+                self.effect_mismatches.push(mismatch);
+            }
+        }
+    }
+
+    fn effect_wait_marker(&self, context: &ResolutionContext) -> EffectWaitMarker {
+        EffectWaitMarker {
+            pending_request: self.pending_request.clone(),
+            queued_choices_len: context.queued_choices.len(),
+            has_context_pending: context.pending.is_some(),
+            has_apnap_discard: self.pending_apnap_discard.is_some(),
+            has_resolution_cast: self.pending_resolution_cast.is_some(),
+            has_retarget: self.pending_retarget.is_some(),
+            has_sticker: self.pending_sticker.is_some(),
+            turn_up_choices_len: self.turn_up_choices.len(),
+            has_command_zone: self.pending_command_zone.is_some()
+                || !self.queued_command_zone.is_empty(),
+            has_replacement: self.pending_replacement.is_some()
+                || !self.queued_replacements.is_empty(),
+            has_enter_copy: self.pending_enter_copy.is_some() || !self.enter_queue.is_empty(),
+            has_cast: self.pending_cast.is_some(),
+        }
+    }
+
+    fn effect_started_wait(&self, before: &EffectWaitMarker, context: &ResolutionContext) -> bool {
+        self.pending_request != before.pending_request
+            || context.queued_choices.len() > before.queued_choices_len
+            || (!before.has_context_pending && context.pending.is_some())
+            || (!before.has_apnap_discard && self.pending_apnap_discard.is_some())
+            || (!before.has_resolution_cast && self.pending_resolution_cast.is_some())
+            || (!before.has_retarget && self.pending_retarget.is_some())
+            || (!before.has_sticker && self.pending_sticker.is_some())
+            || self.turn_up_choices.len() > before.turn_up_choices_len
+            || (!before.has_command_zone
+                && (self.pending_command_zone.is_some() || !self.queued_command_zone.is_empty()))
+            || (!before.has_replacement
+                && (self.pending_replacement.is_some() || !self.queued_replacements.is_empty()))
+            || (!before.has_enter_copy
+                && (self.pending_enter_copy.is_some() || !self.enter_queue.is_empty()))
+            || (!before.has_cast && self.pending_cast.is_some())
+    }
+
+    fn has_pending_effect_wait(&self, context: &ResolutionContext) -> bool {
+        self.pending_request.is_some()
+            || !context.queued_choices.is_empty()
+            || context.pending.is_some()
+            || self.pending_apnap_discard.is_some()
+            || self.pending_resolution_cast.is_some()
+            || self.pending_retarget.is_some()
+            || self.pending_sticker.is_some()
+            || !self.turn_up_choices.is_empty()
+            || self.pending_command_zone.is_some()
+            || !self.queued_command_zone.is_empty()
+            || self.pending_replacement.is_some()
+            || !self.queued_replacements.is_empty()
+            || self.pending_enter_copy.is_some()
+            || !self.enter_queue.is_empty()
+            || self.pending_cast.is_some()
+    }
+
+    fn flush_deferred_effect_checks(&mut self, context: &mut ResolutionContext) {
+        let checks = std::mem::take(&mut context.deferred_checks);
+        for mut deferred in checks {
+            deferred.context.stop = context.stop;
+            deferred.context.last_die_result = context.last_die_result;
+            deferred.context.trigger_context = context.trigger_context.clone();
+            if let Err(mismatch) = crate::invariants::verify_effect(
+                self,
+                &deferred.eff,
+                deferred.controller,
+                &deferred.context,
+                &deferred.snap,
+            ) {
+                self.effect_mismatches.push(mismatch);
+            }
         }
     }
 
