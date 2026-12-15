@@ -1504,7 +1504,7 @@ mod tests {
                 "Test Optional Bear",
                 Some("{1}{G}"),
                 "Creature - Bear",
-                Some("When this creature enters, you may draw a card."),
+                Some("When this creature enters, you may mill three cards and gain 3 life."),
                 Some("2"),
                 Some("2"),
                 None,
@@ -1701,7 +1701,7 @@ mod tests {
                 Some("{B}"),
                 "Sorcery",
                 Some(
-                    "Kicker {2}\nTarget player discards a card. If this spell was kicked, that player discards three cards instead.",
+                    "Kicker {2}\nTarget player discards a card. If this spell was kicked, that player discards four cards instead.",
                 ),
                 None,
                 None,
