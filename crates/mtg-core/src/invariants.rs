@@ -17,6 +17,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use thiserror::Error;
 
+mod state_effects;
+
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum InvariantError {
     #[error("duplicate group id across zones: {id} found in {zone1} and {zone2}")]
@@ -1538,6 +1540,12 @@ pub struct PermanentEffectState {
     pub card_types: Vec<CardType>,
     pub keywords: Vec<KeywordId>,
     pub applied_effects_len: usize,
+    pub attached_to: Option<GroupId>,
+    pub current_face: usize,
+    pub face_down: bool,
+    pub melded: bool,
+    pub merged: bool,
+    pub prepared: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1571,6 +1579,8 @@ pub struct DeferredEffectCheck {
     pub snap: EffectSnapshot,
 }
 
+pub type ExcessDamageTarget = (TargetChoice, i64, Option<(usize, i64)>);
+
 #[derive(Clone, Debug)]
 pub struct EffectSnapshot {
     pub players: Vec<PlayerEffectState>,
@@ -1602,7 +1612,7 @@ pub struct EffectSnapshot {
     pub triggering_exile_target: Option<(crate::zone::ZoneId, GroupId)>,
     pub damage_recipients: Vec<(TargetChoice, Qty)>,
     pub divided_damage_targets: Vec<(TargetChoice, i64)>,
-    pub excess_damage_targets: Vec<(TargetChoice, i64, Option<(usize, i64)>)>,
+    pub excess_damage_targets: Vec<ExcessDamageTarget>,
     pub has_damage_source: bool,
     pub damage_source_options_empty: bool,
     pub replacement_effects_len: usize,
@@ -1613,6 +1623,7 @@ pub struct EffectSnapshot {
     pub log_cursor: usize,
     pub decision_cursor: usize,
     pub game_event_cursor: usize,
+    pub state: state_effects::StateSnapshot,
 }
 
 pub fn is_control_flow_effect(eff: &Effect) -> bool {
@@ -1670,6 +1681,12 @@ impl EffectSnapshot {
                         .map(|c| c.keywords.clone())
                         .unwrap_or_default(),
                     applied_effects_len: g.state.applied_effects.len(),
+                    attached_to: g.state.attached_to,
+                    current_face: g.state.current_face,
+                    face_down: g.state.face_down,
+                    melded: g.state.melded.is_some(),
+                    merged: !g.state.merged.is_empty(),
+                    prepared: g.state.prepared,
                 },
             );
         }
@@ -2102,12 +2119,12 @@ impl EffectSnapshot {
                 .map(|link| {
                     game.linked_exiled(link)
                         .into_iter()
-                        .filter_map(|(gid, _, owner)| {
+                        .map(|(gid, _, owner)| {
                             let can_enter = game.exile.find(gid).is_none_or(|g| {
                                 *to != ZoneKind::Battlefield
                                     || !game.card_cannot_enter_battlefield(&g.state)
                             });
-                            Some((gid, owner, can_enter))
+                            (gid, owner, can_enter)
                         })
                         .collect()
                 })
@@ -2257,6 +2274,7 @@ impl EffectSnapshot {
             log_cursor: game.log_events.len(),
             decision_cursor: game.decision_log.len(),
             game_event_cursor: game.game_events.len(),
+            state: state_effects::StateSnapshot::take(game, eff, controller, context),
         }
     }
 }
@@ -2460,6 +2478,7 @@ pub fn verify_effect(
         }
         _ => {}
     }
+    state_effects::verify(&check, eff)?;
     verify_effect_stays_on_targets(&check, eff)
 }
 
@@ -5882,5 +5901,142 @@ mod tests {
             tok_id,
         );
         assert!(verify_effect(&game, &token_copy, 0, &copy_ctx, &snap_tc).is_ok());
+    }
+
+    fn opponent_ref() -> PlayerRef {
+        PlayerRef::Target(mtg_ir::TargetSpec {
+            filter: mtg_ir::TargetFilter::Player,
+            count: 1,
+            chooser: Default::default(),
+            up_to: false,
+        })
+    }
+
+    fn effect_check_error(
+        game: &Game,
+        eff: &Effect,
+        ctx: &ResolutionContext,
+        snap: &EffectSnapshot,
+    ) -> bool {
+        verify_effect(game, eff, 0, ctx, snap).is_err()
+    }
+
+    #[test]
+    fn test_verify_effect_player_state_variants() {
+        let mut game = make_test_game();
+        let ctx = ResolutionContext::new(GroupId(100), Vec::new());
+
+        let add = Effect::AddMana {
+            player: PlayerRef::You,
+            mana: mtg_ir::ManaProduction::Fixed(mtg_ir::mana::ManaCost {
+                red: 2,
+                ..Default::default()
+            }),
+        };
+        let snap = EffectSnapshot::take(&game, &add, 0, &ctx);
+        assert!(effect_check_error(&game, &add, &ctx, &snap));
+        game.players[0]
+            .mana_pool
+            .add(mtg_ir::mana::ManaColor::Red, &Qty::from(2));
+        assert!(!effect_check_error(&game, &add, &ctx, &snap));
+        game.players[1]
+            .mana_pool
+            .add(mtg_ir::mana::ManaColor::Red, &Qty::ONE);
+        assert!(effect_check_error(&game, &add, &ctx, &snap));
+
+        let monarch = Effect::BecomeMonarch {
+            player: PlayerRef::You,
+        };
+        let snap = EffectSnapshot::take(&game, &monarch, 0, &ctx);
+        assert!(effect_check_error(&game, &monarch, &ctx, &snap));
+        game.become_monarch(0);
+        assert!(!effect_check_error(&game, &monarch, &ctx, &snap));
+
+        let initiative = Effect::TakeInitiative {
+            player: PlayerRef::You,
+        };
+        let snap = EffectSnapshot::take(&game, &initiative, 0, &ctx);
+        assert!(effect_check_error(&game, &initiative, &ctx, &snap));
+        game.initiative = Some(0);
+        assert!(!effect_check_error(&game, &initiative, &ctx, &snap));
+
+        let night = Effect::BecomeDayNight {
+            night: true,
+            from_other: false,
+        };
+        let snap = EffectSnapshot::take(&game, &night, 0, &ctx);
+        assert!(effect_check_error(&game, &night, &ctx, &snap));
+        game.day_night = Some(crate::day_night::DayNight::Night);
+        assert!(!effect_check_error(&game, &night, &ctx, &snap));
+
+        let speed = Effect::IncreaseSpeed {
+            player: PlayerRef::You,
+        };
+        let snap = EffectSnapshot::take(&game, &speed, 0, &ctx);
+        assert!(effect_check_error(&game, &speed, &ctx, &snap));
+        game.players[0].speed = Some(1);
+        assert!(!effect_check_error(&game, &speed, &ctx, &snap));
+
+        let mut ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Player(PlayerId(1))]);
+        ctx.current_targets = ctx.targets.clone();
+        let control = Effect::ControlPlayer {
+            player: opponent_ref(),
+        };
+        let snap = EffectSnapshot::take(&game, &control, 0, &ctx);
+        assert!(effect_check_error(&game, &control, &ctx, &snap));
+        game.pending_player_control = vec![None, Some(0)];
+        assert!(!effect_check_error(&game, &control, &ctx, &snap));
+
+        let extra = Effect::TurnStructure {
+            change: mtg_ir::effect::TurnChange::ExtraTurn,
+        };
+        let snap = EffectSnapshot::take(&game, &extra, 0, &ctx);
+        assert!(effect_check_error(&game, &extra, &ctx, &snap));
+        game.turn_plan.extra_turns.push(0);
+        assert!(!effect_check_error(&game, &extra, &ctx, &snap));
+
+        let lose = Effect::GameResult {
+            player: opponent_ref(),
+            result: mtg_ir::effect::GameResultKind::Lose,
+        };
+        let snap = EffectSnapshot::take(&game, &lose, 0, &ctx);
+        assert!(effect_check_error(&game, &lose, &ctx, &snap));
+        game.players[1].lost = true;
+        assert!(!effect_check_error(&game, &lose, &ctx, &snap));
+    }
+
+    #[test]
+    fn test_verify_effect_permanent_state_variants() {
+        let mut game = make_test_game();
+        let class = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(0)),
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            class,
+        );
+        let ctx = ResolutionContext::new(class, Vec::new());
+
+        let level = Effect::SetClassLevel { level: 2 };
+        let snap = EffectSnapshot::take(&game, &level, 0, &ctx);
+        assert!(effect_check_error(&game, &level, &ctx, &snap));
+        let _ = game.modify_battlefield_state(class, &Qty::ONE, |s| s.class_level = 2);
+        assert!(!effect_check_error(&game, &level, &ctx, &snap));
+
+        let solved = Effect::BecomeSolved;
+        let snap = EffectSnapshot::take(&game, &solved, 0, &ctx);
+        assert!(effect_check_error(&game, &solved, &ctx, &snap));
+        let _ = game.modify_battlefield_state(class, &Qty::ONE, |s| s.solved = true);
+        assert!(!effect_check_error(&game, &solved, &ctx, &snap));
+
+        let target = TargetChoice::Object(class);
+        let mut target_ctx = ResolutionContext::new(class, vec![target]);
+        target_ctx.current_targets = target_ctx.targets.clone();
+        let prepared = Effect::SetPrepared {
+            target: Affected::Ref(mtg_ir::obj_ref::ObjRef::Source),
+            prepared: false,
+        };
+        let snap = EffectSnapshot::take(&game, &prepared, 0, &target_ctx);
+        assert!(!effect_check_error(&game, &prepared, &target_ctx, &snap));
     }
 }
