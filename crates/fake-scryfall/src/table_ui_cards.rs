@@ -1180,5 +1180,13 @@ Whenever Synthetic Rager attacks, the next spell you cast this turn costs {1} le
 Whenever Synthetic Scrapper deals combat damage to a player, return target artifact that player controls to its owner's hand.",
             serde_json::json!({ "power": "2", "toughness": "2", "colors": ["U"], "color_identity": ["U"] }),
         ),
+        card(
+            610,
+            "Synthetic Reins",
+            "{0}",
+            "Sorcery",
+            "You control target opponent during that player's next turn. You gain 1 life.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
     ]
 }
