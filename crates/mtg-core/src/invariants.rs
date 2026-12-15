@@ -1592,6 +1592,12 @@ pub struct EffectSnapshot {
     pub source_in_graveyard: Option<usize>,
     pub granter_location: Option<(crate::zone::ZoneId, GroupId, usize, bool)>,
     pub triggering_exile_target: Option<(crate::zone::ZoneId, GroupId)>,
+    pub damage_recipients: Vec<(TargetChoice, Qty)>,
+    pub divided_damage_targets: Vec<(TargetChoice, i64)>,
+    pub excess_damage_targets: Vec<(TargetChoice, i64, Option<(usize, i64)>)>,
+    pub has_damage_source: bool,
+    pub damage_source_options_empty: bool,
+    pub replacement_effects_len: usize,
     pub log_cursor: usize,
     pub decision_cursor: usize,
     pub game_event_cursor: usize,
@@ -1757,11 +1763,86 @@ impl EffectSnapshot {
             ),
             Effect::DealDamage { amount, .. }
             | Effect::GainLife { amount, .. }
-            | Effect::LoseLife { amount, .. } => (
+            | Effect::LoseLife { amount, .. }
+            | Effect::DealDamageFrom { amount, .. }
+            | Effect::DealDamageExcessToController { amount, .. } => (
                 Some(&game.eval_context_value(amount, context) * &context.batch_qty),
                 game.has_undefined_commander_quality(amount, controller),
             ),
+            Effect::SetLife { value, .. } => (Some(game.eval_context_value(value, context)), false),
             _ => (None, false),
+        };
+
+        let damage_recipients = match eff {
+            Effect::DealDamage { target, .. } | Effect::DealDamageFrom { target, .. } => {
+                game.damage_recipients(target, controller, context)
+            }
+            _ => Vec::new(),
+        };
+
+        let divided_damage_targets = match eff {
+            Effect::DealDamageDivided { target, .. } => {
+                let slots = target.count.max(1) as usize;
+                let start = context.claimed_from(slots);
+                let batch = context.batch_qty.to_i64().unwrap_or(1);
+                let mut list = Vec::new();
+                for part in 0..slots {
+                    let pos = start + part;
+                    if context.is_illegal_target(pos) {
+                        continue;
+                    }
+                    if let (Some(&t), Some(&share)) =
+                        (context.targets.get(pos), context.division.get(part))
+                    {
+                        list.push((t, i64::from(share) * batch));
+                    }
+                }
+                list
+            }
+            _ => Vec::new(),
+        };
+
+        let excess_damage_targets = match eff {
+            Effect::DealDamageExcessToController { target, amount } => {
+                let amt = &game.eval_context_value(amount, context) * &context.batch_qty;
+                let source = context.source_permanent();
+                let deathtouch = game.source_has_deathtouch(source);
+                let mut list = Vec::new();
+                for (t, _qty) in game.damage_recipients(target, controller, context) {
+                    let excess = game.excess_over_lethal(&t, &amt, deathtouch);
+                    let main = (&amt - &excess).to_i64().unwrap_or(0).max(0);
+                    let excess_i64 = excess.to_i64().unwrap_or(0).max(0);
+                    let ctrl = match t {
+                        TargetChoice::Object(gid) => game
+                            .battlefield
+                            .find(gid)
+                            .map(|g| game.effective_controller(g)),
+                        TargetChoice::Player(_) => None,
+                    };
+                    list.push((
+                        t,
+                        main,
+                        ctrl.filter(|_| excess_i64 > 0).map(|s| (s, excess_i64)),
+                    ));
+                }
+                list
+            }
+            _ => Vec::new(),
+        };
+
+        let has_damage_source = match eff {
+            Effect::DealDamageFrom {
+                source: mtg_ir::obj_ref::ObjRef::Granter,
+                ..
+            } => context.granter.is_some(),
+            _ => true,
+        };
+
+        let damage_source_options_empty = match eff {
+            Effect::PreventDamageFromChosenSource { source_filter, .. } => game
+                .damage_source_options(source_filter.as_ref())
+                .is_empty(),
+            _ => false,
         };
 
         let graveyard_matching = match eff {
@@ -1925,6 +2006,12 @@ impl EffectSnapshot {
             source_in_graveyard,
             granter_location,
             triggering_exile_target,
+            damage_recipients,
+            divided_damage_targets,
+            excess_damage_targets,
+            has_damage_source,
+            damage_source_options_empty,
+            replacement_effects_len: game.replacement_effects.len(),
             log_cursor: game.log_events.len(),
             decision_cursor: game.decision_log.len(),
             game_event_cursor: game.game_events.len(),
@@ -2018,7 +2105,14 @@ pub fn verify_effect(
                 .any(|s| game.player_cant_gain_life(s) || game.player_cant_lose_life(s)),
     };
     match eff {
-        Effect::DealDamage { amount, .. } => verify_deal_damage(&check, amount)?,
+        Effect::DealDamage { target, amount } => verify_deal_damage(&check, target, amount)?,
+        Effect::DealDamageDivided { .. } => verify_deal_damage_divided(&check)?,
+        Effect::DealDamageExcessToController { target, .. } => {
+            verify_deal_damage_excess_to_controller(&check, target)?
+        }
+        Effect::DealDamageFrom { target, amount, .. } => {
+            verify_deal_damage_from(&check, target, amount)?
+        }
         Effect::Draw { count, player } => verify_draw(&check, count, player)?,
         Effect::DrawRevealDiscardUnlessLand { player } => {
             verify_draw_reveal_discard_unless_land(&check, player)?
@@ -2031,6 +2125,11 @@ pub fn verify_effect(
         }
         Effect::GainLife { amount, player } => verify_gain_life(&check, amount, player)?,
         Effect::LoseLife { amount, player } => verify_lose_life(&check, amount, player)?,
+        Effect::SetLife { player, value } => verify_set_life(&check, player, value)?,
+        Effect::PreventAllDamageFrom { .. } => verify_prevent_all_damage_from(&check)?,
+        Effect::PreventDamageFromChosenSource { .. } => {
+            verify_prevent_damage_from_chosen_source(&check)?
+        }
         Effect::PutCounters {
             target,
             counter,
@@ -2165,172 +2264,400 @@ fn verify_effect_stays_on_targets(check: &EffectCheck, eff: &Effect) -> Result<(
     Ok(())
 }
 
-fn verify_deal_damage(check: &EffectCheck, amount: &Value) -> Result<(), String> {
+fn verify_damage_recipient(
+    check: &EffectCheck,
+    label: &str,
+    recipient: TargetChoice,
+    expected_amt: i64,
+    extra_hits_on_kind: i64,
+) -> Result<(), String> {
     let EffectCheck {
         game,
-        controller,
-        context,
         snap,
         modified_by_other_rules,
+        ..
     } = *check;
 
-    let expected_amt = match amount {
-        Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
-        _ => game
-            .eval_context_value(amount, context)
-            .to_i64()
-            .unwrap_or(0)
-            .max(0),
-    } * context.batch_qty.to_i64().unwrap_or(1);
+    if expected_amt <= 0 || modified_by_other_rules {
+        return Ok(());
+    }
 
-    let mut target_players = HashSet::new();
-    let mut target_objects = HashSet::new();
-
-    for t in &context.current_targets {
-        match t {
-            TargetChoice::Player(p) => {
-                target_players.insert(p.0);
-                let snap_life = snap.players[p.0].life.to_i64().unwrap_or(0);
-                let actual_life = game.players[p.0].life.to_i64().unwrap_or(0);
-                let expected_life = snap_life - expected_amt;
-                if actual_life != expected_life && !modified_by_other_rules {
-                    return Err(format!(
-                        "DealDamage: player {} life expected {}, got {}",
-                        p.0, expected_life, actual_life
-                    ));
-                }
+    match recipient {
+        TargetChoice::Player(p) => {
+            if snap.players[p.0].lost {
+                return Ok(());
             }
-            TargetChoice::Object(gid) => {
-                target_objects.insert(*gid);
-                if let Some(cur_g) = game.battlefield.find(*gid) {
-                    let snap_s = snap.battlefield.get(gid);
-                    let had_shield = cur_g
+            let snap_life = snap.players[p.0].life.to_i64().unwrap_or(0);
+            let actual_life = game.players[p.0].life.to_i64().unwrap_or(0);
+            let expected_life = snap_life - expected_amt;
+            if actual_life != expected_life {
+                return Err(format!(
+                    "{label}: player {} life expected {}, got {}",
+                    p.0, expected_life, actual_life
+                ));
+            }
+        }
+        TargetChoice::Object(gid) => {
+            if let Some(cur_g) = game.battlefield.find(gid) {
+                let snap_s = snap.battlefield.get(&gid);
+                let had_shield = cur_g
+                    .state
+                    .counters
+                    .get(&CounterKind::Shield)
+                    .is_some_and(|q| *q > Qty::ZERO)
+                    || snap_s
+                        .and_then(|s| s.counters.get(&CounterKind::Shield))
+                        .is_some_and(|q| *q > Qty::ZERO);
+                if had_shield {
+                    return Ok(());
+                }
+                let is_planeswalker = snap_s
+                    .map(|s| s.card_types.contains(&CardType::Planeswalker))
+                    .unwrap_or(false);
+                let is_battle = snap_s
+                    .map(|s| s.card_types.contains(&CardType::Battle))
+                    .unwrap_or(false);
+                if is_planeswalker {
+                    let snap_loyalty = snap_s
+                        .and_then(|s| s.counters.get(&CounterKind::Loyalty))
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let actual_loyalty = cur_g
                         .state
                         .counters
-                        .get(&CounterKind::Shield)
-                        .is_some_and(|q| *q > Qty::ZERO)
-                        || snap_s
-                            .and_then(|s| s.counters.get(&CounterKind::Shield))
-                            .is_some_and(|q| *q > Qty::ZERO);
-                    let is_planeswalker = snap_s
-                        .map(|s| s.card_types.contains(&CardType::Planeswalker))
-                        .unwrap_or(false);
-                    let is_battle = snap_s
-                        .map(|s| s.card_types.contains(&CardType::Battle))
-                        .unwrap_or(false);
-
-                    if !had_shield && !modified_by_other_rules {
-                        if is_planeswalker {
-                            let snap_loyalty = snap_s
-                                .and_then(|s| s.counters.get(&CounterKind::Loyalty))
-                                .and_then(|q| q.to_i64())
-                                .unwrap_or(0);
-                            let actual_loyalty = cur_g
-                                .state
-                                .counters
-                                .get(&CounterKind::Loyalty)
-                                .and_then(|q| q.to_i64())
-                                .unwrap_or(0);
-                            let expected_loyalty = (snap_loyalty - expected_amt).max(0);
-                            if actual_loyalty != expected_loyalty {
-                                return Err(format!(
-                                    "DealDamage: planeswalker {} loyalty expected {}, got {}",
-                                    gid, expected_loyalty, actual_loyalty
-                                ));
-                            }
-                        } else if is_battle {
-                            let snap_defense = snap_s
-                                .and_then(|s| s.counters.get(&CounterKind::Defense))
-                                .and_then(|q| q.to_i64())
-                                .unwrap_or(0);
-                            let actual_defense = cur_g
-                                .state
-                                .counters
-                                .get(&CounterKind::Defense)
-                                .and_then(|q| q.to_i64())
-                                .unwrap_or(0);
-                            let expected_defense = (snap_defense - expected_amt).max(0);
-                            if actual_defense != expected_defense {
-                                return Err(format!(
-                                    "DealDamage: battle {} defense expected {}, got {}",
-                                    gid, expected_defense, actual_defense
-                                ));
-                            }
-                        } else if is_pile_target(snap, *gid)
-                            || hits_on_kind(snap, context, *gid) > 1
-                        {
-                            let kind = &cur_g.state.kind;
-                            let expected_amt = expected_amt * hits_on_kind(snap, context, *gid);
-                            let before: i64 = snap
-                                .battlefield
-                                .values()
-                                .filter(|s| s.kind == *kind)
-                                .map(|s| i64::from(s.marked_damage) * s.qty.to_i64().unwrap_or(1))
-                                .sum();
-                            let after: i64 = game
-                                .battlefield
-                                .groups
-                                .iter()
-                                .filter(|g| g.state.kind == *kind)
-                                .map(|g| {
-                                    i64::from(g.state.marked_damage) * g.qty.to_i64().unwrap_or(1)
-                                })
-                                .sum();
-                            if after != before + expected_amt {
-                                return Err(format!(
-                                    "DealDamage: pile {} marked damage expected to grow by {}, grew by {}",
-                                    gid,
-                                    expected_amt,
-                                    after - before
-                                ));
-                            }
-                        } else {
-                            let snap_dmg = snap_s.map(|s| s.marked_damage).unwrap_or(0);
-                            let actual_dmg = cur_g.state.marked_damage;
-                            let expected_dmg = snap_dmg + expected_amt as i32;
-                            if actual_dmg != expected_dmg {
-                                return Err(format!(
-                                    "DealDamage: object {} marked damage expected {}, got {}",
-                                    gid, expected_dmg, actual_dmg
-                                ));
-                            }
-                        }
+                        .get(&CounterKind::Loyalty)
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let expected_loyalty = (snap_loyalty - expected_amt).max(0);
+                    if actual_loyalty != expected_loyalty {
+                        return Err(format!(
+                            "{label}: planeswalker {} loyalty expected {}, got {}",
+                            gid, expected_loyalty, actual_loyalty
+                        ));
+                    }
+                } else if is_battle {
+                    let snap_defense = snap_s
+                        .and_then(|s| s.counters.get(&CounterKind::Defense))
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let actual_defense = cur_g
+                        .state
+                        .counters
+                        .get(&CounterKind::Defense)
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let expected_defense = (snap_defense - expected_amt).max(0);
+                    if actual_defense != expected_defense {
+                        return Err(format!(
+                            "{label}: battle {} defense expected {}, got {}",
+                            gid, expected_defense, actual_defense
+                        ));
+                    }
+                } else if is_pile_target(snap, gid) || extra_hits_on_kind > 1 {
+                    let kind = &cur_g.state.kind;
+                    let total_expected = expected_amt * extra_hits_on_kind.max(1);
+                    let before: i64 = snap
+                        .battlefield
+                        .values()
+                        .filter(|s| s.kind == *kind)
+                        .map(|s| i64::from(s.marked_damage) * s.qty.to_i64().unwrap_or(1))
+                        .sum();
+                    let after: i64 = game
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| g.state.kind == *kind)
+                        .map(|g| i64::from(g.state.marked_damage) * g.qty.to_i64().unwrap_or(1))
+                        .sum();
+                    if after != before + total_expected {
+                        return Err(format!(
+                            "{label}: pile {} marked damage expected to grow by {}, grew by {}",
+                            gid,
+                            total_expected,
+                            after - before
+                        ));
+                    }
+                } else {
+                    let snap_dmg = snap_s.map(|s| s.marked_damage).unwrap_or(0);
+                    let actual_dmg = cur_g.state.marked_damage;
+                    let expected_dmg = snap_dmg + expected_amt as i32;
+                    if actual_dmg != expected_dmg {
+                        return Err(format!(
+                            "{label}: object {} marked damage expected {}, got {}",
+                            gid, expected_dmg, actual_dmg
+                        ));
                     }
                 }
             }
         }
     }
+    Ok(())
+}
 
-    if !context.current_targets.is_empty() && !modified_by_other_rules {
-        for p in &game.players {
-            if !target_players.contains(&p.seat) && p.seat != controller {
-                let snap_life = snap.players[p.seat].life.to_i64().unwrap_or(0);
-                let actual_life = p.life.to_i64().unwrap_or(0);
-                if actual_life < snap_life {
-                    return Err(format!(
-                        "DealDamage leaked: non-target player {} lost life (was {}, now {})",
-                        p.seat, snap_life, actual_life
-                    ));
-                }
+fn check_damage_leaks(
+    check: &EffectCheck,
+    label: &str,
+    target_players: &HashSet<usize>,
+    target_objects: &HashSet<GroupId>,
+) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        controller,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    if modified_by_other_rules {
+        return Ok(());
+    }
+    for p in &game.players {
+        if !target_players.contains(&p.seat) && p.seat != controller {
+            let snap_life = snap.players[p.seat].life.to_i64().unwrap_or(0);
+            let actual_life = p.life.to_i64().unwrap_or(0);
+            if actual_life < snap_life {
+                return Err(format!(
+                    "{label} leaked: non-target player {} lost life (was {}, now {})",
+                    p.seat, snap_life, actual_life
+                ));
             }
         }
-        for g in &game.battlefield.groups {
-            if !target_objects.contains(&g.id) && !split_from_affected_pile(snap, g) {
-                let snap_dmg = snap
-                    .battlefield
-                    .get(&g.id)
-                    .map(|s| s.marked_damage)
-                    .unwrap_or(0);
-                if g.state.marked_damage > snap_dmg {
-                    return Err(format!(
-                        "DealDamage leaked: non-target object {} took damage (was {}, now {})",
-                        g.id, snap_dmg, g.state.marked_damage
-                    ));
-                }
+    }
+    for g in &game.battlefield.groups {
+        if !target_objects.contains(&g.id) && !split_from_affected_pile(snap, g) {
+            let snap_dmg = snap
+                .battlefield
+                .get(&g.id)
+                .map(|s| s.marked_damage)
+                .unwrap_or(0);
+            if g.state.marked_damage > snap_dmg {
+                return Err(format!(
+                    "{label} leaked: non-target object {} took damage (was {}, now {})",
+                    g.id, snap_dmg, g.state.marked_damage
+                ));
             }
         }
     }
     Ok(())
+}
+
+fn check_affected_player_ref_resolved(
+    target: &Affected,
+    recipients_empty: bool,
+    name: &str,
+) -> Result<(), String> {
+    if recipients_empty
+        && let Affected::Players(player) = target
+        && matches!(player, PlayerRef::TriggeringPlayer | PlayerRef::Chosen)
+    {
+        return Err(format!("{name}: {player:?} resolved to no player"));
+    }
+    Ok(())
+}
+
+fn eval_signed_amount_from_snap(check: &EffectCheck, amount: &Value) -> i64 {
+    match &check.snap.evaluated_qty {
+        Some(q) => q.to_i64().unwrap_or(0).max(0),
+        None => {
+            let base = match amount {
+                Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
+                _ => check
+                    .game
+                    .eval_context_value(amount, check.context)
+                    .to_i64()
+                    .unwrap_or(0)
+                    .max(0),
+            };
+            base * check.context.batch_qty.to_i64().unwrap_or(1)
+        }
+    }
+}
+
+fn verify_deal_damage(
+    check: &EffectCheck,
+    target: &Affected,
+    amount: &Value,
+) -> Result<(), String> {
+    let EffectCheck { context, snap, .. } = *check;
+
+    if snap.undefined_commander_quality {
+        return Ok(());
+    }
+    check_affected_player_ref_resolved(target, snap.damage_recipients.is_empty(), "DealDamage")?;
+
+    let expected_amt = eval_signed_amount_from_snap(check, amount);
+    let mut target_players = HashSet::new();
+    let mut target_objects = HashSet::new();
+
+    if !snap.damage_recipients.is_empty() {
+        let mut player_totals: HashMap<usize, i64> = HashMap::new();
+        for &(recipient, ref qty) in &snap.damage_recipients {
+            let q = qty.to_i64().unwrap_or(1).max(1);
+            match recipient {
+                TargetChoice::Player(p) => {
+                    target_players.insert(p.0);
+                    *player_totals.entry(p.0).or_insert(0) += expected_amt * q;
+                }
+                TargetChoice::Object(gid) => {
+                    target_objects.insert(gid);
+                    let hits = hits_on_kind(snap, context, gid);
+                    verify_damage_recipient(check, "DealDamage", recipient, expected_amt, hits)?;
+                }
+            }
+        }
+        for (seat, total) in player_totals {
+            verify_damage_recipient(
+                check,
+                "DealDamage",
+                TargetChoice::Player(crate::object::PlayerId(seat)),
+                total,
+                1,
+            )?;
+        }
+    }
+
+    if !snap.damage_recipients.is_empty() || !context.current_targets.is_empty() {
+        check_damage_leaks(check, "DealDamage", &target_players, &target_objects)?;
+    }
+    Ok(())
+}
+
+fn verify_deal_damage_divided(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck { snap, .. } = *check;
+
+    let mut target_players = HashSet::new();
+    let mut target_objects = HashSet::new();
+    let mut player_totals: HashMap<usize, i64> = HashMap::new();
+    let mut object_totals: HashMap<GroupId, i64> = HashMap::new();
+
+    for &(recipient, amt) in &snap.divided_damage_targets {
+        match recipient {
+            TargetChoice::Player(p) => {
+                target_players.insert(p.0);
+                *player_totals.entry(p.0).or_insert(0) += amt;
+            }
+            TargetChoice::Object(gid) => {
+                target_objects.insert(gid);
+                *object_totals.entry(gid).or_insert(0) += amt;
+            }
+        }
+    }
+
+    for (seat, total) in player_totals {
+        verify_damage_recipient(
+            check,
+            "DealDamageDivided",
+            TargetChoice::Player(crate::object::PlayerId(seat)),
+            total,
+            1,
+        )?;
+    }
+    for (gid, total) in object_totals {
+        verify_damage_recipient(
+            check,
+            "DealDamageDivided",
+            TargetChoice::Object(gid),
+            total,
+            1,
+        )?;
+    }
+    check_damage_leaks(check, "DealDamageDivided", &target_players, &target_objects)
+}
+
+fn verify_deal_damage_excess_to_controller(
+    check: &EffectCheck,
+    target: &Affected,
+) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    check_affected_player_ref_resolved(
+        target,
+        snap.excess_damage_targets.is_empty(),
+        "DealDamageExcessToController",
+    )?;
+
+    let mut target_players = HashSet::new();
+    let mut target_objects = HashSet::new();
+    let mut excess_by_player: HashMap<usize, i64> = HashMap::new();
+
+    for &(recipient, main, excess) in &snap.excess_damage_targets {
+        match recipient {
+            TargetChoice::Player(p) => {
+                target_players.insert(p.0);
+                *excess_by_player.entry(p.0).or_insert(0) += main;
+            }
+            TargetChoice::Object(gid) => {
+                target_objects.insert(gid);
+                verify_damage_recipient(check, "DealDamageExcessToController", recipient, main, 1)?;
+                if let Some((seat, ex)) = excess {
+                    target_players.insert(seat);
+                    *excess_by_player.entry(seat).or_insert(0) += ex;
+                }
+            }
+        }
+    }
+
+    if !modified_by_other_rules {
+        for (seat, expected_loss) in excess_by_player {
+            if snap.players[seat].lost {
+                continue;
+            }
+            let snap_life = snap.players[seat].life.to_i64().unwrap_or(0);
+            let actual_life = game.players[seat].life.to_i64().unwrap_or(0);
+            if actual_life != snap_life - expected_loss {
+                return Err(format!(
+                    "DealDamageExcessToController: player {} life expected {}, got {}",
+                    seat,
+                    snap_life - expected_loss,
+                    actual_life
+                ));
+            }
+        }
+    }
+    check_damage_leaks(
+        check,
+        "DealDamageExcessToController",
+        &target_players,
+        &target_objects,
+    )
+}
+
+fn verify_deal_damage_from(
+    check: &EffectCheck,
+    target: &Affected,
+    amount: &Value,
+) -> Result<(), String> {
+    let EffectCheck { snap, .. } = *check;
+    if !snap.has_damage_source {
+        return Ok(());
+    }
+    check_affected_player_ref_resolved(
+        target,
+        snap.damage_recipients.is_empty(),
+        "DealDamageFrom",
+    )?;
+
+    let expected_amt = eval_signed_amount_from_snap(check, amount);
+    let mut target_players = HashSet::new();
+    let mut target_objects = HashSet::new();
+
+    for &(recipient, _) in &snap.damage_recipients {
+        match recipient {
+            TargetChoice::Player(p) => {
+                target_players.insert(p.0);
+            }
+            TargetChoice::Object(gid) => {
+                target_objects.insert(gid);
+            }
+        }
+        verify_damage_recipient(check, "DealDamageFrom", recipient, expected_amt, 1)?;
+    }
+    check_damage_leaks(check, "DealDamageFrom", &target_players, &target_objects)
 }
 
 fn check_player_ref_resolved(
@@ -2684,19 +3011,19 @@ fn verify_gain_life(check: &EffectCheck, amount: &Value, player: &PlayerRef) -> 
         modified_by_other_rules,
     } = *check;
 
-    let expected_amt = match amount {
-        Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
-        _ => game
-            .eval_context_value(amount, context)
-            .to_i64()
-            .unwrap_or(0)
-            .max(0),
-    } * context.batch_qty.to_i64().unwrap_or(1);
+    if snap.undefined_commander_quality {
+        return Ok(());
+    }
 
+    let expected_amt = eval_signed_amount_from_snap(check, amount);
     let target_seats = game.eval_context_player(player, controller, context);
+    check_player_ref_resolved(player, &target_seats, "GainLife")?;
     let target_set: HashSet<_> = target_seats.iter().copied().collect();
 
     for &seat in &target_seats {
+        if snap.players[seat].lost {
+            continue;
+        }
         let snap_life = snap.players[seat].life.to_i64().unwrap_or(0);
         let actual_life = game.players[seat].life.to_i64().unwrap_or(0);
         let expected_life = snap_life + expected_amt;
@@ -2732,19 +3059,19 @@ fn verify_lose_life(check: &EffectCheck, amount: &Value, player: &PlayerRef) -> 
         modified_by_other_rules,
     } = *check;
 
-    let expected_amt = match amount {
-        Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
-        _ => game
-            .eval_context_value(amount, context)
-            .to_i64()
-            .unwrap_or(0)
-            .max(0),
-    } * context.batch_qty.to_i64().unwrap_or(1);
+    if snap.undefined_commander_quality {
+        return Ok(());
+    }
 
+    let expected_amt = eval_signed_amount_from_snap(check, amount);
     let target_seats = game.eval_context_player(player, controller, context);
+    check_player_ref_resolved(player, &target_seats, "LoseLife")?;
     let target_set: HashSet<_> = target_seats.iter().copied().collect();
 
     for &seat in &target_seats {
+        if snap.players[seat].lost {
+            continue;
+        }
         let snap_life = snap.players[seat].life.to_i64().unwrap_or(0);
         let actual_life = game.players[seat].life.to_i64().unwrap_or(0);
         let expected_life = snap_life - expected_amt;
@@ -2767,6 +3094,89 @@ fn verify_lose_life(check: &EffectCheck, amount: &Value, player: &PlayerRef) -> 
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+fn verify_set_life(check: &EffectCheck, player: &PlayerRef, value: &Value) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        controller,
+        context,
+        snap,
+        modified_by_other_rules,
+    } = *check;
+
+    let new_life = snap
+        .evaluated_qty
+        .clone()
+        .unwrap_or_else(|| game.eval_context_value(value, context));
+    let target_seats = game.eval_context_player(player, controller, context);
+    check_player_ref_resolved(player, &target_seats, "SetLife")?;
+    let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+    for &seat in &target_seats {
+        if snap.players[seat].lost || modified_by_other_rules {
+            continue;
+        }
+        let snap_life = &snap.players[seat].life;
+        let blocked = (new_life > *snap_life && game.player_cant_gain_life(seat))
+            || (new_life < *snap_life && game.player_cant_lose_life(seat));
+        if !blocked && game.players[seat].life != new_life {
+            return Err(format!(
+                "SetLife: seat {} expected life {}, got {}",
+                seat, new_life, game.players[seat].life
+            ));
+        }
+    }
+
+    for p in &game.players {
+        if !target_set.contains(&p.seat) {
+            let snap_life = &snap.players[p.seat].life;
+            if p.life != *snap_life {
+                return Err(format!(
+                    "SetLife leaked: non-target player {} life changed (was {}, now {})",
+                    p.seat, snap_life, p.life
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_prevent_all_damage_from(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        context,
+        snap,
+        ..
+    } = *check;
+
+    let obj_targets = context
+        .current_targets
+        .iter()
+        .filter(|t| matches!(t, TargetChoice::Object(_)))
+        .count();
+    if obj_targets > 0
+        && game.replacement_effects.len() < snap.replacement_effects_len + obj_targets
+    {
+        return Err(format!(
+            "PreventAllDamageFrom: expected {} replacement shields, added {}",
+            obj_targets,
+            game.replacement_effects
+                .len()
+                .saturating_sub(snap.replacement_effects_len)
+        ));
+    }
+    Ok(())
+}
+
+fn verify_prevent_damage_from_chosen_source(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck { game, snap, .. } = *check;
+    if !snap.damage_source_options_empty
+        && game.replacement_effects.len() <= snap.replacement_effects_len
+    {
+        return Err("PreventDamageFromChosenSource: no replacement shield was created".to_string());
     }
     Ok(())
 }
@@ -4585,5 +4995,40 @@ mod tests {
                 .insert(g.state, g.qty, crate::PilePin::Unpinned, id);
         }
         assert!(verify_effect(&game, &pt, 0, &ctx, &snap_pt).is_ok());
+    }
+
+    #[test]
+    fn test_verify_effect_life_and_damage_variants() {
+        let mut game = make_test_game();
+        let creature = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(1)),
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            creature,
+        );
+
+        let mut ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Object(creature)]);
+        ctx.current_targets = ctx.targets.clone();
+
+        let dmg_players = Effect::DealDamage {
+            target: Affected::Players(PlayerRef::Each(mtg_ir::Filter::Controller(
+                mtg_ir::TargetController::Opponent,
+            ))),
+            amount: Value::Fixed(Qty::from(3)),
+        };
+        let snap_dp = EffectSnapshot::take(&game, &dmg_players, 0, &ctx);
+        assert!(verify_effect(&game, &dmg_players, 0, &ctx, &snap_dp).is_err());
+        game.players[1].life -= Qty::from(3);
+        assert!(verify_effect(&game, &dmg_players, 0, &ctx, &snap_dp).is_ok());
+
+        let set_life = Effect::SetLife {
+            player: PlayerRef::You,
+            value: Value::Fixed(Qty::from(10)),
+        };
+        let snap_sl = EffectSnapshot::take(&game, &set_life, 0, &ctx);
+        assert!(verify_effect(&game, &set_life, 0, &ctx, &snap_sl).is_err());
+        game.players[0].life = Qty::from(10);
+        assert!(verify_effect(&game, &set_life, 0, &ctx, &snap_sl).is_ok());
     }
 }
