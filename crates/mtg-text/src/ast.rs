@@ -1101,6 +1101,7 @@ pub enum ConditionAst {
     PaidAsEntered,
     SourceInZone(ZoneKind),
     SourceNotInZones(Vec<ZoneKind>),
+    All(Vec<ConditionAst>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1295,7 +1296,7 @@ pub enum EventPatternAst {
     },
     RollsToVisit {
         player: mtg_ir::trigger::PlayerFilter,
-        lit: Vec<u32>,
+        numbers: mtg_ir::trigger::VisitNumbers,
     },
     FlipsCoin {
         player: mtg_ir::trigger::PlayerFilter,

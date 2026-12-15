@@ -172,6 +172,12 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
         {
             seat.circled.push((oracle_id.clone(), letters.clone()));
         }
+        if entry.attraction {
+            seat.attraction_lights.extend(std::iter::repeat_n(
+                (oracle_id.clone(), entry.attraction_lights.clone()),
+                entry.quantity as usize,
+            ));
+        }
         match entry.section {
             DeckSection::Deck => {
                 seat.main

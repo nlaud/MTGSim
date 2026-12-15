@@ -155,6 +155,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let mut state = ObjectState::new_card(&card_id, PlayerId(s));
                 state.tapped = item.tapped;
                 state.summoning_sick = item.sick;
+                state.attraction_lights = item.lights.clone();
                 if item.face_down {
                     state.face_down = true;
                     state.face_down_viewer = Some(PlayerId(s));
@@ -322,6 +323,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .map_err(|e| {
                     anyhow::Error::new(e).context(format!("Failed to play land '{name}'"))
                 })?;
+            let _ = game.advance();
         }
         ScenarioCmd::Cast {
             name: card,

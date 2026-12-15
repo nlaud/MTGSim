@@ -34,6 +34,16 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
                 None
             };
             if let Some(zone) = zone {
+                let cp_and = stream.checkpoint();
+                if stream.match_word("and")
+                    && let Ok(other) = parse_condition(stream)
+                {
+                    return Ok(ConditionAst::All(vec![
+                        ConditionAst::SourceInZone(zone),
+                        other,
+                    ]));
+                }
+                stream.restore(cp_and);
                 return Ok(ConditionAst::SourceInZone(zone));
             }
         } else if stream.match_word("any")

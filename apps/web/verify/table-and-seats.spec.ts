@@ -1,11 +1,24 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../e2e/fixtures';
 import { openHand } from '../e2e/hand';
-import { povSelect, seedDeck, syncCards } from '../e2e/table_helpers';
-import { hoverShot, shot } from './evidence';
+import {
+  CARD,
+  clickHandCard,
+  passOnce,
+  passUntil,
+  povSelect,
+  seedDeck,
+  startSandboxGame,
+  syncCards,
+  takeSeat,
+  tile,
+} from '../e2e/table_helpers';
+import { clip, hoverShot, shot } from './evidence';
 
 const FEATURE = 'table-and-seats';
 const DECKS = ['Verify Alpha', 'Verify Beta', 'Verify Gamma', 'Verify Delta'];
+const REINS_DECK = 'Verify Reins';
+const CONTROLLED_DECK = 'Verify Controlled';
 const SIZES = [
   { name: '1920', width: 1920, height: 1080 },
   { name: '1280', width: 1280, height: 720 },
@@ -14,6 +27,8 @@ const SIZES = [
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
   for (const name of DECKS) await seedDeck(request, name, '20 Synthetic Plains\n20 Synthetic Bear');
+  await seedDeck(request, REINS_DECK, '20 Synthetic Reins\n20 Synthetic Squire');
+  await seedDeck(request, CONTROLLED_DECK, '20 Synthetic Forest\n20 Synthetic Squire');
 });
 
 async function startGame(page: Page, seats: 2 | 3 | 4, capture = false) {
@@ -160,3 +175,154 @@ for (const seats of [3, 4] as const) {
     await atSizes(page, `table-${seats.toString()}-seats`, `A ${seats.toString()} seat game.`);
   });
 }
+
+test('controlling another player: switching perspective and acting for them at 2 seats', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { me, opp } = await startSandboxGame(page, [REINS_DECK, CONTROLLED_DECK], {
+    needs: [CARD.reins],
+    otherNeeds: [CARD.forest, CARD.squire],
+  });
+  const meName = `Seat ${(me + 1).toString()}`;
+  const oppName = `Seat ${(opp + 1).toString()}`;
+
+  await takeSeat(page, me);
+  await clickHandCard(page, 'Synthetic Reins');
+  await page.locator(`#seat-${opp.toString()} .who`).click();
+  await passOnce(page);
+
+  const passMode = page.locator('.pass-mode');
+  if ((await passMode.getAttribute('aria-pressed')) === 'true') {
+    await passMode.click();
+  }
+  await passUntil(page, (v) => v.activePlayer === opp && v.step === 'preCombatMain');
+
+  await expect(povSelect(page)).toHaveValue(me.toString());
+  await expect(page.locator(`#seat-${opp.toString()} .seat-tag.controlled`)).toBeVisible();
+  const perspectiveBtn = page.locator('.pass-perspective');
+  await expect(perspectiveBtn).toBeVisible();
+  await expect(perspectiveBtn).toHaveText(`Switch to ${oppName}`);
+  await expect(perspectiveBtn).toHaveAttribute('aria-pressed', 'false');
+
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'control-perspective-own',
+    `Controlling ${oppName} from ${meName}'s perspective: the Switch to ${oppName} button is shown while Point of view stays on ${meName}.`,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'control-perspective-own-hover',
+    `The hover state of the Switch to ${oppName} button.`,
+    perspectiveBtn,
+    page.locator('div.pass'),
+  );
+
+  await clip(
+    page,
+    FEATURE,
+    'control-perspective-switch',
+    `Switching from ${meName}'s perspective to ${oppName}'s controlled perspective.`,
+    async () => {
+      await perspectiveBtn.click();
+      await page.waitForFunction(() => !document.documentElement.classList.contains('vt-pov'));
+    },
+  );
+
+  await expect(povSelect(page)).toHaveValue(me.toString());
+  await expect(page.locator('.viewer-seat-area .seat')).toHaveAttribute(
+    'data-seat',
+    opp.toString(),
+  );
+  await expect(perspectiveBtn).toHaveText(`Back to ${meName}`);
+  await expect(perspectiveBtn).toHaveAttribute('aria-pressed', 'true');
+
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'control-perspective-controlled',
+    `In ${oppName}'s controlled perspective, ${meName} sees ${oppName}'s hand and board at the bottom and acts on their behalf.`,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'control-perspective-controlled-hover',
+    `The hover state of the Back to ${meName} button in the controlled perspective.`,
+    perspectiveBtn,
+    page.locator('div.pass'),
+  );
+
+  await clickHandCard(page, 'Synthetic Forest');
+  await expect(tile(page, 'viewer', 'Synthetic Forest')).toBeVisible({ timeout: 10000 });
+  await clickHandCard(page, 'Synthetic Squire');
+  await passOnce(page);
+  await expect(tile(page, 'viewer', 'Synthetic Squire')).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'control-perspective-acted',
+    `${meName} played Synthetic Forest and cast Synthetic Squire for ${oppName}.`,
+  );
+  await passOnce(page);
+
+  await passUntil(page, (v) => v.activePlayer === me && v.step === 'preCombatMain');
+  await expect(perspectiveBtn).toHaveCount(0);
+});
+
+test('controlling another player at 3 seats', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { me, opp } = await startSandboxGame(page, [REINS_DECK, CONTROLLED_DECK, CONTROLLED_DECK], {
+    needs: [CARD.reins],
+    otherNeeds: [CARD.forest, CARD.squire],
+  });
+  const meName = `Seat ${(me + 1).toString()}`;
+  const oppName = `Seat ${(opp + 1).toString()}`;
+
+  await takeSeat(page, me);
+  await clickHandCard(page, 'Synthetic Reins');
+  await page.locator(`#seat-${opp.toString()} .who`).click();
+  await passOnce(page);
+
+  const passMode = page.locator('.pass-mode');
+  if ((await passMode.getAttribute('aria-pressed')) === 'true') {
+    await passMode.click();
+  }
+  await passUntil(page, (v) => v.activePlayer === opp && v.step === 'preCombatMain');
+
+  await expect(povSelect(page)).toHaveValue(me.toString());
+  const perspectiveBtn = page.locator('.pass-perspective');
+  await expect(perspectiveBtn).toBeVisible();
+  await expect(perspectiveBtn).toHaveText(`Switch to ${oppName}`);
+
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'control-perspective-3-seats-own',
+    `At 3 seats, ${meName} sees the Switch to ${oppName} button while ${oppName} is controlled.`,
+  );
+
+  await perspectiveBtn.click();
+  await page.waitForFunction(() => !document.documentElement.classList.contains('vt-pov'));
+  await expect(page.locator('.viewer-seat-area .seat')).toHaveAttribute(
+    'data-seat',
+    opp.toString(),
+  );
+  await expect(perspectiveBtn).toHaveText(`Back to ${meName}`);
+
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'control-perspective-3-seats-controlled',
+    `At 3 seats, switching to ${oppName}'s perspective puts ${oppName} at the bottom and ${meName} with the third seat above.`,
+  );
+
+  await clickHandCard(page, 'Synthetic Forest');
+  await expect(tile(page, 'viewer', 'Synthetic Forest')).toBeVisible({ timeout: 10000 });
+});

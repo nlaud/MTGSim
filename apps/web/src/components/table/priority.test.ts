@@ -196,6 +196,15 @@ describe('shouldAutoPass', () => {
     expect(shouldAutoPass(priority([7]), {}, at('upkeep', 0, [spellBy(0)], true))).toBe(false);
     expect(shouldAutoPass(priority([]), {}, at('upkeep', 1, [spellBy(1)]))).toBe(true);
   });
+
+  it('holds priority for a controlled player when the controlling seat has full control', () => {
+    const controlledContext: PriorityContext = {
+      ...at('upkeep', 0),
+      players: [{ controlledBy: 1 }, { controlledBy: null }],
+    };
+    expect(shouldAutoPass(priority([]), { 1: true }, controlledContext)).toBe(false);
+    expect(shouldAutoPass(priority([]), {}, controlledContext)).toBe(true);
+  });
 });
 
 describe('useFullControl', () => {

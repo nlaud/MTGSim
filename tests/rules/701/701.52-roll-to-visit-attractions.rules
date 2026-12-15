@@ -1,0 +1,94 @@
+rule 701.52
+rule 701.52a
+title Rolling to visit Attractions is a die roll that visits only Attractions with that lit number
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Carousel" {2} Artifact - Attraction: Visit - You gain 2 life.
+card "Test Coaster" {2} Artifact - Attraction: Visit - You gain 5 life.
+card "Test Gate" {W} Sorcery: Open an Attraction.
+card "Test Roll Watcher" {2} Artifact: Whenever you roll a die, you gain 5 life.
+card "Test Paid Adder" {2} Artifact: You may pay {1} to add 3 to the result of a die you roll.
+card "Test Clone" {U} Sorcery: Create a token that's a copy of target artifact you control.
+
+test "an Attraction does not visit when the roll is not one of its lit numbers"
+    given seat 1 battlefield: Test Carousel lights 2/6 x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 10
+
+test "only the Attraction whose lit numbers include the result visits"
+    given seat 1 battlefield: Test Carousel lights 2/6 x1, Test Coaster lights 3/5 x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 2
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 12
+
+test "rolling to visit Attractions triggers whenever you roll a die"
+    given seat 1 battlefield: Test Carousel lights 2/6 x1, Test Roll Watcher x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 15
+
+test "die roll modifiers apply to the roll to visit Attractions"
+    given seat 1 battlefield: Test Carousel lights 2/6 x1, Test Paid Adder x1, Test Island x2
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 3
+    given turn 3 draw, seat 1
+    when all pass
+    then seat 1 is asked to modify die roll
+    when seat 1 activates Test Island
+    and seat 1 applies die modifier 1
+    and all pass
+    then seat 1 life is 12
+
+test "an opened Attraction keeps the lit numbers of its card"
+    given next random results: 4, 2
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Gate x1
+    and seat 1 attractions: Test Carousel lights 2/6 x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gate
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 10
+    given turn 5 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 12
+
+test "a token copy of an Attraction has no lit numbers and does not visit"
+    given seat 1 battlefield: Test Carousel lights 2/6 x1, Test Island x2
+    and seat 1 hand: Test Clone x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clone targeting seat 1 "Test Carousel"
+    and seat 1 pays automatically
+    and all pass
+    given next random results: 2
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 12

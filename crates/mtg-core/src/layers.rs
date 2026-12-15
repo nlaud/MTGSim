@@ -25,6 +25,8 @@ const ALL_LAYERS: [Layer; 11] = [
     Layer::Rules,
 ];
 
+pub(crate) const ZONE_STATIC_EFFECT: EffectId = EffectId(u64::MAX - 2);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RecordOrigin {
     Registered,
@@ -83,12 +85,48 @@ impl LayerRecord {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+pub type PlayerStatLookup<'a> = Box<dyn Fn(&mtg_ir::PlayerStat, usize) -> Option<i64> + 'a>;
+
 pub struct PlayerFacts<'a> {
     pub life: Vec<i64>,
-    pub monarch: Option<usize>,
-    pub initiative: Option<usize>,
+    pub stats: PlayerStatLookup<'a>,
     pub attacked_this_turn: &'a [usize],
+}
+
+fn player_stat_value(
+    stat: &mtg_ir::PlayerStat,
+    player: &mtg_ir::obj_ref::PlayerRef,
+    controller: usize,
+    players: &PlayerFacts,
+    battlefield: &[Group],
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+) -> i64 {
+    use mtg_ir::obj_ref::PlayerRef;
+    let seat_count = players.life.len();
+    let seats: Vec<usize> = match player {
+        PlayerRef::You => vec![controller],
+        PlayerRef::Each(Filter::Controller(mtg_ir::filter::TargetController::Opponent)) => {
+            (0..seat_count).filter(|s| *s != controller).collect()
+        }
+        PlayerRef::Each(_) => (0..seat_count).collect(),
+        _ => Vec::new(),
+    };
+    seats
+        .into_iter()
+        .map(|seat| match stat {
+            mtg_ir::PlayerStat::Devotion(colors) => crate::player_stats::devotion_among(
+                battlefield
+                    .iter()
+                    .filter_map(|g| current_chars.get(&g.id).map(|c| (&g.qty, c))),
+                seat,
+                colors,
+            )
+            .to_i64()
+            .unwrap_or(0),
+            other => (players.stats)(other, seat).unwrap_or(0),
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 struct LayerInputs<'a> {
@@ -239,20 +277,14 @@ pub fn compute_battlefield_characteristics(
     battlefield: &[Group],
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
-    life: &[i64],
-    monarch: Option<usize>,
+    players: &PlayerFacts,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
-    let players = PlayerFacts {
-        life: life.to_vec(),
-        monarch,
-        ..PlayerFacts::default()
-    };
     compute_battlefield_characteristics_seeing_graveyard_tops(
         battlefield,
         continuous_effects,
         catalog,
         &[],
-        &players,
+        players,
     )
 }
 
@@ -1740,23 +1772,24 @@ pub fn eval_condition(
             cmp.compare_i64(total, wanted)
         }
         Condition::Compare { lhs, cmp, rhs } => {
-            let left = match lhs {
-                Value::Fixed(q) => q.to_i64().unwrap_or(0),
-                Value::PlayerStat {
-                    stat: mtg_ir::PlayerStat::Monarch,
-                    player: mtg_ir::obj_ref::PlayerRef::You,
-                } => i64::from(players.monarch == Some(controller)),
-                Value::PlayerStat {
-                    stat: mtg_ir::PlayerStat::Initiative,
-                    player: mtg_ir::obj_ref::PlayerRef::You,
-                } => i64::from(players.initiative == Some(controller)),
-                _ => 0,
+            let value = |v: &Value| match v {
+                Value::PlayerStat { stat, player } => player_stat_value(
+                    stat,
+                    player,
+                    controller,
+                    players,
+                    battlefield,
+                    current_chars,
+                ),
+                other => i64::from(eval_val(
+                    other,
+                    controller,
+                    source,
+                    battlefield,
+                    current_chars,
+                )),
             };
-            let right = match rhs {
-                Value::Fixed(q) => q.to_i64().unwrap_or(0),
-                _ => 0,
-            };
-            cmp.compare_i64(left, right)
+            cmp.compare_i64(value(lhs), value(rhs))
         }
         Condition::Not(inner) => !eval_condition(
             inner,

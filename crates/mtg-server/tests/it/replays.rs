@@ -202,6 +202,7 @@ fn checkpoints_make_frame_10000_answer_fast() {
         sideboards: Vec::new(),
         stickers: Vec::new(),
         circles: Vec::new(),
+        attraction_lights: Vec::new(),
         commander_colors: Vec::new(),
         seed: 99999,
         decisions,
@@ -314,6 +315,7 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         sideboards: Vec::new(),
         stickers: Vec::new(),
         circles: Vec::new(),
+        attraction_lights: Vec::new(),
         commander_colors: Vec::new(),
         seed: 777,
         decisions: vec![

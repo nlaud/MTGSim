@@ -118,6 +118,8 @@ pub struct SeatDeck {
     /// The colors circled for a card as letters, such as "WB" (rule 207.5).
     #[serde(default)]
     pub circled: Vec<(String, String)>,
+    #[serde(default)]
+    pub attraction_lights: Vec<(String, Vec<u32>)>,
 }
 
 impl SeatDeck {
@@ -130,6 +132,7 @@ impl SeatDeck {
             sideboard: Vec::new(),
             stickers: Vec::new(),
             circled: Vec::new(),
+            attraction_lights: Vec::new(),
         }
     }
 
@@ -162,6 +165,8 @@ pub struct ReplayFile {
     /// The colors circled by each seat, empty for older files (rule 207.5).
     #[serde(default)]
     pub circles: Vec<Vec<(String, String)>>,
+    #[serde(default)]
+    pub attraction_lights: Vec<Vec<(String, Vec<u32>)>>,
     /// The color each seat chose for each of its commanders, empty for older files
     /// (rule 903.4b).
     #[serde(default)]
@@ -185,6 +190,11 @@ impl ReplayFile {
                 sideboard: self.sideboards.get(seat).cloned().unwrap_or_default(),
                 stickers: self.stickers.get(seat).cloned().unwrap_or_default(),
                 circled: self.circles.get(seat).cloned().unwrap_or_default(),
+                attraction_lights: self
+                    .attraction_lights
+                    .get(seat)
+                    .cloned()
+                    .unwrap_or_default(),
             })
             .collect()
     }

@@ -98,6 +98,7 @@ pub struct ZoneItem {
     pub face_down: bool,
     pub owner: Option<usize>,
     pub counters: Vec<ItemCounters>,
+    pub lights: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1304,6 +1305,7 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
         let face_down = flag("facedown");
 
         let mut i = 0;
+        let mut lights = Vec::new();
         while i < tokens.len() {
             if tokens[i] == "counters" && i + 1 < tokens.len() {
                 let kind_colon = tokens[i + 1];
@@ -1316,6 +1318,19 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
                 let count = count_str.parse::<i64>().unwrap_or(1);
                 counters.push(ItemCounters { kind, count });
                 tokens.drain(i..=(i + 2).min(tokens.len() - 1));
+                continue;
+            }
+            if tokens[i] == "lights" && i + 1 < tokens.len() {
+                let raw = tokens[i + 1].trim_matches('"');
+                for part in raw.split(['/', ',']) {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty()
+                        && let Ok(n) = trimmed.parse::<u32>()
+                    {
+                        lights.push(n);
+                    }
+                }
+                tokens.drain(i..=i + 1);
                 continue;
             }
             i += 1;
@@ -1340,6 +1355,7 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
                 face_down,
                 owner,
                 counters,
+                lights,
             });
         }
     }

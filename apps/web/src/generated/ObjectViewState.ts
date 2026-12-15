@@ -61,4 +61,4 @@ faceDownWard: boolean, flipped: boolean, doors: Array<DoorView>,
  * The components of a merged permanent below the topmost one, top first (rule 731.2).
  * Empty when the permanent is face down.
  */
-merged: Array<ObjectKind>, };
+merged: Array<ObjectKind>, attractionLights?: Array<number>, };

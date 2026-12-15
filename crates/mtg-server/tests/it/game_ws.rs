@@ -377,3 +377,228 @@ async fn token_art_comes_from_the_card_that_makes_the_token() {
     let (_, found) = call(&app, "POST", "/api/tokens/art", Some(beast(Value::Null, 9))).await;
     assert_eq!(found["printingId"], Value::Null);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn controlling_another_player_routes_requests_and_blocks_controlled_seat() {
+    let fake = FakeScryfallServer::start(0).await.expect("fake server");
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let app = app_with_options(ServerOptions {
+        web_dir: web.path().to_path_buf(),
+        cache_dir: cache.path().to_path_buf(),
+        data_dir: data.path().to_path_buf(),
+        scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
+    });
+
+    let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    for _ in 0..1200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let (_, status) = call(&app, "GET", "/api/cards/status", None).await;
+        if status["state"] == "ready" {
+            break;
+        }
+    }
+    for (name, text) in [
+        ("Reins Deck", "40 Synthetic Reins"),
+        (
+            "Controlled Deck",
+            "20 Synthetic Forest\n20 Synthetic Squire",
+        ),
+    ] {
+        let (status, _) = call(
+            &app,
+            "POST",
+            "/api/decks",
+            Some(json!({"name": name, "format": "freeform", "text": text})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, created) = call(
+        &app,
+        "POST",
+        "/api/games",
+        Some(json!({"deckSlugs": ["reins-deck", "controlled-deck"], "seed": 7})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let game_id = created["gameId"].as_str().unwrap().to_string();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let served = app.clone();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, served).await.unwrap();
+    });
+
+    let connect = |view: &str| {
+        let url = format!("ws://{addr}/api/games/{game_id}/ws?view={view}");
+        async move { tokio_tungstenite::connect_async(url).await.unwrap().0 }
+    };
+    let mut seat0 = connect("0").await;
+    let mut seat1 = connect("1").await;
+    let mut full = connect("full").await;
+
+    for socket in [&mut seat0, &mut seat1, &mut full] {
+        let _ = next_message(socket).await;
+    }
+    let (_, mut latest_full) = next_message(&mut full).await;
+    let (_, mut latest0) = next_message(&mut seat0).await;
+    let (_, mut latest1) = next_message(&mut seat1).await;
+
+    let mut cast_reins = false;
+    let mut acted_for_seat1 = false;
+    for _ in 0..200 {
+        let active = latest_full["view"]["activePlayer"].as_u64().unwrap();
+        let step = latest_full["view"]["step"].as_str().unwrap();
+        let req = latest_full["decisionRequest"].clone();
+        let index = latest_full["view"]["decisionIndex"].clone();
+
+        if latest_full["view"]["players"][1]["controlledBy"] == json!(0)
+            && active == 1
+            && step == "preCombatMain"
+            && !acted_for_seat1
+        {
+            assert!(
+                !latest0["view"]["players"][1]["hand"].is_null(),
+                "controlling seat must see controlled seat's hand"
+            );
+            assert!(
+                latest1["decisionRequest"].is_null(),
+                "controlled seat must not receive decision requests"
+            );
+            assert_eq!(latest0["decisionRequest"]["seat"], json!(1));
+
+            send_answering(&mut seat1, json!({"action": "passPriority"}), &index).await;
+            let (_, err) = next_message(&mut seat1).await;
+            assert_eq!(err["type"], "error");
+            assert_eq!(err["message"], "It is not your turn to decide");
+
+            let actions = latest0["decisionRequest"]["actions"].as_array().unwrap();
+            let play_land = actions
+                .iter()
+                .find(|a| a["kind"] == "playLand")
+                .expect("controlled seat can play a land");
+            send_answering(
+                &mut seat0,
+                json!({"action": "playLand", "groupId": play_land["groupId"]}),
+                &index,
+            )
+            .await;
+            acted_for_seat1 = true;
+        } else {
+            let ask_seat = req["seat"].as_u64().unwrap() as usize;
+            let controlled_by = latest_full["view"]["players"][ask_seat]["controlledBy"]
+                .as_u64()
+                .map(|s| s as usize);
+            let decider = controlled_by.unwrap_or(ask_seat);
+            let decision = match req["kind"].as_str().unwrap() {
+                "mulligan" => json!({"action": "keep"}),
+                "priority"
+                    if !cast_reins && active == 0 && ask_seat == 0 && step == "preCombatMain" =>
+                {
+                    let cast = req["actions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|a| a["kind"] == "castSpell")
+                        .unwrap();
+                    cast_reins = true;
+                    json!({"action": "castSpell", "groupId": cast["groupId"]})
+                }
+                "chooseTargets" => json!({
+                    "action": "chooseTargets",
+                    "targets": [{"kind": "player", "value": 1}]
+                }),
+                _ => json!({"action": "passPriority"}),
+            };
+            let acting = if decider == 0 { &mut seat0 } else { &mut seat1 };
+            send_answering(acting, decision, &index).await;
+        }
+
+        latest_full = next_message(&mut full).await.1;
+        latest0 = next_message(&mut seat0).await.1;
+        latest1 = next_message(&mut seat1).await.1;
+        if acted_for_seat1 && latest_full["view"]["battlefield"].as_array().unwrap().len() == 1 {
+            break;
+        }
+    }
+
+    assert!(cast_reins);
+    assert!(
+        acted_for_seat1,
+        "never reached Seat 1's controlled Main 1 and played a land"
+    );
+    let land = &latest_full["view"]["battlefield"][0];
+    assert_eq!(land["state"]["controller"], json!(1));
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attraction_lights_reach_game_from_default_and_named_printings() {
+    let fake = FakeScryfallServer::start(0).await.expect("fake server");
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let app = app_with_options(ServerOptions {
+        web_dir: web.path().to_path_buf(),
+        cache_dir: cache.path().to_path_buf(),
+        data_dir: data.path().to_path_buf(),
+        scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
+    });
+
+    let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let mut ready = false;
+    for _ in 0..1200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let (_, s) = call(&app, "GET", "/api/cards/status", None).await;
+        if s["state"] == "ready" {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready, "card data never became ready");
+
+    let (status, deck_res) = call(
+        &app,
+        "POST",
+        "/api/decks",
+        Some(json!({
+            "name": "Attraction Printings",
+            "format": "freeform",
+            "text": "1 Synthetic Carousel\n1 Synthetic Carousel (SYN) 612b\n40 Synthetic Plains"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{deck_res}");
+    let slug = deck_res["slug"].as_str().unwrap().to_string();
+
+    let (status, game_res) = call(
+        &app,
+        "POST",
+        "/api/games",
+        Some(json!({
+            "deckSlugs": [slug, slug],
+            "seed": 42
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{game_res}");
+    let game_id = game_res["gameId"].as_str().unwrap();
+
+    let (status, replay_res) =
+        call(&app, "GET", &format!("/api/games/{game_id}/replay"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let lights = replay_res["attractionLights"][0].as_array().unwrap();
+    assert_eq!(lights.len(), 2);
+    assert_eq!(lights[0][1], json!([2, 6]));
+    assert_eq!(lights[1][1], json!([1, 4]));
+}

@@ -351,6 +351,9 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
   if (s.markedDamage > 0) {
     notes.push(`${s.markedDamage.toString()} damage marked`);
   }
+  if ('attractionLights' in s && s.attractionLights.length > 0) {
+    notes.push(`Lit numbers: ${s.attractionLights.join(', ')}`);
+  }
   if (info.isCreature && s.summoningSick && !info.vigilance) {
     notes.push('Summoning sick');
   }

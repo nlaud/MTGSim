@@ -43,6 +43,7 @@ fn four_seat_game(workload: &Workload, seed: u64) -> Game {
             sideboard: Vec::new(),
             stickers: Vec::new(),
             circled: Vec::new(),
+            attraction_lights: Vec::new(),
         });
     }
     Game::new(

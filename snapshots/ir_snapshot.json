@@ -1365,6 +1365,80 @@
       "rooms": []
     }
   ],
+  "00876e98-d062-4a12-85e6-86a2b20cf867": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Incarnation"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "trample"
+              }
+            ],
+            "condition": {
+              "all": [
+                {
+                  "sourceInZone": "graveyard"
+                },
+                {
+                  "youControl": {
+                    "hasSubtype": "Forest"
+                  }
+                }
+              ]
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "00895741-f94f-4d80-8ca4-c436bf3c8d56": [
     {
       "name": "",
@@ -85343,7 +85417,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -88881,6 +88955,80 @@
       "rooms": []
     }
   ],
+  "232284f7-c623-4895-9ab9-8b1a39926830": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Incarnation"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "flying"
+              }
+            ],
+            "condition": {
+              "all": [
+                {
+                  "sourceInZone": "graveyard"
+                },
+                {
+                  "youControl": {
+                    "hasSubtype": "Island"
+                  }
+                }
+              ]
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "232bd88c-ecdb-43dd-b34a-d381cb3bedf2": [
     {
       "name": "",
@@ -92193,7 +92341,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -94432,7 +94580,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -99433,7 +99581,14 @@
                       "count": {
                         "fixed": "3"
                       },
-                      "player": "triggeringPlayer"
+                      "player": {
+                        "target": {
+                          "filter": "player",
+                          "count": 1,
+                          "chooser": "controller",
+                          "upTo": false
+                        }
+                      }
                     }
                   }
                 ],
@@ -275294,7 +275449,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -283195,7 +283350,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -362950,7 +363105,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -446221,6 +446376,80 @@
       "rooms": []
     }
   ],
+  "b2ac84e3-cc3c-49c6-918b-a407ef1ee06c": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Incarnation"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "firstStrike"
+      ],
+      "abilities": [
+        {
+          "keyword": "firstStrike"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "firstStrike"
+              }
+            ],
+            "condition": {
+              "all": [
+                {
+                  "sourceInZone": "graveyard"
+                },
+                {
+                  "youControl": {
+                    "hasSubtype": "Plains"
+                  }
+                }
+              ]
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "b2b0a5d0-0084-43a4-b6dc-e893ef42cdb7": [
     {
       "name": "",
@@ -504242,7 +504471,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -518845,7 +519074,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -555852,7 +556081,14 @@
                         "amount": {
                           "fixed": "3"
                         },
-                        "player": "triggeringPlayer"
+                        "player": {
+                          "target": {
+                            "filter": "opponent",
+                            "count": 1,
+                            "chooser": "controller",
+                            "upTo": false
+                          }
+                        }
                       }
                     }
                   ],
@@ -588127,6 +588363,80 @@
               }
             ],
             "condition": null,
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "eaabd151-2160-4bff-82c0-3fa88659be98": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Incarnation"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "haste"
+      ],
+      "abilities": [
+        {
+          "keyword": "haste"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "haste"
+              }
+            ],
+            "condition": {
+              "all": [
+                {
+                  "sourceInZone": "graveyard"
+                },
+                {
+                  "youControl": {
+                    "hasSubtype": "Mountain"
+                  }
+                }
+              ]
+            },
             "replacement": null
           }
         }

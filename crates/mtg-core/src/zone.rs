@@ -409,7 +409,7 @@ impl OrderedZone {
         total
     }
 
-    pub fn push_top(&mut self, group: Group) {
+    pub fn push_top(&mut self, group: Group) -> GroupId {
         if !self.is_empty()
             && !self.keep_apart
             && !group.pinned
@@ -420,6 +420,7 @@ impl OrderedZone {
         } else {
             self.runs.insert(0, group);
         }
+        self.runs[0].id
     }
 
     pub fn push_top_unmerged(&mut self, group: Group) {

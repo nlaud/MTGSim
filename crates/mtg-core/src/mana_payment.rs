@@ -619,18 +619,15 @@ impl Game {
         if self.pending_cast.is_some() {
             return self.continue_payment();
         }
+        if self.has_pending_die_roll() {
+            self.pending_request = None;
+            self.resume_die_roll_after_mana();
+            return Ok(crate::game::DecisionOutcome::Handled);
+        }
         if self.pending_resolution.is_some() {
             self.pending_request = None;
-            if self
-                .pending_resolution
-                .as_ref()
-                .is_some_and(|r| r.context.has_die_roll())
-            {
-                self.resume_die_roll_after_mana();
-            } else {
-                self.continue_resolution();
-                self.release_pins();
-            }
+            self.continue_resolution();
+            self.release_pins();
             return Ok(crate::game::DecisionOutcome::Handled);
         }
         Ok(crate::game::DecisionOutcome::Clear)
