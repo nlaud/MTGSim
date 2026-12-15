@@ -6,6 +6,12 @@ title Abilities that state a zone, move the card out of a zone, or trigger from 
 card "Test Plains" Land - Plains
 card "Test Revenant" {2}{B} Creature - Zombie 2/2: At the beginning of your upkeep, if ~ is in your graveyard, you gain 2 life.
 card "Test Homing Spirit" {1}{B} Creature - Spirit 1/1: At the beginning of your upkeep, you may return ~ from your graveyard to your hand.
+card "Test Swamp" Land - Swamp
+card "Test Waystone" Land: {T}: Add {C}.\nAs long as ~ is in your graveyard, lands you control have "{T}: Add {G} or {W}."
+card "Test Wonderwing" {3}{U} Creature - Incarnation 2/2: Flying\nAs long as ~ is in your graveyard and you control an Island, creatures you control have flying.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Island" Land - Island
+card "Test Blessing" {W} Instant: You gain 3 life.
 card "Test Herald Spell" {1}{W} Sorcery: When you cast this spell, you gain 3 life.\nYou gain 1 life.
 
 test "an ability that says the card is in the graveyard works while the card is there"
@@ -50,3 +56,30 @@ test "a trigger condition that can only happen on the stack works there"
     and all pass
     and all pass
     then seat 1 life is 24
+
+test "a static ability that says the card is in the graveyard works while the card is there"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Waystone x1
+    and seat 1 hand: Test Blessing x1
+    given turn 1 main1, seat 1
+    then an ability of "Test Swamp" says: {T}: Add {G} or {W}.
+    and seat 1 can cast Test Blessing
+    when seat 1 casts Test Blessing
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+
+test "that static ability does not work from the hand or the battlefield"
+    given seat 1 battlefield: Test Swamp x1, Test Waystone x1
+    and seat 1 hand: Test Waystone x1, Test Blessing x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Blessing
+
+test "the other conditions of a static ability that works in the graveyard still apply"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 graveyard: Test Wonderwing x1
+    and seat 1 hand: Test Island x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Bear" does not have the keyword flying
+    when seat 1 plays the land Test Island
+    then seat 1 "Test Bear" has the keyword flying

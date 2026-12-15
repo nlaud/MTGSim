@@ -167,6 +167,12 @@ impl Game {
         }
 
         let events = std::mem::take(&mut self.game_events);
+        for event in &events {
+            debug_assert!(
+                self.event_object_known(event),
+                "{event:?} names an object that was never in its zone"
+            );
+        }
         if self.turn_events.0 != self.turn_number {
             self.turn_events.0 = self.turn_number;
             self.turn_events.1.clear();
@@ -951,7 +957,13 @@ impl Game {
                 return None;
             }
         }
-        self.matches_event_pattern(pattern, source.into(), source_controller, event)
+        self.matches_event_pattern(
+            pattern,
+            source.into(),
+            source_controller,
+            Some(source_state),
+            event,
+        )
     }
 
     fn object_matches_event_filter(
@@ -975,6 +987,7 @@ impl Game {
         pattern: &EventPattern,
         source: FilterSource,
         source_controller: usize,
+        source_state: Option<&ObjectState>,
         event: &GameEvent,
     ) -> Option<TriggerContext> {
         match pattern {
@@ -2179,9 +2192,9 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::AnyOf(patterns) => patterns
-                .iter()
-                .find_map(|p| self.matches_event_pattern(p, source, source_controller, event)),
+            EventPattern::AnyOf(patterns) => patterns.iter().find_map(|p| {
+                self.matches_event_pattern(p, source, source_controller, source_state, event)
+            }),
             EventPattern::CommitsCrime { player } => {
                 let GameEventKind::CommitsCrime { player: p } = &event.kind else {
                     return None;
@@ -2219,12 +2232,25 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::RollsToVisit { player, lit } => {
+            EventPattern::RollsToVisit { player, numbers } => {
                 let GameEventKind::RollsToVisit { player: p, result } = &event.kind else {
                     return None;
                 };
-                if !lit.is_empty() && !lit.contains(result) {
-                    return None;
+                match numbers {
+                    mtg_ir::trigger::VisitNumbers::Any => {}
+                    mtg_ir::trigger::VisitNumbers::CardLights => {
+                        let lights = source_state
+                            .map(|s| s.attraction_lights.as_slice())
+                            .unwrap_or(&[]);
+                        if !lights.contains(result) {
+                            return None;
+                        }
+                    }
+                    mtg_ir::trigger::VisitNumbers::Explicit(lit) => {
+                        if !lit.contains(result) {
+                            return None;
+                        }
+                    }
                 }
                 if !self.matches_player_filter(player, source_controller, *p) {
                     return None;
@@ -2510,11 +2536,13 @@ impl Game {
                     _ => return false,
                 };
                 branches.iter().all(|branch| {
+                    let src_state = self.battlefield.find(ab.source_group_id).map(|g| &g.state);
                     self.turn_events.1.iter().any(|ev| {
                         self.matches_event_pattern(
                             branch,
                             FilterSource::Object(ab.source_group_id),
                             controller,
+                            src_state,
                             ev,
                         )
                         .is_some()
@@ -2670,6 +2698,21 @@ impl Game {
         }
         self.lki
             .record_with_types(id, state, ZoneId::Battlefield, types);
+    }
+
+    fn event_object_known(&self, event: &GameEvent) -> bool {
+        let GameEventKind::ZoneChange { object, from, to } = &event.kind else {
+            return true;
+        };
+        if *from == ZoneId::Battlefield {
+            return true;
+        }
+        let landed = self
+            .lki
+            .moved_to(*object)
+            .filter(|(zone, _)| zone == to)
+            .map_or(*object, |(_, group)| group);
+        self.snapshot_object(landed, *to).is_some() || self.lki.get(landed).is_some()
     }
 
     pub fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
@@ -3074,7 +3117,8 @@ impl Game {
             "{trigger_name} triggers"
         )));
         let new_gid = self.gen_group_id();
-        self.stack
+        let new_gid = self
+            .stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));
         self.hold_acted_on(new_gid);
         self.trigger_ward(new_gid);

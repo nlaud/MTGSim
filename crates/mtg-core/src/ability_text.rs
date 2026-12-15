@@ -66,7 +66,9 @@ impl Game {
             let def = (!group.state.face_down)
                 .then(|| self.get_card_def(&group.state.kind))
                 .flatten();
-            for (ability_index, ability) in self.abilities_in_play(group).iter().enumerate() {
+            let chars = self.compute_characteristics(group);
+            for (ability_index, entry) in chars.abilities.iter().enumerate() {
+                let ability = &entry.ability;
                 let Ability::Activated {
                     is_mana_ability, ..
                 } = ability
@@ -75,7 +77,9 @@ impl Game {
                 };
                 let text = match def.as_ref().and_then(|d| printed_text(d, ability)) {
                     Some(text) => text,
-                    None if *is_mana_ability => describe_ability(ability),
+                    None if *is_mana_ability && entry.granter.is_none() => {
+                        describe_ability(ability)
+                    }
                     None => self
                         .ability_rules_text(None, ability)
                         .unwrap_or_else(|| describe_ability(ability)),
@@ -322,15 +326,23 @@ fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<
 
 pub(crate) fn describe_ability(ability: &Ability) -> String {
     let words = mtg_text::audit::render_ability(ability);
-    let mut chars = words.trim().chars();
-    let Some(first) = chars.next() else {
-        return String::new();
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut sentence = match words.split_once(": ") {
+        Some((cost, effect)) => format!("{}: {}", capitalized(cost), capitalized(effect)),
+        None => capitalized(&words),
     };
-    let mut sentence: String = first.to_uppercase().chain(chars).collect();
-    if !sentence.ends_with('.') {
+    if !sentence.is_empty() && !sentence.ends_with('.') {
         sentence.push('.');
     }
     sentence
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 fn printed_text(def: &CardDef, wanted: &Ability) -> Option<String> {

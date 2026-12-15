@@ -23,6 +23,7 @@ Each kind of permanent adds its own badges and actions to its tile.
 - A Vehicle that glows when it can be crewed, the crew picks on the table, and the crewed Vehicle in the creature lane.
 - A Class and its level badge. A click asks for the cost of the next level.
 - A leveler and its level, a Case and its solved badge, a Spacecraft and its charge counters.
+- An Attraction and its lit numbers badge (`Lights ...`). At the beginning of its controller's precombat main phase, rolling to visit Attractions uses the die roll dialog when modifiers apply, shows the d6 roll in the random results overlay and log, and triggers only the Attractions whose lit numbers include the result.
 - The legend rule: the player clicks the legendary permanent to keep.
 - Gaining control: the permanent moves to the new controller's battlefield.
 - A Room and its doors: see [rooms.md](rooms.md). A dungeon: see [dungeons.md](dungeons.md).
@@ -37,9 +38,9 @@ Each kind of permanent adds its own badges and actions to its tile.
 ## Driving it with Playwright
 
 - Journey: `apps/web/verify/permanents.spec.ts`.
-- Tiles: `tile(page, 'viewer' | 'other', name)`. A pile has `data-qty`. Badges: `.badge-loyalty`, `.badge-defense`, `.badge-protector`, `.badge-lore`, `.badge-class`, `.badge-picked`. Attachments: `.bf-attach`.
+- Tiles: `tile(page, 'viewer' | 'other', name)`. A pile has `data-qty`. Badges: `.badge-loyalty`, `.badge-defense`, `.badge-protector`, `.badge-lore`, `.badge-class`, `.badge-picked`, `.badge-lights`. Attachments: `.bf-attach`.
 - Tokens for a pile: `makeTokens(page, name, seat, qty)` in the Sandbox view.
-- Cards: Synthetic Squire (creature), Rampart (Aura), Blade (Equipment), Skiff (Vehicle), Chronicle (Saga), Sage (planeswalker), Bastion (Siege), Pennant (Class), Trainee (leveler), Casebook (Case), Gunboat (Spacecraft).
+- Cards: Synthetic Squire (creature), Rampart (Aura), Blade (Equipment), Skiff (Vehicle), Chronicle (Saga), Sage (planeswalker), Bastion (Siege), Pennant (Class), Trainee (leveler), Casebook (Case), Gunboat (Spacecraft), Midway / Carousel / Coaster / Chime (Attractions and die roll triggers).
 - The planeswalker and battle test plays at 3 seats, so the Siege asks for its protector, and the third seat attacks them.
 - The tap and untap test taps a pile of Forests, passes to the end step of the other seat, and records the untap step with `clip` on the edge lane.
   `watchScrollBars` counts the painted frames in which a row of the seat shows a scroll bar, and the test expects none.

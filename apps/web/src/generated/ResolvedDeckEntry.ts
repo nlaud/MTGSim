@@ -2,4 +2,4 @@
 import type { DeckSection } from "./DeckSection";
 import type { SupportStatus } from "./SupportStatus";
 
-export type ResolvedDeckEntry = { lineNumber: number, section: DeckSection, quantity: number, typedName: string, resolvedName: string | null, oracleId: string | null, printingId: string | null, faceCount: number, flags: Array<string>, supportStatus: SupportStatus, note: string | null, circled?: string, attraction?: boolean, };
+export type ResolvedDeckEntry = { lineNumber: number, section: DeckSection, quantity: number, typedName: string, resolvedName: string | null, oracleId: string | null, printingId: string | null, faceCount: number, flags: Array<string>, supportStatus: SupportStatus, note: string | null, circled?: string, attraction?: boolean, attractionLights?: Array<number>, };

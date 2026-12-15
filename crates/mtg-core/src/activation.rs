@@ -688,11 +688,7 @@ impl Game {
             return Ok(DecisionOutcome::Ask(prev));
         }
         self.pending_request = None;
-        if self
-            .pending_resolution
-            .as_ref()
-            .is_some_and(|r| r.context.has_die_roll())
-        {
+        if self.has_pending_die_roll() {
             self.resume_die_roll_after_mana();
         }
         if self.pending_request.is_none() && self.pending_cast.is_some() {

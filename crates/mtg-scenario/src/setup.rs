@@ -115,7 +115,8 @@ fn build_game<'a>(
     extra_cards: Vec<(String, CardDef)>,
 ) -> Result<Game> {
     let mut catalog = SimpleCatalog::new();
-    for (_name, def) in extra_cards {
+    for (name, mut def) in extra_cards {
+        def.card_id = name.to_lowercase().replace(' ', "-");
         catalog.add(def);
     }
     let mut faces_by_name: HashMap<String, mtg_ir::CardFace> = HashMap::new();

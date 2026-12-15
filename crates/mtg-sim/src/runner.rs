@@ -590,6 +590,7 @@ pub fn run_batch_with_activity(
                             sideboard: Vec::new(),
                             stickers: Vec::new(),
                             circled: Vec::new(),
+                            attraction_lights: Vec::new(),
                         })
                         .collect();
                     let bots: Result<Vec<Box<dyn Bot>>, String> = pod

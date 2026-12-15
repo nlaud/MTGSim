@@ -180,6 +180,7 @@ impl Game {
         made.kind = ObjectKind::Token(token);
         made.is_copy = false;
         made.commander = None;
+        made.attraction_lights.clear();
         let face_up = made.current_face;
         made.reset_face();
         if double_faced {

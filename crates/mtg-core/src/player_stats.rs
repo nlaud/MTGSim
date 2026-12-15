@@ -1,3 +1,4 @@
+use crate::continuous::ComputedCharacteristics;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState, TargetChoice};
@@ -23,6 +24,23 @@ pub struct PartyCandidate {
     /// The indexes in `PARTY_TYPES` of the party types these creatures have.
     pub party_types: Vec<usize>,
     pub count: usize,
+}
+
+pub(crate) fn devotion_among<'a>(
+    permanents: impl IntoIterator<Item = (&'a Qty, &'a ComputedCharacteristics)>,
+    seat: usize,
+    colors: &[Color],
+) -> Qty {
+    let mut total = Qty::ZERO;
+    for (qty, chars) in permanents {
+        if chars.controller != seat {
+            continue;
+        }
+        if let Some(cost) = &chars.mana_cost {
+            total += &(qty * &Qty::from(i64::from(devotion_in_cost(cost, colors))));
+        }
+    }
+    total
 }
 
 pub fn devotion_in_cost(cost: &ManaCost, colors: &[Color]) -> u32 {
@@ -118,22 +136,25 @@ impl Game {
         }
     }
 
-    pub(crate) fn devotion(&self, seat: usize, colors: &[Color]) -> Qty {
-        let mut total = Qty::ZERO;
-        for group in &self.battlefield.groups {
-            let chars = self.compute_characteristics(group);
-            if chars.controller != seat {
-                continue;
-            }
-            let Some(cost) = &chars.mana_cost else {
-                continue;
-            };
-            let symbols = devotion_in_cost(cost, colors);
-            if symbols > 0 {
-                total += &(&group.qty * &Qty::from(i64::from(symbols)));
-            }
+    pub fn plain_player_stat(&self, stat: &PlayerStat, seat: usize) -> Option<i64> {
+        match stat {
+            PlayerStat::Devotion(_) | PlayerStat::PartySize => None,
+            _ => self.player_stat(stat, seat).to_i64(),
         }
-        total
+    }
+
+    pub(crate) fn devotion(&self, seat: usize, colors: &[Color]) -> Qty {
+        let permanents: Vec<_> = self
+            .battlefield
+            .groups
+            .iter()
+            .map(|group| (&group.qty, self.compute_characteristics(group)))
+            .collect();
+        devotion_among(
+            permanents.iter().map(|(qty, chars)| (*qty, chars)),
+            seat,
+            colors,
+        )
     }
 
     pub(crate) fn party_size_of(&self, seat: usize) -> usize {
@@ -151,8 +172,13 @@ impl Game {
             .get_card_def(&state.kind)
             .is_some_and(|def| def.active_face(state).is_permanent());
         if is_permanent_card {
-            self.players[owner].tally.descended += qty;
+            self.tally_mut(owner).descended += qty;
         }
+    }
+
+    fn tally_mut(&mut self, seat: usize) -> &mut TurnTally {
+        self.bump_characteristics_generation();
+        &mut self.players[seat].tally
     }
 
     pub(crate) fn targets_commit_crime(&self, actor: usize, targets: &[TargetChoice]) -> bool {
@@ -173,7 +199,7 @@ impl Game {
 
     pub(crate) fn note_crime_if_committed(&mut self, actor: usize, targets: &[TargetChoice]) {
         if self.targets_commit_crime(actor, targets) {
-            self.players[actor].tally.crimes += 1;
+            self.tally_mut(actor).crimes += 1;
             self.game_events.push(GameEvent {
                 kind: GameEventKind::CommitsCrime { player: actor },
                 qty: Qty::ONE,
@@ -187,7 +213,7 @@ impl Game {
         }
         let before = self.players[seat].tally.spell_mana;
         let after = before + spent;
-        self.players[seat].tally.spell_mana = after;
+        self.tally_mut(seat).spell_mana = after;
         self.game_events.push(GameEvent {
             kind: GameEventKind::Expends {
                 player: seat,
@@ -199,7 +225,7 @@ impl Game {
     }
 
     pub(crate) fn note_dilemma(&mut self, seat: usize) {
-        self.players[seat].tally.dilemmas += 1;
+        self.tally_mut(seat).dilemmas += 1;
         self.game_events.push(GameEvent {
             kind: GameEventKind::FacesDilemma { player: seat },
             qty: Qty::ONE,

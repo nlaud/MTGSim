@@ -129,18 +129,15 @@ impl Game {
         }
 
         let new_gid = self.gen_group_id();
-        let actual_gid = self.battlefield.insert(
-            battlefield_state,
-            Qty::ONE,
-            crate::PilePin::Unpinned,
-            new_gid,
-        );
+        let actual_gid =
+            self.battlefield
+                .insert(battlefield_state, Qty::ONE, crate::PilePin::Pinned, new_gid);
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(actual_gid, seat);
 
         self.game_events.push(GameEvent {
             kind: GameEventKind::ZoneChange {
-                object: new_gid,
+                object: actual_gid,
                 from: from_zone,
                 to: ZoneId::Battlefield,
             },
@@ -149,7 +146,7 @@ impl Game {
         self.game_events.push(GameEvent {
             kind: GameEventKind::LandPlayed {
                 player: seat,
-                land: new_gid,
+                land: actual_gid,
             },
             qty: Qty::ONE,
         });

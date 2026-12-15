@@ -5,7 +5,7 @@ use crate::parser::{
 use crate::runner::{dump_board_state, format_side_by_side, total_in_zone};
 use crate::setup::{Script, check_effects};
 use anyhow::{Result, anyhow};
-use mtg_core::Game;
+use mtg_core::{CardDef, Game};
 use regex::Regex;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1563,16 +1563,7 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
 
 pub fn run_rules_file(path: &Path) -> Result<RulesFileResult> {
     let rules_file = parse_rules_file(path)?;
-    let mut test_results = Vec::new();
-
-    for test in &rules_file.tests {
-        let status = execute_test(&rules_file, test)?;
-        test_results.push(TestResult {
-            name: test.name.clone(),
-            status,
-        });
-    }
-
+    let test_results = run_rules_with_cards(&rules_file, &[])?;
     Ok(RulesFileResult {
         path: path.to_path_buf(),
         rules: rules_file.rules,
@@ -1581,7 +1572,27 @@ pub fn run_rules_file(path: &Path) -> Result<RulesFileResult> {
     })
 }
 
-fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> {
+pub fn run_rules_with_cards(
+    rules_file: &RulesFile,
+    extra_cards: &[(String, CardDef)],
+) -> Result<Vec<TestResult>> {
+    rules_file
+        .tests
+        .iter()
+        .map(|test| {
+            Ok(TestResult {
+                name: test.name.clone(),
+                status: execute_test(rules_file, test, extra_cards)?,
+            })
+        })
+        .collect()
+}
+
+fn execute_test(
+    rules_file: &RulesFile,
+    test: &RulesTest,
+    extra_cards: &[(String, CardDef)],
+) -> Result<TestStatus> {
     let script = Script {
         cards: rules_file.cards.iter().collect(),
         multifaces: rules_file.multifaces.iter().collect(),
@@ -1592,7 +1603,7 @@ fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> 
             .collect(),
         steps: test.steps.iter().map(|s| &s.cmd).collect(),
     };
-    let mut game = script.build_game(Vec::new())?;
+    let mut game = script.build_game(extra_cards.to_vec())?;
 
     for (idx, step) in test.steps.iter().enumerate() {
         if let Err(err) = check_effects(&game).and_then(|()| script.run_step(&mut game, idx)) {
@@ -1855,7 +1866,7 @@ test "trample over a blocking pile"
         assert_eq!(rules_file.tests.len(), 1);
 
         let test = &rules_file.tests[0];
-        let status = execute_test(&rules_file, test).unwrap();
+        let status = execute_test(&rules_file, test, &[]).unwrap();
         assert!(matches!(status, TestStatus::Passed));
     }
 
@@ -1874,7 +1885,7 @@ test "pending failure test"
 "#;
         let rules_file = parse_rules(script, PathBuf::from("dummy.rules")).unwrap();
         let test = &rules_file.tests[0];
-        let status = execute_test(&rules_file, test).unwrap();
+        let status = execute_test(&rules_file, test, &[]).unwrap();
         assert!(matches!(status, TestStatus::Pending(_)));
     }
 
@@ -1893,13 +1904,13 @@ test "pending pass test"
 "#;
         let rules_file = parse_rules(script, PathBuf::from("dummy.rules")).unwrap();
         let test = &rules_file.tests[0];
-        let status = execute_test(&rules_file, test).unwrap();
+        let status = execute_test(&rules_file, test, &[]).unwrap();
         assert!(matches!(status, TestStatus::UnexpectedPass { .. }));
     }
 
     fn first_failure(script: &str) -> Option<String> {
         let rules_file = parse_rules(script, PathBuf::from("dummy.rules")).unwrap();
-        match execute_test(&rules_file, &rules_file.tests[0]).unwrap() {
+        match execute_test(&rules_file, &rules_file.tests[0], &[]).unwrap() {
             TestStatus::Failed { error, .. } => Some(error),
             _ => None,
         }

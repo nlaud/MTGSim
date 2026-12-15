@@ -1,8 +1,6 @@
-use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
-use crate::qty::Qty;
-
 use crate::object::{ObjectKind, ObjectState};
+use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
 
@@ -41,9 +39,10 @@ impl Game {
             return;
         }
         let state: ObjectState = self.attraction_decks[seat].remove(0);
-        let gid = self.gen_group_id();
-        self.command
-            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
+        let new_gid = self.gen_group_id();
+        let gid = self
+            .command
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, new_gid);
         self.apply_and_execute_event(PendingEvent::ZoneChange {
             under: None,
             object: gid,
@@ -108,13 +107,6 @@ impl Game {
         if !has_attraction || self.players[active].lost {
             return;
         }
-        let result = self.rng.roll_die(6);
-        self.game_events.push(GameEvent {
-            kind: GameEventKind::RollsToVisit {
-                player: active,
-                result,
-            },
-            qty: Qty::ONE,
-        });
+        self.begin_visit_die_roll(active);
     }
 }

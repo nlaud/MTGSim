@@ -135,4 +135,9 @@ describe('Case, station and preparation badges', () => {
     const ship = permanent(1, 'ship', { counters: { charge: '4' } });
     expect(tileBadges(ship).map((b) => [b.kind, b.text])).toEqual([['charge', 'Charge 4']]);
   });
+
+  it('shows the lit numbers of an Attraction', () => {
+    const badges = tileBadges(permanent(1, 'attr', { attractionLights: [2, 6] }));
+    expect(badges).toEqual([{ kind: 'lights', text: 'Lights 2, 6', title: 'Lit numbers: 2, 6' }]);
+  });
 });

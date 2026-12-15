@@ -158,6 +158,7 @@ impl Game {
                 sideboard,
                 stickers: self.stickers[seat].clone(),
                 circled: self.circles[seat].clone(),
+                attraction_lights: self.attraction_lights[seat].clone(),
             });
         }
 

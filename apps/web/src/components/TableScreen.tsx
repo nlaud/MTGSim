@@ -333,6 +333,7 @@ function ActiveGameScreen({
     }
   };
   const [internalPov, setInternalPov] = useState<PointOfView>(initialPov);
+  const [controlledPov, setControlledPov] = useState<number | null>(null);
   const pov = readOnly && readOnlyPov !== undefined ? readOnlyPov : internalPov;
 
   const [fullView, setFullView] = useState<FullView | null>(null);
@@ -621,6 +622,7 @@ function ActiveGameScreen({
       }
       await runTableTransition('pov', () => {
         povRef.current = next;
+        setControlledPov(null);
         if (readOnly && onPovChangeRef.current) {
           onPovChangeRef.current(next);
         } else {
@@ -636,6 +638,17 @@ function ActiveGameScreen({
       enqueueStep(() => switchPov(next));
     },
     [enqueueStep, switchPov],
+  );
+
+  const requestControlledPov = useCallback(
+    (next: number | null) => {
+      enqueueStep(() =>
+        runTableTransition('pov', () => {
+          setControlledPov(next);
+        }),
+      );
+    },
+    [enqueueStep],
   );
 
   useEffect(() => {
@@ -678,7 +691,8 @@ function ActiveGameScreen({
         !shouldAutoPass(request, fullControlRef.current, full.view) &&
         !(request.kind === 'chooseCommandZone' && alwaysCommandZoneRef.current[request.seat])
       ) {
-        await switchPov(request.seat);
+        const decider = full.view.players[request.seat]?.controlledBy ?? request.seat;
+        await switchPov(decider);
       }
     };
 
@@ -934,6 +948,33 @@ function ActiveGameScreen({
         ? fullView
         : (seatViews[pov] ?? fullView);
 
+  const activeSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
+  const activeDeciderSeat =
+    activeSeat !== null && currentView
+      ? (currentView.players[activeSeat]?.controlledBy ?? activeSeat)
+      : activeSeat;
+  const controlledSeats =
+    currentView && typeof pov === 'number'
+      ? currentView.players
+          .filter((p) => p.controlledBy === pov && p.seat !== pov)
+          .map((p) => p.seat)
+      : [];
+  const perspectiveSeat =
+    typeof pov === 'number' && controlledPov !== null && controlledSeats.includes(controlledPov)
+      ? controlledPov
+      : null;
+  const viewerSeat = currentView
+    ? pov === 'sandbox'
+      ? currentView.activePlayer
+      : (perspectiveSeat ?? pov)
+    : 0;
+  const canViewerAct =
+    !readOnly &&
+    currentView !== null &&
+    (pov === 'sandbox' ||
+      activeSeat === null ||
+      (activeDeciderSeat === pov && activeSeat === viewerSeat));
+
   const playerCount = currentView ? currentView.players.length : 2;
   const playerNames = Array.from({ length: playerCount }, (_, i) => `Seat ${(i + 1).toString()}`);
 
@@ -953,6 +994,7 @@ function ActiveGameScreen({
       if (activeRequest && 'seat' in activeRequest) {
         targetSeat = activeRequest.seat;
       }
+      const deciderSeat = currentView?.players[targetSeat]?.controlledBy ?? targetSeat;
 
       const index = answers ?? currentView?.decisionIndex;
       const message = encodeClientMessage({
@@ -960,7 +1002,7 @@ function ActiveGameScreen({
         decision,
         ...(index === undefined ? {} : { answers: index }),
       });
-      const seatWs = socketsRef.current.seats.get(targetSeat);
+      const seatWs = socketsRef.current.seats.get(deciderSeat);
       const socket = seatWs?.readyState === WebSocket.OPEN ? seatWs : socketsRef.current.full;
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(message);
@@ -1117,7 +1159,7 @@ function ActiveGameScreen({
   };
 
   const currentTargetChoices =
-    activeRequest?.kind === 'chooseTargets'
+    canViewerAct && activeRequest?.kind === 'chooseTargets'
       ? slotChoices(
           activeRequest.targets,
           activeRequest.legalChoices,
@@ -1148,10 +1190,9 @@ function ActiveGameScreen({
   );
 
   const viewerDecides =
-    currentView !== null &&
+    canViewerAct &&
     activeRequest !== null &&
     'seat' in activeRequest &&
-    (pov === 'sandbox' || pov === activeRequest.seat) &&
     !shouldAutoPass(activeRequest, fullControl, currentView);
   const manaActions = viewerDecides ? manaAbilityActions(activeRequest) : [];
   const clickableManaSourceIds = manaActions.map((a) => a.groupId);
@@ -1272,14 +1313,14 @@ function ActiveGameScreen({
       if (boardPick.candidates.includes(group.id)) handleBoardPick(group);
       return;
     }
-    if (activeRequest?.kind === 'chooseTargets') {
+    if (canViewerAct && activeRequest?.kind === 'chooseTargets') {
       if (legalTargetGroupIds.includes(group.id)) {
         handleSelectTargetChoice({ kind: 'object', value: group.id });
       }
       return;
     }
 
-    if (activeRequest?.kind === 'declareAttackers') {
+    if (canViewerAct && activeRequest?.kind === 'declareAttackers') {
       if (aimingAttackerId !== null) {
         const match = activeRequest.defenders.find(
           (d) => (d.kind === 'planeswalker' || d.kind === 'battle') && d.value === group.id,
@@ -1320,7 +1361,7 @@ function ActiveGameScreen({
       return;
     }
 
-    if (activeRequest?.kind === 'declareBlockers') {
+    if (canViewerAct && activeRequest?.kind === 'declareBlockers') {
       const partBlock = blockOfPart(part);
       if (part?.role === 'block' && partBlock !== null) {
         setPendingBlocks((prev) => removeBlock(prev, partBlock));
@@ -1487,23 +1528,12 @@ function ActiveGameScreen({
     );
   }
 
-  const activeDeciderSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
-
-  const viewerSeat = pov === 'sandbox' ? currentView.activePlayer : pov;
-
   const choiceNeedsHand =
     activeRequest?.kind === 'mulligan' ||
     activeRequest?.kind === 'londonMulliganBottom' ||
     activeRequest?.kind === 'openingHandActions' ||
     activeRequest?.kind === 'discardToHandSize';
-  const controlledSeat =
-    activeDeciderSeat !== null &&
-    activeDeciderSeat !== viewerSeat &&
-    currentView.players[activeDeciderSeat]?.controlledBy === viewerSeat
-      ? activeDeciderSeat
-      : null;
-  const handSeat =
-    pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : (controlledSeat ?? viewerSeat);
+  const handSeat = pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : viewerSeat;
   const handPlayer = currentView.players[handSeat];
   const viewerHand: (GroupView | Group)[] | null =
     handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
@@ -1532,9 +1562,6 @@ function ActiveGameScreen({
     priorityPlayerIndex !== null && activeRequest?.kind !== 'orderLibraryCards'
       ? (playerNames[priorityPlayerIndex] ?? null)
       : null;
-  const canViewerAct =
-    !readOnly &&
-    (pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat);
 
   const menuPermanent = abilityMenuId === null ? undefined : findBattlefieldGroup(abilityMenuId);
 
@@ -1711,7 +1738,10 @@ function ActiveGameScreen({
     : undefined;
   const autoPassing =
     activeRequest !== null && shouldAutoPass(activeRequest, fullControl, currentView);
-  const decidingSeat = activeDeciderSeat !== null && !canViewerAct ? activeDeciderSeat : null;
+  const decidingSeat =
+    activeDeciderSeat !== null && !canViewerAct && activeDeciderSeat !== pov
+      ? activeDeciderSeat
+      : null;
   if (
     !autoPassing &&
     (heldStatus.priority !== priorityPlayerName ||
@@ -1734,6 +1764,26 @@ function ActiveGameScreen({
   const askedText = choiceText(activeRequest, playerNames, currentView.step === 'cleanup');
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
+  let perspectiveSwitch:
+    { label: string; title: string; isControlledView: boolean; onSwitch: () => void } | undefined;
+  if (!readOnly && typeof pov === 'number' && controlledSeats.length > 0) {
+    const order = [pov, ...controlledSeats];
+    const currentIndex = order.indexOf(viewerSeat);
+    const nextSeat = order[(currentIndex + 1) % order.length] ?? pov;
+    const nextName = playerNames[nextSeat] ?? `Seat ${(nextSeat + 1).toString()}`;
+    const controlledNames = controlledSeats
+      .map((s) => playerNames[s] ?? `Seat ${(s + 1).toString()}`)
+      .join(', ');
+    const nextPerspective = nextSeat === pov ? null : nextSeat;
+    perspectiveSwitch = {
+      label: nextSeat === pov ? `Back to ${nextName}` : `Switch to ${nextName}`,
+      title: `Switch perspective between ${playerNames[pov] ?? `Seat ${(pov + 1).toString()}`} and ${controlledNames}`,
+      isControlledView: viewerSeat !== pov,
+      onSwitch: () => {
+        requestControlledPov(nextPerspective);
+      },
+    };
+  }
 
   const attackTargetIds =
     aimingAttack && activeRequest?.kind === 'declareAttackers'
@@ -1849,14 +1899,14 @@ function ActiveGameScreen({
         divisionByGroup={division?.byGroup}
         seatDivision={division?.bySeat.get(seatIdx)}
         boardPickKind={boardPick?.kind}
-        isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
+        isSeatTargetCandidate={canViewerAct && legalTargetSeats.includes(seatIdx)}
         isAttackCandidate={
-          (aimingAttack &&
+          canViewerAct &&
+          ((aimingAttack &&
             activeRequest?.kind === 'declareAttackers' &&
             activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx)) ||
-          (canViewerAct &&
-            activeRequest?.kind === 'chooseAttackTarget' &&
-            activeRequest.options.some((o) => o.kind === 'player' && o.value === seatIdx))
+            (activeRequest?.kind === 'chooseAttackTarget' &&
+              activeRequest.options.some((o) => o.kind === 'player' && o.value === seatIdx)))
         }
         isActivePlayer={currentView.activePlayer === seatIdx}
         isMustDecide={shownDecider === seatIdx}
@@ -1876,7 +1926,7 @@ function ActiveGameScreen({
         hasLeft={player.hasLeft}
         seatTags={seatTagsOf(currentView, seatIdx, playerNames)}
         seatMenu={
-          isViewer && !readOnly && pov !== 'sandbox'
+          isViewer && !readOnly && pov !== 'sandbox' && seatIdx === pov
             ? {
                 alwaysMoveToCommandZone: alwaysCommandZone[seatIdx] === true,
                 onToggleAlwaysMove: () => {
@@ -1890,11 +1940,15 @@ function ActiveGameScreen({
         }
         playerCount={playerCount}
         legalAttackerIds={
-          activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
+          canViewerAct && activeRequest?.kind === 'declareAttackers'
+            ? activeRequest.legalAttackers
+            : undefined
         }
         pendingParts={pendingParts}
         legalBlockerIds={
-          activeRequest?.kind === 'declareBlockers' ? activeRequest.legalBlockers : undefined
+          canViewerAct && activeRequest?.kind === 'declareBlockers'
+            ? activeRequest.legalBlockers
+            : undefined
         }
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
@@ -2120,6 +2174,7 @@ function ActiveGameScreen({
                         }
                       : undefined
                   }
+                  perspectiveSwitch={perspectiveSwitch}
                   waitingFor={waitingForSeat?.name ?? null}
                   onViewWaitingSeat={
                     waitingForSeat
@@ -2128,7 +2183,7 @@ function ActiveGameScreen({
                         }
                       : undefined
                   }
-                  isPayMana={activeRequest?.kind === 'payMana'}
+                  isPayMana={canViewerAct && activeRequest?.kind === 'payMana'}
                   payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
                   payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
                   canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
@@ -2150,7 +2205,7 @@ function ActiveGameScreen({
                   onCancelCast={
                     canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined
                   }
-                  isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+                  isDeclareAttackers={canViewerAct && activeRequest?.kind === 'declareAttackers'}
                   attackCost={attackCostOf(
                     activeRequest?.kind === 'declareAttackers' ? activeRequest.attackCosts : [],
                     pendingAttacks,
@@ -2159,7 +2214,7 @@ function ActiveGameScreen({
                     .reduce((sum, a) => sum + BigInt(a.qty), 0n)
                     .toString()}
                   onConfirmAttackers={handleConfirmAttackers}
-                  isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
+                  isDeclareBlockers={canViewerAct && activeRequest?.kind === 'declareBlockers'}
                   blockCount={pendingBlocks
                     .reduce((sum, b) => sum + BigInt(b.blockers), 0n)
                     .toString()}
@@ -2170,7 +2225,7 @@ function ActiveGameScreen({
                       : 0
                   }
                   onConfirmBlockers={handleConfirmBlockers}
-                  isTargeting={activeRequest?.kind === 'chooseTargets'}
+                  isTargeting={canViewerAct && activeRequest?.kind === 'chooseTargets'}
                   onDoneTargets={canEndTargets ? handleDoneTargets : undefined}
                   targetCount={chosenTargets.length}
                   totalTargets={
@@ -2284,7 +2339,7 @@ function ActiveGameScreen({
           />
         )}
 
-        {colorChoiceModal && (
+        {colorChoiceModal && canViewerAct && (
           <ColorChoiceDialog
             options={colorChoiceModal.options}
             amount={colorChoiceModal.amount}
@@ -2293,7 +2348,7 @@ function ActiveGameScreen({
           />
         )}
 
-        {activeRequest?.kind === 'orderTriggers' && (
+        {activeRequest?.kind === 'orderTriggers' && canViewerAct && (
           <TriggerOrderDialog
             groups={activeRequest.groups}
             onConfirm={(order) => {
@@ -2663,7 +2718,7 @@ function ActiveGameScreen({
           />
         )}
 
-        {activeRequest?.kind === 'chooseReplacement' && !boardPick && (
+        {activeRequest?.kind === 'chooseReplacement' && canViewerAct && !boardPick && (
           <ReplacementChoiceDialog
             options={activeRequest.options}
             onChoose={(optionIndex) => {

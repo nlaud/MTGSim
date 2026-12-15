@@ -279,6 +279,8 @@ pub struct CharacteristicsCache {
     pub battlefield_len: usize,
     pub effects_len: usize,
     pub life: Vec<i64>,
+    pub zone_statics: Vec<GroupId>,
+    pub zone_fingerprint: u64,
     pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
 }
 
@@ -299,6 +301,7 @@ pub struct Game {
     pub sideboards: Vec<Vec<String>>,
     pub stickers: Vec<Vec<String>>,
     pub circles: Vec<Vec<(String, String)>>,
+    pub attraction_lights: Vec<Vec<(String, Vec<u32>)>>,
     pub commander_colors: Vec<Vec<Option<mtg_ir::mana::Color>>>,
     pub seed: u64,
     pub rng: Rng,
@@ -348,6 +351,7 @@ pub struct Game {
     pub regular_damage_done: bool,
     pub damage_assignments: Option<Vec<DamageAssignment>>,
     pub pending_resolution: Option<PendingResolution>,
+    pub(crate) pending_die_roll: Option<crate::die::PendingDieRoll>,
     pub delayed_triggers: Vec<crate::triggers::DelayedTrigger>,
     pub granted_triggers: Vec<crate::triggers::GrantedTrigger>,
     pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
@@ -460,6 +464,7 @@ impl Clone for Game {
             sideboards: self.sideboards.clone(),
             stickers: self.stickers.clone(),
             circles: self.circles.clone(),
+            attraction_lights: self.attraction_lights.clone(),
             commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             rng: self.rng.clone(),
@@ -504,6 +509,7 @@ impl Clone for Game {
             regular_damage_done: self.regular_damage_done,
             damage_assignments: self.damage_assignments.clone(),
             pending_resolution: self.pending_resolution.clone(),
+            pending_die_roll: self.pending_die_roll.clone(),
             delayed_triggers: self.delayed_triggers.clone(),
             granted_triggers: self.granted_triggers.clone(),
             pending_triggers: self.pending_triggers.clone(),
@@ -628,10 +634,21 @@ impl Game {
                 .partition(|id| catalog.peek(id).is_some_and(|d| d.is_dungeon()));
 
             let mut attractions = Vec::new();
+            let mut remaining_lights = seat_deck.attraction_lights.clone();
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
             for card_id in deck {
                 if catalog.peek(card_id).is_some_and(|d| d.is_attraction()) {
-                    attractions.push(ObjectState::new_card(card_id.clone(), PlayerId(seat)));
+                    let mut state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
+                    if let Some(pos) = remaining_lights.iter().position(|(id, _)| id == card_id) {
+                        state.attraction_lights = remaining_lights.remove(pos).1;
+                    } else if let Some((_, lights)) = seat_deck
+                        .attraction_lights
+                        .iter()
+                        .find(|(id, _)| id == card_id)
+                    {
+                        state.attraction_lights = lights.clone();
+                    }
+                    attractions.push(state);
                     continue;
                 }
                 let state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
@@ -689,6 +706,10 @@ impl Game {
             sideboards: seat_decks.iter().map(|d| d.sideboard.clone()).collect(),
             stickers: seat_decks.iter().map(|d| d.stickers.clone()).collect(),
             circles: seat_decks.iter().map(|d| d.circled.clone()).collect(),
+            attraction_lights: seat_decks
+                .iter()
+                .map(|d| d.attraction_lights.clone())
+                .collect(),
             commander_colors: seat_decks
                 .iter()
                 .map(|d| d.commander_colors.clone())
@@ -736,6 +757,7 @@ impl Game {
             regular_damage_done: false,
             damage_assignments: None,
             pending_resolution: None,
+            pending_die_roll: None,
             delayed_triggers: Vec::new(),
             granted_triggers: Vec::new(),
             pending_triggers: Vec::new(),
@@ -999,6 +1021,31 @@ impl Game {
             && self.life_matches(&cache.life)
     }
 
+    fn zone_statics_are_current(&self) -> bool {
+        let fingerprint = self.zone_fingerprint();
+        let Ok(cache) = self.characteristics_cache.try_borrow() else {
+            return false;
+        };
+        if cache.zone_fingerprint == fingerprint {
+            return true;
+        }
+        let same = cache.zone_statics == self.zone_static_sources();
+        drop(cache);
+        if same && let Ok(mut cache) = self.characteristics_cache.try_borrow_mut() {
+            cache.zone_fingerprint = fingerprint;
+        }
+        same
+    }
+
+    fn zone_fingerprint(&self) -> u64 {
+        self.players
+            .iter()
+            .flat_map(|p| p.hand.groups.iter().chain(p.graveyard.iter_top_to_bottom()))
+            .fold(0xcbf2_9ce4_8422_2325, |hash, group| {
+                (hash ^ group.id.0).wrapping_mul(0x0100_0000_01b3)
+            })
+    }
+
     pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
         self.with_characteristics(group, ComputedCharacteristics::clone)
     }
@@ -1009,7 +1056,8 @@ impl Game {
         read: impl FnOnce(&ComputedCharacteristics) -> R,
     ) -> R {
         if self.battlefield.groups.iter().any(|g| g.id == group.id) {
-            if let Ok(cache) = self.characteristics_cache.try_borrow()
+            if self.zone_statics_are_current()
+                && let Ok(cache) = self.characteristics_cache.try_borrow()
                 && self.cache_is_current(&cache)
                 && let Some(cached) = cache.entries.get(&group.id)
             {
@@ -1025,12 +1073,18 @@ impl Game {
                     })
                 })
                 .collect();
+            let zone_statics = self.zone_static_records();
+            let effects: std::borrow::Cow<[ContinuousEffectRecord]> = if zone_statics.is_empty() {
+                std::borrow::Cow::Borrowed(&self.continuous_effects)
+            } else {
+                std::borrow::Cow::Owned([self.continuous_effects.clone(), zone_statics].concat())
+            };
             let facts = self.player_facts();
             let all = if self.activity.is_some() {
                 let mut layer_act = crate::activity::LayerActivity::default();
                 let all = crate::layers::compute_battlefield_characteristics_with_activity(
                     &self.battlefield.groups,
-                    &self.continuous_effects,
+                    &effects,
                     self.catalog.as_ref(),
                     &tops,
                     &facts,
@@ -1041,7 +1095,7 @@ impl Game {
             } else {
                 crate::layers::compute_battlefield_characteristics_seeing_graveyard_tops(
                     &self.battlefield.groups,
-                    &self.continuous_effects,
+                    &effects,
                     self.catalog.as_ref(),
                     &tops,
                     &facts,
@@ -1056,6 +1110,8 @@ impl Game {
                 cache_mut.battlefield_len = self.battlefield.groups.len();
                 cache_mut.effects_len = self.continuous_effects.len();
                 cache_mut.life = self.life_totals();
+                cache_mut.zone_statics = self.zone_static_sources();
+                cache_mut.zone_fingerprint = self.zone_fingerprint();
                 cache_mut.entries = all;
             }
 
@@ -1083,8 +1139,7 @@ impl Game {
     pub fn player_facts(&self) -> crate::layers::PlayerFacts<'_> {
         crate::layers::PlayerFacts {
             life: self.life_totals(),
-            monarch: self.monarch,
-            initiative: self.initiative,
+            stats: Box::new(|stat, seat| self.plain_player_stat(stat, seat)),
             attacked_this_turn: &self.attacked_this_turn,
         }
     }

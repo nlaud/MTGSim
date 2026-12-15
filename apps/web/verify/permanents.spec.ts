@@ -3,6 +3,7 @@ import {
   CARD,
   clickHandCard,
   countCard,
+  currentView,
   findGroup,
   life,
   makeTokens,
@@ -26,6 +27,7 @@ const ATTACK_DECK = 'Verify Walker Deck';
 const CLASS_DECK = 'Verify Class Deck';
 const EPIC_DECK = 'Verify Epic Deck';
 const UNTAP_DECK = 'Verify Untap Deck';
+const ATTRACTION_DECK = 'Verify Attraction Deck';
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
@@ -47,6 +49,18 @@ test.beforeAll(async ({ request }) => {
   await seedDeck(request, CLASS_DECK, '32 Synthetic Forest\n8 Synthetic Pennant');
   await seedDeck(request, EPIC_DECK, '30 Synthetic Forest\n10 Synthetic Epic');
   await seedDeck(request, UNTAP_DECK, '20 Synthetic Forest\n20 Synthetic Squire');
+  await seedDeck(
+    request,
+    ATTRACTION_DECK,
+    [
+      '1 Synthetic Carousel',
+      '1 Synthetic Coaster',
+      '10 Synthetic Midway',
+      '10 Synthetic Roll Booster',
+      '10 Synthetic Chime',
+      '10 Synthetic Forest',
+    ].join('\n'),
+  );
 });
 
 async function sitDown(page: import('@playwright/test').Page, seat: number) {
@@ -470,5 +484,100 @@ test('a pile turns without a scroll bar when it taps and untaps', async ({ page 
     'untap-after',
     'The Forests upright after the untap step, with no scroll bar under their row.',
     lane,
+  );
+});
+
+test('rolling to visit Attractions uses lit numbers and the die roll UI', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { me } = await startSandboxGame(page, [ATTRACTION_DECK, ATTRACTION_DECK], {
+    needs: [[CARD.midway, 2], CARD.rollBooster, CARD.chime, CARD.forest],
+  });
+  await moveCard(page, CARD.rollBooster, 'hand', 'battlefield', me);
+  await moveCard(page, CARD.chime, 'hand', 'battlefield', me);
+  await moveCard(page, CARD.forest, 'hand', 'battlefield', me);
+  await sitDown(page, me);
+
+  await clickHandCard(page, 'Synthetic Midway');
+  await passOnce(page);
+  await clickHandCard(page, 'Synthetic Midway');
+  await passOnce(page);
+
+  await expect(tile(page, 'viewer', 'Synthetic Carousel')).toBeVisible({ timeout: 10000 });
+  await expect(tile(page, 'viewer', 'Synthetic Coaster')).toBeVisible({ timeout: 10000 });
+
+  await passUntil(
+    page,
+    (view) => view.turnNumber >= 3 && view.activePlayer === me && view.step === 'preCombatMain',
+  );
+  await switchPov(page, me.toString());
+
+  const dialog = page.getByRole('dialog', { name: /Modify the roll/ });
+  await expect(dialog).toBeVisible({ timeout: 10000 });
+  const keep = dialog.getByRole('button', { name: /Keep the roll/i });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'attraction-modify-roll',
+    'At the beginning of the main phase, a die-roll modifier asks whether to change the roll to visit Attractions.',
+    dialog,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'attraction-modify-roll-hover',
+    'The hover state of Keep the roll on the visit roll dialog.',
+    keep,
+    dialog,
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'attraction-modify-option-hover',
+    'The hover state of the die-roll modifier option on the visit roll dialog.',
+    dialog.getByRole('button', { name: /Add 3 to the result/i }),
+    dialog,
+  );
+
+  const resultOverlay = page.getByRole('status', { name: 'Coin flips and die rolls' });
+  await clip(
+    page,
+    FEATURE,
+    'attraction-visit-roll',
+    'Keeping the roll shows the d6 result on the table as a die roll.',
+    async () => {
+      await keep.click();
+      await expect(resultOverlay).toContainText(/rolls a d6: \d+/, { timeout: 10000 });
+    },
+    600,
+  );
+
+  await expect(page.getByLabel('Game log')).toContainText(/rolls a d6: 3/);
+  const orderDialog = page.getByRole('dialog', { name: 'Order Simultaneous Triggers' });
+  await expect(orderDialog).toBeVisible({ timeout: 10000 });
+  await expect(orderDialog).toContainText('Synthetic Coaster');
+  await expect(orderDialog).toContainText('Synthetic Chime');
+  await expect(orderDialog).not.toContainText('Synthetic Carousel');
+  await orderDialog.getByRole('button', { name: 'Confirm trigger order' }).click();
+  await passUntil(page, (view) => view.players[me]?.life === '26');
+  await expect.poll(async () => (await currentView(page))?.stack.length ?? -1).toBe(0);
+  expect(await life(page, me)).toBe('26');
+
+  const carousel = tile(page, 'viewer', 'Synthetic Carousel');
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'attractions-lit',
+    'Two Attractions on the battlefield with their lit number badges after rolling 3: Coaster (3, 5) visited and Carousel (2, 6) did not.',
+    page.locator('.viewer-seat-area'),
+  );
+  await hoverShot(
+    page,
+    FEATURE,
+    'attraction-hover',
+    'The hover state of an Attraction tile, with its zoom and lit numbers.',
+    carousel,
+    page.locator('.table-screen'),
   );
 });

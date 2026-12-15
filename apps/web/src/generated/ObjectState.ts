@@ -63,4 +63,4 @@ ventureRoom: number | null,
 /**
  * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
  */
-storedDieRolls: Array<[number, number]>, };
+storedDieRolls: Array<[number, number]>, attractionLights?: Array<number>, };

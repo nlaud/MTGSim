@@ -25,4 +25,4 @@ stickers: Array<string>,
 /**
  * The colors circled for a card as letters, such as "WB" (rule 207.5).
  */
-circled: Array<[string, string]>, };
+circled: Array<[string, string]>, attractionLights: Array<[string, Array<number>]>, };

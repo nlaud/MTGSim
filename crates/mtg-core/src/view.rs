@@ -122,6 +122,9 @@ pub struct ObjectViewState {
     /// Empty when the permanent is face down.
     #[serde(default)]
     pub merged: Vec<ObjectKind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<u32>>")]
+    pub attraction_lights: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -226,6 +229,11 @@ impl GroupView {
                         .iter()
                         .map(|part| part.kind.clone())
                         .collect()
+                },
+                attraction_lights: if g.state.face_down {
+                    Vec::new()
+                } else {
+                    g.state.attraction_lights.clone()
                 },
             },
         }
@@ -603,7 +611,9 @@ impl Game {
                 .iter()
                 .map(|g| {
                     let mut view = GroupView::from_group(g);
-                    if g.state.face_down_viewer.map(|p| p.0) == Some(viewer_seat) {
+                    if g.state.face_down_viewer.is_some_and(|p| {
+                        p.0 == viewer_seat || self.deciding_seat(p.0) == viewer_seat
+                    }) {
                         view.state.kind = Some(g.state.kind.clone());
                     }
                     self.show_sticker_name(g, &mut view);
@@ -662,7 +672,10 @@ impl Game {
     }
 
     fn show_face_down_to_controller(&self, g: &Group, viewer_seat: usize, view: &mut GroupView) {
-        if g.state.face_down && self.effective_controller(g) == viewer_seat {
+        let controller = self.effective_controller(g);
+        if g.state.face_down
+            && (controller == viewer_seat || self.deciding_seat(controller) == viewer_seat)
+        {
             view.state.kind = Some(g.state.kind.clone());
             view.state.turn_up_cost = self.turn_up_cost(g.id).map(|cost| cost.mana);
         }
@@ -1056,6 +1069,7 @@ impl Game {
             sideboards: self.sideboards.clone(),
             stickers: self.stickers.clone(),
             circles: self.circles.clone(),
+            attraction_lights: self.attraction_lights.clone(),
             commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),

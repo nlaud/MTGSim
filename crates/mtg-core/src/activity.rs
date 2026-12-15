@@ -1595,7 +1595,7 @@ mod tests {
     }
 
     #[test]
-    fn catches_graveyard_static_ability_bug_on_main() {
+    fn a_graveyard_static_ability_is_active() {
         mtg_text::registry::register_type_line("Land");
         let gy_stone = CardDef::from_face(
             "gy-stone",
@@ -1638,17 +1638,17 @@ mod tests {
         let report = rec.report();
         assert!(
             report
-                .static_condition_true_no_effect
+                .active
                 .iter()
                 .any(|e| e.card_name == "Test Graveyard Mana Stone"
                     && e.chances >= 1
-                    && e.changes == 0),
-            "expected graveyard static in static_condition_true_no_effect, got: {report:?}"
+                    && e.changes >= 1),
+            "expected graveyard static to be active, got: {report:?}"
         );
     }
 
     #[test]
-    fn catches_crime_conditional_static_bug_on_main() {
+    fn a_crime_conditional_static_is_active() {
         mtg_text::registry::register_type_line("Creature - Rogue");
         let brawler = CardDef::from_face(
             "crime-brawler",
@@ -1682,17 +1682,17 @@ mod tests {
         let report = rec.report();
         assert!(
             report
-                .static_condition_never_true
+                .active
                 .iter()
                 .any(|e| e.card_name == "Test Crime Brawler"
-                    && e.chances >= 1
-                    && e.condition_true == 0),
-            "expected crime static in static_condition_never_true, got: {report:?}"
+                    && e.condition_true >= 1
+                    && e.changes >= 1),
+            "expected crime static to be active, got: {report:?}"
         );
     }
 
     #[test]
-    fn catches_kicked_instead_that_player_discard_bug_on_main() {
+    fn a_kicked_instead_discard_is_active() {
         mtg_text::registry::register_type_line("Sorcery");
         let mind_fog = CardDef::from_face(
             "mind-fog",
@@ -1743,13 +1743,13 @@ mod tests {
             "expected unkicked branch to change state: {report:?}"
         );
         assert!(
-            report.zero_change_effects.iter().any(|e| {
+            report.active.iter().any(|e| {
                 e.card_name == "Test Kicked Mind Fog"
                     && e.branch == "instead(was_kicked)"
                     && e.chances == 1
-                    && e.changes == 0
+                    && e.changes == 1
             }),
-            "expected kicked branch in zero_change_effects: {report:?}"
+            "expected kicked branch to change state: {report:?}"
         );
     }
 }

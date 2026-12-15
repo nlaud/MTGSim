@@ -163,6 +163,7 @@ impl Game {
             return None;
         }
         self.collect_triggers();
+        self.release_pins();
         loop {
             match self.state_based_actions_pass() {
                 SbaOutcome::Asked => return None,
@@ -170,6 +171,7 @@ impl Game {
                 SbaOutcome::Unchanged => break,
             }
         }
+        self.release_pins();
         self.game_result()
     }
 
@@ -1225,7 +1227,7 @@ impl Game {
             match req {
                 DecisionRequest::PayWard { seat: s, spell, .. } if *s == seat => {
                     let sp = *spell;
-                    self.counter_stack_object(sp);
+                    self.counter_stack_object(sp, &Qty::ONE);
                     self.pending_request = None;
                 }
                 DecisionRequest::PayUnless { seat: s, .. } if *s == seat => {

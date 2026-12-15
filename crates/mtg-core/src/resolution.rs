@@ -521,14 +521,12 @@ impl Game {
         state.attached_to = aura_target;
         let is_saga = self.prepare_entering_state(&mut state, controller);
         let new_gid = self.gen_group_id();
-        let stay_pinned = if self.shield_watches(spell_group.id) {
-            crate::zone::PilePin::Pinned
-        } else {
-            crate::zone::PilePin::Unpinned
-        };
-        let actual_gid =
-            self.battlefield
-                .insert(state, spell_group.qty.clone(), stay_pinned, new_gid);
+        let actual_gid = self.battlefield.insert(
+            state,
+            spell_group.qty.clone(),
+            crate::zone::PilePin::Pinned,
+            new_gid,
+        );
         self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
         self.follow_exile_link(spell_group.id, actual_gid);
         self.bump_characteristics_generation();
@@ -1301,8 +1299,9 @@ impl Game {
                     new_state.controller = PlayerId(controller);
                     new_state.is_copy = true;
                     new_state.commander = None;
-                    self.stack
-                        .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
+                    let new_gid = self
+                        .stack
+                        .push_top(Group::new(new_gid, Qty::ONE, new_state));
                     self.bump_characteristics_generation();
                     if *choose_new_targets {
                         self.offer_new_targets(new_gid, controller);
@@ -2302,15 +2301,17 @@ impl Game {
                 let rollers = self.eval_context_player(player, controller, context);
                 let roller = rollers.first().copied().unwrap_or(controller);
                 self.begin_die_roll(
-                    roller,
-                    dice,
-                    *modifier,
-                    *ignore_lowest,
-                    results_table,
-                    effects,
-                    on_doubles,
-                    *store_on_source,
-                    0,
+                    crate::die::DieRollSpec {
+                        roller,
+                        dice,
+                        instruction_modifier: *modifier,
+                        ignore_lowest: *ignore_lowest,
+                        results_table,
+                        effects,
+                        on_doubles,
+                        store_on_source: *store_on_source,
+                        ..Default::default()
+                    },
                     controller,
                     context,
                 );
@@ -2362,7 +2363,7 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn counter_stack_object(&mut self, gid: GroupId) {
+    pub(crate) fn counter_stack_object(&mut self, gid: GroupId, qty: &Qty) {
         let Some(group) = self.stack.find(gid) else {
             return;
         };
@@ -2375,7 +2376,9 @@ impl Game {
         if self.stack_object_cant_be_countered(&group.state) {
             return;
         }
-        let Some(object) = self.stack.remove_group(gid) else {
+        let qty = qty.clone().min(group.qty.clone());
+        let split_id = self.gen_group_id();
+        let Some(object) = self.stack.split_off(gid, &qty, split_id) else {
             return;
         };
         if matches!(object.state.kind, ObjectKind::Ability(_)) {
@@ -2383,7 +2386,7 @@ impl Game {
         }
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::CounterSpell { spell: gid },
-            qty: Qty::ONE,
+            qty: qty.clone(),
         });
         self.put_away_spell(object, SpellExit::DidNotResolve);
     }
@@ -3362,11 +3365,13 @@ impl Game {
         });
         self.next_group_id = next_gid;
         for group in milled {
-            let gid = self.gen_group_id();
+            let new_gid = self.gen_group_id();
             let qty = group.qty.clone();
-            self.players[seat]
-                .graveyard
-                .push_top(Group::new(gid, qty.clone(), group.state));
+            let gid = self.players[seat].graveyard.push_top(Group::new(
+                new_gid,
+                qty.clone(),
+                group.state,
+            ));
             self.game_events.push(GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: gid,
@@ -3662,7 +3667,7 @@ impl Game {
         if pay {
             self.pay_ward_cost(seat, &cost)?;
         } else {
-            self.counter_stack_object(spell);
+            self.counter_stack_object(spell, &Qty::ONE);
         }
         self.decision_log.push(Decision::PayWard { pay });
         self.pending_request = None;
