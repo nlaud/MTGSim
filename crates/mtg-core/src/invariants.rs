@@ -1547,6 +1547,7 @@ pub struct PlayerEffectState {
     pub hand_count: usize,
     pub library_count: usize,
     pub graveyard_count: usize,
+    pub counters: BTreeMap<CounterKind, Qty>,
     pub sideboard_len: usize,
     pub attraction_deck_len: usize,
     pub lost: bool,
@@ -1598,6 +1599,10 @@ pub struct EffectSnapshot {
     pub has_damage_source: bool,
     pub damage_source_options_empty: bool,
     pub replacement_effects_len: usize,
+    pub move_counters_from_to: Option<(GroupId, GroupId)>,
+    pub move_all_from_counters: Vec<(CounterKind, Qty)>,
+    pub move_all_from_gid: Option<GroupId>,
+    pub move_all_to: Option<GroupId>,
     pub log_cursor: usize,
     pub decision_cursor: usize,
     pub game_event_cursor: usize,
@@ -1626,6 +1631,7 @@ impl EffectSnapshot {
                 hand_count: p.hand.total_count().to_usize().unwrap_or(0),
                 library_count: p.library.total_count().to_usize().unwrap_or(0),
                 graveyard_count: p.graveyard.total_count().to_usize().unwrap_or(0),
+                counters: p.counters.clone(),
                 sideboard_len: p.sideboard.len(),
                 attraction_deck_len: game.attraction_decks.get(p.seat).map_or(0, Vec::len),
                 lost: p.lost,
@@ -1717,6 +1723,7 @@ impl EffectSnapshot {
             | Effect::Tap { target }
             | Effect::Untap { target }
             | Effect::PutCounters { target, .. }
+            | Effect::RemoveCounters { target, .. }
             | Effect::DealDamage { target, .. }
             | Effect::Sacrifice { target } => game
                 .get_affected_groups(target, controller, context)
@@ -1770,6 +1777,15 @@ impl EffectSnapshot {
                 game.has_undefined_commander_quality(amount, controller),
             ),
             Effect::SetLife { value, .. } => (Some(game.eval_context_value(value, context)), false),
+            Effect::PutCounters { count, .. } => {
+                (Some(game.eval_context_value(count, context)), false)
+            }
+            Effect::RemoveCounters { count, .. }
+            | Effect::MoveCounters { count, .. }
+            | Effect::GivePlayerCounters { count, .. } => (
+                Some(&game.eval_context_value(count, context) * &context.batch_qty),
+                false,
+            ),
             _ => (None, false),
         };
 
@@ -1843,6 +1859,72 @@ impl EffectSnapshot {
                 .damage_source_options(source_filter.as_ref())
                 .is_empty(),
             _ => false,
+        };
+
+        let move_counters_from_to = match eff {
+            Effect::MoveCounters { from, to, .. } => {
+                let sources = game.get_affected_groups(from, controller, context);
+                let destinations = game.get_affected_groups(to, controller, context);
+                if let ([(from_gid, _, _)], [(to_gid, _, _)]) =
+                    (sources.as_slice(), destinations.as_slice())
+                {
+                    Some((*from_gid, *to_gid))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+
+        let (move_all_from_counters, move_all_from_gid, move_all_to) = match eff {
+            Effect::MoveAllCounters { from, to } => {
+                use mtg_ir::obj_ref::ObjRef;
+                let (gid, snapshot) = match from {
+                    ObjRef::Source => (Some(context.source), context.source_snapshot.as_ref()),
+                    ObjRef::Triggering => (
+                        None,
+                        context
+                            .trigger_context
+                            .as_ref()
+                            .and_then(|tc| tc.triggering_object.as_deref()),
+                    ),
+                    ObjRef::Granter => (game.granter_permanent(context.granter), None),
+                    _ => (None, None),
+                };
+                let (counters, live_gid) = if let Some(id) = gid
+                    && let Some(group) = game.battlefield.find(id)
+                {
+                    (
+                        group
+                            .state
+                            .counters
+                            .iter()
+                            .map(|(k, v)| (*k, v.clone()))
+                            .collect(),
+                        Some(id),
+                    )
+                } else {
+                    (
+                        snapshot
+                            .map(|s| {
+                                s.state
+                                    .counters
+                                    .iter()
+                                    .map(|(k, v)| (*k, v.clone()))
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        None,
+                    )
+                };
+                let dests = game.get_affected_groups(to, controller, context);
+                let to_gid = match dests.as_slice() {
+                    [(id, _, _)] => Some(*id),
+                    _ => None,
+                };
+                (counters, live_gid, to_gid)
+            }
+            _ => (Vec::new(), None, None),
         };
 
         let graveyard_matching = match eff {
@@ -2012,6 +2094,10 @@ impl EffectSnapshot {
             has_damage_source,
             damage_source_options_empty,
             replacement_effects_len: game.replacement_effects.len(),
+            move_counters_from_to,
+            move_all_from_counters,
+            move_all_from_gid,
+            move_all_to,
             log_cursor: game.log_events.len(),
             decision_cursor: game.decision_log.len(),
             game_event_cursor: game.game_events.len(),
@@ -2135,6 +2221,20 @@ pub fn verify_effect(
             counter,
             count,
         } => verify_put_counters(&check, target, counter, count)?,
+        Effect::RemoveCounters {
+            target,
+            counter,
+            count,
+        } => verify_remove_counters(&check, target, counter, count)?,
+        Effect::MoveCounters { counter, count, .. } => {
+            verify_move_counters(&check, counter, count)?
+        }
+        Effect::MoveAllCounters { .. } => verify_move_all_counters(&check)?,
+        Effect::GivePlayerCounters {
+            player,
+            counter,
+            count,
+        } => verify_give_player_counters(&check, player, counter, count)?,
         Effect::CreateToken { player, .. } => verify_create_token(&check, player)?,
         Effect::Destroy { .. } => verify_destroy(&check)?,
         Effect::Sacrifice { .. } => verify_sacrifice(&check)?,
@@ -3195,13 +3295,18 @@ fn verify_put_counters(
         modified_by_other_rules,
     } = *check;
 
-    let expected_cnt = match count {
-        Value::Fixed(n) => n.to_i64().unwrap_or(0),
-        _ => game
-            .eval_context_value(count, context)
-            .to_i64()
-            .unwrap_or(0),
-    } * game.counters_put_factor(controller, *counter);
+    let base_cnt = snap
+        .evaluated_qty
+        .as_ref()
+        .and_then(|q| q.to_i64())
+        .unwrap_or_else(|| match count {
+            Value::Fixed(n) => n.to_i64().unwrap_or(0),
+            _ => game
+                .eval_context_value(count, context)
+                .to_i64()
+                .unwrap_or(0),
+        });
+    let expected_cnt = base_cnt * game.counters_put_factor(controller, *counter);
 
     let target_groups = game.get_affected_groups(target, controller, context);
     let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
@@ -3262,6 +3367,283 @@ fn verify_put_counters(
                 return Err(format!(
                     "PutCounters leaked: non-target object {} gained {:?} counters",
                     g.id, counter
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_remove_counters(
+    check: &EffectCheck,
+    target: &Affected,
+    counter: &CounterKind,
+    count: &Value,
+) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        controller,
+        context,
+        snap,
+        modified_by_other_rules,
+    } = *check;
+
+    let expected_cnt = eval_signed_amount_from_snap(check, count);
+    let target_groups = game.get_affected_groups(target, controller, context);
+    let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
+
+    for &(gid, _, _) in &target_groups {
+        if let Some(cur_g) = game.battlefield.find(gid) {
+            let snap_cnt = snap
+                .battlefield
+                .get(&gid)
+                .and_then(|s| s.counters.get(counter))
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            let actual_cnt = cur_g
+                .state
+                .counters
+                .get(counter)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            let expected = (snap_cnt - expected_cnt).max(0);
+            let on_split_off = game.battlefield.groups.iter().any(|g| {
+                split_from_affected_pile(snap, g)
+                    && g.state
+                        .counters
+                        .get(counter)
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0)
+                        == expected
+            });
+            if actual_cnt != expected && !modified_by_other_rules && !on_split_off {
+                return Err(format!(
+                    "RemoveCounters: object {} expected {:?} count {}, got {}",
+                    gid, counter, expected, actual_cnt
+                ));
+            }
+        }
+    }
+
+    for g in &game.battlefield.groups {
+        if !target_set.contains(&g.id) && !split_from_affected_pile(snap, g) {
+            let snap_cnt = snap
+                .battlefield
+                .get(&g.id)
+                .and_then(|s| s.counters.get(counter))
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            let actual_cnt = g
+                .state
+                .counters
+                .get(counter)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            if actual_cnt != snap_cnt {
+                return Err(format!(
+                    "RemoveCounters leaked: non-target object {} {:?} counters changed",
+                    g.id, counter
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_move_counters(
+    check: &EffectCheck,
+    counter: &CounterKind,
+    count: &Value,
+) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    let Some((from_gid, to_gid)) = snap.move_counters_from_to else {
+        return Ok(());
+    };
+    if modified_by_other_rules || from_gid == to_gid {
+        return Ok(());
+    }
+    let cnt = eval_signed_amount_from_snap(check, count);
+    let have = snap
+        .battlefield
+        .get(&from_gid)
+        .and_then(|s| s.counters.get(counter))
+        .and_then(|q| q.to_i64())
+        .unwrap_or(0);
+    if cnt <= 0 || have < cnt || game.permanent_blocks_counters(to_gid, *counter) {
+        return Ok(());
+    }
+    if let Some(from_g) = game.battlefield.find(from_gid) {
+        let actual_from = from_g
+            .state
+            .counters
+            .get(counter)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        let expected_from = have - cnt;
+        let on_split_off = game.battlefield.groups.iter().any(|g| {
+            split_from_affected_pile(snap, g)
+                && g.state
+                    .counters
+                    .get(counter)
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0)
+                    == expected_from
+        });
+        if actual_from != expected_from && !on_split_off {
+            return Err(format!(
+                "MoveCounters: source {} expected {:?} count {}, got {}",
+                from_gid, counter, expected_from, actual_from
+            ));
+        }
+    }
+    if let Some(to_g) = game.battlefield.find(to_gid) {
+        let snap_to = snap
+            .battlefield
+            .get(&to_gid)
+            .and_then(|s| s.counters.get(counter))
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        let actual_to = to_g
+            .state
+            .counters
+            .get(counter)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        if actual_to != snap_to + cnt {
+            return Err(format!(
+                "MoveCounters: destination {} expected {:?} count {}, got {}",
+                to_gid,
+                counter,
+                snap_to + cnt,
+                actual_to
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn verify_move_all_counters(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        snap,
+        modified_by_other_rules,
+        ..
+    } = *check;
+
+    let Some(to_gid) = snap.move_all_to else {
+        return Ok(());
+    };
+    if modified_by_other_rules {
+        return Ok(());
+    }
+    if let Some(from_gid) = snap.move_all_from_gid
+        && let Some(from_g) = game.battlefield.find(from_gid)
+        && !snap.move_all_from_counters.is_empty()
+        && !from_g.state.counters.is_empty()
+    {
+        return Err(format!(
+            "MoveAllCounters: source {} still has counters",
+            from_gid
+        ));
+    }
+    if let Some(to_g) = game.battlefield.find(to_gid) {
+        for (kind, cnt) in &snap.move_all_from_counters {
+            let add = cnt.to_i64().unwrap_or(0);
+            if add <= 0 || game.permanent_blocks_counters(to_gid, *kind) {
+                continue;
+            }
+            let snap_to = snap
+                .battlefield
+                .get(&to_gid)
+                .and_then(|s| s.counters.get(kind))
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            let actual_to = to_g
+                .state
+                .counters
+                .get(kind)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            if actual_to != snap_to + add {
+                return Err(format!(
+                    "MoveAllCounters: destination {} expected {:?} count {}, got {}",
+                    to_gid,
+                    kind,
+                    snap_to + add,
+                    actual_to
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_give_player_counters(
+    check: &EffectCheck,
+    player: &PlayerRef,
+    counter: &CounterKind,
+    count: &Value,
+) -> Result<(), String> {
+    let EffectCheck {
+        game,
+        controller,
+        context,
+        snap,
+        modified_by_other_rules,
+    } = *check;
+
+    let expected_cnt = eval_signed_amount_from_snap(check, count);
+    let target_seats = game.eval_context_player(player, controller, context);
+    check_player_ref_resolved(player, &target_seats, "GivePlayerCounters")?;
+    let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+    for &seat in &target_seats {
+        if snap.players[seat].lost || modified_by_other_rules {
+            continue;
+        }
+        let snap_cnt = snap.players[seat]
+            .counters
+            .get(counter)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        let actual_cnt = game.players[seat]
+            .counters
+            .get(counter)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0);
+        if actual_cnt != snap_cnt + expected_cnt {
+            return Err(format!(
+                "GivePlayerCounters: seat {} expected {:?} count {}, got {}",
+                seat,
+                counter,
+                snap_cnt + expected_cnt,
+                actual_cnt
+            ));
+        }
+    }
+
+    for p in &game.players {
+        if !target_set.contains(&p.seat) {
+            let snap_cnt = snap.players[p.seat]
+                .counters
+                .get(counter)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            let actual_cnt = p
+                .counters
+                .get(counter)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            if actual_cnt != snap_cnt {
+                return Err(format!(
+                    "GivePlayerCounters leaked: non-target player {} {:?} changed",
+                    p.seat, counter
                 ));
             }
         }
@@ -5030,5 +5412,69 @@ mod tests {
         assert!(verify_effect(&game, &set_life, 0, &ctx, &snap_sl).is_err());
         game.players[0].life = Qty::from(10);
         assert!(verify_effect(&game, &set_life, 0, &ctx, &snap_sl).is_ok());
+    }
+
+    #[test]
+    fn test_verify_effect_counter_variants() {
+        let mut game = make_test_game();
+        let c1 = game.gen_group_id();
+        let c2 = game.gen_group_id();
+        let mut st1 = ObjectState::new_card("test-creature", PlayerId(0));
+        st1.counters.insert(CounterKind::P1P1, Qty::from(3));
+        game.battlefield
+            .insert(st1, Qty::ONE, crate::PilePin::Unpinned, c1);
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(1)),
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            c2,
+        );
+
+        let mut ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Object(c1)]);
+        ctx.current_targets = ctx.targets.clone();
+        let spec1 = mtg_ir::TargetSpec {
+            filter: mtg_ir::TargetFilter::Permanent(mtg_ir::Filter::HasType(CardType::Creature)),
+            count: 1,
+            chooser: Default::default(),
+            up_to: false,
+        };
+        let rem = Effect::RemoveCounters {
+            target: Affected::Target(spec1),
+            counter: CounterKind::P1P1,
+            count: Value::Fixed(Qty::from(2)),
+        };
+        let snap_r = EffectSnapshot::take(&game, &rem, 0, &ctx);
+        assert!(verify_effect(&game, &rem, 0, &ctx, &snap_r).is_err());
+        let _ = game.modify_battlefield_state(c1, &Qty::ONE, |s| {
+            s.counters.insert(CounterKind::P1P1, Qty::ONE);
+        });
+        assert!(verify_effect(&game, &rem, 0, &ctx, &snap_r).is_ok());
+
+        let mv = Effect::MoveCounters {
+            from: Affected::Ref(mtg_ir::obj_ref::ObjRef::Target(0)),
+            to: Affected::Ref(mtg_ir::obj_ref::ObjRef::Source),
+            counter: CounterKind::P1P1,
+            count: Value::Fixed(Qty::ONE),
+        };
+        ctx.source = c2;
+        let snap_m = EffectSnapshot::take(&game, &mv, 0, &ctx);
+        assert!(verify_effect(&game, &mv, 0, &ctx, &snap_m).is_err());
+        let _ = game.modify_battlefield_state(c1, &Qty::ONE, |s| {
+            s.counters.remove(&CounterKind::P1P1);
+        });
+        let _ = game.modify_battlefield_state(c2, &Qty::ONE, |s| {
+            s.counters.insert(CounterKind::P1P1, Qty::ONE);
+        });
+        assert!(verify_effect(&game, &mv, 0, &ctx, &snap_m).is_ok());
+
+        let gp = Effect::GivePlayerCounters {
+            player: PlayerRef::You,
+            counter: CounterKind::Poison,
+            count: Value::Fixed(Qty::from(2)),
+        };
+        let snap_gp = EffectSnapshot::take(&game, &gp, 0, &ctx);
+        assert!(verify_effect(&game, &gp, 0, &ctx, &snap_gp).is_err());
+        game.give_player_counters(0, CounterKind::Poison, &Qty::from(2));
+        assert!(verify_effect(&game, &gp, 0, &ctx, &snap_gp).is_ok());
     }
 }
