@@ -1,0 +1,15 @@
+rule 607.2c
+title A permanent that made a token stays apart from an identical permanent while the token names it
+
+card "Test Hive" {1} Creature - Insect 1/1: {T}: Create a 1/1 green Worm creature token.\nWhen this creature leaves the battlefield, exile each token created with this creature.
+
+test "a permanent that tapped to make a token does not merge into an identical permanent when it untaps"
+    given seat 1 battlefield: Test Hive x2
+    and seat 1 library: Test Hive x5
+    and seat 2 library: Test Hive x5
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hive
+    and all pass
+    given turn 2 end step, seat 2
+    when all pass
+    then seat 1 has 2 piles of Test Hive

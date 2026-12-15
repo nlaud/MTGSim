@@ -83,6 +83,7 @@ pub mod qty {
 }
 pub mod batch;
 pub mod loops;
+pub mod references;
 pub mod replacement;
 pub mod replay;
 pub mod resolution;

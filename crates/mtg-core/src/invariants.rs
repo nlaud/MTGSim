@@ -62,6 +62,11 @@ pub enum InvariantError {
     CommanderDesignation(String),
     #[error("a player who left the game still has objects: {0}")]
     LeftPlayerHoldsObjects(String),
+    #[error("{kind:?} reference names the pile {id}, which can merge away")]
+    UnheldReference {
+        kind: crate::references::ReferenceKind,
+        id: GroupId,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -539,12 +544,22 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
     check_player_counts_not_negative(game)?;
     check_commander_designations(game, &all)?;
     check_left_players_hold_nothing(game, &all)?;
+    check_references_are_pinned(game)?;
     if let Some(req) = &game.pending_request {
         check_decision_request_has_legal_answer(game, req)?;
     }
     check_full_view_agrees(game)?;
     for seat in 0..game.players.len() {
         check_seat_view_agrees(game, seat)?;
+    }
+    Ok(())
+}
+
+fn check_references_are_pinned(game: &Game) -> Result<(), InvariantError> {
+    for (kind, id) in game.held_references() {
+        if game.battlefield.find(id).is_some_and(|group| !group.pinned) {
+            return Err(InvariantError::UnheldReference { kind, id });
+        }
     }
     Ok(())
 }

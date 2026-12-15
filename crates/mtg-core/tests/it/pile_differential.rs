@@ -274,3 +274,74 @@ fn a_land_tapped_for_circled_mana_into_a_pile_still_asks_for_its_color() {
         Some(DecisionRequest::ChooseColorChoice { .. })
     ));
 }
+
+fn stock_libraries(game: &mut Game) {
+    for seat in 0..2 {
+        for _ in 0..10 {
+            let gid = game.gen_group_id();
+            let state = ObjectState::new_card("test-totem", PlayerId(seat));
+            game.players[seat]
+                .library
+                .push_bottom(mtg_core::Group::new(gid, Qty::ONE, state));
+        }
+    }
+}
+
+fn answer_by_passing(game: &Game) -> Decision {
+    match &game.pending_request {
+        Some(DecisionRequest::DeclareAttackers { .. }) => {
+            Decision::DeclareAttackers { attacks: vec![] }
+        }
+        Some(DecisionRequest::DeclareBlockers { .. }) => {
+            Decision::DeclareBlockers { blocks: vec![] }
+        }
+        _ => Decision::PassPriority,
+    }
+}
+
+#[test]
+fn a_token_keeps_naming_its_creator_when_the_creator_joins_a_pile() {
+    let mut catalog = SimpleCatalog::new();
+    card(
+        &mut catalog,
+        "test-totem",
+        "Test Totem",
+        Some("{0}"),
+        "Artifact",
+        Some("{T}: Create a 1/1 green Insect creature token."),
+        None,
+    );
+    let mut game = table(catalog);
+    put(&mut game, "test-totem", 0, 2, false);
+    stock_libraries(&mut game);
+    game.advance();
+    let totem = game.battlefield.groups[0].id;
+    let mut results = vec![checked(
+        &mut game,
+        Decision::ActivateAbility {
+            group_id: totem,
+            ability_index: 0,
+            qty: Qty::ONE,
+            color_choices: None,
+        },
+    )];
+    while (game.turn_number < 3 || game.step != Step::PreCombatMain)
+        && game.stage == GameStage::Play
+    {
+        let decision = answer_by_passing(&game);
+        results.push(checked(&mut game, decision));
+    }
+    assert!(
+        mismatches(&results).is_empty(),
+        "{:#?}",
+        mismatches(&results)
+    );
+    let token = game
+        .battlefield
+        .groups
+        .iter()
+        .find(|g| matches!(g.state.kind, ObjectKind::Token(_)))
+        .expect("the token is still there");
+    let creator = token.state.put_with.expect("the token names its creator");
+    assert!(game.battlefield.find(creator).is_some());
+}

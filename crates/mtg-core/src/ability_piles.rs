@@ -34,6 +34,36 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
     ]
 });
 
+static MAKES_TOKENS: LazyLock<Vec<Variant>> = LazyLock::new(|| {
+    let any = TargetSpec::single(TargetFilter::AnyTarget);
+    vec![
+        Variant::of(&Effect::CreateToken {
+            count: Value::X,
+            power: 0,
+            toughness: 0,
+            colors: Vec::new(),
+            subtypes: Vec::new(),
+            card_types: Vec::new(),
+            keywords: Vec::new(),
+            abilities: Vec::new(),
+            player: PlayerRef::You,
+            name: None,
+            supertypes: Vec::new(),
+        }),
+        Variant::of(&Effect::CreateTokenCopy {
+            target: any,
+            count: Value::X,
+            exceptions: Vec::new(),
+            player: PlayerRef::You,
+        }),
+        Variant::of(&Effect::CreateTokenCopyOfLastTarget {
+            count: Value::X,
+            exceptions: Vec::new(),
+            player: PlayerRef::You,
+        }),
+    ]
+});
+
 static NAMES_TRIGGERING_OBJECT: LazyLock<[Variant; 1]> =
     LazyLock::new(|| [Variant::of(&ObjRef::Triggering)]);
 
@@ -50,7 +80,11 @@ static READS_EVENT: LazyLock<[Variant; 5]> = LazyLock::new(|| {
 static SELF_REF: LazyLock<[Variant; 1]> = LazyLock::new(|| [Variant::of(&Filter::SelfRef)]);
 
 fn names_source(effects: &[Effect]) -> bool {
-    mentions(effects, &NAMES_SOURCE)
+    mentions(effects, &NAMES_SOURCE) || makes_tokens(effects)
+}
+
+fn makes_tokens(effects: &[Effect]) -> bool {
+    mentions(effects, &MAKES_TOKENS)
 }
 
 fn names_triggering_object(effects: &[Effect]) -> bool {
@@ -389,7 +423,12 @@ impl Game {
                 break;
             };
             let spread = share(&top.qty, &qty, &qty) == top.qty;
-            if piles.len() == 1 && spread && crate::batch::can_batch_effects(self, &top) {
+            let links_tokens = matches!(&top.state.kind, ObjectKind::Ability(ability) if makes_tokens(&ability.effects));
+            if piles.len() == 1
+                && spread
+                && !links_tokens
+                && crate::batch::can_batch_effects(self, &top)
+            {
                 return Some(WholePile { group: pile, qty });
             }
             let Some(single) = self.split_and_pin_one(ZoneId::Battlefield, pile) else {

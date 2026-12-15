@@ -1,0 +1,15 @@
+rule 115.1
+title A spell or ability keeps the one object it targets when that object changes and joins a pile of equal objects
+
+card "Test Forest" Land - Forest: {T}: Add {G}.
+card "Test Wake" {0} Instant: Untap target land.
+
+test "a targeted land that taps for mana and joins a pile of tapped lands is still the one that untaps"
+    given seat 1 battlefield: Test Forest x1, Test Forest tapped x1
+    and seat 1 hand: Test Wake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wake targeting seat 1 "Test Forest"
+    and seat 1 pays automatically
+    and seat 1 activates Test Forest
+    and all pass
+    then seat 1 has 2 piles of Test Forest
