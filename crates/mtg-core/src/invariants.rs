@@ -6039,4 +6039,68 @@ mod tests {
         let snap = EffectSnapshot::take(&game, &prepared, 0, &target_ctx);
         assert!(!effect_check_error(&game, &prepared, &target_ctx, &snap));
     }
+
+    #[test]
+    fn test_verify_effect_bookkeeping_variants() {
+        let mut game = make_test_game();
+        let ctx = ResolutionContext::new(GroupId(100), Vec::new());
+
+        let restart = Effect::RestartGame {
+            leave_in_exile: None,
+            then_battlefield: false,
+        };
+        let snap = EffectSnapshot::take(&game, &restart, 0, &ctx);
+        assert!(effect_check_error(&game, &restart, &ctx, &snap));
+        game.pending_restart = Some(crate::restart::PendingRestart {
+            controller: 0,
+            exempt: Vec::new(),
+            then_battlefield: false,
+        });
+        assert!(!effect_check_error(&game, &restart, &ctx, &snap));
+
+        let change = Effect::ChangeText {
+            target: Affected::Ref(mtg_ir::obj_ref::ObjRef::Source),
+            kind: mtg_ir::effect::TextWordKind::Color,
+            from: Some("red".to_string()),
+            to: Some("blue".to_string()),
+        };
+        let snap = EffectSnapshot::take(&game, &change, 0, &ctx);
+        assert!(effect_check_error(&game, &change, &ctx, &snap));
+        let (id, timestamp) = (game.gen_effect_id(), game.gen_timestamp());
+        game.continuous_effects
+            .push(crate::continuous::ContinuousEffectRecord {
+                id,
+                timestamp,
+                source: GroupId(100),
+                controller: 0,
+                duration: mtg_ir::continuous::EffectDuration::Indefinite,
+                modification: mtg_ir::continuous::ContinuousModification::TextChange {
+                    from: "red".to_string(),
+                    to: "blue".to_string(),
+                },
+                filter: crate::continuous::EffectFilter::AppliedObjects,
+                condition: None,
+            });
+        assert!(!effect_check_error(&game, &change, &ctx, &snap));
+
+        let roll = Effect::RollDie {
+            player: PlayerRef::You,
+            dice: vec![6],
+            modifier: 0,
+            ignore_lowest: false,
+            results_table: Vec::new(),
+            effects: Vec::new(),
+            on_doubles: Vec::new(),
+            store_on_source: false,
+        };
+        let snap = EffectSnapshot::take(&game, &roll, 0, &ctx);
+        assert!(effect_check_error(&game, &roll, &ctx, &snap));
+        game.log_events.push(LogEvent::DieRoll {
+            seat: 0,
+            sides: 6,
+            natural: 3,
+            result: 3,
+        });
+        assert!(!effect_check_error(&game, &roll, &ctx, &snap));
+    }
 }

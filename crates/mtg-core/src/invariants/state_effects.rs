@@ -31,6 +31,9 @@ pub struct StateSnapshot {
     pub step: Step,
     pub affected: Vec<(GroupId, Qty)>,
     pub attach: Option<(GroupId, GroupId)>,
+    pub doors: Option<(usize, usize)>,
+    pub note_card: bool,
+    pub stored_dice: usize,
 }
 
 impl StateSnapshot {
@@ -47,7 +50,12 @@ impl StateSnapshot {
             | Effect::TurnFaceDown { target }
             | Effect::TurnFaceUp { target }
             | Effect::SetPrepared { target, .. }
-            | Effect::GrantTrigger { target, .. } => affected_of(target),
+            | Effect::GrantTrigger { target, .. }
+            | Effect::ChangeText { target, .. }
+            | Effect::ExchangeText { target }
+            | Effect::RevealFaceDown { target, .. }
+            | Effect::UnlockDoor { target }
+            | Effect::LockDoor { target } => affected_of(target),
             _ => Vec::new(),
         };
         let first_target = || match context.current_targets.first() {
@@ -92,6 +100,25 @@ impl StateSnapshot {
                 .zip(first_target().filter(|t| game.battlefield.find(*t).is_some())),
             _ => None,
         };
+        let doors = match (eff, affected.as_slice()) {
+            (Effect::UnlockDoor { .. } | Effect::LockDoor { .. }, [(gid, _)]) => Some((
+                game.locked_doors(*gid).len(),
+                game.unlocked_doors(*gid).len(),
+            )),
+            _ => None,
+        };
+        let note_card = matches!(eff, Effect::NoteCardName { .. })
+            && game.battlefield.find(context.source_permanent()).is_some()
+            && context.current_targets.iter().any(|t| match t {
+                TargetChoice::Object(gid) => game
+                    .last_known_card_state(*gid)
+                    .is_some_and(|state| matches!(state.kind, ObjectKind::Card(_))),
+                TargetChoice::Player(_) => false,
+            });
+        let stored_dice = game
+            .battlefield
+            .find(context.source_permanent())
+            .map_or(0, |g| g.state.stored_die_rolls.len());
         Self {
             monarch: game.monarch,
             initiative: game.initiative,
@@ -113,6 +140,9 @@ impl StateSnapshot {
             step: game.step,
             affected,
             attach,
+            doors,
+            note_card,
+            stored_dice,
         }
     }
 }
@@ -179,6 +209,27 @@ pub(super) fn verify(check: &EffectCheck, eff: &Effect) -> Result<(), String> {
         Effect::BecomeSolved => verify_become_solved(check),
         Effect::NoteAmount { .. } => verify_note_amount(check),
         Effect::GameResult { player, result } => verify_game_result(check, player, *result),
+        Effect::ChangeText {
+            from: Some(_),
+            to: Some(_),
+            ..
+        } => verify_growth(
+            "ChangeText",
+            check.snap.continuous_effects_len + 1,
+            check.game.continuous_effects.len(),
+        ),
+        Effect::ExchangeText { .. } => verify_exchange_text(check),
+        Effect::UnlockDoor { .. } => verify_door(check, true),
+        Effect::LockDoor { .. } => verify_door(check, false),
+        Effect::RevealFaceDown { .. } => verify_reveal_face_down(check),
+        Effect::NoteCardName { .. } => verify_note_card_name(check),
+        Effect::RestartGame { .. } => {
+            if check.game.pending_restart.is_none() {
+                return Err("RestartGame: no restart is pending".into());
+            }
+            Ok(())
+        }
+        Effect::RerollStoredDice { any_number: false } => verify_reroll_stored_dice(check),
         Effect::FlipCoin { player, .. } => verify_flip_coin(check, player),
         Effect::RollDie { player, dice, .. } => verify_roll_die(check, player, dice),
         _ => Ok(()),
@@ -740,6 +791,88 @@ fn verify_game_result(
         if !done {
             return Err(format!("GameResult: {result:?} did not reach seat {seat}"));
         }
+    }
+    Ok(())
+}
+
+fn verify_exchange_text(check: &EffectCheck) -> Result<(), String> {
+    let pair = check.snap.state.affected.len() == 2;
+    let expected = check.snap.continuous_effects_len + if pair { 2 } else { 0 };
+    verify_growth(
+        "ExchangeText",
+        expected,
+        check.game.continuous_effects.len(),
+    )
+}
+
+fn verify_door(check: &EffectCheck, unlock: bool) -> Result<(), String> {
+    let (Some((locked, unlocked)), [(gid, _)]) =
+        (check.snap.state.doors, check.snap.state.affected.as_slice())
+    else {
+        return Ok(());
+    };
+    let (changing, before) = if unlock {
+        (check.game.locked_doors(*gid).len(), locked)
+    } else {
+        (check.game.unlocked_doors(*gid).len(), unlocked)
+    };
+    if before > 0 && changing + 1 != before {
+        let action = if unlock { "unlock" } else { "lock" };
+        return Err(format!(
+            "Door: room {gid} had {before} doors to {action}, has {changing} left"
+        ));
+    }
+    Ok(())
+}
+
+fn verify_reveal_face_down(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck { game, snap, .. } = *check;
+    let cards = snap
+        .state
+        .affected
+        .iter()
+        .filter(|(gid, _)| {
+            snap.battlefield
+                .get(gid)
+                .is_some_and(|p| matches!(p.kind, ObjectKind::Card(_)))
+        })
+        .count();
+    let revealed = game.log_events[snap.log_cursor..]
+        .iter()
+        .filter(|e| matches!(e, LogEvent::Reveal { .. }))
+        .count();
+    if revealed != cards {
+        return Err(format!(
+            "RevealFaceDown: revealed {revealed} of {cards} cards"
+        ));
+    }
+    Ok(())
+}
+
+fn verify_note_card_name(check: &EffectCheck) -> Result<(), String> {
+    if !check.snap.state.note_card {
+        return Ok(());
+    }
+    let source = check.context.source_permanent();
+    match check.game.battlefield.find(source) {
+        Some(g) if g.state.noted_card.is_none() => {
+            Err(format!("NoteCardName: {source} noted no card"))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn verify_reroll_stored_dice(check: &EffectCheck) -> Result<(), String> {
+    let EffectCheck { game, snap, .. } = *check;
+    let rerolled = game.log_events[snap.log_cursor..]
+        .iter()
+        .filter(|e| matches!(e, LogEvent::DieRoll { .. }))
+        .count();
+    if rerolled < snap.state.stored_dice {
+        return Err(format!(
+            "RerollStoredDice: {} stored dice, {rerolled} rerolled",
+            snap.state.stored_dice
+        ));
     }
     Ok(())
 }
