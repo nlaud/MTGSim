@@ -1328,6 +1328,7 @@ impl Game {
                         .stack
                         .push_top(Group::new(new_gid, Qty::ONE, new_state));
                     self.bump_characteristics_generation();
+                    self.emit_becomes_target(new_gid, &[]);
                     if *choose_new_targets {
                         self.offer_new_targets(new_gid, controller);
                     }
@@ -2536,6 +2537,37 @@ impl Game {
         }
     }
 
+    /// Records that each permanent a stack object targets became a target of it (rules 601.2c,
+    /// 603.3d, 115.1), skipping the objects in `already`, which were targets before. A permanent
+    /// that the stack object targets more than once becomes a target once.
+    pub(crate) fn emit_becomes_target(&mut self, stack_object: GroupId, already: &[TargetChoice]) {
+        let Some(run) = self.stack.find(stack_object) else {
+            return;
+        };
+        let mut seen: Vec<GroupId> = Vec::new();
+        for target in &run.state.targets {
+            let TargetChoice::Object(gid) = target else {
+                continue;
+            };
+            if seen.contains(gid)
+                || already.contains(target)
+                || self.battlefield.find(*gid).is_none()
+            {
+                continue;
+            }
+            seen.push(*gid);
+        }
+        for target in seen {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::BecomesTarget {
+                    target,
+                    targeter: Some(stack_object),
+                },
+                qty: Qty::ONE,
+            });
+        }
+    }
+
     pub(crate) fn trigger_ward(&mut self, stack_object: GroupId) {
         let Some(run) = self.stack.find(stack_object) else {
             return;
@@ -2703,6 +2735,7 @@ impl Game {
                 if let Some(run) = self.stack.find_mut(copy) {
                     run.state.targets = changed;
                 }
+                self.emit_becomes_target(copy, &original_targets);
             }
             return;
         }

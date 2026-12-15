@@ -1761,6 +1761,7 @@ impl Game {
         if matches!(from_zone, ZoneId::Graveyard(_)) {
             self.grant_abilities_to_graveyard_cast(new_gid, &card_id, seat);
         }
+        self.emit_becomes_target(new_gid, &[]);
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
 
@@ -2508,6 +2509,7 @@ impl Game {
             .stack
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
         self.hold_acted_on(new_gid);
+        self.emit_becomes_target(new_gid, &[]);
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.give_priority_after_action(seat);
@@ -2747,8 +2749,12 @@ impl Game {
         let targets = self.hold_targets(targets);
         if let Some(copy) = self.pending_retarget.take() {
             self.pending_retarget_one = false;
-            if let Some(run) = self.stack.find_mut(copy) {
-                run.state.targets = targets;
+            let before = self
+                .stack
+                .find_mut(copy)
+                .map(|run| std::mem::replace(&mut run.state.targets, targets));
+            if let Some(before) = before {
+                self.emit_becomes_target(copy, &before);
             }
             self.pending_request = None;
             self.priority_player = Some(self.active_player);

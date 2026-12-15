@@ -1,0 +1,177 @@
+rule 601.2c
+rule 603.3d
+rule 115.1
+rule 603.2c
+title An object becomes a target when the spell or ability that targets it is put on the stack, and abilities that watch for it trigger once
+
+card "Test Skittish Elf" {1}{G} Creature - Elf 1/1: Whenever this creature becomes the target of a spell or ability, you gain 1 life.
+card "Test Warden" {1}{W} Enchantment: Whenever a creature becomes the target of a spell or ability, you gain 1 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wake" {0} Instant: Untap target creature.
+card "Test Twin Boost" {0} Instant: Target creature gets +1/+1 until end of turn.\nTarget creature gets +0/+1 until end of turn.
+card "Test Rod" {1} Artifact: {T}: Untap target creature.
+card "Test Scout" {1}{R} Creature - Goblin 1/1: When this creature enters, untap target creature.
+card "Test Quake" {0} Sorcery: Untap each creature.
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Giant" {3}{G}{G} Creature - Giant 4/4
+card "Test Zap" {U} Instant: ~ deals 2 damage to target creature.
+card "Test Dancer" {1}{U} Creature - Human Wizard 3/3: Whenever you cast an instant or sorcery spell, copy that spell for each other creature you control that the spell could target. Each copy gets one creature of its own.
+card "Test Pebble" {0} Instant: ~ deals 1 damage to any target.
+card "Test Twin" {0} Instant: Copy target instant or sorcery spell.
+card "Test Redirect" {0} Instant: Change the target of target spell with exactly one target.
+
+test "a spell that targets the creature triggers the ability when the spell is cast"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 1 hand: Test Wake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wake targeting seat 1 "Test Skittish Elf"
+    and seat 1 pays automatically
+    then the stack has Test Skittish Elf
+    when all pass
+    then seat 1 life is 21
+    and the stack is empty
+
+test "an opponent's spell that targets the creature triggers the ability for the creature's controller"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 2 hand: Test Wake x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Wake targeting seat 1 "Test Skittish Elf"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 2 life is 20
+
+test "an opponent's activated ability that targets the creature triggers the ability"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 2 battlefield: Test Rod x1
+    given turn 2 main1, seat 2
+    when seat 2 activates Test Rod targeting seat 1 "Test Skittish Elf"
+    and all pass
+    then seat 1 life is 21
+    and the stack is empty
+
+test "an opponent's triggered ability that targets the creature triggers the ability"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 2 battlefield: Test Mountain x2
+    and seat 2 hand: Test Scout x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scout
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 targets seat 1 "Test Skittish Elf"
+    and all pass
+    then seat 1 life is 21
+    and the stack is empty
+
+test "an ability that does not say target does not trigger it"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 2 hand: Test Quake x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Quake
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty
+
+test "a creature that is not the one targeted does not trigger its own ability"
+    given seat 1 battlefield: Test Skittish Elf x1, Test Bear x1
+    and seat 1 hand: Test Wake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wake targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty
+
+test "targeting one creature of a pile of three triggers the ability once"
+    given seat 1 battlefield: Test Skittish Elf x3
+    and seat 1 hand: Test Wake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wake targeting seat 1 "Test Skittish Elf"
+    and seat 1 pays automatically
+    when all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 1 has 2 piles of Test Skittish Elf
+
+test "a spell that targets the same creature twice triggers the ability once"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 1 hand: Test Twin Boost x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Boost targeting seat 1 "Test Skittish Elf" and seat 1 "Test Skittish Elf"
+    and seat 1 pays automatically
+    when all pass
+    and all pass
+    then seat 1 life is 21
+    and the stack is empty
+
+test "an ability that watches every creature triggers for each creature a spell targets"
+    given seat 1 battlefield: Test Warden x1, Test Bear x1, Test Wall x1
+    and seat 1 hand: Test Twin Boost x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Boost targeting seat 1 "Test Bear" and seat 1 "Test Wall"
+    and seat 1 pays automatically
+    when all pass
+    and all pass
+    and all pass
+    then seat 1 life is 22
+
+test "a copy of a spell that targets another creature does not trigger the ability"
+    given seat 1 battlefield: Test Skittish Elf x1, Test Wall x1
+    and seat 1 hand: Test Pebble x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble targeting seat 1 "Test Wall"
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Pebble"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty
+
+test "a spell whose target is changed to the creature makes it a target"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 1 hand: Test Pebble x1
+    and seat 2 hand: Test Redirect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Redirect targeting seat 1 "Test Pebble"
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 targets seat 1 "Test Skittish Elf"
+    and all pass
+    and all pass
+    then seat 1 life is 21
+
+test "a copy of a spell that targets the creature triggers the ability for the copy"
+    given seat 1 battlefield: Test Skittish Elf x1
+    and seat 1 hand: Test Pebble x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble targeting seat 1 "Test Skittish Elf"
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Pebble"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 22
+
+test "a copy made for the creature triggers the ability when the copy is put on the stack"
+    given seat 1 battlefield: Test Island x1, Test Dancer x1, Test Skittish Elf x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 1 battlefield has Test Skittish Elf x0

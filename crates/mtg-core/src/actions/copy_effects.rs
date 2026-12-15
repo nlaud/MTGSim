@@ -42,6 +42,7 @@ impl Game {
         }
         let copy = self.stack.push_top(Group::new(new_gid, Qty::ONE, state));
         self.bump_characteristics_generation();
+        self.emit_becomes_target(copy, &[]);
         Some(copy)
     }
 

@@ -939,14 +939,14 @@ mod tests {
     #[test]
     fn a_trigger_on_an_event_the_engine_never_emits_is_found() {
         let effects = || vec![draw(json!({"fixed": "1"}), json!("you"))];
-        let targeted = event(json!({"becomesTarget": {"target": "selfRef", "targeter": null}}));
+        let targeted = event(json!({"searchesLibrary": {"player": "you"}}));
         assert_eq!(
             kinds(&lint(vec![triggered(targeted.clone(), effects())])),
             vec![Kind::UnemittedEvent]
         );
         let any = event(json!({"anyOf": [
             {"lifeGained": {"player": "you"}},
-            {"becomesTarget": {"target": "selfRef", "targeter": null}},
+            {"searchesLibrary": {"player": "you"}},
         ]}));
         assert_eq!(
             kinds(&lint(vec![triggered(any, effects())])),
