@@ -12,6 +12,7 @@ pub enum ReferenceKind {
     Shield,
     Granter,
     StackTarget,
+    GrantedTrigger,
 }
 
 impl Game {
@@ -57,6 +58,11 @@ impl Game {
                 }
             }
         }
+        held.extend(
+            self.granted_triggers
+                .iter()
+                .map(|trigger| (ReferenceKind::GrantedTrigger, trigger.target)),
+        );
         held
     }
 
@@ -67,16 +73,23 @@ impl Game {
             .collect()
     }
 
+    pub(crate) fn hold_one(&mut self, id: GroupId) -> GroupId {
+        self.split_and_pin_one(ZoneId::Battlefield, id)
+            .unwrap_or(id)
+    }
+
+    pub(crate) fn hold_pile(&mut self, id: GroupId) -> GroupId {
+        if let Some(group) = self.battlefield.find_mut(id) {
+            group.pinned = true;
+        }
+        id
+    }
+
     pub(crate) fn hold_targets(&mut self, targets: Vec<TargetChoice>) -> Vec<TargetChoice> {
         targets
             .into_iter()
             .map(|target| match target {
-                TargetChoice::Object(id) if self.battlefield.find(id).is_some() => {
-                    TargetChoice::Object(
-                        self.split_and_pin_one(ZoneId::Battlefield, id)
-                            .unwrap_or(id),
-                    )
-                }
+                TargetChoice::Object(id) => TargetChoice::Object(self.hold_one(id)),
                 other => other,
             })
             .collect()

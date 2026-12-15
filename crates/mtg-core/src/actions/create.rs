@@ -33,9 +33,7 @@ impl Game {
         if !source_is_permanent {
             return;
         }
-        let source = self
-            .split_and_pin_one(crate::zone::ZoneId::Battlefield, source)
-            .unwrap_or(source);
+        let source = self.hold_one(source);
         for group in &mut self.battlefield.groups {
             if group.id != source
                 && !before.contains(&group.id)

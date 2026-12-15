@@ -2777,6 +2777,39 @@ mod tests {
     }
 
     #[test]
+    fn test_invariants_detect_unheld_reference() {
+        let mut game = make_test_game();
+        let creator = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(0)),
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            creator,
+        );
+        let token = game.gen_group_id();
+        let mut state = ObjectState::new_card("test-land", PlayerId(0));
+        state.put_with = Some(creator);
+        game.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, token);
+
+        let res = check_game_invariants(&game);
+        assert!(
+            matches!(
+                res,
+                Err(InvariantError::UnheldReference {
+                    kind: crate::references::ReferenceKind::Creator,
+                    ..
+                })
+            ),
+            "should detect a creator that can merge away: {res:?}"
+        );
+
+        game.hold_pile(creator);
+        let res = check_game_invariants(&game);
+        assert!(res.is_ok(), "a pinned creator is held: {res:?}");
+    }
+
+    #[test]
     fn test_invariants_detect_attachment_lost_in_combat() {
         let mut game = make_test_game();
         let host = game.gen_group_id();
