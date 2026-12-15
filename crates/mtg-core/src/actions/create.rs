@@ -33,8 +33,12 @@ impl Game {
         if !source_is_permanent {
             return;
         }
+        let source = self.hold_one(source);
         for group in &mut self.battlefield.groups {
-            if !before.contains(&group.id) && matches!(group.state.kind, ObjectKind::Token(_)) {
+            if group.id != source
+                && !before.contains(&group.id)
+                && matches!(group.state.kind, ObjectKind::Token(_))
+            {
                 group.state.put_with = Some(source);
             }
         }

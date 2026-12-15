@@ -98,6 +98,9 @@ impl SmokeFailure {
                 InvariantError::LeftPlayerHoldsObjects(_) => {
                     "Invariant: LeftPlayerHoldsObjects".into()
                 }
+                InvariantError::UnheldReference { kind, .. } => {
+                    format!("Invariant: UnheldReference {kind:?}")
+                }
                 InvariantError::ViewDisagreement(msg) => {
                     if msg.contains("summoning sick") {
                         "Invariant: ViewDisagreement (Haste creature shown as summoning sick)"

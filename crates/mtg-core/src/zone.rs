@@ -243,6 +243,15 @@ impl UnorderedZone {
         id
     }
 
+    pub fn put_back(&mut self, slot: TableSlot, group: Group) -> GroupId {
+        let pin = if group.pinned {
+            PilePin::Pinned
+        } else {
+            PilePin::Unpinned
+        };
+        self.insert_group_at(slot, group, pin)
+    }
+
     pub fn split_off_in_place(
         &mut self,
         id: GroupId,

@@ -1626,13 +1626,14 @@ impl Game {
                     condition: None,
                 });
                 for (gid, qty, _) in &affected {
-                    let _ = self.modify_battlefield_state(*gid, qty, |state| {
-                        state.applied_effects.push(eff_id);
-                    });
-                }
-                for (gid, _qty, _state) in affected {
+                    let granted = self
+                        .modify_battlefield_state(*gid, qty, |state| {
+                            state.applied_effects.push(eff_id);
+                        })
+                        .unwrap_or(*gid);
+                    let target = self.hold_pile(granted);
                     self.granted_triggers.push(crate::triggers::GrantedTrigger {
-                        target: gid,
+                        target,
                         ability: (**ability).clone(),
                         until_end_of_turn: *until_end_of_turn,
                         granter,

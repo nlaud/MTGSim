@@ -158,12 +158,7 @@ impl Game {
             split.state.attacking = Some(*target);
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
-            let was_pinned = if split.pinned {
-                crate::zone::PilePin::Pinned
-            } else {
-                crate::zone::PilePin::Unpinned
-            };
-            let new_gid = self.battlefield.insert_group_at(place, split, was_pinned);
+            let new_gid = self.battlefield.put_back(place, split);
             self.attacks.push(AttackDeclaration {
                 attacker_group: new_gid,
                 qty: qty.clone(),
