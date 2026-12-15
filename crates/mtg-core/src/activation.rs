@@ -478,11 +478,8 @@ impl Game {
             }
         }
         for (gid, q) in to_tap {
-            self.modify_battlefield_state(gid, &q, |s| s.tapped = true);
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesTapped { object: gid },
-                qty: q,
-            });
+            let now = self.modify_battlefield_state(gid, &q, |s| s.tapped = true);
+            self.emit_becomes_tapped(now.unwrap_or(gid), q);
         }
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::Crew { vehicle },

@@ -152,13 +152,18 @@ impl Game {
                 .battlefield
                 .split_off_in_place(*gid, qty, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-            if taps_on_attack(&self.keywords_of(&split.state)) {
+            let attack_taps =
+                !split.state.tapped && taps_on_attack(&self.keywords_of(&split.state));
+            if attack_taps {
                 split.state.tapped = true;
             }
             split.state.attacking = Some(*target);
             split.state.last_defender = Some(def_seat);
             split.state.had_to_attack = had_to_attack.contains(gid);
             let new_gid = self.battlefield.put_back(place, split);
+            if attack_taps {
+                self.emit_becomes_tapped(new_gid, qty.clone());
+            }
             self.attacks.push(AttackDeclaration {
                 attacker_group: new_gid,
                 qty: qty.clone(),

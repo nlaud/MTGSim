@@ -8,11 +8,12 @@ card "Test Plains" Land - Plains
 card "Test Lookout" {1}{W} Creature - Human 1/1: Whenever this creature becomes tapped, you gain 1 life.
 card "Test Tapwatcher" {1}{W} Enchantment: Whenever a creature an opponent controls becomes tapped, you gain 1 life.
 card "Test Bear" {1}{G} Creature - Bear 2/2
-card "Test Dud" {1} Creature - Rock 0/3
+card "Test Dud" {2} Creature - Rock 0/3
 card "Test Sleeper" {1} Creature - Bear 2/2: This creature enters the battlefield tapped.
 card "Test Lock" {0} Instant: Tap target creature.
 card "Test Freeze" {0} Sorcery: Tap all creatures your opponents control.
 card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Big Rig" {4} Artifact - Vehicle 5/5: Crew 3
 card "Test Lantern" {1} Artifact: Whenever a land becomes tapped, you gain 1 life.
 
 test "a tap effect that targets one object of a pile triggers once"
@@ -86,7 +87,7 @@ test "a pile of attackers triggers once for each"
     given seat 2 battlefield: Test Tapwatcher x1
     and seat 1 battlefield: Test Dud x3
     given turn 1 declareattackers, seat 1
-    when seat 1 attacks with Test Dud against seat 2
+    when seat 1 attacks with Test Dud x3 against seat 2
     and all pass
     then seat 2 life is 23
     and seat 1 life is 20
@@ -99,6 +100,16 @@ test "crewing taps the crew and triggers once for each"
     and all pass
     then seat 1 life is 21
     and Test Lookout is tapped
+
+test "crewing with a pile of creatures triggers once for each creature tapped"
+    given seat 1 battlefield: Test Lookout x3, Test Big Rig x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Big Rig
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 23
 
 test "a land tapped for mana triggers"
     given seat 1 battlefield: Test Lantern x1, Test Plains x2

@@ -1597,6 +1597,7 @@ impl Game {
                 }
             }
             let tapped_id = self.battlefield.put_back(place, split);
+            self.emit_becomes_tapped(tapped_id, Qty::ONE);
             let mana: Vec<_> = tap
                 .mana
                 .into_iter()
@@ -2112,10 +2113,7 @@ impl Game {
         let returned = self.battlefield.put_back(place, source);
         match status_paid {
             PaidStatus::Unchanged => {}
-            PaidStatus::Tapped => self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesTapped { object: returned },
-                qty: qty.clone(),
-            }),
+            PaidStatus::Tapped => self.emit_becomes_tapped(returned, qty.clone()),
             PaidStatus::Untapped => self.emit_becomes_untapped(returned, qty.clone()),
         }
         returned
@@ -2437,12 +2435,7 @@ impl Game {
                     .saturating_add(qty.to_i64().unwrap_or(1).saturating_mul(i64::from(*each)));
             }
             let new_gid = self.modify_battlefield_state(gid, &qty, |s| s.tapped = true);
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::BecomesTapped {
-                    object: new_gid.unwrap_or(gid),
-                },
-                qty,
-            });
+            self.emit_becomes_tapped(new_gid.unwrap_or(gid), qty);
         }
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::Crew { vehicle },

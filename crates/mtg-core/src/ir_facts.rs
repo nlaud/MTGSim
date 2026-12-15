@@ -349,6 +349,47 @@ mod tests {
     use mtg_ir::trigger::PlayerFilter;
     use mtg_ir::zone::ZoneKind;
 
+    /// `event_pattern_emitted` says `BecomesTapped` is emitted, which is only true while every place
+    /// that taps a permanent emits it. Each write of `tapped = true` must emit the event close
+    /// after it, unless the permanent enters tapped: a permanent that enters tapped does not become
+    /// tapped, so it triggers nothing (rule 603.2, rule 701.26a).
+    #[test]
+    fn every_place_that_taps_a_permanent_emits_the_event() {
+        const ENTERS_TAPPED: [&str; 2] = ["linked.rs", "replacement.rs"];
+        const EMITS_WITHIN: usize = 20;
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut missing = Vec::new();
+        for entry in std::fs::read_dir(&src).expect("source folder") {
+            let path = entry.expect("source file").path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !name.ends_with(".rs") || ENTERS_TAPPED.contains(&name) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("source file text");
+            let lines: Vec<&str> = text
+                .lines()
+                .take_while(|l| !l.contains("#[cfg(test)]"))
+                .collect();
+            for (i, line) in lines.iter().enumerate() {
+                let taps = line.contains("tapped = true") && !line.contains("keep_untapped");
+                if !taps {
+                    continue;
+                }
+                let end = (i + EMITS_WITHIN).min(lines.len());
+                let emits = lines[i..end]
+                    .iter()
+                    .any(|l| l.contains("emit_becomes_tapped") || l.contains("PaidStatus::Tapped"));
+                if !emits {
+                    missing.push(format!("{name}:{}", i + 1));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "these places tap a permanent without emitting BecomesTapped: {missing:?}"
+        );
+    }
+
     #[test]
     fn a_phase_trigger_supplies_nothing_and_a_death_supplies_everything() {
         let phase = Trigger::Phase {
