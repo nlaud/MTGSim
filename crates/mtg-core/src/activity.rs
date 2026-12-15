@@ -556,10 +556,7 @@ fn filter_requires_chosen(filter: &mtg_ir::Filter) -> bool {
     }
 }
 
-pub fn static_zone_condition<'a>(
-    sa: &'a StaticAbility,
-    zone: ZoneKind,
-) -> Option<Vec<&'a Condition>> {
+pub fn static_zone_condition(sa: &StaticAbility, zone: ZoneKind) -> Option<Vec<&Condition>> {
     if sa.condition.is_none() && is_self_cast_or_stack_only(sa) {
         if sa
             .modifications
@@ -1728,7 +1725,7 @@ mod tests {
             while let Some(DecisionRequest::DiscardToHandSize { cards, count, .. }) =
                 game.pending_request.clone()
             {
-                let chosen: Vec<_> = cards.into_iter().take(count).collect();
+                let chosen: Vec<_> = cards.into_iter().cycle().take(count).collect();
                 game.submit(Decision::Discard { card_ids: chosen })
                     .expect("discard");
             }

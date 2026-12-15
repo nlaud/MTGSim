@@ -200,6 +200,7 @@ fn run_args(req: &StartRunRequest, state: &AppState, out: PathBuf) -> RunArgs {
         cache_dir: state.options.cache_dir.clone(),
         data_dir: state.options.data_dir.clone(),
         server_url: String::new(),
+        activity_report: None,
     }
 }
 
