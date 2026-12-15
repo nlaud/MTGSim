@@ -9,6 +9,13 @@ import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
 
+export interface PerspectiveSwitch {
+  label: string;
+  title: string;
+  isControlledView: boolean;
+  onSwitch: () => void;
+}
+
 export interface ShortcutPrompt {
   proposerName: string;
   times: string;
@@ -79,6 +86,7 @@ interface PassPriorityControlProps {
   fullControl?: boolean;
   controlSeatName?: string | null;
   onToggleFullControl?: (() => void) | undefined;
+  perspectiveSwitch?: PerspectiveSwitch | undefined;
   isPayMana?: boolean | undefined;
   payCost?: ManaCost | undefined;
   payPool?: ManaPool | undefined;
@@ -125,6 +133,7 @@ export function PassPriorityControl({
   fullControl = false,
   controlSeatName = null,
   onToggleFullControl,
+  perspectiveSwitch,
   isPayMana = false,
   payCost,
   canAutoPay = false,
@@ -194,6 +203,20 @@ export function PassPriorityControl({
           {controlSeatName ? `${controlSeatName}: ` : ''}
           {fullControl ? 'Full control' : 'Auto pass'}
           <kbd>Ctrl+Shift</kbd>
+        </button>
+      )}
+      {perspectiveSwitch && (
+        <button
+          type="button"
+          className={
+            perspectiveSwitch.isControlledView ? 'pass-perspective active' : 'pass-perspective'
+          }
+          aria-pressed={perspectiveSwitch.isControlledView}
+          title={perspectiveSwitch.title}
+          onClick={perspectiveSwitch.onSwitch}
+        >
+          <span className="pass-perspective-dot" aria-hidden="true" />
+          {perspectiveSwitch.label}
         </button>
       )}
       <span className="pass-status">

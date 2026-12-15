@@ -1196,5 +1196,13 @@ Whenever Synthetic Scrapper deals combat damage to a player, return target artif
             "Synthetic Mending deals 1 damage to each opponent and you gain 2 life.",
             serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
         ),
+        card(
+            610,
+            "Synthetic Reins",
+            "{0}",
+            "Sorcery",
+            "You control target opponent during that player's next turn. You gain 1 life.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
     ]
 }

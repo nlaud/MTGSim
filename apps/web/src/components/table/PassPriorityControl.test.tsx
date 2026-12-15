@@ -412,4 +412,41 @@ describe('PassPriorityControl', () => {
     expect(onCancelCast).toHaveBeenCalledTimes(1);
     dialog.remove();
   });
+
+  it('shows the perspective switch button when controlling another seat', () => {
+    const onSwitch = vi.fn();
+    const { rerender } = render(
+      <PassPriorityControl
+        priorityPlayerName="Seat 2"
+        canPass={false}
+        onPass={vi.fn()}
+        perspectiveSwitch={{
+          label: 'Switch to Seat 2',
+          title: 'Switch perspective between Seat 1 and Seat 2',
+          isControlledView: false,
+          onSwitch,
+        }}
+      />,
+    );
+    const btn = screen.getByRole('button', { name: 'Switch to Seat 2' });
+    expect(btn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(btn);
+    expect(onSwitch).toHaveBeenCalledOnce();
+
+    rerender(
+      <PassPriorityControl
+        priorityPlayerName="Seat 2"
+        canPass
+        onPass={vi.fn()}
+        perspectiveSwitch={{
+          label: 'Back to Seat 1',
+          title: 'Switch perspective between Seat 1 and Seat 2',
+          isControlledView: true,
+          onSwitch,
+        }}
+      />,
+    );
+    const backBtn = screen.getByRole('button', { name: 'Back to Seat 1' });
+    expect(backBtn).toHaveAttribute('aria-pressed', 'true');
+  });
 });

@@ -603,7 +603,9 @@ impl Game {
                 .iter()
                 .map(|g| {
                     let mut view = GroupView::from_group(g);
-                    if g.state.face_down_viewer.map(|p| p.0) == Some(viewer_seat) {
+                    if g.state.face_down_viewer.is_some_and(|p| {
+                        p.0 == viewer_seat || self.deciding_seat(p.0) == viewer_seat
+                    }) {
                         view.state.kind = Some(g.state.kind.clone());
                     }
                     self.show_sticker_name(g, &mut view);
@@ -662,7 +664,10 @@ impl Game {
     }
 
     fn show_face_down_to_controller(&self, g: &Group, viewer_seat: usize, view: &mut GroupView) {
-        if g.state.face_down && self.effective_controller(g) == viewer_seat {
+        let controller = self.effective_controller(g);
+        if g.state.face_down
+            && (controller == viewer_seat || self.deciding_seat(controller) == viewer_seat)
+        {
             view.state.kind = Some(g.state.kind.clone());
             view.state.turn_up_cost = self.turn_up_cost(g.id).map(|cost| cost.mana);
         }

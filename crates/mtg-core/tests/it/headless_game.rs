@@ -392,3 +392,96 @@ fn test_log_counts_every_card_of_a_counted_group_after_a_mulligan() {
         Some(format!("{mine} 7 cards").as_str())
     );
 }
+
+#[test]
+fn test_controlled_player_face_down_visibility() {
+    let mut catalog = SimpleCatalog::new();
+    catalog.add(CardDef::new(
+        "test-morph",
+        "Test Morph",
+        vec![CardType::Creature],
+    ));
+    catalog.add(CardDef::new(
+        "test-exile-secret",
+        "Test Exile Secret",
+        vec![CardType::Creature],
+    ));
+    let catalog = Arc::new(catalog);
+
+    let config = FormatConfig {
+        starting_life: Qty::from(20),
+        starting_hand_size: 7,
+        max_hand_size: 7,
+        player_count: 3,
+        ..Default::default()
+    };
+    let decks = vec![
+        vec!["test-morph".to_string(); 40],
+        vec!["test-morph".to_string(); 40],
+        vec!["test-morph".to_string(); 40],
+    ];
+    let mut game =
+        Game::new(config, mtg_core::SeatDeck::from_mains(decks), 1, catalog).expect("create game");
+
+    let mut perm = mtg_core::ObjectState::new_card("test-morph", mtg_core::PlayerId(1));
+    perm.face_down = true;
+    let perm_gid = game.gen_group_id();
+    game.battlefield
+        .insert(perm, Qty::ONE, mtg_core::PilePin::Unpinned, perm_gid);
+
+    let mut exiled = mtg_core::ObjectState::new_card("test-exile-secret", mtg_core::PlayerId(1));
+    exiled.face_down = true;
+    exiled.face_down_viewer = Some(mtg_core::PlayerId(1));
+    let exiled_gid = game.gen_group_id();
+    game.exile
+        .insert(exiled, Qty::ONE, mtg_core::PilePin::Unpinned, exiled_gid);
+
+    game.player_control = vec![None, Some(0), None];
+
+    let controller_view = game.seat_view(0);
+    let perm_view = controller_view
+        .battlefield
+        .iter()
+        .find(|g| g.id == perm_gid)
+        .expect("face-down permanent in view");
+    assert_eq!(
+        perm_view.state.kind,
+        Some(mtg_core::ObjectKind::Card("test-morph".to_string())),
+        "controlling player must see controlled player's face-down permanent"
+    );
+
+    let exiled_view = controller_view
+        .exile
+        .iter()
+        .find(|g| g.id == exiled_gid)
+        .expect("face-down exiled card in view");
+    assert_eq!(
+        exiled_view.state.kind,
+        Some(mtg_core::ObjectKind::Card("test-exile-secret".to_string())),
+        "controlling player must see face-down exiled cards the controlled player can look at"
+    );
+
+    let third_view = game.seat_view(2);
+    assert_eq!(
+        third_view
+            .battlefield
+            .iter()
+            .find(|g| g.id == perm_gid)
+            .unwrap()
+            .state
+            .kind,
+        None,
+        "non-controlling seat must not see seat 2's face-down permanent"
+    );
+    assert_eq!(
+        third_view
+            .exile
+            .iter()
+            .find(|g| g.id == exiled_gid)
+            .unwrap()
+            .state
+            .kind,
+        None,
+        "non-controlling seat must not see seat 2's face-down exiled card"
+    );
+}
