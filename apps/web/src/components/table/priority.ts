@@ -69,6 +69,7 @@ export interface PriorityContext {
   activePlayer: number;
   stack: readonly { state: { controller: number } }[];
   stackJustResolved: boolean;
+  players?: readonly { controlledBy: number | null }[];
 }
 
 const OWN_TURN_STOPS: readonly Step[] = [
@@ -92,7 +93,8 @@ export function shouldAutoPass(
   if (request?.kind !== 'priority') {
     return false;
   }
-  if (fullControl[request.seat] === true) {
+  const decider = context.players?.[request.seat]?.controlledBy ?? request.seat;
+  if (fullControl[request.seat] === true || fullControl[decider] === true) {
     return false;
   }
   if (!priorityHasActions(request)) {
