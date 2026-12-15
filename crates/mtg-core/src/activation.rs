@@ -522,7 +522,7 @@ impl Game {
                         }
                     }
                     ManaProduction::Circled => {
-                        let options = self.circled_colors(act.group_id);
+                        let options = self.circled_colors(paid.source_now);
                         self.apply_color_mana_choice(
                             seat,
                             options,
@@ -535,7 +535,7 @@ impl Game {
                     }
                     ManaProduction::CouldProduce { filter, any_type } => {
                         let options =
-                            self.mana_types_could_produce(seat, act.group_id, filter, *any_type);
+                            self.mana_types_could_produce(seat, paid.source_now, filter, *any_type);
                         self.apply_color_mana_choice(
                             seat,
                             options,

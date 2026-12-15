@@ -61,6 +61,7 @@ pub mod mutate;
 pub mod object;
 pub mod outside_game;
 pub mod party;
+pub mod pile_check;
 pub mod piles;
 pub mod player_abilities;
 pub mod player_counters;
@@ -82,6 +83,7 @@ pub mod qty {
 }
 pub mod batch;
 pub mod loops;
+pub mod references;
 pub mod replacement;
 pub mod replay;
 pub mod resolution;

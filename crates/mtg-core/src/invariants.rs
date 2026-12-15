@@ -64,6 +64,11 @@ pub enum InvariantError {
     CommanderDesignation(String),
     #[error("a player who left the game still has objects: {0}")]
     LeftPlayerHoldsObjects(String),
+    #[error("{kind:?} reference names the pile {id}, which can merge away")]
+    UnheldReference {
+        kind: crate::references::ReferenceKind,
+        id: GroupId,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -541,12 +546,22 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
     check_player_counts_not_negative(game)?;
     check_commander_designations(game, &all)?;
     check_left_players_hold_nothing(game, &all)?;
+    check_references_are_pinned(game)?;
     if let Some(req) = &game.pending_request {
         check_decision_request_has_legal_answer(game, req)?;
     }
     check_full_view_agrees(game)?;
     for seat in 0..game.players.len() {
         check_seat_view_agrees(game, seat)?;
+    }
+    Ok(())
+}
+
+fn check_references_are_pinned(game: &Game) -> Result<(), InvariantError> {
+    for (kind, id) in game.held_references() {
+        if game.battlefield.find(id).is_some_and(|group| !group.pinned) {
+            return Err(InvariantError::UnheldReference { kind, id });
+        }
     }
     Ok(())
 }
@@ -5241,6 +5256,39 @@ mod tests {
             matches!(res, Err(InvariantError::DanglingAttachment { .. })),
             "should detect dangling attachment: {res:?}"
         );
+    }
+
+    #[test]
+    fn test_invariants_detect_unheld_reference() {
+        let mut game = make_test_game();
+        let creator = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(0)),
+            Qty::ONE,
+            crate::PilePin::Unpinned,
+            creator,
+        );
+        let token = game.gen_group_id();
+        let mut state = ObjectState::new_card("test-land", PlayerId(0));
+        state.put_with = Some(creator);
+        game.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, token);
+
+        let res = check_game_invariants(&game);
+        assert!(
+            matches!(
+                res,
+                Err(InvariantError::UnheldReference {
+                    kind: crate::references::ReferenceKind::Creator,
+                    ..
+                })
+            ),
+            "should detect a creator that can merge away: {res:?}"
+        );
+
+        game.hold_pile(creator);
+        let res = check_game_invariants(&game);
+        assert!(res.is_ok(), "a pinned creator is held: {res:?}");
     }
 
     #[test]
