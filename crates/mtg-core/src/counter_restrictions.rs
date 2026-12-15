@@ -246,8 +246,13 @@ impl Game {
                 };
                 chars
                     .iter_abilities()
-                    .filter(|a| {
-                        matches!(a, Ability::Static(sa) if sa.modifications.iter().any(doubles))
+                    .enumerate()
+                    .filter(|(ab_idx, a)| {
+                        let matched = matches!(a, Ability::Static(sa) if sa.modifications.iter().any(doubles));
+                        if matched {
+                            self.record_static_rule_hit_by_group(g.id, *ab_idx);
+                        }
+                        matched
                     })
                     .count()
             });

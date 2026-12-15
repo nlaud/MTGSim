@@ -16,7 +16,7 @@ impl Game {
             if chars.controller != seat {
                 continue;
             }
-            for ability in chars.iter_abilities() {
+            for (ab_idx, ability) in chars.iter_abilities().enumerate() {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };
@@ -26,10 +26,11 @@ impl Game {
                     continue;
                 }
                 for m in &sa.modifications {
-                    if let ContinuousModification::PlayerKeyword(kw) = m
-                        && !keywords.contains(kw)
-                    {
-                        keywords.push(*kw);
+                    if let ContinuousModification::PlayerKeyword(kw) = m {
+                        if !keywords.contains(kw) {
+                            keywords.push(*kw);
+                        }
+                        self.record_static_rule_hit_by_group(group.id, ab_idx);
                     }
                 }
             }
@@ -61,10 +62,25 @@ impl Game {
     }
 
     pub(crate) fn player_cant_gain_life(&self, seat: usize) -> bool {
-        self.player_limited(seat, |m| match m {
-            ContinuousModification::CantGainLife(scope) => Some(*scope),
-            _ => None,
-        })
+        self.player_limited_with_record(
+            seat,
+            |m| match m {
+                ContinuousModification::CantGainLife(scope) => Some(*scope),
+                _ => None,
+            },
+            true,
+        )
+    }
+
+    pub(crate) fn player_cant_gain_life_raw(&self, seat: usize) -> bool {
+        self.player_limited_with_record(
+            seat,
+            |m| match m {
+                ContinuousModification::CantGainLife(scope) => Some(*scope),
+                _ => None,
+            },
+            false,
+        )
     }
 
     pub(crate) fn draws_allowed(&self, seat: usize) -> usize {
@@ -104,10 +120,25 @@ impl Game {
     }
 
     pub(crate) fn player_cant_lose_life(&self, seat: usize) -> bool {
-        self.player_limited(seat, |m| match m {
-            ContinuousModification::CantLoseLife(scope) => Some(*scope),
-            _ => None,
-        })
+        self.player_limited_with_record(
+            seat,
+            |m| match m {
+                ContinuousModification::CantLoseLife(scope) => Some(*scope),
+                _ => None,
+            },
+            true,
+        )
+    }
+
+    pub(crate) fn player_cant_lose_life_raw(&self, seat: usize) -> bool {
+        self.player_limited_with_record(
+            seat,
+            |m| match m {
+                ContinuousModification::CantLoseLife(scope) => Some(*scope),
+                _ => None,
+            },
+            false,
+        )
     }
 
     pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, event_qty: Qty) {
@@ -129,28 +160,47 @@ impl Game {
         seat: usize,
         limit: impl Fn(&ContinuousModification) -> Option<mtg_ir::continuous::PlayerScope>,
     ) -> bool {
+        self.player_limited_with_record(seat, limit, true)
+    }
+
+    fn player_limited_with_record(
+        &self,
+        seat: usize,
+        limit: impl Fn(&ContinuousModification) -> Option<mtg_ir::continuous::PlayerScope>,
+        record: bool,
+    ) -> bool {
         use mtg_ir::continuous::PlayerScope;
-        self.battlefield.groups.iter().any(|group| {
+        let mut hit = None;
+        let found = self.battlefield.groups.iter().any(|group| {
             self.with_characteristics(group, |chars| {
-                chars.iter_abilities().any(|ability| {
+                chars.iter_abilities().enumerate().any(|(ab_idx, ability)| {
                     let Ability::Static(sa) = ability else {
                         return false;
                     };
-                    sa.modifications
-                        .iter()
-                        .filter_map(&limit)
-                        .any(|scope| match scope {
-                            PlayerScope::Everyone => true,
-                            PlayerScope::You => chars.controller == seat,
-                            PlayerScope::Opponents => chars.controller != seat,
-                        })
-                        && sa
-                            .condition
-                            .as_ref()
-                            .is_none_or(|c| self.eval_condition(c, chars.controller))
+                    let matched =
+                        sa.modifications
+                            .iter()
+                            .filter_map(&limit)
+                            .any(|scope| match scope {
+                                PlayerScope::Everyone => true,
+                                PlayerScope::You => chars.controller == seat,
+                                PlayerScope::Opponents => chars.controller != seat,
+                            })
+                            && sa
+                                .condition
+                                .as_ref()
+                                .is_none_or(|c| self.eval_condition(c, chars.controller));
+                    if matched && record {
+                        hit = Some((group.id, ab_idx));
+                    }
+                    matched
                 })
             })
-        })
+        });
+        if let Some((gid, ab_idx)) = hit {
+            self.record_static_rule_hit_by_group(gid, ab_idx);
+        }
+        found
     }
 
     pub(crate) fn player_untargetable_by(&self, player: usize, source_seat: usize) -> bool {

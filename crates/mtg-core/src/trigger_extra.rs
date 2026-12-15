@@ -15,7 +15,12 @@ impl Game {
         let mut extra = 0;
         for source in &self.battlefield.groups {
             let controller = self.effective_controller(source);
-            for entry in &self.compute_characteristics(source).abilities {
+            for (ab_idx, entry) in self
+                .compute_characteristics(source)
+                .abilities
+                .iter()
+                .enumerate()
+            {
                 let Ability::Static(sa) = &entry.ability else {
                     continue;
                 };
@@ -39,6 +44,7 @@ impl Game {
                     };
                     if copies > 0 && self.trigger_cause_holds(cause, event, source.id, controller) {
                         extra += copies.saturating_mul(entry.copies.max(1) as u32);
+                        self.record_static_rule_hit_by_group(source.id, ab_idx);
                     }
                 }
             }

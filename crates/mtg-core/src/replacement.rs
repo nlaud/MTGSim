@@ -769,6 +769,11 @@ pub fn apply_replacement_to_event(
     rec_id: ReplacementId,
     event: &mut PendingEvent,
 ) {
+    if game.activity.is_some()
+        && let ReplacementId::Static { source, ability } = rec_id
+    {
+        game.record_static_rule_hit_by_group(source, ability);
+    }
     let active = collect_active_replacement_effects(game, None);
     let Some(rec) = active.into_iter().find(|r| r.id == rec_id) else {
         return;

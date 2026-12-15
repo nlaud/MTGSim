@@ -257,7 +257,7 @@ impl Game {
         seat: usize,
         targets: Option<&[TargetChoice]>,
     ) {
-        for ab in &face.abilities {
+        for (ab_idx, ab) in face.abilities.iter().enumerate() {
             let Ability::Static(sa) = ab else {
                 continue;
             };
@@ -269,20 +269,33 @@ impl Game {
             {
                 continue;
             }
+            let mut applied = false;
             for m in &sa.modifications {
                 match m {
                     ContinuousModification::CostIncrease(mc) => {
                         changes.increases = changes.increases.add(mc);
+                        applied = true;
                     }
                     ContinuousModification::CostReduction(mc) => {
                         changes.reductions = changes.reductions.add(mc);
+                        applied = true;
                     }
                     ContinuousModification::CostReductionGeneric(value) => {
-                        changes.reductions.generic +=
-                            self.generic_reduction(value, seat, GroupId(0));
+                        let amt = self.generic_reduction(value, seat, GroupId(0));
+                        changes.reductions.generic += amt;
+                        if amt > 0 {
+                            applied = true;
+                        }
                     }
                     _ => {}
                 }
+            }
+            if applied
+                && self.activity.is_some()
+                && let Some(pending) = self.pending_cast.as_ref()
+                && let Some(group) = self.players[seat].hand.find(pending.spell_group_id)
+            {
+                self.record_static_rule_hit_by_state(&group.state, ab_idx);
             }
         }
     }
@@ -301,7 +314,7 @@ impl Game {
             }
             let ctrl = self.effective_controller(g);
             let copies = g.copies() as u32;
-            for ab in &self.abilities_in_play(g) {
+            for (ab_idx, ab) in self.abilities_in_play(g).iter().enumerate() {
                 let Ability::Static(sa) = ab else {
                     continue;
                 };
@@ -326,13 +339,16 @@ impl Game {
                 if !applies {
                     continue;
                 }
+                let mut applied = false;
                 for m in &sa.modifications {
                     match m {
                         ContinuousModification::CostIncrease(mc) => {
                             changes.increases = changes.increases.add(&mc.times(copies));
+                            applied = true;
                         }
                         ContinuousModification::CostReduction(mc) if ctrl == seat => {
                             changes.reductions = changes.reductions.add(&mc.times(copies));
+                            applied = true;
                         }
                         ContinuousModification::CostReductionGeneric(value) if ctrl == seat => {
                             let each = self.generic_reduction(value, ctrl, g.id);
@@ -340,9 +356,15 @@ impl Game {
                                 .reductions
                                 .generic
                                 .saturating_add(each.saturating_mul(copies));
+                            if each > 0 {
+                                applied = true;
+                            }
                         }
                         _ => {}
                     }
+                }
+                if applied && self.activity.is_some() {
+                    self.record_static_rule_hit_by_group(g.id, ab_idx);
                 }
             }
         }
@@ -1550,6 +1572,22 @@ impl Game {
                 .split_off_in_place(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
+            if self.activity.is_some() {
+                let ab_idx = self.abilities_in_play(&split).iter().position(|ab| {
+                    matches!(
+                        ab,
+                        Ability::Activated {
+                            is_mana_ability: true,
+                            costs,
+                            effects,
+                            ..
+                        } if costs.as_slice() == [Cost::Tap] && effects.len() == 1
+                    )
+                });
+                if let Some(ab_idx) = ab_idx {
+                    self.record_mana_activation(&split.state, ab_idx, true);
+                }
+            }
             let targeted_land = if targeted.contains(&TargetChoice::Object(tap.group)) {
                 crate::zone::PilePin::Pinned
             } else {
@@ -2537,7 +2575,9 @@ impl Game {
             DecisionError::InvalidDecision("This cast cannot be undone".to_string())
         })?;
         let log = std::mem::take(&mut self.decision_log);
+        let activity = self.activity.take();
         *self = *checkpoint;
+        self.activity = activity;
         self.decision_log = log;
         self.pending_activation = None;
         self.activation_sacrifice = None;

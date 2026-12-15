@@ -4,6 +4,7 @@ mod ability_piles;
 pub mod ability_text;
 pub mod actions;
 pub mod activation;
+pub mod activity;
 pub mod attachments;
 pub mod attractions;
 pub mod aura_attach;
@@ -102,6 +103,10 @@ pub mod zone_abilities;
 pub mod zone_activation;
 mod zone_continuity;
 
+pub use activity::{
+    AbilityCounts, AbilityKey, ActivityRecorder, ActivityReport, ActivityReportEntry,
+    ActivitySummary, RecordedAbilityKind, format_activity_summary,
+};
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{
     AttackDeclaration, AttackTarget, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
