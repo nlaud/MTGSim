@@ -9,6 +9,9 @@ card "Test Counter" {1}{U} Instant: Counter target spell.
 card "Test Sleuth" {1}{U} Creature - Human Rogue 1/2: Whenever you commit a crime, you gain 2 life.
 card "Test Report" {U} Sorcery: You gain life equal to the number of crimes you've committed this turn.
 card "Test Dusk" {U} Creature - Human 1/1: At the beginning of your end step, if you committed a crime this turn, you gain 3 life.
+card "Test Lookout" {1}{R} Creature - Human Rogue 1/4: This creature gets +3/+1 as long as you've committed a crime this turn.
+card "Test Tinter" {1}{U} Creature - Faerie 1/1: {U}, {T}: Target permanent becomes blue until end of turn.
+card "Test Blade" {1} Artifact - Equipment: Equipped creature has "{1}, {T}: This creature deals 4 damage to any target."\nEquip {1}
 
 test "targeting an opponent or their creature commits a crime, targeting your own does not"
     given seat 1 battlefield: Test Island x1, Test Mountain x2, Test Sleuth x1
@@ -52,3 +55,25 @@ test "targeting a spell an opponent controls commits a crime"
     when seat 1 casts Test Counter targeting seat 2 "Test Bolt"
     and all pass
     then seat 1 life is 12
+
+test "an activated ability that targets a permanent an opponent controls commits a crime"
+    given seat 1 battlefield: Test Lookout x1, Test Tinter x1, Test Island x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    then Test Lookout is 1/4
+    when seat 1 activates Test Tinter ability 0 targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    then Test Lookout is 4/5
+
+test "an ability that equipment grants, targeting an opponent, commits a crime"
+    given seat 1 battlefield: Test Lookout x1, Test Blade x1, Test Bear x1, Test Mountain x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Lookout is 1/4
+    when seat 1 activates Test Bear targeting seat 2
+    and seat 1 pays automatically
+    then Test Lookout is 4/5
+    when all pass
+    then seat 2 life is 16

@@ -1065,8 +1065,7 @@ impl Game {
     pub fn player_facts(&self) -> crate::layers::PlayerFacts<'_> {
         crate::layers::PlayerFacts {
             life: self.life_totals(),
-            monarch: self.monarch,
-            initiative: self.initiative,
+            stats: Box::new(|stat, seat| self.plain_player_stat(stat, seat)),
             attacked_this_turn: &self.attacked_this_turn,
         }
     }
