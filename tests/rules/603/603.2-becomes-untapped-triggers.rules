@@ -1,0 +1,104 @@
+rule 603.2
+rule 502.3
+rule 107.6
+title A permanent that becomes untapped triggers its abilities once for each object, wherever it untaps
+
+card "Test Rested Elf" {1}{G} Creature - Elf 1/1: Whenever this creature becomes untapped, you gain 1 life.
+card "Test Watcher" {1}{W} Enchantment: Whenever a creature you control becomes untapped, you gain 1 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wake" {0} Instant: Untap target creature.
+card "Test Rally" {0} Sorcery: Untap all creatures you control.
+card "Test Lasting Waker" {1}{W} Creature - Human 1/1: {Q}: You gain 2 life.\nWhenever this creature becomes untapped, you gain 1 life.
+
+test "the untap step triggers the ability, which resolves in the upkeep"
+    given seat 1 battlefield: Test Rested Elf tapped x1
+    given turn 3 untap, seat 1
+    when all pass
+    then Test Rested Elf is untapped
+    and seat 1 life is 21
+    and the stack is empty
+
+test "the untap step triggers once for each permanent of a pile"
+    given seat 1 battlefield: Test Rested Elf tapped x3
+    given turn 3 untap, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 23
+
+test "the untap step triggers only for the tapped permanents that join a pile of untapped ones"
+    given seat 1 battlefield: Test Rested Elf x1, Test Rested Elf tapped x2
+    given turn 3 untap, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 22
+    and seat 1 has 1 pile of Test Rested Elf
+
+test "the untap step does not trigger for an untapped permanent"
+    given seat 1 battlefield: Test Rested Elf x2
+    given turn 3 untap, seat 1
+    when all pass
+    then the stack is empty
+    and seat 1 life is 20
+
+test "an untap spell that targets one object of a pile triggers once"
+    given seat 1 battlefield: Test Rested Elf tapped x3
+    and seat 1 hand: Test Wake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wake targeting seat 1 "Test Rested Elf"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 1 has 2 piles of Test Rested Elf
+
+test "untapping every object of a pile triggers once for each"
+    given seat 1 battlefield: Test Rested Elf tapped x3
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rally
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    and seat 1 has 1 pile of Test Rested Elf
+
+test "an untap spell does not trigger for a permanent that is already untapped"
+    given seat 1 battlefield: Test Rested Elf x1
+    and seat 1 hand: Test Wake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wake targeting seat 1 "Test Rested Elf"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty
+
+test "untapping all only triggers for the tapped permanents of a mixed pair"
+    given seat 1 battlefield: Test Rested Elf tapped x2, Test Rested Elf x1
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rally
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 22
+
+test "an ability of another permanent triggers for each creature that untaps"
+    given seat 1 battlefield: Test Watcher x1, Test Bear tapped x3
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rally
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "the untap symbol as a cost triggers the ability"
+    given seat 1 battlefield: Test Lasting Waker tapped
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lasting Waker
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    and Test Lasting Waker is untapped
