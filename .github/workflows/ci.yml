@@ -163,6 +163,7 @@ jobs:
       - run: cargo xtask card-smoke --seed 42
       - run: cargo xtask card-smoke --seed 7
       - run: cargo xtask ir-snapshot
+      - run: cargo xtask ir-lint --baseline snapshots/ir_lint_baseline.txt
       - run: cargo nextest run -p mtg-cards --profile ci --run-ignored only
 
   bench:

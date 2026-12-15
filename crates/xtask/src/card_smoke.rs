@@ -1,4 +1,5 @@
 use mtg_cards::{CardDatabase, SupportStatus, is_ignored_layout};
+use mtg_core::pile_check::{PileCheck, PileMismatch, check_step};
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId,
     InvariantError, InvariantsChecker, ObjectState, PlayerId, Qty, Rng, SimpleCatalog,
@@ -38,7 +39,27 @@ pub enum SmokeFailure {
         step: usize,
         request: String,
     },
+    PileDifference {
+        step: usize,
+        decision: String,
+        mismatch: PileMismatch,
+    },
     SetupError(String),
+}
+
+#[derive(Debug, Default)]
+pub struct PileStats {
+    pub compared: usize,
+    pub skipped: BTreeMap<&'static str, usize>,
+}
+
+impl PileStats {
+    fn absorb(&mut self, other: PileStats) {
+        self.compared += other.compared;
+        for (reason, count) in other.skipped {
+            *self.skipped.entry(reason).or_default() += count;
+        }
+    }
 }
 
 impl SmokeFailure {
@@ -77,6 +98,9 @@ impl SmokeFailure {
                 InvariantError::LeftPlayerHoldsObjects(_) => {
                     "Invariant: LeftPlayerHoldsObjects".into()
                 }
+                InvariantError::UnheldReference { kind, .. } => {
+                    format!("Invariant: UnheldReference {kind:?}")
+                }
                 InvariantError::ViewDisagreement(msg) => {
                     if msg.contains("summoning sick") {
                         "Invariant: ViewDisagreement (Haste creature shown as summoning sick)"
@@ -94,6 +118,9 @@ impl SmokeFailure {
                 format!("InvalidDecision: {error}")
             }
             SmokeFailure::NoLegalDecision { .. } => "NoLegalDecision".into(),
+            SmokeFailure::PileDifference { mismatch, .. } => {
+                format!("PileDifference: {}", mismatch.section)
+            }
             SmokeFailure::SetupError(e) => format!("SetupError: {e}"),
         }
     }
@@ -105,6 +132,7 @@ impl SmokeFailure {
             SmokeFailure::EffectMismatch { step, .. } => *step,
             SmokeFailure::InvalidDecision { step, .. } => *step,
             SmokeFailure::NoLegalDecision { step, .. } => *step,
+            SmokeFailure::PileDifference { step, .. } => *step,
             SmokeFailure::SetupError(_) => 0,
         }
     }
@@ -137,6 +165,15 @@ impl SmokeFailure {
             }
             SmokeFailure::NoLegalDecision { step, request } => {
                 format!("No legal decision at step {step} for request: {request}")
+            }
+            SmokeFailure::PileDifference {
+                step,
+                decision,
+                mismatch,
+            } => {
+                format!(
+                    "Piles behave differently from single objects at step {step} after {decision}: {mismatch}"
+                )
             }
             SmokeFailure::SetupError(e) => {
                 format!("Setup error: {e}")
@@ -291,8 +328,12 @@ pub fn run_smoke_test_for_card_def_with_activity(
     card_def: &CardDef,
     seed: u64,
     steps: usize,
+    pile_check_every: usize,
     record_activity: bool,
-) -> (Result<(), SmokeFailure>, Option<mtg_core::ActivityRecorder>) {
+) -> (
+    Result<PileStats, SmokeFailure>,
+    Option<mtg_core::ActivityRecorder>,
+) {
     let mut catalog = make_base_catalog();
     catalog.add(card_def.clone());
     let catalog = Arc::new(catalog);
@@ -334,6 +375,7 @@ pub fn run_smoke_test_for_card_def_with_activity(
             );
         }
     };
+    game.verify_effects = true;
 
     loop {
         let adv_res = catch_unwind(AssertUnwindSafe(|| game.advance()));
@@ -492,7 +534,7 @@ pub fn run_smoke_test_for_card_def_with_activity(
             .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bf_gid);
     }
 
-    let res = run_smoke_steps(&mut game, card_def, seed, steps);
+    let res = run_smoke_steps(&mut game, card_def, seed, steps, pile_check_every);
     let rec = game.take_activity_recorder().map(|mut r| {
         r.register_card_def(card_def);
         r
@@ -505,7 +547,8 @@ fn run_smoke_steps(
     card_def: &CardDef,
     seed: u64,
     steps: usize,
-) -> Result<(), SmokeFailure> {
+    pile_check_every: usize,
+) -> Result<PileStats, SmokeFailure> {
     settle_injected_board(game)?;
 
     let mut checker = InvariantsChecker::new();
@@ -527,6 +570,7 @@ fn run_smoke_steps(
     }
 
     let mut rng = Rng::seed_from_u64(seed);
+    let mut pile_stats = PileStats::default();
 
     for step_idx in 0..steps {
         let adv_res = catch_unwind(AssertUnwindSafe(|| game.advance()));
@@ -568,6 +612,8 @@ fn run_smoke_steps(
             );
         }
 
+        let before =
+            (pile_check_every > 0 && step_idx % pile_check_every == 0).then(|| game.clone());
         let decision_clone = decision.clone();
         match catch_unwind(AssertUnwindSafe(|| game.submit(decision_clone))) {
             Ok(Ok(())) => {}
@@ -633,9 +679,30 @@ BF {:?}",
                 error: e,
             });
         }
+
+        let Some(before) = before else {
+            continue;
+        };
+        match catch_unwind(AssertUnwindSafe(|| check_step(&before, &decision, game))) {
+            Ok(PileCheck::Matched) => pile_stats.compared += 1,
+            Ok(PileCheck::Skipped(reason)) => *pile_stats.skipped.entry(reason).or_default() += 1,
+            Ok(PileCheck::Mismatch(mismatch)) => {
+                return Err(SmokeFailure::PileDifference {
+                    step: step_idx,
+                    decision: format!("{decision:?}"),
+                    mismatch,
+                });
+            }
+            Err(p) => {
+                return Err(SmokeFailure::Panic {
+                    step: step_idx,
+                    message: downcast_panic(p),
+                });
+            }
+        }
     }
 
-    Ok(())
+    Ok(pile_stats)
 }
 
 fn card_seed(base: u64, name: &str) -> u64 {
@@ -658,15 +725,28 @@ struct CardFailure {
     detail: String,
 }
 
+pub struct SmokeOptions<'a> {
+    pub limit: Option<usize>,
+    pub card_name: Option<&'a str>,
+    pub seed: u64,
+    pub steps: usize,
+    pub activity_report_path: Option<&'a Path>,
+    pub pile_check_every: usize,
+}
+
 pub fn run_card_smoke(
     repo_root: &Path,
     db_path: Option<&Path>,
-    limit: Option<usize>,
-    card_name: Option<&str>,
-    seed: u64,
-    steps: usize,
-    activity_report_path: Option<&Path>,
+    options: SmokeOptions<'_>,
 ) -> anyhow::Result<()> {
+    let SmokeOptions {
+        limit,
+        card_name,
+        seed,
+        steps,
+        activity_report_path,
+        pile_check_every,
+    } = options;
     let resolved_db = match db_path {
         Some(p) => p.to_path_buf(),
         None => repo_root.join(".cache/cards.sqlite"),
@@ -777,7 +857,7 @@ pub fn run_card_smoke(
     let record_activity = activity_report_path.is_some();
     let next_index = AtomicUsize::new(0);
     let cards_ref = Arc::new(supported_cards);
-    let results: Mutex<Vec<(String, Result<(), SmokeFailure>)>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<(String, Result<PileStats, SmokeFailure>)>> = Mutex::new(Vec::new());
     let merged_activity: Mutex<mtg_core::ActivityRecorder> =
         Mutex::new(mtg_core::ActivityRecorder::default());
 
@@ -796,6 +876,7 @@ pub fn run_card_smoke(
                         card,
                         card_seed,
                         steps,
+                        pile_check_every,
                         record_activity,
                     );
                     if let (Some(local), Some(act)) = (local_activity.as_mut(), card_act.as_ref()) {
@@ -813,11 +894,15 @@ pub fn run_card_smoke(
 
     let final_results = results.into_inner().unwrap();
     let mut passed_count = 0;
+    let mut pile_stats = PileStats::default();
     let mut failure_groups: BTreeMap<String, Vec<CardFailure>> = BTreeMap::new();
 
     for (card_name, res) in final_results {
         match res {
-            Ok(()) => passed_count += 1,
+            Ok(stats) => {
+                passed_count += 1;
+                pile_stats.absorb(stats);
+            }
             Err(fail) => {
                 let kind = fail.kind();
                 let step = fail.step();
@@ -838,6 +923,13 @@ pub fn run_card_smoke(
         "Failed:          {}",
         total_cards.saturating_sub(passed_count)
     );
+    println!(
+        "Pile check:      {} steps compared against split piles",
+        pile_stats.compared
+    );
+    for (reason, count) in &pile_stats.skipped {
+        println!("  skipped {count}: {reason}");
+    }
 
     if let Some(path) = activity_report_path {
         let resolved_path = if path.is_relative() {
@@ -865,10 +957,11 @@ pub fn run_card_smoke(
             if let Some(first) = cards.first() {
                 println!("  Sample failure detail: {}", first.detail);
                 println!(
-                    "  Repro: cargo xtask card-smoke --card \"{}\" --seed {} --steps {}",
+                    "  Repro: cargo xtask card-smoke --card \"{}\" --seed {} --steps {} --pile-check-every {}",
                     first.card_name,
                     seed,
-                    steps.max(first.step + 1)
+                    steps.max(first.step + 1),
+                    pile_check_every
                 );
             }
         }
@@ -887,8 +980,9 @@ mod tests {
         card_def: &CardDef,
         seed: u64,
         steps: usize,
-    ) -> Result<(), SmokeFailure> {
-        run_smoke_test_for_card_def_with_activity(card_def, seed, steps, false).0
+        pile_check_every: usize,
+    ) -> Result<PileStats, SmokeFailure> {
+        run_smoke_test_for_card_def_with_activity(card_def, seed, steps, pile_check_every, false).0
     }
 
     #[test]
@@ -905,7 +999,7 @@ mod tests {
         )
         .expect("parse Test Forest Bear");
         let bear_def = CardDef::from_face("test-forest-bear", bear_face);
-        let res = run_smoke_test_for_card_def(&bear_def, 42, 20);
+        let res = run_smoke_test_for_card_def(&bear_def, 42, 20, 1);
         assert!(res.is_ok(), "Test Forest Bear failed: {res:?}");
 
         mtg_text::registry::register_type_line("Artifact - Equipment");
@@ -921,7 +1015,7 @@ mod tests {
         )
         .expect("parse Test Wooden Sword");
         let equip_def = CardDef::from_face("test-wooden-sword", equip_face);
-        let res = run_smoke_test_for_card_def(&equip_def, 43, 20);
+        let res = run_smoke_test_for_card_def(&equip_def, 43, 20, 1);
         assert!(res.is_ok(), "Test Wooden Sword failed: {res:?}");
 
         mtg_text::registry::register_type_line("Enchantment - Aura");
@@ -937,7 +1031,7 @@ mod tests {
         )
         .expect("parse Test Holy Shield");
         let aura_def = CardDef::from_face("test-holy-shield", aura_face);
-        let res = run_smoke_test_for_card_def(&aura_def, 44, 20);
+        let res = run_smoke_test_for_card_def(&aura_def, 44, 20, 1);
         assert!(res.is_ok(), "Test Holy Shield failed: {res:?}");
 
         let instant_face = mtg_text::parse_card(
@@ -952,7 +1046,7 @@ mod tests {
         )
         .expect("parse Test Giant Pump");
         let instant_def = CardDef::from_face("test-giant-pump", instant_face);
-        let res = run_smoke_test_for_card_def(&instant_def, 45, 20);
+        let res = run_smoke_test_for_card_def(&instant_def, 45, 20, 1);
         assert!(res.is_ok(), "Test Giant Pump failed: {res:?}");
 
         mtg_text::registry::register_type_line("Creature - Griffin");
@@ -968,7 +1062,7 @@ mod tests {
         )
         .expect("parse Test Sky Griffin");
         let griffin_def = CardDef::from_face("test-sky-griffin", griffin_face);
-        let res = run_smoke_test_for_card_def(&griffin_def, 46, 20);
+        let res = run_smoke_test_for_card_def(&griffin_def, 46, 20, 1);
         assert!(res.is_ok(), "Test Sky Griffin failed: {res:?}");
     }
 
@@ -988,7 +1082,7 @@ mod tests {
         .expect("parse bear");
         let bear_def = CardDef::from_face("test-activity-bear", bear_face);
 
-        let (res, rec) = run_smoke_test_for_card_def_with_activity(&bear_def, 42, 20, true);
+        let (res, rec) = run_smoke_test_for_card_def_with_activity(&bear_def, 42, 20, 0, true);
         assert!(res.is_ok(), "smoke failed: {res:?}");
         let rec = rec.expect("activity recorder");
         let report = rec.report();

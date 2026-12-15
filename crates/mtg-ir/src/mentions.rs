@@ -9,6 +9,10 @@ pub struct Variant {
 }
 
 impl Variant {
+    pub fn name(self) -> &'static str {
+        self.name
+    }
+
     pub fn of<T: Serialize>(value: &T) -> Self {
         let mut first = None;
         walk(value, &mut |variant| {

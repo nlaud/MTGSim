@@ -7,7 +7,7 @@ use crate::filter::Filter;
 use crate::mana::Color;
 use crate::mana_production::{ManaProduction, ManaRestriction};
 use crate::mode::{Mode, Modes};
-use crate::obj_ref::{PlayerRef, Value};
+use crate::obj_ref::{ObjRef, PlayerRef, Value};
 use crate::player_stat::PlayerStat;
 use crate::replacement::{
     AsEntersChoice, DamageModification, EnterCharacteristicOption, LifeGainModification,
@@ -164,6 +164,8 @@ pub trait VisitMut: Sized {
         visit_die_result_row_mut(self, node);
     }
 
+    fn visit_obj_ref(&mut self, _node: &mut ObjRef) {}
+
     fn visit_color(&mut self, _node: &mut Color) {}
 
     fn visit_subtype(&mut self, _node: &mut String) {}
@@ -262,10 +264,11 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             v.visit_value(amount);
         }
         Effect::DealDamageFrom {
-            source: _,
+            source,
             target,
             amount,
         } => {
+            v.visit_obj_ref(source);
             v.visit_affected(target);
             v.visit_value(amount);
         }
@@ -312,10 +315,20 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::Attach { target }
         | Effect::PutInLibrary { target, .. }
         | Effect::PreventAllDamageFrom { target, .. }
-        | Effect::AttachEntering { object: _, target }
         | Effect::AttachCreatedToken { target }
         | Effect::Retarget { target, .. } => {
             v.visit_target_spec(target);
+        }
+        Effect::AttachEntering { object, target } => {
+            v.visit_obj_ref(object);
+            v.visit_target_spec(target);
+        }
+        Effect::MoveAllCounters { from, to } => {
+            v.visit_obj_ref(from);
+            v.visit_affected(to);
+        }
+        Effect::MayCastExiled { object } | Effect::CastExiled { object, .. } => {
+            v.visit_obj_ref(object);
         }
         Effect::Destroy { target }
         | Effect::Exile { target, .. }
@@ -341,10 +354,6 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::RevealFaceDown { target, .. }
         | Effect::ReturnToHand { target }
         | Effect::PutOnTopOfLibrary { target }
-        | Effect::MoveAllCounters {
-            from: _,
-            to: target,
-        }
         | Effect::ContinuousMod {
             affected: target, ..
         } => {
@@ -601,7 +610,6 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::Venture
         | Effect::VentureInto { .. }
         | Effect::ReturnExiledWith { .. }
-        | Effect::MayCastExiled { .. }
         | Effect::TurnStructure { .. }
         | Effect::MayCastResult { .. }
         | Effect::ChooseColor
@@ -611,7 +619,6 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::RerollStoredDice { .. }
         | Effect::CastNotedCopy { .. }
         | Effect::CastCopyByName { .. }
-        | Effect::CastExiled { .. }
         | Effect::Meld { .. }
         | Effect::BecomeSolved
         | Effect::BecomeDayNight { .. }
@@ -629,7 +636,7 @@ pub fn visit_affected_mut<V: VisitMut>(v: &mut V, node: &mut Affected) {
         Affected::Target(spec) => v.visit_target_spec(spec),
         Affected::Filtered(filter) => v.visit_filter(filter),
         Affected::Players(player) => v.visit_player_ref(player),
-        Affected::Ref(_) => {}
+        Affected::Ref(obj) => v.visit_obj_ref(obj),
     }
 }
 
@@ -828,6 +835,7 @@ pub fn visit_cost_mut<V: VisitMut>(v: &mut V, node: &mut Cost) {
         | Cost::DiscardCard(val)
         | Cost::PayPlayerCounters { count: val, .. } => v.visit_value(val),
         Cost::MayExileFromGraveyard { filter, .. } => v.visit_filter(filter),
+        Cost::ManaCostOf(obj) => v.visit_obj_ref(obj),
         Cost::Mana(_)
         | Cost::Tap
         | Cost::SacrificeSelf
@@ -841,7 +849,6 @@ pub fn visit_cost_mut<V: VisitMut>(v: &mut V, node: &mut Cost) {
         | Cost::Station
         | Cost::Mutate(_)
         | Cost::Untap
-        | Cost::ManaCostOf(_)
         | Cost::ExileSelfFromGraveyard
         | Cost::SacrificeGranter => {}
     }
@@ -868,8 +875,8 @@ pub fn visit_condition_mut<V: VisitMut>(v: &mut V, node: &mut Condition) {
                 v.visit_condition(c);
             }
         }
+        Condition::HasCounter { target, .. } => v.visit_obj_ref(target),
         Condition::YourTurn
-        | Condition::HasCounter { .. }
         | Condition::WasKicked
         | Condition::AttackedThisTurn
         | Condition::HadToAttack
@@ -1004,18 +1011,25 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
     }
 }
 
-pub fn visit_player_filter_mut<V: VisitMut>(_v: &mut V, _node: &mut PlayerFilter) {}
+pub fn visit_player_filter_mut<V: VisitMut>(v: &mut V, node: &mut PlayerFilter) {
+    match node {
+        PlayerFilter::ControllerOf(obj) => v.visit_obj_ref(obj),
+        PlayerFilter::You
+        | PlayerFilter::Opponent
+        | PlayerFilter::Any
+        | PlayerFilter::Defending
+        | PlayerFilter::Triggering => {}
+    }
+}
 
 pub fn visit_player_ref_mut<V: VisitMut>(v: &mut V, node: &mut PlayerRef) {
     match node {
         PlayerRef::Target(spec) => v.visit_target_spec(spec),
         PlayerRef::Each(filter) => v.visit_filter(filter),
-        PlayerRef::You
-        | PlayerRef::Controller(_)
-        | PlayerRef::Owner(_)
-        | PlayerRef::TriggeringPlayer
-        | PlayerRef::DefendingPlayer(_)
-        | PlayerRef::Chosen => {}
+        PlayerRef::Controller(obj) | PlayerRef::Owner(obj) | PlayerRef::DefendingPlayer(obj) => {
+            v.visit_obj_ref(obj)
+        }
+        PlayerRef::You | PlayerRef::TriggeringPlayer | PlayerRef::Chosen => {}
     }
 }
 
@@ -1035,11 +1049,10 @@ pub fn visit_value_mut<V: VisitMut>(v: &mut V, node: &mut Value) {
             v.visit_player_stat(stat);
             v.visit_player_ref(player);
         }
+        Value::Property { of: obj, .. } | Value::Count(obj) => v.visit_obj_ref(obj),
         Value::Fixed(_)
         | Value::X
         | Value::EventAmount
-        | Value::Property { .. }
-        | Value::Count(_)
         | Value::OtherSpellsCastThisTurn
         | Value::CreaturesAttackedThisTurn
         | Value::ChosenAmount

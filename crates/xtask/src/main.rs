@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 mod card_smoke;
 mod cards_update;
 mod content_check;
+mod ir_lint;
 mod ir_snapshot;
 mod oracle_text_check;
 mod parse_audit;
@@ -156,6 +157,10 @@ enum Commands {
             default_missing_value = "target/card-smoke-activity.json"
         )]
         activity_report: Option<PathBuf>,
+        /// Compare every Nth step with the same step played with every pile split into single
+        /// objects (0 turns the comparison off)
+        #[arg(long, default_value_t = 4)]
+        pile_check_every: usize,
     },
 
     /// Runs a scenario file in which `realcard "Name"` lines load real cards from the local card
@@ -171,6 +176,25 @@ enum Commands {
         /// Print the parsed abilities of each real card
         #[arg(long)]
         ir: bool,
+    },
+
+    /// Lints the IR of every supported card for references and abilities the engine cannot honor
+    IrLint {
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// Fail only on oracle id and lint pairs that this baseline file does not list
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+
+        /// Rewrite the baseline file from the current findings instead of comparing
+        #[arg(long, requires = "baseline")]
+        update_baseline: bool,
+
+        /// Print the count of each lint kind and no individual finding
+        #[arg(long)]
+        summary: bool,
     },
 
     /// Verifies or updates the committed IR snapshot of all supported cards
@@ -248,19 +272,37 @@ fn main() -> anyhow::Result<()> {
             seed,
             steps,
             activity_report,
+            pile_check_every,
         } => {
             card_smoke::run_card_smoke(
                 &repo_root(),
                 db.as_deref(),
-                limit,
-                card.as_deref(),
-                seed,
-                steps,
-                activity_report.as_deref(),
+                card_smoke::SmokeOptions {
+                    limit,
+                    card_name: card.as_deref(),
+                    seed,
+                    steps,
+                    activity_report_path: activity_report.as_deref(),
+                    pile_check_every,
+                },
             )?;
         }
         Commands::RealScenario { path, db, ir } => {
             real_scenario::run_real_scenario(&repo_root(), &path, db.as_deref(), ir)?;
+        }
+        Commands::IrLint {
+            db,
+            baseline,
+            update_baseline,
+            summary,
+        } => {
+            ir_lint::run_ir_lint(
+                &repo_root(),
+                db.as_deref(),
+                baseline.as_deref(),
+                update_baseline,
+                summary,
+            )?;
         }
         Commands::IrSnapshot { update, db } => {
             ir_snapshot::run_ir_snapshot(&repo_root(), db.as_deref(), update)?;

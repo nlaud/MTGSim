@@ -357,6 +357,7 @@ pub struct Game {
     pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
     pub pending_trigger: Option<crate::triggers::PendingTrigger>,
     pub continuous_effects: Vec<ContinuousEffectRecord>,
+    pub verify_effects: bool,
     pub effect_mismatches: Vec<String>,
     pub turn_plan: crate::turn_extra::TurnPlan,
     pub top_was_revealed: Vec<bool>,
@@ -515,6 +516,7 @@ impl Clone for Game {
             pending_triggers: self.pending_triggers.clone(),
             pending_trigger: self.pending_trigger.clone(),
             continuous_effects: self.continuous_effects.clone(),
+            verify_effects: self.verify_effects,
             effect_mismatches: self.effect_mismatches.clone(),
             turn_plan: self.turn_plan.clone(),
             top_was_revealed: self.top_was_revealed.clone(),
@@ -763,6 +765,7 @@ impl Game {
             pending_triggers: Vec::new(),
             pending_trigger: None,
             continuous_effects: Vec::new(),
+            verify_effects: false,
             effect_mismatches: Vec::new(),
             turn_plan: Default::default(),
             top_was_revealed: Vec::new(),
@@ -1418,6 +1421,19 @@ impl Game {
 
     pub fn is_over(&self) -> bool {
         matches!(self.stage, GameStage::Over(_))
+    }
+
+    pub fn keep_piles_apart(&mut self) {
+        self.battlefield.keep_apart = true;
+        self.exile.keep_apart = true;
+        self.command.keep_apart = true;
+        self.outside_game.keep_apart = true;
+        self.stack.keep_apart = true;
+        for player in &mut self.players {
+            player.hand.keep_apart = true;
+            player.library.keep_apart = true;
+            player.graveyard.keep_apart = true;
+        }
     }
 
     pub fn split_and_pin_one(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {

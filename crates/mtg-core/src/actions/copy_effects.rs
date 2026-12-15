@@ -7,7 +7,7 @@ use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
 impl Game {
-    fn copied_stack_object(
+    pub(crate) fn copied_stack_object(
         &self,
         spell: &Affected,
         context: &ResolutionContext,
@@ -45,7 +45,7 @@ impl Game {
         Some(copy)
     }
 
-    fn legal_for_every_target(
+    pub(crate) fn legal_for_every_target(
         &self,
         original: GroupId,
         controller: usize,
@@ -129,7 +129,7 @@ impl Game {
         self.push_copy_of_stack_object(original, controller, Some(vec![choice; slot_count]));
     }
 
-    fn last_known_card_state(&self, gid: GroupId) -> Option<ObjectState> {
+    pub(crate) fn last_known_card_state(&self, gid: GroupId) -> Option<ObjectState> {
         let mut found = None;
         for p in &self.players {
             if let Some(g) = p.graveyard.find(gid).or_else(|| p.hand.find(gid)) {
