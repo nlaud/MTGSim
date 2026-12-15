@@ -1180,5 +1180,21 @@ Whenever Synthetic Rager attacks, the next spell you cast this turn costs {1} le
 Whenever Synthetic Scrapper deals combat damage to a player, return target artifact that player controls to its owner's hand.",
             serde_json::json!({ "power": "2", "toughness": "2", "colors": ["U"], "color_identity": ["U"] }),
         ),
+        card(
+            608,
+            "Synthetic Wayrock",
+            "",
+            "Land",
+            "As long as Synthetic Wayrock is in your graveyard, lands you control have \"{T}: Add {W} or {U}.\"",
+            serde_json::json!({ "color_identity": ["W", "U"] }),
+        ),
+        card(
+            609,
+            "Synthetic Mending",
+            "{W}",
+            "Instant",
+            "Synthetic Mending deals 1 damage to each opponent and you gain 2 life.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
     ]
 }

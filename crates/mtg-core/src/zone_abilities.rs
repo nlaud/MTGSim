@@ -1,7 +1,9 @@
+use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
+use mtg_ir::Condition;
 use mtg_ir::ability::Ability;
 use mtg_ir::trigger::{TriggerZones, TriggeredAbility};
 use mtg_ir::zone::ZoneKind;
@@ -148,5 +150,91 @@ impl Game {
             }
         }
         sources
+    }
+}
+
+/// None when the ability does not work in `zone`, else the rest of its condition.
+fn static_condition_in_zone(cond: Option<&Condition>, zone: ZoneKind) -> Option<Option<Condition>> {
+    match cond? {
+        Condition::SourceInZone(z) => (*z == zone).then_some(None),
+        Condition::All(parts) if parts.contains(&Condition::SourceInZone(zone)) => {
+            let rest: Vec<Condition> = parts
+                .iter()
+                .filter(|c| **c != Condition::SourceInZone(zone))
+                .cloned()
+                .collect();
+            Some(Some(Condition::All(rest)))
+        }
+        _ => None,
+    }
+}
+
+impl Game {
+    fn zone_static_cards(&self) -> Vec<(&Group, ZoneKind, usize)> {
+        let has_one = |group: &Group, zone: ZoneKind| {
+            let ObjectKind::Card(card_id) = &group.state.kind else {
+                return false;
+            };
+            self.catalog.peek(card_id).is_some_and(|def| {
+                def.active_face(&group.state).abilities.iter().any(|ab| {
+                    matches!(ab, Ability::Static(sa)
+                        if static_condition_in_zone(sa.condition.as_ref(), zone).is_some())
+                })
+            })
+        };
+        let mut cards = Vec::new();
+        for p in &self.players {
+            for run in p.graveyard.iter_top_to_bottom() {
+                if has_one(run, ZoneKind::Graveyard) {
+                    cards.push((run, ZoneKind::Graveyard, p.seat));
+                }
+            }
+            for group in &p.hand.groups {
+                if !group.state.face_down && has_one(group, ZoneKind::Hand) {
+                    cards.push((group, ZoneKind::Hand, p.seat));
+                }
+            }
+        }
+        cards
+    }
+
+    pub(crate) fn zone_static_sources(&self) -> Vec<GroupId> {
+        self.zone_static_cards()
+            .into_iter()
+            .map(|(group, _, _)| group.id)
+            .collect()
+    }
+
+    pub(crate) fn zone_static_records(&self) -> Vec<ContinuousEffectRecord> {
+        let mut records = Vec::new();
+        for (group, zone, controller) in self.zone_static_cards() {
+            let ObjectKind::Card(card_id) = &group.state.kind else {
+                continue;
+            };
+            let Some(def) = self.catalog.peek(card_id) else {
+                continue;
+            };
+            for ability in &def.active_face(&group.state).abilities {
+                let Ability::Static(sa) = ability else {
+                    continue;
+                };
+                let Some(condition) = static_condition_in_zone(sa.condition.as_ref(), zone) else {
+                    continue;
+                };
+                for modification in &sa.modifications {
+                    records.push(ContinuousEffectRecord {
+                        id: crate::layers::ZONE_STATIC_EFFECT,
+                        timestamp: group.timestamps.object.0,
+                        source: group.id,
+                        controller,
+                        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+                        modification: modification.clone(),
+                        filter: EffectFilter::Matching(sa.filter.clone()),
+                        condition: condition.clone(),
+                    });
+                }
+            }
+        }
+        records
     }
 }

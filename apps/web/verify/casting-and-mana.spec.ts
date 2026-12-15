@@ -18,6 +18,7 @@ const BOLT_DECK = 'Verify Flare Deck';
 const MODES_DECK = 'Verify Modes Deck';
 const X_DECK = 'Verify X Deck';
 const SACRIFICE_DECK = 'Verify Sacrifice Deck';
+const WAYROCK_DECK = 'Verify Wayrock Deck';
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
@@ -25,6 +26,11 @@ test.beforeAll(async ({ request }) => {
   await seedDeck(request, MODES_DECK, '20 Synthetic Charm\n20 Synthetic Duet');
   await seedDeck(request, X_DECK, '20 Synthetic Surge\n20 Synthetic Forest');
   await seedDeck(request, SACRIFICE_DECK, '20 Synthetic Altar\n20 Synthetic Squire');
+  await seedDeck(
+    request,
+    WAYROCK_DECK,
+    '10 Synthetic Wayrock\n10 Synthetic Mending\n20 Synthetic Mountain',
+  );
 });
 
 async function sitDown(page: Page, seat: number) {
@@ -194,5 +200,66 @@ test('a cost that sacrifices part of a pile', async ({ page }) => {
     'sacrifice-picked',
     'The pile shows how many are chosen.',
     page.locator('.viewer-seat-area'),
+  );
+});
+
+test('a land in the graveyard gives lands a second mana ability', async ({ page }) => {
+  const { me } = await startSandboxGame(page, [WAYROCK_DECK, WAYROCK_DECK], {
+    needs: [CARD.wayrock, CARD.mending, CARD.mountain],
+  });
+  await moveCard(page, CARD.mountain, 'hand', 'battlefield', me);
+  await moveCard(page, CARD.wayrock, 'hand', 'graveyard', me);
+  await sitDown(page, me);
+
+  await clickHandCard(page, 'Synthetic Mending');
+  const mountain = tile(page, 'viewer', 'Synthetic Mountain');
+  await expect(mountain).toHaveClass(/mana-clickable/);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'granted-mana-pay',
+    'Synthetic Wayrock is in the graveyard: the Mountain can pay {W}, so it glows.',
+  );
+  await mountain.click();
+  const menu = page.getByRole('dialog', { name: 'Abilities: Synthetic Mountain' });
+  await expect(menu).toBeVisible();
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'granted-mana-menu',
+    'Clicking the Mountain offers its own mana ability and the one the graveyard card gives.',
+    menu,
+  );
+  const granted = menu.getByRole('button', { name: 'Mana ability: {T}: Add {W} or {U}.' });
+  await hoverShot(
+    page,
+    FEATURE,
+    'granted-mana-hover',
+    'The hover state of the granted mana ability.',
+    granted,
+    menu,
+  );
+  await granted.click();
+  const color = page.getByRole('dialog', { name: 'Choose a mana color' });
+  await expect(color).toBeVisible();
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'granted-mana-color',
+    'The granted ability adds one mana of two colors, so it asks which.',
+    color,
+  );
+  await color.getByRole('button', { name: 'White' }).click();
+  const entry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Mending' });
+  await expect(entry).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'granted-mana-paid',
+    'The granted ability paid {W}: the Mountain is tapped and the spell is on the stack.',
   );
 });

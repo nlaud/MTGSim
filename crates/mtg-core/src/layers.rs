@@ -25,6 +25,8 @@ const ALL_LAYERS: [Layer; 11] = [
     Layer::Rules,
 ];
 
+pub(crate) const ZONE_STATIC_EFFECT: EffectId = EffectId(u64::MAX - 2);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RecordOrigin {
     Registered,
