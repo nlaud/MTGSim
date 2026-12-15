@@ -3,7 +3,7 @@ use crate::decision::{Decision, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::*;
 use crate::keywords::can_attack;
-use crate::object::{Group, GroupId, ObjectKind};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use crate::turn::{Phase, Step};
 use crate::zone::ZoneId;
@@ -97,8 +97,10 @@ impl Game {
             })
             .map(|g| g.id)
             .collect();
+        let mut untapped: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
         for group in &mut self.battlefield.groups {
             if matching_ids.contains(&group.id) {
+                let mut was_tapped = false;
                 let stun = group
                     .state
                     .counters
@@ -120,12 +122,34 @@ impl Game {
                         }
                     }
                     _ if doesnt_untap.contains(&group.id) => {}
-                    _ => group.state.tapped = false,
+                    _ => {
+                        was_tapped = group.state.tapped;
+                        group.state.tapped = false;
+                    }
                 }
                 group.state.summoning_sick = false;
+                if was_tapped {
+                    untapped.push((group.id, group.qty.clone(), group.state.clone()));
+                }
             }
         }
         self.battlefield.merge_equal_unpinned();
+        // Merging piles may have removed the pile an object untapped in, so the event names the
+        // pile that holds it now.
+        for (id, qty, state) in untapped {
+            let now = match self.battlefield.find(id) {
+                Some(_) => Some(id),
+                None => self
+                    .battlefield
+                    .groups
+                    .iter()
+                    .find(|g| !g.pinned && g.state == state)
+                    .map(|g| g.id),
+            };
+            if let Some(now) = now {
+                self.emit_becomes_untapped(now, qty);
+            }
+        }
         let next = self.next_step_after(Step::Untap).unwrap_or(Step::Upkeep);
         self.step = next;
         self.phase = next.phase();

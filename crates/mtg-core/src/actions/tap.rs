@@ -1,4 +1,6 @@
+use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult, StepResultItem};
 use crate::zone::{ObjectSnapshot, ZoneId};
@@ -6,6 +8,15 @@ use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
+    /// `qty` objects of the pile `object` became untapped, so each of them triggers the abilities
+    /// that watch for it (rule 603.2). A permanent that was already untapped never gets here.
+    pub(crate) fn emit_becomes_untapped(&mut self, object: GroupId, qty: Qty) {
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::BecomesUntapped { object },
+            qty,
+        });
+    }
+
     pub(crate) fn action_tap_or_untap(
         &mut self,
         eff: &Effect,
@@ -19,6 +30,12 @@ impl Game {
         let tapped = matches!(eff, Effect::Tap { .. });
         let affected = self.get_affected_groups(target, controller, context);
         for (gid, qty, state) in affected {
+            let untaps = !tapped
+                && state.tapped
+                && state
+                    .counters
+                    .get(&CounterKind::Stun)
+                    .is_none_or(|n| *n <= Qty::ZERO);
             let snapshot = ObjectSnapshot {
                 old_group_id: gid,
                 state,
@@ -35,7 +52,7 @@ impl Game {
                 .last()
                 .map(|o| o.qty.clone())
                 .unwrap_or(Qty::ONE);
-            let _ = self.modify_battlefield_state(gid, &tap_qty, |state| {
+            let now = self.modify_battlefield_state(gid, &tap_qty, |state| {
                 let stun = state.counters.get(&CounterKind::Stun).cloned();
                 match stun {
                     Some(n) if !tapped && n > Qty::ZERO => {
@@ -49,6 +66,9 @@ impl Game {
                     _ => state.tapped = tapped,
                 }
             });
+            if untaps && let Some(now) = now {
+                self.emit_becomes_untapped(now, tap_qty);
+            }
         }
     }
 }
