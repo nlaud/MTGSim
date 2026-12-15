@@ -1,4 +1,4 @@
-use mtg_ir::obj_ref::{PlayerRef, Value};
+use mtg_ir::obj_ref::{ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::trigger::{Condition, EventPattern, Trigger};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -224,8 +224,43 @@ pub fn layers_value_unread(value: &Value) -> bool {
     }
 }
 
+/// The values a side of a comparison in the condition of a static ability reads on top of the
+/// ones `layers_value_unread` leaves out: the number of cards in the hand of the controller and
+/// a property of the object that has the ability. Anywhere else these are read as 0.
+pub fn layers_compare_value_read(value: &Value) -> bool {
+    match value {
+        Value::CardsInHand => true,
+        Value::Property {
+            of: ObjRef::Source,
+            prop,
+        } => property_is_read(prop),
+        _ => false,
+    }
+}
+
+/// The properties of an object that a condition reads: the ones that are numbers.
+pub fn property_is_read(prop: &ObjProperty) -> bool {
+    match prop {
+        ObjProperty::Power
+        | ObjProperty::Toughness
+        | ObjProperty::BasePower
+        | ObjProperty::BaseToughness
+        | ObjProperty::ManaValue
+        | ObjProperty::CounterCount(_)
+        | ObjProperty::XValue => true,
+        ObjProperty::Controller
+        | ObjProperty::Owner
+        | ObjProperty::Colors
+        | ObjProperty::CardTypes
+        | ObjProperty::Subtypes => false,
+    }
+}
+
 pub fn trigger_condition_value_unread(value: &Value) -> bool {
     match value {
+        Value::Property { of, prop } => {
+            !(matches!(of, ObjRef::Source | ObjRef::Triggering) && property_is_read(prop))
+        }
         Value::Fixed(_)
         | Value::Sum(..)
         | Value::Product(..)
@@ -237,7 +272,6 @@ pub fn trigger_condition_value_unread(value: &Value) -> bool {
         | Value::CommanderColorIdentityCount(_)
         | Value::PlayerStat { .. } => false,
         Value::X
-        | Value::Property { .. }
         | Value::Count(_)
         | Value::OtherSpellsCastThisTurn
         | Value::CreaturesAttackedThisTurn

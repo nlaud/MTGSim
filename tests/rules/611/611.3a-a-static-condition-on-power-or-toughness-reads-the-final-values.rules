@@ -1,0 +1,83 @@
+rule 611.3a
+rule 613.1f
+rule 613.4c
+title A static condition that reads power or toughness looks at what every layer left
+
+card "Test Brawler" {2} Creature - Ogre 3/3: As long as its power is 4 or greater, this creature has flying.
+card "Test Titan" {4} Creature - Giant 5/5: As long as its power is 4 or greater, this creature has flying.
+card "Test Scrapper" {1} Creature - Goblin 2/2: As long as its toughness is 3 or less, this creature gets +2/+0.
+card "Test Seesaw" {1} Creature - Goblin 2/2: As long as its power is 3 or less, this creature gets +2/+0.
+card "Test Raider" {1}{R} Creature - Warrior 2/2
+card "Test Surge" {0} Instant: Target creature gets +3/+3 until end of turn.
+card "Test Bless" {0} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Banner" {0} Enchantment: Creatures you control get +1/+1.
+
+test "an ability is granted while the power is high enough"
+    given seat 1 battlefield: Test Titan x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Titan against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "the ability is not granted while the power is too low"
+    given seat 1 battlefield: Test Brawler x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Brawler against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Brawler with Test Raider
+    then seat 2 life is 20
+
+test "a bonus from another permanent counts for the condition"
+    given seat 1 battlefield: Test Brawler x1, Test Banner x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 "Test Brawler" is 4/4
+    when seat 1 attacks with Test Brawler against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "a bonus that needs a small toughness applies to a small creature"
+    given seat 1 battlefield: Test Scrapper x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Scrapper" is 4/2
+
+test "a pump spell ends a bonus that needs a small toughness"
+    given seat 1 battlefield: Test Scrapper x1
+    and seat 1 hand: Test Surge x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Scrapper" is 4/2
+    when seat 1 casts Test Surge targeting seat 1 "Test Scrapper"
+    and all pass
+    then seat 1 "Test Scrapper" is 5/5
+
+test "a pump spell grants an ability the condition waits for"
+    given seat 1 battlefield: Test Brawler x1
+    and seat 1 hand: Test Surge x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surge targeting seat 1 "Test Brawler"
+    and all pass
+    then seat 1 "Test Brawler" is 6/6
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Brawler against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "counters change what the condition on toughness finds"
+    given seat 1 battlefield: Test Scrapper x1
+    and seat 1 hand: Test Bless x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bless targeting seat 1 "Test Scrapper"
+    and all pass
+    then seat 1 "Test Scrapper" is 5/3
+    when seat 1 casts Test Bless targeting seat 1 "Test Scrapper"
+    and all pass
+    then seat 1 "Test Scrapper" is 4/4
+
+test "a condition that its own bonus turns false still gives one steady result"
+    given seat 1 battlefield: Test Seesaw x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Seesaw" is 2/2
+    and seat 1 "Test Seesaw" is 2/2

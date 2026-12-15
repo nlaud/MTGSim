@@ -279,6 +279,8 @@ pub struct CharacteristicsCache {
     pub battlefield_len: usize,
     pub effects_len: usize,
     pub life: Vec<i64>,
+    /// The hand size of each seat, kept only when a condition on the battlefield read one.
+    pub hands: Option<Vec<i64>>,
     pub zone_statics: Vec<GroupId>,
     pub zone_fingerprint: u64,
     pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
@@ -1022,6 +1024,10 @@ impl Game {
             && cache.battlefield_len == self.battlefield.groups.len()
             && cache.effects_len == self.continuous_effects.len()
             && self.life_matches(&cache.life)
+            && cache
+                .hands
+                .as_ref()
+                .is_none_or(|hands| self.hand_sizes() == *hands)
     }
 
     fn zone_statics_are_current(&self) -> bool {
@@ -1113,6 +1119,7 @@ impl Game {
                 cache_mut.battlefield_len = self.battlefield.groups.len();
                 cache_mut.effects_len = self.continuous_effects.len();
                 cache_mut.life = self.life_totals();
+                cache_mut.hands = facts.reads.hands.get().then(|| facts.hands.clone());
                 cache_mut.zone_statics = self.zone_static_sources();
                 cache_mut.zone_fingerprint = self.zone_fingerprint();
                 cache_mut.entries = all;
@@ -1142,9 +1149,18 @@ impl Game {
     pub fn player_facts(&self) -> crate::layers::PlayerFacts<'_> {
         crate::layers::PlayerFacts {
             life: self.life_totals(),
+            hands: self.hand_sizes(),
             stats: Box::new(|stat, seat| self.plain_player_stat(stat, seat)),
             attacked_this_turn: &self.attacked_this_turn,
+            reads: crate::layers::FactReads::default(),
         }
+    }
+
+    fn hand_sizes(&self) -> Vec<i64> {
+        self.players
+            .iter()
+            .map(|p| p.hand.total_count().to_i64().unwrap_or(0))
+            .collect()
     }
 
     pub fn life_totals(&self) -> Vec<i64> {

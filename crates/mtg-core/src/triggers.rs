@@ -2446,12 +2446,12 @@ impl Game {
                         }
                     }
                 }
-                let rhs_val = self.eval_simple_value(count, controller, ctx);
+                let rhs_val = self.eval_simple_value(count, controller, source, ctx);
                 cmp.compare_i64(total, rhs_val)
             }
             Condition::Compare { lhs, cmp, rhs } => {
-                let l_val = self.eval_simple_value(lhs, controller, ctx);
-                let r_val = self.eval_simple_value(rhs, controller, ctx);
+                let l_val = self.eval_simple_value(lhs, controller, source, ctx);
+                let r_val = self.eval_simple_value(rhs, controller, source, ctx);
                 cmp.compare_i64(l_val, r_val)
             }
             Condition::Not(inner) => !self.evaluate_condition_from(inner, controller, source, ctx),
@@ -2463,7 +2463,7 @@ impl Game {
                     }
                     _ => None,
                 };
-                let wanted = self.eval_simple_value(value, controller, ctx);
+                let wanted = self.eval_simple_value(value, controller, source, ctx);
                 seat.and_then(|s| self.players.get(s))
                     .is_some_and(|p| cmp.compare_i64(p.life.to_i64().unwrap_or(0), wanted))
             }
@@ -2591,7 +2591,13 @@ impl Game {
         }
     }
 
-    fn eval_simple_value(&self, val: &Value, controller: usize, ctx: &TriggerContext) -> i64 {
+    fn eval_simple_value(
+        &self,
+        val: &Value,
+        controller: usize,
+        source: Option<GroupId>,
+        ctx: &TriggerContext,
+    ) -> i64 {
         match val {
             Value::Fixed(q) => q.to_i64().unwrap_or(0),
             Value::EventAmount => ctx.amount.as_ref().and_then(|q| q.to_i64()).unwrap_or(0),
@@ -2608,19 +2614,26 @@ impl Game {
                 count
             }
             Value::Sum(a, b) => {
-                self.eval_simple_value(a, controller, ctx)
-                    + self.eval_simple_value(b, controller, ctx)
+                self.eval_simple_value(a, controller, source, ctx)
+                    + self.eval_simple_value(b, controller, source, ctx)
             }
             Value::Product(a, b) => {
-                self.eval_simple_value(a, controller, ctx)
-                    * self.eval_simple_value(b, controller, ctx)
+                self.eval_simple_value(a, controller, source, ctx)
+                    * self.eval_simple_value(b, controller, source, ctx)
             }
             Value::Difference(a, b) => {
-                self.eval_simple_value(a, controller, ctx)
-                    - self.eval_simple_value(b, controller, ctx)
+                self.eval_simple_value(a, controller, source, ctx)
+                    - self.eval_simple_value(b, controller, source, ctx)
             }
-            Value::Property { .. }
-            | Value::Count(_)
+            Value::Property { of, prop } => match of {
+                ObjRef::Source => self.known_property(source, None, prop),
+                ObjRef::Triggering => {
+                    let snapshot = ctx.triggering_object.as_deref();
+                    self.known_property(snapshot.map(|s| s.old_group_id), snapshot, prop)
+                }
+                ObjRef::Target(_) | ObjRef::Result(_) | ObjRef::Granter => 0,
+            },
+            Value::Count(_)
             | Value::OtherSpellsCastThisTurn
             | Value::CreaturesAttackedThisTurn
             | Value::GreatestPower(_)
@@ -2650,6 +2663,44 @@ impl Game {
                 .eval_player_stat(stat, player, controller)
                 .to_i64()
                 .unwrap_or(0),
+        }
+    }
+
+    /// A property of an object as the game knows it now: from its characteristics while it is on
+    /// the battlefield and from what was known of it when it left (rule 608.2h) after that.
+    /// `snapshot` is what an event recorded of it, used when the object is not on the
+    /// battlefield and the last known information has nothing of it.
+    fn known_property(
+        &self,
+        id: Option<GroupId>,
+        snapshot: Option<&ObjectSnapshot>,
+        prop: &mtg_ir::obj_ref::ObjProperty,
+    ) -> i64 {
+        use mtg_ir::obj_ref::ObjProperty;
+        if let Some(group) = id.and_then(|id| self.battlefield.find(id)) {
+            let layered = self.with_characteristics(group, |c| match prop {
+                ObjProperty::Power => Some(c.power.unwrap_or(0) as i64),
+                ObjProperty::Toughness => Some(c.toughness.unwrap_or(0) as i64),
+                ObjProperty::BasePower => Some(c.base_power.or(c.power).unwrap_or(0) as i64),
+                ObjProperty::BaseToughness => {
+                    Some(c.base_toughness.or(c.toughness).unwrap_or(0) as i64)
+                }
+                _ => None,
+            });
+            return layered.unwrap_or_else(|| self.get_object_property(&group.state, prop.clone()));
+        }
+        let Some(last_known) = id.and_then(|id| self.lki.get(id)).or(snapshot) else {
+            return 0;
+        };
+        let types = last_known.types.as_ref();
+        match prop {
+            ObjProperty::Power if types.is_some_and(|t| t.power.is_some()) => {
+                types.and_then(|t| t.power).unwrap_or(0) as i64
+            }
+            ObjProperty::Toughness if types.is_some_and(|t| t.toughness.is_some()) => {
+                types.and_then(|t| t.toughness).unwrap_or(0) as i64
+            }
+            _ => self.get_object_property(&last_known.state, prop.clone()),
         }
     }
 

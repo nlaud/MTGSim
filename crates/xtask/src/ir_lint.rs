@@ -1,7 +1,8 @@
 use mtg_core::ir_facts::{
     Supplies, event_pattern_emitted, graveyard_activation_honors, graveyard_activation_pays,
-    layers_condition_unevaluated, layers_value_unread, stat_player_is_read,
-    static_zone_condition_works, trigger_condition_value_unread, trigger_supplies,
+    layers_compare_value_read, layers_condition_unevaluated, layers_value_unread,
+    stat_player_is_read, static_zone_condition_works, trigger_condition_value_unread,
+    trigger_supplies,
 };
 use mtg_core::player_stats::layers_read_stat;
 use mtg_ir::ability::{Ability, StaticAbility, TriggeredAbility};
@@ -124,7 +125,18 @@ struct Walker<'a> {
     scopes: Vec<Scope>,
     compare_side: bool,
     filter_compare: bool,
+    /// The static ability being walked applies to the object its source is attached to.
+    attached_filter: bool,
     out: &'a mut Vec<Finding>,
+}
+
+fn names_attached_object(filter: &Filter) -> bool {
+    match filter {
+        Filter::AttachedToSelf => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_attached_object),
+        Filter::Not(inner) => names_attached_object(inner),
+        _ => false,
+    }
 }
 
 fn tag<T: serde::Serialize>(node: &T) -> &'static str {
@@ -406,8 +418,28 @@ impl VisitMut for Walker<'_> {
                 Site::Static if fixed_only && !matches!(node, Value::Fixed(_)) => {
                     self.report(Kind::UnreadValue, format!("{} in a comparison", tag(node)));
                 }
+                // The engine reads the property of the object that has the ability, not of the
+                // one it is attached to.
                 Site::Static
-                    if layers_value_unread(node) && !matches!(node, Value::EventAmount) =>
+                    if direct
+                        && self.attached_filter
+                        && matches!(
+                            node,
+                            Value::Property {
+                                of: ObjRef::Source,
+                                ..
+                            }
+                        ) =>
+                {
+                    self.report(
+                        Kind::UnreadValue,
+                        "property of the attached object read as the source's",
+                    );
+                }
+                Site::Static
+                    if layers_value_unread(node)
+                        && !matches!(node, Value::EventAmount)
+                        && !(direct && layers_compare_value_read(node)) =>
                 {
                     self.report(Kind::UnreadValue, tag(node));
                 }
@@ -507,7 +539,9 @@ impl Walker<'_> {
             self.visit_continuous_modification(modification);
         }
         if let Some(condition) = &mut node.condition {
+            self.attached_filter = names_attached_object(&node.filter);
             self.visit_condition(condition);
+            self.attached_filter = false;
         }
         if let Some(replacement) = &mut node.replacement {
             let scope = self.scope_mut();
@@ -534,6 +568,7 @@ pub fn lint_face(face: &CardFace) -> Vec<Finding> {
             path: Vec::new(),
             scopes: Vec::new(),
             compare_side: false,
+            attached_filter: false,
             filter_compare: false,
             out: &mut out,
         };
@@ -840,11 +875,31 @@ mod tests {
 
     #[test]
     fn a_static_value_the_layers_read_as_zero_is_found() {
-        let power_check = static_ability(
+        let property = |of: serde_json::Value, prop: &str| {
+            static_ability(
+                json!(["cantBeBlocked"]),
+                compare(json!({"property": {"of": of, "prop": prop}}), 3),
+            )
+        };
+        let power_check = property(json!("source"), "power");
+        assert!(lint(vec![power_check]).is_empty());
+        let colors = property(json!("source"), "colors");
+        assert_eq!(kinds(&lint(vec![colors])), vec![Kind::UnreadValue]);
+        let other = property(json!({"target": 0}), "power");
+        assert_eq!(kinds(&lint(vec![other])), vec![Kind::UnreadValue]);
+        let hand = static_ability(json!(["cantBeBlocked"]), compare(json!("cardsInHand"), 3));
+        assert!(lint(vec![hand]).is_empty());
+        let in_sum = static_ability(
+            json!(["cantBeBlocked"]),
+            compare(json!({"sum": [{"fixed": "1"}, "cardsInHand"]}), 3),
+        );
+        assert_eq!(kinds(&lint(vec![in_sum])), vec![Kind::UnreadValue]);
+        let mut attached = static_ability(
             json!(["cantBeBlocked"]),
             compare(json!({"property": {"of": "source", "prop": "power"}}), 3),
         );
-        assert_eq!(kinds(&lint(vec![power_check])), vec![Kind::UnreadValue]);
+        attached["static"]["filter"] = json!("attachedToSelf");
+        assert_eq!(kinds(&lint(vec![attached])), vec![Kind::UnreadValue]);
         let counting = static_ability(
             json!([{"modifyPtValue": {
                 "power": {"countMatching": {"hasType": "creature"}},
@@ -877,8 +932,17 @@ mod tests {
         let amount = compare(json!("eventAmount"), 3);
         assert!(lint(vec![with_condition(amount)]).is_empty());
         let power = compare(json!({"property": {"of": "source", "prop": "power"}}), 3);
-        let findings = lint(vec![with_condition(power)]);
-        assert_eq!(kinds(&findings), vec![Kind::UnreadValue]);
+        assert!(lint(vec![with_condition(power)]).is_empty());
+        let colors = compare(json!({"property": {"of": "source", "prop": "colors"}}), 3);
+        assert_eq!(
+            kinds(&lint(vec![with_condition(colors)])),
+            vec![Kind::UnreadValue]
+        );
+        let target = compare(
+            json!({"property": {"of": {"target": 0}, "prop": "power"}}),
+            3,
+        );
+        assert!(kinds(&lint(vec![with_condition(target)])).contains(&Kind::UnreadValue));
     }
 
     #[test]
