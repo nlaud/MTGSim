@@ -64,6 +64,7 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
     pub card: String,
+    pub oracle_id: String,
     pub ability: usize,
     pub path: String,
     pub kind: Kind,
@@ -135,6 +136,7 @@ impl Walker<'_> {
         let path = self.path.join("/");
         self.out.push(Finding {
             card: self.card.to_string(),
+            oracle_id: String::new(),
             ability: self.ability,
             path,
             kind,
@@ -550,10 +552,13 @@ pub fn lint_database(db_path: &Path) -> anyhow::Result<Report> {
     let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut faces = 0;
     let mut findings = Vec::new();
-    for (_, def) in mtg_cards::implemented_card_defs(&conn, &db)? {
+    for (oracle_id, def) in mtg_cards::implemented_card_defs(&conn, &db)? {
         for face in &def.faces {
             faces += 1;
-            findings.extend(lint_face(face));
+            findings.extend(lint_face(face).into_iter().map(|finding| Finding {
+                oracle_id: oracle_id.clone(),
+                ..finding
+            }));
         }
     }
     findings.sort();
@@ -564,7 +569,7 @@ pub fn lint_database(db_path: &Path) -> anyhow::Result<Report> {
 fn pairs(findings: &[Finding]) -> BTreeSet<(Kind, String)> {
     findings
         .iter()
-        .map(|f| (f.kind, f.card.clone()))
+        .map(|f| (f.kind, f.oracle_id.clone()))
         .collect::<BTreeSet<_>>()
 }
 
@@ -572,20 +577,20 @@ fn read_baseline(path: &Path) -> anyhow::Result<BTreeSet<(Kind, String)>> {
     let text = std::fs::read_to_string(path)?;
     let mut set = BTreeSet::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let (kind, card) = line
+        let (kind, oracle_id) = line
             .split_once('\t')
             .ok_or_else(|| anyhow::anyhow!("baseline line without a tab: {line}"))?;
         let kind = Kind::from_name(kind)
             .ok_or_else(|| anyhow::anyhow!("baseline names an unknown lint kind: {kind}"))?;
-        set.insert((kind, card.to_string()));
+        set.insert((kind, oracle_id.to_string()));
     }
     Ok(set)
 }
 
 fn write_baseline(path: &Path, pairs: &BTreeSet<(Kind, String)>) -> anyhow::Result<()> {
     let mut text = String::new();
-    for (kind, card) in pairs {
-        text.push_str(&format!("{}\t{card}\n", kind.name()));
+    for (kind, oracle_id) in pairs {
+        text.push_str(&format!("{}\t{oracle_id}\n", kind.name()));
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -643,7 +648,7 @@ pub fn run_ir_lint(
     if update_baseline {
         write_baseline(baseline, &current)?;
         println!(
-            "Updated {} ({} card and lint pairs).",
+            "Updated {} ({} oracle id and lint pairs).",
             baseline.display(),
             current.len()
         );
@@ -661,11 +666,14 @@ pub fn run_ir_lint(
     if new.is_empty() {
         return Ok(());
     }
-    for (kind, card) in &new {
-        eprintln!("new finding: {} | {card}", kind.name());
+    for finding in findings
+        .iter()
+        .filter(|f| new.contains(&&(f.kind, f.oracle_id.clone())))
+    {
+        eprintln!("new finding: {finding}");
     }
     anyhow::bail!(
-        "ir-lint found {} card and lint pairs that the baseline does not list",
+        "ir-lint found {} oracle id and lint pairs that the baseline does not list",
         new.len()
     )
 }
@@ -989,18 +997,28 @@ mod tests {
     }
 
     #[test]
-    fn the_baseline_lists_card_and_lint_pairs() {
+    fn the_baseline_lists_oracle_id_and_lint_pairs() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("baseline.txt");
         let pairs: BTreeSet<(Kind, String)> = [
-            (Kind::UnreadValue, "Invented Card".to_string()),
-            (Kind::UnboundReference, "Another Invented Card".to_string()),
+            (
+                Kind::UnreadValue,
+                "00000000-0000-0000-0000-000000000001".to_string(),
+            ),
+            (
+                Kind::UnboundReference,
+                "00000000-0000-0000-0000-000000000002".to_string(),
+            ),
         ]
         .into_iter()
         .collect();
         write_baseline(&path, &pairs).expect("write");
         assert_eq!(read_baseline(&path).expect("read"), pairs);
-        std::fs::write(&path, "no-such-lint\tInvented Card\n").expect("write");
+        std::fs::write(
+            &path,
+            "no-such-lint\t00000000-0000-0000-0000-000000000001\n",
+        )
+        .expect("write");
         assert!(read_baseline(&path).is_err());
     }
 

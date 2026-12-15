@@ -171,7 +171,7 @@ enum Commands {
         #[arg(long)]
         db: Option<PathBuf>,
 
-        /// Fail only on card and lint pairs that this baseline file does not list
+        /// Fail only on oracle id and lint pairs that this baseline file does not list
         #[arg(long)]
         baseline: Option<PathBuf>,
 
