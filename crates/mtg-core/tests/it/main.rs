@@ -6,6 +6,7 @@ mod engine_b_rules_tests;
 mod engine_rules;
 mod engine_stub_tests;
 mod headless_game;
+mod layer_stat_tests;
 mod multiplayer_rules_tests;
 mod phase3_engine_tests;
 mod phase4_abilities_tests;

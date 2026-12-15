@@ -25,4 +25,5 @@ sha2.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+fake-scryfall.workspace = true
 tempfile.workspace = true

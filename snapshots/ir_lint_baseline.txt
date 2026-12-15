@@ -1,0 +1,28 @@
+unbound-reference	Disruption Aura
+unbound-reference	Foul-Tongue Shriek
+unbound-reference	Ozai's Cruelty
+unbound-reference	Pendrell Flux
+unbound-reference	Scroll of Griselbrand
+unbound-reference	Skirk Alarmist
+unbound-reference	The Destined White Mage
+unread-value	Akki Underling
+unread-value	Cut In
+unread-value	Embereth Veteran
+unread-value	Neheb, the Worthy
+unread-value	Protective Parents
+unread-value	Technodrome
+unread-value	Thieves' Tools
+unread-value	Thresher Lizard
+unemitted-event	Cephalid Aristocrat
+unemitted-event	Cowardice
+unemitted-event	Daru Spiritualist
+unemitted-event	Deepwater Hypnotist
+unemitted-event	Horobi, Death's Wail
+unemitted-event	Kragma Butcher
+unemitted-event	Mesmeric Orb
+unemitted-event	Oreskos Sun Guide
+unemitted-event	Pheres-Band Tromper
+unemitted-event	Segmented Wurm
+unemitted-event	Sphinx's Disciple
+unemitted-event	Task Force
+unemitted-event	Tethered Skirge

@@ -23,7 +23,7 @@ pub use format::{CommanderDeckRules, DeckRules, Format, FormatInfo, FormatKey, c
 pub use names::{fold_name, is_ignored_layout};
 pub use overrides::{get_override, has_override, load_overrides};
 pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
-pub use snapshot::compute_ir_snapshot;
+pub use snapshot::{compute_ir_snapshot, implemented_card_defs};
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{
     DeckChecks, ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals,
