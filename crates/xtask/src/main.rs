@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 mod card_smoke;
 mod cards_update;
 mod content_check;
+mod ir_lint;
 mod ir_snapshot;
 mod oracle_text_check;
 mod parse_audit;
@@ -169,6 +170,25 @@ enum Commands {
         ir: bool,
     },
 
+    /// Lints the IR of every supported card for references and abilities the engine cannot honor
+    IrLint {
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// Fail only on oracle id and lint pairs that this baseline file does not list
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+
+        /// Rewrite the baseline file from the current findings instead of comparing
+        #[arg(long, requires = "baseline")]
+        update_baseline: bool,
+
+        /// Print the count of each lint kind and no individual finding
+        #[arg(long)]
+        summary: bool,
+    },
+
     /// Verifies or updates the committed IR snapshot of all supported cards
     IrSnapshot {
         /// Update the snapshot file on disk instead of verifying against it
@@ -257,6 +277,20 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::RealScenario { path, db, ir } => {
             real_scenario::run_real_scenario(&repo_root(), &path, db.as_deref(), ir)?;
+        }
+        Commands::IrLint {
+            db,
+            baseline,
+            update_baseline,
+            summary,
+        } => {
+            ir_lint::run_ir_lint(
+                &repo_root(),
+                db.as_deref(),
+                baseline.as_deref(),
+                update_baseline,
+                summary,
+            )?;
         }
         Commands::IrSnapshot { update, db } => {
             ir_snapshot::run_ir_snapshot(&repo_root(), db.as_deref(), update)?;

@@ -40,6 +40,7 @@ pub mod game_end;
 pub mod granter;
 pub mod initiative;
 pub mod invariants;
+pub mod ir_facts;
 pub mod keywords;
 pub mod land;
 pub mod layers;

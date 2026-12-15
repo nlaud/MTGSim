@@ -15,6 +15,24 @@ pub struct TurnTally {
     pub spell_mana: u64,
 }
 
+pub fn stat_is_plain(stat: &PlayerStat) -> bool {
+    match stat {
+        PlayerStat::Devotion(_) | PlayerStat::PartySize => false,
+        PlayerStat::DescendedThisTurn
+        | PlayerStat::DilemmasFacedThisTurn
+        | PlayerStat::CrimesCommittedThisTurn
+        | PlayerStat::ManaSpentOnSpellsThisTurn
+        | PlayerStat::Speed
+        | PlayerStat::Monarch
+        | PlayerStat::Initiative
+        | PlayerStat::RadCounters => true,
+    }
+}
+
+pub fn layers_read_stat(stat: &PlayerStat) -> bool {
+    matches!(stat, PlayerStat::Devotion(_)) || stat_is_plain(stat)
+}
+
 pub const PARTY_TYPES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
 
 /// The creatures of one pile that could be in a party (rule 700.8).
@@ -137,10 +155,10 @@ impl Game {
     }
 
     pub fn plain_player_stat(&self, stat: &PlayerStat, seat: usize) -> Option<i64> {
-        match stat {
-            PlayerStat::Devotion(_) | PlayerStat::PartySize => None,
-            _ => self.player_stat(stat, seat).to_i64(),
+        if !stat_is_plain(stat) {
+            return None;
         }
+        self.player_stat(stat, seat).to_i64()
     }
 
     pub(crate) fn devotion(&self, seat: usize, colors: &[Color]) -> Qty {

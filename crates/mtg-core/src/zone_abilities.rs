@@ -154,7 +154,10 @@ impl Game {
 }
 
 /// None when the ability does not work in `zone`, else the rest of its condition.
-fn static_condition_in_zone(cond: Option<&Condition>, zone: ZoneKind) -> Option<Option<Condition>> {
+pub(crate) fn static_condition_in_zone(
+    cond: Option<&Condition>,
+    zone: ZoneKind,
+) -> Option<Option<Condition>> {
     match cond? {
         Condition::SourceInZone(z) => (*z == zone).then_some(None),
         Condition::All(parts) if parts.contains(&Condition::SourceInZone(zone)) => {

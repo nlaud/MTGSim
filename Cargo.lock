@@ -1974,6 +1974,7 @@ dependencies = [
  "aho-corasick",
  "anyhow",
  "clap",
+ "fake-scryfall",
  "mtg-cards",
  "mtg-core",
  "mtg-ir",

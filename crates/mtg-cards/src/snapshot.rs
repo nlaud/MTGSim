@@ -30,10 +30,10 @@ pub fn strip_card_face_text(face: &mut mtg_ir::CardFace) {
     *face = serde_json::from_value(value).expect("a card face survives the round trip");
 }
 
-pub fn compute_ir_snapshot(
+pub fn implemented_card_defs(
     conn: &Connection,
     db: &CardDatabase,
-) -> Result<BTreeMap<String, Vec<mtg_ir::CardFace>>, rusqlite::Error> {
+) -> Result<Vec<(String, mtg_core::CardDef)>, rusqlite::Error> {
     let mut type_stmt = conn.prepare("SELECT DISTINCT type_line FROM cards")?;
     for tl in type_stmt
         .query_map([], |r| r.get::<_, String>(0))?
@@ -55,19 +55,29 @@ pub fn compute_ir_snapshot(
         }
     }
 
-    let mut snapshot = BTreeMap::new();
+    let mut defs = Vec::new();
     for oid in candidate_cards {
         if let Ok((card_def, status)) = db.get_or_parse_card_def(&oid)
             && matches!(status, SupportStatus::Implemented)
         {
-            let mut faces = card_def.faces;
-            for f in &mut faces {
-                strip_card_face_text(f);
-            }
-            snapshot.insert(oid, faces);
+            defs.push((oid, card_def));
         }
     }
+    Ok(defs)
+}
 
+pub fn compute_ir_snapshot(
+    conn: &Connection,
+    db: &CardDatabase,
+) -> Result<BTreeMap<String, Vec<mtg_ir::CardFace>>, rusqlite::Error> {
+    let mut snapshot = BTreeMap::new();
+    for (oid, card_def) in implemented_card_defs(conn, db)? {
+        let mut faces = card_def.faces;
+        for f in &mut faces {
+            strip_card_face_text(f);
+        }
+        snapshot.insert(oid, faces);
+    }
     Ok(snapshot)
 }
 
