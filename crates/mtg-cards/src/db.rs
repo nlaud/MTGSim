@@ -493,10 +493,15 @@ impl CardDatabase {
             }
         }
         let has_lights = conn
-            .prepare("SELECT 1 FROM pragma_table_info('printings') WHERE name = 'attraction_lights'")?
+            .prepare(
+                "SELECT 1 FROM pragma_table_info('printings') WHERE name = 'attraction_lights'",
+            )?
             .exists([])?;
         if !has_lights {
-            conn.execute("ALTER TABLE printings ADD COLUMN attraction_lights TEXT", [])?;
+            conn.execute(
+                "ALTER TABLE printings ADD COLUMN attraction_lights TEXT",
+                [],
+            )?;
         }
         conn.execute(
             "DELETE FROM parse_cache WHERE parser_version != ?1",

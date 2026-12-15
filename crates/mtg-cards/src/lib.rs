@@ -581,7 +581,10 @@ mod tests {
 
         let default_pid = "ab1e0000-0000-0000-0000-000000000612";
         let alt_pid = "ab1e0000-0000-0000-0000-000000000615";
-        assert_eq!(db.get_attraction_lights(default_pid).expect("default"), vec![2, 6]);
+        assert_eq!(
+            db.get_attraction_lights(default_pid).expect("default"),
+            vec![2, 6]
+        );
         assert_eq!(db.get_attraction_lights(alt_pid).expect("alt"), vec![1, 4]);
     }
 }

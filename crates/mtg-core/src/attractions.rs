@@ -1,6 +1,6 @@
 use crate::game::Game;
-use crate::qty::Qty;
 use crate::object::{ObjectKind, ObjectState};
+use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
 

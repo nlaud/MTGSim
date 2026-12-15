@@ -190,7 +190,11 @@ impl ReplayFile {
                 sideboard: self.sideboards.get(seat).cloned().unwrap_or_default(),
                 stickers: self.stickers.get(seat).cloned().unwrap_or_default(),
                 circled: self.circles.get(seat).cloned().unwrap_or_default(),
-                attraction_lights: self.attraction_lights.get(seat).cloned().unwrap_or_default(),
+                attraction_lights: self
+                    .attraction_lights
+                    .get(seat)
+                    .cloned()
+                    .unwrap_or_default(),
             })
             .collect()
     }

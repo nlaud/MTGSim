@@ -433,7 +433,8 @@ async fn attraction_lights_reach_game_from_default_and_named_printings() {
     assert_eq!(status, StatusCode::CREATED, "{game_res}");
     let game_id = game_res["gameId"].as_str().unwrap();
 
-    let (status, replay_res) = call(&app, "GET", &format!("/api/games/{game_id}/replay"), None).await;
+    let (status, replay_res) =
+        call(&app, "GET", &format!("/api/games/{game_id}/replay"), None).await;
     assert_eq!(status, StatusCode::OK);
     let lights = replay_res["attractionLights"][0].as_array().unwrap();
     assert_eq!(lights.len(), 2);
