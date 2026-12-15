@@ -475,14 +475,12 @@ impl Game {
         state.attached_to = aura_target;
         let is_saga = self.prepare_entering_state(&mut state, controller);
         let new_gid = self.gen_group_id();
-        let stay_pinned = if self.shield_watches(spell_group.id) {
-            crate::zone::PilePin::Pinned
-        } else {
-            crate::zone::PilePin::Unpinned
-        };
-        let actual_gid =
-            self.battlefield
-                .insert(state, spell_group.qty.clone(), stay_pinned, new_gid);
+        let actual_gid = self.battlefield.insert(
+            state,
+            spell_group.qty.clone(),
+            crate::zone::PilePin::Pinned,
+            new_gid,
+        );
         self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
         self.follow_exile_link(spell_group.id, actual_gid);
         self.bump_characteristics_generation();

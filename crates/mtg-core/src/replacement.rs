@@ -1474,7 +1474,7 @@ impl Game {
                             let actual_gid = self.battlefield.insert(
                                 group.state,
                                 group.qty,
-                                crate::PilePin::Unpinned,
+                                crate::PilePin::Pinned,
                                 new_gid,
                             );
                             self.bump_characteristics_generation();
@@ -1661,7 +1661,7 @@ impl Game {
                 let gid = self.gen_group_id();
                 let actual_gid =
                     self.battlefield
-                        .insert(state, qty.clone(), crate::PilePin::Unpinned, gid);
+                        .insert(state, qty.clone(), crate::PilePin::Pinned, gid);
                 self.bump_characteristics_generation();
                 self.apply_enters_battlefield_replacements(actual_gid, seat);
                 self.log_events.push(LogEvent::CreateTokens {

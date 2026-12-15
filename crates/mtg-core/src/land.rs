@@ -115,12 +115,9 @@ impl Game {
         }
 
         let new_gid = self.gen_group_id();
-        let actual_gid = self.battlefield.insert(
-            battlefield_state,
-            Qty::ONE,
-            crate::PilePin::Unpinned,
-            new_gid,
-        );
+        let actual_gid =
+            self.battlefield
+                .insert(battlefield_state, Qty::ONE, crate::PilePin::Pinned, new_gid);
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(actual_gid, seat);
 

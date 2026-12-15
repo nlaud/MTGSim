@@ -1,0 +1,15 @@
+rule 614.1c
+title A land that enters tapped taps only itself when an equal land is already on the battlefield
+
+card "Test Marsh" Land - Swamp: This land enters tapped.\n{T}: Add {B}.
+card "Test Scout" {1}{G} Creature - Insect Scout 2/2: Whenever a land you control enters, you gain 1 life.
+
+test "the entering land is tapped and the lands already there stay untapped"
+    given seat 1 battlefield: Test Scout x1, Test Marsh x2
+    and seat 1 hand: Test Marsh x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Marsh
+    and all pass
+    then seat 1 battlefield has Test Scout x1, Test Marsh x2 untapped, Test Marsh x1 tapped
+    and seat 1 life is 21

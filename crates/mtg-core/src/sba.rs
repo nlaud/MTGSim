@@ -163,6 +163,7 @@ impl Game {
             return None;
         }
         self.collect_triggers();
+        self.release_pins();
         loop {
             match self.state_based_actions_pass() {
                 SbaOutcome::Asked => return None,
@@ -170,6 +171,7 @@ impl Game {
                 SbaOutcome::Unchanged => break,
             }
         }
+        self.release_pins();
         self.game_result()
     }
 

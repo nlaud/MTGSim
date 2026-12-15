@@ -322,6 +322,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .map_err(|e| {
                     anyhow::Error::new(e).context(format!("Failed to play land '{name}'"))
                 })?;
+            let _ = game.advance();
         }
         ScenarioCmd::Cast {
             name: card,
