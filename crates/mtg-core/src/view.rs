@@ -122,6 +122,9 @@ pub struct ObjectViewState {
     /// Empty when the permanent is face down.
     #[serde(default)]
     pub merged: Vec<ObjectKind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<u32>>")]
+    pub attraction_lights: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -226,6 +229,11 @@ impl GroupView {
                         .iter()
                         .map(|part| part.kind.clone())
                         .collect()
+                },
+                attraction_lights: if g.state.face_down {
+                    Vec::new()
+                } else {
+                    g.state.attraction_lights.clone()
                 },
             },
         }
@@ -1061,6 +1069,7 @@ impl Game {
             sideboards: self.sideboards.clone(),
             stickers: self.stickers.clone(),
             circles: self.circles.clone(),
+            attraction_lights: self.attraction_lights.clone(),
             commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),

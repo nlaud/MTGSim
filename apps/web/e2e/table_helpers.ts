@@ -136,6 +136,10 @@ export const CARD = {
   recycler: 565,
   likeness: 566,
   reins: 610,
+  midway: 611,
+  carousel: 612,
+  coaster: 613,
+  chime: 614,
 } as const;
 
 export function printingOf(number: number): string {

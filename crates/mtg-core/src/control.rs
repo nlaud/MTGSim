@@ -71,6 +71,7 @@ impl Game {
                 .insert(state, group.qty, crate::PilePin::Unpinned, gid);
         }
         self.pending_resolution = None;
+        self.pending_die_roll = None;
         for g in &mut self.battlefield.groups {
             g.state.attacking = None;
             g.state.blocking = None;

@@ -1296,7 +1296,7 @@ pub enum EventPatternAst {
     },
     RollsToVisit {
         player: mtg_ir::trigger::PlayerFilter,
-        lit: Vec<u32>,
+        numbers: mtg_ir::trigger::VisitNumbers,
     },
     FlipsCoin {
         player: mtg_ir::trigger::PlayerFilter,

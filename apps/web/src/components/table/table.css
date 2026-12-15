@@ -3529,6 +3529,12 @@ html.vt-pov .hand-dock {
   border: 1px solid #8a7a2b;
 }
 
+.badge-lights {
+  background: #3d2e12;
+  color: #ffd97d;
+  border: 1px solid #9c7420;
+}
+
 .badge-sector {
   background: #17343a;
   color: #8ee3ee;

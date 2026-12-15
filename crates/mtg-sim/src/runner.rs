@@ -560,6 +560,7 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                             sideboard: Vec::new(),
                             stickers: Vec::new(),
                             circled: Vec::new(),
+                            attraction_lights: Vec::new(),
                         })
                         .collect();
                     let bots: Result<Vec<Box<dyn Bot>>, String> = pod

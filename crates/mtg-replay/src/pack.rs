@@ -488,6 +488,7 @@ impl PackReader {
             sideboards,
             stickers,
             circles,
+            attraction_lights: Vec::new(),
             commander_colors: Vec::new(),
             seed: meta.seed,
             decisions,

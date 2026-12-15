@@ -101,6 +101,7 @@ fn seat(commanders: &[&str]) -> SeatDeck {
         sideboard: Vec::new(),
         stickers: Vec::new(),
         circled: Vec::new(),
+        attraction_lights: Vec::new(),
     }
 }
 

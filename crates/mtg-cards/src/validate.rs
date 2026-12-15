@@ -55,6 +55,9 @@ pub struct ResolvedDeckEntry {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub attraction: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<u32>>")]
+    pub attraction_lights: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -130,6 +133,7 @@ pub fn validate_deck_with(
 
     for entry in &parsed.entries {
         let mut attraction = false;
+        let mut attraction_lights = Vec::new();
         match entry.section {
             DeckSection::Deck => deck_count += entry.quantity,
             DeckSection::Sideboard => sideboard_count += entry.quantity,
@@ -309,6 +313,10 @@ pub fn validate_deck_with(
                             .any(|w| w.eq_ignore_ascii_case("Attraction"))
                     {
                         attraction = true;
+                        if let Some(pid) = &resolved_printing_id {
+                            attraction_lights =
+                                database.get_attraction_lights(pid).unwrap_or_default();
+                        }
                         deck_count = deck_count.saturating_sub(entry.quantity);
                         for _ in 0..entry.quantity {
                             attraction_names.push(card.name.clone());
@@ -368,6 +376,7 @@ pub fn validate_deck_with(
             note,
             circled: entry.circled.clone(),
             attraction,
+            attraction_lights,
         });
     }
 
@@ -643,6 +652,51 @@ mod tests {
         assert_eq!(freeform.totals.deck_count, 0);
         assert!(freeform.entries[0].attraction);
         assert!(freeform.problems.is_empty());
+    }
+
+    #[test]
+    fn attraction_entries_use_printing_lights_or_default_printing_lights() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let default_printing = serde_json::json!({
+            "id": "print-ride-a",
+            "oracle_id": "oracle-ride",
+            "name": "Synthetic Ride",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Artifact - Attraction",
+            "oracle_text": "Visit - You gain 2 life.",
+            "legalities": { "vintage": "legal" },
+            "set": "syn",
+            "collector_number": "612a",
+            "attraction_lights": [2, 6],
+        });
+        let alt_printing = serde_json::json!({
+            "id": "print-ride-b",
+            "oracle_id": "oracle-ride",
+            "name": "Synthetic Ride",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Artifact - Attraction",
+            "oracle_text": "Visit - You gain 2 life.",
+            "legalities": { "vintage": "legal" },
+            "set": "syn",
+            "collector_number": "612b",
+            "attraction_lights": [1, 4],
+        });
+        {
+            let conn = db.conn.lock().expect("lock");
+            crate::db::insert_card(&conn, &default_printing).expect("insert card");
+            crate::db::insert_printing(&conn, &default_printing).expect("insert default printing");
+            crate::db::insert_printing(&conn, &alt_printing).expect("insert alt printing");
+        }
+
+        let deck = parse_decklist("1 Synthetic Ride\n1 Synthetic Ride (SYN) 612b");
+        let report = validate_deck(&deck, FormatKey::Freeform, Some(&db));
+        assert_eq!(report.entries[0].attraction_lights, vec![2, 6]);
+        assert_eq!(report.entries[1].attraction_lights, vec![1, 4]);
     }
 
     #[test]

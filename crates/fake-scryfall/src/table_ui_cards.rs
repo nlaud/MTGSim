@@ -1204,5 +1204,49 @@ Whenever Synthetic Scrapper deals combat damage to a player, return target artif
             "You control target opponent during that player's next turn. You gain 1 life.",
             serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
         ),
+        card(
+            611,
+            "Synthetic Midway",
+            "{0}",
+            "Sorcery",
+            "Open an Attraction.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            612,
+            "Synthetic Carousel",
+            "",
+            "Artifact - Attraction",
+            "Visit - You gain 2 life.",
+            serde_json::json!({ "attraction_lights": [2, 6] }),
+        ),
+        card(
+            615,
+            "Synthetic Carousel",
+            "",
+            "Artifact - Attraction",
+            "Visit - You gain 2 life.",
+            serde_json::json!({
+                "oracle_id": "00000000-0000-0000-0000-000000000612",
+                "collector_number": "612b",
+                "attraction_lights": [1, 4]
+            }),
+        ),
+        card(
+            613,
+            "Synthetic Coaster",
+            "",
+            "Artifact - Attraction",
+            "Visit - You gain 5 life.",
+            serde_json::json!({ "attraction_lights": [3, 5] }),
+        ),
+        card(
+            614,
+            "Synthetic Chime",
+            "{0}",
+            "Artifact",
+            "Whenever you roll a die, you gain 1 life.",
+            serde_json::json!({}),
+        ),
     ]
 }

@@ -2103,15 +2103,17 @@ impl Game {
                 let rollers = self.eval_context_player(player, controller, context);
                 let roller = rollers.first().copied().unwrap_or(controller);
                 self.begin_die_roll(
-                    roller,
-                    dice,
-                    *modifier,
-                    *ignore_lowest,
-                    results_table,
-                    effects,
-                    on_doubles,
-                    *store_on_source,
-                    0,
+                    crate::die::DieRollSpec {
+                        roller,
+                        dice,
+                        instruction_modifier: *modifier,
+                        ignore_lowest: *ignore_lowest,
+                        results_table,
+                        effects,
+                        on_doubles,
+                        store_on_source: *store_on_source,
+                        ..Default::default()
+                    },
                     controller,
                     context,
                 );

@@ -85417,7 +85417,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -92341,7 +92341,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -94580,7 +94580,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -275449,7 +275449,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -283350,7 +283350,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -363105,7 +363105,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -504471,7 +504471,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false
@@ -519074,7 +519074,7 @@
                 "event": {
                   "rollsToVisit": {
                     "player": "you",
-                    "lit": []
+                    "numbers": "cardLights"
                   }
                 },
                 "one_or_more": false

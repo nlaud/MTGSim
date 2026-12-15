@@ -957,7 +957,13 @@ impl Game {
                 return None;
             }
         }
-        self.matches_event_pattern(pattern, source.into(), source_controller, event)
+        self.matches_event_pattern(
+            pattern,
+            source.into(),
+            source_controller,
+            Some(source_state),
+            event,
+        )
     }
 
     fn object_matches_event_filter(
@@ -981,6 +987,7 @@ impl Game {
         pattern: &EventPattern,
         source: FilterSource,
         source_controller: usize,
+        source_state: Option<&ObjectState>,
         event: &GameEvent,
     ) -> Option<TriggerContext> {
         match pattern {
@@ -2185,9 +2192,9 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::AnyOf(patterns) => patterns
-                .iter()
-                .find_map(|p| self.matches_event_pattern(p, source, source_controller, event)),
+            EventPattern::AnyOf(patterns) => patterns.iter().find_map(|p| {
+                self.matches_event_pattern(p, source, source_controller, source_state, event)
+            }),
             EventPattern::CommitsCrime { player } => {
                 let GameEventKind::CommitsCrime { player: p } = &event.kind else {
                     return None;
@@ -2225,12 +2232,25 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::RollsToVisit { player, lit } => {
+            EventPattern::RollsToVisit { player, numbers } => {
                 let GameEventKind::RollsToVisit { player: p, result } = &event.kind else {
                     return None;
                 };
-                if !lit.is_empty() && !lit.contains(result) {
-                    return None;
+                match numbers {
+                    mtg_ir::trigger::VisitNumbers::Any => {}
+                    mtg_ir::trigger::VisitNumbers::CardLights => {
+                        let lights = source_state
+                            .map(|s| s.attraction_lights.as_slice())
+                            .unwrap_or(&[]);
+                        if !lights.contains(result) {
+                            return None;
+                        }
+                    }
+                    mtg_ir::trigger::VisitNumbers::Explicit(lit) => {
+                        if !lit.contains(result) {
+                            return None;
+                        }
+                    }
                 }
                 if !self.matches_player_filter(player, source_controller, *p) {
                     return None;
@@ -2516,11 +2536,13 @@ impl Game {
                     _ => return false,
                 };
                 branches.iter().all(|branch| {
+                    let src_state = self.battlefield.find(ab.source_group_id).map(|g| &g.state);
                     self.turn_events.1.iter().any(|ev| {
                         self.matches_event_pattern(
                             branch,
                             FilterSource::Object(ab.source_group_id),
                             controller,
+                            src_state,
                             ev,
                         )
                         .is_some()

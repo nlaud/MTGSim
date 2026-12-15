@@ -1016,7 +1016,7 @@ fn parse_whenever_body(
             let _ = stream.match_word("attractions");
             EventPatternAst::RollsToVisit {
                 player: mtg_ir::trigger::PlayerFilter::You,
-                lit: Vec::new(),
+                numbers: mtg_ir::trigger::VisitNumbers::Any,
             }
         } else if stream.match_word("roll") || stream.match_word("rolls") {
             let cp_die = stream.checkpoint();
