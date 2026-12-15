@@ -1,0 +1,121 @@
+rule 603.2
+rule 508.1f
+rule 701.26a
+rule 702.122a
+title A permanent that becomes tapped triggers its abilities once for each object, whatever taps it
+
+card "Test Plains" Land - Plains
+card "Test Lookout" {1}{W} Creature - Human 1/1: Whenever this creature becomes tapped, you gain 1 life.
+card "Test Tapwatcher" {1}{W} Enchantment: Whenever a creature an opponent controls becomes tapped, you gain 1 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Dud" {1} Creature - Rock 0/3
+card "Test Sleeper" {1} Creature - Bear 2/2: This creature enters the battlefield tapped.
+card "Test Lock" {0} Instant: Tap target creature.
+card "Test Freeze" {0} Sorcery: Tap all creatures your opponents control.
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Lantern" {1} Artifact: Whenever a land becomes tapped, you gain 1 life.
+
+test "a tap effect that targets one object of a pile triggers once"
+    given seat 1 battlefield: Test Tapwatcher x1
+    and seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Lock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lock targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 2 has 2 piles of Test Bear
+
+test "a tap effect does not trigger for a permanent that is already tapped"
+    given seat 1 battlefield: Test Tapwatcher x1
+    and seat 2 battlefield: Test Bear tapped x1
+    and seat 1 hand: Test Lock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lock targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty
+
+test "tapping all creatures of a pile triggers once for each"
+    given seat 1 battlefield: Test Tapwatcher x1
+    and seat 2 battlefield: Test Bear x3
+    and seat 1 hand: Test Freeze x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Freeze
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    and seat 2 has 1 pile of Test Bear
+
+test "tapping all only triggers for the untapped creatures of a mixed group"
+    given seat 1 battlefield: Test Tapwatcher x1
+    and seat 2 battlefield: Test Bear tapped x2, Test Bear x1
+    and seat 1 hand: Test Freeze x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Freeze
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21
+
+test "a creature that taps itself to a tap effect triggers its own ability"
+    given seat 1 battlefield: Test Lookout x1
+    and seat 1 hand: Test Lock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lock targeting seat 1 "Test Lookout"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and Test Lookout is tapped
+
+test "attacking taps a creature without vigilance and triggers"
+    given seat 1 battlefield: Test Lookout x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Lookout against seat 2
+    and all pass
+    then seat 1 life is 21
+    and Test Lookout is tapped
+
+test "a pile of attackers triggers once for each"
+    given seat 2 battlefield: Test Tapwatcher x1
+    and seat 1 battlefield: Test Dud x3
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Dud against seat 2
+    and all pass
+    then seat 2 life is 23
+    and seat 1 life is 20
+
+test "crewing taps the crew and triggers once for each"
+    given seat 1 battlefield: Test Lookout x1, Test Rig x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and Test Lookout is tapped
+
+test "a land tapped for mana triggers"
+    given seat 1 battlefield: Test Lantern x1, Test Plains x2
+    and seat 1 hand: Test Dud x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dud
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+
+test "an object that enters tapped does not trigger"
+    given seat 1 battlefield: Test Tapwatcher x1
+    and seat 2 battlefield: Test Plains x2
+    and seat 2 hand: Test Sleeper x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Sleeper
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 20
