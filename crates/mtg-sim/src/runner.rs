@@ -90,6 +90,8 @@ pub struct GameOptions {
     pub deck_indices: Vec<usize>,
     pub caps: GameCaps,
     pub bot_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub record_activity: bool,
 }
 
 pub fn play_game(
@@ -107,6 +109,7 @@ pub fn play_game(
         deck_indices,
         caps,
         bot_names: None,
+        record_activity: false,
     };
     play_game_with_options(config, decks, seed, bots, catalog, options)
 }
@@ -115,10 +118,21 @@ pub fn play_game_with_options(
     config: FormatConfig,
     decks: Vec<SeatDeck>,
     seed: u64,
-    mut bots: Vec<Box<dyn Bot>>,
+    bots: Vec<Box<dyn Bot>>,
     catalog: Arc<dyn CardCatalog>,
     options: GameOptions,
 ) -> GameRecord {
+    play_game_with_activity(config, decks, seed, bots, catalog, options).0
+}
+
+pub fn play_game_with_activity(
+    config: FormatConfig,
+    decks: Vec<SeatDeck>,
+    seed: u64,
+    mut bots: Vec<Box<dyn Bot>>,
+    catalog: Arc<dyn CardCatalog>,
+    options: GameOptions,
+) -> (GameRecord, Option<mtg_core::ActivityRecorder>) {
     let player_count = config.player_count;
     let bot_names: Vec<String> = if let Some(names) = options.bot_names {
         names
@@ -151,6 +165,9 @@ pub fn play_game_with_options(
                 return (None, Some(format!("Failed to initialize game: {e}")), false);
             }
         };
+        if options.record_activity {
+            game.enable_activity_recording();
+        }
 
         starting_player = game.starting_player;
 
@@ -274,6 +291,7 @@ pub fn play_game_with_options(
     let placements = final_game
         .as_ref()
         .map_or_else(|| vec![1; player_count], Game::placements);
+    let activity = final_game.and_then(|mut g| g.take_activity_recorder());
 
     let mut seats = Vec::with_capacity(player_count);
     for s in 0..player_count {
@@ -286,18 +304,21 @@ pub fn play_game_with_options(
         });
     }
 
-    GameRecord {
-        game: options.game_number,
-        seed,
-        seats,
-        starting_player,
-        turns,
-        decisions,
-        capped,
-        bot_loops: guard.bot_loops,
-        engine_error,
-        decision_list,
-    }
+    (
+        GameRecord {
+            game: options.game_number,
+            seed,
+            seats,
+            starting_player,
+            turns,
+            decisions,
+            capped,
+            bot_loops: guard.bot_loops,
+            engine_error,
+            decision_list,
+        },
+        activity,
+    )
 }
 
 const MAX_LOOPS_PER_STEP: u32 = 3;
@@ -512,6 +533,15 @@ pub fn run_batch(spec: BatchSpec, on_game: impl FnMut(GameRecord)) {
 }
 
 pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnMut(GameRecord)) {
+    run_batch_with_activity(spec, stop, false, |record, _| on_game(record));
+}
+
+pub fn run_batch_with_activity(
+    spec: BatchSpec,
+    stop: &AtomicBool,
+    record_activity: bool,
+    mut on_game: impl FnMut(GameRecord, Option<mtg_core::ActivityRecorder>),
+) {
     if spec.games == 0 {
         return;
     }
@@ -526,7 +556,7 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
             .unwrap_or(4)
     });
 
-    let (tx, rx) = std::sync::mpsc::channel::<GameRecord>();
+    let (tx, rx) = std::sync::mpsc::channel::<(GameRecord, Option<mtg_core::ActivityRecorder>)>();
     let next_game = Arc::new(AtomicU64::new(0));
 
     std::thread::scope(|s| {
@@ -575,10 +605,11 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                         deck_indices,
                         caps: spec.caps,
                         bot_names: Some(bot_names),
+                        record_activity,
                     };
 
-                    let record = match bots {
-                        Ok(bots) => play_game_with_options(
+                    let result = match bots {
+                        Ok(bots) => play_game_with_activity(
                             spec.config.clone(),
                             decks,
                             seed,
@@ -586,10 +617,10 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                             Arc::clone(&spec.catalog),
                             options,
                         ),
-                        Err(error) => GameRecord::not_started(seed, options, error),
+                        Err(error) => (GameRecord::not_started(seed, options, error), None),
                     };
 
-                    if tx.send(record).is_err() {
+                    if tx.send(result).is_err() {
                         break;
                     }
                 }
@@ -597,8 +628,8 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
         }
         drop(tx);
 
-        for record in rx {
-            on_game(record);
+        for (record, activity) in rx {
+            on_game(record, activity);
         }
     });
 }

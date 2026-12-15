@@ -1,9 +1,10 @@
 use crate::cli::{PACK_FILE, RunArgs, RunPlan, plan_run};
 use crate::keep::{KeepPolicy, Keeper, PackSink};
 use crate::output::{self, RunInfo, RunReport, Timing};
-use crate::runner::run_batch_until;
+use crate::runner::run_batch_with_activity;
 use crate::stats::{Collector, StatsContext};
 use mtg_replay::PackHeader;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -126,10 +127,16 @@ pub fn execute(
     });
 
     let mut collector = Collector::new();
+    let record_activity = args.activity_report.is_some();
+    let catalog = Arc::clone(&spec.catalog);
+    let mut merged_activity = mtg_core::ActivityRecorder::default();
     let start = Instant::now();
-    run_batch_until(spec, &control.stop, |record| {
+    run_batch_with_activity(spec, &control.stop, record_activity, |record, activity| {
         let kept = sink.as_ref().is_some_and(|sink| sink.add_game(&record));
         collector.add(&record, kept);
+        if let Some(act) = activity {
+            merged_activity.merge(&act);
+        }
         let done = control.done.fetch_add(1, Ordering::Relaxed) + 1;
         on_game(done, start.elapsed());
     });
@@ -174,6 +181,23 @@ pub fn execute(
     if let Some(dir) = &args.out {
         output::write_run_files(dir, &report, &finished.rows, &ctx)
             .map_err(|e| format!("cannot write run files: {e}"))?;
+    }
+    if let Some(path) = &args.activity_report {
+        for def in catalog.all_cards() {
+            merged_activity.register_card_def(def);
+        }
+        let activity_report = merged_activity.report();
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        }
+        let json = serde_json::to_vec_pretty(&activity_report)
+            .map_err(|e| format!("cannot encode activity report: {e}"))?;
+        std::fs::write(path, json).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        println!("{}", mtg_core::format_activity_summary(&activity_report));
+        println!("Activity report written to {}", path.display());
     }
     Ok(report)
 }

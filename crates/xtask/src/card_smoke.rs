@@ -287,11 +287,12 @@ fn settle_injected_board(game: &mut Game) -> Result<(), SmokeFailure> {
     Ok(())
 }
 
-pub fn run_smoke_test_for_card_def(
+pub fn run_smoke_test_for_card_def_with_activity(
     card_def: &CardDef,
     seed: u64,
     steps: usize,
-) -> Result<(), SmokeFailure> {
+    record_activity: bool,
+) -> (Result<(), SmokeFailure>, Option<mtg_core::ActivityRecorder>) {
     let mut catalog = make_base_catalog();
     catalog.add(card_def.clone());
     let catalog = Arc::new(catalog);
@@ -317,12 +318,20 @@ pub fn run_smoke_test_for_card_def(
     }));
     let mut game = match game_create_res {
         Ok(Ok(g)) => g,
-        Ok(Err(e)) => return Err(SmokeFailure::SetupError(format!("Game::new failed: {e}"))),
+        Ok(Err(e)) => {
+            return (
+                Err(SmokeFailure::SetupError(format!("Game::new failed: {e}"))),
+                None,
+            );
+        }
         Err(p) => {
-            return Err(SmokeFailure::Panic {
-                step: 0,
-                message: downcast_panic(p),
-            });
+            return (
+                Err(SmokeFailure::Panic {
+                    step: 0,
+                    message: downcast_panic(p),
+                }),
+                None,
+            );
         }
     };
 
@@ -331,10 +340,13 @@ pub fn run_smoke_test_for_card_def(
         let req = match adv_res {
             Ok(r) => r,
             Err(p) => {
-                return Err(SmokeFailure::Panic {
-                    step: 0,
-                    message: downcast_panic(p),
-                });
+                return (
+                    Err(SmokeFailure::Panic {
+                        step: 0,
+                        message: downcast_panic(p),
+                    }),
+                    None,
+                );
             }
         };
 
@@ -342,10 +354,13 @@ pub fn run_smoke_test_for_card_def(
             DecisionRequest::Mulligan { .. } => {
                 let sub_res = catch_unwind(AssertUnwindSafe(|| game.submit(Decision::Keep)));
                 if let Err(p) = sub_res {
-                    return Err(SmokeFailure::Panic {
-                        step: 0,
-                        message: downcast_panic(p),
-                    });
+                    return (
+                        Err(SmokeFailure::Panic {
+                            step: 0,
+                            message: downcast_panic(p),
+                        }),
+                        None,
+                    );
                 }
             }
             DecisionRequest::LondonMulliganBottom { cards, count, .. } => {
@@ -356,19 +371,29 @@ pub fn run_smoke_test_for_card_def(
                     })
                 }));
                 if let Err(p) = sub_res {
-                    return Err(SmokeFailure::Panic {
-                        step: 0,
-                        message: downcast_panic(p),
-                    });
+                    return (
+                        Err(SmokeFailure::Panic {
+                            step: 0,
+                            message: downcast_panic(p),
+                        }),
+                        None,
+                    );
                 }
             }
             DecisionRequest::Priority { .. } | DecisionRequest::GameOver(_) => break,
             other => {
-                return Err(SmokeFailure::SetupError(format!(
-                    "Unexpected request during mulligans: {other:?}"
-                )));
+                return (
+                    Err(SmokeFailure::SetupError(format!(
+                        "Unexpected request during mulligans: {other:?}"
+                    ))),
+                    None,
+                );
             }
         }
+    }
+
+    if record_activity {
+        game.enable_activity_recording();
     }
 
     let gid_bear0 = game.gen_group_id();
@@ -467,12 +492,26 @@ pub fn run_smoke_test_for_card_def(
             .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, bf_gid);
     }
 
-    settle_injected_board(&mut game)?;
+    let res = run_smoke_steps(&mut game, card_def, seed, steps);
+    let rec = game.take_activity_recorder().map(|mut r| {
+        r.register_card_def(card_def);
+        r
+    });
+    (res, rec)
+}
+
+fn run_smoke_steps(
+    game: &mut Game,
+    card_def: &CardDef,
+    seed: u64,
+    steps: usize,
+) -> Result<(), SmokeFailure> {
+    settle_injected_board(game)?;
 
     let mut checker = InvariantsChecker::new();
-    checker.seed_battlefield(&game);
+    checker.seed_battlefield(game);
 
-    if let Err(e) = checker.check_after_decision(&game, None) {
+    if let Err(e) = checker.check_after_decision(game, None) {
         if let InvariantError::EffectMismatch(msg) = e {
             return Err(SmokeFailure::EffectMismatch {
                 step: 0,
@@ -505,7 +544,7 @@ pub fn run_smoke_test_for_card_def(
             break;
         }
 
-        let decision = match generate_legal_decision(&game, &mut rng) {
+        let decision = match generate_legal_decision(game, &mut rng) {
             Some(d) => d,
             None => {
                 return Err(SmokeFailure::NoLegalDecision {
@@ -562,7 +601,7 @@ BF {:?}",
             });
         }
 
-        if let Err(e) = checker.check_after_decision(&game, Some(&decision)) {
+        if let Err(e) = checker.check_after_decision(game, Some(&decision)) {
             if std::env::var("SMOKE_DEBUG").is_ok() {
                 eprintln!(
                     "LOG
@@ -626,6 +665,7 @@ pub fn run_card_smoke(
     card_name: Option<&str>,
     seed: u64,
     steps: usize,
+    activity_report_path: Option<&Path>,
 ) -> anyhow::Result<()> {
     let resolved_db = match db_path {
         Some(p) => p.to_path_buf(),
@@ -734,13 +774,17 @@ pub fn run_card_smoke(
         .unwrap_or(4);
     println!("Running smoke tests across {num_threads} threads (seed: {seed}, steps: {steps})...");
 
+    let record_activity = activity_report_path.is_some();
     let next_index = AtomicUsize::new(0);
     let cards_ref = Arc::new(supported_cards);
     let results: Mutex<Vec<(String, Result<(), SmokeFailure>)>> = Mutex::new(Vec::new());
+    let merged_activity: Mutex<mtg_core::ActivityRecorder> =
+        Mutex::new(mtg_core::ActivityRecorder::default());
 
     std::thread::scope(|s| {
         for _ in 0..num_threads {
             s.spawn(|| {
+                let mut local_activity = record_activity.then(mtg_core::ActivityRecorder::default);
                 loop {
                     let idx = next_index.fetch_add(1, Ordering::Relaxed);
                     if idx >= cards_ref.len() {
@@ -748,9 +792,20 @@ pub fn run_card_smoke(
                     }
                     let card = &cards_ref[idx];
                     let card_seed = card_seed(seed, &card.name);
-                    let res = run_smoke_test_for_card_def(card, card_seed, steps);
+                    let (res, card_act) = run_smoke_test_for_card_def_with_activity(
+                        card,
+                        card_seed,
+                        steps,
+                        record_activity,
+                    );
+                    if let (Some(local), Some(act)) = (local_activity.as_mut(), card_act.as_ref()) {
+                        local.merge(act);
+                    }
                     let mut lock = results.lock().unwrap();
                     lock.push((card.name.clone(), res));
+                }
+                if let Some(local) = local_activity {
+                    merged_activity.lock().unwrap().merge(&local);
                 }
             });
         }
@@ -784,6 +839,23 @@ pub fn run_card_smoke(
         total_cards.saturating_sub(passed_count)
     );
 
+    if let Some(path) = activity_report_path {
+        let resolved_path = if path.is_relative() {
+            repo_root.join(path)
+        } else {
+            path.to_path_buf()
+        };
+        let report = merged_activity.into_inner().unwrap().report();
+        if let Some(parent) = resolved_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&resolved_path, serde_json::to_vec_pretty(&report)?)?;
+        println!("{}", mtg_core::format_activity_summary(&report));
+        println!("Activity report written to {}", resolved_path.display());
+    }
+
     if !failure_groups.is_empty() {
         println!("\nFailures grouped by failure kind:");
         for (kind, cards) in &failure_groups {
@@ -810,6 +882,14 @@ pub fn run_card_smoke(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run_smoke_test_for_card_def(
+        card_def: &CardDef,
+        seed: u64,
+        steps: usize,
+    ) -> Result<(), SmokeFailure> {
+        run_smoke_test_for_card_def_with_activity(card_def, seed, steps, false).0
+    }
 
     #[test]
     fn test_smoke_harness_on_invented_cards() {
@@ -890,5 +970,34 @@ mod tests {
         let griffin_def = CardDef::from_face("test-sky-griffin", griffin_face);
         let res = run_smoke_test_for_card_def(&griffin_def, 46, 20);
         assert!(res.is_ok(), "Test Sky Griffin failed: {res:?}");
+    }
+
+    #[test]
+    fn test_smoke_activity_recording_and_merge() {
+        mtg_text::registry::register_type_line("Creature - Bear");
+        let bear_face = mtg_text::parse_card(
+            "Test Activity Bear",
+            Some("{1}{G}"),
+            "Creature - Bear",
+            Some("As long as you control a creature, this creature gets +1/+1."),
+            Some("2"),
+            Some("2"),
+            None,
+            None,
+        )
+        .expect("parse bear");
+        let bear_def = CardDef::from_face("test-activity-bear", bear_face);
+
+        let (res, rec) = run_smoke_test_for_card_def_with_activity(&bear_def, 42, 20, true);
+        assert!(res.is_ok(), "smoke failed: {res:?}");
+        let rec = rec.expect("activity recorder");
+        let report = rec.report();
+        assert!(
+            report
+                .active
+                .iter()
+                .any(|e| e.card_name == "Test Activity Bear" && e.changes >= 1),
+            "expected Test Activity Bear static in active: {report:?}"
+        );
     }
 }

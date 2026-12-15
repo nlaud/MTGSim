@@ -87,6 +87,15 @@ pub struct RunArgs {
     /// Base of the replay viewer links.
     #[arg(long, default_value = "http://127.0.0.1:7878")]
     pub server_url: String,
+
+    /// Write ability activity JSON report under target/ and print a summary.
+    #[arg(
+        long,
+        value_name = "PATH",
+        num_args = 0..=1,
+        default_missing_value = "target/activity-report.json"
+    )]
+    pub activity_report: Option<PathBuf>,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -550,6 +559,40 @@ mod tests {
             }
             .label(),
             "search(r3,d1)"
+        );
+    }
+
+    #[test]
+    fn activity_report_flag_defaults_and_accepts_path() {
+        use clap::Parser;
+
+        #[derive(Parser)]
+        struct TestCli {
+            #[command(flatten)]
+            args: RunArgs,
+        }
+
+        let no_flag = TestCli::try_parse_from(["mtg-sim", "--deck", "a"]).expect("parse");
+        assert_eq!(no_flag.args.activity_report, None);
+
+        let default_flag = TestCli::try_parse_from(["mtg-sim", "--deck", "a", "--activity-report"])
+            .expect("parse");
+        assert_eq!(
+            default_flag.args.activity_report,
+            Some(PathBuf::from("target/activity-report.json"))
+        );
+
+        let custom_flag = TestCli::try_parse_from([
+            "mtg-sim",
+            "--deck",
+            "a",
+            "--activity-report",
+            "target/custom.json",
+        ])
+        .expect("parse");
+        assert_eq!(
+            custom_flag.args.activity_report,
+            Some(PathBuf::from("target/custom.json"))
         );
     }
 }

@@ -147,6 +147,15 @@ enum Commands {
         /// Number of decision steps to play per card
         #[arg(long, default_value_t = 30)]
         steps: usize,
+
+        /// Write ability activity JSON report under target/ and print a summary
+        #[arg(
+            long,
+            value_name = "PATH",
+            num_args = 0..=1,
+            default_missing_value = "target/card-smoke-activity.json"
+        )]
+        activity_report: Option<PathBuf>,
     },
 
     /// Runs a scenario file in which `realcard "Name"` lines load real cards from the local card
@@ -234,6 +243,7 @@ fn main() -> anyhow::Result<()> {
             card,
             seed,
             steps,
+            activity_report,
         } => {
             card_smoke::run_card_smoke(
                 &repo_root(),
@@ -242,6 +252,7 @@ fn main() -> anyhow::Result<()> {
                 card.as_deref(),
                 seed,
                 steps,
+                activity_report.as_deref(),
             )?;
         }
         Commands::RealScenario { path, db } => {
