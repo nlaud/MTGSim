@@ -1,0 +1,78 @@
+rule 611.3a
+rule 613.1f
+rule 613.4c
+title A static ability that counts the cards in its controller's hand follows the hand as it changes
+
+card "Test Card" {0} Artifact - Token
+card "Test Hungry Ogre" {2} Creature - Ogre 2/2: As long as you have one or fewer cards in hand, this creature gets +2/+2.
+card "Test Hoarder" {2} Creature - Ogre 2/2: As long as you have seven or more cards in hand, this creature gets +3/+3.
+card "Test Soarer" {2} Creature - Bird 2/2: As long as you have seven or more cards in hand, this creature has flying.
+card "Test Raider" {1}{R} Creature - Warrior 2/2
+card "Test Study" {0} Sorcery: Draw a card.
+card "Test Sort" {0} Sorcery: Discard a card.
+
+test "the bonus applies while the hand is small and ends when the hand grows"
+    given seat 1 battlefield: Test Hungry Ogre x1
+    and seat 1 hand: Test Card x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Hungry Ogre" is 4/4
+    given seat 1 hand: Test Card x1
+    then seat 1 "Test Hungry Ogre" is 2/2
+
+test "casting the last other card from the hand turns the bonus on, and drawing turns it off"
+    given seat 1 battlefield: Test Hungry Ogre x1
+    and seat 1 hand: Test Study x1, Test Card x1
+    and seat 1 library: Test Card x5
+    given turn 1 main1, seat 1
+    then seat 1 "Test Hungry Ogre" is 2/2
+    when seat 1 casts Test Study
+    then seat 1 "Test Hungry Ogre" is 4/4
+    when all pass
+    then seat 1 "Test Hungry Ogre" is 2/2
+
+test "discarding down to one card turns the bonus on"
+    given seat 1 battlefield: Test Hungry Ogre x1
+    and seat 1 hand: Test Sort x1, Test Card x2
+    given turn 1 main1, seat 1
+    then seat 1 "Test Hungry Ogre" is 2/2
+    when seat 1 casts Test Sort
+    and all pass
+    and seat 1 discards Test Card
+    then seat 1 "Test Hungry Ogre" is 4/4
+
+test "a bonus for a full hand is lost when a card leaves the hand and comes back by drawing"
+    given seat 1 battlefield: Test Hoarder x1
+    and seat 1 hand: Test Study x1, Test Card x6
+    and seat 1 library: Test Card x5
+    given turn 1 main1, seat 1
+    then seat 1 "Test Hoarder" is 5/5
+    when seat 1 casts Test Study
+    then seat 1 "Test Hoarder" is 2/2
+    when all pass
+    then seat 1 "Test Hoarder" is 5/5
+
+test "an ability granted for a full hand lets the creature dodge a blocker"
+    given seat 1 battlefield: Test Soarer x1
+    and seat 1 hand: Test Card x7
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Soarer against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "the same creature is blocked when the hand is not full"
+    given seat 1 battlefield: Test Soarer x1
+    and seat 1 hand: Test Card x6
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Soarer against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Soarer with Test Raider
+    then seat 2 life is 20
+
+test "the hand of another player does not count"
+    given seat 1 battlefield: Test Hungry Ogre x1
+    and seat 1 hand: Test Card x3
+    and seat 2 hand: Test Card x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Hungry Ogre" is 2/2

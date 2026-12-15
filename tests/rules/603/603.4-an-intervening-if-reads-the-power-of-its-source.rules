@@ -1,0 +1,80 @@
+rule 603.4
+rule 608.2h
+rule 603.2
+title An intervening if that reads a property of its source is checked when the event happens and as the ability resolves
+
+card "Test Marshal" {2} Creature - Soldier 3/3: Whenever this creature attacks, if its power is 3 or greater, you gain 3 life.
+card "Test Pup" {1} Creature - Dog 1/1: Whenever this creature attacks, if its power is 3 or greater, you gain 3 life.
+card "Test Maker" {0} Sorcery: Create a 1/1 colorless Construct creature token with "When this creature enters, if its power is 3 or greater, you gain 3 life."
+card "Test Wither" {0} Instant: Target creature gets -2/-2 until end of turn.
+card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
+card "Test Banner" {0} Enchantment: Creatures you control get +1/+1.
+card "Test Mountain" Land - Mountain
+
+test "the ability goes on the stack and resolves while the power is high enough"
+    given seat 1 battlefield: Test Marshal x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Marshal against seat 2
+    and all pass
+    then seat 1 life is 13
+
+test "the ability does not trigger while the power is too low"
+    given seat 1 battlefield: Test Pup x1
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Pup against seat 2
+    and all pass
+    then seat 1 life is 10
+
+test "a bonus from another permanent counts when the event happens"
+    given seat 1 battlefield: Test Pup x1, Test Banner x2
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Pup against seat 2
+    and all pass
+    then seat 1 life is 13
+
+test "the power is read again as the ability resolves"
+    given seat 1 battlefield: Test Marshal x1
+    and seat 1 hand: Test Wither x1
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Marshal against seat 2
+    and seat 1 casts Test Wither targeting seat 1 "Test Marshal"
+    and all pass
+    then seat 1 life is 10
+
+test "a source that left the battlefield is read as it last was"
+    given seat 1 battlefield: Test Marshal x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Marshal against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Marshal"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Marshal x1
+    and seat 1 life is 13
+
+test "a token that has the ability reads its own power"
+    given seat 1 battlefield: Test Banner x2
+    and seat 1 hand: Test Maker x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and all pass
+    and all pass
+    then seat 1 life is 13
+
+test "a token that has the ability does nothing when its power is too low"
+    given seat 1 hand: Test Maker x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Maker
+    and all pass
+    and all pass
+    then seat 1 life is 10
