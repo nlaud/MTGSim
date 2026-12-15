@@ -261,6 +261,13 @@ test('controlling another player: switching perspective and acting for them at 2
   await clickHandCard(page, 'Synthetic Squire');
   await passOnce(page);
   await expect(tile(page, 'viewer', 'Synthetic Squire')).toBeVisible({ timeout: 10000 });
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'control-perspective-acted',
+    `${meName} played Synthetic Forest and cast Synthetic Squire for ${oppName}.`,
+  );
   await passOnce(page);
 
   await passUntil(page, (v) => v.activePlayer === me && v.step === 'preCombatMain');
