@@ -87,6 +87,10 @@ fn makes_tokens(effects: &[Effect]) -> bool {
     mentions(effects, &MAKES_TOKENS)
 }
 
+fn makes_linked_tokens(state: &ObjectState) -> bool {
+    matches!(&state.kind, ObjectKind::Ability(ability) if makes_tokens(&ability.effects))
+}
+
 fn names_triggering_object(effects: &[Effect]) -> bool {
     mentions(effects, &*NAMES_TRIGGERING_OBJECT)
 }
@@ -423,10 +427,9 @@ impl Game {
                 break;
             };
             let spread = share(&top.qty, &qty, &qty) == top.qty;
-            let links_tokens = matches!(&top.state.kind, ObjectKind::Ability(ability) if makes_tokens(&ability.effects));
             if piles.len() == 1
                 && spread
-                && !links_tokens
+                && !makes_linked_tokens(&top.state)
                 && crate::batch::can_batch_effects(self, &top)
             {
                 return Some(WholePile { group: pile, qty });
