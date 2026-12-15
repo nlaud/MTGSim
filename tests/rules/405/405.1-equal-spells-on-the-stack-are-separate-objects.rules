@@ -1,0 +1,61 @@
+rule 405.1
+rule 701.6a
+rule 707.10
+title Two equal spells cast one after the other are two objects on the stack: a spell that counters or copies one of them leaves the other alone
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Deny" {U} Instant: Counter target spell.
+card "Test Banish" {U} Instant: Exile target spell.
+card "Test Twin" {U}{U} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+
+test "countering one of two equal spells leaves the other to resolve"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Zap x2
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Deny x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Zap"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Zap x2
+
+test "copying one of two equal spells makes one copy"
+    given seat 1 battlefield: Test Mountain x2, Test Island x2
+    and seat 1 hand: Test Zap x2, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 14
+
+test "exiling one of two equal spells leaves the other to resolve"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Zap x2
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Banish targeting seat 1 "Test Zap"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Zap x1
+    and seat 1 exile has Test Zap x1

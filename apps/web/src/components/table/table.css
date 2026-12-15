@@ -1471,6 +1471,55 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   text-decoration: underline;
 }
 
+.pass-perspective {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid #6b5299;
+  border-radius: 6px;
+  background: #2b2140;
+  color: #e8ddff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pass-perspective:hover,
+.pass-perspective:focus-visible {
+  background: #3a2b52;
+  border-color: #9b7ede;
+  color: #fff;
+}
+
+.pass-perspective-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid #c7b2ff;
+}
+
+.pass-perspective.active {
+  background: #3a2b52;
+  border-color: #a98ee8;
+  color: #fff;
+  box-shadow: 0 0 0 1px rgb(169 142 232 / 0.25);
+}
+
+.pass-perspective.active:hover,
+.pass-perspective.active:focus-visible {
+  background: #483666;
+  border-color: #c7b2ff;
+}
+
+.pass-perspective.active .pass-perspective-dot {
+  border-color: #c7b2ff;
+  background: #c7b2ff;
+  box-shadow: 0 0 6px rgb(199 178 255 / 0.7);
+}
+
 .sandbox-panel {
   display: flex;
   flex-direction: column;

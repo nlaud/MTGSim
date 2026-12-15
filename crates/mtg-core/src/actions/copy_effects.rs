@@ -40,10 +40,9 @@ impl Game {
         if let Some(targets) = targets {
             state.targets = targets;
         }
-        self.stack
-            .push_top(Group::new(new_gid, run.qty.clone(), state));
+        let copy = self.stack.push_top(Group::new(new_gid, Qty::ONE, state));
         self.bump_characteristics_generation();
-        Some(new_gid)
+        Some(copy)
     }
 
     fn legal_for_every_target(

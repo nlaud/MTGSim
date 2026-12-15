@@ -133,9 +133,11 @@ impl Game {
         state.commander = info.other_commander;
         let gid = self.gen_group_id();
         match to {
-            ZoneId::Graveyard(s) => self.players[s]
-                .graveyard
-                .push_top(crate::object::Group::new(gid, Qty::ONE, state)),
+            ZoneId::Graveyard(s) => {
+                self.players[s]
+                    .graveyard
+                    .push_top(crate::object::Group::new(gid, Qty::ONE, state));
+            }
             ZoneId::Hand(s) => {
                 self.players[s]
                     .hand
@@ -144,7 +146,7 @@ impl Game {
             ZoneId::Library(s) => {
                 self.players[s]
                     .library
-                    .push_top(crate::object::Group::new(gid, Qty::ONE, state))
+                    .push_top(crate::object::Group::new(gid, Qty::ONE, state));
             }
             ZoneId::Exile => {
                 self.exile

@@ -135,9 +135,10 @@ impl Game {
     fn bring_dungeon_into_game(&mut self, seat: usize, card_id: &str) {
         let mut state = ObjectState::new_card(card_id, PlayerId(seat));
         state.venture_room = Some(0);
-        let gid = self.gen_group_id();
-        self.command
-            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
+        let new_gid = self.gen_group_id();
+        let gid = self
+            .command
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, new_gid);
         self.queue_room_ability(seat, gid, 0);
     }
 

@@ -186,6 +186,7 @@ fn cast_at(game: &mut Game, spell: &str, target: GroupId) {
     state.targets = vec![TargetChoice::Object(target)];
     game.stack.push_top(Group::new(id, Qty::ONE, state));
     game.resolve_top_of_stack();
+    game.check_state_based_actions();
 }
 
 fn card_art(id: &str) -> ArtSource {

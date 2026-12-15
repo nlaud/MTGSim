@@ -223,9 +223,10 @@ impl Game {
                 } else {
                     let mut card = card;
                     card.become_new_object();
-                    self.players[owner]
-                        .graveyard
-                        .push_top(Group::new(gid, Qty::ONE, card));
+                    let gid =
+                        self.players[owner]
+                            .graveyard
+                            .push_top(Group::new(gid, Qty::ONE, card));
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::ZoneChange {
                             object: gid,
@@ -254,7 +255,7 @@ impl Game {
         for (i, card) in state.cards.into_iter().enumerate() {
             let in_first = first.contains(&i);
             let to_hand = (pile == 0) == in_first;
-            let gid = self.gen_group_id();
+            let new_gid = self.gen_group_id();
             let (to, qty) = (
                 if to_hand {
                     ZoneId::Hand(owner)
@@ -263,15 +264,18 @@ impl Game {
                 },
                 Qty::ONE,
             );
-            if to_hand {
-                self.players[owner]
-                    .hand
-                    .insert(card, qty.clone(), crate::PilePin::Unpinned, gid);
+            let gid = if to_hand {
+                self.players[owner].hand.insert(
+                    card,
+                    qty.clone(),
+                    crate::PilePin::Unpinned,
+                    new_gid,
+                )
             } else {
                 self.players[owner]
                     .graveyard
-                    .push_top(Group::new(gid, qty.clone(), card));
-            }
+                    .push_top(Group::new(new_gid, qty.clone(), card))
+            };
             self.game_events.push(GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: gid,

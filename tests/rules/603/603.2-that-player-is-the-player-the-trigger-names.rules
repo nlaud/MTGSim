@@ -9,7 +9,7 @@ card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Rustbiter" {2}{R} Creature - Ogre 2/2: Whenever ~ deals combat damage to a player, destroy target artifact that player controls.
 card "Test Hoarder" {4}{R} Creature - Dragon 2/2: Whenever ~ deals combat damage to a player, gain control of all artifacts that player controls.
 card "Test Surveyor" {3}{G} Creature - Elf 2/2: Whenever ~ deals combat damage to a player, put a +1/+1 counter on ~ for each land that player controls.
-card "Test Verdict" {R} Sorcery: Destroy target creature an opponent controls. Each other creature that player controls gets -2/-0 until end of turn.
+card "Test Verdict" {R} Sorcery: Destroy target green creature an opponent controls. Each other creature that player controls gets -1/-0 until end of turn.
 card "Test Grudge" {1}{R} Creature - Horror 4/4: As ~ enters, choose an opponent. ~ enters with a -1/-1 counter on it for each creature that player controls.
 
 test "a combat damage trigger targets only an artifact of the player it damaged"
@@ -58,7 +58,7 @@ test "that player is the controller of the target, and the other opponents keep 
     and seat 1 pays automatically
     and all pass
     then seat 2 graveyard has Test Bear
-    and Test Bear is 0/2
+    and Test Bear is 1/2
     and Test Rustbiter is 2/2
 
 test "that player is the opponent chosen as the creature enters"
