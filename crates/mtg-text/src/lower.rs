@@ -15,6 +15,43 @@ use mtg_ir::qty::Qty;
 use mtg_ir::replacement::{AsEntersChoice, ReplacementEffect, ReplacementKind};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 
+fn replace_that_player(steps: &mut [Effect], player: &PlayerRef) {
+    fn replace(value: &mut serde_json::Value, from: &serde_json::Value, to: &serde_json::Value) {
+        if value == from {
+            *value = to.clone();
+            return;
+        }
+        match value {
+            serde_json::Value::Object(map) => {
+                for inner in map.values_mut() {
+                    replace(inner, from, to);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for inner in items {
+                    replace(inner, from, to);
+                }
+            }
+            _ => {}
+        }
+    }
+    let (Ok(from), Ok(to)) = (
+        serde_json::to_value(PlayerRef::TriggeringPlayer),
+        serde_json::to_value(player),
+    ) else {
+        return;
+    };
+    for step in steps {
+        let Ok(mut value) = serde_json::to_value(&*step) else {
+            continue;
+        };
+        replace(&mut value, &from, &to);
+        if let Ok(named) = serde_json::from_value(value) {
+            *step = named;
+        }
+    }
+}
+
 fn unsupported(what: &str) -> ParseError {
     ParseError::Unparsed(format!("{what} not supported"))
 }
@@ -1417,6 +1454,10 @@ pub fn lower_verb(
                             *target = replaced.clone();
                         }
                     }
+                } else if let Some(spec) = previous.target_spec().filter(|spec| {
+                    matches!(spec.filter, TargetFilter::Player | TargetFilter::Opponent)
+                }) {
+                    replace_that_player(&mut sub_ctx.steps, &PlayerRef::Target(spec.clone()));
                 }
                 return Ok(Effect::SelfReplacement {
                     condition: cond,
