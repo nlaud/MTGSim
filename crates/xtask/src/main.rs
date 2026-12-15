@@ -148,6 +148,11 @@ enum Commands {
         /// Number of decision steps to play per card
         #[arg(long, default_value_t = 30)]
         steps: usize,
+
+        /// Compare every Nth step with the same step played with every pile split into single
+        /// objects (0 turns the comparison off)
+        #[arg(long, default_value_t = 4)]
+        pile_check_every: usize,
     },
 
     /// Runs a scenario file in which `realcard "Name"` lines load real cards from the local card
@@ -258,6 +263,7 @@ fn main() -> anyhow::Result<()> {
             card,
             seed,
             steps,
+            pile_check_every,
         } => {
             card_smoke::run_card_smoke(
                 &repo_root(),
@@ -266,6 +272,7 @@ fn main() -> anyhow::Result<()> {
                 card.as_deref(),
                 seed,
                 steps,
+                pile_check_every,
             )?;
         }
         Commands::RealScenario { path, db, ir } => {

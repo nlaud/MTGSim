@@ -378,6 +378,7 @@ fn build_game<'a>(
 
     let mut game = Game::new(config, seat_decks, seed, Arc::new(catalog))
         .map_err(|e| anyhow!("Failed to create game: {e}"))?;
+    game.verify_effects = true;
 
     game.rng.script_results(scripted_results);
 

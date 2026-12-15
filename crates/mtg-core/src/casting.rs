@@ -1550,14 +1550,7 @@ impl Game {
                 .split_off_in_place(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
-            let targeted_land = if targeted.contains(&TargetChoice::Object(tap.group)) {
-                crate::zone::PilePin::Pinned
-            } else {
-                crate::zone::PilePin::Unpinned
-            };
-            let tapped_id = self
-                .battlefield
-                .insert_group_at(place, split, targeted_land);
+            let tapped_id = self.battlefield.put_back(place, split);
             let mana: Vec<_> = tap
                 .mana
                 .into_iter()
@@ -2068,9 +2061,7 @@ impl Game {
         qty: &Qty,
         tapped_for_cost: bool,
     ) -> GroupId {
-        let returned =
-            self.battlefield
-                .insert_group_at(place, source, crate::zone::PilePin::Unpinned);
+        let returned = self.battlefield.put_back(place, source);
         if tapped_for_cost {
             self.game_events.push(crate::events::GameEvent {
                 kind: crate::events::GameEventKind::BecomesTapped { object: returned },
@@ -2713,6 +2704,7 @@ impl Game {
                 all
             }
         };
+        let targets = self.hold_targets(targets);
         if let Some(copy) = self.pending_retarget.take() {
             self.pending_retarget_one = false;
             if let Some(run) = self.stack.find_mut(copy) {
