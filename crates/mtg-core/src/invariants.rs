@@ -1874,15 +1874,13 @@ impl EffectSnapshot {
                         !(matches!(eff, Effect::CopySpell { .. })
                             && game.stack_object_cant_be_copied(&run.state))
                     })
-                    .map(|run| run.qty.to_usize().unwrap_or(1))
-                    .unwrap_or(0)
+                    .map_or(0, |_| 1)
             }
             Effect::CopyForEachCouldTarget { spell, candidates } => {
                 if let Some(original) = game.copied_stack_object(spell, context)
                     && let Some(run) = game.stack.find(original)
                 {
                     let current = &run.state.targets;
-                    let run_qty = run.qty.to_usize().unwrap_or(1);
                     let mut total = 0usize;
                     for choice in game.get_legal_target_choices(controller, candidates) {
                         if !current.contains(&choice)
@@ -1892,7 +1890,7 @@ impl EffectSnapshot {
                                 TargetChoice::Object(gid) => game.objects_in_pile(gid, 1000).max(1),
                                 TargetChoice::Player(_) => 1,
                             };
-                            total += objs * run_qty;
+                            total += objs;
                         }
                     }
                     total
@@ -1903,10 +1901,10 @@ impl EffectSnapshot {
             Effect::CopyWithTarget { spell, .. } => {
                 if let Some(original) = game.copied_stack_object(spell, context)
                     && let Some(choice) = context.current_targets.first()
-                    && let Some(run) = game.stack.find(original)
+                    && game.stack.find(original).is_some()
                     && game.legal_for_every_target(original, controller, choice)
                 {
-                    run.qty.to_usize().unwrap_or(1)
+                    1
                 } else {
                     0
                 }
@@ -2279,6 +2277,20 @@ impl EffectSnapshot {
     }
 }
 
+fn other_rules_modify_result(
+    game: &Game,
+    context: &ResolutionContext,
+    snap: &EffectSnapshot,
+) -> bool {
+    // Replacement effects (rule 614), prevention effects (rule 615), lifelink (rule 702.15)
+    // and "can't gain life" or "can't lose life" (rules 119.7 and 119.8) change what an
+    // effect does, so the plain postcondition does not hold.
+    had_replacement_or_prevention(game, snap)
+        || game.source_has_lifelink(context.source_permanent())
+        || (0..game.players.len())
+            .any(|s| game.player_cant_gain_life(s) || game.player_cant_lose_life(s))
+}
+
 fn had_replacement_or_prevention(game: &Game, snap: &EffectSnapshot) -> bool {
     for ev in &game.log_events[snap.log_cursor..] {
         if let LogEvent::Note(s) = ev {
@@ -2359,10 +2371,7 @@ pub fn verify_effect(
         controller,
         context,
         snap,
-        modified_by_other_rules: had_replacement_or_prevention(game, snap)
-            || game.source_has_lifelink(context.source_permanent())
-            || (0..game.players.len())
-                .any(|s| game.player_cant_gain_life(s) || game.player_cant_lose_life(s)),
+        modified_by_other_rules: other_rules_modify_result(game, context, snap),
     };
     match eff {
         Effect::DealDamage { target, amount } => verify_deal_damage(&check, target, amount)?,
@@ -4756,7 +4765,7 @@ fn verify_counter_spell(check: &EffectCheck) -> Result<(), String> {
         if let TargetChoice::Object(gid) = t
             && let Some(entry) = snap.stack.iter().find(|s| s.id == *gid)
             && !entry.cant_be_countered
-            && game.stack.find(*gid).is_some()
+            && game.stack.find(*gid).is_some_and(|g| g.qty >= entry.qty)
         {
             return Err(format!("CounterSpell: object {} remained on stack", gid));
         }
