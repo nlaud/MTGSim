@@ -133,6 +133,7 @@ export const CARD = {
   strongbox: 564,
   recycler: 565,
   likeness: 566,
+  reins: 610,
 } as const;
 
 export function printingOf(number: number): string {
@@ -430,6 +431,25 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
     const pass = passButton(page);
     if ((await pass.count()) > 0 && (await pass.isEnabled({ timeout: 500 }).catch(() => false))) {
       await pass.click({ timeout: 2000 }).catch(() => undefined);
+      continue;
+    }
+    const perspective = page.locator('.pass-perspective');
+    if ((await perspective.count()) > 0) {
+      const needsSwitch = await page.evaluate(() => {
+        const req = window.__activeRequest as { seat?: number } | null | undefined;
+        const shown = document.querySelector('.viewer-seat-area .seat')?.getAttribute('data-seat');
+        return req?.seat !== undefined && shown !== null && shown !== req.seat.toString();
+      });
+      if (needsSwitch) {
+        await page.waitForTimeout(250);
+        if (await hasReached(page, reached)) return;
+        const stillDisabled = await pass.isDisabled().catch(() => false);
+        if (stillDisabled) {
+          await perspective.click({ timeout: 2000 }).catch(() => undefined);
+          await page.waitForTimeout(300);
+          continue;
+        }
+      }
     }
     await page.waitForTimeout(100);
   }

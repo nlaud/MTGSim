@@ -14,6 +14,7 @@ The side panel holds the stack and the log, and the pass control sits under it.
 - The seat header: name, life, hand count (the other seats show a count, never the cards), library and graveyard, the deciding seat outlined.
 - The menu of a seat: concede and the other actions on a seat.
 - The point of view menu: each seat, or the Sandbox view that sees every hand.
+- The controlled-player perspective button in the pass area: shown only while a seat controls another player, switching between that seat's own perspective and each controlled player's perspective.
 - The turn bar: the turn, the active seat, the phases and steps, day and night.
 - The stack and the log in the side panel.
 - The game over banner.
@@ -26,6 +27,7 @@ The side panel holds the stack and the log, and the pass control sits under it.
 2. Pick the seats and the decks, and click Start Game.
 3. Each seat keeps or mulligans its hand. The point of view menu shows each seat in turn.
 4. Play starts at the first stop: Seat 1 in Main 1.
+5. When a seat controls another player's turn, click the perspective button in the pass area (`Switch to Seat N` / `Back to Seat M`) to switch between your own perspective and the controlled player's perspective.
 
 ## Driving it with Playwright
 
@@ -34,11 +36,13 @@ The side panel holds the stack and the log, and the pass control sits under it.
 - Keep: `getByRole('button', { name: 'Keep', exact: true })`, for each seat after `povSelect(page).selectOption(seat)`.
 - Seats: `.viewer-seat-area`, `.other-seats .seat`, the header `.who`, the menu `getByRole('button', { name: /^Menu for Seat/ })`.
 - The point of view: `povSelect(page)` and `switchPov(page, value)`, which waits for the view transition.
+- Controlled perspective: `.pass-perspective` switches between the controlling seat and controlled seats (`CARD.reins` grants turn control).
 - Sizes: `page.setViewportSize`, then a screenshot at each size.
 - The e2e checks of the layout are in `e2e/table.spec.ts`, `e2e/multiplayer_layout.spec.ts` and `e2e/lane_layout.spec.ts`.
 
 ## Gotchas
 
 - A change of point of view plays a view transition. Wait for it to end (`switchPov` does) before a screenshot.
+- The `.pass-perspective` button is separate from `povSelect` and disappears as soon as the controlled turn ends.
 - The New Game form picks the first decks in the list by default. Seed the decks the journey needs, or pick them by `#seat-deck-<i>`.
 - With 3 and 4 seats the headers are compact (`.who`), and pop-ups that hang off a header need room to the left (see the dungeon card in [dungeons.md](dungeons.md)).
