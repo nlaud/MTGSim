@@ -1347,6 +1347,19 @@ impl Game {
         matches!(self.stage, GameStage::Over(_))
     }
 
+    pub fn keep_piles_apart(&mut self) {
+        self.battlefield.keep_apart = true;
+        self.exile.keep_apart = true;
+        self.command.keep_apart = true;
+        self.outside_game.keep_apart = true;
+        self.stack.keep_apart = true;
+        for player in &mut self.players {
+            player.hand.keep_apart = true;
+            player.library.keep_apart = true;
+            player.graveyard.keep_apart = true;
+        }
+    }
+
     pub fn split_and_pin_one(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
         let new_id = self.gen_group_id();
         let pinned = match zone {

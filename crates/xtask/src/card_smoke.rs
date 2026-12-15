@@ -4,6 +4,7 @@ use mtg_core::{
     InvariantError, InvariantsChecker, ObjectState, PlayerId, Qty, Rng, SimpleCatalog,
     generate_legal_decision,
 };
+use mtg_core::pile_check::{PileCheck, PileMismatch, check_step};
 use mtg_ir::mana::ManaColor;
 use mtg_ir::obj_ref::CounterKind;
 use rusqlite::Connection;
@@ -38,7 +39,27 @@ pub enum SmokeFailure {
         step: usize,
         request: String,
     },
+    PileDifference {
+        step: usize,
+        decision: String,
+        mismatch: PileMismatch,
+    },
     SetupError(String),
+}
+
+#[derive(Debug, Default)]
+pub struct PileStats {
+    pub compared: usize,
+    pub skipped: BTreeMap<&'static str, usize>,
+}
+
+impl PileStats {
+    fn absorb(&mut self, other: PileStats) {
+        self.compared += other.compared;
+        for (reason, count) in other.skipped {
+            *self.skipped.entry(reason).or_default() += count;
+        }
+    }
 }
 
 impl SmokeFailure {
@@ -94,6 +115,9 @@ impl SmokeFailure {
                 format!("InvalidDecision: {error}")
             }
             SmokeFailure::NoLegalDecision { .. } => "NoLegalDecision".into(),
+            SmokeFailure::PileDifference { mismatch, .. } => {
+                format!("PileDifference: {}", mismatch.section)
+            }
             SmokeFailure::SetupError(e) => format!("SetupError: {e}"),
         }
     }
@@ -105,6 +129,7 @@ impl SmokeFailure {
             SmokeFailure::EffectMismatch { step, .. } => *step,
             SmokeFailure::InvalidDecision { step, .. } => *step,
             SmokeFailure::NoLegalDecision { step, .. } => *step,
+            SmokeFailure::PileDifference { step, .. } => *step,
             SmokeFailure::SetupError(_) => 0,
         }
     }
@@ -137,6 +162,15 @@ impl SmokeFailure {
             }
             SmokeFailure::NoLegalDecision { step, request } => {
                 format!("No legal decision at step {step} for request: {request}")
+            }
+            SmokeFailure::PileDifference {
+                step,
+                decision,
+                mismatch,
+            } => {
+                format!(
+                    "Piles behave differently from single objects at step {step} after {decision}: {mismatch}"
+                )
             }
             SmokeFailure::SetupError(e) => {
                 format!("Setup error: {e}")
@@ -291,7 +325,7 @@ pub fn run_smoke_test_for_card_def(
     card_def: &CardDef,
     seed: u64,
     steps: usize,
-) -> Result<(), SmokeFailure> {
+) -> Result<PileStats, SmokeFailure> {
     let mut catalog = make_base_catalog();
     catalog.add(card_def.clone());
     let catalog = Arc::new(catalog);
@@ -488,6 +522,7 @@ pub fn run_smoke_test_for_card_def(
     }
 
     let mut rng = Rng::seed_from_u64(seed);
+    let mut pile_stats = PileStats::default();
 
     for step_idx in 0..steps {
         let adv_res = catch_unwind(AssertUnwindSafe(|| game.advance()));
@@ -529,6 +564,7 @@ pub fn run_smoke_test_for_card_def(
             );
         }
 
+        let before = game.clone();
         let decision_clone = decision.clone();
         match catch_unwind(AssertUnwindSafe(|| game.submit(decision_clone))) {
             Ok(Ok(())) => {}
@@ -594,9 +630,27 @@ BF {:?}",
                 error: e,
             });
         }
+
+        match catch_unwind(AssertUnwindSafe(|| check_step(&before, &decision, &game))) {
+            Ok(PileCheck::Matched) => pile_stats.compared += 1,
+            Ok(PileCheck::Skipped(reason)) => *pile_stats.skipped.entry(reason).or_default() += 1,
+            Ok(PileCheck::Mismatch(mismatch)) => {
+                return Err(SmokeFailure::PileDifference {
+                    step: step_idx,
+                    decision: format!("{decision:?}"),
+                    mismatch,
+                });
+            }
+            Err(p) => {
+                return Err(SmokeFailure::Panic {
+                    step: step_idx,
+                    message: downcast_panic(p),
+                });
+            }
+        }
     }
 
-    Ok(())
+    Ok(pile_stats)
 }
 
 fn card_seed(base: u64, name: &str) -> u64 {
@@ -736,7 +790,7 @@ pub fn run_card_smoke(
 
     let next_index = AtomicUsize::new(0);
     let cards_ref = Arc::new(supported_cards);
-    let results: Mutex<Vec<(String, Result<(), SmokeFailure>)>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<(String, Result<PileStats, SmokeFailure>)>> = Mutex::new(Vec::new());
 
     std::thread::scope(|s| {
         for _ in 0..num_threads {
@@ -758,11 +812,15 @@ pub fn run_card_smoke(
 
     let final_results = results.into_inner().unwrap();
     let mut passed_count = 0;
+    let mut pile_stats = PileStats::default();
     let mut failure_groups: BTreeMap<String, Vec<CardFailure>> = BTreeMap::new();
 
     for (card_name, res) in final_results {
         match res {
-            Ok(()) => passed_count += 1,
+            Ok(stats) => {
+                passed_count += 1;
+                pile_stats.absorb(stats);
+            }
             Err(fail) => {
                 let kind = fail.kind();
                 let step = fail.step();
@@ -783,6 +841,13 @@ pub fn run_card_smoke(
         "Failed:          {}",
         total_cards.saturating_sub(passed_count)
     );
+    println!(
+        "Pile check:      {} steps compared against split piles",
+        pile_stats.compared
+    );
+    for (reason, count) in &pile_stats.skipped {
+        println!("  skipped {count}: {reason}");
+    }
 
     if !failure_groups.is_empty() {
         println!("\nFailures grouped by failure kind:");
