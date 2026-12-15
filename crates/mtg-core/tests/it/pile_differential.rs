@@ -1,7 +1,7 @@
 use mtg_core::pile_check::{PileCheck, check_decision};
 use mtg_core::{
-    CardDef, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId, ObjectState, Phase,
-    PlayerId, PriorityAction, Qty, SimpleCatalog, Step, TargetChoice,
+    CardDef, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId, ObjectKind,
+    ObjectState, Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
 };
 use mtg_ir::mana::ManaColor;
 use std::sync::Arc;
@@ -13,16 +13,10 @@ fn card(
     cost: Option<&str>,
     types: &str,
     text: Option<&str>,
-    pt: Option<&str>,
+    pt: Option<(&str, &str)>,
 ) {
     mtg_text::registry::register_type_line(types);
-    let (power, toughness) = match pt {
-        Some(pt) => {
-            let (p, t) = pt.split_once('/').expect("power/toughness");
-            (Some(p), Some(t))
-        }
-        None => (None, None),
-    };
+    let (power, toughness) = pt.map_or((None, None), |(p, t)| (Some(p), Some(t)));
     let face = mtg_text::parse_card(name, cost, types, text, power, toughness, None, None)
         .unwrap_or_else(|e| panic!("parse {name}: {e:?}"));
     catalog.add(CardDef::from_face(id, face));
@@ -51,21 +45,19 @@ fn table(catalog: SimpleCatalog) -> Game {
     game
 }
 
-fn put(game: &mut Game, id: &str, seat: usize, count: usize, hand: bool) -> GroupId {
-    let mut last = GroupId(0);
+fn put(game: &mut Game, id: &str, seat: usize, count: usize, in_hand: bool) {
     for _ in 0..count {
         let gid = game.gen_group_id();
         let state = ObjectState::new_card(id, PlayerId(seat));
-        last = if hand {
+        if in_hand {
             game.players[seat]
                 .hand
-                .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid)
+                .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
         } else {
             game.battlefield
-                .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid)
-        };
+                .insert(state, Qty::ONE, mtg_core::PilePin::Unpinned, gid);
+        }
     }
-    last
 }
 
 fn find_in_hand(game: &Game, seat: usize, id: &str) -> GroupId {
@@ -73,7 +65,7 @@ fn find_in_hand(game: &Game, seat: usize, id: &str) -> GroupId {
         .hand
         .groups
         .iter()
-        .find(|g| g.state.kind == mtg_core::ObjectKind::Card(id.to_string()))
+        .find(|g| g.state.kind == ObjectKind::Card(id.to_string()))
         .expect("card in hand")
         .id
 }
@@ -85,8 +77,14 @@ fn checked(game: &mut Game, decision: Decision) -> PileCheck {
     result
 }
 
-#[test]
-fn a_land_that_joins_a_pile_triggers_like_any_other() {
+fn mismatches(results: &[PileCheck]) -> Vec<&PileCheck> {
+    results
+        .iter()
+        .filter(|r| matches!(r, PileCheck::Mismatch(_)))
+        .collect()
+}
+
+fn land_and_scout_catalog() -> SimpleCatalog {
     let mut catalog = SimpleCatalog::new();
     card(
         &mut catalog,
@@ -104,20 +102,12 @@ fn a_land_that_joins_a_pile_triggers_like_any_other() {
         Some("{1}{G}"),
         "Creature - Insect Scout",
         Some("Whenever a land you control enters, you gain 1 life."),
-        Some("2/2"),
+        Some(("2", "2")),
     );
-    let mut game = table(catalog);
-    put(&mut game, "test-scout", 0, 1, false);
-    put(&mut game, "test-forest", 0, 1, false);
-    put(&mut game, "test-forest", 0, 1, true);
-    game.advance();
-    let land = find_in_hand(&game, 0, "test-forest");
-    let result = checked(&mut game, Decision::PlayLand { group_id: land });
-    assert_eq!(result, PileCheck::Matched, "{result:?}");
+    catalog
 }
 
-#[test]
-fn countering_one_of_two_equal_spells_leaves_the_other() {
+fn counter_catalog() -> SimpleCatalog {
     let mut catalog = SimpleCatalog::new();
     card(
         &mut catalog,
@@ -155,14 +145,28 @@ fn countering_one_of_two_equal_spells_leaves_the_other() {
         Some("Counter target spell."),
         None,
     );
-    let mut game = table(catalog);
-    put(&mut game, "test-zap", 0, 2, true);
-    put(&mut game, "test-mountain", 0, 2, false);
+    catalog
+}
+
+fn play_land_beside(lands_in_play: usize) -> PileCheck {
+    let mut game = table(land_and_scout_catalog());
+    put(&mut game, "test-scout", 0, 1, false);
+    put(&mut game, "test-forest", 0, lands_in_play, false);
+    put(&mut game, "test-forest", 0, 1, true);
+    game.advance();
+    let land = find_in_hand(&game, 0, "test-forest");
+    checked(&mut game, Decision::PlayLand { group_id: land })
+}
+
+fn cast_zaps_then_counter_one(zaps: usize) -> Vec<PileCheck> {
+    let mut game = table(counter_catalog());
+    put(&mut game, "test-zap", 0, zaps, true);
+    put(&mut game, "test-mountain", 0, zaps, false);
     put(&mut game, "test-deny", 1, 1, true);
     put(&mut game, "test-island", 1, 1, false);
     game.advance();
     let mut results = Vec::new();
-    for _ in 0..2 {
+    for _ in 0..zaps {
         let zap = find_in_hand(&game, 0, "test-zap");
         results.push(checked(&mut game, Decision::CastSpell { group_id: zap }));
         results.push(checked(
@@ -192,20 +196,81 @@ fn countering_one_of_two_equal_spells_leaves_the_other() {
     for _ in 0..4 {
         results.push(checked(&mut game, Decision::PassPriority));
     }
-    let bad: Vec<_> = results
-        .iter()
-        .filter(|r| matches!(r, PileCheck::Mismatch(_)))
-        .collect();
-    assert!(bad.is_empty(), "{bad:#?}");
-    let _ = (
-        ManaColor::Red,
-        DecisionRequest::Mulligan {
-            seat: 0,
-            mulligan_count: 0,
-            exile_and_draw_cards: None,
-        },
-        PriorityAction::PlayLand {
-            group_id: GroupId(0),
+    results
+}
+
+#[test]
+fn zones_that_keep_objects_apart_do_not_merge_equal_ones() {
+    let mut merged = table(land_and_scout_catalog());
+    put(&mut merged, "test-forest", 0, 3, false);
+    assert_eq!(merged.battlefield.groups.len(), 1);
+
+    let mut apart = table(land_and_scout_catalog());
+    apart.keep_piles_apart();
+    put(&mut apart, "test-forest", 0, 3, false);
+    assert_eq!(apart.battlefield.groups.len(), 3);
+}
+
+#[test]
+fn a_land_played_beside_no_equal_land_matches_the_split_game() {
+    let result = play_land_beside(0);
+    assert_eq!(result, PileCheck::Matched, "{result:?}");
+}
+
+#[test]
+fn a_land_that_joins_a_pile_triggers_like_any_other() {
+    let result = play_land_beside(1);
+    assert_eq!(result, PileCheck::Matched, "{result:?}");
+}
+
+#[test]
+fn countering_the_only_spell_matches_the_split_game() {
+    let results = cast_zaps_then_counter_one(1);
+    assert!(mismatches(&results).is_empty(), "{results:#?}");
+    assert!(results.contains(&PileCheck::Matched));
+}
+
+#[test]
+fn countering_one_of_two_equal_spells_leaves_the_other() {
+    let results = cast_zaps_then_counter_one(2);
+    assert!(mismatches(&results).is_empty(), "{results:#?}");
+    assert!(results.contains(&PileCheck::Matched));
+}
+
+#[test]
+fn a_land_tapped_for_circled_mana_into_a_pile_still_asks_for_its_color() {
+    let mut catalog = SimpleCatalog::new();
+    card(
+        &mut catalog,
+        "test-spire",
+        "Test Spire",
+        None,
+        "Land",
+        Some("{T}: Add one mana of either circled color."),
+        None,
+    );
+    let mut game = table(catalog);
+    put(&mut game, "test-spire", 0, 1, false);
+    game.battlefield.groups[0].state.tapped = true;
+    put(&mut game, "test-spire", 0, 1, false);
+    game.players[0].circled.push((
+        "test-spire".to_string(),
+        vec![ManaColor::White, ManaColor::Green],
+    ));
+    game.advance();
+    let untapped = game.battlefield.groups[1].id;
+    let result = checked(
+        &mut game,
+        Decision::ActivateAbility {
+            group_id: untapped,
+            ability_index: 0,
+            qty: Qty::ONE,
+            color_choices: None,
         },
     );
+    assert_eq!(result, PileCheck::Matched, "{result:?}");
+    assert!(matches!(
+        game.pending_request,
+        Some(DecisionRequest::ChooseColorChoice { .. })
+    ));
 }
