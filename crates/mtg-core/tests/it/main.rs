@@ -21,4 +21,5 @@ mod phase4_m9_tests;
 mod phase4_replacement_tests;
 mod phase4_static_layers_tests;
 mod phase4_triggers_tests;
+mod pile_differential;
 mod replay_format;

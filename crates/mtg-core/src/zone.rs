@@ -154,6 +154,8 @@ pub struct TableSlot(usize);
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnorderedZone {
     pub groups: Vec<Group>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_apart: bool,
 }
 
 impl UnorderedZone {
@@ -178,6 +180,9 @@ impl UnorderedZone {
     }
 
     pub fn merge_equal_unpinned(&mut self) {
+        if self.keep_apart {
+            return;
+        }
         let mut i = 0;
         while i < self.groups.len() {
             if !self.groups[i].pinned {
@@ -223,6 +228,7 @@ impl UnorderedZone {
     pub fn insert_group_at(&mut self, slot: TableSlot, mut group: Group, pin: PilePin) -> GroupId {
         group.pinned = pin.is_pinned();
         if !group.pinned
+            && !self.keep_apart
             && let Some(existing) = self
                 .groups
                 .iter_mut()
@@ -297,6 +303,7 @@ impl UnorderedZone {
         if is_whole_group {
             let was_pinned = self.groups[idx].pinned;
             if !was_pinned
+                && !self.keep_apart
                 && let Some(other_idx) = self
                     .groups
                     .iter()
@@ -312,10 +319,11 @@ impl UnorderedZone {
             Some(self.groups[idx].id)
         } else {
             self.groups[idx].qty -= qty;
-            if let Some(other) = self
-                .groups
-                .iter_mut()
-                .find(|g| !g.pinned && g.state == new_state)
+            if !self.keep_apart
+                && let Some(other) = self
+                    .groups
+                    .iter_mut()
+                    .find(|g| !g.pinned && g.state == new_state)
             {
                 other.qty += qty;
                 Some(other.id)
@@ -331,6 +339,8 @@ impl UnorderedZone {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderedZone {
     runs: Vec<Group>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_apart: bool,
 }
 
 impl OrderedZone {
@@ -401,6 +411,7 @@ impl OrderedZone {
 
     pub fn push_top(&mut self, group: Group) -> GroupId {
         if !self.is_empty()
+            && !self.keep_apart
             && !group.pinned
             && !self.runs[0].pinned
             && self.runs[0].state == group.state
@@ -417,7 +428,8 @@ impl OrderedZone {
     }
 
     pub fn push_bottom(&mut self, group: Group) {
-        if let Some(last) = self.runs.last_mut()
+        if !self.keep_apart
+            && let Some(last) = self.runs.last_mut()
             && !group.pinned
             && !last.pinned
             && last.state == group.state
