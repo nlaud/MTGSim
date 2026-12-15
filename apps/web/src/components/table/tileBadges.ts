@@ -27,7 +27,8 @@ export interface TileBadge {
     | 'prepared'
     | 'chosen'
     | 'flipped'
-    | 'merged';
+    | 'merged'
+    | 'lights';
   text: string;
   title: string;
 }
@@ -152,6 +153,14 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
   if ('notedCardName' in state && state.notedCardName) {
     const text = `Noted: ${state.notedCardName}`;
     badges.push({ kind: 'chosen', text, title: text });
+  }
+  if ('attractionLights' in state && state.attractionLights.length > 0) {
+    const lights = state.attractionLights.join(', ');
+    badges.push({
+      kind: 'lights',
+      text: `Lights ${lights}`,
+      title: `Lit numbers: ${lights}`,
+    });
   }
   const lore = state.counters.lore;
   if (lore !== undefined) {

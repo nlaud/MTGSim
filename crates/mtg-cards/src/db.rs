@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SCHEMA_VERSION: i32 = 4;
+pub const SCHEMA_VERSION: i32 = 5;
 
 pub const PARSER_VERSION: i64 = match i64::from_str_radix(env!("MTG_PARSER_FINGERPRINT"), 10) {
     Ok(v) => v,
@@ -436,7 +436,8 @@ impl CardDatabase {
                 lang TEXT NOT NULL,
                 released_at TEXT NOT NULL,
                 image_status TEXT NOT NULL,
-                image_uris TEXT NOT NULL
+                image_uris TEXT NOT NULL,
+                attraction_lights TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_printings_oracle_id ON printings(oracle_id);
             CREATE INDEX IF NOT EXISTS idx_printings_set_num ON printings(set_code, collector_number);
@@ -490,6 +491,12 @@ impl CardDatabase {
             if !exists {
                 conn.execute(&format!("ALTER TABLE faces ADD COLUMN {column} TEXT"), [])?;
             }
+        }
+        let has_lights = conn
+            .prepare("SELECT 1 FROM pragma_table_info('printings') WHERE name = 'attraction_lights'")?
+            .exists([])?;
+        if !has_lights {
+            conn.execute("ALTER TABLE printings ADD COLUMN attraction_lights TEXT", [])?;
         }
         conn.execute(
             "DELETE FROM parse_cache WHERE parser_version != ?1",
@@ -1282,6 +1289,21 @@ impl CardDatabase {
         Ok(url)
     }
 
+    pub fn get_attraction_lights(&self, printing_id: &str) -> Result<Vec<u32>, rusqlite::Error> {
+        let conn = self.reader.lock().unwrap();
+        let raw: Option<Option<String>> = conn
+            .query_row(
+                "SELECT attraction_lights FROM printings WHERE printing_id = ?1",
+                params![printing_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(raw
+            .flatten()
+            .and_then(|s| serde_json::from_str::<Vec<u32>>(&s).ok())
+            .unwrap_or_default())
+    }
+
     pub fn is_miss(&self, query_key: &str) -> Result<bool, rusqlite::Error> {
         let conn = self.reader.lock().unwrap();
         let now_sec = SystemTime::now()
@@ -1704,11 +1726,23 @@ pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<()
         face_images.insert("0".to_string(), uris.clone());
     }
     let image_uris_json = serde_json::to_string(&face_images).unwrap_or_else(|_| "{}".to_string());
+    let attraction_lights_json: Option<String> = card
+        .get("attraction_lights")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            let lights: Vec<u32> = arr
+                .iter()
+                .filter_map(|n| n.as_u64().and_then(|v| u32::try_from(v).ok()))
+                .filter(|n| (1..=6).contains(n))
+                .collect();
+            serde_json::to_string(&lights).unwrap_or_else(|_| "[]".to_string())
+        });
 
     conn.prepare_cached(
         "INSERT INTO printings (
-            printing_id, oracle_id, set_code, collector_number, lang, released_at, image_status, image_uris
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            printing_id, oracle_id, set_code, collector_number, lang, released_at, image_status,
+            image_uris, attraction_lights
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
         ON CONFLICT(printing_id) DO UPDATE SET
             oracle_id = excluded.oracle_id,
             set_code = excluded.set_code,
@@ -1716,7 +1750,8 @@ pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<()
             lang = excluded.lang,
             released_at = excluded.released_at,
             image_status = excluded.image_status,
-            image_uris = excluded.image_uris",
+            image_uris = excluded.image_uris,
+            attraction_lights = excluded.attraction_lights",
     )?
     .execute(params![
         printing_id,
@@ -1726,7 +1761,8 @@ pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<()
         str_field(card, "lang").unwrap_or("en"),
         str_field(card, "released_at").unwrap_or(""),
         str_field(card, "image_status").unwrap_or("missing"),
-        image_uris_json
+        image_uris_json,
+        attraction_lights_json
     ])?;
 
     Ok(())

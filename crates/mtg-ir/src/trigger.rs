@@ -13,6 +13,16 @@ pub struct BlockerCount {
     pub max: Option<u32>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum VisitNumbers {
+    #[default]
+    Any,
+    CardLights,
+    Explicit(Vec<u32>),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -374,12 +384,11 @@ pub enum EventPattern {
     FacesDilemma {
         player: PlayerFilter,
     },
-    /// The player rolls to visit their Attractions (rule 701.52). `lit` lists the lit-up
-    /// numbers of a visit ability; no numbers means every roll counts (rule 718.5).
+    /// The player rolls to visit their Attractions (rule 701.52).
     RollsToVisit {
         player: PlayerFilter,
         #[serde(default)]
-        lit: Vec<u32>,
+        numbers: VisitNumbers,
     },
     FlipsCoin {
         player: PlayerFilter,

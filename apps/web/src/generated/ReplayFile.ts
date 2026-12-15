@@ -26,7 +26,7 @@ stickers: Array<Array<string>>,
 /**
  * The colors circled by each seat, empty for older files (rule 207.5).
  */
-circles: Array<Array<[string, string]>>, 
+circles: Array<Array<[string, string]>>, attractionLights: Array<Array<[string, Array<number>]>>, 
 /**
  * The color each seat chose for each of its commanders, empty for older files
  * (rule 903.4b).

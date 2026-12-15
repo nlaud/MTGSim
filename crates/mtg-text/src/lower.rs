@@ -647,10 +647,10 @@ pub fn lower_event_pattern(
             player: player.clone(),
             amount: *amount,
         }),
-        EventPatternAst::RollsToVisit { player, lit } => {
+        EventPatternAst::RollsToVisit { player, numbers } => {
             Ok(mtg_ir::trigger::EventPattern::RollsToVisit {
                 player: player.clone(),
-                lit: lit.clone(),
+                numbers: numbers.clone(),
             })
         }
         EventPatternAst::FacesDilemma { player } => {

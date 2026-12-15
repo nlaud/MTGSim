@@ -546,4 +546,42 @@ mod tests {
                 .any(|d| d.slug == "dropped-deck" && d.format == FormatKey::Freeform)
         );
     }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bulk_import_stores_attraction_lights_and_migrates_old_printings() {
+        let tmp = tempdir().expect("temp dir");
+        let db_path = tmp.path().join("cards.sqlite");
+        {
+            let legacy = rusqlite::Connection::open(&db_path).expect("open legacy");
+            legacy
+                .execute_batch(
+                    "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                     INSERT INTO meta (key, value) VALUES ('schema_version', '4');
+                     CREATE TABLE printings (
+                         printing_id TEXT PRIMARY KEY,
+                         oracle_id TEXT NOT NULL,
+                         set_code TEXT NOT NULL,
+                         collector_number TEXT NOT NULL,
+                         lang TEXT NOT NULL,
+                         released_at TEXT NOT NULL,
+                         image_status TEXT NOT NULL,
+                         image_uris TEXT NOT NULL
+                     );",
+                )
+                .expect("create v4 table");
+        }
+
+        let fake_server = FakeScryfallServer::start(0)
+            .await
+            .expect("start fake server");
+        let db = CardDatabase::open(&db_path).expect("migrate open");
+        let client = ScryfallClient::new(Some(&fake_server.base_url()));
+        let importer = BulkImporter::new(&client, &db, tmp.path());
+        importer.update(|_| {}).expect("import");
+
+        let default_pid = "ab1e0000-0000-0000-0000-000000000612";
+        let alt_pid = "ab1e0000-0000-0000-0000-000000000615";
+        assert_eq!(db.get_attraction_lights(default_pid).expect("default"), vec![2, 6]);
+        assert_eq!(db.get_attraction_lights(alt_pid).expect("alt"), vec![1, 4]);
+    }
 }

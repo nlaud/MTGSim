@@ -401,6 +401,9 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub exile_pile: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<u32>>")]
+    pub attraction_lights: Vec<u32>,
 }
 
 /// A component of a merged permanent other than the topmost one (rule 731.2). Each keeps the
@@ -476,6 +479,7 @@ impl ObjectState {
         self.commander = old.commander;
         self.pregame_color = old.pregame_color;
         self.stickers = old.stickers;
+        self.attraction_lights = old.attraction_lights;
     }
 
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
@@ -542,6 +546,7 @@ impl ObjectState {
             noted_card: None,
             awaiting_attachment: false,
             exile_pile: None,
+            attraction_lights: Vec::new(),
         }
     }
 
@@ -609,6 +614,7 @@ impl ObjectState {
             noted_card: None,
             awaiting_attachment: false,
             exile_pile: None,
+            attraction_lights: Vec::new(),
         }
     }
 
@@ -676,6 +682,7 @@ impl ObjectState {
             noted_card: None,
             awaiting_attachment: false,
             exile_pile: None,
+            attraction_lights: Vec::new(),
         }
     }
 

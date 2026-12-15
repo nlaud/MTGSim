@@ -377,3 +377,66 @@ async fn token_art_comes_from_the_card_that_makes_the_token() {
     let (_, found) = call(&app, "POST", "/api/tokens/art", Some(beast(Value::Null, 9))).await;
     assert_eq!(found["printingId"], Value::Null);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attraction_lights_reach_game_from_default_and_named_printings() {
+    let fake = FakeScryfallServer::start(0).await.expect("fake server");
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let app = app_with_options(ServerOptions {
+        web_dir: web.path().to_path_buf(),
+        cache_dir: cache.path().to_path_buf(),
+        data_dir: data.path().to_path_buf(),
+        scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
+    });
+
+    let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let mut ready = false;
+    for _ in 0..1200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let (_, s) = call(&app, "GET", "/api/cards/status", None).await;
+        if s["state"] == "ready" {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready, "card data never became ready");
+
+    let (status, deck_res) = call(
+        &app,
+        "POST",
+        "/api/decks",
+        Some(json!({
+            "name": "Attraction Printings",
+            "format": "freeform",
+            "text": "1 Synthetic Carousel\n1 Synthetic Carousel (SYN) 612b\n40 Synthetic Plains"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{deck_res}");
+    let slug = deck_res["slug"].as_str().unwrap().to_string();
+
+    let (status, game_res) = call(
+        &app,
+        "POST",
+        "/api/games",
+        Some(json!({
+            "deckSlugs": [slug, slug],
+            "seed": 42
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{game_res}");
+    let game_id = game_res["gameId"].as_str().unwrap();
+
+    let (status, replay_res) = call(&app, "GET", &format!("/api/games/{game_id}/replay"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let lights = replay_res["attractionLights"][0].as_array().unwrap();
+    assert_eq!(lights.len(), 2);
+    assert_eq!(lights[0][1], json!([2, 6]));
+    assert_eq!(lights[1][1], json!([1, 4]));
+}

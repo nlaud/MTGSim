@@ -1256,6 +1256,11 @@ pub fn parse_single_face(
             }
 
             if let Some((lit, body)) = parse_visit_line(line) {
+                let numbers = if lit.is_empty() {
+                    mtg_ir::trigger::VisitNumbers::CardLights
+                } else {
+                    mtg_ir::trigger::VisitNumbers::Explicit(lit)
+                };
                 let tokens = tokenize::tokenize(body);
                 let mut stream = grammar::TokenStream::new(&tokens, body);
                 let ast = grammar::trigger::parse_triggered_body(
@@ -1263,7 +1268,7 @@ pub fn parse_single_face(
                     ast::TriggerAst::Whenever {
                         pattern: ast::EventPatternAst::RollsToVisit {
                             player: mtg_ir::trigger::PlayerFilter::You,
-                            lit,
+                            numbers,
                         },
                         one_or_more: false,
                     },

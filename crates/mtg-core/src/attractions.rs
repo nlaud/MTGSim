@@ -1,7 +1,5 @@
-use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
-
 use crate::object::{ObjectKind, ObjectState};
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
@@ -108,13 +106,6 @@ impl Game {
         if !has_attraction || self.players[active].lost {
             return;
         }
-        let result = self.rng.roll_die(6);
-        self.game_events.push(GameEvent {
-            kind: GameEventKind::RollsToVisit {
-                player: active,
-                result,
-            },
-            qty: Qty::ONE,
-        });
+        self.begin_visit_die_roll(active);
     }
 }
