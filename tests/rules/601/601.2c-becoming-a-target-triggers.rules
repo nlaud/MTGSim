@@ -8,9 +8,9 @@ card "Test Skittish Elf" {1}{G} Creature - Elf 1/1: Whenever this creature becom
 card "Test Warden" {1}{W} Enchantment: Whenever a creature becomes the target of a spell or ability, you gain 1 life.
 card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Wake" {0} Instant: Untap target creature.
-card "Test Twin Boost" {0} Instant: Target creature gets +1/+1 until end of turn.\nTarget creature gets +0/+1 until end of turn.
+card "Test Twin Boost" {0} Instant: Target creature gets +1/+4 until end of turn.\nTarget creature gets +0/+1 until end of turn.
 card "Test Rod" {1} Artifact: {T}: Untap target creature.
-card "Test Scout" {1}{R} Creature - Goblin 1/1: When this creature enters, untap target creature.
+card "Test Scout" {1}{R} Creature - Goblin 1/1: When this creature enters, untap up to one target creature.
 card "Test Quake" {0} Sorcery: Untap each creature.
 card "Test Wall" {1}{W} Creature - Wall 0/4
 card "Test Mountain" Land - Mountain
