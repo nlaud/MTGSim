@@ -37,6 +37,16 @@ pub struct CombatDamageEvent {
     pub amount: Qty,
 }
 
+/// One change of a player's life total, as the table shows it: a loss is negative, a gain is
+/// positive. Each instance of damage or life change is its own entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct LifeChangeEvent {
+    pub player: usize,
+    pub delta: Qty,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]

@@ -350,6 +350,10 @@ pub enum ScenarioCmd {
         name: String,
         text: String,
     },
+    ExpectColorsShown {
+        name: String,
+        colors: Vec<mtg_ir::mana::ManaColor>,
+    },
     ExpectCancelRefused,
     ExpectCannotTurnUp {
         seat: usize,

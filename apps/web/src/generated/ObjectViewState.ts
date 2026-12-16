@@ -11,6 +11,7 @@ import type { EffectId } from "./EffectId";
 import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
+import type { ManaColor } from "./ManaColor";
 import type { ManaCost } from "./ManaCost";
 import type { ObjectKind } from "./ObjectKind";
 import type { PlacedSticker } from "./PlacedSticker";
@@ -52,7 +53,11 @@ classLevel: number, solved: boolean, prepared: boolean,
  * For a face-down permanent its controller sees: what turning it face up costs
  * (rules 708.5 and 708.7).
  */
-turnUpCost?: ManaCost, endAuraEffectCost?: ManaCost, chosenText?: string, notedCardName?: string, 
+turnUpCost?: ManaCost, endAuraEffectCost?: ManaCost, chosenText?: string, 
+/**
+ * The color the permanent chose as it entered, or its circled colors.
+ */
+chosenColors: Array<ManaColor>, notedCardName?: string, 
 /**
  * Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
  */

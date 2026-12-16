@@ -2,6 +2,7 @@ rule 207.5
 title A land that uses the circled colors makes only the colors the player circled for it
 
 card "Test Spires" Land: {T}: Add one mana of either circled color.
+card "Test Forest" Land: {T}: Add {G}.
 card "Test White Gain" {W} Sorcery: Gain 1 life.
 card "Test Blue Gain" {U} Sorcery: Gain 2 life.
 card "Test Red Gain" {R} Sorcery: Gain 3 life.
@@ -33,3 +34,12 @@ test "another circled color works too"
     and seat 1 pays automatically
     and all pass
     then seat 1 life is 23
+
+test "the table shows the colors circled for the land"
+    given seat 1 battlefield: Test Spires x1
+    and seat 1 circledwb: Test Spires x1
+    then the table shows "Test Spires" with the colors wb
+
+test "a land that does not use circled colors shows none"
+    given seat 1 battlefield: Test Forest x1
+    then the table shows "Test Forest" with the colors

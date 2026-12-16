@@ -180,7 +180,11 @@ impl Game {
         if seat >= self.players.len() || self.players[seat].lost {
             return Err(DecisionError::WrongSeat);
         }
+        let delta = &life - &self.players[seat].life;
         self.players[seat].life = life.clone();
+        if !delta.is_zero() {
+            self.record_life_change(seat, delta);
+        }
         self.decision_log.push(Decision::SetLife {
             seat,
             life: life.clone(),

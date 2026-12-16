@@ -1,6 +1,8 @@
 use crate::game::Game;
-use crate::object::{GroupId, ObjectKind};
+use crate::object::{Group, GroupId, ObjectKind};
+use mtg_ir::ability::Ability;
 use mtg_ir::mana::ManaColor;
+use mtg_ir::mana_production::ManaProduction;
 
 pub fn parse_circled(letters: &str) -> Vec<ManaColor> {
     let mut out = Vec::new();
@@ -22,6 +24,28 @@ pub fn parse_circled(letters: &str) -> Vec<ManaColor> {
 }
 
 impl Game {
+    /// The circled colors of a permanent that makes mana of its circled colors, so the table can
+    /// show them on it. Empty for every other permanent.
+    pub(crate) fn shown_circled_colors(&self, group: &Group) -> Vec<ManaColor> {
+        if group.state.face_down {
+            return Vec::new();
+        }
+        let makes_circled_mana = self.abilities_in_play(group).iter().any(|ability| {
+            matches!(
+                ability,
+                Ability::Activated { effects, is_mana_ability: true, .. }
+                    if effects.iter().any(|effect| {
+                        matches!(effect.added_mana(), Some((_, ManaProduction::Circled, _)))
+                    })
+            )
+        });
+        if makes_circled_mana {
+            self.circled_colors(group.id)
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(crate) fn circled_colors(&self, group_id: GroupId) -> Vec<ManaColor> {
         let Some(group) = self.battlefield.find(group_id) else {
             return Vec::new();

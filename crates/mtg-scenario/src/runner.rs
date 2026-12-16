@@ -1083,6 +1083,20 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 ));
             }
         }
+        ScenarioCmd::ExpectColorsShown { name, colors } => {
+            let shown: Vec<_> = game
+                .full_view()
+                .battlefield_characteristics
+                .into_iter()
+                .filter(|entry| game.group_name(entry.group_id) == *name)
+                .map(|entry| entry.chosen_colors)
+                .collect();
+            if !shown.contains(&colors) {
+                return Err(anyhow!(
+                    "The table shows the colors {shown:?} on {name:?}, expected {colors:?}"
+                ));
+            }
+        }
         ScenarioCmd::ExpectStackText { source, text } => {
             let shown: Vec<(String, String)> = game
                 .full_view()

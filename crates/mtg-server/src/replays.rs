@@ -309,6 +309,7 @@ impl ReplaySession {
         drop(checkpoints);
 
         for i in checkpoint_step..at {
+            game.clear_life_changes();
             game.submit_replayed(self.replay.decisions[i].clone())
                 .map_err(|e| format!("Decision error at step {i}: {e}"))?;
             game.advance();

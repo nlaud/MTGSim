@@ -5,6 +5,7 @@ import type { Color } from "./Color";
 import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
+import type { ManaColor } from "./ManaColor";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
@@ -12,4 +13,8 @@ export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<Ca
 /**
  * The name the permanent has now, when it is not the printed one.
  */
-currentName?: string, chosenText?: string, notedCardName?: string, };
+currentName?: string, chosenText?: string, 
+/**
+ * The color the permanent chose as it entered, or its circled colors.
+ */
+chosenColors: Array<ManaColor>, notedCardName?: string, };

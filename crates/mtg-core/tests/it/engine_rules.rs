@@ -577,3 +577,28 @@ fn rule_305_1_and_601_2_unsupported_cards_can_be_played_or_cast() {
         .unwrap();
     assert_eq!(land_group.state.controller, mtg_core::PlayerId(0));
 }
+
+#[test]
+fn views_carry_each_life_change_until_the_next_update_clears_them() {
+    let mut game = new_game(2, 9);
+    keep_all(&mut game);
+    for (seat, life) in [(1, 7), (0, 25)] {
+        game.submit(Decision::SetLife {
+            seat,
+            life: Qty::from(life),
+        })
+        .unwrap();
+        game.advance();
+    }
+    let changes: Vec<(usize, Qty)> = game
+        .full_view()
+        .life_changes
+        .into_iter()
+        .map(|c| (c.player, c.delta))
+        .collect();
+    assert_eq!(changes, vec![(1, Qty::from(-13)), (0, Qty::from(5))]);
+    assert_eq!(game.seat_view(1).life_changes.len(), 2);
+
+    game.clear_life_changes();
+    assert!(game.full_view().life_changes.is_empty());
+}
