@@ -5,8 +5,9 @@ A Commander game: 4 seats at 40 life, each with its commanders in a command zone
 ## Sub-features
 
 - The New Game form in Commander: 4 seats and 40 life by default, and decks with commanders.
-- The command zone of each seat, with its commanders, partners, a background, and emblems.
-- The hover zoom of a commander in the command zone.
+- The command zone of each seat, with its commanders, partners, a background, and emblems: small cards in front of the name and life in the seat bar, with the tax on the card and no caption.
+  Partners overlap. A seat with no commander shows nothing there.
+- The hover zoom of a commander in the command zone (`verify/seat-bar.spec.ts` hovers one in the other seats at 4 seats).
 - Casting a commander from the second hand, where it shows as in Command.
 - The command zone choice: a commander put into a graveyard or exile asks whether it goes back to the command zone, with Always for that seat.
 - The commander tax badge (+2 for each earlier cast), and the cost of the next cast with the tax.

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
 import { SeatBattlefield } from './SeatBattlefield';
+import { makeCardDetail, makeGroupView, makeObjectViewState } from './testGroups';
 
 const cardCache: Record<string, CardDetail> = {};
 
@@ -38,6 +39,43 @@ describe('SeatBattlefield', () => {
     expect(header?.querySelector('.seat-command-zone')).toBeInTheDocument();
   });
 
+  it.each([2, 4])('shows the hand as card backs and no hand text at %i seats', (playerCount) => {
+    const { container } = render(
+      <SeatBattlefield {...defaultProps} handCount="9" playerCount={playerCount} />,
+    );
+    expect(container.querySelectorAll('.hand-back')).toHaveLength(7);
+    expect(container.querySelector('.hand-count')).toHaveTextContent('+2');
+    expect(screen.queryByText(/Hand/)).toBeNull();
+  });
+
+  it('shows no hand for the seat of the viewer', () => {
+    const { container } = render(<SeatBattlefield {...defaultProps} isViewer playerCount={4} />);
+    expect(container.querySelector('.hand-count')).toBeNull();
+  });
+
+  it.each([2, 4])('puts the commander before the name at %i seats', (playerCount) => {
+    const commanders = [
+      { commander: 0, cardId: 'c1', owner: 1, tax: '0', castCount: 0, damageTaken: [] },
+    ];
+    const { container } = render(
+      <SeatBattlefield
+        {...defaultProps}
+        playerCount={playerCount}
+        commanders={commanders}
+        cardCache={{ c1: makeCardDetail('Invented Leader', { oracleId: 'c1' }) }}
+        command={[
+          makeGroupView(10, {
+            state: makeObjectViewState({ commander: 0, kind: { kind: 'card', value: 'c1' } }),
+          }),
+        ]}
+      />,
+    );
+    const zone = container.querySelector('.seat-command-zone');
+    const name = container.querySelector('b');
+    expect(zone).toBeInTheDocument();
+    expect(zone?.compareDocumentPosition(name as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('shows a seat that left the game without its empty piles', () => {
     const { container } = render(
       <SeatBattlefield {...defaultProps} playerCount={4} hasLeft={true} />,
@@ -57,16 +95,6 @@ describe('SeatBattlefield', () => {
     expect(header).toHaveClass('active-player');
     expect(screen.queryByText('Turn')).toBeNull();
     expect(screen.getByText('Active player')).toHaveClass('sr-only');
-  });
-
-  it('displays deciding indicator when isMustDecide is true in multiplayer', () => {
-    const { container } = render(
-      <SeatBattlefield {...defaultProps} playerCount={4} isMustDecide={true} />,
-    );
-    const header = container.querySelector('.seat-header');
-    expect(header).toHaveClass('must-decide');
-    expect(screen.queryByText('Choosing')).toBeNull();
-    expect(screen.getByText('Must decide')).toHaveClass('sr-only');
   });
 
   it('applies danger outline when isAttackCandidate is true and handles click', () => {

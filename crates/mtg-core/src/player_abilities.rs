@@ -8,6 +8,8 @@ use mtg_ir::mana::ManaCost;
 
 use crate::object::ObjectState;
 
+const MOST_LIFE_CHANGES_KEPT: usize = 64;
+
 impl Game {
     pub fn player_keywords(&self, seat: usize) -> Vec<KeywordId> {
         let mut keywords = Vec::new();
@@ -141,11 +143,26 @@ impl Game {
         )
     }
 
+    pub(crate) fn record_life_change(&mut self, player: usize, delta: Qty) {
+        if self.life_changes.len() == MOST_LIFE_CHANGES_KEPT {
+            self.life_changes.remove(0);
+        }
+        self.life_changes
+            .push(crate::events::LifeChangeEvent { player, delta });
+    }
+
+    /// Forgets the life changes that an earlier update showed. The server calls it before it
+    /// applies the decision that starts the next update.
+    pub fn clear_life_changes(&mut self) {
+        self.life_changes.clear();
+    }
+
     pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, event_qty: Qty) {
         if self.player_cant_lose_life(seat) {
             return;
         }
         self.players[seat].life -= amount;
+        self.record_life_change(seat, -amount);
         self.game_events.push(GameEvent {
             kind: GameEventKind::LifeChange {
                 player: seat,

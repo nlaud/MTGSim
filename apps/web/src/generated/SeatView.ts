@@ -5,6 +5,7 @@ import type { CommanderView } from "./CommanderView";
 import type { DayNight } from "./DayNight";
 import type { DungeonView } from "./DungeonView";
 import type { GroupView } from "./GroupView";
+import type { LifeChangeEvent } from "./LifeChangeEvent";
 import type { Phase } from "./Phase";
 import type { PlayerSeatView } from "./PlayerSeatView";
 import type { Qty } from "./Qty";
@@ -27,6 +28,11 @@ commanderDamageLimit: Qty | null, dungeons: Array<DungeonView>,
  * The revealed companions that wait outside the game (rule 702.139a).
  */
 outsideGame: Array<GroupView>, combatDamageEvents: Array<CombatDamageEvent>, 
+/**
+ * Every change to a life total since the decision that started this update, one entry for
+ * each instance of damage or life change, in the order they happened.
+ */
+lifeChanges: Array<LifeChangeEvent>, 
 /**
  * Whether the last change to the stack was an object resolving, rather than an object
  * going on it. A client that passes priority for a player holds it after a resolution.

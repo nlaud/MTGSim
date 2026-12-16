@@ -547,6 +547,22 @@ Synthetic Mass's power and toughness are each equal to the life paid as it enter
             serde_json::json!({}),
         ),
         card(
+            475,
+            "Synthetic Chameleon",
+            "{0}",
+            "Creature - Shapeshifter",
+            "As Synthetic Chameleon enters, choose a color.",
+            serde_json::json!({ "power": "2", "toughness": "2", "color_identity": [] }),
+        ),
+        card(
+            476,
+            "Synthetic Cache",
+            "{0}",
+            "Sorcery",
+            "Draw five cards.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        card(
             87,
             "Synthetic Herald",
             "{3}{W}{W}",

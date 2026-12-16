@@ -1,5 +1,5 @@
 use crate::continuous::{ComputedCharacteristics, EffectId};
-use crate::events::CombatDamageEvent;
+use crate::events::{CombatDamageEvent, LifeChangeEvent};
 use crate::facedown::{FACE_DOWN_NAME, FACE_DOWN_NAME_SENTENCE_START};
 use crate::game::{Game, LogEvent};
 use crate::mana_pool::ManaPool;
@@ -11,7 +11,7 @@ use crate::zone::ZoneId;
 use mtg_ir::Ability;
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::keyword::KeywordId;
-use mtg_ir::mana::Color;
+use mtg_ir::mana::{Color, ManaColor};
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -108,6 +108,9 @@ pub struct ObjectViewState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub chosen_text: Option<String>,
+    /// The color the permanent chose as it entered, or its circled colors.
+    #[serde(default)]
+    pub chosen_colors: Vec<ManaColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub noted_card_name: Option<String>,
@@ -217,6 +220,7 @@ impl GroupView {
                 turn_up_cost: None,
                 end_aura_effect_cost: None,
                 chosen_text: None,
+                chosen_colors: Vec::new(),
                 noted_card_name: None,
                 face_down_ward: g.state.face_down_ward,
                 doors: Vec::new(),
@@ -323,6 +327,10 @@ pub struct SeatView {
     #[serde(default)]
     pub outside_game: Vec<GroupView>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Every change to a life total since the decision that started this update, one entry for
+    /// each instance of damage or life change, in the order they happened.
+    #[serde(default)]
+    pub life_changes: Vec<LifeChangeEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
     pub stack_just_resolved: bool,
@@ -414,6 +422,9 @@ pub struct BattlefieldCharacteristics {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub chosen_text: Option<String>,
+    /// The color the permanent chose as it entered, or its circled colors.
+    #[serde(default)]
+    pub chosen_colors: Vec<ManaColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub noted_card_name: Option<String>,
@@ -471,6 +482,10 @@ pub struct FullView {
     #[serde(default)]
     pub outside_game: Vec<Group>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Every change to a life total since the decision that started this update, one entry for
+    /// each instance of damage or life change, in the order they happened.
+    #[serde(default)]
+    pub life_changes: Vec<LifeChangeEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
     pub stack_just_resolved: bool,
@@ -583,6 +598,7 @@ impl Game {
                     self.show_doors(g, &mut view);
                     view.state.end_aura_effect_cost = self.end_aura_effect_cost(g);
                     view.state.chosen_text = self.chosen_text(&g.state);
+                    view.state.chosen_colors = self.chosen_colors(g);
                     view.state.noted_card_name = self.noted_card_name(&g.state);
                     self.show_flipped(g, &mut view);
                     view
@@ -636,6 +652,7 @@ impl Game {
                 .map(GroupView::from_group)
                 .collect(),
             combat_damage_events: self.combat_damage_events.clone(),
+            life_changes: self.life_changes.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
             random_results: self.random_results(),
@@ -740,6 +757,7 @@ impl Game {
                         end_aura_effect_cost: self.end_aura_effect_cost(g),
                         current_name,
                         chosen_text: self.chosen_text(&g.state),
+                        chosen_colors: self.chosen_colors(g),
                         noted_card_name: self.noted_card_name(&g.state),
                     }
                 })
@@ -754,6 +772,7 @@ impl Game {
             dungeons: self.dungeon_views(),
             outside_game: self.outside_game.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
+            life_changes: self.life_changes.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
             random_results: self.random_results(),

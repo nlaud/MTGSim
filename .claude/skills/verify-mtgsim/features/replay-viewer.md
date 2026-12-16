@@ -10,6 +10,7 @@ Its control bar sits at the bottom of the screen, where the footer is on other s
 - Previous and Next: a click steps one decision, Shift+click a phase, Ctrl+Shift+click a turn (Cmd counts as Ctrl).
   The Left and Right arrow keys do the same, with the same sound, and do nothing where the button is disabled.
   There are no First, Last or Back buttons, and no Home or End keys.
+- The life numbers: stepping forward one decision plays the numbers of that step, as a live game does. Stepping back, a phase or turn jump, and the progress bar play none (`verify/table-replay-life.spec.ts`).
 - The tooltips of the bar: the keys of Previous and Next, and one line for every other control.
   They are native `title` text, which a screenshot cannot show: the journey asserts the text.
 - The progress bar: the line of a turn sits under the center of the dot when the replay is at the first step of that turn.

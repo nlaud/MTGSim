@@ -1567,6 +1567,7 @@ impl Game {
                         TargetChoice::Player(p) => {
                             if !self.player_cant_lose_life(p.0) {
                                 self.players[p.0].life -= &amount;
+                                self.record_life_change(p.0, -&amount);
                                 self.push_life_lost(p.0, &amount);
                             }
                             if is_combat {
@@ -1758,6 +1759,7 @@ impl Game {
             }
             PendingEvent::LifeGain { player, amount } => {
                 self.players[player].life += &amount;
+                self.record_life_change(player, amount.clone());
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::LifeChange {
                         player,

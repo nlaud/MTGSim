@@ -222,3 +222,37 @@ describe('BattlefieldTile merged permanents', () => {
     expect(screen.getByText('Merged 2')).toBeInTheDocument();
   });
 });
+
+describe('BattlefieldTile chosen colors', () => {
+  const withColors = (chosenColors: ('white' | 'black' | 'blue')[]) =>
+    makeGroupView(6, {
+      state: makeObjectViewState({ kind: { kind: 'card', value: 'host' }, chosenColors }),
+    });
+
+  it('shows a mana symbol for each chosen color and names them in a tooltip', () => {
+    const { container } = render(
+      <BattlefieldTile
+        group={withColors(['white', 'black'])}
+        cardCache={cache}
+        isSandbox={false}
+      />,
+    );
+    const colors = screen.getByRole('img', { name: 'Chosen colors: White and Black' });
+    expect(colors).toHaveAttribute('title', 'Chosen colors: White and Black');
+    expect(
+      [...container.querySelectorAll('.chosen-colors .mana-pip')].map((p) => p.textContent),
+    ).toEqual(['W', 'B']);
+  });
+
+  it('names a single chosen color in the singular', () => {
+    render(<BattlefieldTile group={withColors(['blue'])} cardCache={cache} isSandbox={false} />);
+    expect(screen.getByRole('img', { name: 'Chosen color: Blue' })).toBeInTheDocument();
+  });
+
+  it('shows no symbols for a permanent that chose nothing', () => {
+    const { container } = render(
+      <BattlefieldTile group={withColors([])} cardCache={cache} isSandbox={false} />,
+    );
+    expect(container.querySelector('.chosen-colors')).toBeNull();
+  });
+});
