@@ -1,0 +1,104 @@
+rule 611.3a
+rule 613.4c
+rule 301.5
+rule 303.4
+title A static condition of an Aura or Equipment that says "its" reads the object it is attached to
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{G} Creature - Ogre 4/4
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Raider" {1}{R} Creature - Warrior 2/2
+card "Test Surge" {0} Instant: Target creature gets +2/+3 until end of turn.
+card "Test Edge" {1} Artifact - Equipment: Equipped creature can't be blocked as long as its power is 2 or less.\nEquip {1}
+card "Test Veil" {1}{G} Enchantment - Aura: Enchant creature\nEnchanted creature gets +2/+2 as long as its toughness is 4 or greater.
+card "Test Bind" {1}{G} Enchantment - Aura: Enchant creature\nEnchanted creature gets +2/+2 as long as its power is 3 or less.
+
+test "an equipped creature with a small power cannot be blocked"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Edge x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Edge ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "an equipped creature with a large power can be blocked"
+    given seat 1 battlefield: Test Forest x2, Test Ogre x1, Test Edge x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Edge ability 1 targeting seat 1 "Test Ogre"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Raider
+    then seat 2 life is 20
+
+test "a pump spell that raises the power of the equipped creature lets it be blocked"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Edge x1
+    and seat 1 hand: Test Surge x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Edge ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    when seat 1 casts Test Surge targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 4/5
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Raider
+    then seat 2 life is 20
+
+test "an equipment that is not attached gives nothing and does not fail"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Edge x1
+    and seat 2 battlefield: Test Raider x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Raider
+    then seat 2 life is 20
+
+test "an aura gives its bonus while the enchanted creature has enough toughness"
+    given seat 1 battlefield: Test Forest x2, Test Ogre x1
+    and seat 1 hand: Test Veil x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Ogre" is 4/4
+    when seat 1 casts Test Veil targeting seat 1 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Ogre" is 6/6
+
+test "an aura gives nothing while the enchanted creature has too little toughness"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1
+    and seat 1 hand: Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 2/2
+
+test "a pump spell lifts the toughness of the enchanted creature over the bar"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1
+    and seat 1 hand: Test Veil x1, Test Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 2/2
+    when seat 1 casts Test Surge targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 6/7
+
+test "an aura whose bonus ends its own condition gives one steady result"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1
+    and seat 1 hand: Test Bind x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bind targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 2/2
+    and seat 1 "Test Bear" is 2/2

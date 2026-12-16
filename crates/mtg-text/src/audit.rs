@@ -325,7 +325,9 @@ fn render_obj_ref(r: &ObjRef) -> String {
     match r {
         ObjRef::Source => "~".into(),
         ObjRef::Granter => crate::normalize::GRANTER_PLACEHOLDER.into(),
-        ObjRef::Target(_) | ObjRef::Result(_) | ObjRef::Triggering => "that".into(),
+        ObjRef::Target(_) | ObjRef::Result(_) | ObjRef::Triggering | ObjRef::AttachedTo => {
+            "that".into()
+        }
     }
 }
 

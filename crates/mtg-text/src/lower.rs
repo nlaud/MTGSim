@@ -116,6 +116,9 @@ pub struct LoweringContext {
     pub is_triggered: bool,
     pub x_is_chosen: bool,
     pub its_is_source: bool,
+    /// "its" in a condition names the object the source is attached to: the ability is about
+    /// "enchanted creature" or "equipped creature" and not about the Aura or Equipment itself.
+    pub its_is_attached: bool,
     pub scope: LowerScope,
 }
 
@@ -149,7 +152,11 @@ impl LoweringContext {
 
     pub fn resolve_ref(&self, head: &HeadNounAst) -> Result<ObjRef, ParseError> {
         if self.its_is_source && matches!(head, HeadNounAst::Its) {
-            return Ok(ObjRef::Source);
+            return Ok(if self.its_is_attached {
+                ObjRef::AttachedTo
+            } else {
+                ObjRef::Source
+            });
         }
         match head {
             HeadNounAst::SelfToken => Ok(ObjRef::Source),
@@ -328,11 +335,13 @@ pub fn lower_ability(
             for m in &sa.modifications {
                 mods.push(lower_continuous_modification(m, &mut ctx)?);
             }
+            ctx.its_is_attached = names_attached_object(&filter);
             let condition = sa
                 .condition
                 .as_ref()
                 .map(|c| lower_condition(c, &mut ctx))
                 .transpose()?;
+            ctx.its_is_attached = false;
             let replacement = sa
                 .replacement
                 .as_ref()
@@ -726,6 +735,15 @@ pub fn lower_event_pattern(
                 player: player.clone(),
             })
         }
+    }
+}
+
+/// Whether a filter picks out the object that its source is attached to.
+fn names_attached_object(filter: &Filter) -> bool {
+    match filter {
+        Filter::AttachedToSelf => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_attached_object),
+        _ => false,
     }
 }
 

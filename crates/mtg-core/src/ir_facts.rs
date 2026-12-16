@@ -226,12 +226,13 @@ pub fn layers_value_unread(value: &Value) -> bool {
 
 /// The values a side of a comparison in the condition of a static ability reads on top of the
 /// ones `layers_value_unread` leaves out: the number of cards in the hand of the controller and
-/// a property of the object that has the ability. Anywhere else these are read as 0.
+/// a property of the object that has the ability or of the one it is attached to. Anywhere
+/// else these are read as 0.
 pub fn layers_compare_value_read(value: &Value) -> bool {
     match value {
         Value::CardsInHand => true,
         Value::Property {
-            of: ObjRef::Source,
+            of: ObjRef::Source | ObjRef::AttachedTo,
             prop,
         } => property_is_read(prop),
         _ => false,
@@ -259,7 +260,8 @@ pub fn property_is_read(prop: &ObjProperty) -> bool {
 pub fn trigger_condition_value_unread(value: &Value) -> bool {
     match value {
         Value::Property { of, prop } => {
-            !(matches!(of, ObjRef::Source | ObjRef::Triggering) && property_is_read(prop))
+            !(matches!(of, ObjRef::Source | ObjRef::Triggering | ObjRef::AttachedTo)
+                && property_is_read(prop))
         }
         Value::Fixed(_)
         | Value::Sum(..)

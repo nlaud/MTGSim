@@ -82,6 +82,10 @@ impl Game {
         };
         match obj {
             ObjRef::Source => from_source(),
+            ObjRef::AttachedTo => self
+                .attached_object(context)
+                .and_then(|gid| self.battlefield.find(gid))
+                .and_then(|g| of_state(&g.state)),
             ObjRef::Granter => context
                 .granter
                 .and_then(|g| self.granter_state(g))

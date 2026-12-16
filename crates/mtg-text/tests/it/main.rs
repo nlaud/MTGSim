@@ -1,4 +1,5 @@
 mod activation_cost_change;
+mod attached_object_condition;
 mod cast_permissions;
 mod commander_wording;
 mod coverage_patterns;

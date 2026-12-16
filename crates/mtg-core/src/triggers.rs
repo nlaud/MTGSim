@@ -2631,6 +2631,20 @@ impl Game {
                     let snapshot = ctx.triggering_object.as_deref();
                     self.known_property(snapshot.map(|s| s.old_group_id), snapshot, prop)
                 }
+                ObjRef::AttachedTo => {
+                    let attached = source
+                        .and_then(|id| {
+                            self.battlefield
+                                .find(id)
+                                .map(|g| g.state.attached_to)
+                                .or_else(|| self.lki.get(id).map(|s| s.state.attached_to))
+                        })
+                        .flatten();
+                    match attached {
+                        Some(id) => self.known_property(Some(id), None, prop),
+                        None => 0,
+                    }
+                }
                 ObjRef::Target(_) | ObjRef::Result(_) | ObjRef::Granter => 0,
             },
             Value::Count(_)

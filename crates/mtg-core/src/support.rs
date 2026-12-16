@@ -1390,6 +1390,7 @@ fn check_obj_ref(obj: &ObjRef) -> Result<(), Unsupported> {
         ObjRef::Source => check_variant("ObjRef::Source"),
         ObjRef::Result(_) => check_variant("ObjRef::Result"),
         ObjRef::Triggering => check_variant("ObjRef::Triggering"),
+        ObjRef::AttachedTo => check_variant("ObjRef::AttachedTo"),
         ObjRef::Granter => check_variant("ObjRef::Granter"),
     }
 }

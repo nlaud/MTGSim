@@ -133,6 +133,24 @@ impl Game {
         }
     }
 
+    /// The object the source of the context is attached to: none when it is not attached, or
+    /// when it is no longer on the battlefield and was not attached when it left.
+    pub(crate) fn attached_object(
+        &self,
+        context: &crate::resolution::ResolutionContext,
+    ) -> Option<GroupId> {
+        self.battlefield
+            .find(context.source_permanent())
+            .map(|g| g.state.attached_to)
+            .or_else(|| {
+                context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|snap| snap.state.attached_to)
+            })
+            .flatten()
+    }
+
     pub(crate) fn granter_permanent(&self, granter: Option<Granter>) -> Option<GroupId> {
         granter
             .filter(|g| g.zone == ZoneId::Battlefield && self.battlefield.find(g.group).is_some())
