@@ -159,8 +159,14 @@ impl Game {
             match entry {
                 CombatEntry::Attacking { tapped, defender } => {
                     let gid = if *tapped {
-                        self.modify_battlefield_state(gid, &qty, |s| s.tapped = true)
-                            .unwrap_or(gid)
+                        let taps = !group.state.tapped;
+                        let now = self
+                            .modify_battlefield_state(gid, &qty, |s| s.tapped = true)
+                            .unwrap_or(gid);
+                        if taps {
+                            self.emit_becomes_tapped(now, qty.clone());
+                        }
+                        now
                     } else {
                         gid
                     };

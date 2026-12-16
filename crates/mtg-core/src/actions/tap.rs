@@ -8,6 +8,16 @@ use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
+    /// `qty` objects of the pile `object` became tapped, so each of them triggers the abilities
+    /// that watch for it (rule 603.2). A permanent that was already tapped, or that entered tapped,
+    /// never gets here (rule 701.26a).
+    pub(crate) fn emit_becomes_tapped(&mut self, object: GroupId, qty: Qty) {
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::BecomesTapped { object },
+            qty,
+        });
+    }
+
     /// `qty` objects of the pile `object` became untapped, so each of them triggers the abilities
     /// that watch for it (rule 603.2). A permanent that was already untapped never gets here.
     pub(crate) fn emit_becomes_untapped(&mut self, object: GroupId, qty: Qty) {
@@ -30,6 +40,7 @@ impl Game {
         let tapped = matches!(eff, Effect::Tap { .. });
         let affected = self.get_affected_groups(target, controller, context);
         for (gid, qty, state) in affected {
+            let taps = tapped && !state.tapped;
             let untaps = !tapped
                 && state.tapped
                 && state
@@ -66,8 +77,12 @@ impl Game {
                     _ => state.tapped = tapped,
                 }
             });
-            if untaps && let Some(now) = now {
-                self.emit_becomes_untapped(now, tap_qty);
+            if let Some(now) = now {
+                if taps {
+                    self.emit_becomes_tapped(now, tap_qty);
+                } else if untaps {
+                    self.emit_becomes_untapped(now, tap_qty);
+                }
             }
         }
     }
