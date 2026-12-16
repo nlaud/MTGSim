@@ -1,10 +1,14 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { listDecks, startRun } from '../api';
-import { ALL_FORMATS, FORMAT_LABELS, defaultSeats, seatRange } from '../formats';
+import { useState } from 'react';
+import { startRun } from '../api';
+import { ALL_FORMATS, FORMAT_LABELS, seatRange } from '../formats';
 import { useFormats } from '../hooks/useFormats';
-import type { DeckSummary } from '../generated/DeckSummary';
+import { Spinner } from './CardImage';
 import type { FormatKey } from '../generated/FormatKey';
-import './replayBrowser.css';
+import { sharedFormat } from './start/deckChoices';
+import { DeckTiles } from './start/DeckTiles';
+import { NoDecks, StartPanel } from './start/StartPanel';
+import { firstTwoDecks, useDeckEntries } from './start/useDeckEntries';
+import { useSavedDecks } from './start/useSavedDecks';
 
 const BOTS = ['heuristic', 'search', 'random'] as const;
 type BotName = (typeof BOTS)[number];
@@ -17,11 +21,7 @@ const BOT_LABELS: Record<BotName, string> = {
 
 type KeepChoice = 'all' | 'sample' | 'none';
 
-interface Entrant {
-  id: number;
-  slug: string;
-  bot: BotName;
-}
+const FROM_DECKS = 'decks';
 
 interface NewRunFormProps {
   onStarted: (name: string) => void;
@@ -32,36 +32,6 @@ function defaultRunName(now: Date): string {
   return `run-${now.getFullYear().toString()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
 }
 
-function seatingHint(
-  decks: number,
-  seats: number,
-  mirrors: boolean,
-): { text: string; ok: boolean; warn?: boolean } {
-  const hint = fillHint(decks, seats);
-  return mirrors && hint.ok
-    ? { ...hint, text: `${hint.text} A deck added twice plays mirror games.` }
-    : hint;
-}
-
-function fillHint(decks: number, seats: number): { text: string; ok: boolean; warn?: boolean } {
-  if (decks === 0) return { text: 'Add the decks to play.', ok: false };
-  if (decks === 1) return { text: 'Every seat plays this deck.', ok: true };
-  if (decks === seats) {
-    return { text: `Every game seats these ${decks.toString()} decks.`, ok: true };
-  }
-  if (decks > seats) {
-    return {
-      text: `Every group of ${seats.toString()} of the ${decks.toString()} decks plays in turn.`,
-      ok: true,
-    };
-  }
-  return {
-    text: `${decks.toString()} decks cannot fill ${seats.toString()} seats: add ${(seats - decks).toString()} more, or play one deck in every seat.`,
-    ok: false,
-    warn: true,
-  };
-}
-
 function wholeNumber(text: string, min: number): number | null {
   if (!/^\d+$/.test(text.trim())) return null;
   const n = Number(text);
@@ -69,57 +39,29 @@ function wholeNumber(text: string, min: number): number | null {
 }
 
 export function NewRunForm({ onStarted }: NewRunFormProps) {
-  const [decks, setDecks] = useState<DeckSummary[] | null>(null);
-  const [decksError, setDecksError] = useState<string | null>(null);
-  const [entrants, setEntrants] = useState<Entrant[]>([]);
-  const nextEntrant = useRef(0);
+  const { decks, error: decksError } = useSavedDecks();
+  const { entries, add, swap, remove } = useDeckEntries(firstTwoDecks(decks));
+  const [bots, setBots] = useState<Record<number, BotName>>({});
   const [name, setName] = useState(() => defaultRunName(new Date()));
-  const [players, setPlayers] = useState(2);
+  const [seatChoice, setSeatChoice] = useState<typeof FROM_DECKS | number>(FROM_DECKS);
   const [games, setGames] = useState('1000');
   const [seed, setSeed] = useState('1');
-  const [format, setFormat] = useState<FormatKey>('freeform');
+  const [format, setFormat] = useState<FormatKey | typeof FROM_DECKS>(FROM_DECKS);
   const formats = useFormats();
-  const seatOptions = seatRange(formats?.find((f) => f.key === format));
-  const chooseFormat = (next: FormatKey) => {
-    setFormat(next);
-    const options = seatRange(formats?.find((f) => f.key === next));
-    const wanted = defaultSeats(next);
-    setPlayers((current) => {
-      if (next === 'commander' || next === 'brawl')
-        return options.includes(wanted) ? wanted : current;
-      return options.includes(current) ? current : (options[0] ?? current);
-    });
-  };
   const [keep, setKeep] = useState<KeepChoice>('all');
   const [sample, setSample] = useState('100');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    listDecks().then(
-      (list) => {
-        if (!cancelled) setDecks(list);
-      },
-      (err: unknown) => {
-        if (!cancelled) setDecksError(err instanceof Error ? err.message : 'Failed to list decks');
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const deckName = (slug: string) => decks?.find((d) => d.slug === slug)?.name ?? slug;
-  const entrantName = (index: number) => {
-    const slug = entrants[index]?.slug ?? '';
-    const copies = entrants.filter((e) => e.slug === slug).length;
-    if (copies < 2) return deckName(slug);
-    const copy = entrants.slice(0, index + 1).filter((e) => e.slug === slug).length;
-    return `${deckName(slug)} (${copy.toString()})`;
-  };
-  const mirrors = new Set(entrants.map((e) => e.slug)).size < entrants.length;
-  const hint = seatingHint(entrants.length, players, mirrors);
+  const decksFormat = sharedFormat(entries.map((e) => decks?.find((d) => d.slug === e.slug)));
+  const runFormat: FormatKey = format === FROM_DECKS ? decksFormat : format;
+  const seatOptions = seatRange(formats?.find((f) => f.key === runFormat));
+  const fewest = seatOptions[0] ?? 2;
+  const most = seatOptions[seatOptions.length - 1] ?? 4;
+  const explicitSeats =
+    typeof seatChoice === 'number' && seatOptions.includes(seatChoice) ? seatChoice : null;
+  const players = explicitSeats ?? Math.min(Math.max(entries.length, fewest), most);
+  const cannotFill = entries.length > 1 && entries.length < players;
   const gameCount = wholeNumber(games, 1);
   const seedValue = wholeNumber(seed, 0);
   const sampleCount = wholeNumber(sample, 1);
@@ -127,7 +69,8 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
     keep === 'sample' ? (sampleCount === null ? null : `sample:${sampleCount.toString()}`) : keep;
   const canStart =
     !starting &&
-    hint.ok &&
+    entries.length > 0 &&
+    !cannotFill &&
     name.trim() !== '' &&
     gameCount !== null &&
     seedValue !== null &&
@@ -141,10 +84,10 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
     try {
       await startRun({
         name: runName,
-        decks: entrants.map((e) => e.slug),
-        bots: entrants.map((e) => e.bot),
+        decks: entries.map((e) => e.slug),
+        bots: entries.map((e) => bots[e.id] ?? 'heuristic'),
         players,
-        format,
+        format: runFormat,
         games: gameCount,
         seed: seedValue,
         keep: keepText,
@@ -152,184 +95,164 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
       onStarted(runName);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start the run');
+    } finally {
       setStarting(false);
     }
   };
 
+  if (decks === null && !decksError) {
+    return (
+      <div className="new-game-loading" role="status">
+        <Spinner />
+        Loading decks
+      </div>
+    );
+  }
+  if (decks?.length === 0) return <NoDecks />;
+
   return (
-    <section className="new-run" aria-label="Start a run">
-      <h2>Start a run</h2>
-      <form
-        className="new-run-panel"
-        onSubmit={(e) => {
-          e.preventDefault();
+    <>
+      {(error ?? decksError) && <div className="replay-error">{error ?? decksError}</div>}
+      <StartPanel
+        startLabel="Start run"
+        startingLabel="Starting"
+        starting={starting}
+        canStart={canStart}
+        onStart={() => {
           void start();
         }}
-      >
-        <fieldset className="entrants">
-          <legend className="field-label">Decks and bots</legend>
-          {decksError && <div className="replay-error">{decksError}</div>}
-          {entrants.map((entrant, i) => (
-            <Fragment key={entrant.id}>
-              <span className="entrant-name">{entrantName(i)}</span>
-              <select
-                value={entrant.bot}
-                aria-label={`Bot for ${entrantName(i)}`}
+        beforeStart={
+          <>
+            {cannotFill && (
+              <p className="start-warn">
+                {entries.length.toString()} decks cannot fill {players.toString()} seats
+              </p>
+            )}
+            <label className="start-games">
+              Games
+              <input
+                inputMode="numeric"
+                value={games}
+                aria-invalid={gameCount === null}
                 onChange={(e) => {
-                  const bot = e.target.value as BotName;
-                  setEntrants((list) => list.map((x, j) => (j === i ? { ...x, bot } : x)));
+                  setGames(e.target.value);
+                }}
+              />
+            </label>
+          </>
+        }
+        more={
+          <>
+            <label className="wide">
+              Run name
+              <input
+                value={name}
+                maxLength={200}
+                onChange={(e) => {
+                  setName(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Seats
+              <select
+                value={explicitSeats ?? FROM_DECKS}
+                onChange={(e) => {
+                  setSeatChoice(
+                    e.target.value === FROM_DECKS ? FROM_DECKS : Number(e.target.value),
+                  );
                 }}
               >
-                {BOTS.map((b) => (
-                  <option key={b} value={b}>
-                    {BOT_LABELS[b]}
+                <option value={FROM_DECKS}>Match the decks</option>
+                {seatOptions.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                className="text-btn quiet"
-                aria-label={`Remove ${entrantName(i)}`}
-                onClick={() => {
-                  setEntrants((list) => list.filter((_, j) => j !== i));
+            </label>
+            <label>
+              Format
+              <select
+                value={format}
+                onChange={(e) => {
+                  setFormat(e.target.value as FormatKey | typeof FROM_DECKS);
                 }}
               >
-                Remove
-              </button>
-            </Fragment>
-          ))}
-          <select
-            className="add-deck-select"
-            value=""
-            aria-label="Add a deck"
-            disabled={decks === null || decks.length === 0}
-            onChange={(e) => {
-              const slug = e.target.value;
-              if (!slug) return;
-              const id = nextEntrant.current++;
-              setEntrants((list) => [...list, { id, slug, bot: 'heuristic' }]);
-            }}
-          >
-            <option value="">
-              {decks === null
-                ? 'Loading decks...'
-                : decks.length === 0
-                  ? 'No saved decks yet'
-                  : 'Add a deck...'}
-            </option>
-            {(decks ?? []).map((d) => (
-              <option key={d.slug} value={d.slug}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </fieldset>
-
-        <label className="field name-field">
-          <span className="field-label">Name</span>
-          <input
-            value={name}
-            maxLength={200}
-            onChange={(e) => {
-              setName(e.target.value);
-            }}
-            aria-label="Run name"
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Seats</span>
-          <select
-            value={players}
-            onChange={(e) => {
-              setPlayers(Number(e.target.value));
-            }}
-            aria-label="Seats"
-          >
-            {seatOptions.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span className="field-label">Games</span>
-          <input
-            className="number-field"
-            inputMode="numeric"
-            value={games}
-            aria-invalid={gameCount === null}
-            onChange={(e) => {
-              setGames(e.target.value);
-            }}
-            aria-label="Games"
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Seed</span>
-          <input
-            className="number-field"
-            inputMode="numeric"
-            value={seed}
-            aria-invalid={seedValue === null}
-            onChange={(e) => {
-              setSeed(e.target.value);
-            }}
-            aria-label="Seed"
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Format</span>
-          <select
-            value={format}
-            onChange={(e) => {
-              chooseFormat(e.target.value as FormatKey);
-            }}
-            aria-label="Format"
-          >
-            {ALL_FORMATS.map((f) => (
-              <option key={f} value={f}>
-                {FORMAT_LABELS[f]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span className="field-label">Replays</span>
-          <select
-            value={keep}
-            onChange={(e) => {
-              setKeep(e.target.value as KeepChoice);
-            }}
-            aria-label="Replays to keep"
-          >
-            <option value="all">Keep all</option>
-            <option value="sample">Keep a sample</option>
-            <option value="none">Keep none</option>
-          </select>
-        </label>
-        {keep === 'sample' && (
-          <label className="field">
-            <span className="field-label">Sample</span>
-            <input
-              className="number-field"
-              inputMode="numeric"
-              value={sample}
-              aria-invalid={sampleCount === null}
+                <option value={FROM_DECKS}>Match the decks ({FORMAT_LABELS[decksFormat]})</option>
+                {ALL_FORMATS.map((f) => (
+                  <option key={f} value={f}>
+                    {FORMAT_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Seed
+              <input
+                inputMode="numeric"
+                value={seed}
+                aria-invalid={seedValue === null}
+                onChange={(e) => {
+                  setSeed(e.target.value);
+                }}
+              />
+            </label>
+            <label>
+              Replays
+              <select
+                value={keep}
+                onChange={(e) => {
+                  setKeep(e.target.value as KeepChoice);
+                }}
+              >
+                <option value="all">Keep all</option>
+                <option value="sample">Keep a sample</option>
+                <option value="none">Keep none</option>
+              </select>
+            </label>
+            {keep === 'sample' && (
+              <label>
+                Sample
+                <input
+                  inputMode="numeric"
+                  value={sample}
+                  aria-invalid={sampleCount === null}
+                  onChange={(e) => {
+                    setSample(e.target.value);
+                  }}
+                />
+              </label>
+            )}
+          </>
+        }
+      >
+        <DeckTiles
+          decks={decks ?? []}
+          entries={entries}
+          maxDecks={Number.POSITIVE_INFINITY}
+          onAdd={add}
+          onSwap={swap}
+          onRemove={remove}
+          renderExtra={(entry, label) => (
+            <select
+              className="deck-tile-extra"
+              value={bots[entry.id] ?? 'heuristic'}
+              aria-label={`Bot for ${label}`}
               onChange={(e) => {
-                setSample(e.target.value);
+                const bot = e.target.value as BotName;
+                setBots((current) => ({ ...current, [entry.id]: bot }));
               }}
-              aria-label="Games in the sample"
-            />
-          </label>
-        )}
-
-        <p className={hint.warn ? 'new-run-hint warn' : 'new-run-hint'}>{hint.text}</p>
-        <button type="submit" className="btn2 pri" disabled={!canStart}>
-          {starting ? 'Starting...' : 'Start run'}
-        </button>
-        {error && <div className="replay-error">{error}</div>}
-      </form>
-    </section>
+            >
+              {BOTS.map((b) => (
+                <option key={b} value={b}>
+                  {BOT_LABELS[b]}
+                </option>
+              ))}
+            </select>
+          )}
+        />
+      </StartPanel>
+    </>
   );
 }

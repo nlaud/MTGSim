@@ -31,10 +31,19 @@ pub struct DeckMetadata {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
+pub struct DeckFaceCard {
+    pub name: String,
+    pub printing_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
 pub struct DeckSummary {
     pub slug: String,
     pub name: String,
     pub format: FormatKey,
+    pub face_card: Option<DeckFaceCard>,
     pub card_count: u32,
     pub problem_count: u32,
     pub is_legal: bool,
@@ -217,10 +226,18 @@ impl DeckStore {
             + report.totals.sideboard_count
             + report.totals.commander_count;
         let problem_count = report.problems.len() as u32;
+        let face_card = report.entries.first().map(|entry| DeckFaceCard {
+            name: entry
+                .resolved_name
+                .clone()
+                .unwrap_or_else(|| entry.typed_name.clone()),
+            printing_id: entry.printing_id.clone(),
+        });
         DeckSummary {
             slug: slug.to_string(),
             name,
             format,
+            face_card,
             card_count,
             problem_count,
             is_legal: problem_count == 0,
@@ -484,6 +501,33 @@ mod tests {
         let remaining = store.list(Some(&db)).expect("list");
         assert_eq!(remaining.len(), 1);
         assert_eq!(store.validation_count(), 5);
+    }
+
+    #[test]
+    fn the_face_card_of_a_deck_is_the_first_card_of_its_list() {
+        let tmp = tempdir().expect("temp dir");
+        let store = DeckStore::new(tmp.path());
+        store
+            .create(
+                "Alpha",
+                FormatKey::Freeform,
+                "2 Synthetic Goblin
+4 Synthetic Bear
+",
+                None,
+            )
+            .expect("create alpha");
+        store
+            .create("Empty", FormatKey::Freeform, "", None)
+            .expect("create empty");
+
+        let decks = store.list(None).expect("list");
+        let alpha = decks.iter().find(|d| d.slug == "alpha").expect("alpha");
+        let face = alpha.face_card.as_ref().expect("a face card");
+        assert_eq!(face.name, "Synthetic Goblin");
+        assert_eq!(face.printing_id, None);
+        let empty = decks.iter().find(|d| d.slug == "empty").expect("empty");
+        assert_eq!(empty.face_card, None);
     }
 
     #[test]

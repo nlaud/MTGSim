@@ -83,8 +83,20 @@ describe('ReplayPicker', () => {
     expect(within(done).getByText('2,500')).toBeInTheDocument();
     expect(within(done).getByText('heuristic, search')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'done' })).toHaveAttribute('href', '/replays?run=done');
-    const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
-    expect(sections.indexOf('Start a run')).toBeLessThan(sections.indexOf('Runs on this server'));
+    expect(screen.queryByText(/Start one above/)).toBeNull();
+  });
+
+  it('opens the new run flow from the plus button by the runs heading', async () => {
+    renderPicker();
+    await row('done');
+    expect(screen.queryByRole('region', { name: 'Start a run' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New run' });
+    expect(await within(dialog).findByText(/No saved decks/)).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('deletes a run after the confirmation, and stops a playing run', async () => {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { openHand } from './hand';
+import { fillStartForm } from './start_form';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../../target/screenshots');
@@ -175,14 +176,7 @@ const DECK_NAMES = ['Alpha Deck', 'Beta Deck', 'Gamma Deck', 'Delta Deck'];
 
 async function startGame(page: Page, seats: 2 | 3 | 4) {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
-  if (seats > 2) {
-    await page.getByRole('button', { name: `${seats.toString()} seats` }).click();
-  }
-  for (const [s, name] of DECK_NAMES.slice(0, seats).entries()) {
-    await page.locator(`#seat-deck-${s.toString()}`).selectOption({ label: `${name} (40 cards)` });
-  }
-  await page.getByLabel('Seed (optional)').fill('42');
+  await fillStartForm(page, DECK_NAMES.slice(0, seats), { seed: 42 });
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
   await expect(page).toHaveURL(/game=/);

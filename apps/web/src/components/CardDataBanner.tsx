@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import type { CardStatusResponse } from '../generated/CardStatusResponse';
 
 interface CardDataBannerProps {
@@ -6,17 +8,24 @@ interface CardDataBannerProps {
   onTriggerUpdate: () => void;
 }
 
-export function CardDataBanner({ cardStatus, isChecking, onTriggerUpdate }: CardDataBannerProps) {
-  if (!cardStatus) {
-    return null;
-  }
+function ImportOverlay() {
+  useEffect(() => {
+    const page = document.getElementById('root');
+    page?.setAttribute('inert', '');
+    return () => {
+      page?.removeAttribute('inert');
+    };
+  }, []);
 
-  if (cardStatus.state === 'updating' && cardStatus.progress?.phase === 'importing') {
-    return (
-      <div className="banner" role="region" aria-label="Card data download in progress">
-        <div>
-          <b>Importing card data</b>
-        </div>
+  return createPortal(
+    <div className="import-overlay">
+      <div
+        className="import-card"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Importing card data"
+      >
+        <b>Importing card data</b>
         <div className="track indeterminate">
           <i />
         </div>
@@ -24,7 +33,18 @@ export function CardDataBanner({ cardStatus, isChecking, onTriggerUpdate }: Card
           The download is complete. Building the card database takes about a minute.
         </div>
       </div>
-    );
+    </div>,
+    document.body,
+  );
+}
+
+export function CardDataBanner({ cardStatus, isChecking, onTriggerUpdate }: CardDataBannerProps) {
+  if (!cardStatus) {
+    return null;
+  }
+
+  if (cardStatus.state === 'updating' && cardStatus.progress?.phase === 'importing') {
+    return <ImportOverlay />;
   }
 
   if (cardStatus.state === 'updating') {

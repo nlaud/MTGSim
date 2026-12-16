@@ -1,14 +1,49 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../../api';
 import type { DeckSummary } from '../../generated/DeckSummary';
 import { NewGameForm } from './NewGameForm';
 
-const deck = { slug: 'deck-a', name: 'Deck A', cardCount: 60 } as unknown as DeckSummary;
+function summary(
+  slug: string,
+  name: string,
+  format: DeckSummary['format'] = 'modern',
+): DeckSummary {
+  return {
+    slug,
+    name,
+    format,
+    faceCard: { name: `${name} face`, printingId: null },
+    cardCount: 60,
+    problemCount: 0,
+    isLegal: true,
+  };
+}
+
+const DECKS = [
+  summary('deck-a', 'Deck A'),
+  summary('deck-b', 'Deck B'),
+  summary('deck-c', 'Deck C'),
+  summary('cmd-a', 'Cmd A', 'commander'),
+];
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+function renderForm() {
+  render(
+    <MemoryRouter>
+      <NewGameForm onGameStarted={vi.fn()} />
+    </MemoryRouter>,
+  );
+}
+
+async function pick(name: string) {
+  const dialog = await screen.findByRole('dialog', { name: 'Choose a deck' });
+  fireEvent.click(within(dialog).getByRole('button', { name }));
+}
 
 describe('NewGameForm', () => {
   it('shows a spinner while the decks load', async () => {
@@ -18,21 +53,21 @@ describe('NewGameForm', () => {
         resolve = r;
       }),
     );
-    render(<NewGameForm onGameStarted={vi.fn()} />);
+    renderForm();
 
     const loading = screen.getByRole('status');
     expect(loading).toHaveTextContent('Loading decks');
     expect(loading.querySelector('.spinner')).not.toBeNull();
 
-    resolve([deck]);
+    resolve(DECKS);
     expect(await screen.findByRole('button', { name: 'Start Game' })).toBeInTheDocument();
     expect(screen.queryByText('Loading decks')).toBeNull();
   });
 
   it('shows a spinner on the start button while the game starts', async () => {
-    vi.spyOn(api, 'listDecks').mockResolvedValue([deck]);
+    vi.spyOn(api, 'listDecks').mockResolvedValue(DECKS);
     vi.spyOn(api, 'createGame').mockReturnValue(new Promise(() => undefined));
-    render(<NewGameForm onGameStarted={vi.fn()} />);
+    renderForm();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start Game' }));
     const starting = await screen.findByRole('button', { name: 'Starting game' });
@@ -40,69 +75,155 @@ describe('NewGameForm', () => {
     expect(starting.querySelector('.spinner')).not.toBeNull();
   });
 
-  it('selects format and updates seat count to 4 for Commander', async () => {
-    vi.spyOn(api, 'listDecks').mockResolvedValue([deck]);
+  it('starts with the first two decks and no heading or format sentence', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue(DECKS);
     const createGameSpy = vi.spyOn(api, 'createGame').mockResolvedValue('g1');
-    render(<NewGameForm onGameStarted={vi.fn()} />);
+    renderForm();
 
-    const formatSelect = await screen.findByLabelText('Format');
-    expect(formatSelect).toBeInTheDocument();
-
-    fireEvent.change(formatSelect, { target: { value: 'commander' } });
-    expect(formatSelect).toHaveValue('commander');
-
-    const seat4Btn = screen.getByRole('button', { name: /4 seats/i });
-    expect(seat4Btn).toHaveClass('active');
+    const tiles = await screen.findByRole('group', { name: 'Decks' });
+    expect(within(tiles).getByRole('button', { name: 'Change Deck A' })).toBeInTheDocument();
+    expect(within(tiles).getByRole('button', { name: 'Change Deck B' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/60 cards|life/)).toBeNull();
+    expect(screen.queryByLabelText('Seed')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
-    expect(createGameSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        format: 'commander',
-        deckSlugs: ['deck-a', 'deck-a', 'deck-a', 'deck-a'],
-      }),
-    );
+    expect(createGameSpy).toHaveBeenCalledWith({
+      deckSlugs: ['deck-a', 'deck-b'],
+      seed: null,
+      config: null,
+    });
   });
 
-  it('gives each seat a deck of the picked format and offers at most four seats', async () => {
-    const summary = (slug: string, format: string) =>
-      ({ slug, name: slug, format, cardCount: 100 }) as unknown as DeckSummary;
-    vi.spyOn(api, 'listDecks').mockResolvedValue([
-      summary('modern-a', 'modern'),
-      summary('cmd-a', 'commander'),
-      summary('modern-b', 'modern'),
-      summary('cmd-b', 'commander'),
-    ]);
-    vi.spyOn(api, 'listFormats').mockResolvedValue([
-      {
-        key: 'commander',
-        displayName: 'Commander',
-        minPlayers: 2,
-        maxPlayers: 6,
-        startingLife: 40,
-        deck: {
-          minSize: 100,
-          maxSize: 100,
-          copyLimit: 1,
-          sideboardMax: 0,
-          legalityKey: 'commander',
-          commander: {
-            countIncludesCommander: true,
-            allowPlaneswalkerCommander: false,
-            colorlessCommanderBasics: false,
-          },
-        },
-      },
-    ]);
+  it('adds a seat with the plus tile, swaps a deck by its tile and removes decks', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue(DECKS);
     const createGameSpy = vi.spyOn(api, 'createGame').mockResolvedValue('g1');
-    render(<NewGameForm onGameStarted={vi.fn()} />);
+    renderForm();
+    await screen.findByRole('group', { name: 'Decks' });
 
-    fireEvent.change(await screen.findByLabelText('Format'), { target: { value: 'commander' } });
-    expect(await screen.findByText('Commander: 40 life, commanders start in the command zone.'));
-    expect(screen.queryByRole('button', { name: /5 seats/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a deck' }));
+    await pick('Deck C');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Change Deck A' }));
+    await pick('Cmd A');
+    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+    expect(createGameSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ deckSlugs: ['cmd-a', 'deck-b', 'deck-c'] }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Cmd A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Deck B' }));
+    expect(await screen.findByRole('button', { name: 'Start Game' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Deck C' }));
+    expect(screen.getByRole('button', { name: 'Add a deck' })).toBeInTheDocument();
+  });
+
+  it('hides the plus tile at the seat limit', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue(DECKS);
+    renderForm();
+    await screen.findByRole('group', { name: 'Decks' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a deck' }));
+    await pick('Deck C');
+    expect(screen.getByRole('button', { name: 'Add a deck' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a deck' }));
+    await pick('Deck C');
+    expect(screen.queryByRole('button', { name: 'Add a deck' })).toBeNull();
+  });
+
+  it('keeps Format and Seed under More, and sends the chosen format', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue(DECKS);
+    const createGameSpy = vi.spyOn(api, 'createGame').mockResolvedValue('g1');
+    renderForm();
+    await screen.findByRole('group', { name: 'Decks' });
+
+    const more = screen.getByRole('button', { name: 'More' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Format')).toHaveValue('decks');
+    expect(screen.getByRole('option', { name: 'Match the decks (Modern)' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'commander' } });
+    fireEvent.change(screen.getByLabelText('Seed'), { target: { value: '42' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
-    expect(createGameSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ deckSlugs: ['cmd-a', 'cmd-a', 'cmd-b', 'cmd-b'] }),
+    expect(createGameSpy).toHaveBeenCalledWith({
+      deckSlugs: ['deck-a', 'deck-b'],
+      seed: 42,
+      config: null,
+      format: 'commander',
+    });
+  });
+
+  it('refuses a seed that is not a whole number', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue(DECKS);
+    const createGameSpy = vi.spyOn(api, 'createGame').mockResolvedValue('g1');
+    renderForm();
+    await screen.findByRole('group', { name: 'Decks' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.change(screen.getByLabelText('Seed'), { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+    expect(await screen.findByText(/The seed must be a whole number/)).toBeInTheDocument();
+    expect(createGameSpy).not.toHaveBeenCalled();
+  });
+
+  it('opens a picker sorted by format and name, and closes it with Escape or a click outside', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue([
+      summary('z-modern', 'Zed', 'modern'),
+      summary('cmd', 'Cmd', 'commander'),
+      summary('a-modern', 'Alpha', 'modern'),
+      { ...summary('std', 'Std', 'standard'), faceCard: { name: 'Lone Face', printingId: 'p1' } },
+    ]);
+    renderForm();
+    await screen.findByRole('group', { name: 'Decks' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change Zed' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a deck' });
+    expect(
+      within(dialog)
+        .getAllByRole('heading', { level: 4 })
+        .map((h) => h.textContent),
+    ).toEqual(['Standard', 'Modern', 'Commander']);
+    expect(
+      within(dialog)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Std', 'Alpha', 'Zed', 'Cmd']);
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('/api/images/p1/0/grid?v=2');
+    expect(within(dialog).getByRole('button', { name: 'Zed' })).toHaveAttribute(
+      'aria-current',
+      'true',
     );
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a deck' }));
+    const reopened = await screen.findByRole('dialog', { name: 'Choose a deck' });
+    const backdrop = reopened.closest('.modal-backdrop');
+    if (!backdrop) throw new Error('the picker has no backdrop');
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the missing face card of a deck as a named placeholder', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue([
+      summary('deck-a', 'Deck A'),
+      summary('deck-b', 'Deck B'),
+    ]);
+    renderForm();
+    const tiles = await screen.findByRole('group', { name: 'Decks' });
+    expect(tiles.querySelectorAll('.deck-face-ph')).toHaveLength(2);
+    expect(tiles).toHaveTextContent('Deck A face');
+  });
+
+  it('points to the Decks screen when no deck is saved', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue([]);
+    renderForm();
+    expect(await screen.findByText(/No saved decks/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute('href', '/decks');
+    expect(screen.queryByRole('button', { name: 'Start Game' })).toBeNull();
   });
 });

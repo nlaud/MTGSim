@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { povSelect, seedDeck, syncCards } from './table_helpers';
+import { fillStartForm } from './start_form';
 
 const DECK = 'Follow Decision Deck';
 
@@ -29,9 +30,7 @@ test('the view follows the seat that decides, also when the full view arrives la
   test.setTimeout(120_000);
   await delayFullView(page, 400);
   await page.goto('/');
-  await page.getByLabel('Seat 1').selectOption({ label: `${DECK} (40 cards)` });
-  await page.getByLabel('Seat 2').selectOption({ label: `${DECK} (40 cards)` });
-  await page.getByLabel('Seed (optional)').fill('42');
+  await fillStartForm(page, [DECK, DECK], { seed: 42 });
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
   for (const seat of ['0', '1']) {

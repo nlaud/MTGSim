@@ -23,7 +23,7 @@ test('app shell loads and displays engine version', async ({ page, request }) =>
   await expect(page.locator('.top-bar .brand')).toHaveText('MTGSim');
   await expect(page.getByRole('link', { name: 'Table' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Decks' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
+  await expect(page.locator('.new-game-card')).toBeVisible();
 
   const footer = page.locator('footer.footer');
   await expect(footer).toBeVisible();

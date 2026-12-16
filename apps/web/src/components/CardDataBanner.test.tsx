@@ -53,7 +53,7 @@ describe('CardDataBanner', () => {
   });
 
   it('renders the import with a moving bar instead of the last download numbers', () => {
-    const { container } = render(
+    render(
       <CardDataBanner
         cardStatus={{
           state: 'updating',
@@ -77,7 +77,7 @@ describe('CardDataBanner', () => {
     expect(screen.getByText('Importing card data')).toBeInTheDocument();
     expect(screen.queryByText(/Downloading/)).toBeNull();
     expect(screen.queryByText(/MB/)).toBeNull();
-    expect(container.querySelector('.track.indeterminate')).not.toBeNull();
+    expect(document.querySelector('.import-card .track.indeterminate')).not.toBeNull();
   });
 
   it('renders error banner with reason and retry button', () => {

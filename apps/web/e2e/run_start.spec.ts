@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { chooseDecks, openMore } from './start_form';
 import { seedDeck, syncCards } from './table_helpers';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
@@ -28,15 +29,17 @@ async function removeRun(request: APIRequestContext, name: string) {
 }
 
 async function fillRun(page: Page, name: string, games: number) {
-  const form = page.getByRole('region', { name: 'Start a run' });
-  for (const deck of DECKS) {
-    await form.getByLabel('Add a deck').selectOption(deck.slug);
-  }
+  await page.getByRole('button', { name: 'New run' }).click();
+  const form = page.getByRole('dialog', { name: 'New run' });
+  await chooseDecks(
+    page,
+    DECKS.map((deck) => deck.name),
+  );
   await form.getByLabel('Bot for Run Pod Cubs').selectOption('random');
-  await form.getByLabel('Seats').selectOption('3');
-  await form.getByLabel('Run name').fill(name);
   await form.getByLabel('Games', { exact: true }).fill(games.toString());
-  await expect(form.getByText('Every game seats these 3 decks.')).toBeVisible();
+  await openMore(page);
+  await form.getByLabel('Run name').fill(name);
+  await expect(form.getByLabel('Seats')).toHaveValue('decks');
   return form;
 }
 
@@ -169,14 +172,14 @@ test.describe('Runs started from the Replays screen', () => {
   test('a deck added twice plays a mirror with its own matchup row', async ({ page, request }) => {
     test.setTimeout(120_000);
     await page.goto('/replays');
-    const form = page.getByRole('region', { name: 'Start a run' });
+    await page.getByRole('button', { name: 'New run' }).click();
+    const form = page.getByRole('dialog', { name: 'New run' });
     const bears = DECKS[0];
-    if (!bears) throw new Error('no deck');
-    await form.getByLabel('Add a deck').selectOption(bears.slug);
-    await form.getByLabel('Add a deck').selectOption(bears.slug);
-    await form.getByLabel('Add a deck').selectOption(DECKS[1]?.slug ?? '');
-    await expect(form.getByText(`${bears.name} (2)`)).toBeVisible();
-    await expect(form.getByText(/A deck added twice plays mirror games\./)).toBeVisible();
+    const tramplers = DECKS[1];
+    if (!bears || !tramplers) throw new Error('no deck');
+    await chooseDecks(page, [bears.name, bears.name, tramplers.name]);
+    await expect(form.getByRole('button', { name: `Change ${bears.name} (2)` })).toBeVisible();
+    await openMore(page);
     await form.getByLabel('Run name').fill(MIRROR_RUN);
     await form.getByLabel('Games', { exact: true }).fill('12');
     await form.getByRole('button', { name: 'Start run' }).click();

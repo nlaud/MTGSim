@@ -36,7 +36,7 @@ test.describe('Unsupported cards: reason text and battlefield play', () => {
     });
     await expect(landTile).toBeVisible();
 
-    await expect(page.locator('.grid-lab-note')).toHaveText(
+    await expect(page.getByRole('note', { name: 'Unsupported cards notice' })).toContainText(
       '1 of 3 not implemented, 1 not planned',
     );
 

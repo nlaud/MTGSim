@@ -78,9 +78,9 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   });
   await muteBtn.hover();
   await page.getByRole('link', { name: 'Decks' }).hover();
-  const seat3Btn = page.getByRole('button', { name: '3 seats' });
-  if (await seat3Btn.isVisible()) {
-    await seat3Btn.hover();
+  const moreBtn = page.getByRole('button', { name: 'More' });
+  if (await moreBtn.isVisible()) {
+    await moreBtn.hover();
   }
   const hoverSounds = await page.evaluate(
     () => (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds,
@@ -90,8 +90,8 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   await page.evaluate(() => {
     (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds = [];
   });
-  if (await seat3Btn.isVisible()) {
-    await seat3Btn.click();
+  if (await moreBtn.isVisible()) {
+    await moreBtn.click();
     const clickSounds = await page.evaluate(
       () => (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds,
     );
@@ -154,9 +154,8 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   await page.evaluate(() => {
     (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds = [];
   });
-  const seat2Btn = page.getByRole('button', { name: '2 seats' });
-  if (await seat2Btn.isVisible()) {
-    await seat2Btn.click();
+  if (await moreBtn.isVisible()) {
+    await moreBtn.click();
   }
   const mutedSounds = await page.evaluate(
     () => (window as unknown as { __recordedSounds: RecordedSound[] }).__recordedSounds,
@@ -177,9 +176,9 @@ test('sound behavior: hover makes no sound, click plays tick, confirm plays conf
   await page.getByRole('link', { name: 'Table' }).click();
   await expect(page).toHaveURL('/');
 
-  if (await seat3Btn.isVisible()) {
-    await seat3Btn.click();
-    await page.getByRole('button', { name: '2 seats' }).click();
+  if (await moreBtn.isVisible()) {
+    await moreBtn.click();
+    await moreBtn.click();
   }
 
   await page.getByRole('button', { name: 'Mute sounds' }).hover();
