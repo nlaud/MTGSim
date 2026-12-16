@@ -23,6 +23,25 @@ describe('lifeFloats', () => {
     expect(new Set(floats.map((f) => f.sideShiftPx)).size).toBe(3);
   });
 
+  it('never lets two numbers of one player overlap, whatever their width', () => {
+    const floats = lifeFloats([
+      { player: 0, delta: '-3' },
+      { player: 0, delta: '-1234' },
+      { player: 0, delta: '2' },
+      { player: 0, delta: '-10' },
+      { player: 0, delta: '5' },
+    ]);
+    const spans = floats
+      .map((f) => ({
+        from: f.sideShiftPx - f.text.length * 14,
+        to: f.sideShiftPx + f.text.length * 14,
+      }))
+      .sort((a, b) => a.from - b.from);
+    for (let i = 1; i < spans.length; i++) {
+      expect(spans[i]?.from).toBeGreaterThanOrEqual(spans[i - 1]?.to ?? 0);
+    }
+  });
+
   it('keeps the numbers of different players apart in time but not in space', () => {
     const [first, second] = lifeFloats([
       { player: 0, delta: '-1' },

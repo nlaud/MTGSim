@@ -163,6 +163,33 @@ test('a life gain: the green number rises from the life total', async ({ page })
   );
 });
 
+test('switching the seat from the menu moves the whole board as one', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { me, opp, third } = await startSandboxGame(page, [LIFE_DECK, LIFE_DECK, LIFE_DECK]);
+  for (const [seat, name] of [
+    [me, 'Verify Raider'],
+    [opp, 'Verify Wall'],
+    [third, 'Verify Brute'],
+  ] as const) {
+    await giveTokens(page, seat, name, 2);
+    await expect(page.locator('.bf-tile', { hasText: name })).toBeVisible();
+  }
+  await page.mouse.move(5, 5);
+  await clip(
+    page,
+    FEATURE,
+    'seat-switch-menu',
+    'Switching the point of view from the menu: the board changes as one piece and the hand slides out and in, with no label crossing the table.',
+    async () => {
+      await switchPov(page, opp.toString());
+      await switchPov(page, third.toString());
+      await switchPov(page, me.toString());
+    },
+    400,
+    page.locator('.table-screen'),
+  );
+});
+
 test('the stack: hovering a spell or a trigger shows its card', async ({ page }) => {
   test.setTimeout(150_000);
   const { me } = await startSandboxGame(page, [STACK_DECK, STACK_DECK]);

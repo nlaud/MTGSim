@@ -99,7 +99,11 @@ async function noWrapOrOverflow(page: Page): Promise<number[]> {
         if (el.scrollWidth > el.clientWidth) throw new Error('a seat bar overflows');
         const main = el.querySelector<HTMLElement>('.seat-header-main');
         if (main && main.scrollWidth > main.clientWidth + 1) {
-          throw new Error('the name and life of a seat bar overflow');
+          const w = (sel: string) =>
+            el.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width;
+          throw new Error(
+            `the name and life of a seat bar overflow: main ${main.scrollWidth.toString()} of ${main.clientWidth.toString()}, header ${el.clientWidth.toString()}, identity ${String(w('.seat-identity'))}, stats ${String(w('.seat-stats'))}, backs ${String(w('.hand-count'))}, command ${String(w('.seat-command-zone'))}, right ${String(w('.seat-header-right'))}`,
+          );
         }
         return el.closest('.other-seats') ? el.offsetHeight : 0;
       })

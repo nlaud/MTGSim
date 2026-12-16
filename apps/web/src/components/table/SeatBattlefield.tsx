@@ -554,7 +554,6 @@ export function SeatBattlefield({
           .join(' ')}
         data-seat={seatIndex.toString()}
         id={`seat-${seatIndex.toString()}`}
-        style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}
         aria-label={`${seatName} battlefield`}
       >
         {!isViewer && compactHeader}
@@ -581,7 +580,6 @@ export function SeatBattlefield({
         .join(' ')}
       data-seat={seatIndex.toString()}
       id={`seat-${seatIndex.toString()}`}
-      style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}
       aria-label={`${seatName} battlefield`}
     >
       {!isViewer && whoHeader}
