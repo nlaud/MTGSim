@@ -36,6 +36,7 @@ Each feature file has an H1 with the feature name and a short paragraph, then th
 ## Features
 
 - [App shell](app-shell.md): the top bar, the footer, the card data notice, and sounds.
+- [Replay viewer](replay-viewer.md): the control bar at the bottom, its keys and tooltips, the progress bar, and the games list.
 - [Start flows](start-flows.md): the New Game panel, the new run flow, the deck picker, More, the card data update overlay and the unsupported cards note.
 - [Table and seats](table-and-seats.md): the New Game panel, opening hands, the table at 2, 3 and 4 seats, and window sizes.
 - [Hand and zones](hand-and-zones.md): the hand, the second hand of cards from other zones (flashback, Adventure, command zone), the library and graveyard.

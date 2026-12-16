@@ -148,3 +148,42 @@ export function findTurnStartStep(timeline: TimelineEntry[], targetTurn: number)
   }
   return 0;
 }
+
+export type StepUnit = 'decision' | 'phase' | 'turn';
+export type StepDirection = -1 | 1;
+
+interface StepModifiers {
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}
+
+export function stepUnit({ shiftKey, ctrlKey, metaKey }: StepModifiers): StepUnit {
+  if (shiftKey && (ctrlKey || metaKey)) return 'turn';
+  return shiftKey ? 'phase' : 'decision';
+}
+
+export function canStep(direction: StepDirection, step: number, totalSteps: number): boolean {
+  return direction < 0 ? step > 0 : step < totalSteps;
+}
+
+export function stepTarget(
+  timeline: TimelineEntry[],
+  step: number,
+  totalSteps: number,
+  direction: StepDirection,
+  unit: StepUnit,
+): number {
+  if (unit === 'decision') return step + direction;
+  if (direction < 0) {
+    return unit === 'turn' ? findPrevTurnStep(timeline, step) : findPrevPhaseStep(timeline, step);
+  }
+  return unit === 'turn'
+    ? findNextTurnStep(timeline, step, totalSteps)
+    : findNextPhaseStep(timeline, step, totalSteps);
+}
+
+export function thumbPosition(step: number, totalSteps: number, thumbWidth: string): string {
+  const ratio = totalSteps > 0 ? step / totalSteps : 0;
+  return `calc(${thumbWidth} / 2 + (100% - ${thumbWidth}) * ${ratio.toString()})`;
+}

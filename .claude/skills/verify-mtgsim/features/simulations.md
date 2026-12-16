@@ -14,7 +14,7 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
   When a deck sits twice in a game, a note says that the results of a matchup can add up to more than its games.
 - The statistics in a narrow window (1024 wide): long deck and bot names wrap, and a table that is still too wide scrolls on its own.
 - The games of a matchup, and the game list with its filters (winner, turn cap, turns) and pages.
-- The replay viewer: the table of a game at each decision, Next decision, the seat to see from, the name of the last decision, Take over here, and Back to the games.
+- The replay viewer: the table of a game at each decision, Next decision, the seat to see from, the name of the last decision, and Take over here (see [replay-viewer.md](replay-viewer.md)).
 - The end of a replay: the game over banner has Close (and Escape), not New game, so the final board can be seen.
 - The run list with a long run name: the name wraps, and the other columns stay in view at 1024 wide.
 - The link of a run that is gone: one message, with no tables, tabs or Delete.
@@ -27,7 +27,7 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 2. Click the plus button next to "Runs on this server". Add the decks, pick a bot for each, set the number of games, and click Start run. More holds the name, the seats, the seed, the format and the replays to keep.
 3. The page shows the progress. When the run ends, it shows the Statistics tab.
 4. Click the games button of a matchup, or the Games tab, to see the games. Click a game to open it.
-5. Step through the game with Next decision. Click Back to the games to return.
+5. Step through the game with Next decision. Use the browser's back button to return to the games.
 6. Click All runs to see every run. Stop or delete a run from its row.
 
 ## Driving it with Playwright

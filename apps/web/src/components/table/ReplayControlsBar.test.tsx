@@ -62,6 +62,7 @@ describe('ReplayControlsBar', () => {
         playerNames={['Alice', 'Bob']}
         perspective="full"
         onStepChange={vi.fn()}
+        onStep={vi.fn()}
         onPerspectiveChange={vi.fn()}
         onTakeOver={vi.fn()}
       />,
@@ -81,6 +82,7 @@ describe('ReplayControlsBar', () => {
         playerNames={['Alice', 'Bob']}
         perspective="full"
         onStepChange={handleStepChange}
+        onStep={vi.fn()}
         onPerspectiveChange={vi.fn()}
         onTakeOver={vi.fn()}
       />,
@@ -93,25 +95,90 @@ describe('ReplayControlsBar', () => {
     expect(handleStepChange).toHaveBeenCalledWith(2);
   });
 
-  it('renders turn marks with Mulligans and Turn labels', () => {
+  it('draws one mark for each turn', () => {
     const { container } = render(
       <ReplayControlsBar
-        totalSteps={5}
+        totalSteps={4}
         step={0}
         timeline={mockTimeline}
         playerCount={2}
         playerNames={['Alice', 'Bob']}
         perspective="full"
         onStepChange={vi.fn()}
+        onStep={vi.fn()}
         onPerspectiveChange={vi.fn()}
         onTakeOver={vi.fn()}
       />,
     );
 
-    const marks = container.querySelectorAll('.replay-turn-mark');
-    expect(marks.length).toBeGreaterThanOrEqual(2);
-    expect(marks[0]?.getAttribute('title')).toBe('Mulligans');
-    expect(marks[1]?.getAttribute('title')).toBe('Turn 1');
+    expect(container.querySelectorAll('.replay-turn-mark')).toHaveLength(3);
+    expect(container.querySelectorAll('.replay-turn-mark.active')).toHaveLength(1);
+  });
+
+  it('steps by a decision, a phase or a turn from the same Previous and Next buttons', () => {
+    const onStep = vi.fn();
+    render(
+      <ReplayControlsBar
+        totalSteps={5}
+        step={2}
+        timeline={mockTimeline}
+        playerCount={2}
+        perspective={0}
+        onStepChange={vi.fn()}
+        onStep={onStep}
+        onPerspectiveChange={vi.fn()}
+        onTakeOver={vi.fn()}
+      />,
+    );
+
+    const next = screen.getByRole('button', { name: 'Next decision' });
+    fireEvent.click(next);
+    fireEvent.click(next, { shiftKey: true });
+    fireEvent.click(next, { shiftKey: true, ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous decision' }), {
+      shiftKey: true,
+      metaKey: true,
+    });
+    expect(onStep.mock.calls).toEqual([
+      [1, 'decision'],
+      [1, 'phase'],
+      [1, 'turn'],
+      [-1, 'turn'],
+    ]);
+    expect(next).toHaveAttribute('title', expect.stringContaining('Shift for a phase'));
+    expect(screen.queryByRole('button', { name: /First|Last|Back/ })).not.toBeInTheDocument();
+  });
+
+  it('disables Previous at the start and Next at the end', () => {
+    const { rerender } = render(
+      <ReplayControlsBar
+        totalSteps={5}
+        step={0}
+        timeline={mockTimeline}
+        playerCount={2}
+        perspective={0}
+        onStepChange={vi.fn()}
+        onStep={vi.fn()}
+        onPerspectiveChange={vi.fn()}
+        onTakeOver={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Previous decision' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next decision' })).toBeEnabled();
+    rerender(
+      <ReplayControlsBar
+        totalSteps={5}
+        step={5}
+        timeline={mockTimeline}
+        playerCount={2}
+        perspective={0}
+        onStepChange={vi.fn()}
+        onStep={vi.fn()}
+        onPerspectiveChange={vi.fn()}
+        onTakeOver={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Next decision' })).toBeDisabled();
   });
 
   it('provides perspective options including Full information and seats', () => {
@@ -125,6 +192,7 @@ describe('ReplayControlsBar', () => {
         playerNames={['Alice', 'Bob']}
         perspective="full"
         onStepChange={vi.fn()}
+        onStep={vi.fn()}
         onPerspectiveChange={handlePerspectiveChange}
         onTakeOver={vi.fn()}
       />,
