@@ -1,0 +1,28 @@
+rule 611.3a
+rule 605.3b
+title A static condition that looks for untapped lands follows the lands as they are tapped for mana
+
+card "Test Forest" Land - Forest
+card "Test Lurker" {1}{G} Creature - Beast 2/2: As long as you control no untapped lands, this creature has hexproof.
+
+test "the last untapped land tapped for mana turns the ability on"
+    given seat 1 battlefield: Test Lurker x1, Test Forest x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Lurker" does not have the keyword hexproof
+    when seat 1 activates Test Forest
+    then seat 1 "Test Lurker" has the keyword hexproof
+
+test "a pile of equal lands keeps the ability off until the last one is tapped"
+    given seat 1 battlefield: Test Lurker x1, Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest x2
+    then seat 1 "Test Lurker" does not have the keyword hexproof
+    when seat 1 activates Test Forest
+    then seat 1 "Test Lurker" has the keyword hexproof
+
+test "an untapped land of another player does not keep the ability off"
+    given seat 1 battlefield: Test Lurker x1, Test Forest x1
+    and seat 2 battlefield: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then seat 1 "Test Lurker" has the keyword hexproof
