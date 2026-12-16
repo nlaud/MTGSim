@@ -196,7 +196,9 @@ pub(super) fn verify(check: &EffectCheck, eff: &Effect) -> Result<(), String> {
             check.snap.state.granted_triggers + check.snap.state.affected.len(),
             check.game.granted_triggers.len(),
         ),
-        Effect::CreateReplacement { .. } => verify_create_replacement(check),
+        Effect::CreateReplacement { replacement, .. } => {
+            verify_create_replacement(check, &replacement.kind)
+        }
         Effect::BecomeAura { .. } => verify_become_aura(check),
         Effect::Attach { .. } | Effect::AttachCreatedToken { .. } => verify_attached(check, eff),
         Effect::Unattach => verify_unattach(check),
@@ -507,7 +509,33 @@ fn verify_venture(check: &EffectCheck, subtype: Option<&String>) -> Result<(), S
     Ok(())
 }
 
-fn verify_create_replacement(check: &EffectCheck) -> Result<(), String> {
+fn verify_create_replacement(
+    check: &EffectCheck,
+    kind: &mtg_ir::replacement::ReplacementKind,
+) -> Result<(), String> {
+    use mtg_ir::replacement::{DamageModification, ReplacementKind};
+    // A shield for the next damage to each creature matching a filter is one record per creature
+    // that is there when it resolves, so with no such creature nothing is registered.
+    if let ReplacementKind::Damage {
+        target_filter: Some(mtg_ir::DamageTargetFilter::Creature(Some(filter))),
+        modification: DamageModification::PreventNext(_),
+        ..
+    } = kind
+    {
+        let creatures =
+            check
+                .game
+                .shield_creatures(filter, check.context.source_permanent(), check.controller);
+        let added = (check.game.replacement_effects.len())
+            .saturating_sub(check.snap.replacement_effects_len);
+        if added != creatures.len() {
+            return Err(format!(
+                "CreateReplacement: {} creatures should have a shield, {added} were registered",
+                creatures.len()
+            ));
+        }
+        return Ok(());
+    }
     if check.game.replacement_effects.len() <= check.snap.replacement_effects_len {
         return Err("CreateReplacement: no replacement effect was registered".into());
     }

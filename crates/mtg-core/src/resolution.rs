@@ -759,6 +759,27 @@ impl Game {
         }
     }
 
+    /// The creatures that get their own prevention shield when an effect that prevents the next
+    /// damage to the creatures matching `filter` resolves.
+    /// `source` is the permanent the effect belongs to, which `filter` may name as "this creature".
+    pub(crate) fn shield_creatures(
+        &self,
+        filter: &Filter,
+        source: GroupId,
+        controller: usize,
+    ) -> Vec<GroupId> {
+        self.battlefield
+            .groups
+            .iter()
+            .filter(|g| {
+                let chars = self.compute_characteristics(g);
+                chars.card_types.contains(&mtg_ir::CardType::Creature)
+                    && self.chars_match(&chars, g, filter, source, controller)
+            })
+            .map(|g| g.id)
+            .collect()
+    }
+
     pub(crate) fn execute_effect(
         &mut self,
         eff: &Effect,
@@ -1924,23 +1945,14 @@ impl Game {
                     ..
                 } = &replacement.kind
                 {
-                    let creatures: Vec<GroupId> = self
-                        .battlefield
-                        .groups
-                        .iter()
-                        .filter(|g| {
-                            let chars = self.compute_characteristics(g);
-                            chars.card_types.contains(&mtg_ir::CardType::Creature)
-                                && self.chars_match(&chars, g, filter, context.source, controller)
-                        })
-                        .map(|g| g.id)
-                        .collect();
+                    let creatures =
+                        self.shield_creatures(filter, context.source_permanent(), controller);
                     for creature in creatures {
                         let id = self.gen_replacement_id();
                         self.shield_targets.push((id, creature));
                         self.add_replacement_effect(crate::replacement::ReplacementEffectRecord {
                             id,
-                            source: context.source,
+                            source: context.source_permanent(),
                             source_name: src_name.clone(),
                             controller,
                             effect: (**replacement).clone(),
