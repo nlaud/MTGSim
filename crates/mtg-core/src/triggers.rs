@@ -3140,6 +3140,9 @@ impl Game {
                 .and_then(|s| s.state.x_value.clone())
         })
         .flatten();
+        // Targets that the engine chose itself (a single legal choice) were never held by a
+        // player's answer, so they are held here, like the ones the player picked.
+        let chosen_targets = self.hold_targets(chosen_targets);
         let granter = self.pin_granter_if_needed(pt.granter, &pt.ability);
         let effects = pt.bound_effects();
         let ab_on_stack = AbilityOnStack {
