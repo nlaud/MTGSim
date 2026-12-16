@@ -254,6 +254,17 @@ impl ResolutionContext {
         match obj_ref {
             ObjRef::Target(_) => Qty::ONE,
             ObjRef::Source | ObjRef::Granter => Qty::ONE,
+            ObjRef::AttachedTo => {
+                if self
+                    .source_snapshot
+                    .as_ref()
+                    .is_some_and(|snap| snap.state.attached_to.is_some())
+                {
+                    Qty::ONE
+                } else {
+                    Qty::ZERO
+                }
+            }
             ObjRef::Triggering => self
                 .trigger_context
                 .as_ref()
@@ -910,6 +921,7 @@ impl Game {
             } => {
                 let source = match source {
                     ObjRef::Granter => context.granter.map(|g| g.group),
+                    ObjRef::AttachedTo => self.attached_object(context),
                     _ => Some(context.source_permanent()),
                 };
                 let Some(source) = source else { return };
@@ -3011,6 +3023,10 @@ impl Game {
                 }
                 0
             }
+            ObjRef::AttachedTo => self
+                .attached_object(context)
+                .and_then(|gid| self.battlefield.find(gid))
+                .map_or(0, |g| self.get_object_property(&g.state, prop)),
             ObjRef::Granter => context
                 .granter
                 .and_then(|g| self.granter_state(g))
@@ -3322,6 +3338,11 @@ impl Game {
                 vec![]
             }
             ObjRef::Source => vec![controller],
+            ObjRef::AttachedTo => self
+                .attached_object(context)
+                .and_then(|gid| self.battlefield.find(gid))
+                .map(|g| vec![self.effective_controller(g)])
+                .unwrap_or_default(),
             ObjRef::Triggering => {
                 if let Some(ref tc) = context.trigger_context
                     && let Some(ref snap) = tc.triggering_object
@@ -3389,6 +3410,11 @@ impl Game {
                 }
                 vec![]
             }
+            ObjRef::AttachedTo => self
+                .attached_object(context)
+                .and_then(|gid| self.battlefield.find(gid))
+                .map(|g| vec![g.state.owner.0])
+                .unwrap_or_default(),
             ObjRef::Granter => context
                 .granter
                 .and_then(|g| self.granter_state(g))
@@ -3680,6 +3706,7 @@ impl Game {
                         .as_ref()
                         .and_then(|tc| tc.triggering_object.as_ref())
                         .map(|snap| snap.old_group_id),
+                    mtg_ir::obj_ref::ObjRef::AttachedTo => self.attached_object(context),
                     mtg_ir::obj_ref::ObjRef::Granter => self.granter_permanent(context.granter),
                 };
                 let gid = gid.map(|gid| {

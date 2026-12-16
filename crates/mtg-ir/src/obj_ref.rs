@@ -13,6 +13,10 @@ pub enum ObjRef {
     /// The set of objects that step `step` of the same ability acted on (e.g. "destroyed this way", "it").
     Result(usize),
     Triggering,
+    /// The object the source is attached to, as in "its power" of an Aura or Equipment that
+    /// says "enchanted creature ... as long as its power is 3 or less" (rule 303.4). It names
+    /// nothing while the source is not attached.
+    AttachedTo,
     /// The object that granted the ability, when the granted ability names it (rule 201.5a).
     Granter,
 }

@@ -850,6 +850,9 @@ impl crate::game::Game {
                 .get(*step)
                 .and_then(|r| r.objects.first())
                 .map(|item| (&item.snapshot.state, false)),
+            mtg_ir::obj_ref::ObjRef::AttachedTo => {
+                self.attached_object(context).and_then(state_on_stack)
+            }
             mtg_ir::obj_ref::ObjRef::Granter => context.granter.and_then(|g| {
                 self.granter_object(g)
                     .map(|found| (&found.state, g.zone == crate::zone::ZoneId::Stack))

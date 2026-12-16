@@ -1935,6 +1935,24 @@ fn eval_condition_settled(
                         .set(players.reads.properties.get() + 1);
                     source_property(prop, source, battlefield, settled.unwrap_or(current_chars))
                 }
+                Value::Property {
+                    of: ObjRef::AttachedTo,
+                    prop,
+                } => {
+                    players
+                        .reads
+                        .properties
+                        .set(players.reads.properties.get() + 1);
+                    // An object that is not attached has no properties: the condition reads 0.
+                    attached_object(source, battlefield).map_or(0, |attached| {
+                        source_property(
+                            prop,
+                            attached,
+                            battlefield,
+                            settled.unwrap_or(current_chars),
+                        )
+                    })
+                }
                 other => i64::from(eval_val(
                     other,
                     controller,
@@ -2013,6 +2031,14 @@ fn eval_condition_settled(
         Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,
         Condition::SourceNotInZones(zones) => !zones.contains(&mtg_ir::zone::ZoneKind::Battlefield),
     }
+}
+
+/// The object `source` is attached to.
+fn attached_object(source: GroupId, battlefield: &[Group]) -> Option<GroupId> {
+    battlefield
+        .iter()
+        .find(|g| g.id == source)
+        .and_then(|g| g.state.attached_to)
 }
 
 /// A property of the object whose ability is read, as the characteristics in `chars` have it.

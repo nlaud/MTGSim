@@ -121,6 +121,8 @@ struct Walker<'a> {
     card: &'a str,
     ability: usize,
     aura: bool,
+    /// The face can be attached to an object: an Aura, an Equipment or a Fortification.
+    attachable: bool,
     path: Vec<&'static str>,
     scopes: Vec<Scope>,
     compare_side: bool,
@@ -227,6 +229,7 @@ impl Walker<'_> {
             ObjRef::Result(_) => {
                 scope.targets.is_some() && scope.effect_depth == 1 && scope.effect_index == 0
             }
+            ObjRef::AttachedTo => !self.attachable,
             ObjRef::Source | ObjRef::Granter => false,
         };
         if unbound {
@@ -565,6 +568,12 @@ pub fn lint_face(face: &CardFace) -> Vec<Finding> {
             card: &face.name,
             ability: index,
             aura: face.enchant_filter.is_some() && matches!(ability, Ability::Spell(_)),
+            attachable: face.enchant_filter.is_some()
+                || face.subtypes.iter().any(|s| {
+                    ["Aura", "Equipment", "Fortification"]
+                        .iter()
+                        .any(|a| s.eq_ignore_ascii_case(a))
+                }),
             path: Vec::new(),
             scopes: Vec::new(),
             compare_side: false,
@@ -908,6 +917,32 @@ mod tests {
             json!(null),
         );
         assert!(lint(vec![counting]).is_empty());
+    }
+
+    #[test]
+    fn a_condition_reads_the_object_an_aura_or_equipment_is_attached_to() {
+        let equipment = lint_text(
+            "Artifact - Equipment",
+            "Equipped creature can't be blocked as long as its power is 2 or less.
+Equip {1}",
+        );
+        assert!(equipment.is_empty(), "{equipment:?}");
+        let aura = lint_text(
+            "Enchantment - Aura",
+            "Enchant creature
+Enchanted creature gets +2/+2 as long as its toughness is 4 or greater.",
+        );
+        assert!(aura.is_empty(), "{aura:?}");
+        // A card that cannot be attached has nothing the reference could name.
+        let mut loose = static_ability(
+            json!(["cantBeBlocked"]),
+            compare(
+                json!({"property": {"of": "attachedTo", "prop": "power"}}),
+                3,
+            ),
+        );
+        loose["static"]["filter"] = json!("attachedToSelf");
+        assert_eq!(kinds(&lint(vec![loose])), vec![Kind::UnboundReference]);
     }
 
     #[test]
