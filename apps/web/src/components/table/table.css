@@ -1747,7 +1747,7 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   border-radius: 12px;
   padding: 24px;
   width: 100%;
-  max-width: 640px;
+  max-width: 500px;
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
 }
 

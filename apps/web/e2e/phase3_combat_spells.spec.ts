@@ -484,7 +484,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'game-over-lethal.png');
 
     await page.getByRole('button', { name: 'New game' }).click();
-    await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
+    await expect(page.locator('.new-game-card')).toBeVisible();
   });
 
   test('Highlights only mana sources for the deciding seat, taps picked attackers, and smashes once', async ({

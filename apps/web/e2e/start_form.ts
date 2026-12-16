@@ -15,6 +15,7 @@ export async function addDeck(page: Page, name: string): Promise<void> {
   await page
     .getByRole('dialog', { name: 'Choose a deck' })
     .getByRole('button', { name, exact: true })
+    .first()
     .click();
   await expect(page.getByRole('dialog', { name: 'Choose a deck' })).toBeHidden();
 }

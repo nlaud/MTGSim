@@ -180,6 +180,7 @@ test.describe('Runs started from the Replays screen', () => {
     await chooseDecks(page, [bears.name, bears.name, tramplers.name]);
     await expect(form.getByRole('button', { name: `Change ${bears.name} (2)` })).toBeVisible();
     await openMore(page);
+    await form.getByLabel('Seats').selectOption('2');
     await form.getByLabel('Run name').fill(MIRROR_RUN);
     await form.getByLabel('Games', { exact: true }).fill('12');
     await form.getByRole('button', { name: 'Start run' }).click();
