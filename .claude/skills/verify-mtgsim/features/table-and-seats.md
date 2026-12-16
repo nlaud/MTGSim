@@ -11,7 +11,13 @@ The side panel holds the stack and the log, and the pass control sits under it.
 - Opening-hand actions: a card that may start on the battlefield is clicked on the table, then Done.
 - The table at 2 seats: the other seat across, the viewer at the foot.
 - The table at 3 and 4 seats: the other seats side by side above the viewer, each smaller.
-- The seat header: name, life, hand count (the other seats show a count, never the cards), library and graveyard, the deciding seat outlined.
+- The seat bar: the commander first as a small card, then the name and life, then the hand, then the library and graveyard.
+  The hand of another seat is at most 7 small card backs and "+N", with no word, a label and a tooltip of the count ("7 cards in hand"), never the cards.
+  A seat with no commander shows nothing before its name.
+  The bar is one row with the same height at every hand size, at 2, 3 and 4 seats, and at 1024 wide with 4 seats.
+  No ring marks the seat that must decide: the point of view follows it, and the pass control names it.
+- The life numbers: a red "-3" for each loss and a green "+2" for each gain rises from the life total and fades in about a second, one for each source, staggered (see [combat.md](combat.md)).
+- The mulligan: the whole hand flies to the library and the new hand is drawn in, for each seat that took one (`verify/mulligan.spec.ts`).
 - The menu of a seat: concede and the other actions on a seat.
 - The point of view menu: each seat, or the Sandbox view that sees every hand.
 - The controlled-player perspective button in the pass area: shown only while a seat controls another player, switching between that seat's own perspective and each controlled player's perspective.
@@ -31,17 +37,24 @@ The side panel holds the stack and the log, and the pass control sits under it.
 
 ## Driving it with Playwright
 
-- Journey: `apps/web/verify/table-and-seats.spec.ts`. It starts games from the form, as a player does.
+- Journeys: `apps/web/verify/table-and-seats.spec.ts` starts games from the form, as a player does.
+  `verify/seat-bar.spec.ts` shows the seat bars with hands of 0, 4, 7 and 9 or more cards at 2, 3 and 4 seats and in Commander, at 1600 by 900 and 1024 by 768, with the hover of the commander and of the hand backs.
+  `verify/table-seats.spec.ts` shows the life numbers, the stack hover and the chosen colors.
+  `verify/mulligan.spec.ts` records the mulligan from both seats.
 - The panel: `fillStartForm(page, [deck names], { seed, format })` from `e2e/start_form.ts`, then `Start Game`. See [start-flows.md](start-flows.md) for the locators.
 - Keep: `getByRole('button', { name: 'Keep', exact: true })`, for each seat after `povSelect(page).selectOption(seat)`.
 - Seats: `.viewer-seat-area`, `.other-seats .seat`, the header `.who`, the menu `getByRole('button', { name: /^Menu for Seat/ })`.
 - The point of view: `povSelect(page)` and `switchPov(page, value)`, which waits for the view transition.
 - Controlled perspective: `.pass-perspective` switches between the controlling seat and controlled seats (`CARD.reins` grants turn control).
 - Sizes: `page.setViewportSize`, then a screenshot at each size.
+- The seat bars: `.seat-header` (check `scrollWidth <= clientWidth` and a height of 49 for every other seat), `.hand-count` (its `aria-label` and `title` hold the count), `.hand-back`, `.hand-more`.
+- A hand of 9 or more: the sandbox cannot move cards out of a library, so `verify/seat-bar.spec.ts` casts Synthetic Cache (draw five) for the first seat, then moves cards between a hand and exile with `moveObjects` to set the other hands.
 - The e2e checks of the layout are in `e2e/table.spec.ts`, `e2e/multiplayer_layout.spec.ts` and `e2e/lane_layout.spec.ts`.
 
 ## Gotchas
 
+- The seat bar must stay one row at 1024 wide with 4 seats: below 1100 wide the card backs and the commander cards are smaller (`@media (max-width: 1100px)`).
+  A bar that wraps is 24 px taller, so compare the heights of the bars.
 - A change of point of view plays a view transition. Wait for it to end (`switchPov` does) before a screenshot.
 - The `.pass-perspective` button is separate from `povSelect` and disappears as soon as the controlled turn ends.
 - The New Game panel starts with the first two decks in the list. `fillStartForm` removes them and adds the decks the journey needs.

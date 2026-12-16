@@ -425,25 +425,40 @@
   min-width: 0;
   min-height: 49px;
   flex-shrink: 0;
+  flex-wrap: nowrap;
   color: var(--t-muted);
   user-select: none;
 }
 
 .seat-header-main {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
 }
 
+.seat-header-main .seat-command-zone {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.seat-header-main .command-pile + .command-pile {
+  margin-left: -9px;
+}
+
 .seat-identity {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 6px;
 }
 
 .seat-identity b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--t-text);
   font-size: 12px;
   white-space: nowrap;
@@ -452,6 +467,7 @@
 .seat-stats {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 6px;
 }
 
@@ -485,6 +501,34 @@
   margin-left: -6px;
 }
 
+@media (max-width: 1100px) {
+  .seat-header {
+    padding-inline: 6px;
+  }
+
+  .seat-header-main {
+    gap: 4px 6px;
+  }
+
+  .hand-back {
+    width: 9px;
+    height: 13px;
+  }
+
+  .hand-back + .hand-back {
+    margin-left: -6px;
+  }
+
+  .seat-header-main .command-card {
+    width: 22px;
+    height: 31px;
+  }
+
+  .seat-header-main .command-pile + .command-pile {
+    margin-left: -12px;
+  }
+}
+
 .hand-back.empty {
   border-style: dashed;
   border-color: var(--t-line);
@@ -493,6 +537,7 @@
 }
 
 .hand-more {
+  flex: none;
   margin-left: 4px;
   font:
     700 11px ui-monospace,

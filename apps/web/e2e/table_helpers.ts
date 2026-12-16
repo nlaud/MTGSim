@@ -59,6 +59,8 @@ export const CARD = {
   kinship: 471,
   pathfinder: 472,
   shapeling: 474,
+  chameleon: 475,
+  cache: 476,
   prism: 185,
   banner: 186,
   grotto: 400,

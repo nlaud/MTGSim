@@ -8,6 +8,8 @@ Each kind of permanent adds its own badges and actions to its tile.
 - A tile: art, name, power and toughness, tapped (turned), damage, counters, keywords.
 - A pile: identical permanents share a tile, with a count in its corner. A pile splits when part of it taps or is picked.
   The count of a tapped pile sits in the top right corner of the turned card, clear of its name down the left side.
+- The chosen colors of a tile: a land with circled colors (Synthetic Spires [WB]) and a permanent that chose a color as it entered (Synthetic Chameleon, Prism) show mana pips at the bottom left of the tile, with a tooltip that names the colors.
+  A permanent that chose a word or a card name still shows its "Chosen" badge.
 - The hover state of a tile: it lifts and its zoom opens. A permanent that can be used glows (`can-activate`).
 - Lanes: creatures, other permanents and lands each keep one row, which scrolls sideways when full.
   Only a row whose tiles do not fit scrolls (`data-scrolls`). A row whose tiles fit does not clip them.
