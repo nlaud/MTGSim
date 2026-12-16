@@ -6,7 +6,7 @@ title An intervening if that reads a property of its source is checked when the 
 card "Test Marshal" {2} Creature - Soldier 3/3: Whenever this creature attacks, if its power is 3 or greater, you gain 3 life.
 card "Test Pup" {1} Creature - Dog 1/1: Whenever this creature attacks, if its power is 3 or greater, you gain 3 life.
 card "Test Maker" {0} Sorcery: Create a 1/1 colorless Construct creature token with "When this creature enters, if its power is 3 or greater, you gain 3 life."
-card "Test Wither" {0} Instant: Target creature gets -2/-2 until end of turn.
+card "Test Wither" {0} Instant: Target creature gets -2/-1 until end of turn.
 card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
 card "Test Banner" {0} Enchantment: Creatures you control get +1/+1.
 card "Test Mountain" Land - Mountain

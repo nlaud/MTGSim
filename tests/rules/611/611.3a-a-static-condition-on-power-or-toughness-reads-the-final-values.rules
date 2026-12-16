@@ -8,7 +8,7 @@ card "Test Titan" {4} Creature - Giant 5/5: As long as its power is 4 or greater
 card "Test Scrapper" {1} Creature - Goblin 2/2: As long as its toughness is 3 or less, this creature gets +2/+0.
 card "Test Seesaw" {1} Creature - Goblin 2/2: As long as its power is 3 or less, this creature gets +2/+0.
 card "Test Raider" {1}{R} Creature - Warrior 2/2
-card "Test Surge" {0} Instant: Target creature gets +3/+3 until end of turn.
+card "Test Surge" {0} Instant: Target creature gets +5/+2 until end of turn.
 card "Test Bless" {0} Sorcery: Put a +1/+1 counter on target creature.
 card "Test Banner" {0} Enchantment: Creatures you control get +1/+1.
 
@@ -50,7 +50,7 @@ test "a pump spell ends a bonus that needs a small toughness"
     then seat 1 "Test Scrapper" is 4/2
     when seat 1 casts Test Surge targeting seat 1 "Test Scrapper"
     and all pass
-    then seat 1 "Test Scrapper" is 5/5
+    then seat 1 "Test Scrapper" is 7/4
 
 test "a pump spell grants an ability the condition waits for"
     given seat 1 battlefield: Test Brawler x1
@@ -59,7 +59,7 @@ test "a pump spell grants an ability the condition waits for"
     given turn 1 main1, seat 1
     when seat 1 casts Test Surge targeting seat 1 "Test Brawler"
     and all pass
-    then seat 1 "Test Brawler" is 6/6
+    then seat 1 "Test Brawler" is 8/5
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Brawler against seat 2
     given turn 1 declareblockers, seat 2
