@@ -12,6 +12,9 @@ impl Game {
     /// that watch for it (rule 603.2). A permanent that was already tapped, or that entered tapped,
     /// never gets here (rule 701.26a).
     pub(crate) fn emit_becomes_tapped(&mut self, object: GroupId, qty: Qty) {
+        // A condition can read what is tapped ("as long as you control no untapped lands"), and
+        // a permanent tapped in place leaves the pile count the layers cache is keyed on as it was.
+        self.bump_characteristics_generation();
         self.game_events.push(GameEvent {
             kind: GameEventKind::BecomesTapped { object },
             qty,
@@ -21,6 +24,7 @@ impl Game {
     /// `qty` objects of the pile `object` became untapped, so each of them triggers the abilities
     /// that watch for it (rule 603.2). A permanent that was already untapped never gets here.
     pub(crate) fn emit_becomes_untapped(&mut self, object: GroupId, qty: Qty) {
+        self.bump_characteristics_generation();
         self.game_events.push(GameEvent {
             kind: GameEventKind::BecomesUntapped { object },
             qty,

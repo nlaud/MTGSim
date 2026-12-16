@@ -2111,6 +2111,8 @@ impl Game {
         status_paid: PaidStatus,
     ) -> GroupId {
         let returned = self.battlefield.put_back(place, source);
+        // The cost changed the source in place: its tapped status, counters or activations.
+        self.bump_characteristics_generation();
         match status_paid {
             PaidStatus::Unchanged => {}
             PaidStatus::Tapped => self.emit_becomes_tapped(returned, qty.clone()),
