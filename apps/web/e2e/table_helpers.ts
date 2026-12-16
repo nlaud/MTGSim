@@ -7,6 +7,7 @@ import type { FullView } from '../src/generated/FullView';
 import type { Group } from '../src/generated/Group';
 import type { SeatView } from '../src/generated/SeatView';
 import type { ZoneId } from '../src/generated/ZoneId';
+import { fillStartForm } from './start_form';
 
 declare global {
   interface Window {
@@ -233,15 +234,7 @@ export async function startSandboxGame(
   const first = options.seed ?? 42;
   for (let seed = first; seed < first + 40; seed++) {
     await page.goto('/');
-    if (decks.length > 2) {
-      await page.getByRole('button', { name: `${decks.length.toString()} seats` }).click();
-    }
-    for (const [i, deck] of decks.entries()) {
-      await page
-        .locator(`#seat-deck-${i.toString()}`)
-        .selectOption({ label: `${deck} (40 cards)` });
-    }
-    await page.getByLabel('Seed (optional)').fill(seed.toString());
+    await fillStartForm(page, decks, { seed });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await keepEveryHand(page);
@@ -520,15 +513,7 @@ export async function startSeatsGame(
   deckName = 'Multiplayer Test Deck',
 ) {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
-  if (seats > 2) {
-    await page.getByRole('button', { name: `${seats.toString()} seats` }).click();
-  }
-  for (let s = 0; s < seats; s++) {
-    await page
-      .locator(`#seat-deck-${s.toString()}`)
-      .selectOption({ label: `${deckName} (40 cards)` });
-  }
+  await fillStartForm(page, Array<string>(seats).fill(deckName));
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 }

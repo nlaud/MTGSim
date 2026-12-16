@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import type { CardStatusResponse } from '../generated/CardStatusResponse';
+import type { CardUpdateProgress } from '../generated/CardUpdateProgress';
 
 interface CardDataBannerProps {
   cardStatus: CardStatusResponse | null;
@@ -6,57 +9,66 @@ interface CardDataBannerProps {
   onTriggerUpdate: () => void;
 }
 
-export function CardDataBanner({ cardStatus, isChecking, onTriggerUpdate }: CardDataBannerProps) {
-  if (!cardStatus) {
-    return null;
+function downloadProgress(progress: CardUpdateProgress | null): { percent: number; label: string } {
+  if (!progress) return { percent: 20, label: 'Downloading card data...' };
+  const bytesDone = Number(progress.bytesDone);
+  const doneMB = (bytesDone / (1024 * 1024)).toFixed(1);
+  const file = `file ${progress.fileIndex.toString()} of ${progress.fileCount.toString()}`;
+  if (progress.bytesTotal !== null && progress.bytesTotal > 0n) {
+    const bytesTotal = Number(progress.bytesTotal);
+    const totalMB = (bytesTotal / (1024 * 1024)).toFixed(1);
+    return {
+      percent: Math.min(100, Math.round((bytesDone / bytesTotal) * 100)),
+      label: `${doneMB} of ${totalMB} MB - ${file}`,
+    };
   }
+  return { percent: 20, label: `${doneMB} MB downloaded - ${file}` };
+}
 
-  if (cardStatus.state === 'updating' && cardStatus.progress?.phase === 'importing') {
-    return (
-      <div className="banner" role="region" aria-label="Card data download in progress">
-        <div>
-          <b>Importing card data</b>
-        </div>
-        <div className="track indeterminate">
-          <i />
-        </div>
+export function CardUpdateOverlay({ cardStatus }: { cardStatus: CardStatusResponse | null }) {
+  const updating = cardStatus?.state === 'updating';
+
+  useEffect(() => {
+    if (!updating) return;
+    const page = document.getElementById('root');
+    page?.setAttribute('inert', '');
+    return () => {
+      page?.removeAttribute('inert');
+    };
+  }, [updating]);
+
+  if (!updating) return null;
+
+  const progress = cardStatus.progress;
+  const importing = progress?.phase === 'importing';
+  const title = importing ? 'Importing card data' : 'Downloading card data';
+  const download = importing ? null : downloadProgress(progress);
+
+  return createPortal(
+    <div className="import-overlay">
+      <div className="import-card" role="alertdialog" aria-modal="true" aria-label={title}>
+        <b>{title}</b>
+        {download ? (
+          <div className="track">
+            <i style={{ width: `${download.percent.toString()}%` }} />
+          </div>
+        ) : (
+          <div className="track indeterminate">
+            <i />
+          </div>
+        )}
         <div className="muted">
-          The download is complete. Building the card database takes about a minute.
+          {download ? download.label : 'Building the card database takes about a minute.'}
         </div>
       </div>
-    );
-  }
+    </div>,
+    document.body,
+  );
+}
 
-  if (cardStatus.state === 'updating') {
-    const progress = cardStatus.progress;
-    let percent = 20;
-    let label = 'Downloading card data...';
-
-    if (progress) {
-      const bytesDoneNum = Number(progress.bytesDone);
-      const doneMB = (bytesDoneNum / (1024 * 1024)).toFixed(1);
-      if (progress.bytesTotal !== null && progress.bytesTotal > 0n) {
-        const bytesTotalNum = Number(progress.bytesTotal);
-        const totalMB = (bytesTotalNum / (1024 * 1024)).toFixed(1);
-        percent = Math.min(100, Math.round((bytesDoneNum / bytesTotalNum) * 100));
-        label = `${doneMB} of ${totalMB} MB - file ${progress.fileIndex.toString()} of ${progress.fileCount.toString()}`;
-      } else {
-        label = `${doneMB} MB downloaded - file ${progress.fileIndex.toString()} of ${progress.fileCount.toString()}`;
-      }
-    }
-
-    return (
-      <div className="banner" role="region" aria-label="Card data download in progress">
-        <div>
-          <b>Downloading card data</b>
-          {progress?.currentFile ? ` (${progress.currentFile})` : ''}
-        </div>
-        <div className="track">
-          <i style={{ width: `${percent.toString()}%` }} />
-        </div>
-        <div className="muted">{label}</div>
-      </div>
-    );
+export function CardDataBanner({ cardStatus, isChecking, onTriggerUpdate }: CardDataBannerProps) {
+  if (!cardStatus || cardStatus.state === 'updating') {
+    return null;
   }
 
   if (cardStatus.state === 'none' && !cardStatus.cardDataDate) {

@@ -23,7 +23,7 @@ A Commander game: 4 seats at 40 life, each with its commanders in a command zone
 
 - Journey: `apps/web/verify/commander.spec.ts`.
 - Decks: posted to `/api/decks` with `format: 'commander'` and a `Commander` section. The invented commanders are in `crates/fake-scryfall/src/commander_cards.rs`.
-- Form: `#game-format` (`commander`), `#seat-deck-<i>` with the label `<deck> (100 cards)`.
+- Form: `fillStartForm(page, [deck names], { seed, format: 'commander' })` from `e2e/start_form.ts`.
 - Command zone: `viewerSeat(page).locator('.seat-command-zone')`, `.command-card`, `.tax-badge`. Choice: `.command-zone-dialog`.
 - The e2e check: `e2e/commander_game.spec.ts`, at 1280 by 800 and 1920 by 1080.
 

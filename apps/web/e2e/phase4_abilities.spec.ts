@@ -18,6 +18,7 @@ import type { Decision } from '../src/generated/Decision';
 import type { FullView } from '../src/generated/FullView';
 import type { GroupView } from '../src/generated/GroupView';
 import type { SeatView } from '../src/generated/SeatView';
+import { fillStartForm } from './start_form';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
@@ -55,11 +56,9 @@ async function getCurrentView(page: Page): Promise<FullView | SeatView | null> {
   return page.evaluate(() => window.__currentView ?? null);
 }
 
-async function startSandboxGame(page: Page, deckName = 'Phase 4 Abilities Deck (40 cards)') {
+async function startSandboxGame(page: Page, deckName = 'Phase 4 Abilities Deck') {
   await page.goto('/');
-  await page.getByLabel('Seat 1').selectOption({ label: deckName });
-  await page.getByLabel('Seat 2').selectOption({ label: 'Combat Deck 2 (40 cards)' });
-  await page.getByLabel('Seed (optional)').fill('42');
+  await fillStartForm(page, [deckName, 'Combat Deck 2'], { seed: 42 });
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -149,7 +148,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
   test('non-mana activated ability appears on stack with arrow on hover and resolves', async ({
     page,
   }) => {
-    await startSandboxGame(page, 'Chronomancer Deck (40 cards)');
+    await startSandboxGame(page, 'Chronomancer Deck');
 
     await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
       timeout: 10000,
@@ -199,7 +198,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
   });
 
   test('planeswalker loyalty ability activation and badge counter update', async ({ page }) => {
-    await startSandboxGame(page, 'Sage Deck (40 cards)');
+    await startSandboxGame(page, 'Sage Deck');
 
     await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
       timeout: 10000,
@@ -256,7 +255,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
   test('auto pass holds priority for a planeswalker that has only loyalty abilities', async ({
     page,
   }) => {
-    await startSandboxGame(page, 'Sage Deck (40 cards)');
+    await startSandboxGame(page, 'Sage Deck');
     await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
       timeout: 10000,
     });

@@ -6,6 +6,7 @@ import type { Decision } from '../src/generated/Decision';
 import type { FullView } from '../src/generated/FullView';
 import type { GroupView } from '../src/generated/GroupView';
 import type { SeatView } from '../src/generated/SeatView';
+import { fillStartForm } from './start_form';
 
 declare global {
   interface Window {
@@ -42,9 +43,7 @@ async function handGroup(page: Page, oracleSuffix: string): Promise<GroupView> {
 
 async function startGame(page: Page, deckName: string) {
   await page.goto('/');
-  await page.getByLabel('Seat 1').selectOption({ label: `${deckName} (40 cards)` });
-  await page.getByLabel('Seat 2').selectOption({ label: 'Multiface Filler (40 cards)' });
-  await page.getByLabel('Seed (optional)').fill('42');
+  await fillStartForm(page, [deckName, 'Multiface Filler'], { seed: 42 });
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: 'Keep', exact: true }).click();

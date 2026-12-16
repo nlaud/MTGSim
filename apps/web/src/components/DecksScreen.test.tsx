@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
@@ -154,6 +154,7 @@ describe('DecksScreen', () => {
         slug: 'test-deck',
         name: 'Test Deck',
         format: 'modern',
+        faceCard: null,
         cardCount: 11,
         problemCount: 3,
         isLegal: false,
@@ -181,7 +182,9 @@ describe('DecksScreen', () => {
     expect(within(problems).queryByRole('button', { name: /Edit Deck/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Deck validation report' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Decklist input' })).toBeNull();
-    expect(screen.getByText('2 of 3 not implemented')).toBeInTheDocument();
+    expect(screen.getByRole('note', { name: 'Unsupported cards notice' })).toHaveTextContent(
+      '2 of 3 not implemented',
+    );
 
     const notImplFlag = screen.getAllByText('Not impl.')[0];
     expect(notImplFlag).toHaveAttribute('title', 'The rules engine does not exist yet.');
@@ -223,6 +226,7 @@ describe('DecksScreen', () => {
         slug: 'test-deck',
         name: 'Test Deck',
         format: 'modern',
+        faceCard: null,
         cardCount: 4,
         problemCount: 0,
         isLegal: true,
@@ -254,6 +258,28 @@ describe('DecksScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
     return save;
   };
+
+  it('warns about unsupported cards only when the deck has some', async () => {
+    await renderDeck('4 Synthetic Bear', [], (report) => ({
+      ...report,
+      totals: { ...report.totals, totalDistinctCards: 3 },
+    }));
+    expect(screen.queryByRole('note', { name: 'Unsupported cards notice' })).toBeNull();
+    cleanup();
+
+    await renderDeck('4 Synthetic Bear', [], (report) => ({
+      ...report,
+      totals: {
+        ...report.totals,
+        totalDistinctCards: 3,
+        notImplementedDistinct: 1,
+        notPlannedDistinct: 1,
+      },
+    }));
+    expect(await screen.findByRole('note', { name: 'Unsupported cards notice' })).toHaveTextContent(
+      '1 of 3 not implemented, 1 not planned',
+    );
+  });
 
   it('shows the Attraction deck apart from the main deck', async () => {
     const entry = (lineNumber: number, name: string, quantity: number, attraction: boolean) => ({
@@ -466,6 +492,7 @@ describe('DecksScreen', () => {
       slug,
       name,
       format,
+      faceCard: null,
       cardCount: 60,
       problemCount: 0,
       isLegal: true,
@@ -521,6 +548,7 @@ describe('DecksScreen', () => {
         slug: 'circled-deck',
         name: 'Circled Deck',
         format: 'commander',
+        faceCard: null,
         cardCount: 60,
         problemCount: 0,
         isLegal: true,

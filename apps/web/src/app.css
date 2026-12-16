@@ -248,6 +248,36 @@ button .spinner:first-child {
   font-size: 13px;
 }
 
+.import-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-game-over);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(8, 11, 14, 0.5);
+  backdrop-filter: blur(8px);
+  animation: backdrop-in 160ms ease-out;
+}
+
+.import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(380px, 100%);
+  padding: 20px;
+  border: 1px solid var(--t-line);
+  border-radius: 12px;
+  background: var(--t-surface);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  font-size: 14px;
+}
+
+.import-card .muted {
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
 .banner .muted {
   color: var(--t-muted);
   font-size: 12px;
@@ -478,12 +508,6 @@ button .spinner:first-child {
   margin-bottom: 8px;
 }
 
-.grid-lab-note {
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 11px;
-}
-
 .empty-deck {
   margin: 4px 0 0;
   font-size: 13px;
@@ -663,6 +687,16 @@ button .spinner:first-child {
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--t-muted);
+}
+
+.deck-note.warn {
+  border-color: #f59e0b;
+  background: rgb(245 158 11 / 0.14);
+  color: #fbbf24;
+}
+
+.deck-note.warn .deck-note-label {
+  color: #fbbf24;
 }
 
 .deck-note.stale {

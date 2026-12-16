@@ -13,6 +13,7 @@ import {
   takeSeat,
   tile,
 } from '../e2e/table_helpers';
+import { fillStartForm } from '../e2e/start_form';
 import { clip, hoverShot, shot } from './evidence';
 
 const FEATURE = 'table-and-seats';
@@ -33,17 +34,8 @@ test.beforeAll(async ({ request }) => {
 
 async function startGame(page: Page, seats: 2 | 3 | 4, capture = false) {
   await page.goto('/');
-  const form = page.getByRole('heading', { name: 'Start a New Game' });
-  await expect(form).toBeVisible();
-  if (seats > 2) await page.getByRole('button', { name: `${seats.toString()} seats` }).click();
-  for (let i = 0; i < seats; i++) {
-    await page
-      .locator(`#seat-deck-${i.toString()}`)
-      .selectOption({ label: `${DECKS[i] ?? ''} (40 cards)` });
-  }
-  const seed = page.getByLabel('Seed (optional)');
-  await seed.fill('42');
-  await seed.blur();
+  await fillStartForm(page, DECKS.slice(0, seats), { seed: 42 });
+  await page.getByLabel('Seed').blur();
   const start = page.getByRole('button', { name: 'Start Game' });
   if (capture) {
     await page.mouse.move(5, 5);
@@ -51,7 +43,7 @@ async function startGame(page: Page, seats: 2 | 3 | 4, capture = false) {
       page,
       FEATURE,
       'new-game',
-      'The New Game form: the decks of each seat, the seats and the seed.',
+      'The New Game panel with the decks of each seat as face cards, and More open.',
     );
     await hoverShot(page, FEATURE, 'new-game-start-hover', 'The hover state of Start Game.', start);
   }

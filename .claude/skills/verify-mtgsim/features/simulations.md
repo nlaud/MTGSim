@@ -5,8 +5,8 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 
 ## Sub-features
 
-- The Replays screen: the runs on the server, Open a replay file, and the Start a run form.
-- The Start a run form: Add a deck (a deck added twice plays mirror games), the bot of each deck, Remove, Seats, Run name, Games, Seed, Format, Replays to keep.
+- The Replays screen: the runs on the server, the plus button that starts a run, and Open a replay file.
+- The new run flow (see [start-flows.md](start-flows.md)): deck tiles (a deck added twice plays mirror games), the bot of each deck, Games next to Start run, and More with the name, the seats, the seed, the format and the replays to keep.
 - The progress of a run that plays, and its row in the run list with its progress bar and Stop.
 - A stopped run: the notice says how many games it played, and Delete asks first.
 - The statistics of a finished run: Decks (places and average place), Matchups (with mirrors), and Turn order.
@@ -18,14 +18,13 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 - The end of a replay: the game over banner has Close (and Escape), not New game, so the final board can be seen.
 - The run list with a long run name: the name wraps, and the other columns stay in view at 1024 wide.
 - The link of a run that is gone: one message, with no tables, tabs or Delete.
-- The Start a run form: Start run sits at the end of the row of fields, and the hint is on a line under them.
 - Renaming a run from its title, and deleting it from its page.
 - A `.mtgpack` or `.json` replay file opened from the computer.
 
 ## How to get to it (user POV)
 
 1. Click Replays in the top bar.
-2. In Start a run, add the decks, pick a bot for each, set the seats and the number of games, and click Start run.
+2. Click the plus button next to "Runs on this server". Add the decks, pick a bot for each, set the number of games, and click Start run. More holds the name, the seats, the seed, the format and the replays to keep.
 3. The page shows the progress. When the run ends, it shows the Statistics tab.
 4. Click the games button of a matchup, or the Games tab, to see the games. Click a game to open it.
 5. Step through the game with Next decision. Click Back to the games to return.
@@ -35,7 +34,7 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 
 - Journey: `apps/web/verify/simulations.spec.ts`.
 - Setup: `syncCards(request)` and `seedDeck(request, name, text)` for each deck. Creature decks (`20 Synthetic Forest` and `20 Synthetic Bear` or `Synthetic Trampler`) attack, so the seats finish in different places.
-- Form: `getByRole('region', { name: 'Start a run' })`, and its fields by label: `Add a deck`, `Bot for <deck>`, `Seats`, `Run name`, `Games` (`exact: true`).
+- Flow: `getByRole('button', { name: 'New run' })` opens the panel `getByRole('region', { name: 'New run' })` at `/replays?new=run`. Pick decks with `chooseDecks` from `e2e/start_form.ts`. Fields by label: `Bot for <deck>`, `Games` (`exact: true`), and under More (`openMore`) `Run name`, `Seats`, `Seed`, `Format`, `Replays`.
 - Progress: `getByRole('status', { name: 'Run progress' })`. Run rows: `tr[data-run="<name>"]`. Game rows: `tr[data-game]`.
 - Statistics: the `Statistics` tab, and the regions `Decks`, `Matchups` and `Turn order`. A matchup row has a `Games of ...` button.
 - Viewer: `.replay-controls-bar`, `getByRole('button', { name: 'Next decision' })`, `.replay-step-info`, `.replay-perspective-select`.

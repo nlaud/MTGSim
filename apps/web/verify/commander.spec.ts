@@ -11,6 +11,7 @@ import {
   syncCards,
   viewerSeat,
 } from '../e2e/table_helpers';
+import { fillStartForm } from '../e2e/start_form';
 import { hoverShot, shot } from './evidence';
 
 const FEATURE = 'commander';
@@ -80,19 +81,18 @@ test('a Commander game: the form, the command zones, casting the commander, and 
 }) => {
   test.setTimeout(150_000);
   await page.goto('/');
-  await page.locator('#game-format').selectOption('commander');
-  for (const [i, [name]] of DECKS.entries()) {
-    await page.locator(`#seat-deck-${i.toString()}`).selectOption({ label: `${name} (100 cards)` });
-  }
-  const seed = page.getByLabel('Seed (optional)');
-  await seed.fill('2');
-  await seed.blur();
+  await fillStartForm(
+    page,
+    DECKS.map(([name]) => name),
+    { seed: 2, format: 'commander' },
+  );
+  await page.getByLabel('Seed').blur();
   await page.mouse.move(5, 5);
   await shot(
     page,
     FEATURE,
     'new-game-commander',
-    'The New Game form in Commander: 4 seats and 40 life by default.',
+    'The New Game panel in Commander: four decks and the Commander format under More.',
   );
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 15000 });

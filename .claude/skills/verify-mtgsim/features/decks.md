@@ -14,6 +14,7 @@ A player creates a deck, types or pastes its decklist in the editor, names it, p
 - The cards in piles: one image per copy up to four, and a count above four. Flags on the piles: Illegal, Unknown, Implemented, and circled colors such as `[WB]`.
 - The problems list: too many copies, an unknown card, a banned card, too few cards. A line link opens the editor at that line.
   Counts read `1 card` and `2 cards`, and a long unknown card name wraps in the list and in its pile.
+- The unsupported cards note: "X of Y not implemented, N not planned" in a warning note under the problems, only when the deck has such cards (see [start-flows.md](start-flows.md)).
 - Look up on Scryfall, for a card that is not in the card data.
 - The card viewer: the card that was clicked, its text mana cost and its support. Turn over turns a two-sided card with a flip.
 - The format selection, which saves at once and changes the problems.

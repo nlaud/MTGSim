@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { deleteRun, fetchRuns, stopRun } from '../api';
 import type { RunSummary } from '../generated/RunSummary';
-import { DeleteIcon } from './Icons';
-import { NewRunForm } from './NewRunForm';
+import { DeleteIcon, PlusIcon } from './Icons';
 import { formatCount } from './runFormat';
 import './replayBrowser.css';
 
@@ -11,7 +10,7 @@ const POLL_MS = 1000;
 
 interface ReplayPickerProps {
   onFile: (file: File) => void;
-  onRunStarted: (name: string) => void;
+  onNewRun: () => void;
   error: string | null;
   isLoading: boolean;
 }
@@ -50,7 +49,7 @@ function RunTag({ run }: { run: RunSummary }) {
   return null;
 }
 
-export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayPickerProps) {
+export function ReplayPicker({ onFile, onNewRun, error, isLoading }: ReplayPickerProps) {
   const [dragActive, setDragActive] = useState(false);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [runsError, setRunsError] = useState<string | null>(null);
@@ -119,19 +118,23 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
         if (dropped) onFile(dropped);
       }}
     >
-      <NewRunForm onStarted={onRunStarted} />
-
       <section className="runs-section" aria-label="Runs on this server">
-        <h2>Runs on this server</h2>
+        <div className="runs-head">
+          <h2>Runs on this server</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="New run"
+            title="New run"
+            onClick={onNewRun}
+          >
+            <PlusIcon />
+          </button>
+        </div>
         {runsError && <div className="replay-error">{runsError}</div>}
         {actionError && <div className="replay-error">{actionError}</div>}
         {runs === null && !runsError && <p className="runs-empty">Looking for runs...</p>}
-        {runs?.length === 0 && (
-          <p className="runs-empty">
-            No runs yet. Start one above, or run the simulator with a run folder in the runs folder
-            of the server.
-          </p>
-        )}
+        {runs?.length === 0 && <p className="runs-empty">No runs yet</p>}
         {runs !== null && runs.length > 0 && (
           <table className="browser-table" aria-label="Runs">
             <thead>

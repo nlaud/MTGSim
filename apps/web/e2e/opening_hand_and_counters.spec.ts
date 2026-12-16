@@ -9,6 +9,7 @@ import {
   takeScreenshot,
   takeSeat,
 } from './table_helpers';
+import { fillStartForm } from './start_form';
 
 const OPENING_DECK = 'R1 Opening Hand Deck';
 const COUNTERS_DECK = 'R1 Counters Deck';
@@ -26,9 +27,7 @@ test('player clicks an opening-hand card on the table to begin with it on the ba
 }) => {
   test.setTimeout(90_000);
   await page.goto('/');
-  await page.locator('#seat-deck-0').selectOption({ label: `${OPENING_DECK} (40 cards)` });
-  await page.locator('#seat-deck-1').selectOption({ label: `${OPENING_DECK} (40 cards)` });
-  await page.getByLabel('Seed (optional)').fill('42');
+  await fillStartForm(page, [OPENING_DECK, OPENING_DECK], { seed: 42 });
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
