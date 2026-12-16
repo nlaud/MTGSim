@@ -5,11 +5,11 @@ title A triggered ability whose only legal target is chosen for its controller k
 card "Test Goblin" {0} Creature - Goblin 1/1
 card "Test Gallows" {0} Enchantment: When this enchantment enters, destroy target untapped Goblin you control.
 card "Test Rouse" {0} Instant: Untap all creatures you control.
-card "Test Growth" {0} Instant: Put a +1/+1 counter on each creature you control with power 1 or less.
+card "Test Mend" {0} Instant: Remove a +1/+1 counter from each creature you control.
 
 test "the chosen creature stays the target when it becomes identical to another creature before the ability resolves"
-    given seat 1 battlefield: Test Goblin x1 tapped counters +1/+1: 1, Test Goblin x1
-    and seat 1 hand: Test Gallows x1, Test Rouse x1, Test Growth x1
+    given seat 1 battlefield: Test Goblin x1 tapped, Test Goblin x1 counters +1/+1: 1
+    and seat 1 hand: Test Gallows x1, Test Rouse x1, Test Mend x1
     given turn 1 main1, seat 1
     when seat 1 casts Test Gallows
     and seat 1 passes priority
@@ -18,9 +18,10 @@ test "the chosen creature stays the target when it becomes identical to another 
     when seat 1 casts Test Rouse
     and seat 1 passes priority
     and seat 2 passes priority
-    and seat 1 casts Test Growth
+    and seat 1 casts Test Mend
     and seat 1 passes priority
     and seat 2 passes priority
+    then seat 1 has 2 piles of Test Goblin
     when seat 1 passes priority
     and seat 2 passes priority
     then seat 1 graveyard has Test Goblin x1
