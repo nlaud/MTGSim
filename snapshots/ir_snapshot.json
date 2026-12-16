@@ -317632,7 +317632,7 @@
               "compare": {
                 "lhs": {
                   "property": {
-                    "of": "source",
+                    "of": "attachedTo",
                     "prop": "power"
                   }
                 },
