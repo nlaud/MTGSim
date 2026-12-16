@@ -101,6 +101,33 @@ fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
     }
 }
 
+/// The effects of the abilities of a permanent spell that trigger when something enters the battlefield.
+/// Spells of a pile enter one after the other, and the abilities of the first one resolve before the
+/// next one enters, so the pile only enters together when those abilities do not care about the difference.
+fn enters_triggers_effects(face: &mtg_ir::CardFace) -> Vec<Effect> {
+    face.abilities
+        .iter()
+        .filter_map(|ab| match ab {
+            Ability::Triggered(ta)
+                if matches!(
+                    &ta.trigger,
+                    Trigger::Event {
+                        event: EventPattern::ZoneChange {
+                            to: Some(mtg_ir::ZoneKind::Battlefield),
+                            ..
+                        },
+                        ..
+                    }
+                ) =>
+            {
+                Some(ta.effects.iter().cloned())
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
 fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
     match &group.state.kind {
         ObjectKind::Ability(ab) => Some(ab.effects.clone()),
@@ -116,7 +143,7 @@ fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
                 return None;
             }
             if def.is_permanent() {
-                Some(Vec::new())
+                Some(enters_triggers_effects(def.active_face(&group.state)))
             } else {
                 Some(def.face.spell_effects().into_iter().cloned().collect())
             }

@@ -1,0 +1,44 @@
+rule 615.7
+title A creature that pays to prevent the next damage to itself takes less damage
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Guarded Knight" {1}{W} Creature - Human Knight 3/3: {2}: Prevent the next 2 damage that would be dealt to this creature this turn.
+
+test "the shield made by the ability soaks up damage"
+    given seat 1 hand: Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x2, Test Mountain x1, Test Guarded Knight x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guarded Knight
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Red Bolt targeting seat 1 "Test Guarded Knight"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Guarded Knight" has 1 damage
+
+test "the shield protects only the creature that made it"
+    given seat 1 hand: Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x2, Test Mountain x1, Test Guarded Knight x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guarded Knight
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Red Bolt targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+
+test "a shield asked for by a creature that already died protects nothing and changes nothing"
+    given seat 1 hand: Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x2, Test Mountain x1, Test Guarded Knight x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guarded Knight
+    and seat 1 pays automatically
+    and seat 1 casts Test Red Bolt targeting seat 1 "Test Guarded Knight"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Guarded Knight x1
+    and seat 1 life is 20
