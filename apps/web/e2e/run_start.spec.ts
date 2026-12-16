@@ -30,7 +30,7 @@ async function removeRun(request: APIRequestContext, name: string) {
 
 async function fillRun(page: Page, name: string, games: number) {
   await page.getByRole('button', { name: 'New run' }).click();
-  const form = page.getByRole('dialog', { name: 'New run' });
+  const form = page.getByRole('region', { name: 'New run' });
   await chooseDecks(
     page,
     DECKS.map((deck) => deck.name),
@@ -173,7 +173,7 @@ test.describe('Runs started from the Replays screen', () => {
     test.setTimeout(120_000);
     await page.goto('/replays');
     await page.getByRole('button', { name: 'New run' }).click();
-    const form = page.getByRole('dialog', { name: 'New run' });
+    const form = page.getByRole('region', { name: 'New run' });
     const bears = DECKS[0];
     const tramplers = DECKS[1];
     if (!bears || !tramplers) throw new Error('no deck');

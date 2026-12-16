@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom';
 import { deleteRun, fetchRuns, stopRun } from '../api';
 import type { RunSummary } from '../generated/RunSummary';
 import { DeleteIcon, PlusIcon } from './Icons';
-import { NewRunForm } from './NewRunForm';
-import { TableDialog } from './table/TableDialog';
 import { formatCount } from './runFormat';
 import './replayBrowser.css';
 
@@ -12,7 +10,7 @@ const POLL_MS = 1000;
 
 interface ReplayPickerProps {
   onFile: (file: File) => void;
-  onRunStarted: (name: string) => void;
+  onNewRun: () => void;
   error: string | null;
   isLoading: boolean;
 }
@@ -51,14 +49,13 @@ function RunTag({ run }: { run: RunSummary }) {
   return null;
 }
 
-export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayPickerProps) {
+export function ReplayPicker({ onFile, onNewRun, error, isLoading }: ReplayPickerProps) {
   const [dragActive, setDragActive] = useState(false);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [runsError, setRunsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyRun, setBusyRun] = useState<string | null>(null);
   const [listCount, setListCount] = useState(0);
-  const [newRunOpen, setNewRunOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,9 +126,7 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
             className="icon-btn"
             aria-label="New run"
             title="New run"
-            onClick={() => {
-              setNewRunOpen(true);
-            }}
+            onClick={onNewRun}
           >
             <PlusIcon />
           </button>
@@ -225,18 +220,6 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
           </table>
         )}
       </section>
-
-      {newRunOpen && (
-        <TableDialog
-          title="New run"
-          className="start-dialog"
-          onCancel={() => {
-            setNewRunOpen(false);
-          }}
-        >
-          <NewRunForm onStarted={onRunStarted} />
-        </TableDialog>
-      )}
 
       <section className="open-file" aria-label="Open a replay file">
         <h2>Open a replay file</h2>

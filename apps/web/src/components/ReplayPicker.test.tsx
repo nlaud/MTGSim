@@ -49,10 +49,10 @@ describe('ReplayPicker', () => {
     vi.restoreAllMocks();
   });
 
-  function renderPicker() {
+  function renderPicker({ onNewRun = vi.fn() }: { onNewRun?: () => void } = {}) {
     render(
       <MemoryRouter>
-        <ReplayPicker onFile={vi.fn()} onRunStarted={vi.fn()} error={null} isLoading={false} />
+        <ReplayPicker onFile={vi.fn()} onNewRun={onNewRun} error={null} isLoading={false} />
       </MemoryRouter>,
     );
   }
@@ -87,16 +87,13 @@ describe('ReplayPicker', () => {
   });
 
   it('opens the new run flow from the plus button by the runs heading', async () => {
-    renderPicker();
+    const onNewRun = vi.fn();
+    renderPicker({ onNewRun });
     await row('done');
     expect(screen.queryByRole('region', { name: 'Start a run' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'New run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'New run' });
-    expect(await within(dialog).findByText(/No saved decks/)).toBeInTheDocument();
-
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onNewRun).toHaveBeenCalledTimes(1);
   });
 
   it('deletes a run after the confirmation, and stops a playing run', async () => {

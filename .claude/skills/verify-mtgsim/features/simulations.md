@@ -34,7 +34,7 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 
 - Journey: `apps/web/verify/simulations.spec.ts`.
 - Setup: `syncCards(request)` and `seedDeck(request, name, text)` for each deck. Creature decks (`20 Synthetic Forest` and `20 Synthetic Bear` or `Synthetic Trampler`) attack, so the seats finish in different places.
-- Flow: `getByRole('button', { name: 'New run' })` opens `getByRole('dialog', { name: 'New run' })`. Pick decks with `chooseDecks` from `e2e/start_form.ts`. Fields by label: `Bot for <deck>`, `Games` (`exact: true`), and under More (`openMore`) `Run name`, `Seats`, `Seed`, `Format`, `Replays`.
+- Flow: `getByRole('button', { name: 'New run' })` opens the panel `getByRole('region', { name: 'New run' })` at `/replays?new=run`. Pick decks with `chooseDecks` from `e2e/start_form.ts`. Fields by label: `Bot for <deck>`, `Games` (`exact: true`), and under More (`openMore`) `Run name`, `Seats`, `Seed`, `Format`, `Replays`.
 - Progress: `getByRole('status', { name: 'Run progress' })`. Run rows: `tr[data-run="<name>"]`. Game rows: `tr[data-game]`.
 - Statistics: the `Statistics` tab, and the regions `Decks`, `Matchups` and `Turn order`. A matchup row has a `Games of ...` button.
 - Viewer: `.replay-controls-bar`, `getByRole('button', { name: 'Next decision' })`, `.replay-step-info`, `.replay-perspective-select`.

@@ -286,7 +286,7 @@ test('the new run flow opens from the plus button, and shares the deck picker', 
   await page.goto('/replays');
   const add = page.getByRole('button', { name: 'New run' });
   await add.click();
-  const dialog = page.getByRole('dialog', { name: 'New run' });
+  const panel = page.getByRole('region', { name: 'New run' });
   const tiles = deckTiles(page);
   await expect(tiles.getByRole('button', { name: /^Change / })).toHaveCount(2);
   await faceImagesLoaded(tiles, 2);
@@ -308,37 +308,38 @@ test('the new run flow opens from the plus button, and shares the deck picker', 
   await shot(page, FEATURE, 'run-picker', 'The deck picker over the new run flow.');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Choose a deck' })).toBeHidden();
-  await expect(dialog).toBeVisible();
+  await expect(panel).toBeVisible();
 
   await openMore(page);
-  await dialog.getByLabel('Replays').selectOption('sample');
+  await panel.getByLabel('Replays').selectOption('sample');
   await page.mouse.move(5, 5);
   await atSizes(
     page,
     'run-more',
     'More open in a run: the name, the seats, the format, the seed and the replays to keep.',
-    dialog,
+    panel,
   );
   await hoverShot(
     page,
     FEATURE,
     'run-start-hover',
     'The hover state of Start run.',
-    dialog.getByRole('button', { name: 'Start run' }),
+    panel.getByRole('button', { name: 'Start run' }),
   );
-  await dialog.getByLabel('Seats').selectOption('4');
-  await expect(dialog.getByText('3 decks cannot fill 4 seats')).toBeVisible();
+  await panel.getByLabel('Seats').selectOption('4');
+  await expect(panel.getByText('3 decks cannot fill 4 seats')).toBeVisible();
   await page.mouse.move(5, 5);
   await shot(
     page,
     FEATURE,
     'run-cannot-fill',
     'Seats set above the number of decks: the run cannot start and says why.',
-    dialog,
+    panel,
   );
 
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await page.goBack();
+  await expect(panel).toBeHidden();
+  await expect(add).toBeVisible();
 });
 
 test('the new run flow with no saved deck', async ({ page }) => {
@@ -346,7 +347,7 @@ test('the new run flow with no saved deck', async ({ page }) => {
   await page.goto('/replays');
   await page.getByRole('button', { name: 'New run' }).click();
   await expect(
-    page.getByRole('dialog', { name: 'New run' }).getByText('No saved decks'),
+    page.getByRole('region', { name: 'New run' }).getByText('No saved decks'),
   ).toBeVisible();
   await page.mouse.move(5, 5);
   await shot(page, FEATURE, 'run-empty', 'The new run flow with no saved deck.');
@@ -390,6 +391,37 @@ test('the card data import blurs the page behind it', async ({ page }) => {
       },
       () => undefined,
     );
+});
+
+test('the card data download covers every screen with its progress', async ({ page }) => {
+  await page.route('**/api/cards/status', (route) =>
+    route.fulfill({
+      json: {
+        state: 'updating',
+        cardDataDate: '2026-11-16',
+        lastCheckTime: null,
+        progress: {
+          phase: 'downloading',
+          bytesDone: 32925286,
+          bytesTotal: 85144371,
+          fileIndex: 2,
+          fileCount: 3,
+          currentFile: 'default-cards.jsonl.gz',
+        },
+        lastError: null,
+      },
+    }),
+  );
+  await page.goto('/replays');
+  await expect(page.getByRole('alertdialog', { name: 'Downloading card data' })).toBeVisible();
+  await expect(page.locator('#root')).toHaveAttribute('inert', '');
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'download-overlay',
+    'The download: the same card over the Replays page, with the download progress.',
+  );
 });
 
 test('the Decks screen warns about unsupported cards only when a deck has some', async ({

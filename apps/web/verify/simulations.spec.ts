@@ -32,7 +32,7 @@ async function removeRun(request: APIRequestContext, name: string) {
 
 async function fillRun(page: Page, name: string, games: number) {
   await page.getByRole('button', { name: 'New run' }).click();
-  const form = page.getByRole('dialog', { name: 'New run' });
+  const form = page.getByRole('region', { name: 'New run' });
   await chooseDecks(
     page,
     DECKS.map((deck) => deck.name),

@@ -112,7 +112,7 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
 
   return (
     <>
-      {(error ?? decksError) && <div className="replay-error">{error ?? decksError}</div>}
+      {(error ?? decksError) && <div className="notice-banner error">{error ?? decksError}</div>}
       <StartPanel
         startLabel="Start run"
         startingLabel="Starting"
