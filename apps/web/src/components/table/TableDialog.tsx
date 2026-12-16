@@ -85,7 +85,6 @@ export function TableDialog({
         onKeyDown={(e) => {
           if (e.key === 'Escape' && onCancel) {
             e.preventDefault();
-            e.stopPropagation();
             onCancel();
             return;
           }
