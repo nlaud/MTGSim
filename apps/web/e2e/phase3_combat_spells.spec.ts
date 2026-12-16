@@ -824,9 +824,14 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await attackAndShowBlocker(page, 'Synthetic Viper', 1);
 
     await page.evaluate(() => {
-      const w = window as unknown as { charges: number[]; floats: string[] };
+      const w = window as unknown as {
+        charges: number[];
+        floats: string[];
+        lifeFloats: string[];
+      };
       w.charges = [];
       w.floats = [];
+      w.lifeFloats = [];
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -841,6 +846,9 @@ test.describe('Phase 3 Playable Core E2E', () => {
           for (const n of r.addedNodes) {
             if (n instanceof HTMLElement && n.classList.contains('damage-float')) {
               w.floats.push(n.textContent);
+            }
+            if (n instanceof HTMLElement && n.classList.contains('life-float')) {
+              w.lifeFloats.push(n.textContent);
             }
           }
         }
@@ -869,11 +877,12 @@ test.describe('Phase 3 Playable Core E2E', () => {
       timeout: 20000,
     });
     const seen = await page.evaluate(() => {
-      const w = window as unknown as { charges: number[]; floats: string[] };
-      return { charges: w.charges, floats: w.floats };
+      const w = window as unknown as { charges: number[]; floats: string[]; lifeFloats: string[] };
+      return { charges: w.charges, floats: w.floats, lifeFloats: w.lifeFloats };
     });
     expect(seen.charges).toEqual([3]);
-    expect(seen.floats).toEqual(['-2', '-4', '-1', '-1', '-2']);
+    expect(seen.floats).toEqual(['-2', '-4', '-1', '-1']);
+    expect(seen.lifeFloats).toEqual(['-2']);
     await expect(page.locator('.seat[data-seat="1"] .bf-tile')).toHaveCount(0);
     await expect(page.locator('.seat[data-seat="0"] .bf-tile', { hasText: 'Viper' })).toHaveCount(
       1,
