@@ -33,7 +33,7 @@ test.describe('3-seat and 4-seat multiplayer table layout', () => {
     await seedDeck(request, DECK, '40 Synthetic Plains');
   });
 
-  test('the deciding seat outline goes straight to the next seat that stops, through auto pass', async ({
+  test('the view goes straight to the next seat that stops, through auto pass', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -44,17 +44,18 @@ test.describe('3-seat and 4-seat multiplayer table layout', () => {
       .poll(async () => (await currentView(page))?.step, { timeout: 15000 })
       .toBe('preCombatMain');
     const active = (await currentView(page))?.activePlayer ?? 0;
-    await expect(page.locator('.seat-header.must-decide')).toHaveCount(1);
-    await expect(seatHeader(page, active)).toHaveClass(/must-decide/);
+    await expect(seatHeader(page, active)).toBeVisible();
+    await seeDecidingSeat(page);
 
     await page.evaluate(() => {
       const seen = new Set<string>();
       (window as unknown as { decidingSeats: Set<string> }).decidingSeats = seen;
       const record = () => {
-        for (const el of document.querySelectorAll('.seat-header.must-decide')) {
+        for (const el of document.querySelectorAll('.viewer-seat-area .seat-header')) {
           seen.add(el.closest<HTMLElement>('.seat')?.dataset.seat ?? '?');
         }
       };
+      record();
       new MutationObserver(record).observe(document.body, {
         subtree: true,
         attributes: true,
@@ -67,7 +68,7 @@ test.describe('3-seat and 4-seat multiplayer table layout', () => {
     await expect
       .poll(async () => (await currentView(page))?.step, { timeout: 15000 })
       .toBe('postCombatMain');
-    await expect(seatHeader(page, active)).toHaveClass(/must-decide/);
+    await seeDecidingSeat(page);
     const seats = await page.evaluate(() => [
       ...(window as unknown as { decidingSeats: Set<string> }).decidingSeats,
     ]);

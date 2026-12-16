@@ -268,6 +268,7 @@ impl ReplaySession {
                 label,
             });
 
+            game.clear_life_changes();
             game.submit_replayed(decision.clone())
                 .map_err(|e| format!("Invalid decision at step {k}: {e}"))?;
             game.advance();

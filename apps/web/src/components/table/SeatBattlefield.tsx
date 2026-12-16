@@ -15,6 +15,7 @@ import type { DoorAction } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { useRowScroll } from './rowScroll';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
+import { HandBacks } from './HandBacks';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { SeatCounterBadges } from './SeatCounterBadges';
 import { SeatMenu } from './SeatMenu';
@@ -56,7 +57,6 @@ interface SeatBattlefieldProps {
   isSeatTargetCandidate?: boolean | undefined;
   isAttackCandidate?: boolean | undefined;
   isActivePlayer?: boolean | undefined;
-  isMustDecide?: boolean | undefined;
   playerCount?: number | undefined;
   legalAttackerIds?: GroupId[] | undefined;
   pendingParts?: ReadonlyMap<GroupId, readonly PendingPart[]> | undefined;
@@ -118,7 +118,6 @@ export function SeatBattlefield({
   isSeatTargetCandidate = false,
   isAttackCandidate = false,
   isActivePlayer = false,
-  isMustDecide = false,
   playerCount = 2,
   legalAttackerIds,
   pendingParts,
@@ -351,16 +350,16 @@ export function SeatBattlefield({
       role={isTarget ? 'button' : undefined}
       tabIndex={isTarget ? 0 : undefined}
     >
+      {commandZone}
       <b>{seatName}</b>
       {seatDivision && <DivisionStepper control={seatDivision} />}
       {lifeDisplay}
       <SeatCounterBadges seatName={seatName} counters={counters} />
       {manaPoolDisplay}
-      {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
+      {!isViewer && <HandBacks seatName={seatName} count={handCount} />}
       {leftBadge}
       {tagBadges}
       {commanderDamage}
-      {commandZone}
       {dungeonCards}
       {seatMenuButton}
     </div>
@@ -371,7 +370,6 @@ export function SeatBattlefield({
     'who',
     isAttackCandidate ? 'target-legal attack-target' : isSeatTargetCandidate ? 'target-legal' : '',
     isActivePlayer ? 'active-player' : '',
-    isMustDecide ? 'must-decide' : '',
     hasLeft ? 'left' : '',
   ]
     .filter(Boolean)
@@ -391,10 +389,10 @@ export function SeatBattlefield({
       tabIndex={isTarget ? 0 : undefined}
     >
       <div className="seat-header-main">
+        {commandZone}
         <div className="seat-identity">
           <b>{seatName}</b>
           {isActivePlayer && <span className="sr-only">Active player</span>}
-          {isMustDecide && <span className="sr-only">Must decide</span>}
           {leftBadge}
           {seatDivision && <DivisionStepper control={seatDivision} />}
           {tagBadges}
@@ -402,7 +400,7 @@ export function SeatBattlefield({
         <div className="seat-stats">
           {lifeDisplay}
           <SeatCounterBadges seatName={seatName} counters={counters} />
-          {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
+          {!isViewer && <HandBacks seatName={seatName} count={handCount} />}
           {manaPoolDisplay}
         </div>
         {commanderDamage}
@@ -410,7 +408,6 @@ export function SeatBattlefield({
       </div>
       {!hasLeft && (
         <div className="seat-header-right">
-          {commandZone}
           {dungeonCards}
           <LibraryGraveyardPiles
             seatName={seatName}

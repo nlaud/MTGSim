@@ -54,7 +54,7 @@ test('a permanent that chooses a color as it enters asks for it, and its mana ab
 
   const prism = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Prism' });
   await expect(prism).toBeVisible({ timeout: 10000 });
-  await expect(prism.locator('.badge-chosen')).toHaveText('Chosen: Red');
+  await expect(prism.locator('.chosen-colors')).toHaveAttribute('aria-label', 'Chosen color: Red');
   await takeScreenshot(page, 'chosen-badge-color.png');
   await prism.click();
   await expect(page.locator('.mana-pool-display .mana-r')).toHaveText('1R', { timeout: 10000 });

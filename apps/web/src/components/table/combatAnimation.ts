@@ -106,7 +106,7 @@ function floatDamage(el: HTMLElement, amount: string): void {
   });
 }
 
-function hit(el: HTMLElement, amount: string): void {
+function hit(el: HTMLElement, amount: string | null): void {
   el.animate(
     [
       { filter: 'brightness(1)', transform: 'none' },
@@ -119,7 +119,7 @@ function hit(el: HTMLElement, amount: string): void {
     ],
     { duration: SMASH_DURATION_MS, easing: 'ease-out' },
   );
-  floatDamage(el, amount);
+  if (amount !== null) floatDamage(el, amount);
 }
 
 function liftForCharge(el: HTMLElement): () => void {
@@ -207,7 +207,7 @@ export async function playCombatDamageSmash(
       const sourceAnim = sourceEl.animate(keyframes, { duration });
       stops.forEach((stop, i) => {
         window.setTimeout(() => {
-          hit(stop.el, stop.dealt);
+          hit(stop.el, stop.target.kind === 'player' ? null : stop.dealt);
           if (stop.taken !== null) hit(sourceEl, stop.taken);
         }, arrivals[i]);
       });

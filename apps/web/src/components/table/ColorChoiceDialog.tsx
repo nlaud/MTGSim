@@ -4,33 +4,9 @@ import type { ChoiceMode } from '../../generated/ChoiceMode';
 import type { ManaColor } from '../../generated/ManaColor';
 import type { Qty } from '../../generated/Qty';
 import { formatQty, parseCount } from '../cardStackUtils';
+import { ManaPip } from './ManaPip';
+import { MANA_COLOR_NAME as NAME } from './manaColors';
 import { TableDialog } from './TableDialog';
-
-const NAME: Record<ManaColor, string> = {
-  white: 'White',
-  blue: 'Blue',
-  black: 'Black',
-  red: 'Red',
-  green: 'Green',
-  colorless: 'Colorless',
-};
-
-const LETTER: Record<ManaColor, string> = {
-  white: 'W',
-  blue: 'U',
-  black: 'B',
-  red: 'R',
-  green: 'G',
-  colorless: 'C',
-};
-
-function ManaPip({ color }: { color: ManaColor }) {
-  return (
-    <span className={`mana-pip mana-pip-${color}`} aria-hidden="true">
-      {LETTER[color]}
-    </span>
-  );
-}
 
 interface ColorChoiceDialogProps {
   options: ManaColor[];

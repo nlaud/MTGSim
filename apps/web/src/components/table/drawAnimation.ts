@@ -30,6 +30,69 @@ export function findDraws(before: FullView, after: FullView): Draw[] {
   return draws;
 }
 
+const MAX_REDEAL_CARDS = 7;
+const REDEAL_STAGGER_MS = 40;
+
+export interface Redeal {
+  seat: number;
+  count: number;
+}
+
+export function findRedeals(before: FullView, after: FullView): Redeal[] {
+  const redeals: Redeal[] = [];
+  for (const player of after.players) {
+    const old = before.players.find((p) => p.seat === player.seat);
+    const handSize = total(player.hand);
+    if (
+      !old ||
+      handSize === 0n ||
+      handSize !== total(old.hand) ||
+      total(old.library) !== total(player.library)
+    ) {
+      continue;
+    }
+    const oldIds = new Set(old.hand.map((g) => g.id));
+    if (player.hand.some((g) => oldIds.has(g.id))) {
+      continue;
+    }
+    const count = handSize > BigInt(MAX_REDEAL_CARDS) ? MAX_REDEAL_CARDS : Number(handSize);
+    redeals.push({ seat: player.seat, count });
+  }
+  return redeals;
+}
+
+export async function flyHandsOut(redeals: Redeal[]): Promise<void> {
+  const flights: Promise<void>[] = [];
+  for (const redeal of redeals) {
+    const seatEl = document.querySelector<HTMLElement>(
+      `.seat[data-seat="${redeal.seat.toString()}"]`,
+    );
+    const pile = seatEl?.querySelector<HTMLElement>('.library-zone .pile');
+    if (!pile) {
+      continue;
+    }
+    const to = pile.getBoundingClientRect();
+    const cards = [
+      ...document.querySelectorAll<HTMLElement>(
+        `.hand-wrapper[data-seat="${redeal.seat.toString()}"] .hand-card`,
+      ),
+    ];
+    if (cards.length > 0) {
+      cards.slice(0, redeal.count).forEach((card, i) => {
+        flights.push(flyFaceUpOut(card, to, i * REDEAL_STAGGER_MS));
+      });
+      continue;
+    }
+    const from = seatEl?.querySelector<HTMLElement>('.hand-count');
+    if (from) {
+      for (let i = 0; i < redeal.count; i++) {
+        flights.push(flyFaceDownOut(from.getBoundingClientRect(), to, i * REDEAL_STAGGER_MS));
+      }
+    }
+  }
+  await Promise.all(flights);
+}
+
 export async function flyDraws(draws: Draw[], newKeys: Record<number, string[]>): Promise<void> {
   const flights: Promise<void>[] = [];
   for (const draw of draws) {
@@ -43,7 +106,9 @@ export async function flyDraws(draws: Draw[], newKeys: Record<number, string[]>)
     const from = pile.getBoundingClientRect();
     const handCards = (newKeys[draw.seat] ?? [])
       .map((key) =>
-        document.querySelector<HTMLElement>(`.hand [data-card-key="${CSS.escape(key)}"]`),
+        document.querySelector<HTMLElement>(
+          `.hand-wrapper[data-seat="${draw.seat.toString()}"] .hand [data-card-key="${CSS.escape(key)}"]`,
+        ),
       )
       .filter((el): el is HTMLElement => el !== null);
 
@@ -106,6 +171,47 @@ async function flyFaceUp(card: HTMLElement, from: DOMRect, delay: number): Promi
   } finally {
     clone.remove();
     card.style.visibility = '';
+  }
+}
+
+async function flyFaceUpOut(card: HTMLElement, pile: DOMRect, delay: number): Promise<void> {
+  const face = card.querySelector<HTMLElement>('.hand-card-face') ?? card;
+  const from = face.getBoundingClientRect();
+  const clone = flyingCard(from, card.querySelector('img'));
+  clone.style.transformOrigin = 'top left';
+  card.style.visibility = 'hidden';
+  const dx = pile.left - from.left;
+  const dy = pile.top - from.top;
+  try {
+    await clone.animate(
+      [
+        { transform: 'none' },
+        {
+          transform: `translate(${dx.toString()}px, ${dy.toString()}px) scale(${(pile.width / from.width).toString()}, ${(pile.height / from.height).toString()})`,
+        },
+      ],
+      { duration: DRAW_FLIGHT_MS, delay, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' },
+    ).finished;
+  } finally {
+    clone.remove();
+    card.style.visibility = '';
+  }
+}
+
+async function flyFaceDownOut(from: DOMRect, pile: DOMRect, delay: number): Promise<void> {
+  const clone = flyingCard(pile, null);
+  const dx = from.left + from.width / 2 - (pile.left + pile.width / 2);
+  const dy = from.top + from.height / 2 - (pile.top + pile.height / 2);
+  try {
+    await clone.animate(
+      [
+        { transform: `translate(${dx.toString()}px, ${dy.toString()}px) scale(0.35)`, opacity: 0 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: DRAW_FLIGHT_MS, delay, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' },
+    ).finished;
+  } finally {
+    clone.remove();
   }
 }
 

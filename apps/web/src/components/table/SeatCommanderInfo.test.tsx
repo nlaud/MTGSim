@@ -62,9 +62,9 @@ describe('SeatCommanderInfo', () => {
       name: /Invented Leader, in Seat 1's command zone/,
     });
     expect(commandCard).toBeInTheDocument();
-    const caption = commandCard.closest('.command-pile')?.querySelector('.command-caption');
-    expect(caption).toHaveTextContent('Command+2');
-    expect(caption?.querySelector('.tax-badge')).toHaveTextContent('+2');
+    const pile = commandCard.closest('.command-pile');
+    expect(pile).toHaveTextContent(/^\+2$/);
+    expect(pile?.querySelector('.tax-badge')).toHaveTextContent('+2');
   });
   it('shows an emblem of the seat in its command zone', () => {
     const emblem = makeGroupView(11, {

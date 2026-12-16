@@ -221,7 +221,11 @@ export async function keepEveryHand(page: Page) {
 }
 
 export async function seeDecidingSeat(page: Page) {
-  await expect(page.locator('.viewer-seat-area .seat-header.must-decide')).toHaveCount(1);
+  await expect(page.locator('.viewer-seat-area .seat-header')).toHaveCount(1);
+  await expect(page.locator('.pass-status .pass-switch')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.__activeRequest?.kind ?? null), { timeout: 10000 })
+    .not.toBeNull();
 }
 
 export type Need = number | [number, number];

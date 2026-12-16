@@ -32,6 +32,12 @@ function spell(id: number, name: string, controller: number): Group {
   };
 }
 
+function firstEntry(container: HTMLElement): HTMLElement {
+  const entry = container.querySelector<HTMLElement>('.stk');
+  if (!entry) throw new Error('The stack shows no entry');
+  return entry;
+}
+
 describe('StackPanel', () => {
   const stack = [spell(2, 'Test Counter', 1), spell(1, 'Test Bear Spell', 0)];
 
@@ -178,5 +184,82 @@ describe('StackPanel', () => {
     expect(entry).toHaveClass('stk-no-art');
     expect(entry?.querySelector('img, .stk-ph')).toBeNull();
     expect(entry?.querySelector('b')).toHaveTextContent('The monarch');
+  });
+
+  it('shows the card of a spell when its entry is hovered, and hides it when the pointer leaves', () => {
+    const onHoverCard = vi.fn();
+    const onLeaveCard = vi.fn();
+    const bolt: Group = {
+      id: 3,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({ kind: { kind: 'card', value: 'bolt' }, owner: 0, controller: 0 }),
+    };
+    const { container } = render(
+      <StackPanel
+        stack={[bolt]}
+        cardCache={{ bolt: makeCardDetail('Test Bolt') }}
+        playerNames={['A', 'B']}
+        onHoverCard={onHoverCard}
+        onLeaveCard={onLeaveCard}
+      />,
+    );
+    const entry = firstEntry(container);
+    fireEvent.mouseEnter(entry);
+    expect(onHoverCard).toHaveBeenCalledTimes(1);
+    expect((onHoverCard.mock.calls[0] as [string[]])[0]).toEqual([
+      '/api/images/test-bolt-printing-id/0/display?v=2',
+    ]);
+    fireEvent.mouseLeave(entry);
+    expect(onLeaveCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the source card of an ability when its entry is hovered', () => {
+    const onHoverCard = vi.fn();
+    const ability: Group = {
+      id: 9,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 7,
+            sourceCardId: 'engine',
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'triggered',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+      }),
+    };
+    const { container } = render(
+      <StackPanel
+        stack={[ability]}
+        cardCache={{ engine: makeCardDetail('Test Engine') }}
+        playerNames={['A', 'B']}
+        onHoverCard={onHoverCard}
+      />,
+    );
+    fireEvent.mouseEnter(firstEntry(container));
+    expect((onHoverCard.mock.calls[0] as [string[]])[0]).toEqual([
+      '/api/images/test-engine-printing-id/0/display?v=2',
+    ]);
+  });
+
+  it('hides the card when the hovered entry leaves the stack', () => {
+    const onLeaveCard = vi.fn();
+    const props = { cardCache: {}, playerNames: ['A', 'B'], onLeaveCard };
+    const { container, rerender } = render(<StackPanel stack={stack} {...props} />);
+    fireEvent.mouseEnter(firstEntry(container));
+    rerender(<StackPanel stack={stack.slice(1)} {...props} />);
+    expect(onLeaveCard).toHaveBeenCalled();
   });
 });
