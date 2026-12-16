@@ -20,11 +20,13 @@ import { RunPage, type RunView } from './RunPage';
 import { TableScreen } from './TableScreen';
 import { ReplayControlsBar } from './table/ReplayControlsBar';
 import {
-  findNextPhaseStep,
-  findNextTurnStep,
-  findPrevPhaseStep,
-  findPrevTurnStep,
+  canStep,
+  stepTarget,
+  stepUnit,
+  type StepDirection,
+  type StepUnit,
 } from './table/replayHelpers';
+import { playSound } from '../sound';
 
 const LOCAL_KEY = 'local';
 
@@ -40,7 +42,13 @@ export function ReplayScreen() {
   const viewParam = params.get('view');
   const runView: RunView | null = viewParam === 'stats' || viewParam === 'games' ? viewParam : null;
 
-  const urlKey = runParam ? (gameParam ? gameKey(runParam, gameParam) : null) : LOCAL_KEY;
+  const urlKey = runParam
+    ? gameParam
+      ? gameKey(runParam, gameParam)
+      : null
+    : params.get('open') === 'file'
+      ? LOCAL_KEY
+      : null;
 
   const [viewerKey, setViewerKey] = useState<string | null>(null);
   const [replayId, setReplayId] = useState<string | null>(null);
@@ -48,7 +56,7 @@ export function ReplayScreen() {
   const [totalSteps, setTotalSteps] = useState<number>(0);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [step, setStep] = useState<number>(0);
-  const [perspective, setPerspective] = useState<'full' | number>('full');
+  const [perspective, setPerspective] = useState<'full' | number>(0);
   const [frame, setFrame] = useState<ReplayFrameResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,13 +76,13 @@ export function ReplayScreen() {
 
   const showSession = useCallback(async (created: CreateReplayResponse, key: string) => {
     const timelineEntries = await fetchReplayTimeline(created.replayId);
-    const initialFrame = await fetchReplayFrame(created.replayId, 0, 'full');
+    const initialFrame = await fetchReplayFrame(created.replayId, 0, 0);
     setReplayId(created.replayId);
     setPlayerCount(created.playerCount);
     setTotalSteps(created.totalSteps);
     setTimeline(timelineEntries);
     setStep(0);
-    setPerspective('full');
+    setPerspective(0);
     setFrame(initialFrame);
     setViewerKey(key);
   }, []);
@@ -113,6 +121,7 @@ export function ReplayScreen() {
           setUploadedPack(result.packId);
         } else {
           await showSession(result, LOCAL_KEY);
+          setParams({ open: 'file' });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load replay');
@@ -120,7 +129,7 @@ export function ReplayScreen() {
         setIsLoading(false);
       }
     },
-    [showSession],
+    [showSession, setParams],
   );
 
   const openPackGame = useCallback(
@@ -131,13 +140,14 @@ export function ReplayScreen() {
       try {
         const created = await openGame({ kind: 'pack', id: uploadedPack }, game);
         await showSession(created, LOCAL_KEY);
+        setParams({ open: 'file' });
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to open the game');
       } finally {
         setIsLoading(false);
       }
     },
-    [uploadedPack, showSession],
+    [uploadedPack, showSession, setParams],
   );
 
   const goToStep = useCallback(
@@ -182,85 +192,43 @@ export function ReplayScreen() {
     }
   }, [replayId, step, navigate]);
 
-  const handleBack = useCallback(() => {
-    if (runParam) {
-      setParams({ run: runParam, view: 'games' });
-    } else {
-      setViewerKey(null);
-      setFrame(null);
-    }
-  }, [runParam, setParams]);
+  const stepBy = useCallback(
+    (direction: StepDirection, unit: StepUnit) => {
+      void goToStep(stepTarget(timeline, step, totalSteps, direction, unit));
+    },
+    [goToStep, timeline, step, totalSteps],
+  );
 
   useEffect(() => {
     if (!showViewer) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      const direction: StepDirection | null =
+        e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : null;
+      if (direction === null) return;
       const target = e.target as HTMLElement | null;
       if (
-        target?.tagName === 'INPUT' ||
         target?.tagName === 'SELECT' ||
-        target?.tagName === 'TEXTAREA'
+        target?.tagName === 'TEXTAREA' ||
+        (target?.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range')
       ) {
         return;
       }
-
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        if (e.shiftKey && (e.ctrlKey || e.metaKey)) {
-          void goToStep(findPrevTurnStep(timeline, step));
-        } else if (e.shiftKey) {
-          void goToStep(findPrevPhaseStep(timeline, step));
-        } else {
-          void goToStep(step - 1);
-        }
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        if (e.shiftKey && (e.ctrlKey || e.metaKey)) {
-          void goToStep(findNextTurnStep(timeline, step, totalSteps));
-        } else if (e.shiftKey) {
-          void goToStep(findNextPhaseStep(timeline, step, totalSteps));
-        } else {
-          void goToStep(step + 1);
-        }
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        void goToStep(0);
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        void goToStep(totalSteps);
-      }
+      e.preventDefault();
+      if (isLoading || !canStep(direction, step, totalSteps)) return;
+      playSound('click');
+      stepBy(direction, stepUnit(e));
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showViewer, step, totalSteps, timeline, goToStep]);
+  }, [showViewer, step, totalSteps, isLoading, stepBy]);
 
   if (showViewer) {
-    const fromPack = runParam !== null || uploadedPack !== null;
     return (
       <div className="replay-screen" role="region" aria-label="Replay viewer screen">
-        <ReplayControlsBar
-          totalSteps={totalSteps}
-          step={step}
-          timeline={timeline}
-          playerCount={playerCount}
-          playerNames={playerNames}
-          perspective={perspective}
-          onStepChange={(s) => {
-            void goToStep(s);
-          }}
-          onPerspectiveChange={(pov) => {
-            void changePerspective(pov);
-          }}
-          onTakeOver={() => {
-            void handleTakeOver();
-          }}
-          onBack={handleBack}
-          backLabel={fromPack ? 'the games' : 'the file picker'}
-          disabled={isLoading}
-        />
         <div className="replay-table-wrap">
           <TableScreen
             readOnly
@@ -271,6 +239,25 @@ export function ReplayScreen() {
             }}
           />
         </div>
+        <ReplayControlsBar
+          totalSteps={totalSteps}
+          step={step}
+          timeline={timeline}
+          playerCount={playerCount}
+          playerNames={playerNames}
+          perspective={perspective}
+          onStepChange={(s) => {
+            void goToStep(s);
+          }}
+          onStep={stepBy}
+          onPerspectiveChange={(pov) => {
+            void changePerspective(pov);
+          }}
+          onTakeOver={() => {
+            void handleTakeOver();
+          }}
+          disabled={isLoading}
+        />
       </div>
     );
   }

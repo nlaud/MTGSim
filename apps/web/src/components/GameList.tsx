@@ -236,7 +236,6 @@ export function GameList({
               <th className="num">Turns</th>
               <th className="num">Mulligans</th>
               <th>Notes</th>
-              <th />
             </tr>
           </thead>
           <tbody>
@@ -247,8 +246,12 @@ export function GameList({
                   key={game.game}
                   data-game={game.game}
                   className={busy ? 'busy' : undefined}
+                  tabIndex={0}
                   onClick={() => {
                     if (!busy) onOpen(game.game);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !busy) onOpen(game.game);
                   }}
                 >
                   <td className="num">#{game.game}</td>
@@ -272,20 +275,6 @@ export function GameList({
                     {winner === null && !game.capped && !game.engineError && (
                       <span className="note">No single winner</span>
                     )}
-                  </td>
-                  <td className="open-cell">
-                    <button
-                      type="button"
-                      className="text-btn"
-                      disabled={busy}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpen(game.game);
-                      }}
-                      aria-label={`Open game ${game.game.toString()}`}
-                    >
-                      Open
-                    </button>
                   </td>
                 </tr>
               );

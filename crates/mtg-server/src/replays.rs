@@ -477,11 +477,11 @@ pub async fn handle_replay_frame(
             game.pending_request.clone(),
         ),
         ReplayViewer::Seat(seat) => {
-            let req = if game.pending_request.as_ref().and_then(|r| r.seat()) == Some(seat) {
-                game.pending_request.clone()
-            } else {
-                None
-            };
+            let req = game
+                .pending_request
+                .as_ref()
+                .filter(|r| r.seat() == Some(seat) || matches!(r, DecisionRequest::GameOver(_)))
+                .cloned();
             (ReplayFrameView::Seat(shown_seat_view(&game, seat)), req)
         }
     };
