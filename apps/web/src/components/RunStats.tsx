@@ -1,7 +1,12 @@
-import type { CSSProperties } from 'react';
+import { useMemo } from 'react';
 import type { GameFilters } from '../api';
 import type { RunReport } from '../generated/RunReport';
-import { formatCount, formatPercent, ordinal } from './runFormat';
+import type { ChartDeck } from './ChartDeck';
+import { assignDeckColors, NO_COLOR_WEIGHTS } from './deckColors';
+import { MatchupMatrix } from './MatchupMatrix';
+import { formatCount } from './runFormat';
+import { TurnOrderBar } from './TurnOrderBar';
+import { WinRatePie } from './WinRatePie';
 import './replayBrowser.css';
 
 interface RunStatsProps {
@@ -9,57 +14,36 @@ interface RunStatsProps {
   onShowGames: (filters: Partial<GameFilters>) => void;
 }
 
-function RateBar({ rate, low, high }: { rate: number; low: number; high: number }) {
-  const pct = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`;
-  const style = { '--low': pct(low), '--high': pct(high), '--rate': pct(rate) } as CSSProperties;
-  return (
-    <span
-      className="rate-bar"
-      style={style}
-      title={`${formatPercent(rate)} (95% interval ${formatPercent(low)} - ${formatPercent(high)})`}
-      aria-hidden="true"
-    />
-  );
-}
-
-function RateCell({ rate, low, high }: { rate: number; low: number; high: number }) {
-  return (
-    <td className="rate-cell">
-      <span className="rate-value">{formatPercent(rate)}</span>
-      <RateBar rate={rate} low={low} high={high} />
-    </td>
-  );
-}
-
-function interval(low: number, high: number): string {
-  return `${formatPercent(low)} - ${formatPercent(high)}`;
-}
-
-function Figure({ label, value, detail }: { label: string; value: string; detail?: string }) {
+function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="figure">
       <dt>{label}</dt>
       <dd className="figure-value">{value}</dd>
-      {detail && <dd className="figure-detail">{detail}</dd>}
     </div>
   );
 }
 
 export function RunStats({ report, onShowGames }: RunStatsProps) {
   const { run, stats } = report;
-  const deckIndex = (slug: string) => run.decks.indexOf(slug);
-  const deckOfLabel = new Map(stats.decks.map((d) => [d.label, d.deck]));
-  const deckName = (slug: string) => run.deck_names[deckIndex(slug)] ?? slug;
-  const subjectName = (label: string) => {
-    const slug = deckOfLabel.get(label) ?? label;
-    return label.startsWith(slug) ? deckName(slug) + label.slice(slug.length) : label;
-  };
-  const pairsPassGames = stats.matchups.some((m) => m.a_wins + m.b_wins + m.ties > m.games);
+  const decks = useMemo<ChartDeck[]>(() => {
+    const colors = assignDeckColors(
+      stats.decks.map((d) => run.deck_colors[run.decks.indexOf(d.deck)] ?? NO_COLOR_WEIGHTS),
+    );
+    return stats.decks.map((d, i) => ({
+      stats: d,
+      name: run.deck_names[run.decks.indexOf(d.deck)] ?? d.deck,
+      color: colors[i] ?? '',
+    }));
+  }, [run, stats.decks]);
+  const byStrength = useMemo(
+    () => [...decks].sort((a, b) => b.stats.win_rate - a.stats.win_rate),
+    [decks],
+  );
   const places = Math.max(stats.players, ...stats.decks.map((d) => d.placement_counts.length));
   const showBot = new Set(stats.decks.map((d) => d.bot)).size > 1;
   const showGames = (deck: string, vs?: string) => {
-    const index = deckIndex(deck);
-    const against = vs === undefined ? -1 : deckIndex(vs);
+    const index = run.decks.indexOf(deck);
+    const against = vs === undefined ? -1 : run.decks.indexOf(vs);
     onShowGames({
       deck: index < 0 ? '' : index.toString(),
       vs: against < 0 ? '' : against.toString(),
@@ -76,214 +60,40 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
       )}
 
       <dl className="figures">
-        <Figure
-          label="Games"
-          value={formatCount(stats.games)}
-          detail={`${run.players.toString()} seats`}
-        />
-        <Figure
-          label="Turns"
-          value={stats.length.turns.mean.toFixed(1)}
-          detail={`median ${stats.length.turns.median.toFixed(0)}, p90 ${stats.length.turns.p90.toFixed(0)}`}
-        />
-        <Figure
-          label="Decisions"
-          value={formatCount(Math.round(stats.length.decisions.mean))}
-          detail={`median ${formatCount(Math.round(stats.length.decisions.median))}`}
-        />
-        <Figure
-          label="Mulligans"
-          value={stats.mulligans.mean_per_seat.toFixed(2)}
-          detail={`per seat, ${formatPercent(stats.mulligans.keep_rate_on_7)} keep 7`}
-        />
-        <Figure
-          label="Capped"
-          value={formatCount(stats.capped.count)}
-          detail={
-            stats.games > 0 ? `${formatPercent(stats.capped.count / stats.games)} of games` : ''
-          }
-        />
-        <Figure
-          label="Engine errors"
-          value={formatCount(stats.errors.count)}
-          detail={stats.errors.count > 0 ? 'left out of the statistics' : 'none'}
-        />
+        <Figure label="Games" value={formatCount(stats.games)} />
+        <Figure label="Turns" value={stats.length.turns.mean.toFixed(1)} />
+        <Figure label="Decisions" value={formatCount(Math.round(stats.length.decisions.mean))} />
+        <Figure label="Mulligans" value={stats.mulligans.mean_per_seat.toFixed(2)} />
+        <Figure label="Capped" value={formatCount(stats.capped.count)} />
+        <Figure label="Engine errors" value={formatCount(stats.errors.count)} />
       </dl>
 
-      <section className="stats-section" aria-label="Decks">
-        <h3>Decks</h3>
-        <table className="browser-table stats-table">
-          <thead>
-            <tr>
-              <th>Deck</th>
-              {showBot && <th>Bot</th>}
-              <th className="num">Games</th>
-              <th>Win rate</th>
-              <th className="num">95% interval</th>
-              <th className="num">Avg place</th>
-              {Array.from({ length: places }, (_, i) => (
-                <th key={i} className="num">
-                  {ordinal(i + 1)}
-                </th>
-              ))}
-              <th className="num">Draws</th>
-              <th className="num">Mulligans</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {stats.decks.map((d) => (
-              <tr key={d.label} data-deck={d.deck}>
-                <td className="stats-name">{deckName(d.deck)}</td>
-                {showBot && <td className="muted">{d.bot}</td>}
-                <td className="num">{formatCount(d.games)}</td>
-                <RateCell rate={d.win_rate} low={d.win_ci_low} high={d.win_ci_high} />
-                <td className="num muted">{interval(d.win_ci_low, d.win_ci_high)}</td>
-                <td className="num">{d.avg_placement.toFixed(2)}</td>
-                {Array.from({ length: places }, (_, i) => (
-                  <td key={i} className="num">
-                    {formatCount(d.placement_counts[i] ?? 0)}
-                  </td>
-                ))}
-                <td className="num">{formatCount(d.draws)}</td>
-                <td className="num">{d.mean_mulligans.toFixed(2)}</td>
-                <td className="open-cell">
-                  <button
-                    type="button"
-                    className="text-btn"
-                    onClick={() => {
-                      showGames(d.deck);
-                    }}
-                    aria-label={`Games of ${subjectName(d.label)}`}
-                  >
-                    Games
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <div className="stats-charts">
+        <section aria-label="Win rates">
+          <WinRatePie
+            decks={decks}
+            games={stats.games}
+            places={places}
+            showBot={showBot}
+            onShowGames={showGames}
+          />
+        </section>
+        <section aria-label="Turn order">
+          <TurnOrderBar rows={stats.turn_order} players={stats.players} />
+        </section>
+      </div>
 
       {stats.matchups.length > 0 && (
-        <section className="stats-section" aria-label="Matchups">
-          <h3>Matchups</h3>
-          <table className="browser-table stats-table">
-            <thead>
-              <tr>
-                <th>Deck</th>
-                <th>Against</th>
-                <th className="num">Games</th>
-                <th className="num">Wins</th>
-                <th className="num">Losses</th>
-                <th className="num">Ties</th>
-                <th>Win rate</th>
-                <th className="num">95% interval</th>
-                <th className="num" title="Mean turns of the games of the pair">
-                  Turns
-                </th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {stats.matchups.map((m) => {
-                const self = m.a === m.b;
-                return (
-                  <tr key={`${m.a}|${m.b}`} data-matchup={`${m.a}|${m.b}`}>
-                    <td className="stats-name">
-                      {subjectName(m.a)}
-                      {self && <span className="side-note">plays first</span>}
-                    </td>
-                    <td className="stats-name">
-                      {subjectName(m.b)}
-                      {self && <span className="side-note">plays later</span>}
-                      {m.mirror && (
-                        <span className="side-note" title="Both sides play this deck.">
-                          Mirror
-                        </span>
-                      )}
-                    </td>
-                    <td className="num">{formatCount(m.games)}</td>
-                    <td className="num">{formatCount(m.a_wins)}</td>
-                    <td className="num">{formatCount(m.b_wins)}</td>
-                    <td className="num">{formatCount(m.ties)}</td>
-                    <RateCell rate={m.a_win_rate} low={m.a_ci_low} high={m.a_ci_high} />
-                    <td className="num muted">{interval(m.a_ci_low, m.a_ci_high)}</td>
-                    <td
-                      className="num"
-                      title={
-                        m.turns
-                          ? `median ${m.turns.median.toFixed(0)}, p90 ${m.turns.p90.toFixed(0)}`
-                          : undefined
-                      }
-                    >
-                      {m.turns ? m.turns.mean.toFixed(1) : '-'}
-                    </td>
-                    <td className="open-cell">
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => {
-                          showGames(deckOfLabel.get(m.a) ?? m.a, deckOfLabel.get(m.b) ?? m.b);
-                        }}
-                        aria-label={`Games of ${subjectName(m.a)} against ${subjectName(m.b)}`}
-                      >
-                        Games
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {stats.matchups.some((m) => m.a === m.b) && (
-            <p className="stats-note">
-              A mirror of one deck and bot compares its two copies by turn order: the wins are those
-              of the copy that plays first.
-            </p>
-          )}
-          {stats.players > 2 && (
-            <p className="stats-note">
-              With more than 2 seats, a matchup counts every pair of seats in a game: the better
-              placement wins the pair.
-              {pairsPassGames &&
-                ' A game where a deck sits more than once has more than one pair, so the wins, losses and ties can add up to more than the games.'}
-            </p>
-          )}
+        <section aria-label="Matchups">
+          <MatchupMatrix
+            decks={byStrength}
+            matchups={stats.matchups}
+            matrix={stats.matrix}
+            players={stats.players}
+            onShowGames={showGames}
+          />
         </section>
       )}
-
-      <section className="stats-section" aria-label="Turn order">
-        <h3>Turn order</h3>
-        <table className="browser-table stats-table">
-          <thead>
-            <tr>
-              <th>Seat in turn order</th>
-              <th className="num">Seats</th>
-              <th className="num">Wins</th>
-              <th>Win rate</th>
-              <th className="num">95% interval</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.turn_order.map((o) => (
-              <tr key={o.position} data-position={o.position}>
-                <td className="stats-name">
-                  {stats.players === 2
-                    ? o.position === 1
-                      ? 'On the play'
-                      : 'On the draw'
-                    : `${ordinal(o.position)} to play`}
-                </td>
-                <td className="num">{formatCount(o.seats)}</td>
-                <td className="num">{formatCount(o.wins)}</td>
-                <RateCell rate={o.win_rate} low={o.win_ci_low} high={o.win_ci_high} />
-                <td className="num muted">{interval(o.win_ci_low, o.win_ci_high)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
     </div>
   );
 }

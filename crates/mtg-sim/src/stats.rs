@@ -176,11 +176,18 @@ pub struct MatchupRow {
     pub set: GameSet,
 }
 
+/// How each subject (row) does in the games where at least one other seat plays another subject
+/// (column). `games[r][c]` counts the seats of `r` in such games, a game with two seats of `r`
+/// counting twice. `wins[r][c]` counts those seats that won alone. The diagonal is the mirror: the
+/// seats of `r` in games where another seat plays `r` too.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Matrix {
     pub labels: Vec<String>,
-    pub win_rates: Vec<Vec<Option<f64>>>,
+    /// Empty in a summary saved before the matrix counted wins this way.
+    #[serde(default)]
+    #[ts(type = "Array<Array<number>>")]
+    pub wins: Vec<Vec<u64>>,
     #[ts(type = "Array<Array<number>>")]
     pub games: Vec<Vec<u64>>,
 }
@@ -370,6 +377,8 @@ impl Collector {
 
         let mut acc: Vec<SubjectAcc> = subjects.iter().map(|_| SubjectAcc::default()).collect();
         let mut pairs: BTreeMap<(usize, usize), PairAcc> = BTreeMap::new();
+        let mut matrix_wins = vec![vec![0u64; subjects.len()]; subjects.len()];
+        let mut matrix_games = vec![vec![0u64; subjects.len()]; subjects.len()];
         let mut order: Vec<OrderAcc> = (0..players).map(|_| OrderAcc::default()).collect();
         let mut turns: Vec<f64> = Vec::new();
         let mut decisions: Vec<f64> = Vec::new();
@@ -435,6 +444,21 @@ impl Collector {
                 o.seats += 1;
                 if winner == Some(s) {
                     o.wins += 1;
+                }
+            }
+
+            for (seat, &row) in seat_subjects.iter().enumerate() {
+                let opponents: BTreeSet<usize> = seat_subjects
+                    .iter()
+                    .enumerate()
+                    .filter(|&(other, _)| other != seat)
+                    .map(|(_, &subject)| subject)
+                    .collect();
+                for column in opponents {
+                    matrix_games[row][column] += 1;
+                    if winner == Some(seat) {
+                        matrix_wins[row][column] += 1;
+                    }
                 }
             }
 
@@ -514,22 +538,10 @@ impl Collector {
             })
             .collect();
 
-        let matrix = (subjects.len() >= 3).then(|| {
-            let k = subjects.len();
-            let mut win_rates = vec![vec![None; k]; k];
-            let mut games = vec![vec![0u64; k]; k];
-            for (&(x, y), p) in pairs.iter().filter(|((x, y), _)| x != y) {
-                let total = p.a_wins + p.b_wins + p.ties;
-                win_rates[x][y] = Some(ratio(p.a_wins, total));
-                win_rates[y][x] = Some(ratio(p.b_wins, total));
-                games[x][y] = p.games.len() as u64;
-                games[y][x] = p.games.len() as u64;
-            }
-            Matrix {
-                labels: labels.clone(),
-                win_rates,
-                games,
-            }
+        let matrix = (players >= 2 && !subjects.is_empty()).then(|| Matrix {
+            labels: labels.clone(),
+            wins: matrix_wins,
+            games: matrix_games,
         });
 
         let turn_order: Vec<OrderRow> = order
@@ -706,7 +718,10 @@ mod tests {
         let draw = &s.turn_order[1];
         assert_eq!(draw.label, "draw");
         assert_eq!((draw.seats, draw.wins), (5, 0));
-        assert!(s.matrix.is_none());
+        assert_eq!(
+            s.matrix.as_ref().expect("matrix for 2 seats").games[0][1],
+            5
+        );
     }
 
     #[test]
@@ -836,19 +851,89 @@ mod tests {
         assert_eq!(s.matchups.len(), 3);
         let matrix = s.matrix.as_ref().expect("matrix for 3 decks");
         assert_eq!(matrix.labels, vec!["red", "green", "blue"]);
-        assert_eq!(matrix.win_rates[0][0], None);
+        for row in 0..3 {
+            for column in 0..3 {
+                let expected = if row == column { (0, 0) } else { (4, 12) };
+                assert_eq!(
+                    (matrix.wins[row][column], matrix.games[row][column]),
+                    expected
+                );
+            }
+        }
         let rg = &s.matchups[0];
         assert_eq!(
             (rg.a.as_str(), rg.b.as_str(), rg.games),
             ("red", "green", 12)
         );
         assert_eq!(rg.a_wins + rg.b_wins, 12);
-        close(
-            matrix.win_rates[0][1].unwrap() + matrix.win_rates[1][0].unwrap(),
-            1.0,
-        );
         assert_eq!(rg.set.game_ranges, "0-11");
         assert_eq!(rg.set.first_kept_game, Some(0));
+    }
+
+    #[test]
+    fn the_matrix_counts_wins_in_games_with_the_column_deck_as_an_opponent() {
+        let mut c = Collector::new();
+        // Red wins alone with a second red seat and a green seat.
+        c.add_row(game(0, &[0, 0, 1], &[1, 2, 3], 0, false));
+        // Green wins alone against red and blue.
+        c.add_row(game(1, &[0, 1, 2], &[2, 1, 3], 0, false));
+        // Red and green share first place: nobody wins.
+        c.add_row(game(2, &[0, 1, 2], &[1, 1, 3], 0, false));
+        let s = c.finish(&ctx()).stats;
+        let m = s.matrix.expect("matrix");
+        assert_eq!(m.labels, vec!["red", "green", "blue"]);
+        // Each red seat of the first game counts once for the red mirror and once against green.
+        assert_eq!(m.games[0], vec![2, 4, 2]);
+        assert_eq!(m.wins[0], vec![1, 1, 0]);
+        assert_eq!(m.games[1], vec![3, 0, 2]);
+        assert_eq!(m.wins[1], vec![1, 0, 1]);
+        assert_eq!(m.games[2], vec![2, 2, 0]);
+        assert_eq!(m.wins[2], vec![0, 0, 0]);
+    }
+
+    #[test]
+    fn the_matrix_of_two_seats_is_the_head_to_head_record() {
+        let mut c = Collector::new();
+        for g in 0..3 {
+            c.add_row(game(g, &[0, 1], &[1, 2], 0, false));
+        }
+        c.add_row(game(3, &[1, 0], &[1, 2], 0, false));
+        c.add_row(game(4, &[0, 1], &[1, 1], 0, false));
+        let s = c.finish(&ctx()).stats;
+        let m = s.matrix.expect("matrix for 2 seats");
+        let pair = &s.matchups[0];
+        assert_eq!((pair.a.as_str(), pair.b.as_str()), ("red", "green"));
+        assert_eq!(
+            (m.wins[0][1], m.games[0][1]),
+            (pair.a_wins, pair.a_wins + pair.b_wins + pair.ties)
+        );
+        assert_eq!((m.wins[1][0], m.games[1][0]), (pair.b_wins, 5));
+        assert_eq!((m.wins[0][1], m.games[0][1]), (3, 5));
+    }
+
+    #[test]
+    fn the_matrix_counts_every_seat_of_a_mirror_and_leaves_unmet_decks_empty() {
+        let mut c = Collector::new();
+        c.add_row(game(0, &[0, 1], &[1, 2], 0, false));
+        c.add_row(game(1, &[2, 2], &[1, 2], 0, false));
+        c.add_row(game(2, &[2, 2], &[2, 1], 0, false));
+        let s = c.finish(&ctx()).stats;
+        let m = s.matrix.expect("matrix");
+        // Both seats of a mirror game count, and one of them won alone.
+        assert_eq!((m.wins[2][2], m.games[2][2]), (2, 4));
+        assert_eq!((m.wins[0][2], m.games[0][2]), (0, 0));
+        assert_eq!((m.wins[2][0], m.games[2][0]), (0, 0));
+        assert_eq!((m.wins[0][0], m.games[0][0]), (0, 0));
+    }
+
+    #[test]
+    fn a_summary_saved_before_the_matrix_counted_wins_still_loads() {
+        let old: Matrix = serde_json::from_str(
+            r#"{"labels":["red","green","blue"],"win_rates":[[null,0.5,0.5],[0.5,null,0.5],[0.5,0.5,null]],"games":[[0,4,4],[4,0,4],[4,4,0]]}"#,
+        )
+        .expect("old matrix");
+        assert!(old.wins.is_empty());
+        assert_eq!(old.games[0], vec![0, 4, 4]);
     }
 
     #[test]

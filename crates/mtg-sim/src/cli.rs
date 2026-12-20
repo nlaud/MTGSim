@@ -1,7 +1,7 @@
 use crate::bot::{Bot, HeuristicBot, RandomBot, SearchBot};
 use crate::bots::ExternalBot;
 use crate::decks::{LoadedDeck, build_catalog_for_decks, load_deck};
-use crate::output::{self, OutputFormat};
+use crate::output::{self, ColorWeights, OutputFormat};
 use crate::runner::{BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps};
 use clap::Args;
 use mtg_cards::FormatKey;
@@ -284,6 +284,7 @@ pub struct RunPlan {
     pub spec: BatchSpec,
     pub deck_slugs: Vec<String>,
     pub deck_names: Vec<String>,
+    pub deck_colors: Vec<ColorWeights>,
     pub entrant_labels: Vec<String>,
     pub format: FormatKey,
 }
@@ -378,6 +379,10 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
     };
 
     let catalog = build_catalog_for_decks(&db, &loaded)?;
+    let deck_colors = loaded
+        .iter()
+        .map(|deck| deck.color_weights(catalog.as_ref()))
+        .collect();
     let spec = BatchSpec {
         games: args.games,
         run_seed: args.seed,
@@ -405,6 +410,7 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
     Ok(RunPlan {
         spec,
         deck_names: loaded.iter().map(|d| d.name.clone()).collect(),
+        deck_colors,
         deck_slugs: slugs,
         entrant_labels: labels,
         format,
