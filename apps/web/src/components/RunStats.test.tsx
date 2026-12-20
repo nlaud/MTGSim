@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { GameSet } from '../generated/GameSet';
+import type { MatchupRow } from '../generated/MatchupRow';
 import type { RunReport } from '../generated/RunReport';
 import type { SubjectStats } from '../generated/SubjectStats';
 import { RunStats } from './RunStats';
@@ -32,6 +33,24 @@ function subject(deck: string, wins: number, places: number[], avg: number): Sub
   };
 }
 
+function matchup(a: string, b: string, aWins: number, bWins: number, ties: number): MatchupRow {
+  const total = aWins + bWins + ties;
+  return {
+    a,
+    b,
+    games: total,
+    a_wins: aWins,
+    b_wins: bWins,
+    ties,
+    a_win_rate: aWins / total,
+    a_ci_low: 0,
+    a_ci_high: 1,
+    mirror: false,
+    turns: { mean: 11.2, median: 11, p90: 14 },
+    ...set(total),
+  };
+}
+
 function report(stopped: boolean): RunReport {
   return {
     run: {
@@ -47,6 +66,11 @@ function report(stopped: boolean): RunReport {
       kept_games: 30,
       decks: ['red', 'green', 'blue'],
       deck_names: ['Red Deck', 'Green Deck', 'Blue Deck'],
+      deck_colors: [
+        { white: 0, blue: 0, black: 0, red: 12, green: 0, colorless: 0 },
+        { white: 0, blue: 0, black: 0, red: 0, green: 9, colorless: 0 },
+        { white: 0, blue: 10, black: 0, red: 0, green: 0, colorless: 0 },
+      ],
       bots: ['heuristic'],
     },
     timing: { seconds: 2, games_per_second: 15, threads: 4 },
@@ -62,34 +86,10 @@ function report(stopped: boolean): RunReport {
         subject('blue', 8, [8, 9, 13], 2.17),
       ],
       matchups: [
-        {
-          a: 'green',
-          b: 'blue',
-          games: 30,
-          a_wins: 16,
-          b_wins: 14,
-          ties: 0,
-          a_win_rate: 16 / 30,
-          a_ci_low: 0.35,
-          a_ci_high: 0.7,
-          mirror: false,
-          turns: { mean: 11.2, median: 11, p90: 14 },
-          ...set(30),
-        },
-        {
-          a: 'red',
-          b: 'red',
-          games: 10,
-          a_wins: 9,
-          b_wins: 9,
-          ties: 1,
-          a_win_rate: 9 / 19,
-          a_ci_low: 0.27,
-          a_ci_high: 0.68,
-          mirror: true,
-          turns: { mean: 14.5, median: 14, p90: 18 },
-          ...set(10),
-        },
+        matchup('red', 'green', 18, 10, 2),
+        matchup('red', 'blue', 20, 10, 0),
+        matchup('green', 'blue', 16, 14, 0),
+        { ...matchup('red', 'red', 9, 9, 1), mirror: true },
       ],
       matrix: null,
       turn_order: [1, 2, 3].map((position) => ({
@@ -113,52 +113,151 @@ function report(stopped: boolean): RunReport {
 }
 
 describe('RunStats', () => {
-  it('shows average placement and every place of a three seat run', () => {
+  it('shows the figures without a line under them', () => {
     render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
-    const decks = screen.getByRole('region', { name: 'Decks' });
-    for (const place of ['1st', '2nd', '3rd']) {
-      expect(within(decks).getByRole('columnheader', { name: place })).toBeInTheDocument();
-    }
-    const red = decks.querySelector('tr[data-deck="red"]');
-    if (!(red instanceof HTMLElement)) throw new Error('red row not found');
-    expect(within(red).getByText('Red Deck')).toBeInTheDocument();
-    expect(within(red).getByText('40.0%')).toBeInTheDocument();
-    expect(within(red).getByText('1.87')).toBeInTheDocument();
-    expect(within(red).getByText('8')).toBeInTheDocument();
-    expect(screen.getByText(/With more than 2 seats, a matchup counts every pair/)).toBeVisible();
-    expect(screen.getByText('3rd to play')).toBeInTheDocument();
+    const figures = document.querySelector('.figures');
+    expect(figures?.textContent).toBe(
+      'Games30Turns11.4Decisions313Mulligans0.25Capped2Engine errors0',
+    );
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('opens the games of a deck and of a matchup by deck number', () => {
-    const onShowGames = vi.fn();
-    render(<RunStats report={report(false)} onShowGames={onShowGames} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Games of Blue Deck' }));
-    expect(onShowGames).toHaveBeenLastCalledWith({ deck: '2', vs: '' });
-    fireEvent.click(screen.getByRole('button', { name: 'Games of Green Deck against Blue Deck' }));
-    expect(onShowGames).toHaveBeenLastCalledWith({ deck: '1', vs: '2' });
+  it('lists the decks by win rate with the half width of their interval', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const keys = within(screen.getByRole('region', { name: 'Win rates' })).getAllByRole('button');
+    expect(keys.map((k) => k.textContent)).toEqual([
+      'Red Deck40.0%± 10.0%',
+      'Green Deck33.3%± 10.0%',
+      'Blue Deck26.7%± 10.0%',
+    ]);
+    expect(keys[0]).toHaveAttribute('title', expect.stringContaining('average place 1.87'));
+    expect(keys[0]).toHaveAttribute('title', expect.stringContaining('0.25 mulligans'));
   });
 
-  it('shows the length of every matchup and the mirror of a deck against itself', () => {
+  it('counts a later place when it is chosen', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const wins = screen.getByRole('region', { name: 'Win rates' });
+    expect(
+      within(wins)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['1st place', '2nd place', '3rd place']);
+    fireEvent.change(within(wins).getByRole('combobox', { name: 'Place' }), {
+      target: { value: '1' },
+    });
+    const keys = within(wins).getAllByRole('button');
+    expect(
+      keys.map((k) => [
+        k.querySelector('.key-name')?.textContent,
+        k.querySelector('.key-rate')?.textContent,
+      ]),
+    ).toEqual([
+      ['Green Deck', '36.7%'],
+      ['Red Deck', '33.3%'],
+      ['Blue Deck', '30.0%'],
+    ]);
+    expect(keys[0]?.querySelector('.key-interval')?.textContent).toMatch(/^± \d+\.\d%$/);
+  });
+
+  it('gives each deck its own color, in the key and the matrix', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const swatches = within(screen.getByRole('region', { name: 'Win rates' }))
+      .getAllByRole('button')
+      .map((k) => k.querySelector<HTMLElement>('.swatch')?.style.background);
+    expect(new Set(swatches).size).toBe(3);
+    const labels = within(screen.getByRole('region', { name: 'Matchups' })).getAllByRole(
+      'rowheader',
+    );
+    expect(labels[0]?.querySelector<HTMLElement>('.swatch')?.style.background).toBe(swatches[0]);
+  });
+
+  it('shows draws as their own slice of the first places only', () => {
+    const withDraws = report(false);
+    const [first] = withDraws.stats.decks;
+    if (!first) throw new Error('no deck');
+    first.draws = 3;
+    render(<RunStats report={withDraws} onShowGames={vi.fn()} />);
+    const wins = screen.getByRole('region', { name: 'Win rates' });
+    expect(within(wins).getByText('Draws')).toBeInTheDocument();
+    fireEvent.change(within(wins).getByRole('combobox', { name: 'Place' }), {
+      target: { value: '1' },
+    });
+    expect(within(wins).queryByText('Draws')).toBeNull();
+  });
+
+  it('highlights a slice with its key entry, from either of them', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const wins = screen.getByRole('region', { name: 'Win rates' });
+    const key = within(wins).getByRole('button', { name: /Green Deck/ });
+    const slice = wins.querySelector('path[data-deck="green"]');
+    if (!slice) throw new Error('slice not found');
+    fireEvent.pointerEnter(key);
+    expect(slice).toHaveClass('active');
+    expect(key).toHaveClass('active');
+    fireEvent.pointerLeave(key);
+    expect(slice).not.toHaveClass('active');
+    fireEvent.pointerEnter(slice);
+    expect(key).toHaveClass('active');
+  });
+
+  it('opens the games of a deck from its key entry or its slice', () => {
     const onShowGames = vi.fn();
     render(<RunStats report={report(false)} onShowGames={onShowGames} />);
-    const matchups = screen.getByRole('region', { name: 'Matchups' });
-    const pair = matchups.querySelector('tr[data-matchup="green|blue"]');
-    const mirror = matchups.querySelector('tr[data-matchup="red|red"]');
-    if (!(pair instanceof HTMLElement) || !(mirror instanceof HTMLElement)) {
-      throw new Error('matchup rows not found');
+    const wins = screen.getByRole('region', { name: 'Win rates' });
+    fireEvent.click(within(wins).getByRole('button', { name: /Blue Deck/ }));
+    expect(onShowGames).toHaveBeenLastCalledWith({ deck: '2', vs: '' });
+    const slice = wins.querySelector('path[data-deck="green"]');
+    if (!slice) throw new Error('slice not found');
+    fireEvent.click(slice);
+    expect(onShowGames).toHaveBeenLastCalledWith({ deck: '1', vs: '' });
+  });
+
+  it('splits the turn order bar by wins and names every position', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const order = screen.getByRole('region', { name: 'Turn order' });
+    for (const name of ['1st to play', '2nd to play', '3rd to play']) {
+      expect(within(order).getByText(name)).toBeInTheDocument();
     }
-    expect(within(pair).getByText('11.2')).toHaveAttribute('title', 'median 11, p90 14');
-    expect(within(pair).queryByText('Mirror')).toBeNull();
-    expect(within(mirror).getByText('Mirror')).toBeInTheDocument();
-    expect(within(mirror).getByText('plays first')).toBeInTheDocument();
-    expect(within(mirror).getByText('plays later')).toBeInTheDocument();
-    expect(within(mirror).getByText('14.5')).toBeInTheDocument();
-    expect(within(mirror).getByText('47.4%')).toBeInTheDocument();
-    expect(screen.getByText(/the wins are those of the copy that plays first/)).toBeVisible();
-    fireEvent.click(
-      within(mirror).getByRole('button', { name: 'Games of Red Deck against Red Deck' }),
+    expect(order.querySelectorAll('.order-segment')).toHaveLength(3);
+    expect(within(order).getAllByText('33.3%')).toHaveLength(3);
+    expect(within(order).getAllByText('± 16.7%')).toHaveLength(3);
+  });
+
+  it('shows the matchups as a matrix sorted by win rate, with the record on hover', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const matrix = screen.getByRole('region', { name: 'Matchups' });
+    expect(
+      within(matrix)
+        .getAllByRole('rowheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Red Deck', 'Green Deck', 'Blue Deck']);
+    const tile = within(matrix).getByRole('button', { name: /^Red Deck against Green Deck/ });
+    expect(tile).toHaveTextContent('60.0%');
+    expect(tile).toHaveAttribute(
+      'title',
+      expect.stringMatching(/18 wins, 10 losses, 2 ties in 30 games\. 95% interval/),
     );
+    expect(tile).toHaveAttribute('title', expect.stringContaining('every pair of seats'));
+    const reverse = within(matrix).getByRole('button', { name: /^Green Deck against Red Deck/ });
+    expect(reverse).toHaveTextContent('33.3%');
+  });
+
+  it('mutes the tiles of decks that did not meet and the mirror of a deck', () => {
+    render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
+    const matrix = screen.getByRole('region', { name: 'Matchups' });
+    const mirror = within(matrix).getByRole('button', { name: /^Red Deck against Red Deck/ });
+    expect(mirror).toHaveClass('muted');
+    expect(mirror).toHaveAttribute('title', expect.stringContaining('copy that plays first'));
+    expect(matrix.querySelectorAll('div.matrix-tile.muted')).toHaveLength(2);
+  });
+
+  it('opens the games of a matchup by deck number', () => {
+    const onShowGames = vi.fn();
+    render(<RunStats report={report(false)} onShowGames={onShowGames} />);
+    const matrix = screen.getByRole('region', { name: 'Matchups' });
+    fireEvent.click(within(matrix).getByRole('button', { name: /^Green Deck against Blue Deck/ }));
+    expect(onShowGames).toHaveBeenLastCalledWith({ deck: '1', vs: '2' });
+    fireEvent.click(within(matrix).getByRole('button', { name: /^Red Deck against Red Deck/ }));
     expect(onShowGames).toHaveBeenLastCalledWith({ deck: '0', vs: '0' });
   });
 

@@ -24,6 +24,50 @@ impl FromStr for OutputFormat {
     }
 }
 
+/// How many mana symbols of each color the cards of a deck have in their costs.
+/// A hybrid or Phyrexian symbol counts once for each color it can be paid with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct ColorWeights {
+    pub white: u32,
+    pub blue: u32,
+    pub black: u32,
+    pub red: u32,
+    pub green: u32,
+    pub colorless: u32,
+}
+
+impl ColorWeights {
+    pub fn add_cost(&mut self, cost: &mtg_ir::mana::ManaCost) {
+        self.white += cost.white;
+        self.blue += cost.blue;
+        self.black += cost.black;
+        self.red += cost.red;
+        self.green += cost.green;
+        self.colorless += cost.colorless;
+        let symbols = cost
+            .hybrid
+            .iter()
+            .flat_map(|&(a, b)| [a, b])
+            .chain(cost.phyrexian.iter().copied());
+        for color in symbols {
+            *self.slot(color) += 1;
+        }
+    }
+
+    fn slot(&mut self, color: mtg_ir::mana::ManaColor) -> &mut u32 {
+        use mtg_ir::mana::ManaColor;
+        match color {
+            ManaColor::White => &mut self.white,
+            ManaColor::Blue => &mut self.blue,
+            ManaColor::Black => &mut self.black,
+            ManaColor::Red => &mut self.red,
+            ManaColor::Green => &mut self.green,
+            ManaColor::Colorless => &mut self.colorless,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct RunInfo {
@@ -45,6 +89,8 @@ pub struct RunInfo {
     pub decks: Vec<String>,
     #[serde(default)]
     pub deck_names: Vec<String>,
+    #[serde(default)]
+    pub deck_colors: Vec<ColorWeights>,
     pub bots: Vec<String>,
 }
 
@@ -412,4 +458,39 @@ pub fn write_run_files(
     let partial = dir.join(format!("{SUMMARY_FILE}.partial"));
     std::fs::write(&partial, json)?;
     std::fs::rename(partial, dir.join(SUMMARY_FILE))
+}
+
+#[cfg(test)]
+mod color_weight_tests {
+    use super::ColorWeights;
+    use mtg_ir::mana::{ManaColor, ManaCost};
+
+    #[test]
+    fn counts_colored_symbols_and_each_color_of_a_hybrid_or_phyrexian_symbol() {
+        let mut weights = ColorWeights::default();
+        weights.add_cost(&ManaCost {
+            generic: 3,
+            white: 1,
+            red: 2,
+            hybrid: vec![(ManaColor::Blue, ManaColor::Red)],
+            phyrexian: vec![ManaColor::Green],
+            ..ManaCost::default()
+        });
+        weights.add_cost(&ManaCost {
+            red: 1,
+            colorless: 1,
+            ..ManaCost::default()
+        });
+        assert_eq!(
+            weights,
+            ColorWeights {
+                white: 1,
+                blue: 1,
+                black: 0,
+                red: 4,
+                green: 1,
+                colorless: 1,
+            }
+        );
+    }
 }

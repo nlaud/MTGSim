@@ -1,0 +1,198 @@
+import { useState } from 'react';
+import { pieSlices, placeStat, plusMinus, intervalText } from './chartMath';
+import type { ChartDeck } from './ChartDeck';
+import { formatPercent, ordinal } from './runFormat';
+
+const RADIUS = 100;
+const DRAWS = 'draws';
+
+interface WinRatePieProps {
+  decks: ChartDeck[];
+  places: number;
+  showBot: boolean;
+  onShowGames: (deck: string) => void;
+}
+
+interface Entry {
+  id: string;
+  name: string;
+  bot: string | null;
+  color: string;
+  hatched: boolean;
+  count: number;
+  rate: number;
+  plusMinus: string | null;
+  title: string;
+  deck: string | null;
+}
+
+function deckEntry(d: ChartDeck, place: number, showBot: boolean): Entry {
+  const stat = placeStat(d.stats, place);
+  const mulligans = d.stats.mean_mulligans.toFixed(2);
+  return {
+    id: d.stats.label,
+    name: d.name,
+    bot: showBot ? d.stats.bot : null,
+    color: d.color,
+    hatched: false,
+    count: stat.count,
+    rate: stat.rate,
+    plusMinus: plusMinus(stat.rate, stat),
+    title: `${d.name}: ${formatPercent(stat.rate)}, ${intervalText(stat)}. ${d.stats.games.toString()} games, average place ${d.stats.avg_placement.toFixed(2)}, ${mulligans} mulligans per game.`,
+    deck: d.stats.deck,
+  };
+}
+
+function drawsEntry(decks: ChartDeck[]): Entry | null {
+  const count = decks.reduce((sum, d) => sum + d.stats.draws, 0);
+  const seats = decks.reduce((sum, d) => sum + d.stats.games, 0);
+  if (count === 0) return null;
+  return {
+    id: DRAWS,
+    name: 'Draws',
+    bot: null,
+    color: 'url(#draws-hatch)',
+    hatched: true,
+    count,
+    rate: count / seats,
+    plusMinus: null,
+    title: `Draws: ${count.toString()} of ${seats.toString()} seats shared the first place.`,
+    deck: null,
+  };
+}
+
+export function WinRatePie({ decks, places, showBot, onShowGames }: WinRatePieProps) {
+  const [place, setPlace] = useState(0);
+  const [active, setActive] = useState<string | null>(null);
+
+  const entries = decks
+    .map((d) => deckEntry(d, place, showBot))
+    .sort((a, b) => b.rate - a.rate || a.name.localeCompare(b.name));
+  const draws = place === 0 ? drawsEntry(decks) : null;
+  const all = draws ? [...entries, draws] : entries;
+  const slices = pieSlices(
+    all.map((e) => e.count),
+    RADIUS,
+  );
+
+  return (
+    <div className={active === null ? 'win-rates' : 'win-rates has-active'}>
+      <div className="chart-head">
+        <h3>Win rates</h3>
+        <select
+          className="place-select"
+          aria-label="Place"
+          value={place}
+          onChange={(e) => {
+            setPlace(Number(e.target.value));
+          }}
+        >
+          {Array.from({ length: places }, (_, i) => (
+            <option key={i} value={i}>
+              {ordinal(i + 1)} place
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="pie-and-key">
+        <svg className="pie" viewBox="-110 -110 220 220" aria-hidden="true">
+          <defs>
+            <pattern
+              id="draws-hatch"
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <rect width="8" height="8" fill="#2b333d" />
+              <rect width="3" height="8" fill="#6b7580" />
+            </pattern>
+          </defs>
+          {slices.map((slice) => {
+            const entry = all[slice.index];
+            if (!entry) return null;
+            const className = active === entry.id ? 'pie-slice active' : 'pie-slice';
+            return (
+              <path
+                key={entry.id}
+                d={slice.path}
+                fill={entry.color}
+                className={className}
+                data-deck={entry.deck ?? undefined}
+                onPointerEnter={() => {
+                  setActive(entry.id);
+                }}
+                onPointerLeave={() => {
+                  setActive(null);
+                }}
+                onClick={() => {
+                  if (entry.deck !== null) onShowGames(entry.deck);
+                }}
+              >
+                <title>{entry.title}</title>
+              </path>
+            );
+          })}
+        </svg>
+        <ul className="chart-key">
+          {all.map((entry) => {
+            const content = (
+              <>
+                <i
+                  className={entry.hatched ? 'swatch hatched' : 'swatch'}
+                  style={entry.hatched ? undefined : { background: entry.color }}
+                />
+                <span className="key-name">
+                  {entry.name}
+                  {entry.bot !== null && <span className="key-bot">{entry.bot}</span>}
+                </span>
+                <span className="key-rate">{formatPercent(entry.rate)}</span>
+                <span className="key-interval">{entry.plusMinus}</span>
+              </>
+            );
+            const events = {
+              onPointerEnter: () => {
+                setActive(entry.id);
+              },
+              onPointerLeave: () => {
+                setActive(null);
+              },
+            };
+            return (
+              <li key={entry.id}>
+                {entry.deck !== null ? (
+                  <button
+                    type="button"
+                    className={active === entry.id ? 'key-entry active' : 'key-entry'}
+                    title={entry.title}
+                    data-deck={entry.deck}
+                    onFocus={() => {
+                      setActive(entry.id);
+                    }}
+                    onBlur={() => {
+                      setActive(null);
+                    }}
+                    onClick={() => {
+                      if (entry.deck !== null) onShowGames(entry.deck);
+                    }}
+                    {...events}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div
+                    className={active === entry.id ? 'key-entry active' : 'key-entry'}
+                    title={entry.title}
+                    {...events}
+                  >
+                    {content}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}

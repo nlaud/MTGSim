@@ -165,6 +165,7 @@ pub fn execute(
             kept_games,
             decks: plan.deck_slugs.clone(),
             deck_names: plan.deck_names.clone(),
+            deck_colors: plan.deck_colors.clone(),
             bots,
         },
         timing: Timing {

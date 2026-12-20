@@ -90,31 +90,22 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   );
   await expect(page.locator('.browser-facts')).toContainText('12 games, 3 seats');
   const matchups = page.getByRole('region', { name: 'Matchups' });
-  await expect(matchups.locator('tbody tr')).toHaveCount(3);
-  await expect(page.getByRole('region', { name: 'Decks' })).toContainText('Verify Pod Bears');
+  await expect(matchups.getByRole('rowheader')).toHaveCount(3);
+  await expect(page.getByRole('region', { name: 'Win rates' })).toContainText('Verify Pod Bears');
   await expect(matchups).not.toContainText('verify-pod-bears');
   await page.mouse.move(5, 5);
   await shot(
     page,
     FEATURE,
     'statistics',
-    'The statistics of a finished run: decks, matchups, turn order.',
+    'The statistics of a finished run: win rates, turn order, matchups.',
   );
   await page.setViewportSize({ width: 1024, height: 768 });
   await shot(page, FEATURE, 'statistics-1024', 'The statistics at 1024 by 768.');
   await page.setViewportSize({ width: 1600, height: 900 });
 
-  const gamesOf = matchups
-    .locator('tbody tr')
-    .first()
-    .getByRole('button', { name: /^Games of / });
-  await hoverShot(
-    page,
-    FEATURE,
-    'matchup-hover',
-    'The hover state of the games of a matchup.',
-    gamesOf,
-  );
+  const gamesOf = matchups.locator('button.matrix-tile').first();
+  await hoverShot(page, FEATURE, 'matchup-hover', 'The hover state of a matchup tile.', gamesOf);
   await gamesOf.click();
   await expect(page).toHaveURL(/view=games/);
   const rows = page.locator('tr[data-game]');

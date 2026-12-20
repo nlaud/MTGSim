@@ -1,3 +1,4 @@
+use crate::output::ColorWeights;
 use mtg_cards::db::CardDatabase;
 use mtg_cards::deck_store::DeckMetadata;
 use mtg_cards::decklist::{DeckSection, parse_decklist};
@@ -33,6 +34,18 @@ impl LoadedDeck {
             .iter()
             .chain(self.commanders.iter())
             .chain(self.companion.iter())
+    }
+
+    pub fn color_weights(&self, catalog: &dyn CardCatalog) -> ColorWeights {
+        let mut weights = ColorWeights::default();
+        for cost in self
+            .all_cards()
+            .filter_map(|id| catalog.peek(id))
+            .filter_map(|def| def.face.mana_cost.as_ref())
+        {
+            weights.add_cost(cost);
+        }
+        weights
     }
 }
 

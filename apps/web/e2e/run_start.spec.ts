@@ -73,36 +73,24 @@ test.describe('Runs started from the Replays screen', () => {
     );
     await expect(page.locator('.browser-facts')).toContainText('12 games, 3 seats');
 
-    const decks = page.getByRole('region', { name: 'Decks' });
-    for (const place of ['1st', '2nd', '3rd']) {
-      await expect(decks.getByRole('columnheader', { name: place, exact: true })).toBeVisible();
+    const wins = page.getByRole('region', { name: 'Win rates' });
+    await expect(wins.locator('button.key-entry')).toHaveCount(3);
+    for (const place of ['1st place', '2nd place', '3rd place']) {
+      await expect(wins.getByRole('option', { name: place })).toBeAttached();
     }
-    await expect(decks.locator('tbody tr')).toHaveCount(3);
-    let seconds = 0;
-    for (const row of await decks.locator('tbody tr').all()) {
-      const cells = row.locator('td');
-      const place = Number(await cells.nth(5).textContent());
-      expect(place).toBeGreaterThanOrEqual(1);
-      expect(place).toBeLessThanOrEqual(3);
-      const places: number[] = [];
-      for (const i of [6, 7, 8]) places.push(Number(await cells.nth(i).textContent()));
-      expect(places.reduce((a, b) => a + b, 0)).toBe(12);
-      seconds += places[1] ?? 0;
-    }
-    expect(seconds).toBeGreaterThan(0);
+    await wins.getByRole('combobox', { name: 'Place' }).selectOption({ label: '2nd place' });
+    await expect(wins.locator('button.key-entry')).toHaveCount(3);
     const matchups = page.getByRole('region', { name: 'Matchups' });
-    await expect(matchups.locator('tbody tr')).toHaveCount(3);
+    await expect(matchups.getByRole('rowheader')).toHaveCount(3);
+    await expect(matchups.locator('button.matrix-tile')).toHaveCount(6);
     await expect(
-      page.getByText(/With more than 2 seats, a matchup counts every pair/),
-    ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Turn order' }).locator('tbody tr')).toHaveCount(
-      3,
-    );
+      page.getByRole('region', { name: 'Turn order' }).locator('.order-segment'),
+    ).toHaveCount(3);
     await shot(page, 'run-start-02-stats.png');
 
-    const first = matchups.locator('tbody tr').first();
-    const pairGames = (await first.locator('td').nth(2).textContent()) ?? '';
-    await first.getByRole('button', { name: /^Games of / }).click();
+    const first = matchups.locator('button.matrix-tile').first();
+    const pairGames = /in (\d+) games/.exec((await first.getAttribute('title')) ?? '')?.[1] ?? '';
+    await first.click();
     await expect(page).toHaveURL(/view=games/);
     await expect(page.getByRole('combobox', { name: 'Against', exact: true })).not.toHaveValue('');
     await expect(page.locator('.pager-count')).toContainText(`of ${pairGames} games`);
@@ -190,15 +178,13 @@ test.describe('Runs started from the Replays screen', () => {
       'true',
       { timeout: 90_000 },
     );
-    const mirror = page.locator(`tr[data-matchup="${bears.slug}|${bears.slug}"]`);
-    await expect(mirror.getByText('Mirror')).toBeVisible();
-    await expect(mirror.getByText('plays first')).toBeVisible();
-    await expect(mirror.locator('td').nth(2)).toHaveText('4');
-    const turns = Number(await mirror.locator('td').nth(8).textContent());
-    expect(turns).toBeGreaterThan(0);
+    const mirror = page.locator(`button[data-matchup="${bears.slug}|${bears.slug}"]`);
+    await expect(mirror).toHaveClass(/muted/);
+    await expect(mirror).toHaveAttribute('title', /the copy that plays first/);
+    await expect(mirror).toHaveAttribute('title', /in 4 games/);
     await shot(page, 'run-start-05-mirror.png');
 
-    await mirror.getByRole('button', { name: /^Games of / }).click();
+    await mirror.click();
     await expect(page.locator('.pager-count')).toContainText('of 4 games');
     await removeRun(request, MIRROR_RUN);
   });

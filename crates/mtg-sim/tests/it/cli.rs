@@ -84,6 +84,7 @@ async fn two_seat_run_writes_every_output_file() {
     assert_eq!(summary["run"], stdout["run"]);
     assert_eq!(summary["stats"], stdout["stats"]);
     assert_eq!(summary["run"]["kept_games"], 24);
+    assert_eq!(summary["run"]["deck_colors"].as_array().unwrap().len(), 2);
     let deck0 = &summary["stats"]["decks"][0];
     assert_eq!(deck0["deck"], "synthetic-balanced");
     assert_eq!(deck0["games"], 24);
