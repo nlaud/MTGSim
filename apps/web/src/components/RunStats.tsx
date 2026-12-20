@@ -70,7 +70,13 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
 
       <div className="stats-charts">
         <section aria-label="Win rates">
-          <WinRatePie decks={decks} places={places} showBot={showBot} onShowGames={showGames} />
+          <WinRatePie
+            decks={decks}
+            games={stats.games}
+            places={places}
+            showBot={showBot}
+            onShowGames={showGames}
+          />
         </section>
         <section aria-label="Turn order">
           <TurnOrderBar rows={stats.turn_order} players={stats.players} />

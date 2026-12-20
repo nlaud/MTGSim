@@ -8,6 +8,8 @@ const DRAWS = 'draws';
 
 interface WinRatePieProps {
   decks: ChartDeck[];
+  /** The games of the run, to count the drawn ones. */
+  games: number;
   places: number;
   showBot: boolean;
   onShowGames: (deck: string) => void;
@@ -43,10 +45,10 @@ function deckEntry(d: ChartDeck, place: number, showBot: boolean): Entry {
   };
 }
 
-function drawsEntry(decks: ChartDeck[]): Entry | null {
-  const count = decks.reduce((sum, d) => sum + d.stats.draws, 0);
-  const seats = decks.reduce((sum, d) => sum + d.stats.games, 0);
-  if (count === 0) return null;
+/** The games with no sole winner: every game not won by one deck. */
+function drawsEntry(decks: ChartDeck[], games: number): Entry | null {
+  const count = games - decks.reduce((sum, d) => sum + d.stats.wins, 0);
+  if (count <= 0) return null;
   return {
     id: DRAWS,
     name: 'Draws',
@@ -54,21 +56,21 @@ function drawsEntry(decks: ChartDeck[]): Entry | null {
     color: 'url(#draws-hatch)',
     hatched: true,
     count,
-    rate: count / seats,
+    rate: count / games,
     plusMinus: null,
-    title: `Draws: ${count.toString()} of ${seats.toString()} seats shared the first place.`,
+    title: `Draws: ${count.toString()} of ${games.toString()} games had no sole winner.`,
     deck: null,
   };
 }
 
-export function WinRatePie({ decks, places, showBot, onShowGames }: WinRatePieProps) {
+export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRatePieProps) {
   const [place, setPlace] = useState(0);
   const [active, setActive] = useState<string | null>(null);
 
   const entries = decks
     .map((d) => deckEntry(d, place, showBot))
     .sort((a, b) => b.rate - a.rate || a.name.localeCompare(b.name));
-  const draws = place === 0 ? drawsEntry(decks) : null;
+  const draws = place === 0 ? drawsEntry(decks, games) : null;
   const all = draws ? [...entries, draws] : entries;
   const slices = pieSlices(
     all.map((e) => e.count),

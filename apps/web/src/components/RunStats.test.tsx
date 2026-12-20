@@ -175,10 +175,13 @@ describe('RunStats', () => {
     const withDraws = report(false);
     const [first] = withDraws.stats.decks;
     if (!first) throw new Error('no deck');
-    first.draws = 3;
+    // 3 of the 30 games have no sole winner: each counts once, whatever the seats that shared it.
+    first.wins -= 3;
+    first.draws = 6;
     render(<RunStats report={withDraws} onShowGames={vi.fn()} />);
     const wins = screen.getByRole('region', { name: 'Win rates' });
-    expect(within(wins).getByText('Draws')).toBeInTheDocument();
+    const draws = within(wins).getByTitle(/Draws: 3 of 30 games/);
+    expect(within(draws).getByText('10.0%')).toBeInTheDocument();
     fireEvent.change(within(wins).getByRole('combobox', { name: 'Place' }), {
       target: { value: '1' },
     });

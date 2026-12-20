@@ -51,8 +51,9 @@ const THREE = {
 const MANY = {
   name: 'verify-stats-many',
   decks: Object.values(DECKS),
-  players: 3,
-  games: 45,
+  // 2 seats: 3 seat games of these decks mostly reach the turn cap and draw.
+  players: 2,
+  games: 144,
 };
 
 const SIZES = [
@@ -249,7 +250,7 @@ test('a 3 seat run with 3 decks: the place choice, hover states and the games of
 
 test('a run with 9 decks: colors, the matrix and the window sizes', async ({ page }) => {
   await openStats(page, MANY.name);
-  await sizes(page, 'many-decks', 'The statistics of a 3 seat run with 9 decks');
+  await sizes(page, 'many-decks', 'The statistics of a 2 seat run with 9 decks');
 
   const colors = await page
     .locator('.win-rates .key-entry .swatch:not(.hatched)')
