@@ -711,12 +711,12 @@ button.key-entry:focus-visible {
 
 .key-head-rate {
   grid-column: 3 / 5;
-  text-align: right;
+  text-align: center;
 }
 
 .key-head-place {
   grid-column: 5 / 7;
-  text-align: right;
+  text-align: center;
 }
 
 .key-axis {
