@@ -155,21 +155,12 @@ describe('RunStats', () => {
     expect(keys[0]).toHaveAttribute('title', expect.not.stringContaining('average place'));
   });
 
-  it('draws the average place of each deck as an error bar on one axis', () => {
+  it('heads the key columns, and shows the average place as a number only', () => {
     render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
     const wins = screen.getByRole('region', { name: 'Win rates' });
-    const [red, , blue] = within(wins).getAllByRole('button');
-    const bar = (key: HTMLElement | undefined) => {
-      const whisker = key?.querySelector<HTMLElement>('.place-whisker');
-      const dot = key?.querySelector<HTMLElement>('.place-dot');
-      return [whisker?.style.left, whisker?.style.right, dot?.style.left];
-    };
-    // 3 places: the axis runs from 1st at 0% to 3rd at 100%.
-    expect(parseFloat(bar(red)[0] ?? '')).toBeLessThan(parseFloat(bar(red)[2] ?? ''));
-    expect(parseFloat(bar(red)[2] ?? '')).toBeCloseTo(43.33, 1);
-    expect(parseFloat(bar(blue)[2] ?? '')).toBeCloseTo(58.33, 1);
     expect(wins.querySelector('.key-head')).toHaveTextContent('Win rateAverage place');
-    expect(wins.querySelector('.key-axis')).toHaveTextContent('1st3rd');
+    expect(wins.querySelector('.key-entry .place-value')).toHaveTextContent('1.87 ± 0.29');
+    expect(wins.querySelector('.key-entry svg, .key-entry i:not(.swatch)')).toBeNull();
   });
 
   it('counts a later place when it is chosen', () => {
@@ -222,7 +213,7 @@ describe('RunStats', () => {
     const wins = screen.getByRole('region', { name: 'Win rates' });
     const draws = within(wins).getByTitle(/Draws: 3 of 30 games/);
     expect(within(draws).getByText('10.0%')).toBeInTheDocument();
-    expect(draws.querySelector('.place-axis')).toBeNull();
+    expect(draws.querySelector('.place-value')).toHaveTextContent(/^$/);
     fireEvent.change(within(wins).getByRole('combobox', { name: 'Place' }), {
       target: { value: '1' },
     });

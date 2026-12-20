@@ -682,31 +682,25 @@ button.key-entry:focus-visible {
 }
 
 .win-rates .chart-key {
-  --key-columns: 12px minmax(0, 1fr) 56px 64px 76px 96px;
+  --key-columns: 12px minmax(0, 1fr) 56px 64px 104px;
   flex-basis: 540px;
   min-width: 460px;
 }
 
 .win-rates .key-entry,
-.key-head,
-.key-axis {
+.key-head {
   grid-template-columns: var(--key-columns);
 }
 
-.key-head,
-.key-axis {
+.key-head {
   display: grid;
   gap: 10px;
-  padding: 0 10px;
+  padding: 0 10px 4px;
   color: var(--t-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.key-head {
-  padding-bottom: 4px;
 }
 
 .key-head-rate {
@@ -715,71 +709,14 @@ button.key-entry:focus-visible {
 }
 
 .key-head-place {
-  grid-column: 5 / 7;
+  grid-column: 5;
   text-align: center;
-}
-
-.key-axis {
-  padding-top: 2px;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.key-axis-ends {
-  display: flex;
-  grid-column: 6;
-  justify-content: space-between;
-}
-
-.key-place {
-  display: contents;
 }
 
 .place-value {
   color: var(--t-muted);
   font-size: 12px;
-  text-align: right;
-}
-
-.place-axis {
-  position: relative;
-  height: 12px;
-  margin: 0 5px;
-  background: linear-gradient(var(--t-line), var(--t-line)) center / 100% 1px no-repeat;
-}
-
-.place-axis::before,
-.place-axis::after {
-  position: absolute;
-  top: 3px;
-  width: 1px;
-  height: 6px;
-  background: var(--t-line);
-  content: '';
-}
-
-.place-axis::before {
-  left: 0;
-}
-
-.place-axis::after {
-  right: 0;
-}
-
-.place-whisker {
-  position: absolute;
-  top: 5px;
-  height: 2px;
-  border-radius: 1px;
-}
-
-.place-dot {
-  position: absolute;
-  top: 2px;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  border-radius: 50%;
+  text-align: center;
 }
 
 .turn-order,

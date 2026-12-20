@@ -74,36 +74,11 @@ function drawsEntry(decks: ChartDeck[], games: number): Entry | null {
   };
 }
 
-function PlaceBar({
-  placement,
-  places,
-  color,
-}: {
-  placement: PlacementInterval | null;
-  places: number;
-  color: string;
-}) {
-  if (!placement) return <span className="key-place" />;
-  const at = (value: number) => `${((100 * (value - 1)) / Math.max(1, places - 1)).toString()}%`;
+/** The average place and the wider half of its 95% interval, as "1.87 ± 0.12". */
+function placeText(placement: PlacementInterval | null): string {
+  if (!placement) return '';
   const half = Math.max(placement.mean - placement.low, placement.high - placement.mean);
-  return (
-    <span className="key-place">
-      <span className="place-value">
-        {placement.mean.toFixed(2)} ± {half.toFixed(2)}
-      </span>
-      <span className="place-axis">
-        <i
-          className="place-whisker"
-          style={{
-            left: at(placement.low),
-            right: `calc(100% - ${at(placement.high)})`,
-            background: color,
-          }}
-        />
-        <i className="place-dot" style={{ left: at(placement.mean), background: color }} />
-      </span>
-    </span>
-  );
+  return `${placement.mean.toFixed(2)} ± ${half.toFixed(2)}`;
 }
 
 export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRatePieProps) {
@@ -199,7 +174,7 @@ export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRa
                 </span>
                 <span className="key-rate">{formatPercent(entry.rate)}</span>
                 <span className="key-interval">{entry.plusMinus}</span>
-                <PlaceBar placement={entry.placement} places={places} color={entry.color} />
+                <span className="place-value">{placeText(entry.placement)}</span>
               </>
             );
             const events = {
@@ -243,12 +218,6 @@ export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRa
               </li>
             );
           })}
-          <li className="key-axis" aria-hidden="true">
-            <span className="key-axis-ends">
-              <span>{ordinal(1)}</span>
-              <span>{ordinal(places)}</span>
-            </span>
-          </li>
         </ul>
       </div>
     </div>
