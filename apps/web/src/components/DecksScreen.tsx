@@ -462,6 +462,17 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     [validationReport],
   );
 
+  const totals = validationReport?.totals;
+  const unsupportedNote = totals
+    ? [
+        totals.notImplementedDistinct > 0 &&
+          `${totals.notImplementedDistinct.toString()} of ${totals.totalDistinctCards.toString()} not implemented`,
+        totals.notPlannedDistinct > 0 && `${totals.notPlannedDistinct.toString()} not planned`,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+
   return (
     <div className="decks-container">
       <CardDataBanner
@@ -721,6 +732,17 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                 </div>
               )}
 
+              {unsupportedNote && (
+                <div
+                  className={isReportStale ? 'deck-note warn stale' : 'deck-note warn'}
+                  role="note"
+                  aria-label="Unsupported cards notice"
+                >
+                  <span className="deck-note-label">Not supported</span>
+                  <span className="deck-note-msg">{unsupportedNote}</span>
+                </div>
+              )}
+
               {editor.open && (
                 <DecklistEditor
                   deckName={currentDeckName}
@@ -775,15 +797,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                       {formatCards(groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0))}
                       {isReportStale && <Spinner />}
                     </span>
-                    {validationReport && validationReport.totals.totalDistinctCards > 0 && (
-                      <span className="grid-lab-note">
-                        {validationReport.totals.notImplementedDistinct} of{' '}
-                        {validationReport.totals.totalDistinctCards} not implemented
-                        {validationReport.totals.notPlannedDistinct > 0 && (
-                          <>, {validationReport.totals.notPlannedDistinct} not planned</>
-                        )}
-                      </span>
-                    )}
                   </p>
                   {validationReport?.entries.length === 0 && !isReportStale && (
                     <p className="empty-deck">
@@ -984,10 +997,14 @@ function summaryFromLastValidation(
 
 function deckSummaryFromReport(deck: DeckDetail, report: ValidationReport): DeckSummary {
   const { deckCount, sideboardCount, commanderCount } = report.totals;
+  const first = report.entries[0];
   return {
     slug: deck.slug,
     name: deck.name,
     format: deck.format,
+    faceCard: first
+      ? { name: first.resolvedName ?? first.typedName, printingId: first.printingId }
+      : null,
     cardCount: deckCount + sideboardCount + commanderCount,
     problemCount: report.problems.length,
     isLegal: report.problems.length === 0,

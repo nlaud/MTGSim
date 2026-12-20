@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { CardUpdateOverlay } from './components/CardDataBanner';
 import { DecksScreen } from './components/DecksScreen';
 import { Footer } from './components/Footer';
 import { ReplayScreen } from './components/ReplayScreen';
@@ -32,6 +33,7 @@ export function App() {
             </Routes>
           </div>
         </TopBarSlotContext.Provider>
+        <CardUpdateOverlay cardStatus={cardData.cardStatus} />
         <Footer
           engineVersion={cardData.engineVersion}
           cardStatus={cardData.cardStatus}

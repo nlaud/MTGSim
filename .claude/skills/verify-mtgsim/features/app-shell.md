@@ -7,6 +7,7 @@ What every screen shares: the top bar, the footer, the card data notice, and sou
 - The top bar: the links to Table, Decks and Replays, the turn bar slot of the Table screen, and the sound switch.
 - The footer: the engine version, the date of the card data, Download card data, and Check for updates.
 - The card data notice: before the first download, the Decks screen asks for the card data.
+- The card data import: while the card database builds, an overlay with its progress bar covers the page, which is blurred and not clickable (see [start-flows.md](start-flows.md)).
 - Sounds: hover makes no sound, a click plays a tick, a confirm plays its own sound, and the switch mutes them.
 
 ## How to get to it (user POV)

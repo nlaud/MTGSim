@@ -14,6 +14,7 @@ import type { CreateReplayResponse } from '../generated/CreateReplayResponse';
 import type { ReplayFrameResponse } from '../generated/ReplayFrameResponse';
 import type { TimelineEntry } from '../generated/TimelineEntry';
 import { GameBrowser } from './GameBrowser';
+import { NewRunForm } from './NewRunForm';
 import { ReplayPicker } from './ReplayPicker';
 import { RunPage, type RunView } from './RunPage';
 import { TableScreen } from './TableScreen';
@@ -332,13 +333,27 @@ export function ReplayScreen() {
     );
   }
 
+  if (params.get('new') === 'run') {
+    return (
+      <div className="new-game-container">
+        <div className="new-game-card" role="region" aria-label="New run">
+          <NewRunForm
+            onStarted={(name) => {
+              setParams({ run: name });
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <ReplayPicker
       onFile={(file) => {
         void openFile(file);
       }}
-      onRunStarted={(name) => {
-        setParams({ run: name });
+      onNewRun={() => {
+        setParams({ new: 'run' });
       }}
       error={error}
       isLoading={isLoading}

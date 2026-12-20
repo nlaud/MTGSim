@@ -32,7 +32,7 @@ describe('App', () => {
 
     expect(footer()).toHaveTextContent('Engine ...');
     expect(screen.getByText('MTGSim')).toBeInTheDocument();
-    expect(screen.getByText('Start a New Game')).toBeInTheDocument();
+    expect(screen.getByText('Loading decks')).toBeInTheDocument();
   });
 
   it('renders version shown state when loaded successfully', async () => {

@@ -49,12 +49,22 @@
 }
 
 .runs-section h2,
-.new-run h2,
 .open-file h2 {
   margin: 0 0 12px;
   font-size: 15px;
   font-weight: 600;
   color: var(--t-text);
+}
+
+.runs-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.runs-head h2 {
+  margin: 0;
 }
 
 .runs-section .replay-error {
@@ -258,9 +268,7 @@
 }
 
 .browser-filters select,
-.browser-filters input,
-.new-run-panel select,
-.new-run-panel input {
+.browser-filters input {
   height: 28px;
   padding: 2px 8px;
   box-sizing: border-box;
@@ -277,9 +285,7 @@
 }
 
 .browser-filters select:focus,
-.browser-filters input:focus,
-.new-run-panel select:focus,
-.new-run-panel input:focus {
+.browser-filters input:focus {
   outline: none;
   border-color: var(--t-accent);
 }
@@ -377,96 +383,6 @@
 .pager-count {
   color: var(--t-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.new-run-panel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 14px 12px;
-}
-
-.field-label {
-  color: var(--t-muted);
-  font-size: 11px;
-}
-
-.entrants {
-  display: grid;
-  flex: 1 0 100%;
-  grid-template-columns: 220px auto auto;
-  align-items: center;
-  justify-content: start;
-  gap: 6px 12px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.entrants legend {
-  margin-bottom: 6px;
-  padding: 0;
-}
-
-.entrants .add-deck-select {
-  grid-column: 1 / -1;
-  justify-self: start;
-  min-width: 220px;
-}
-
-.entrants .replay-error {
-  grid-column: 1 / -1;
-}
-
-.entrant-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.new-run-panel .field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.new-run-panel .name-field input {
-  width: 220px;
-}
-
-.new-run-panel .number-field {
-  width: 96px;
-  font-variant-numeric: tabular-nums;
-}
-
-.new-run-panel input[aria-invalid='true'] {
-  border-color: var(--t-danger);
-}
-
-.new-run-hint {
-  order: 1;
-  flex: 1 0 100%;
-  margin: 0;
-  color: var(--t-muted);
-}
-
-.new-run-hint.warn {
-  color: var(--t-danger);
-}
-
-.new-run-panel > .btn2 {
-  padding: 7px 16px;
-  font-size: 13px;
-}
-
-.new-run-panel > .replay-error {
-  order: 2;
-  flex: 1 0 100%;
-  max-height: 168px;
-  overflow-y: auto;
-  white-space: pre-line;
 }
 
 .run-progress-cell {

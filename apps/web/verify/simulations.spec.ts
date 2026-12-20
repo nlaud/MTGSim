@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '../e2e/fixtures';
+import { chooseDecks, openMore } from '../e2e/start_form';
 import { seedDeck, syncCards } from '../e2e/table_helpers';
 import { hoverShot, shot } from './evidence';
 
@@ -30,15 +31,16 @@ async function removeRun(request: APIRequestContext, name: string) {
 }
 
 async function fillRun(page: Page, name: string, games: number) {
-  const form = page.getByRole('region', { name: 'Start a run' });
-  for (const deck of DECKS) {
-    await form.getByLabel('Add a deck').selectOption(deck.slug);
-  }
+  await page.getByRole('button', { name: 'New run' }).click();
+  const form = page.getByRole('region', { name: 'New run' });
+  await chooseDecks(
+    page,
+    DECKS.map((deck) => deck.name),
+  );
   await form.getByLabel('Bot for Verify Pod Cubs').selectOption('random');
-  await form.getByLabel('Seats').selectOption('3');
-  await form.getByLabel('Run name').fill(name);
   await form.getByLabel('Games', { exact: true }).fill(games.toString());
-  await expect(form.getByText('Every game seats these 3 decks.')).toBeVisible();
+  await openMore(page);
+  await form.getByLabel('Run name').fill(name);
   return form;
 }
 
@@ -48,24 +50,25 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
 }) => {
   test.setTimeout(180_000);
   await page.goto('/replays');
-  const form = page.getByRole('region', { name: 'Start a run' });
-  await expect(form).toBeVisible();
+  const add = page.getByRole('button', { name: 'New run' });
+  await expect(add).toBeVisible();
   await page.mouse.move(5, 5);
   await shot(
     page,
     FEATURE,
     'replays-screen',
-    'The Replays screen: the runs, and the form to start one.',
+    'The Replays screen: the runs, and the plus button that starts a new run.',
   );
+  await hoverShot(page, FEATURE, 'new-run-hover', 'The hover state of the new run button.', add);
 
-  await fillRun(page, RUN, 12);
+  const form = await fillRun(page, RUN, 12);
   await form.getByLabel('Games', { exact: true }).blur();
   await page.mouse.move(5, 5);
   await shot(
     page,
     FEATURE,
     'run-form',
-    'The form with three decks, one played by the random bot.',
+    'The new run flow with three decks, one played by the random bot, and More open.',
     form,
   );
   await hoverShot(

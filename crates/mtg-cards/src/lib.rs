@@ -17,7 +17,9 @@ pub use db::{
     CardDatabase, CardDetail, CardFace, CardFaceRecord, CardNameSearchResult, CardRuling,
     DbCatalog, SCHEMA_VERSION,
 };
-pub use deck_store::{DeckDetail, DeckMetadata, DeckStore, DeckSummary, ResolvedCardRef};
+pub use deck_store::{
+    DeckDetail, DeckFaceCard, DeckMetadata, DeckStore, DeckSummary, ResolvedCardRef,
+};
 pub use decklist::{DeckSection, DecklistEntry, LineError, ParsedDecklist, parse_decklist};
 pub use format::{CommanderDeckRules, DeckRules, Format, FormatInfo, FormatKey, card_copy_limit};
 pub use names::{fold_name, is_ignored_layout};

@@ -14,6 +14,7 @@ import {
   takeTargetScreenshot,
   viewerSeat,
 } from './table_helpers';
+import { fillStartForm } from './start_form';
 
 const DECKS = {
   solo: {
@@ -200,24 +201,11 @@ test.describe('4-seat Commander game full flow', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
       await page.goto('/');
-      await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
-
-      await page.locator('#game-format').selectOption('commander');
-      await expect(page.locator('.form-hint')).toContainText('40 life');
-      await expect(page.getByRole('button', { name: '4 seats' })).toHaveClass(/active/);
-
-      await page.locator('#seat-deck-0').selectOption({ label: `${DECKS.solo.name} (100 cards)` });
-      await page
-        .locator('#seat-deck-1')
-        .selectOption({ label: `${DECKS.partner.name} (100 cards)` });
-      await page
-        .locator('#seat-deck-2')
-        .selectOption({ label: `${DECKS.partnerWith.name} (100 cards)` });
-      await page
-        .locator('#seat-deck-3')
-        .selectOption({ label: `${DECKS.background.name} (100 cards)` });
-
-      await page.getByLabel('Seed (optional)').fill('2');
+      await fillStartForm(
+        page,
+        [DECKS.solo.name, DECKS.partner.name, DECKS.partnerWith.name, DECKS.background.name],
+        { seed: 2, format: 'commander' },
+      );
       await page.getByRole('button', { name: 'Start Game' }).click();
       await expect(page.locator('.table-screen')).toBeVisible({ timeout: 15000 });
 

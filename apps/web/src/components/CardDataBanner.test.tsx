@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CardDataBanner } from './CardDataBanner';
+import { CardDataBanner, CardUpdateOverlay } from './CardDataBanner';
 
 describe('CardDataBanner', () => {
   it('renders no data banner with download button', () => {
@@ -26,9 +26,9 @@ describe('CardDataBanner', () => {
     expect(onTrigger).toHaveBeenCalledTimes(1);
   });
 
-  it('renders updating banner with progress bar and bytes', () => {
+  it('covers the page with the download progress while card data downloads', () => {
     render(
-      <CardDataBanner
+      <CardUpdateOverlay
         cardStatus={{
           state: 'updating',
           cardDataDate: null,
@@ -43,18 +43,16 @@ describe('CardDataBanner', () => {
           },
           lastError: null,
         }}
-        isChecking={true}
-        onTriggerUpdate={vi.fn()}
       />,
     );
 
-    expect(screen.getByText(/Downloading card data/)).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog', { name: 'Downloading card data' })).toBeInTheDocument();
     expect(screen.getByText(/31.4 of 81.2 MB - file 2 of 3/)).toBeInTheDocument();
   });
 
   it('renders the import with a moving bar instead of the last download numbers', () => {
-    const { container } = render(
-      <CardDataBanner
+    render(
+      <CardUpdateOverlay
         cardStatus={{
           state: 'updating',
           cardDataDate: '2026-11-16',
@@ -69,15 +67,29 @@ describe('CardDataBanner', () => {
           },
           lastError: null,
         }}
-        isChecking={false}
-        onTriggerUpdate={vi.fn()}
       />,
     );
 
-    expect(screen.getByText('Importing card data')).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog', { name: 'Importing card data' })).toBeInTheDocument();
     expect(screen.queryByText(/Downloading/)).toBeNull();
     expect(screen.queryByText(/MB/)).toBeNull();
-    expect(container.querySelector('.track.indeterminate')).not.toBeNull();
+    expect(document.querySelector('.import-card .track.indeterminate')).not.toBeNull();
+  });
+
+  it('leaves the page usable when no update runs', () => {
+    render(
+      <CardUpdateOverlay
+        cardStatus={{
+          state: 'ready',
+          cardDataDate: '2026-11-16',
+          lastCheckTime: null,
+          progress: null,
+          lastError: null,
+        }}
+      />,
+    );
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('renders error banner with reason and retry button', () => {

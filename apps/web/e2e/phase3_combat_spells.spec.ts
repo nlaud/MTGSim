@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openHand } from './hand';
+import { fillStartForm } from './start_form';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
@@ -55,9 +56,7 @@ async function createTokens(
 
 async function startSandboxGame(page: Page) {
   await page.goto('/');
-  await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
-  await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-  await page.getByLabel('Seed (optional)').fill('42');
+  await fillStartForm(page, ['Red Combat Deck', 'Green Combat Deck'], { seed: 42 });
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
   await page.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -145,9 +144,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     page,
   }) => {
     await page.goto('/');
-    await page.getByLabel('Seat 1').selectOption({ label: 'Insight Deck (40 cards)' });
-    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-    await page.getByLabel('Seed (optional)').fill('42');
+    await fillStartForm(page, ['Insight Deck', 'Green Combat Deck'], { seed: 42 });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -205,9 +202,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     page,
   }) => {
     await page.goto('/');
-    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
-    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-    await page.getByLabel('Seed (optional)').fill('42');
+    await fillStartForm(page, ['Red Combat Deck', 'Green Combat Deck'], { seed: 42 });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
@@ -279,9 +274,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     page,
   }) => {
     await page.goto('/');
-    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
-    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-    await page.getByLabel('Seed (optional)').fill('42');
+    await fillStartForm(page, ['Red Combat Deck', 'Green Combat Deck'], { seed: 42 });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -348,9 +341,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
 
   test('Attack and block with part of a pile, and win with combat damage', async ({ page }) => {
     await page.goto('/');
-    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
-    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-    await page.getByLabel('Seed (optional)').fill('42');
+    await fillStartForm(page, ['Red Combat Deck', 'Green Combat Deck'], { seed: 42 });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
@@ -493,16 +484,14 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'game-over-lethal.png');
 
     await page.getByRole('button', { name: 'New game' }).click();
-    await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
+    await expect(page.locator('.new-game-card')).toBeVisible();
   });
 
   test('Highlights only mana sources for the deciding seat, taps picked attackers, and smashes once', async ({
     page,
   }) => {
     await page.goto('/');
-    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
-    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-    await page.getByLabel('Seed (optional)').fill('42');
+    await fillStartForm(page, ['Red Combat Deck', 'Green Combat Deck'], { seed: 42 });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -617,9 +606,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
   test('Only creatures that attack move or smash, in every later combat too', async ({ page }) => {
     test.setTimeout(120000);
     await page.goto('/');
-    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
-    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
-    await page.getByLabel('Seed (optional)').fill('42');
+    await fillStartForm(page, ['Red Combat Deck', 'Green Combat Deck'], { seed: 42 });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Keep', exact: true }).click();

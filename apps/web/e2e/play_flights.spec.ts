@@ -10,6 +10,7 @@ import {
   switchPov,
   takeTargetScreenshot,
 } from './table_helpers';
+import { fillStartForm } from './start_form';
 
 const TAPPED_LAND_DECK = 'Slow Marsh Deck';
 const COMMANDER_DECK = 'Bonded Pair Commander';
@@ -80,11 +81,7 @@ test.describe('Cards fly from where they are played to where they land', () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
-    for (const seat of [0, 1]) {
-      await page
-        .locator(`#seat-deck-${seat.toString()}`)
-        .selectOption({ label: `${TAPPED_LAND_DECK} (40 cards)` });
-    }
+    await fillStartForm(page, [TAPPED_LAND_DECK, TAPPED_LAND_DECK]);
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await keepEveryHand(page);
@@ -119,14 +116,7 @@ test.describe('Cards fly from where they are played to where they land', () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
-    await page.locator('#game-format').selectOption('commander');
-    await page.getByRole('button', { name: '2 seats' }).click();
-    for (const seat of [0, 1]) {
-      await page
-        .locator(`#seat-deck-${seat.toString()}`)
-        .selectOption({ label: `${COMMANDER_DECK} (100 cards)` });
-    }
-    await page.getByLabel('Seed (optional)').fill('2');
+    await fillStartForm(page, [COMMANDER_DECK, COMMANDER_DECK], { seed: 2, format: 'commander' });
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
     await keepEveryHand(page);
