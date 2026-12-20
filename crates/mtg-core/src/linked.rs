@@ -2,12 +2,12 @@ use crate::ZoneId;
 use crate::ability_text::Asker;
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::object::{GroupId, ObjectState};
+use crate::object::{Group, GroupId, ObjectState};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
 use mtg_ir::card_type::CardType;
-use mtg_ir::mana::Color;
+use mtg_ir::mana::{Color, ManaColor};
 use mtg_ir::replacement::{AsEntersChoice, ReplacementKind};
 use mtg_ir::{Ability, ChosenValue};
 
@@ -152,7 +152,7 @@ impl Game {
             return None;
         }
         match state.chosen.as_ref()? {
-            ChosenValue::Color { color } => Some(format!("{color:?}")),
+            ChosenValue::Color { .. } => None,
             ChosenValue::CardType { card_type } => Some(format!("{card_type:?}")),
             ChosenValue::CreatureType { creature_type } => Some(creature_type.clone()),
             ChosenValue::CardName { name, .. } => Some(name.clone()),
@@ -164,6 +164,18 @@ impl Game {
                 .find(GroupId(*id))
                 .map(|g| self.permanent_name(&g.state)),
             ChosenValue::Paid { .. } | ChosenValue::Characteristics { .. } => None,
+        }
+    }
+
+    /// The colors the table shows on a permanent: the color it chose as it entered, or the colors
+    /// circled for it in the decklist.
+    pub(crate) fn chosen_colors(&self, group: &Group) -> Vec<ManaColor> {
+        if group.state.face_down {
+            return Vec::new();
+        }
+        match group.state.chosen {
+            Some(ChosenValue::Color { color }) => color.to_mana_color().into_iter().collect(),
+            _ => self.shown_circled_colors(group),
         }
     }
 
@@ -509,6 +521,7 @@ impl Game {
             return;
         }
         self.players[seat].life -= amount;
+        self.record_life_change(seat, -amount);
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::LifeChange {
                 player: seat,

@@ -556,6 +556,7 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
             return Err("It is not your turn to decide".to_string());
         }
     }
+    game.clear_life_changes();
     game.submit(decision).map_err(|e| e.to_string())?;
     game.advance();
     session.lock_bots().play(&mut game);

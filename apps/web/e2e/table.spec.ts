@@ -275,10 +275,16 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
     await expect(page.locator('.other-seats .hand-card')).toHaveCount(0);
-    await expect(page.locator('.other-seats .who')).toContainText('Hand 7');
+    await expect(page.locator('.other-seats .hand-count')).toHaveAttribute(
+      'aria-label',
+      /7 cards in hand/,
+    );
     await povSelect(page).selectOption('1');
     await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2');
-    await expect(page.locator('.other-seats .who')).toContainText('Hand 7');
+    await expect(page.locator('.other-seats .hand-count')).toHaveAttribute(
+      'aria-label',
+      /7 cards in hand/,
+    );
     await expect(page.locator('.other-seats .hand-card')).toHaveCount(0);
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 

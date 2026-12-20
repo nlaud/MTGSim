@@ -243,6 +243,9 @@ static RE_STACK_SAYS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the stack entry from\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
 static RE_ABILITY_SAYS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^an ability of\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
+static RE_COLORS_SHOWN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^the table shows\s+"([^"]+)"\s+with the colors(?:\s+([a-z]+))?$"#).unwrap()
+});
 static RE_GAME_OVER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the game is over(?:\s+and\s+seat\s+(\d+)\s+won)?$"#).unwrap());
 
@@ -868,6 +871,12 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         return Ok(Some(ScenarioCmd::ExpectAbilityText {
             name: caps[1].to_string(),
             text: caps[2].trim().to_string(),
+        }));
+    }
+    if let Some(caps) = RE_COLORS_SHOWN.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectColorsShown {
+            name: caps[1].to_string(),
+            colors: mtg_core::circled::parse_circled(caps.get(2).map_or("", |m| m.as_str())),
         }));
     }
     if let Some(caps) = RE_STACK_SAYS.captures(rest) {

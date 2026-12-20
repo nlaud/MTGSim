@@ -462,7 +462,11 @@ fn delta_stays_non_negative(current: &Census, delta: &Delta, times: &Qty) -> boo
 
 fn apply_delta(game: &mut Game, delta: &Delta, times: &Qty) {
     for (i, d) in delta.life.iter().enumerate() {
-        game.players[i].life += &(d * times);
+        let change = d * times;
+        game.players[i].life += &change;
+        if !change.is_zero() {
+            game.record_life_change(i, change);
+        }
     }
     for (i, ds) in delta.mana.iter().enumerate() {
         let pool = &mut game.players[i].mana_pool;

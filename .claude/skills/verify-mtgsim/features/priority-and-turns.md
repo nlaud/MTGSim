@@ -7,7 +7,7 @@ The pass control under the side panel, auto pass and full control, the turn bar,
 - The pass control: who has priority or who the game waits for, Pass priority with its Space key, and the mode switch.
 - Auto pass: play passes by itself where the seat has nothing to do, as in MTG Arena. The turn bar shows each phase it passes.
 - Full control, for each seat: the seat stops at every priority. Control+Shift toggles it.
-- The view follows the seat that must decide, and the deciding seat is outlined.
+- The view follows the seat that must decide, and the pass control names it. No outline marks the seat (`seeDecidingSeat` waits for a pending request of the viewed seat).
 - The turn bar: the turn, the active seat, the phases and steps, the step now, day and night.
 - Skipping a step: a seat may skip its draw step for an effect, asked in a dialog.
 - Pass is disabled while a decision is on its way, so a second press cannot answer the same request twice.

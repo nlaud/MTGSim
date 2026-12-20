@@ -38,6 +38,7 @@ export function withCharacteristicsInPlay(view: FullView): FullView {
         endAuraEffectCost: inPlay.endAuraEffectCost,
         currentName: inPlay.currentName,
         chosenText: inPlay.chosenText,
+        chosenColors: inPlay.chosenColors,
         notedCardName: inPlay.notedCardName,
         typesInPlay: true,
       };

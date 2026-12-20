@@ -19,6 +19,7 @@ import type { BoardPick } from './boardPick';
 import { tileBadges } from './tileBadges';
 import { formatManaCost } from './manaCost';
 import { kindKey } from './zoneAnimation';
+import { ChosenColors } from './ChosenColors';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
 import type { CardPinHandler, CardZoomHandler, PendingPart } from './types';
@@ -399,6 +400,9 @@ export function BattlefieldTile({
               action={doorAction}
               onPick={(door) => onDoorClick?.(group, door)}
             />
+          )}
+          {'chosenColors' in group.state && group.state.chosenColors.length > 0 && (
+            <ChosenColors colors={group.state.chosenColors} />
           )}
           <div className="bf-badges">
             {group.state.counters.loyalty && (

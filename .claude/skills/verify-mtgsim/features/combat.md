@@ -10,7 +10,8 @@ The declare attackers and declare blockers steps, the arrows from attackers to w
 - Declare blockers, as the defender: the creatures that can block are outlined, and the No blockers button.
 - The combat damage charge: the attacker moves over the boards toward what it damages, in front of every card, and its arrow stays on it the whole way.
 - The charge as the attacker sees it (up the table) and as the defender sees it (down the table).
-- The life total after damage.
+- The life total after damage, and the red number of each hit that rises from it (`verify/table-seats.spec.ts`: one hit, and three hits on two players).
+  A life gain shows a green number (the Sandbox life edit).
 - Attacking a planeswalker or a battle: a click on the attacker lists the player, the planeswalkers and the battles it may attack (see [permanents.md](permanents.md)).
 - Combat at 3 and 4 seats: an attacker picks which opponent it attacks, and each defender declares its own blockers.
 - Damage assignment among blockers, trample, first strike and double strike.

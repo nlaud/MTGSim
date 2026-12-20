@@ -39,6 +39,7 @@ import { BlockAssignDialog } from './table/BlockAssignDialog';
 import { DamageAssignDialog } from './table/DamageAssignDialog';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
+import { playLifeFloats } from './table/lifeFloat';
 import {
   findTapChanges,
   measureShownTaps,
@@ -119,7 +120,14 @@ import {
   type HandCardKey,
 } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
-import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
+import {
+  findDraws,
+  findRedeals,
+  flyDraws,
+  flyHandsOut,
+  measureHand,
+  slideHand,
+} from './table/drawAnimation';
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { createPortal, flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
@@ -468,8 +476,7 @@ function ActiveGameScreen({
   const [heldStatus, setHeldStatus] = useState<{
     priority: string | null;
     waiting: number | null;
-    decider: number | null;
-  }>({ priority: null, waiting: null, decider: null });
+  }>({ priority: null, waiting: null });
   const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
@@ -659,6 +666,16 @@ function ActiveGameScreen({
     }
   }, [readOnly, readOnlyFrame, syncHandOrders, inspectCardIds]);
 
+  const shownFrameAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!readOnly || !readOnlyFrame) return;
+    const previous = shownFrameAt.current;
+    shownFrameAt.current = readOnlyFrame.at;
+    if (previous !== null && readOnlyFrame.at === previous + 1) {
+      playLifeFloats(readOnlyFrame.view.lifeChanges);
+    }
+  }, [readOnly, readOnlyFrame]);
+
   useEffect(() => {
     if (readOnly || !gameId) {
       return;
@@ -728,6 +745,10 @@ function ActiveGameScreen({
         }
       }
 
+      const redeals = before && batch.full ? findRedeals(before, batch.full.view) : [];
+      const redealtSeats = new Set(redeals.map((r) => r.seat));
+      await flyHandsOut(redeals);
+
       const zonePlan =
         before && batch.full
           ? planZoneFlights(
@@ -740,6 +761,12 @@ function ActiveGameScreen({
                     m.from.seat === move.seat &&
                     m.to?.zone === 'battlefield' &&
                     m.kind === `card:${move.cardId}`
+                  ) &&
+                  ![m.from, m.to].some(
+                    (ref) =>
+                      ref !== null &&
+                      (ref.zone === 'hand' || ref.zone === 'library') &&
+                      redealtSeats.has(ref.seat),
                   ),
               ),
               batch.full.view,
@@ -757,6 +784,7 @@ function ActiveGameScreen({
       flushSync(apply);
       slideHand(handBefore);
       if (before && batch.full) {
+        playLifeFloats(batch.full.view.lifeChanges);
         playTapChanges(findTapChanges(before, batch.full.view, tapsBefore), tilesBefore);
       }
       const zoneFlights = zonePlan ? playZoneFlights(zonePlan) : Promise.resolve();
@@ -764,11 +792,13 @@ function ActiveGameScreen({
       const after = batch.full?.view ?? null;
       let drawFlights = Promise.resolve();
       if (before && after) {
-        const draws = findDraws(before, after);
+        const draws = [...findDraws(before, after), ...redeals];
         if (draws.length > 0) {
           const newKeys: Record<number, HandCardKey[]> = {};
           for (const draw of draws) {
-            const old = new Set(ordersBefore.get(draw.seat) ?? []);
+            const old = new Set(
+              redealtSeats.has(draw.seat) ? [] : (ordersBefore.get(draw.seat) ?? []),
+            );
             newKeys[draw.seat] = (handOrdersRef.current.get(draw.seat) ?? []).filter(
               (k) => !old.has(k),
             );
@@ -1744,19 +1774,12 @@ function ActiveGameScreen({
       : null;
   if (
     !autoPassing &&
-    (heldStatus.priority !== priorityPlayerName ||
-      heldStatus.waiting !== decidingSeat ||
-      heldStatus.decider !== activeDeciderSeat)
+    (heldStatus.priority !== priorityPlayerName || heldStatus.waiting !== decidingSeat)
   ) {
-    setHeldStatus({
-      priority: priorityPlayerName,
-      waiting: decidingSeat,
-      decider: activeDeciderSeat,
-    });
+    setHeldStatus({ priority: priorityPlayerName, waiting: decidingSeat });
   }
   const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
   const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
-  const shownDecider = autoPassing ? heldStatus.decider : activeDeciderSeat;
   const decisionInFlight =
     inFlightDecisionIndex !== null && inFlightDecisionIndex === currentView.decisionIndex;
   const canPassPriority =
@@ -1909,7 +1932,6 @@ function ActiveGameScreen({
               activeRequest.options.some((o) => o.kind === 'player' && o.value === seatIdx)))
         }
         isActivePlayer={currentView.activePlayer === seatIdx}
-        isMustDecide={shownDecider === seatIdx}
         commanders={currentView.commanders}
         command={currentView.command}
         commanderDamageLimit={currentView.commanderDamageLimit}
@@ -2113,6 +2135,8 @@ function ActiveGameScreen({
                   cardCache={cardCache}
                   playerNames={playerNames}
                   onHoverEntry={setHoveredStackGroup}
+                  onHoverCard={makeZoomHandlers(viewerSeat).onHoverCard}
+                  onLeaveCard={makeZoomHandlers(viewerSeat).onLeaveCard}
                   legalTargetIds={
                     boardPick?.kind === 'damageSource'
                       ? boardPick.candidates

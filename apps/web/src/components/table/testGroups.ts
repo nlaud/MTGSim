@@ -59,6 +59,7 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
     doors: [],
     flipped: false,
     merged: [],
+    chosenColors: [],
     faceDown: false,
     summoningSick: false,
     counters: {},

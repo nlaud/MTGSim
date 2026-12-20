@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -6,7 +6,8 @@ import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
 import type { StackText } from '../../generated/StackText';
 import { formatQty } from '../cardStackUtils';
-import { getGroupCardInfo } from './types';
+import { getGroupCardInfo, zoomUrls } from './types';
+import type { CardZoomHandler } from './types';
 import { kindKey } from './zoneAnimation';
 import { STACK_HEAD_PX as HEAD_PX, stackLinkPath } from './arrowGeometry';
 import { formatCardText, summarizeEffects } from './abilitySummary';
@@ -20,6 +21,8 @@ interface StackPanelProps {
   cardCache: Record<string, CardDetail>;
   playerNames: string[];
   onHoverEntry?: ((group: (GroupView | Group) | null) => void) | undefined;
+  onHoverCard?: CardZoomHandler | undefined;
+  onLeaveCard?: (() => void) | undefined;
   legalTargetIds?: GroupId[] | undefined;
   onTargetEntry?: ((group: GroupView | Group) => void) | undefined;
 }
@@ -45,6 +48,8 @@ export function StackPanel({
   cardCache,
   playerNames,
   onHoverEntry,
+  onHoverCard,
+  onLeaveCard,
   legalTargetIds = [],
   onTargetEntry,
 }: StackPanelProps) {
@@ -59,6 +64,14 @@ export function StackPanel({
         .map((t) => ({ from: g.id, to: t.value })),
     );
   }, [stack]);
+  const hoveredId = useRef<GroupId | null>(null);
+  useEffect(() => {
+    if (hoveredId.current !== null && !stack.some((g) => g.id === hoveredId.current)) {
+      hoveredId.current = null;
+      onHoverEntry?.(null);
+      onLeaveCard?.();
+    }
+  }, [stack, onHoverEntry, onLeaveCard]);
   const listRef = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<{ key: string; d: string }[]>([]);
   useLayoutEffect(() => {
@@ -166,6 +179,11 @@ export function StackPanel({
                 )
               : null;
             const notes = castNotes(group);
+            const zoomSrcs = sourceInfo
+              ? zoomUrls(sourceInfo)
+              : sourceCard
+                ? [cardImageUrl(sourceCard.defaultPrintingId, 0, 'display')]
+                : zoomUrls(info);
 
             return (
               <div
@@ -196,8 +214,16 @@ export function StackPanel({
                       }
                     : undefined
                 }
-                onMouseEnter={() => onHoverEntry?.(group)}
-                onMouseLeave={() => onHoverEntry?.(null)}
+                onMouseEnter={(e) => {
+                  hoveredId.current = group.id;
+                  onHoverEntry?.(group);
+                  onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+                }}
+                onMouseLeave={() => {
+                  hoveredId.current = null;
+                  onHoverEntry?.(null);
+                  onLeaveCard?.();
+                }}
               >
                 {artUrl ? (
                   <img src={artUrl} alt={displayName} />

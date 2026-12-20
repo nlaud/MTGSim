@@ -1205,6 +1205,7 @@ impl Game {
                     } else if new_life < current && !self.player_cant_lose_life(p) {
                         let lost = &current - &new_life;
                         self.players[p].life = new_life.clone();
+                        self.record_life_change(p, -&lost);
                         self.game_events.push(GameEvent {
                             kind: GameEventKind::LifeChange {
                                 player: p,

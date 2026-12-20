@@ -25,6 +25,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       doors: [],
       flipped: false,
       merged: [],
+      chosenColors: [],
       summoningSick: false,
       counters: { loyalty: '3' },
       stickers: [],

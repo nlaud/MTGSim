@@ -138,6 +138,7 @@ function inPlay(
     effectiveKeywords: [],
     abilities: [],
     trace: [],
+    chosenColors: [],
     ...values,
   };
 }

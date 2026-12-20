@@ -126,7 +126,6 @@ export function SeatCommandZone({
             >
               <span className="command-emblem-mark">&#9670;</span>
             </div>
-            <span className="command-caption">Emblem</span>
           </div>
         );
       })}
@@ -180,14 +179,11 @@ export function SeatCommandZone({
                   <span className="command-fallback">{name}</span>
                 ))}
             </div>
-            <span className="command-caption">
-              Command
-              {tax > 0 && (
-                <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
-                  +{tax}
-                </span>
-              )}
-            </span>
+            {tax > 0 && (
+              <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
+                +{tax}
+              </span>
+            )}
           </div>
         );
       })}

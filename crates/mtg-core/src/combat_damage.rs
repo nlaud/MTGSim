@@ -91,6 +91,7 @@ impl Game {
                 CombatDamageTarget::Player(seat) => {
                     if !self.player_cant_lose_life(seat) {
                         self.players[seat].life -= &event.amount;
+                        self.record_life_change(seat, -&event.amount);
                         match lost_life.iter_mut().find(|(s, _)| *s == seat) {
                             Some((_, amount)) => *amount += &event.amount,
                             None => lost_life.push((seat, event.amount.clone())),
