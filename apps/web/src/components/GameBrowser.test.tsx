@@ -79,8 +79,11 @@ describe('GameBrowser', () => {
     expect(screen.getAllByText('Deck 3').length).toBeGreaterThan(0);
     expect(screen.queryByText('Deck 1')).not.toBeInTheDocument();
     expect(screen.getAllByText('1st')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Open game 6' }));
+    fireEvent.click(screen.getByText('#6'));
     expect(onOpen).toHaveBeenCalledWith(6);
+    fireEvent.keyDown(screen.getByText('#5').closest('tr') as HTMLElement, { key: 'Enter' });
+    expect(onOpen).toHaveBeenCalledWith(5);
+    expect(screen.queryByRole('button', { name: /Open/ })).not.toBeInTheDocument();
   });
 
   it('sends the filters to the server and shows the cap', async () => {

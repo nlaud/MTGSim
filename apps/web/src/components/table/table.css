@@ -4083,12 +4083,12 @@ html.vt-pov .hand-dock {
   align-items: center;
   flex-wrap: nowrap;
   gap: 12px;
-  padding: 8px 16px;
-  background: var(--t-surface);
-  border-bottom: 1px solid var(--t-line);
+  padding: 4px 16px;
+  background: var(--t-bg);
+  border-top: 1px solid var(--t-line);
   color: var(--t-text);
   font-size: 13px;
-  min-height: 48px;
+  min-height: 36px;
   user-select: none;
   flex-shrink: 0;
   z-index: 20;
@@ -4177,21 +4177,67 @@ html.vt-pov .hand-dock {
 }
 
 .replay-scrubber {
+  --track: 4px;
   width: 100%;
-  height: 6px;
-  accent-color: var(--t-accent);
-  cursor: pointer;
+  height: 28px;
   margin: 0;
   position: relative;
   z-index: 1;
   background: transparent;
+  cursor: pointer;
+  appearance: none;
+  outline: none;
 }
 
-.replay-scrubber:focus,
-.replay-scrubber:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--t-accent);
-  border-radius: 4px;
+.replay-scrubber:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.replay-scrubber::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--t-accent) var(--fill), var(--t-line) var(--fill));
+}
+
+.replay-scrubber::-moz-range-track {
+  height: var(--track);
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--t-accent) var(--fill), var(--t-line) var(--fill));
+}
+
+.replay-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
+  border: none;
+  border-radius: 50%;
+  background: var(--t-text);
+  box-shadow: 0 0 0 2px var(--t-bg);
+  transition: box-shadow 0.15s;
+}
+
+.replay-scrubber::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: none;
+  border-radius: 50%;
+  background: var(--t-text);
+  box-shadow: 0 0 0 2px var(--t-bg);
+  transition: box-shadow 0.15s;
+}
+
+.replay-scrubber:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--t-bg),
+    0 0 0 4px var(--t-accent);
+}
+
+.replay-scrubber:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--t-bg),
+    0 0 0 4px var(--t-accent);
 }
 
 .replay-turn-marks {
@@ -4201,34 +4247,22 @@ html.vt-pov .hand-dock {
   top: 50%;
   height: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: 0;
 }
 
 .replay-turn-mark {
   position: absolute;
   top: 0;
   width: 2px;
-  height: 12px;
-  background: rgb(255 255 255 / 0.45);
+  height: 20px;
+  background: rgb(255 255 255 / 0.4);
   transform: translate(-50%, -50%);
-  pointer-events: auto;
-  cursor: pointer;
   border-radius: 1px;
-  transition:
-    background 0.15s,
-    height 0.15s;
-}
-
-.replay-turn-mark:hover {
-  background: var(--t-accent);
-  height: 14px;
 }
 
 .replay-turn-mark.active {
+  height: 26px;
   background: var(--t-accent);
-  width: 3px;
-  height: 14px;
-  box-shadow: 0 0 4px var(--t-accent);
 }
 
 .replay-turn-control {
@@ -4287,12 +4321,12 @@ html.vt-pov .hand-dock {
   height: 28px;
   padding: 0 12px;
   background: var(--t-accent);
-  color: #fff;
+  color: #06141c;
   border: none;
   border-radius: 6px;
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   transition: opacity 0.15s;

@@ -1,6 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { TimelineEntry } from '../../generated/TimelineEntry';
-import { findTurnStartStep, getTurnMarks } from './replayHelpers';
+import {
+  canStep,
+  findTurnStartStep,
+  getTurnMarks,
+  stepUnit,
+  thumbPosition,
+  type StepDirection,
+  type StepUnit,
+} from './replayHelpers';
+
+const THUMB_WIDTH = '14px';
 
 interface ReplayControlsBarProps {
   totalSteps: number;
@@ -10,10 +20,9 @@ interface ReplayControlsBarProps {
   playerNames?: string[];
   perspective: 'full' | number;
   onStepChange: (newStep: number) => void;
+  onStep: (direction: StepDirection, unit: StepUnit) => void;
   onPerspectiveChange: (newPov: 'full' | number) => void;
   onTakeOver: () => void;
-  onBack?: (() => void) | undefined;
-  backLabel?: string;
   disabled?: boolean;
 }
 
@@ -25,10 +34,9 @@ export function ReplayControlsBar({
   playerNames = [],
   perspective,
   onStepChange,
+  onStep,
   onPerspectiveChange,
   onTakeOver,
-  onBack,
-  backLabel = 'the list',
   disabled = false,
 }: ReplayControlsBarProps) {
   const turnMarks = useMemo(() => getTurnMarks(timeline), [timeline]);
@@ -76,108 +84,74 @@ export function ReplayControlsBar({
 
   return (
     <div className="replay-controls-bar" role="toolbar" aria-label="Replay controls">
-      {onBack && (
-        <button
-          type="button"
-          className="replay-btn"
-          onClick={onBack}
-          aria-label={`Back to ${backLabel}`}
-          title={`Back to ${backLabel}`}
-        >
-          ←
-        </button>
-      )}
       <div className="replay-step-buttons">
         <button
           type="button"
           className="replay-btn"
-          onClick={() => {
-            onStepChange(0);
+          onClick={(e) => {
+            onStep(-1, stepUnit(e));
           }}
-          disabled={disabled || step <= 0}
-          aria-label="First decision"
-          title="First decision (Home)"
-        >
-          ⏮
-        </button>
-        <button
-          type="button"
-          className="replay-btn"
-          onClick={() => {
-            onStepChange(step - 1);
-          }}
-          disabled={disabled || step <= 0}
+          disabled={disabled || !canStep(-1, step, totalSteps)}
           aria-label="Previous decision"
-          title="Previous decision (Left)"
+          title="Previous decision. Left arrow. Shift for a phase, Ctrl+Shift for a turn."
         >
           ◀
         </button>
         <button
           type="button"
           className="replay-btn"
-          onClick={() => {
-            onStepChange(step + 1);
+          onClick={(e) => {
+            onStep(1, stepUnit(e));
           }}
-          disabled={disabled || step >= totalSteps}
+          disabled={disabled || !canStep(1, step, totalSteps)}
           aria-label="Next decision"
-          title="Next decision (Right)"
+          title="Next decision. Right arrow. Shift for a phase, Ctrl+Shift for a turn."
         >
           ▶
         </button>
-        <button
-          type="button"
-          className="replay-btn"
-          onClick={() => {
-            onStepChange(totalSteps);
-          }}
-          disabled={disabled || step >= totalSteps}
-          aria-label="Last decision"
-          title="Last decision (End)"
-        >
-          ⏭
-        </button>
       </div>
 
-      <div className="replay-step-info">
+      <div
+        className="replay-step-info"
+        title="Decisions shown so far, of all decisions in the game"
+      >
         <span>
           Step <strong>{step}</strong> / {totalSteps}
         </span>
       </div>
 
-      <span className="replay-decision-pill" title={currentLabel}>
+      <span
+        className="replay-decision-pill"
+        title={step >= totalSteps ? 'No decisions left' : `Decision at this step: ${currentLabel}`}
+      >
         {currentLabel || '\u00A0'}
       </span>
 
-      <div className="replay-scrubber-wrap">
+      <div className="replay-scrubber-wrap" style={{ '--thumb': THUMB_WIDTH } as CSSProperties}>
         <input
           type="range"
           className="replay-scrubber"
           min={0}
           max={totalSteps}
           value={step}
+          style={{ '--fill': thumbPosition(step, totalSteps, THUMB_WIDTH) } as CSSProperties}
           disabled={disabled || totalSteps === 0}
           onChange={(e) => {
             onStepChange(parseInt(e.target.value, 10));
           }}
           aria-label="Replay timeline scrubber"
+          title="Game progress. Click or drag to jump. Lines mark turns."
         />
         {totalSteps > 0 && (
           <div className="replay-turn-marks">
             {turnMarks.map((m) => {
-              const pct = (m.step / totalSteps) * 100;
               const stepEntry = timeline[Math.min(step, timeline.length - 1)];
               const isActive = stepEntry ? m.turn === stepEntry.turn : m.turn === 1;
-              const markTitle = m.turn === 0 ? 'Mulligans' : `Turn ${m.turn.toString()}`;
               return (
                 <span
                   key={m.turn}
-                  className={`replay-turn-mark ${isActive ? 'active' : ''}`}
-                  style={{ left: `${pct.toString()}%` }}
-                  title={markTitle}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onStepChange(m.step);
-                  }}
+                  className={isActive ? 'replay-turn-mark active' : 'replay-turn-mark'}
+                  style={{ left: thumbPosition(m.step, totalSteps, THUMB_WIDTH) }}
                 />
               );
             })}
@@ -185,7 +159,10 @@ export function ReplayControlsBar({
         )}
       </div>
 
-      <label className="replay-turn-control">
+      <label
+        className="replay-turn-control"
+        title="Jump to the start of a turn. Type a number and press Enter."
+      >
         <span>Turn:</span>
         <input
           type="number"
@@ -210,6 +187,8 @@ export function ReplayControlsBar({
       <label className="replay-perspective-control">
         <select
           className="replay-perspective-select"
+          title="Whose view of the game to show"
+
           aria-label="Perspective"
           value={perspective === 'full' ? 'full' : perspective.toString()}
           onChange={(e) => {
@@ -240,6 +219,7 @@ export function ReplayControlsBar({
         onClick={onTakeOver}
         disabled={disabled}
         aria-label="Take over here"
+        title="Play on from this point, as a new game"
       >
         Take over here
       </button>

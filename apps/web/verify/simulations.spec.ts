@@ -152,7 +152,9 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   );
   await hoverShot(page, FEATURE, 'next-hover', 'The hover state of Next decision.', next, bar);
 
-  await page.getByRole('button', { name: 'Last decision' }).click();
+  await page
+    .locator('.replay-scrubber')
+    .fill((await page.locator('.replay-scrubber').getAttribute('max')) ?? '0');
   const banner = page.locator('.game-over-banner');
   await expect(banner).toBeVisible({ timeout: 15000 });
   await expect(banner.getByRole('button', { name: 'New game' })).toHaveCount(0);
@@ -165,7 +167,7 @@ test('a run: the form, its statistics, a matchup, and one of its games', async (
   await page.mouse.move(5, 5);
   await shot(page, FEATURE, 'replay-final-board', 'The final board, with the banner closed.');
 
-  await page.getByRole('button', { name: 'Back to the games' }).click();
+  await page.goBack();
   await expect(rows.first()).toBeVisible();
   await removeRun(request, RUN);
 });

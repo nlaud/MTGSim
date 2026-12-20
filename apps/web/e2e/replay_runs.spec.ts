@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { binary } from './servers';
+import { playReplay } from './replay_setup';
 import { seedDeck, syncCards } from './table_helpers';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
@@ -12,64 +12,6 @@ const DECK_NAME = 'Run Replay Deck';
 const SEAT_COUNTS = [2, 3, 4];
 const REPEAT = 40;
 const GAMES = SEAT_COUNTS.length * REPEAT;
-
-async function playReplay(
-  serverUrl: string,
-  serverDir: string,
-  request: APIRequestContext,
-  seats: number,
-  decisions: number,
-): Promise<string> {
-  const res = await request.post('/api/games', {
-    data: {
-      deckSlugs: Array(seats).fill('run-replay-deck') as string[],
-      seed: 100 + seats,
-      config:
-        seats === 2
-          ? null
-          : { startingLife: '20', startingHandSize: 7, maxHandSize: 7, playerCount: seats },
-    },
-  });
-  expect(res.ok()).toBeTruthy();
-  const { gameId } = (await res.json()) as { gameId: string };
-  const ws = new WebSocket(
-    `ws://${new URL(serverUrl).host}/api/games/${encodeURIComponent(gameId)}/ws?view=full`,
-  );
-  await new Promise<void>((resolve, reject) => {
-    let count = 0;
-    const timeout = setTimeout(() => {
-      ws.close();
-      reject(new Error(`Timed out after ${count.toString()} decisions`));
-    }, 30000);
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data as string) as {
-        type: string;
-        decisionRequest?: { kind: string } | null;
-      };
-      if (msg.type !== 'fullView' || !msg.decisionRequest) return;
-      const kind = msg.decisionRequest.kind;
-      if (count >= decisions || (kind !== 'mulligan' && kind !== 'priority')) {
-        clearTimeout(timeout);
-        ws.close();
-        resolve();
-        return;
-      }
-      count++;
-      const decision = kind === 'mulligan' ? { action: 'keep' } : { action: 'passPriority' };
-      ws.send(JSON.stringify({ type: 'decision', decision }));
-    };
-    ws.onerror = () => {
-      clearTimeout(timeout);
-      reject(new Error('WebSocket connection error'));
-    };
-  });
-  await new Promise((r) => setTimeout(r, 300));
-  const replay = await request.get(`/api/games/${encodeURIComponent(gameId)}/replay`);
-  expect(replay.ok()).toBeTruthy();
-  const file = path.join(serverDir, `run-replay-${seats.toString()}seat.json`);
-  fs.writeFileSync(file, await replay.text(), 'utf-8');
-  return file;
-}
 
 const shot = async (page: import('@playwright/test').Page, name: string) => {
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, name) });
@@ -84,7 +26,7 @@ test.describe('Runs and packs in the replay viewer', () => {
     await seedDeck(request, DECK_NAME, ['20 Synthetic Plains', '20 Synthetic Bear'].join('\n'));
     const files = [];
     for (const seats of SEAT_COUNTS)
-      files.push(await playReplay(serverUrl, serverDir, request, seats, 30));
+      files.push(await playReplay(serverUrl, serverDir, request, 'run-replay-deck', seats, 30));
 
     const runDir = path.join(serverDir, 'runs', RUN_NAME);
     fs.rmSync(runDir, { recursive: true, force: true });
@@ -186,15 +128,9 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.getByRole('button', { name: 'Take over here' }).click();
     await expect(page).toHaveURL(/\/\?game=/);
     await expect(page.locator('.table-screen[data-seats="3"]')).toBeVisible({ timeout: 10000 });
-
-    await page.goto(`/replays?run=${RUN_NAME}&game=1`);
-    await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
-    await page.getByRole('button', { name: 'Back to the games' }).click();
-    await expect(page).toHaveURL(/\/replays\?run=e2e-run&view=games$/);
-    await expect(page.locator('tr[data-game]').first()).toBeVisible();
   });
 
-  test('the controls bar with the back button stays on one line at 1024 wide', async ({ page }) => {
+  test('the controls bar stays on one line at 1024 wide', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto(`/replays?run=${RUN_NAME}&game=2`);
     const bar = page.locator('.replay-controls-bar');
@@ -236,14 +172,14 @@ test.describe('Runs and packs in the replay viewer', () => {
     await expect(page.locator('.pager-count')).toContainText('of 6 games');
     await shot(page, 'runs-08-pack-upload.png');
 
-    await page.locator('tr[data-game="1"]').getByRole('button', { name: 'Open' }).click();
+    await page.locator('tr[data-game="1"]').click();
     await expect(page.locator('.table-screen[data-seats="3"]')).toBeVisible({ timeout: 15000 });
     const next = page.getByRole('button', { name: 'Next decision' });
     for (let i = 0; i < 4; i++) await next.click();
     await expect(page.locator('.replay-step-info')).toContainText('Step 4 /');
     await shot(page, 'runs-09-pack-game-stepped.png');
 
-    await page.getByRole('button', { name: 'Back to the games' }).click();
+    await page.goBack();
     await expect(page.locator('tr[data-game]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Open another' }).click();
     await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
@@ -256,7 +192,7 @@ test.describe('Runs and packs in the replay viewer', () => {
       .setInputFiles(path.join(serverDir, 'run-replay-2seat.json'));
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.table-screen[data-seats="2"]')).toBeVisible();
-    await page.getByRole('button', { name: 'Back to the file picker' }).click();
+    await page.goBack();
     await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
   });
 });

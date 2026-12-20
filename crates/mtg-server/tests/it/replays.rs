@@ -410,4 +410,34 @@ async fn replay_http_api_endpoints_work_end_to_end() {
 
     let (status, _) = call_api(&app, "GET", "/api/replays/no-such-id/timeline", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let mut finished = replay_file.clone();
+    finished.decisions = vec![
+        Decision::Keep,
+        Decision::Keep,
+        Decision::Concede { seat: 1 },
+    ];
+    let (status, resp) = call_api(
+        &app,
+        "POST",
+        "/api/replays",
+        Some(serde_json::to_value(&finished).unwrap()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let finished_id = resp["replayId"].as_str().unwrap().to_string();
+    for view in ["full", "0", "1"] {
+        let (status, frame) = call_api(
+            &app,
+            "GET",
+            &format!("/api/replays/{finished_id}/frame?at=3&view={view}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            frame["decisionRequest"]["kind"], "gameOver",
+            "the end of a replay shows its result from the view {view}"
+        );
+    }
 }

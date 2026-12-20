@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { CardUpdateOverlay } from './components/CardDataBanner';
 import { DecksScreen } from './components/DecksScreen';
 import { Footer } from './components/Footer';
+import { footerHidden } from './footerHidden';
 import { ReplayScreen } from './components/ReplayScreen';
 import { TableScreen } from './components/TableScreen';
 import { TopBar } from './components/TopBar';
@@ -34,17 +35,25 @@ export function App() {
           </div>
         </TopBarSlotContext.Provider>
         <CardUpdateOverlay cardStatus={cardData.cardStatus} />
-        <Footer
-          engineVersion={cardData.engineVersion}
-          cardStatus={cardData.cardStatus}
-          serverError={cardData.serverError}
-          isChecking={cardData.isChecking}
-          notice={cardData.notice}
-          onTriggerUpdate={() => {
-            void cardData.startUpdate();
-          }}
-        />
+        <AppFooter cardData={cardData} />
       </div>
     </BrowserRouter>
+  );
+}
+
+function AppFooter({ cardData }: { cardData: ReturnType<typeof useCardData> }) {
+  const { pathname, search } = useLocation();
+  if (footerHidden(pathname, new URLSearchParams(search))) return null;
+  return (
+    <Footer
+      engineVersion={cardData.engineVersion}
+      cardStatus={cardData.cardStatus}
+      serverError={cardData.serverError}
+      isChecking={cardData.isChecking}
+      notice={cardData.notice}
+      onTriggerUpdate={() => {
+        void cardData.startUpdate();
+      }}
+    />
   );
 }

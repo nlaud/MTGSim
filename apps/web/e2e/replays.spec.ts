@@ -121,6 +121,7 @@ test.describe('Replay Viewer', () => {
     await expect(page).toHaveURL(/\/replays/);
     await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
     await expect(page.getByText('choose one')).toBeVisible();
+    await expect(page.locator('.footer')).toBeVisible();
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-01-picker.png') });
   });
@@ -147,6 +148,10 @@ test.describe('Replay Viewer', () => {
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
     await expect(page.locator('.table-screen')).toBeVisible();
+    await expect(page.locator('.footer')).toHaveCount(0);
+    const tableBox = await page.locator('.replay-table-wrap').boundingBox();
+    const barBox = await page.locator('.replay-controls-bar').boundingBox();
+    expect(barBox?.y).toBeGreaterThanOrEqual((tableBox?.y ?? 0) + (tableBox?.height ?? 0) - 1);
 
     await expect(page.locator('.top-bar .pov-control')).toHaveCount(0);
     await expect(page.locator('.replay-perspective-select')).toBeVisible();
@@ -156,11 +161,10 @@ test.describe('Replay Viewer', () => {
 
     await expect(page.locator('.replay-decision-pill')).toContainText(/Seat \d+: /);
 
-    await expect(page.locator('.revealed-hand-card')).toHaveCount(7);
+    await expect(page.locator('.revealed-hand-card')).toHaveCount(0);
 
     const marks = page.locator('.replay-turn-mark');
     await expect(marks.first()).toBeVisible();
-    await expect(marks.first()).toHaveAttribute('title', 'Mulligans');
     await expect(marks.first()).toHaveClass(/active/);
 
     await expect(page.locator('.pass')).toHaveCount(0);
@@ -175,16 +179,26 @@ test.describe('Replay Viewer', () => {
     await nextBtn.click();
     await expect(page.locator('.replay-step-info')).toContainText('Step 1 /');
 
-    const lastBtn = page.getByRole('button', { name: 'Last decision' });
-    await lastBtn.click();
-    await expect(page.locator('.replay-decision-pill')).toContainText('End of replay');
-
     const prevBtn = page.getByRole('button', { name: 'Previous decision' });
     await prevBtn.click();
-    await expect(page.locator('.replay-decision-pill')).not.toContainText('End of replay');
+    await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
+    await expect(prevBtn).toBeDisabled();
+    await expect(page.getByRole('button', { name: /First|Last|Back/ })).toHaveCount(0);
 
-    const firstBtn = page.getByRole('button', { name: 'First decision' });
-    await firstBtn.click();
+    await nextBtn.click({ modifiers: ['Shift'] });
+    const phaseStep = parseInt(
+      (await page.locator('.replay-step-info strong').textContent()) ?? '0',
+      10,
+    );
+    expect(phaseStep).toBeGreaterThan(1);
+    await nextBtn.click({ modifiers: ['Control', 'Shift'] });
+    const turnStep = parseInt(
+      (await page.locator('.replay-step-info strong').textContent()) ?? '0',
+      10,
+    );
+    expect(turnStep).toBeGreaterThan(phaseStep);
+    await prevBtn.click({ modifiers: ['Control', 'Shift'] });
+    await prevBtn.click({ modifiers: ['Control', 'Shift'] });
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
 
     await scrubber.fill('5');
@@ -222,9 +236,13 @@ test.describe('Replay Viewer', () => {
     const stepNumTurn = parseInt(stepTextAfterTurn ?? '0', 10);
     expect(stepNumTurn).toBeGreaterThan(stepNumPhase);
 
-    await page.keyboard.press('End');
-    await expect(page.locator('.replay-decision-pill')).toContainText('End of replay');
+    await page.keyboard.press('Control+Shift+ArrowLeft');
+    await page.keyboard.press('Control+Shift+ArrowLeft');
+    await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
 
+    await page.keyboard.press('End');
     await page.keyboard.press('Home');
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
   });
@@ -254,6 +272,7 @@ test.describe('Replay Viewer', () => {
     await expect(page.locator('.replay-step-info')).toContainText('Step 4 /');
 
     const perspectiveSelect = page.locator('.replay-perspective-select');
+    await expect(perspectiveSelect).toHaveValue('0');
 
     await perspectiveSelect.selectOption('full');
     await expect(page.locator('.revealed-hand-card')).toHaveCount(7);

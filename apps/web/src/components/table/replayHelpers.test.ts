@@ -6,7 +6,11 @@ import {
   findPrevPhaseStep,
   findPrevTurnStep,
   findTurnStartStep,
+  canStep,
   getTurnMarks,
+  stepTarget,
+  stepUnit,
+  thumbPosition,
 } from './replayHelpers';
 
 function makeEntry(
@@ -127,5 +131,36 @@ describe('replayHelpers', () => {
       expect(findTurnStartStep(sampleTimeline, 0)).toBe(0);
       expect(findTurnStartStep(sampleTimeline, 99)).toBe(totalSteps);
     });
+  });
+
+  it('reads the step unit from the modifier keys, with Cmd as Ctrl', () => {
+    const none = { shiftKey: false, ctrlKey: false, metaKey: false };
+    expect(stepUnit(none)).toBe('decision');
+    expect(stepUnit({ ...none, ctrlKey: true })).toBe('decision');
+    expect(stepUnit({ ...none, shiftKey: true })).toBe('phase');
+    expect(stepUnit({ ...none, shiftKey: true, ctrlKey: true })).toBe('turn');
+    expect(stepUnit({ ...none, shiftKey: true, metaKey: true })).toBe('turn');
+  });
+
+  it('knows when a step is possible', () => {
+    expect(canStep(-1, 0, 5)).toBe(false);
+    expect(canStep(-1, 1, 5)).toBe(true);
+    expect(canStep(1, 5, 5)).toBe(false);
+    expect(canStep(1, 4, 5)).toBe(true);
+  });
+
+  it('picks the target of a step in one place', () => {
+    expect(stepTarget(sampleTimeline, 3, 8, 1, 'decision')).toBe(4);
+    expect(stepTarget(sampleTimeline, 3, 8, -1, 'decision')).toBe(2);
+    expect(stepTarget(sampleTimeline, 3, 8, 1, 'phase')).toBe(
+      findNextPhaseStep(sampleTimeline, 3, 8),
+    );
+    expect(stepTarget(sampleTimeline, 3, 8, -1, 'turn')).toBe(findPrevTurnStep(sampleTimeline, 3));
+  });
+
+  it('puts the first and last step on the ends of the thumb travel', () => {
+    expect(thumbPosition(0, 10, '14px')).toBe('calc(14px / 2 + (100% - 14px) * 0)');
+    expect(thumbPosition(10, 10, '14px')).toBe('calc(14px / 2 + (100% - 14px) * 1)');
+    expect(thumbPosition(0, 0, '14px')).toBe('calc(14px / 2 + (100% - 14px) * 0)');
   });
 });
