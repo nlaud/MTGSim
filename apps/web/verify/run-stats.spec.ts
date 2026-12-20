@@ -333,10 +333,9 @@ test('a run with 9 decks: colors, the matrix and the window sizes', async ({ pag
   await sizes(page, 'many-decks', 'The statistics of a 2 seat run with 9 decks');
   await matrixShots(page, 'many-decks', 'The matrix of a 2 seat run with 9 decks');
 
-  await expect(page.locator('.win-rates button.key-entry .place-value')).toHaveCount(9);
-  await expect(page.locator('.win-rates .key-entry .place-value').first()).toHaveText(
-    /^\d\.\d\d ± \d\.\d\d$/,
-  );
+  const places = page.locator('.win-rates button.key-entry .key-stat:last-child');
+  await expect(places).toHaveCount(9);
+  await expect(places.first()).toHaveText(/^\d\.\d\d± \d\.\d\d$/);
 
   const colors = await page
     .locator('.win-rates .key-entry .swatch:not(.hatched)')

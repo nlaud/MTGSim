@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { OrderRow } from '../generated/OrderRow';
 import { intervalText, plusMinus, shares } from './chartMath';
+import { KeyStat } from './KeyStat';
 import { formatPercent, ordinal } from './runFormat';
 
 interface TurnOrderBarProps {
@@ -62,10 +63,10 @@ export function TurnOrderBar({ rows, players }: TurnOrderBarProps) {
             >
               <i className="swatch" style={{ background: positionColor(i, rows.length) }} />
               <span className="key-name">{positionName(o.position, players)}</span>
-              <span className="key-rate">{formatPercent(o.win_rate)}</span>
-              <span className="key-interval">
-                {plusMinus(o.win_rate, { low: o.win_ci_low, high: o.win_ci_high })}
-              </span>
+              <KeyStat
+                value={formatPercent(o.win_rate)}
+                plusMinus={plusMinus(o.win_rate, { low: o.win_ci_low, high: o.win_ci_high })}
+              />
             </div>
           </li>
         ))}

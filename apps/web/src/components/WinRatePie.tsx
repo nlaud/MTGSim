@@ -8,6 +8,7 @@ import {
   type PlacementInterval,
 } from './chartMath';
 import type { ChartDeck } from './ChartDeck';
+import { KeyStat } from './KeyStat';
 import { formatPercent, ordinal } from './runFormat';
 
 const RADIUS = 100;
@@ -74,11 +75,11 @@ function drawsEntry(decks: ChartDeck[], games: number): Entry | null {
   };
 }
 
-/** The average place and the wider half of its 95% interval, as "1.87 ± 0.12". */
-function placeText(placement: PlacementInterval | null): string {
-  if (!placement) return '';
+/** The average place and the wider half of its 95% interval: "1.87" and "± 0.12". */
+function PlaceStat({ placement }: { placement: PlacementInterval | null }) {
+  if (!placement) return <span className="key-stat" />;
   const half = Math.max(placement.mean - placement.low, placement.high - placement.mean);
-  return `${placement.mean.toFixed(2)} ± ${half.toFixed(2)}`;
+  return <KeyStat value={placement.mean.toFixed(2)} plusMinus={`± ${half.toFixed(2)}`} />;
 }
 
 export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRatePieProps) {
@@ -172,9 +173,8 @@ export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRa
                   {entry.name}
                   {entry.bot !== null && <span className="key-bot">{entry.bot}</span>}
                 </span>
-                <span className="key-rate">{formatPercent(entry.rate)}</span>
-                <span className="key-interval">{entry.plusMinus}</span>
-                <span className="place-value">{placeText(entry.placement)}</span>
+                <KeyStat value={formatPercent(entry.rate)} plusMinus={entry.plusMinus} />
+                <PlaceStat placement={entry.placement} />
               </>
             );
             const events = {

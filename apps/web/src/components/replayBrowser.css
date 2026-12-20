@@ -607,7 +607,7 @@
 
 .key-entry {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto 64px;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -666,6 +666,16 @@ button.key-entry:focus-visible {
   font-weight: 400;
 }
 
+/* A value and its "± X" side by side. The value is right aligned and the interval left aligned,
+   so the pair reads as one, and the columns line up from row to row. */
+.key-stat {
+  display: grid;
+  grid-template-columns: var(--stat-value, 48px) var(--stat-interval, 56px);
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 5px;
+}
+
 .key-rate {
   font-weight: 600;
   text-align: right;
@@ -674,7 +684,6 @@ button.key-entry:focus-visible {
 .key-interval {
   color: var(--t-muted);
   font-size: 12px;
-  text-align: right;
 }
 
 .turn-order .chart-key {
@@ -682,7 +691,7 @@ button.key-entry:focus-visible {
 }
 
 .win-rates .chart-key {
-  --key-columns: 12px minmax(0, 1fr) 56px 64px 104px;
+  --key-columns: 12px minmax(0, 1fr) 112px 100px;
   flex-basis: 540px;
   min-width: 460px;
 }
@@ -703,20 +712,22 @@ button.key-entry:focus-visible {
   text-transform: uppercase;
 }
 
-.key-head-rate {
-  grid-column: 3 / 5;
+.key-head-rate,
+.key-head-place {
   text-align: center;
+}
+
+.key-head-rate {
+  grid-column: 3;
 }
 
 .key-head-place {
-  grid-column: 5;
-  text-align: center;
+  grid-column: 4;
 }
 
-.place-value {
-  color: var(--t-muted);
-  font-size: 12px;
-  text-align: center;
+.win-rates .key-entry > .key-stat:last-child {
+  --stat-value: 34px;
+  --stat-interval: 46px;
 }
 
 .turn-order,

@@ -146,9 +146,9 @@ describe('RunStats', () => {
     render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
     const keys = within(screen.getByRole('region', { name: 'Win rates' })).getAllByRole('button');
     expect(keys.map((k) => k.textContent)).toEqual([
-      'Red Deck40.0%± 10.0%1.87 ± 0.29',
-      'Green Deck33.3%± 10.0%1.97 ± 0.29',
-      'Blue Deck26.7%± 10.0%2.17 ± 0.30',
+      'Red Deck40.0%± 10.0%1.87± 0.29',
+      'Green Deck33.3%± 10.0%1.97± 0.29',
+      'Blue Deck26.7%± 10.0%2.17± 0.30',
     ]);
     expect(keys[0]).toHaveAttribute('title', expect.stringContaining('30 games'));
     expect(keys[0]).toHaveAttribute('title', expect.stringContaining('0.25 mulligans'));
@@ -159,7 +159,9 @@ describe('RunStats', () => {
     render(<RunStats report={report(false)} onShowGames={vi.fn()} />);
     const wins = screen.getByRole('region', { name: 'Win rates' });
     expect(wins.querySelector('.key-head')).toHaveTextContent('Win rateAverage place');
-    expect(wins.querySelector('.key-entry .place-value')).toHaveTextContent('1.87 ± 0.29');
+    const place = wins.querySelector('.key-entry .key-stat:last-child');
+    expect(place?.querySelector('.key-rate')).toHaveTextContent('1.87');
+    expect(place?.querySelector('.key-interval')).toHaveTextContent('± 0.29');
     expect(wins.querySelector('.key-entry svg, .key-entry i:not(.swatch)')).toBeNull();
   });
 
@@ -187,7 +189,7 @@ describe('RunStats', () => {
     ]);
     expect(keys[0]?.querySelector('.key-interval')?.textContent).toMatch(/^± \d+\.\d%$/);
     expect(within(wins).getByText('2nd place', { selector: '.key-head-rate' })).toBeInTheDocument();
-    expect(keys[0]?.querySelector('.place-value')?.textContent).toBe('1.97 ± 0.29');
+    expect(keys[0]?.querySelector('.key-stat:last-child')?.textContent).toBe('1.97± 0.29');
   });
 
   it('gives each deck its own color, in the key and the matrix', () => {
@@ -213,7 +215,7 @@ describe('RunStats', () => {
     const wins = screen.getByRole('region', { name: 'Win rates' });
     const draws = within(wins).getByTitle(/Draws: 3 of 30 games/);
     expect(within(draws).getByText('10.0%')).toBeInTheDocument();
-    expect(draws.querySelector('.place-value')).toHaveTextContent(/^$/);
+    expect(draws.querySelector('.key-stat:last-child')).toHaveTextContent(/^$/);
     fireEvent.change(within(wins).getByRole('combobox', { name: 'Place' }), {
       target: { value: '1' },
     });
