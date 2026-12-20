@@ -4321,12 +4321,12 @@ html.vt-pov .hand-dock {
   height: 28px;
   padding: 0 12px;
   background: var(--t-accent);
-  color: #fff;
+  color: #06141c;
   border: none;
   border-radius: 6px;
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   transition: opacity 0.15s;

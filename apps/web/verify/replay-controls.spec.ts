@@ -174,6 +174,11 @@ test('the bar: Previous and Next by click and by key, and every tooltip', async 
     bar.getByRole('button', { name: 'Take over here' }),
     bar,
   );
+  // The dark text of every blue button, as on Pass priority.
+  await expect(bar.getByRole('button', { name: 'Take over here' })).toHaveCSS(
+    'color',
+    'rgb(6, 20, 28)',
+  );
 
   await page.mouse.move(5, 5);
   await page.locator('.table-field').click({ position: { x: 50, y: 50 } });
