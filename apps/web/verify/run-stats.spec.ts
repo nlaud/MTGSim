@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '../e2e/fixtures';
@@ -55,6 +56,8 @@ const MANY = {
   players: 2,
   games: 144,
 };
+
+const OLD = { name: 'verify-stats-old' };
 
 const SIZES = [
   { width: 1920, height: 1080 },
@@ -137,6 +140,15 @@ async function inSlice(page: Page, slice: Locator) {
   await page.mouse.move(point.x, point.y);
 }
 
+/** Waits until the page paints an element at an opacity, once its transition has ended. */
+async function expectOpacity(locator: Locator, opacity: number) {
+  await expect
+    .poll(async () => Number(await locator.evaluate((el) => getComputedStyle(el).opacity)), {
+      timeout: 2000,
+    })
+    .toBe(opacity);
+}
+
 async function sizes(page: Page, name: string, caption: string) {
   for (const size of SIZES) {
     await page.setViewportSize(size);
@@ -146,6 +158,25 @@ async function sizes(page: Page, name: string, caption: string) {
       FEATURE,
       `${name}-${size.width.toString()}`,
       `${caption} at ${size.width.toString()} by ${size.height.toString()}.`,
+    );
+  }
+  await page.setViewportSize(SIZES[0] ?? { width: 1920, height: 1080 });
+}
+
+/** The matrix at 1920 and at 1024 wide, with the explanation in its corner. */
+async function matrixShots(page: Page, name: string, caption: string) {
+  const matrix = page.getByRole('region', { name: 'Matchups' }).locator('.matchups');
+  for (const size of [SIZES[0], SIZES[2]]) {
+    if (!size) continue;
+    await page.setViewportSize(size);
+    await matrix.scrollIntoViewIfNeeded();
+    await page.mouse.move(5, 5);
+    await shot(
+      page,
+      FEATURE,
+      `${name}-matrix-${size.width.toString()}`,
+      `${caption} at ${size.width.toString()} wide.`,
+      matrix,
     );
   }
   await page.setViewportSize(SIZES[0] ?? { width: 1920, height: 1080 });
@@ -169,6 +200,7 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 test('a 2 seat run with 2 decks: the charts at three window sizes', async ({ page }) => {
   await openStats(page, TWO.name);
   await sizes(page, 'two-decks', 'The statistics of a 2 seat run with 2 decks');
+  await matrixShots(page, 'two-decks', 'The matrix of a 2 seat run with 2 decks');
 });
 
 test('a 3 seat run with 3 decks: the place choice, hover states and the games of a deck', async ({
@@ -176,24 +208,36 @@ test('a 3 seat run with 3 decks: the place choice, hover states and the games of
 }) => {
   await openStats(page, THREE.name);
   await sizes(page, 'three-decks', 'The statistics of a 3 seat run with 3 decks');
+  await matrixShots(page, 'three-decks', 'The matrix of a 3 seat run with 3 decks');
 
   const wins = page.getByRole('region', { name: 'Win rates' });
   const place = wins.getByRole('combobox', { name: 'Place' });
   await hoverShot(page, FEATURE, 'place-hover', 'The hover state of the place choice.', place);
   await place.selectOption({ label: '2nd place' });
   await page.mouse.move(5, 5);
-  await shot(page, FEATURE, 'three-second-place', 'The pie and key for the 2nd places.', wins);
+  await expect(wins.locator('.key-head-rate')).toHaveText('2nd place');
+  await shot(
+    page,
+    FEATURE,
+    'three-second-place',
+    'The pie and key for the 2nd places: the column says 2nd place, and the average place stays.',
+    wins,
+  );
   await place.selectOption({ label: '3rd place' });
   await shot(page, FEATURE, 'three-third-place', 'The pie and key for the 3rd places.', wins);
   await place.selectOption({ label: '1st place' });
 
   await inSlice(page, wins.locator('.pie-slice').first());
   await expect(wins.locator('.key-entry.active')).toHaveCount(1);
+  const keys = wins.locator('.key-entry');
+  await expectOpacity(keys.first(), 1);
+  await expectOpacity(keys.nth(1), 0.45);
+  await expectOpacity(wins.locator('.pie-slice').nth(1), 0.45);
   await shot(
     page,
     FEATURE,
     'slice-hover',
-    'Hovering a slice highlights it and its key entry, and dims the others.',
+    'Hovering a slice highlights it and its key entry, and dims the other slices and key entries.',
     wins,
   );
 
@@ -202,7 +246,7 @@ test('a 3 seat run with 3 decks: the place choice, hover states and the games of
     page,
     FEATURE,
     'key-hover',
-    'Hovering a key entry highlights its slice.',
+    'Hovering a key entry highlights its slice, and dims the other slices and key entries.',
     entry,
     wins,
   );
@@ -216,19 +260,41 @@ test('a 3 seat run with 3 decks: the place choice, hover states and the games of
     order,
   );
   const tile = page.getByRole('region', { name: 'Matchups' }).locator('button.matrix-tile').first();
+  const tooltip = (await tile.getAttribute('title')) ?? '';
+  expect(tooltip).toMatch(/ won \d+ of \d+ games with .+ as an opponent\. 95% interval /);
   await hoverShot(
     page,
     FEATURE,
     'tile-hover',
-    'Hovering a matchup tile.',
+    `Hovering a matchup tile dims the tiles and labels outside its row and column. Its tooltip says: "${tooltip}"`,
     tile,
-    page.getByRole('region', { name: 'Matchups' }),
+    page.getByRole('region', { name: 'Matchups' }).locator('.matchups'),
   );
 
   await entry.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
-  await shot(page, FEATURE, 'key-focus', 'The keyboard focus on a key entry.', wins);
+  await expect(wins.locator('.key-entry.active')).toHaveCount(1);
+  await expectOpacity(wins.locator('.key-entry').first(), 0.45);
+  await shot(
+    page,
+    FEATURE,
+    'key-focus',
+    'The keyboard focus on a key entry highlights its slice, and dims the others.',
+    wins,
+  );
+
+  await tile.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.matrix-cell.dim')).not.toHaveCount(0);
+  await shot(
+    page,
+    FEATURE,
+    'tile-focus',
+    'The keyboard focus on a matchup tile shows the same cross as hovering it.',
+    page.getByRole('region', { name: 'Matchups' }).locator('.matchups'),
+  );
 
   await entry.click();
   await expect(page).toHaveURL(/view=games/);
@@ -238,19 +304,39 @@ test('a 3 seat run with 3 decks: the place choice, hover states and the games of
 
   await page.getByRole('tab', { name: 'Statistics' }).click();
   await expect(page.locator('.pie-slice').first()).toBeVisible();
-  await page
+  const first = page
     .getByRole('region', { name: 'Matchups' })
     .locator('button.matrix-tile')
-    .first()
-    .click();
+    .first();
+  const names = /^(.+) with (.+) as an opponent/.exec(
+    (await first.getAttribute('aria-label')) ?? '',
+  );
+  await first.click();
   await expect(page.locator('tr[data-game]').first()).toBeVisible();
+  const games = page.locator('tr[data-game]');
+  expect(await games.count()).toBeGreaterThan(0);
+  for (const game of await games.all()) {
+    await expect(game).toContainText(names?.[1] ?? 'missing');
+    await expect(game).toContainText(names?.[2] ?? 'missing');
+  }
   await page.mouse.move(5, 5);
-  await shot(page, FEATURE, 'games-of-matchup', 'The Games tab after a click on a matchup tile.');
+  await shot(
+    page,
+    FEATURE,
+    'games-of-matchup',
+    `The Games tab after a click on the tile of ${names?.[1] ?? ''} with ${names?.[2] ?? ''} as an opponent: every listed game has both decks.`,
+  );
 });
 
 test('a run with 9 decks: colors, the matrix and the window sizes', async ({ page }) => {
   await openStats(page, MANY.name);
   await sizes(page, 'many-decks', 'The statistics of a 2 seat run with 9 decks');
+  await matrixShots(page, 'many-decks', 'The matrix of a 2 seat run with 9 decks');
+
+  await expect(page.locator('.win-rates .place-dot')).toHaveCount(9);
+  await expect(page.locator('.win-rates .key-entry .place-value').first()).toHaveText(
+    /^\d\.\d\d ± \d\.\d\d$/,
+  );
 
   const colors = await page
     .locator('.win-rates .key-entry .swatch:not(.hatched)')
@@ -269,15 +355,48 @@ test('a run with 9 decks: colors, the matrix and the window sizes', async ({ pag
   );
   await wins.getByRole('combobox', { name: 'Place' }).selectOption({ label: '1st place' });
 
-  const matrix = page.getByRole('region', { name: 'Matchups' });
+  const matrix = page.getByRole('region', { name: 'Matchups' }).locator('.matchups');
   await hoverShot(
     page,
     FEATURE,
     'many-tile-hover',
-    'Hovering a tile of the 9 deck matrix.',
+    'Hovering a tile of the 9 deck matrix dims the tiles and labels outside its row and column.',
     matrix.locator('button.matrix-tile').nth(12),
     matrix,
   );
+});
+
+test('a run saved before the matrix counted wins by games shows it muted, with a note', async ({
+  page,
+  serverDir,
+}) => {
+  const runs = path.join(serverDir, 'runs');
+  const saved = path.join(runs, OLD.name);
+  fs.rmSync(saved, { recursive: true, force: true });
+  fs.cpSync(path.join(runs, THREE.name), saved, { recursive: true });
+  const summary = path.join(saved, 'summary.json');
+  const report = JSON.parse(fs.readFileSync(summary, 'utf8')) as {
+    stats: { matrix: { wins?: number[][] } | null };
+  };
+  if (report.stats.matrix) delete report.stats.matrix.wins;
+  fs.writeFileSync(summary, JSON.stringify(report));
+  try {
+    await openStats(page, OLD.name);
+    const matrix = page.getByRole('region', { name: 'Matchups' }).locator('.matchups');
+    await expect(matrix.locator('.matrix-note')).toBeVisible();
+    await expect(matrix.locator('button.matrix-tile.muted').first()).toBeVisible();
+    await matrix.scrollIntoViewIfNeeded();
+    await page.mouse.move(5, 5);
+    await shot(
+      page,
+      FEATURE,
+      'old-run-matrix',
+      'The matrix of a run saved before the wins were counted by games: muted tiles and a note.',
+      matrix,
+    );
+  } finally {
+    fs.rmSync(saved, { recursive: true, force: true });
+  }
 });
 
 test('the run list, the games of a run and a replay file use the width of the window', async ({

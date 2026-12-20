@@ -1,4 +1,5 @@
 import type { MatchupRow } from '../generated/MatchupRow';
+import type { Matrix } from '../generated/Matrix';
 import type { SubjectStats } from '../generated/SubjectStats';
 import { formatPercent } from './runFormat';
 
@@ -52,6 +53,29 @@ export function placeStat(subject: SubjectStats, place: number): PlaceStat {
   return { count, rate, ...wilsonInterval(count, subject.games) };
 }
 
+export interface PlacementInterval extends Interval {
+  mean: number;
+}
+
+/**
+ * The average place of a subject with its 95% interval: the mean of the places, plus or minus
+ * 1.96 standard errors, kept between 1st and the last place. `counts[i]` is the number of games
+ * in place i + 1.
+ */
+export function placementInterval(counts: readonly number[], games: number): PlacementInterval {
+  const last = Math.max(1, counts.length);
+  if (games <= 0) return { mean: 1, low: 1, high: 1 };
+  const mean = counts.reduce((sum, count, i) => sum + count * (i + 1), 0) / games;
+  const squares = counts.reduce((sum, count, i) => sum + count * (i + 1 - mean) ** 2, 0);
+  const sd = games > 1 ? Math.sqrt(squares / (games - 1)) : 0;
+  const half = (Z95 * sd) / Math.sqrt(games);
+  return {
+    mean,
+    low: Math.max(1, mean - half),
+    high: Math.min(last, mean + half),
+  };
+}
+
 export interface Slice {
   index: number;
   fraction: number;
@@ -99,35 +123,52 @@ type Rgb = readonly [number, number, number];
 const NEUTRAL: Rgb = [0x2b, 0x33, 0x3d];
 const LOSING: Rgb = [0xa8, 0x38, 0x2f];
 const WINNING: Rgb = [0x25, 0x78, 0x4a];
-const FULL_HEAT = 0.25;
 
 function mix(from: Rgb, to: Rgb, amount: number): string {
   const channel = (i: 0 | 1 | 2) => Math.round(from[i] + (to[i] - from[i]) * amount);
   return `rgb(${channel(0).toString()} ${channel(1).toString()} ${channel(2).toString()})`;
 }
 
-/** A red to green background for a win rate: neutral at 50%, full color 25 points away. */
-export function heatColor(rate: number): string {
-  const amount = Math.min(1, Math.abs(rate - 0.5) / FULL_HEAT);
-  return mix(NEUTRAL, rate < 0.5 ? LOSING : WINNING, amount);
+/**
+ * A red to green background for a win rate: neutral at the fair share of a seat (1 / seats),
+ * full red at half of it and full green at one and a half times it.
+ */
+export function heatColor(rate: number, seats: number): string {
+  const fair = 1 / Math.max(2, seats);
+  const amount = Math.min(1, Math.abs(rate - fair) / (fair / 2));
+  return mix(NEUTRAL, rate < fair ? LOSING : WINNING, amount);
 }
 
 export interface Tile {
   wins: number;
-  losses: number;
-  ties: number;
   games: number;
 }
 
-/** The record of the row deck against the column deck, or null when they never met. */
-export function tileOf(matchups: readonly MatchupRow[], row: string, column: string): Tile | null {
+/**
+ * The win rate of the row deck in the games where the column deck is an opponent, or null when
+ * they never met.
+ */
+export function tileOf(matrix: Matrix, row: string, column: string): Tile | null {
+  const r = matrix.labels.indexOf(row);
+  const c = matrix.labels.indexOf(column);
+  const games = matrix.games[r]?.[c] ?? 0;
+  return games > 0 ? { wins: matrix.wins[r]?.[c] ?? 0, games } : null;
+}
+
+/**
+ * The record of the row deck against the column deck in the pairs of seats, as a run saved before
+ * the matrix counted by games kept it. Null when they never met.
+ */
+export function pairTileOf(
+  matchups: readonly MatchupRow[],
+  row: string,
+  column: string,
+): Tile | null {
   for (const m of matchups) {
-    if (m.a === row && m.b === column) {
-      return { wins: m.a_wins, losses: m.b_wins, ties: m.ties, games: m.games };
-    }
-    if (m.a === column && m.b === row) {
-      return { wins: m.b_wins, losses: m.a_wins, ties: m.ties, games: m.games };
-    }
+    const total = m.a_wins + m.b_wins + m.ties;
+    if (total === 0) continue;
+    if (m.a === row && m.b === column) return { wins: m.a_wins, games: total };
+    if (m.a === column && m.b === row) return { wins: m.b_wins, games: total };
   }
   return null;
 }

@@ -89,7 +89,7 @@ test.describe('Runs started from the Replays screen', () => {
     await shot(page, 'run-start-02-stats.png');
 
     const first = matchups.locator('button.matrix-tile').first();
-    const pairGames = /in (\d+) games/.exec((await first.getAttribute('title')) ?? '')?.[1] ?? '';
+    const pairGames = / of (\d+) games/.exec((await first.getAttribute('title')) ?? '')?.[1] ?? '';
     await first.click();
     await expect(page).toHaveURL(/view=games/);
     await expect(page.getByRole('combobox', { name: 'Against', exact: true })).not.toHaveValue('');
@@ -179,9 +179,12 @@ test.describe('Runs started from the Replays screen', () => {
       { timeout: 90_000 },
     );
     const mirror = page.locator(`button[data-matchup="${bears.slug}|${bears.slug}"]`);
-    await expect(mirror).toHaveClass(/muted/);
-    await expect(mirror).toHaveAttribute('title', /the copy that plays first/);
-    await expect(mirror).toHaveAttribute('title', /in 4 games/);
+    await expect(mirror).not.toHaveClass(/muted/);
+    // Both seats of each of the 4 mirror games count.
+    await expect(mirror).toHaveAttribute(
+      'title',
+      /won \d+ of 8 games with another copy of itself as an opponent/,
+    );
     await shot(page, 'run-start-05-mirror.png');
 
     await mirror.click();

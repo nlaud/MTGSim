@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { pieSlices, placeStat, plusMinus, intervalText } from './chartMath';
+import {
+  intervalText,
+  pieSlices,
+  placeStat,
+  placementInterval,
+  plusMinus,
+  type PlacementInterval,
+} from './chartMath';
 import type { ChartDeck } from './ChartDeck';
 import { formatPercent, ordinal } from './runFormat';
 
@@ -24,6 +31,8 @@ interface Entry {
   count: number;
   rate: number;
   plusMinus: string | null;
+  /** The average place, with its interval. Draws have none. */
+  placement: PlacementInterval | null;
   title: string;
   deck: string | null;
 }
@@ -40,7 +49,8 @@ function deckEntry(d: ChartDeck, place: number, showBot: boolean): Entry {
     count: stat.count,
     rate: stat.rate,
     plusMinus: plusMinus(stat.rate, stat),
-    title: `${d.name}: ${formatPercent(stat.rate)}, ${intervalText(stat)}. ${d.stats.games.toString()} games, average place ${d.stats.avg_placement.toFixed(2)}, ${mulligans} mulligans per game.`,
+    placement: placementInterval(d.stats.placement_counts, d.stats.games),
+    title: `${d.name}: ${formatPercent(stat.rate)}, ${intervalText(stat)}. ${d.stats.games.toString()} games, ${mulligans} mulligans per game.`,
     deck: d.stats.deck,
   };
 }
@@ -58,9 +68,42 @@ function drawsEntry(decks: ChartDeck[], games: number): Entry | null {
     count,
     rate: count / games,
     plusMinus: null,
+    placement: null,
     title: `Draws: ${count.toString()} of ${games.toString()} games had no sole winner.`,
     deck: null,
   };
+}
+
+function PlaceBar({
+  placement,
+  places,
+  color,
+}: {
+  placement: PlacementInterval | null;
+  places: number;
+  color: string;
+}) {
+  if (!placement) return <span className="key-place" />;
+  const at = (value: number) => `${((100 * (value - 1)) / Math.max(1, places - 1)).toString()}%`;
+  const half = Math.max(placement.mean - placement.low, placement.high - placement.mean);
+  return (
+    <span className="key-place">
+      <span className="place-value">
+        {placement.mean.toFixed(2)} ± {half.toFixed(2)}
+      </span>
+      <span className="place-axis">
+        <i
+          className="place-whisker"
+          style={{
+            left: at(placement.low),
+            right: `calc(100% - ${at(placement.high)})`,
+            background: color,
+          }}
+        />
+        <i className="place-dot" style={{ left: at(placement.mean), background: color }} />
+      </span>
+    </span>
+  );
 }
 
 export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRatePieProps) {
@@ -137,6 +180,12 @@ export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRa
           })}
         </svg>
         <ul className="chart-key">
+          <li className="key-head" aria-hidden="true">
+            <span className="key-head-rate">
+              {place === 0 ? 'Win rate' : `${ordinal(place + 1)} place`}
+            </span>
+            <span className="key-head-place">Average place</span>
+          </li>
           {all.map((entry) => {
             const content = (
               <>
@@ -150,6 +199,7 @@ export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRa
                 </span>
                 <span className="key-rate">{formatPercent(entry.rate)}</span>
                 <span className="key-interval">{entry.plusMinus}</span>
+                <PlaceBar placement={entry.placement} places={places} color={entry.color} />
               </>
             );
             const events = {
@@ -193,6 +243,12 @@ export function WinRatePie({ decks, games, places, showBot, onShowGames }: WinRa
               </li>
             );
           })}
+          <li className="key-axis" aria-hidden="true">
+            <span className="key-axis-ends">
+              <span>{ordinal(1)}</span>
+              <span>{ordinal(places)}</span>
+            </span>
+          </li>
         </ul>
       </div>
     </div>

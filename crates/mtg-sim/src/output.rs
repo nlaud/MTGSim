@@ -361,10 +361,11 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
         stats.mulligans.mean_per_seat,
         pct(stats.mulligans.keep_rate_on_7)
     );
-    if let Some(m) = &stats.matrix {
+    let wide = stats.decks.len() >= 3;
+    if let Some(m) = stats.matrix.as_ref().filter(|_| wide) {
         let _ = writeln!(
             out,
-            "\nmatchup matrix (row deck win rate against column deck)"
+            "\nmatchup matrix (win rate of the row deck in games with the column deck as an opponent)"
         );
         let w = m.labels.iter().map(String::len).max().unwrap_or(4);
         let _ = write!(out, "{:<w$}", "");
@@ -372,10 +373,14 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
             let _ = write!(out, "  {l:>w$}");
         }
         let _ = writeln!(out);
-        for (i, row) in m.win_rates.iter().enumerate() {
+        for (i, (wins, games)) in m.wins.iter().zip(&m.games).enumerate() {
             let _ = write!(out, "{:<w$}", m.labels[i]);
-            for cell in row {
-                let text = cell.map_or("-".to_string(), pct);
+            for (&won, &played) in wins.iter().zip(games) {
+                let text = if played == 0 {
+                    "-".to_string()
+                } else {
+                    pct(won as f64 / played as f64)
+                };
                 let _ = write!(out, "  {text:>w$}");
             }
             let _ = writeln!(out);
@@ -418,7 +423,7 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
         }
     }
     let mirrors: Vec<_> = stats.matchups.iter().filter(|m| m.a == m.b).collect();
-    if stats.matrix.is_some() && !mirrors.is_empty() {
+    if wide && !mirrors.is_empty() {
         let _ = writeln!(
             out,
             "

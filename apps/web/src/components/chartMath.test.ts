@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchupRow } from '../generated/MatchupRow';
+import type { Matrix } from '../generated/Matrix';
 import type { SubjectStats } from '../generated/SubjectStats';
 import {
   heatColor,
   pieSlices,
   placeStat,
+  pairTileOf,
+  placementInterval,
   plusMinus,
   shares,
   tileOf,
@@ -72,6 +75,32 @@ describe('placeStat', () => {
   });
 });
 
+describe('placementInterval', () => {
+  it('is the mean place plus or minus 1.96 standard errors', () => {
+    const { mean, low, high } = placementInterval([14, 10, 6], 30);
+    expect(mean).toBeCloseTo(52 / 30, 10);
+    expect(low).toBeCloseTo(1.4524, 3);
+    expect(high).toBeCloseTo(2.0142, 3);
+  });
+
+  it('has no spread for one game', () => {
+    expect(placementInterval([0, 1, 0], 1)).toEqual({ mean: 2, low: 2, high: 2 });
+  });
+
+  it('has no spread when every game ends in the same place', () => {
+    expect(placementInterval([0, 0, 30], 30)).toEqual({ mean: 3, low: 3, high: 3 });
+  });
+
+  it('stays between 1st and the last place', () => {
+    expect(placementInterval([29, 0, 1], 30).low).toBe(1);
+    expect(placementInterval([1, 0, 29], 30).high).toBe(3);
+  });
+
+  it('is 1st place without games', () => {
+    expect(placementInterval([0, 0], 0)).toEqual({ mean: 1, low: 1, high: 1 });
+  });
+});
+
 describe('pieSlices', () => {
   it('sizes each slice by its share and skips empty ones', () => {
     const slices = pieSlices([1, 0, 3], 100);
@@ -99,16 +128,51 @@ describe('shares', () => {
 });
 
 describe('heatColor', () => {
-  it('is neutral at 50% and turns red below and green above', () => {
-    expect(heatColor(0.5)).toBe('rgb(43 51 61)');
-    expect(heatColor(0)).toBe('rgb(168 56 47)');
-    expect(heatColor(1)).toBe('rgb(37 120 74)');
-    expect(heatColor(0.25)).toBe(heatColor(0));
-    expect(heatColor(0.375)).toBe('rgb(106 54 54)');
+  it('is neutral at the fair share and turns red below and green above, at 2 seats', () => {
+    expect(heatColor(0.5, 2)).toBe('rgb(43 51 61)');
+    expect(heatColor(0, 2)).toBe('rgb(168 56 47)');
+    expect(heatColor(1, 2)).toBe('rgb(37 120 74)');
+    expect(heatColor(0.25, 2)).toBe(heatColor(0, 2));
+    expect(heatColor(0.375, 2)).toBe('rgb(106 54 54)');
+  });
+
+  it('is neutral at a third with 3 seats, full red at a sixth and full green at a half', () => {
+    expect(heatColor(1 / 3, 3)).toBe('rgb(43 51 61)');
+    expect(heatColor(1 / 6, 3)).toBe(heatColor(0, 2));
+    expect(heatColor(0.05, 3)).toBe(heatColor(0, 2));
+    expect(heatColor(0.5, 3)).toBe(heatColor(1, 2));
+    expect(heatColor(0.9, 3)).toBe(heatColor(1, 2));
   });
 });
 
 describe('tileOf', () => {
+  const matrix: Matrix = {
+    labels: ['red', 'green', 'blue'],
+    wins: [
+      [1, 6, 0],
+      [3, 0, 0],
+      [0, 0, 0],
+    ],
+    games: [
+      [2, 12, 0],
+      [9, 0, 0],
+      [0, 0, 0],
+    ],
+  };
+
+  it('reads the wins of the row deck in the games with the column deck as an opponent', () => {
+    expect(tileOf(matrix, 'red', 'green')).toEqual({ wins: 6, games: 12 });
+    expect(tileOf(matrix, 'green', 'red')).toEqual({ wins: 3, games: 9 });
+    expect(tileOf(matrix, 'red', 'red')).toEqual({ wins: 1, games: 2 });
+  });
+
+  it('is empty for decks that never met', () => {
+    expect(tileOf(matrix, 'red', 'blue')).toBeNull();
+    expect(tileOf(matrix, 'green', 'green')).toBeNull();
+  });
+});
+
+describe('pairTileOf', () => {
   const row = (a: string, b: string, aWins: number, bWins: number, ties: number): MatchupRow => ({
     a,
     b,
@@ -128,12 +192,12 @@ describe('tileOf', () => {
   });
   const matchups = [row('red', 'green', 7, 3, 2)];
 
-  it('reads the record from the side of the row deck', () => {
-    expect(tileOf(matchups, 'red', 'green')).toEqual({ wins: 7, losses: 3, ties: 2, games: 12 });
-    expect(tileOf(matchups, 'green', 'red')).toEqual({ wins: 3, losses: 7, ties: 2, games: 12 });
+  it('reads the record of the pairs of seats from the side of the row deck', () => {
+    expect(pairTileOf(matchups, 'red', 'green')).toEqual({ wins: 7, games: 12 });
+    expect(pairTileOf(matchups, 'green', 'red')).toEqual({ wins: 3, games: 12 });
   });
 
   it('is empty for decks that never met', () => {
-    expect(tileOf(matchups, 'red', 'blue')).toBeNull();
+    expect(pairTileOf(matchups, 'red', 'blue')).toBeNull();
   });
 });

@@ -12,8 +12,11 @@ The Replays screen (`/replays`) starts runs, lists them, shows the statistics of
 - The statistics of a finished run (journey `run-stats.spec.ts`): the figures, a pie of the win rates with a key, a stacked bar of the turn order with a key, and a matrix of the matchups.
   - The pie counts the 1st, 2nd or 3rd places of each deck (the Place choice has one option for each seat). Draws get a hatched slice of the 1st places.
   - Every deck has one color, from the Magic color it has the most of (see `deckColors.ts`). The key, the pie and the matrix labels use the same color.
-  - Hovering a slice highlights its key entry, and hovering or focusing a key entry highlights its slice. Clicking either opens the Games tab for the deck.
-  - A matrix tile shows the win rate of the row deck against the column deck with its interval, on a red to green background. Clicking it opens the Games tab for the matchup. A deck against its own copy is a muted tile.
+  - Hovering a slice highlights its key entry, and hovering or focusing a key entry highlights its slice. The other slices and key entries dim to 0.45 opacity. Clicking either opens the Games tab for the deck.
+  - Each key entry has the average place of the deck with its 95% interval: the number ("1.87 ± 0.12") and an error bar (dot at the mean, whisker for the interval, in the deck color) on one axis from 1st to the last place. The axis labels are under the key. The Draws entry has none. The average place does not change with the Place choice, and the column header next to it says Win rate or the chosen place.
+  - A matrix tile (row deck R, column deck C) shows the win rate of R in the games where at least one opponent plays C, with its interval, on a red to green background centered on the fair share of a seat (1 / seats). A win is a sole first place. The diagonal is R in games where another seat plays R too (muted when there are none). The corner cell says which deck wins and which deck is present. Clicking a tile opens the Games tab for deck R with C as an opponent.
+  - Hovering or focusing a matrix tile dims every tile outside its row and column, and every label but its row and column labels.
+  - A run saved before the matrix counted wins this way (its `matrix.wins` is empty) shows muted tiles from the old pairwise records and a one-line note. The journey makes one by copying a run folder and dropping `wins` from its `summary.json`.
   - The decks have the names of the deck collection, not their slugs.
 - The statistics in a narrow window (1024 wide): the charts stack, and a matrix that is too wide scrolls on its own.
 - The width of the Replays screens: the run list, the Statistics and Games tabs and the game list of a replay file use the window width up to 2200 px.

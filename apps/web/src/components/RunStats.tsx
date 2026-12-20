@@ -88,6 +88,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
           <MatchupMatrix
             decks={byStrength}
             matchups={stats.matchups}
+            matrix={stats.matrix}
             players={stats.players}
             onShowGames={showGames}
           />
