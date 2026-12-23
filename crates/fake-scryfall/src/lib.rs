@@ -8,6 +8,7 @@ mod server;
 pub use server::*;
 mod commander_cards;
 mod table_ui_cards;
+mod video_cards;
 
 pub use commander_cards::four_invented_commander_decks;
 
@@ -89,6 +90,7 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
 pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     let mut cards = build_core_synthetic_cards(base_url);
     cards.extend(table_ui_cards::build_table_ui_cards(base_url));
+    cards.extend(video_cards::build_video_cards(base_url));
     cards.extend(commander_cards::build_commander_cards(base_url));
 
     cards.push(serde_json::json!({

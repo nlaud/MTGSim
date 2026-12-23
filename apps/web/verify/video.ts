@@ -10,13 +10,12 @@ const AIM_MS = 450;
 const TAIL_MS = 2200;
 
 export interface VideoSubject {
-  feature: string;
   rule: string;
   title: string;
   caption: string;
 }
 
-type Step = (text: string, action?: () => Promise<unknown>) => Promise<void>;
+export type Step = (text: string, action?: () => Promise<unknown>) => Promise<void>;
 
 interface Caption {
   text: string;
@@ -121,7 +120,8 @@ export async function video(
   subject: VideoSubject,
   play: (step: Step) => Promise<void>,
 ): Promise<void> {
-  const { feature, rule, title, caption } = subject;
+  const { rule, title, caption } = subject;
+  const feature = `rule-${rule.split('.')[0] ?? rule}`;
   const name = `${rule}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const captions: Caption[] = [];
   const step: Step = async (text, action) => {

@@ -144,12 +144,10 @@ export async function recordFrames(
     await action();
     await page.waitForTimeout(tailMs);
     end = Date.now() / 1000;
-  } catch (error) {
-    fs.rmSync(dir, REMOVE);
-    throw error;
   } finally {
     await cdp.send('Page.stopScreencast').catch(() => undefined);
     await cdp.detach().catch(() => undefined);
+    if (end === 0) fs.rmSync(dir, REMOVE);
   }
   const first = frames[0];
   if (!first || frames.length < 2) {

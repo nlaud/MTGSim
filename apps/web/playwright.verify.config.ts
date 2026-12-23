@@ -38,7 +38,7 @@ export default defineConfig<{ serverOptions: ServerOptions }>({
   testDir: REAL_CARDS ? './verify/real' : './verify',
   testMatch: VIDEOS ? '**/*.video.ts' : '**/*.spec.ts',
   testIgnore: REAL_CARDS ? [] : ['real/**'],
-  fullyParallel: false,
+  fullyParallel: VIDEOS,
   workers: defaultWorkers(),
   retries: 0,
   reporter: 'list',
