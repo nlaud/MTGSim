@@ -1,0 +1,998 @@
+[
+  {
+    "rule": "701.2",
+    "title": "Activate",
+    "caption": "Click a permanent to pay for its ability and put it on the stack.",
+    "path": "pr-50/videos/rule-701/701.2-activate.avif"
+  },
+  {
+    "rule": "701.3",
+    "title": "Attach",
+    "caption": "The Equipment leaves one creature and is attached to another.",
+    "path": "pr-50/videos/rule-701/701.3-attach.avif"
+  },
+  {
+    "rule": "701.4",
+    "title": "Behold",
+    "caption": "Choose a Wyrm on the table, or reveal one from the hand.",
+    "path": "pr-50/videos/rule-701/701.4-behold.avif"
+  },
+  {
+    "rule": "701.5",
+    "title": "Cast",
+    "caption": "Click a card, choose its target and pay its cost.",
+    "path": "pr-50/videos/rule-701/701.5-cast.avif"
+  },
+  {
+    "rule": "701.6",
+    "title": "Counter",
+    "caption": "The countered spell goes to the graveyard and does nothing.",
+    "path": "pr-50/videos/rule-701/701.6-counter.avif"
+  },
+  {
+    "rule": "701.7",
+    "title": "Create",
+    "caption": "A spell creates a creature token.",
+    "path": "pr-50/videos/rule-701/701.7-create.avif"
+  },
+  {
+    "rule": "701.8",
+    "title": "Destroy",
+    "caption": "The destroyed creature goes to the graveyard.",
+    "path": "pr-50/videos/rule-701/701.8-destroy.avif"
+  },
+  {
+    "rule": "701.9",
+    "title": "Discard",
+    "caption": "The player picks the card to discard from the hand.",
+    "path": "pr-50/videos/rule-701/701.9-discard.avif"
+  },
+  {
+    "rule": "701.10",
+    "title": "Double",
+    "caption": "The power and toughness of a creature are doubled.",
+    "path": "pr-50/videos/rule-701/701.10-double.avif"
+  },
+  {
+    "rule": "701.11",
+    "title": "Triple",
+    "caption": "The power and toughness of a creature are tripled.",
+    "path": "pr-50/videos/rule-701/701.11-triple.avif"
+  },
+  {
+    "rule": "701.12",
+    "title": "Exchange",
+    "caption": "Two creatures swap their controllers.",
+    "path": "pr-50/videos/rule-701/701.12-exchange.avif"
+  },
+  {
+    "rule": "701.13",
+    "title": "Exile",
+    "caption": "The exiled card lies in the exile pile, which opens with a click.",
+    "path": "pr-50/videos/rule-701/701.13-exile.avif"
+  },
+  {
+    "rule": "701.14",
+    "title": "Fight",
+    "caption": "Each creature deals damage equal to its power to the other.",
+    "path": "pr-50/videos/rule-701/701.14-fight.avif"
+  },
+  {
+    "rule": "701.15",
+    "title": "Goad",
+    "caption": "The goaded creature attacks each combat if able.",
+    "path": "pr-50/videos/rule-701/701.15-goad.avif"
+  },
+  {
+    "rule": "701.16",
+    "title": "Investigate",
+    "caption": "It makes a Clue, which is sacrificed for {2} to draw a card.",
+    "path": "pr-50/videos/rule-701/701.16-investigate.avif"
+  },
+  {
+    "rule": "701.17",
+    "title": "Mill",
+    "caption": "Cards go from the top of the library to the graveyard.",
+    "path": "pr-50/videos/rule-701/701.17-mill.avif"
+  },
+  {
+    "rule": "701.18",
+    "title": "Play",
+    "caption": "A land is played from the hand without the stack.",
+    "path": "pr-50/videos/rule-701/701.18-play.avif"
+  },
+  {
+    "rule": "701.19",
+    "title": "Regenerate",
+    "caption": "The shield saves the creature from being destroyed once.",
+    "path": "pr-50/videos/rule-701/701.19-regenerate.avif"
+  },
+  {
+    "rule": "701.20",
+    "title": "Reveal",
+    "caption": "Every player sees the revealed cards.",
+    "path": "pr-50/videos/rule-701/701.20-reveal.avif"
+  },
+  {
+    "rule": "701.21",
+    "title": "Sacrifice",
+    "caption": "The player picks the creature on the table.",
+    "path": "pr-50/videos/rule-701/701.21-sacrifice.avif"
+  },
+  {
+    "rule": "701.22",
+    "title": "Scry",
+    "caption": "Look at the top cards and put some on the bottom.",
+    "path": "pr-50/videos/rule-701/701.22-scry.avif"
+  },
+  {
+    "rule": "701.23",
+    "title": "Search",
+    "caption": "The library opens, and the player picks the cards.",
+    "path": "pr-50/videos/rule-701/701.23-search.avif"
+  },
+  {
+    "rule": "701.24",
+    "title": "Shuffle",
+    "caption": "The library is put in a random order.",
+    "path": "pr-50/videos/rule-701/701.24-shuffle.avif"
+  },
+  {
+    "rule": "701.25",
+    "title": "Surveil",
+    "caption": "Look at the top cards and put some into the graveyard.",
+    "path": "pr-50/videos/rule-701/701.25-surveil.avif"
+  },
+  {
+    "rule": "701.26",
+    "title": "Tap and untap",
+    "caption": "One spell taps a creature, and another card untaps it.",
+    "path": "pr-50/videos/rule-701/701.26-tap-and-untap.avif"
+  },
+  {
+    "rule": "701.27",
+    "title": "Transform",
+    "caption": "A double-faced permanent turns to its other face and back.",
+    "path": "pr-50/videos/rule-701/701.27-transform.avif"
+  },
+  {
+    "rule": "701.28",
+    "title": "Convert",
+    "caption": "A spell turns a double-faced permanent to its other face.",
+    "path": "pr-50/videos/rule-701/701.28-convert.avif"
+  },
+  {
+    "rule": "701.29",
+    "title": "Fateseal",
+    "caption": "Look at the top cards of an opponent's library and put some on the bottom.",
+    "path": "pr-50/videos/rule-701/701.29-fateseal.avif"
+  },
+  {
+    "rule": "701.30",
+    "title": "Clash",
+    "caption": "Both players reveal their top card, and the higher mana value wins.",
+    "path": "pr-50/videos/rule-701/701.30-clash.avif"
+  },
+  {
+    "rule": "701.34",
+    "title": "Proliferate",
+    "caption": "Pick permanents and players with counters: each gets one more.",
+    "path": "pr-50/videos/rule-701/701.34-proliferate.avif"
+  },
+  {
+    "rule": "701.35",
+    "title": "Detain",
+    "caption": "The detained creature cannot attack or block until your next turn.",
+    "path": "pr-50/videos/rule-701/701.35-detain.avif"
+  },
+  {
+    "rule": "701.36",
+    "title": "Populate",
+    "caption": "Pick a creature token: a copy of it enters.",
+    "path": "pr-50/videos/rule-701/701.36-populate.avif"
+  },
+  {
+    "rule": "701.37",
+    "title": "Monstrosity",
+    "caption": "The creature gets its counters once and becomes monstrous.",
+    "path": "pr-50/videos/rule-701/701.37-monstrosity.avif"
+  },
+  {
+    "rule": "701.38",
+    "title": "Vote",
+    "caption": "Each player votes in turn, and all votes show.",
+    "path": "pr-50/videos/rule-701/701.38-vote.avif"
+  },
+  {
+    "rule": "701.39",
+    "title": "Bolster",
+    "caption": "The counters go on your creature with the least toughness.",
+    "path": "pr-50/videos/rule-701/701.39-bolster.avif"
+  },
+  {
+    "rule": "701.40",
+    "title": "Manifest",
+    "caption": "The top card of the library enters face down as a 2/2.",
+    "path": "pr-50/videos/rule-701/701.40-manifest.avif"
+  },
+  {
+    "rule": "701.41",
+    "title": "Support",
+    "caption": "Up to that many creatures get a +1/+1 counter each.",
+    "path": "pr-50/videos/rule-701/701.41-support.avif"
+  },
+  {
+    "rule": "701.42",
+    "title": "Meld",
+    "caption": "Two cards are exiled and come back as one permanent.",
+    "path": "pr-50/videos/rule-701/701.42-meld.avif"
+  },
+  {
+    "rule": "701.43",
+    "title": "Exert",
+    "caption": "Exert an attacker for a bonus: it does not untap in your next untap step.",
+    "path": "pr-50/videos/rule-701/701.43-exert.avif"
+  },
+  {
+    "rule": "701.44",
+    "title": "Explore",
+    "caption": "A revealed land goes to the hand. Another card gives a +1/+1 counter.",
+    "path": "pr-50/videos/rule-701/701.44-explore.avif"
+  },
+  {
+    "rule": "701.46",
+    "title": "Adapt",
+    "caption": "The counters come only when the creature has none.",
+    "path": "pr-50/videos/rule-701/701.46-adapt.avif"
+  },
+  {
+    "rule": "701.47",
+    "title": "Amass",
+    "caption": "The first time makes an Army. The next time makes it larger.",
+    "path": "pr-50/videos/rule-701/701.47-amass.avif"
+  },
+  {
+    "rule": "701.48",
+    "title": "Learn",
+    "caption": "Discard a card to draw a card, or take a Lesson from outside the game.",
+    "path": "pr-50/videos/rule-701/701.48-learn.avif"
+  },
+  {
+    "rule": "701.49",
+    "title": "Dungeon rooms",
+    "caption": "Where the way forks, the player clicks the next room on the card.",
+    "path": "pr-50/videos/rule-701/701.49-dungeon-rooms.avif"
+  },
+  {
+    "rule": "701.49",
+    "title": "Venture into the dungeon",
+    "caption": "Pick a dungeon, then move the marker one room each time.",
+    "path": "pr-50/videos/rule-701/701.49-venture-into-the-dungeon.avif"
+  },
+  {
+    "rule": "701.50",
+    "title": "Connive",
+    "caption": "Draw a card, then discard one. A nonland card gives a +1/+1 counter.",
+    "path": "pr-50/videos/rule-701/701.50-connive.avif"
+  },
+  {
+    "rule": "701.51",
+    "title": "Open an Attraction",
+    "caption": "The top card of the Attraction deck enters the battlefield.",
+    "path": "pr-50/videos/rule-701/701.51-open-an-attraction.avif"
+  },
+  {
+    "rule": "701.52",
+    "title": "Roll to visit your Attractions",
+    "caption": "Each Attraction with the rolled number lit is visited.",
+    "path": "pr-50/videos/rule-701/701.52-roll-to-visit-your-attractions.avif"
+  },
+  {
+    "rule": "701.53",
+    "title": "Incubate",
+    "caption": "It makes an Incubator with counters, which transforms for {2}.",
+    "path": "pr-50/videos/rule-701/701.53-incubate.avif"
+  },
+  {
+    "rule": "701.54",
+    "title": "The Ring tempts you",
+    "caption": "Pick a Ring-bearer. Each time, the Ring gets one more ability.",
+    "path": "pr-50/videos/rule-701/701.54-the-ring-tempts-you.avif"
+  },
+  {
+    "rule": "701.55",
+    "title": "Villainous choice",
+    "caption": "The opponent picks which of the two bad things happens.",
+    "path": "pr-50/videos/rule-701/701.55-villainous-choice.avif"
+  },
+  {
+    "rule": "701.56",
+    "title": "Time travel",
+    "caption": "Add or remove a time counter on each permanent that has one.",
+    "path": "pr-50/videos/rule-701/701.56-time-travel.avif"
+  },
+  {
+    "rule": "701.57",
+    "title": "Discover",
+    "caption": "Exile cards until a cheap nonland card: cast it free or keep it.",
+    "path": "pr-50/videos/rule-701/701.57-discover.avif"
+  },
+  {
+    "rule": "701.58",
+    "title": "Cloak",
+    "caption": "The top card enters face down as a 2/2 with ward {2}.",
+    "path": "pr-50/videos/rule-701/701.58-cloak.avif"
+  },
+  {
+    "rule": "701.59",
+    "title": "Collect evidence",
+    "caption": "Exile cards with a total mana value of 4 or more from the graveyard.",
+    "path": "pr-50/videos/rule-701/701.59-collect-evidence.avif"
+  },
+  {
+    "rule": "701.60",
+    "title": "Suspect",
+    "caption": "The suspected creature has menace and cannot block.",
+    "path": "pr-50/videos/rule-701/701.60-suspect.avif"
+  },
+  {
+    "rule": "701.61",
+    "title": "Forage",
+    "caption": "Exile three cards from the graveyard, or sacrifice a Food.",
+    "path": "pr-50/videos/rule-701/701.61-forage.avif"
+  },
+  {
+    "rule": "701.62",
+    "title": "Manifest dread",
+    "caption": "One of the top two cards enters face down, the other is milled.",
+    "path": "pr-50/videos/rule-701/701.62-manifest-dread.avif"
+  },
+  {
+    "rule": "701.63",
+    "title": "Endure",
+    "caption": "Put counters on the creature, or create a Spirit of that size.",
+    "path": "pr-50/videos/rule-701/701.63-endure.avif"
+  },
+  {
+    "rule": "701.64",
+    "title": "Harness",
+    "caption": "The permanent is harnessed for as long as it stays.",
+    "path": "pr-50/videos/rule-701/701.64-harness.avif"
+  },
+  {
+    "rule": "701.65",
+    "title": "Airbend",
+    "caption": "The creature is exiled, and its owner can cast it for {2}.",
+    "path": "pr-50/videos/rule-701/701.65-airbend.avif"
+  },
+  {
+    "rule": "701.66",
+    "title": "Earthbend",
+    "caption": "A land becomes a creature with haste and counters.",
+    "path": "pr-50/videos/rule-701/701.66-earthbend.avif"
+  },
+  {
+    "rule": "701.67",
+    "title": "Waterbend",
+    "caption": "Tap artifacts and creatures to pay the cost.",
+    "path": "pr-50/videos/rule-701/701.67-waterbend.avif"
+  },
+  {
+    "rule": "701.68",
+    "title": "Blight",
+    "caption": "Put -1/-1 counters on a creature you control.",
+    "path": "pr-50/videos/rule-701/701.68-blight.avif"
+  },
+  {
+    "rule": "701.69",
+    "title": "Heal",
+    "caption": "All damage on the creature is removed.",
+    "path": "pr-50/videos/rule-701/701.69-heal.avif"
+  },
+  {
+    "rule": "701.70",
+    "title": "Recruit",
+    "caption": "Draw, then discard: a nonland card brings a Soldier.",
+    "path": "pr-50/videos/rule-701/701.70-recruit.avif"
+  },
+  {
+    "rule": "701.71",
+    "title": "Empower Jace",
+    "caption": "The first time makes a Jace. The next time adds loyalty.",
+    "path": "pr-50/videos/rule-701/701.71-empower-jace.avif"
+  },
+  {
+    "rule": "701.72",
+    "title": "Assimilate",
+    "caption": "The creature comes to your side as a Borg.",
+    "path": "pr-50/videos/rule-701/701.72-assimilate.avif"
+  },
+  {
+    "rule": "702.2",
+    "title": "Deathtouch",
+    "caption": "A 1/1 with deathtouch destroys the 5/5 that blocks it.",
+    "path": "pr-50/videos/rule-702/702.2-deathtouch.avif"
+  },
+  {
+    "rule": "702.3",
+    "title": "Defender",
+    "caption": "A creature with defender cannot be declared as an attacker.",
+    "path": "pr-50/videos/rule-702/702.3-defender.avif"
+  },
+  {
+    "rule": "702.4",
+    "title": "Double strike",
+    "caption": "A 2/2 with double strike deals its damage two times.",
+    "path": "pr-50/videos/rule-702/702.4-double-strike.avif"
+  },
+  {
+    "rule": "702.5",
+    "title": "Enchant",
+    "caption": "An Aura says what it can enchant, and stays attached to it.",
+    "path": "pr-50/videos/rule-702/702.5-enchant.avif"
+  },
+  {
+    "rule": "702.6",
+    "title": "Equip",
+    "caption": "An Equipment moves to another creature with its equip ability.",
+    "path": "pr-50/videos/rule-702/702.6-equip.avif"
+  },
+  {
+    "rule": "702.7",
+    "title": "First strike",
+    "caption": "First strike damage comes first, so the blocker dies and deals none.",
+    "path": "pr-50/videos/rule-702/702.7-first-strike.avif"
+  },
+  {
+    "rule": "702.8",
+    "title": "Flash",
+    "caption": "A creature with flash is cast in the turn of the opponent.",
+    "path": "pr-50/videos/rule-702/702.8-flash.avif"
+  },
+  {
+    "rule": "702.9",
+    "title": "Flying",
+    "caption": "A creature with flying is blocked only by creatures with flying or reach.",
+    "path": "pr-50/videos/rule-702/702.9-flying.avif"
+  },
+  {
+    "rule": "702.10",
+    "title": "Haste",
+    "caption": "A creature with haste attacks in the turn it enters.",
+    "path": "pr-50/videos/rule-702/702.10-haste.avif"
+  },
+  {
+    "rule": "702.11",
+    "title": "Hexproof",
+    "caption": "An opponent cannot target a creature with hexproof.",
+    "path": "pr-50/videos/rule-702/702.11-hexproof.avif"
+  },
+  {
+    "rule": "702.12",
+    "title": "Indestructible",
+    "caption": "Lethal damage does not destroy a creature with indestructible.",
+    "path": "pr-50/videos/rule-702/702.12-indestructible.avif"
+  },
+  {
+    "rule": "702.13",
+    "title": "Intimidate",
+    "caption": "Only artifact creatures and creatures that share a color can block.",
+    "path": "pr-50/videos/rule-702/702.13-intimidate.avif"
+  },
+  {
+    "rule": "702.14",
+    "title": "Landwalk",
+    "caption": "Islandwalk: no blocks while the defender controls an Island.",
+    "path": "pr-50/videos/rule-702/702.14-landwalk.avif"
+  },
+  {
+    "rule": "702.15",
+    "title": "Lifelink",
+    "caption": "Damage of a creature with lifelink also gives that much life.",
+    "path": "pr-50/videos/rule-702/702.15-lifelink.avif"
+  },
+  {
+    "rule": "702.16",
+    "title": "Protection",
+    "caption": "Protection from a color stops spells of that color.",
+    "path": "pr-50/videos/rule-702/702.16-protection.avif"
+  },
+  {
+    "rule": "702.17",
+    "title": "Reach",
+    "caption": "A creature with reach can block a creature with flying.",
+    "path": "pr-50/videos/rule-702/702.17-reach.avif"
+  },
+  {
+    "rule": "702.18",
+    "title": "Shroud",
+    "caption": "Nobody can target a creature with shroud, not even its controller.",
+    "path": "pr-50/videos/rule-702/702.18-shroud.avif"
+  },
+  {
+    "rule": "702.19",
+    "title": "Trample",
+    "caption": "Damage beyond what kills the blocker goes to the player.",
+    "path": "pr-50/videos/rule-702/702.19-trample.avif"
+  },
+  {
+    "rule": "702.20",
+    "title": "Vigilance",
+    "caption": "Attacking does not tap a creature with vigilance.",
+    "path": "pr-50/videos/rule-702/702.20-vigilance.avif"
+  },
+  {
+    "rule": "702.21",
+    "title": "Ward",
+    "caption": "A spell of an opponent is countered unless the ward cost is paid.",
+    "path": "pr-50/videos/rule-702/702.21-ward.avif"
+  },
+  {
+    "rule": "702.22",
+    "title": "Banding",
+    "caption": "Creatures attack as a band, and the attacker splits the damage.",
+    "path": "pr-50/videos/rule-702/702.22-banding.avif"
+  },
+  {
+    "rule": "702.23",
+    "title": "Rampage",
+    "caption": "Rampage 2 gives +2/+2 for each blocker beyond the first.",
+    "path": "pr-50/videos/rule-702/702.23-rampage.avif"
+  },
+  {
+    "rule": "702.24",
+    "title": "Cumulative upkeep",
+    "caption": "The cost grows each upkeep. Without it the permanent is sacrificed.",
+    "path": "pr-50/videos/rule-702/702.24-cumulative-upkeep.avif"
+  },
+  {
+    "rule": "702.25",
+    "title": "Flanking",
+    "caption": "A blocker without flanking gets -1/-1.",
+    "path": "pr-50/videos/rule-702/702.25-flanking.avif"
+  },
+  {
+    "rule": "702.26",
+    "title": "Phasing",
+    "caption": "The permanent phases out in one turn and in again in the next.",
+    "path": "pr-50/videos/rule-702/702.26-phasing.avif"
+  },
+  {
+    "rule": "702.27",
+    "title": "Buyback",
+    "caption": "The extra cost returns the spell to the hand as it resolves.",
+    "path": "pr-50/videos/rule-702/702.27-buyback.avif"
+  },
+  {
+    "rule": "702.28",
+    "title": "Shadow",
+    "caption": "Only a creature with shadow can block a creature with shadow.",
+    "path": "pr-50/videos/rule-702/702.28-shadow.avif"
+  },
+  {
+    "rule": "702.29",
+    "title": "Cycling",
+    "caption": "Pay the cost and discard the card to draw a card.",
+    "path": "pr-50/videos/rule-702/702.29-cycling.avif"
+  },
+  {
+    "rule": "702.30",
+    "title": "Echo",
+    "caption": "In the next upkeep, pay the echo cost or sacrifice the permanent.",
+    "path": "pr-50/videos/rule-702/702.30-echo.avif"
+  },
+  {
+    "rule": "702.31",
+    "title": "Horsemanship",
+    "caption": "Only a creature with horsemanship can block it.",
+    "path": "pr-50/videos/rule-702/702.31-horsemanship.avif"
+  },
+  {
+    "rule": "702.32",
+    "title": "Fading",
+    "caption": "It loses a fade counter each upkeep, and is sacrificed without one.",
+    "path": "pr-50/videos/rule-702/702.32-fading.avif"
+  },
+  {
+    "rule": "702.33",
+    "title": "Kicker",
+    "caption": "Optional extra costs, each with its own effect.",
+    "path": "pr-50/videos/rule-702/702.33-kicker.avif"
+  },
+  {
+    "rule": "702.33",
+    "title": "Multikicker",
+    "caption": "Multikicker is paid any number of times.",
+    "path": "pr-50/videos/rule-702/702.33-multikicker.avif"
+  },
+  {
+    "rule": "702.34",
+    "title": "Flashback",
+    "caption": "Cast the card from the graveyard for its flashback cost.",
+    "path": "pr-50/videos/rule-702/702.34-flashback.avif"
+  },
+  {
+    "rule": "702.35",
+    "title": "Madness",
+    "caption": "A discarded card is cast for its madness cost.",
+    "path": "pr-50/videos/rule-702/702.35-madness.avif"
+  },
+  {
+    "rule": "702.36",
+    "title": "Fear",
+    "caption": "Only artifact creatures and black creatures can block it.",
+    "path": "pr-50/videos/rule-702/702.36-fear.avif"
+  },
+  {
+    "rule": "702.37",
+    "title": "Morph",
+    "caption": "Cast the card face down as a 2/2, and turn it up later.",
+    "path": "pr-50/videos/rule-702/702.37-morph.avif"
+  },
+  {
+    "rule": "702.38",
+    "title": "Amplify",
+    "caption": "Reveal cards that share a creature type for +1/+1 counters.",
+    "path": "pr-50/videos/rule-702/702.38-amplify.avif"
+  },
+  {
+    "rule": "702.39",
+    "title": "Provoke",
+    "caption": "The attacker untaps a creature and makes it block.",
+    "path": "pr-50/videos/rule-702/702.39-provoke.avif"
+  },
+  {
+    "rule": "702.40",
+    "title": "Storm",
+    "caption": "The spell is copied for each spell cast before it this turn.",
+    "path": "pr-50/videos/rule-702/702.40-storm.avif"
+  },
+  {
+    "rule": "702.41",
+    "title": "Affinity",
+    "caption": "It costs {1} less for each artifact you control.",
+    "path": "pr-50/videos/rule-702/702.41-affinity.avif"
+  },
+  {
+    "rule": "702.42",
+    "title": "Entwine",
+    "caption": "Pay the entwine cost to choose every mode.",
+    "path": "pr-50/videos/rule-702/702.42-entwine.avif"
+  },
+  {
+    "rule": "702.43",
+    "title": "Modular",
+    "caption": "When it dies, its +1/+1 counters move to an artifact creature.",
+    "path": "pr-50/videos/rule-702/702.43-modular.avif"
+  },
+  {
+    "rule": "702.44",
+    "title": "Sunburst",
+    "caption": "It enters with a counter for each color of mana spent.",
+    "path": "pr-50/videos/rule-702/702.44-sunburst.avif"
+  },
+  {
+    "rule": "702.45",
+    "title": "Bushido",
+    "caption": "Bushido 2 gives +2/+2 when the creature blocks or is blocked.",
+    "path": "pr-50/videos/rule-702/702.45-bushido.avif"
+  },
+  {
+    "rule": "702.46",
+    "title": "Soulshift",
+    "caption": "When it dies, a Spirit card returns from the graveyard to the hand.",
+    "path": "pr-50/videos/rule-702/702.46-soulshift.avif"
+  },
+  {
+    "rule": "702.47",
+    "title": "Splice",
+    "caption": "The text of a card in hand is added to an Arcane spell.",
+    "path": "pr-50/videos/rule-702/702.47-splice.avif"
+  },
+  {
+    "rule": "702.48",
+    "title": "Offering",
+    "caption": "Sacrifice a Spirit to pay a part of the cost.",
+    "path": "pr-50/videos/rule-702/702.48-offering.avif"
+  },
+  {
+    "rule": "702.49",
+    "title": "Ninjutsu",
+    "caption": "Swap an unblocked attacker for a Ninja of the hand.",
+    "path": "pr-50/videos/rule-702/702.49-ninjutsu.avif"
+  },
+  {
+    "rule": "702.50",
+    "title": "Epic",
+    "caption": "No more spells, but a copy of this one in each upkeep.",
+    "path": "pr-50/videos/rule-702/702.50-epic.avif"
+  },
+  {
+    "rule": "702.51",
+    "title": "Convoke",
+    "caption": "Tap creatures to pay for the spell.",
+    "path": "pr-50/videos/rule-702/702.51-convoke.avif"
+  },
+  {
+    "rule": "702.52",
+    "title": "Dredge",
+    "caption": "Mill cards instead of a draw to return the card to the hand.",
+    "path": "pr-50/videos/rule-702/702.52-dredge.avif"
+  },
+  {
+    "rule": "702.53",
+    "title": "Transmute",
+    "caption": "Discard the card to find one with the same mana value.",
+    "path": "pr-50/videos/rule-702/702.53-transmute.avif"
+  },
+  {
+    "rule": "702.54",
+    "title": "Bloodthirst",
+    "caption": "It enters with counters when an opponent was dealt damage this turn.",
+    "path": "pr-50/videos/rule-702/702.54-bloodthirst.avif"
+  },
+  {
+    "rule": "702.55",
+    "title": "Haunt",
+    "caption": "The dead card haunts a creature, and works again when that dies.",
+    "path": "pr-50/videos/rule-702/702.55-haunt.avif"
+  },
+  {
+    "rule": "702.56",
+    "title": "Replicate",
+    "caption": "Pay the replicate cost again and again for copies.",
+    "path": "pr-50/videos/rule-702/702.56-replicate.avif"
+  },
+  {
+    "rule": "702.57",
+    "title": "Forecast",
+    "caption": "Reveal the card in your upkeep to use its ability.",
+    "path": "pr-50/videos/rule-702/702.57-forecast.avif"
+  },
+  {
+    "rule": "702.58",
+    "title": "Graft",
+    "caption": "It gives one of its counters to a creature that enters.",
+    "path": "pr-50/videos/rule-702/702.58-graft.avif"
+  },
+  {
+    "rule": "702.59",
+    "title": "Recover",
+    "caption": "When a creature dies, pay to return the card from the graveyard.",
+    "path": "pr-50/videos/rule-702/702.59-recover.avif"
+  },
+  {
+    "rule": "702.60",
+    "title": "Ripple",
+    "caption": "Reveal the top four cards and cast those with the same name.",
+    "path": "pr-50/videos/rule-702/702.60-ripple.avif"
+  },
+  {
+    "rule": "702.61",
+    "title": "Split second",
+    "caption": "No spells or abilities can answer it.",
+    "path": "pr-50/videos/rule-702/702.61-split-second.avif"
+  },
+  {
+    "rule": "702.62",
+    "title": "Suspend",
+    "caption": "Pay less, wait for the time counters, and cast it for free.",
+    "path": "pr-50/videos/rule-702/702.62-suspend.avif"
+  },
+  {
+    "rule": "702.63",
+    "title": "Vanishing",
+    "caption": "It loses a time counter each upkeep, and dies with the last one.",
+    "path": "pr-50/videos/rule-702/702.63-vanishing.avif"
+  },
+  {
+    "rule": "702.64",
+    "title": "Absorb",
+    "caption": "Absorb 2 prevents 2 of the damage from each source.",
+    "path": "pr-50/videos/rule-702/702.64-absorb.avif"
+  },
+  {
+    "rule": "702.65",
+    "title": "Aura swap",
+    "caption": "Swap the Aura for another one of the hand.",
+    "path": "pr-50/videos/rule-702/702.65-aura-swap.avif"
+  },
+  {
+    "rule": "702.66",
+    "title": "Delve",
+    "caption": "Exile cards of the graveyard to pay for the spell.",
+    "path": "pr-50/videos/rule-702/702.66-delve.avif"
+  },
+  {
+    "rule": "702.67",
+    "title": "Fortify",
+    "caption": "A Fortification is attached to a land.",
+    "path": "pr-50/videos/rule-702/702.67-fortify.avif"
+  },
+  {
+    "rule": "702.68",
+    "title": "Frenzy",
+    "caption": "Frenzy 2 gives +2/+0 when the creature is not blocked.",
+    "path": "pr-50/videos/rule-702/702.68-frenzy.avif"
+  },
+  {
+    "rule": "702.69",
+    "title": "Gravestorm",
+    "caption": "The spell is copied for each permanent that died this turn.",
+    "path": "pr-50/videos/rule-702/702.69-gravestorm.avif"
+  },
+  {
+    "rule": "702.70",
+    "title": "Poisonous",
+    "caption": "Combat damage to a player also gives poison counters.",
+    "path": "pr-50/videos/rule-702/702.70-poisonous.avif"
+  },
+  {
+    "rule": "702.71",
+    "title": "Transfigure",
+    "caption": "Sacrifice it to find a creature with the same mana value.",
+    "path": "pr-50/videos/rule-702/702.71-transfigure.avif"
+  },
+  {
+    "rule": "702.72",
+    "title": "Champion",
+    "caption": "Exile another creature, which returns when this one leaves.",
+    "path": "pr-50/videos/rule-702/702.72-champion.avif"
+  },
+  {
+    "rule": "702.73",
+    "title": "Changeling",
+    "caption": "It is every creature type, so it counts for each of them.",
+    "path": "pr-50/videos/rule-702/702.73-changeling.avif"
+  },
+  {
+    "rule": "702.74",
+    "title": "Evoke",
+    "caption": "Cast it for less, and sacrifice it as it enters.",
+    "path": "pr-50/videos/rule-702/702.74-evoke.avif"
+  },
+  {
+    "rule": "702.75",
+    "title": "Hideaway",
+    "caption": "Hide one of the top four cards, and play it later for free.",
+    "path": "pr-50/videos/rule-702/702.75-hideaway.avif"
+  },
+  {
+    "rule": "702.76",
+    "title": "Prowl",
+    "caption": "It costs less after a Rogue dealt combat damage to a player.",
+    "path": "pr-50/videos/rule-702/702.76-prowl.avif"
+  },
+  {
+    "rule": "702.77",
+    "title": "Reinforce",
+    "caption": "Discard the card to put +1/+1 counters on a creature.",
+    "path": "pr-50/videos/rule-702/702.77-reinforce.avif"
+  },
+  {
+    "rule": "702.78",
+    "title": "Conspire",
+    "caption": "Tap two creatures that share a color with the spell to copy it.",
+    "path": "pr-50/videos/rule-702/702.78-conspire.avif"
+  },
+  {
+    "rule": "702.79",
+    "title": "Persist",
+    "caption": "It returns with a -1/-1 counter when it dies without one.",
+    "path": "pr-50/videos/rule-702/702.79-persist.avif"
+  },
+  {
+    "rule": "702.80",
+    "title": "Wither",
+    "caption": "Damage to a creature is dealt as -1/-1 counters.",
+    "path": "pr-50/videos/rule-702/702.80-wither.avif"
+  },
+  {
+    "rule": "702.81",
+    "title": "Retrace",
+    "caption": "Cast the card from the graveyard by discarding a land too.",
+    "path": "pr-50/videos/rule-702/702.81-retrace.avif"
+  },
+  {
+    "rule": "702.82",
+    "title": "Devour",
+    "caption": "Sacrifice creatures as it enters for +1/+1 counters.",
+    "path": "pr-50/videos/rule-702/702.82-devour.avif"
+  },
+  {
+    "rule": "702.83",
+    "title": "Exalted",
+    "caption": "A creature that attacks alone gets +1/+1 for each exalted.",
+    "path": "pr-50/videos/rule-702/702.83-exalted.avif"
+  },
+  {
+    "rule": "702.84",
+    "title": "Unearth",
+    "caption": "It returns from the graveyard for one turn.",
+    "path": "pr-50/videos/rule-702/702.84-unearth.avif"
+  },
+  {
+    "rule": "702.85",
+    "title": "Cascade",
+    "caption": "Reveal cards until a cheaper one, and cast it for free.",
+    "path": "pr-50/videos/rule-702/702.85-cascade.avif"
+  },
+  {
+    "rule": "702.86",
+    "title": "Annihilator",
+    "caption": "The defending player sacrifices permanents when it attacks.",
+    "path": "pr-50/videos/rule-702/702.86-annihilator.avif"
+  },
+  {
+    "rule": "702.87",
+    "title": "Level up",
+    "caption": "Pay for level counters, which change its size and abilities.",
+    "path": "pr-50/videos/rule-702/702.87-level-up.avif"
+  },
+  {
+    "rule": "702.88",
+    "title": "Rebound",
+    "caption": "The spell is cast again in the next upkeep.",
+    "path": "pr-50/videos/rule-702/702.88-rebound.avif"
+  },
+  {
+    "rule": "702.89",
+    "title": "Umbra armor",
+    "caption": "The Aura is destroyed instead of the creature.",
+    "path": "pr-50/videos/rule-702/702.89-umbra-armor.avif"
+  },
+  {
+    "rule": "702.90",
+    "title": "Infect",
+    "caption": "Damage to a player is dealt as poison counters.",
+    "path": "pr-50/videos/rule-702/702.90-infect.avif"
+  },
+  {
+    "rule": "702.91",
+    "title": "Battle cry",
+    "caption": "Each other attacking creature gets +1/+0.",
+    "path": "pr-50/videos/rule-702/702.91-battle-cry.avif"
+  },
+  {
+    "rule": "702.92",
+    "title": "Living weapon",
+    "caption": "The Equipment enters with a Germ that carries it.",
+    "path": "pr-50/videos/rule-702/702.92-living-weapon.avif"
+  },
+  {
+    "rule": "702.93",
+    "title": "Undying",
+    "caption": "It returns with a +1/+1 counter when it dies without one.",
+    "path": "pr-50/videos/rule-702/702.93-undying.avif"
+  },
+  {
+    "rule": "702.94",
+    "title": "Miracle",
+    "caption": "Reveal it as the first card of the turn, and cast it for less.",
+    "path": "pr-50/videos/rule-702/702.94-miracle.avif"
+  },
+  {
+    "rule": "702.95",
+    "title": "Soulbond",
+    "caption": "Two creatures are paired, and both get the bonus.",
+    "path": "pr-50/videos/rule-702/702.95-soulbond.avif"
+  },
+  {
+    "rule": "702.96",
+    "title": "Overload",
+    "caption": "For the overload cost it changes each creature, not one target.",
+    "path": "pr-50/videos/rule-702/702.96-overload.avif"
+  },
+  {
+    "rule": "702.97",
+    "title": "Scavenge",
+    "caption": "Exile the card to give its power as +1/+1 counters.",
+    "path": "pr-50/videos/rule-702/702.97-scavenge.avif"
+  },
+  {
+    "rule": "702.98",
+    "title": "Unleash",
+    "caption": "It enters bigger, but then it cannot block.",
+    "path": "pr-50/videos/rule-702/702.98-unleash.avif"
+  }
+]
