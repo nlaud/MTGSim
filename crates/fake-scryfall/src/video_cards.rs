@@ -150,5 +150,13 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             "{0}: ~ gains flying until end of turn.",
             serde_json::json!({ "power": "2", "toughness": "2" }),
         ),
+        card(
+            918,
+            "Synthetic Voidling",
+            "{B}",
+            "Creature - Synthetic Eldrazi",
+            "Devoid",
+            serde_json::json!({ "color_identity": ["B"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
     ]
 }

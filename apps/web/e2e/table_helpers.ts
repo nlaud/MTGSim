@@ -40,6 +40,7 @@ export const CARD = {
   discard: 915,
   shuffler: 916,
   charmed: 917,
+  voidling: 918,
   dawn: 37,
   sage: 27,
   raider: 32,
