@@ -1,5 +1,6 @@
 use crate::ast::*;
 use crate::error::ParseError;
+use crate::grammar::activated_keywords::parse_activated_keyword;
 use crate::grammar::effect::pump::try_parse_next_keyword;
 use crate::grammar::keyword_ability::parse_keyword_abilities;
 use crate::grammar::stream::TokenStream;
@@ -40,7 +41,7 @@ pub fn try_parse_granted_ability(
         if let Some(Token::Number(n)) = stream.peek_token() {
             let n = *n as u32;
             stream.next();
-            return Ok(Some(crate::grammar::sentence::crew_ability(n)));
+            return Ok(Some(crate::grammar::sentence::crew_ability(n, Vec::new())));
         }
         stream.restore(cp);
     }
@@ -58,6 +59,8 @@ pub fn parse_grants(
             }));
         } else if let Some(kw) = try_parse_next_keyword(stream) {
             grants.push(ContinuousModificationAst::AddKeyword(kw));
+        } else if let Some(ability) = parse_activated_keyword(stream) {
+            grants.push(ContinuousModificationAst::AddAbility(Box::new(ability)));
         } else if let Some(ability) = try_parse_granted_ability(stream)? {
             grants.push(ContinuousModificationAst::AddAbility(Box::new(ability)));
         } else {
@@ -80,6 +83,7 @@ pub fn parse_grants(
 pub(crate) fn has_grant_ahead(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     let found = parse_keyword_abilities(stream).is_some()
+        || parse_activated_keyword(stream).is_some()
         || try_parse_next_keyword(stream).is_some()
         || stream.peek_token() == Some(&Token::Symbol('"'))
         || stream.peek_word() == Some("crew");

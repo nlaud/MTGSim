@@ -298,6 +298,13 @@ impl Game {
                             states.push(o.snapshot.state.clone());
                         }
                     }
+                    Affected::Ref(ObjRef::Granter) => {
+                        states.extend(
+                            context
+                                .granter
+                                .and_then(|granter| self.last_known_card_state(granter.group)),
+                        );
+                    }
                     other => {
                         let named: Vec<TargetChoice> = match other {
                             Affected::Ref(ObjRef::Target(i)) => {
@@ -392,6 +399,13 @@ impl Game {
                     ..
                 }
             ),
+            only_playable: matches!(
+                eff,
+                Effect::CastCopy {
+                    cards: Affected::Ref(ObjRef::Granter),
+                    ..
+                }
+            ),
             ..CastCopyState::default()
         }));
         self.ask_next_cast_copy(context, controller);
@@ -414,6 +428,7 @@ impl Game {
                 && !(is_land && self.may_play_a_land_now(controller)
                     || self.can_cast_free(controller, gid, state.max_mana_value))
             {
+                self.drop_card_copy(gid);
                 continue;
             }
             let Some(group) = self.find_pending_spell_group(controller, gid, false) else {

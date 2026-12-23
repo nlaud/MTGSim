@@ -52,8 +52,18 @@ pub enum EffectDuration {
     UntilYourNextTurn,
     WhileSourceOnBattlefield,
     UntilSourceLeaves,
+    WhileSourceExiled,
     UntilControlLost,
     Indefinite,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CrewPower {
+    pub more: i32,
+    pub uses_toughness: bool,
+    pub also_saddles: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -117,8 +127,11 @@ pub enum ContinuousModification {
     CantAttackAlone,
     CantAttackPlayer(crate::obj_ref::PlayerRef),
     GoadedBy(usize),
+    AttacksPlayerIfAble(usize),
     Detained,
     CantBlock,
+    CantCrew,
+    CrewsAs(CrewPower),
     CantBeBlocked,
     CantBeRegenerated,
     CantTransform,
@@ -302,6 +315,7 @@ pub enum ContinuousModification {
     CantBeCountered,
     CantBeCopied,
     CastableFromGraveyard,
+    CastableFromGraveyardFor(KeywordId),
     /// Rules: Counters can't be put on the object, of one kind or of every kind (rule 113.6i).
     CantHaveCounters(Option<crate::obj_ref::CounterKind>),
     CantGainLife(PlayerScope),
@@ -401,8 +415,11 @@ impl ContinuousModification {
             | Self::CantAttackAlone
             | Self::CantAttackPlayer(_)
             | Self::GoadedBy(_)
+            | Self::AttacksPlayerIfAble(_)
             | Self::Detained
             | Self::CantBlock
+            | Self::CantCrew
+            | Self::CrewsAs(_)
             | Self::CantBeBlocked
             | Self::CantBeRegenerated
             | Self::CantTransform
@@ -446,6 +463,7 @@ impl ContinuousModification {
             | Self::MayBlockCreaturesWith(_)
             | Self::AsThoughWithout { .. }
             | Self::CastableFromGraveyard
+            | Self::CastableFromGraveyardFor(_)
             | Self::CantBeCountered
             | Self::CantBeCopied
             | Self::CantHaveCounters(_)

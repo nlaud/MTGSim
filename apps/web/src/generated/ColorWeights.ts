@@ -4,11 +4,4 @@
  * How many mana symbols of each color the cards of a deck have in their costs.
  * A hybrid or Phyrexian symbol counts once for each color it can be paid with.
  */
-export type ColorWeights = {
-  white: number;
-  blue: number;
-  black: number;
-  red: number;
-  green: number;
-  colorless: number;
-};
+export type ColorWeights = { white: number, blue: number, black: number, red: number, green: number, colorless: number, };

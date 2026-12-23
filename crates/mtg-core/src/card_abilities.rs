@@ -1,7 +1,7 @@
 use crate::continuous::{ContinuousEffectRecord, EffectFilter, EffectId};
 use crate::game::Game;
 use crate::keyword_costs::mana_part;
-use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
@@ -10,9 +10,10 @@ use mtg_ir::card_face::CardFace;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Affected;
+use mtg_ir::filter::Filter;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
-use mtg_ir::obj_ref::ObjRef;
+use mtg_ir::obj_ref::{ObjProperty, ObjRef, Value};
 use mtg_ir::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +23,15 @@ use serde::{Deserialize, Serialize};
 pub struct KeywordCast {
     pub keyword: KeywordId,
     pub cost: Vec<Cost>,
+    #[serde(default)]
+    pub sacrifice: Option<Filter>,
+}
+
+pub(crate) fn exiled_as_it_leaves_the_stack(spell: &ObjectState) -> bool {
+    matches!(
+        spell.cast_for,
+        Some(KeywordId::Flashback | KeywordId::JumpStart | KeywordId::Aftermath)
+    )
 }
 
 impl KeywordCast {
@@ -57,6 +67,16 @@ impl Game {
                     .and_then(|def| def.face.mana_cost.clone())
             {
                 *cost = Cost::Mana(mana);
+            }
+            if let Cost::GenericMana(Value::Property {
+                of: ObjRef::Source,
+                prop: ObjProperty::ManaValue,
+            }) = cost
+            {
+                *cost = Cost::Mana(ManaCost {
+                    generic: self.graveyard_card_mana_value(group.id),
+                    ..ManaCost::default()
+                });
             }
         }
     }
@@ -140,7 +160,11 @@ impl Game {
                 })
                 .collect();
             if let Some(cost) = cost {
-                let cast = KeywordCast { keyword, cost };
+                let cast = KeywordCast {
+                    keyword,
+                    cost,
+                    sacrifice: None,
+                };
                 if !casts.contains(&cast) {
                     casts.push(cast);
                 }
@@ -163,10 +187,14 @@ impl Game {
         flashback
             .into_iter()
             .chain(self.retrace_cast(seat, card, face))
+            .chain(self.bestow_from_graveyard(card, face))
+            .chain(self.jump_start_cast(seat, card, face))
+            .chain(self.aftermath_cast(face))
+            .chain(self.escape_casts(seat, card, face))
             .collect()
     }
 
-    pub(crate) fn exile_flashback_spell(&self, event: &mut PendingEvent) {
+    pub(crate) fn exile_spell_cast_from_graveyard(&self, event: &mut PendingEvent) {
         if let PendingEvent::ZoneChange {
             object,
             from: ZoneId::Stack,
@@ -176,7 +204,7 @@ impl Game {
             && self
                 .stack
                 .find(*object)
-                .is_some_and(|spell| spell.state.cast_for == Some(KeywordId::Flashback))
+                .is_some_and(|spell| exiled_as_it_leaves_the_stack(&spell.state))
         {
             *to = ZoneId::Exile;
         }

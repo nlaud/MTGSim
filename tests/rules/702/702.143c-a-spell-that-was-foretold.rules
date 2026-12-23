@@ -1,0 +1,39 @@
+rule 702.143c
+title A foretold card is one that was exiled by foretelling, also when it is cast for another cost
+
+card "Test Hunt" {4}{W} Sorcery: You gain 5 life. If this spell was foretold, you gain 9 life.\nForetell {W}
+card "Test Kite" {4}{W} Creature - Bird 2/3: When ~ attacks, exile it. You may cast that card for as long as it stays exiled. It becomes foretold.\nWhen you cast this spell, if it was foretold, you gain 6 life.\nForetell {8}{W}
+card "Test Plains" Land - Plains
+card "Test Scout" {1} Artifact Creature - Scout 1/1
+
+test "a foretold spell knows it"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Hunt x1
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Hunt
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Hunt
+    and all pass
+    then seat 1 life is 34
+
+test "a spell cast from the hand was not foretold"
+    given seat 1 battlefield: Test Plains x5
+    and seat 1 hand: Test Hunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hunt
+    and all pass
+    then seat 1 life is 25
+
+test "a foretold card that is cast for its mana cost was foretold too"
+    given seat 1 battlefield: Test Kite x1, Test Plains x5
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Kite against seat 2
+    and all pass
+    and the game reaches turn 1 main2
+    and seat 1 casts Test Kite
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Kite x1
+    and seat 1 life is 26

@@ -229,7 +229,7 @@ pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Decision
 pub fn available_face_options(
     def: &CardDef,
     _seat: usize,
-    _from_graveyard: bool,
+    from_graveyard: bool,
     on_an_adventure: bool,
 ) -> Vec<FaceOption> {
     if on_an_adventure {
@@ -322,6 +322,10 @@ pub fn available_face_options(
                 });
             }
 
+            opts.retain(|opt| {
+                from_graveyard
+                    || !crate::keywords::aftermath::has_aftermath(&def.faces[opt.face_index])
+            });
             opts
         }
         CardLayout::ModalDfc if def.faces.len() >= 2 => def

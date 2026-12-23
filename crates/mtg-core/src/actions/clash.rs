@@ -27,6 +27,8 @@ impl Game {
                 self.pending_request = Some(DecisionRequest::ChoosePlayer {
                     seat: controller,
                     options: opponents,
+                    assists: false,
+                    cancellable: false,
                     source_name: asker.source_name,
                     text: asker.text,
                 });
@@ -57,7 +59,7 @@ impl Game {
             )
         };
         let asked = self.pending_resolution.as_ref().is_some_and(asks_a_player);
-        if !asked && self.enchant_chosen_player(choice) {
+        if !asked && (self.choose_tribute_opponent(choice) || self.enchant_chosen_player(choice)) {
             return Ok(());
         }
         let Some(mut res) = self.pending_resolution.take_if(|res| asks_a_player(res)) else {

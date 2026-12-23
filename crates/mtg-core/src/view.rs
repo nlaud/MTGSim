@@ -91,7 +91,11 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub is_copy: bool,
     #[serde(default)]
+    pub is_fused: bool,
+    #[serde(default)]
     pub cast_for: Option<mtg_ir::KeywordId>,
+    #[serde(default)]
+    pub foretold: bool,
     #[serde(default)]
     pub commander: Option<CommanderId>,
     /// For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
@@ -141,6 +145,7 @@ pub struct ObjectViewState {
     pub detained: bool,
     #[serde(default)]
     pub monstrous: bool,
+    pub renowned: bool,
     #[serde(default)]
     pub paired: Option<crate::object::Paired>,
     #[serde(default)]
@@ -154,6 +159,8 @@ pub struct ObjectViewState {
     pub harnessed: bool,
     #[serde(default)]
     pub haunted_by: Vec<GroupId>,
+    #[serde(default)]
+    pub encoded_by: Vec<GroupId>,
     #[serde(default)]
     pub regeneration_shields: u32,
 }
@@ -240,6 +247,7 @@ impl GroupView {
                 chosen_modes: g.state.chosen_modes.clone(),
                 optional_costs_paid: g.state.optional_costs_paid.clone(),
                 is_copy: g.state.is_copy,
+                is_fused: g.state.is_fused,
                 spliced: g
                     .state
                     .spliced
@@ -247,6 +255,7 @@ impl GroupView {
                     .map(|card| card.name.clone())
                     .collect(),
                 cast_for: g.state.cast_for,
+                foretold: g.state.foretold.is_some(),
                 commander: g.state.commander_id(),
                 unlocked: g.state.room.unlocked_bits(),
                 class_level: chars
@@ -279,6 +288,7 @@ impl GroupView {
                 goaded_by: chars.map(|c| c.goaded_by.clone()).unwrap_or_default(),
                 detained: chars.is_some_and(|c| c.detained),
                 monstrous: g.state.monstrous,
+                renowned: g.state.renowned,
                 paired: g.state.paired,
                 exerted_by: g.state.exerted_by.clone(),
                 ring_bearer: g.state.ring_bearer_for.is_some(),
@@ -286,6 +296,7 @@ impl GroupView {
                 unearthed: g.state.unearthed,
                 harnessed: g.state.harnessed,
                 haunted_by: g.state.haunted_by.clone(),
+                encoded_by: g.state.encoded_by.clone(),
                 regeneration_shields: g.state.regeneration_shields,
             },
         }

@@ -3854,6 +3854,11 @@ button.band-chip:focus-visible {
   color: var(--t-text);
 }
 
+.badge-renowned {
+  background: color-mix(in srgb, var(--t-accent) 28%, var(--t-surface));
+  color: var(--t-text);
+}
+
 .badge-exerted {
   background: color-mix(in srgb, var(--t-warn) 28%, var(--t-surface));
   color: var(--t-text);
@@ -3878,7 +3883,8 @@ button.band-chip:focus-visible {
 
 .badge-harnessed,
 .badge-unearthed,
-.badge-haunted {
+.badge-haunted,
+.badge-encoded {
   background: color-mix(in srgb, var(--t-accent) 24%, var(--t-surface));
   color: var(--t-text);
   border: 1px solid var(--t-accent);

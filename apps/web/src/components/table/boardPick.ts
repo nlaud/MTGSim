@@ -49,7 +49,13 @@ export type BoardPick =
   | { kind: 'behold'; candidates: GroupId[]; quality: string; orPay: string | null }
   | { kind: 'proliferate'; candidates: GroupId[]; players: number[] }
   | { kind: 'permanent'; candidates: GroupId[]; purpose: PermanentPickPurpose }
-  | { kind: 'player'; candidates: GroupId[]; seats: number[] }
+  | {
+      kind: 'player';
+      candidates: GroupId[];
+      seats: number[];
+      assists: boolean;
+      alone: number | null;
+    }
   | { kind: 'timeTravel'; candidates: GroupId[] }
   | { kind: 'exert'; candidates: GroupId[]; max: Map<GroupId, Qty> }
   | { kind: 'damageSource'; candidates: GroupId[] }
@@ -131,7 +137,15 @@ export function boardPickOf(
         candidates: request.options.flatMap(([id, inExile]) => (inExile ? [] : [id])),
       };
     case 'choosePlayer':
-      return { kind: 'player', candidates: [], seats: request.options };
+      return {
+        kind: 'player',
+        candidates: [],
+        seats: request.assists
+          ? request.options.filter((seat) => seat !== request.seat)
+          : request.options,
+        assists: request.assists,
+        alone: request.assists && request.options.includes(request.seat) ? request.seat : null,
+      };
     case 'chooseExert':
       return {
         kind: 'exert',
@@ -331,6 +345,10 @@ export function pickStatus(
       switch (pick.purpose.kind) {
         case 'populate':
           return 'Populate: click a creature token you control to copy';
+        case 'exploit':
+          return 'Exploit: click a creature you control to sacrifice, or decline';
+        case 'encode':
+          return `${sourceName || 'Cipher'}: click the creature to encode it on, or decline`;
         case 'bolster':
           return `Bolster ${pick.purpose.count.toString()}: click a creature with the least toughness`;
         case 'amass':
@@ -351,6 +369,8 @@ export function pickStatus(
           return 'Forage: click a Food you control to sacrifice';
         case 'offering':
           return 'Offering: click the permanent to sacrifice. Its mana cost lowers the cost of the spell';
+        case 'emerge':
+          return 'Emerge: click the permanent to sacrifice. Its mana value lowers the cost of the spell';
         case 'returnToHand':
           return pick.purpose.count === 1
             ? `${sourceName || 'The cost'}: click a permanent to return to its owner's hand`
@@ -363,7 +383,9 @@ export function pickStatus(
           return `Empower Jace ${pick.purpose.count.toString()}: click a Jace planeswalker token you control`;
       }
     case 'player':
-      return `Choose a player for ${sourceName || 'it'}: click a seat`;
+      return pick.assists
+        ? `Assist: click a player who may pay for ${sourceName || 'the spell'}`
+        : `Choose a player for ${sourceName || 'it'}: click a seat`;
     case 'timeTravel':
       return `Time travel: click a permanent to add a time counter, click it again to remove one (${formatQty(sum(picked).toString())} changing)`;
     case 'exert':

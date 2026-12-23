@@ -35,6 +35,7 @@ pub enum Filter {
     HasType(CardType),
     HasSupertype(SuperType),
     HasSubtype(String),
+    Named(String),
     SubtypeBatch(SubtypeBatchKind),
     Controller(TargetController),
     Owner(TargetController),
@@ -50,6 +51,7 @@ pub enum Filter {
     BandedWithSource,
     PairedWithSource,
     ConvokedSource,
+    CrewedSource,
     DealtDamageThisTurn,
     /// Has the color the source of this ability chose as it entered (rule 607.2d). It matches
     /// nothing when no color was chosen (rule 607.5a).
@@ -83,6 +85,7 @@ pub enum Filter {
     Transformed,
     RingBearer,
     Suspected,
+    Renowned,
     Harnessed,
     HasKeyword(crate::keyword::KeywordId),
     HasAdventure,
@@ -188,6 +191,7 @@ impl Filter {
             | Self::BandedWithSource
             | Self::PairedWithSource
             | Self::ConvokedSource
+            | Self::CrewedSource
             | Self::ChosenColor
             | Self::ChosenName
             | Self::ChosenType
@@ -213,11 +217,13 @@ impl Filter {
             | Self::Transformed
             | Self::RingBearer
             | Self::Suspected
+            | Self::Renowned
             | Self::Harnessed
             | Self::HasKeyword(_)
             | Self::HasAdventure
             | Self::HasOmen
             | Self::HasPrepareSpell
+            | Self::Named(_)
             | Self::ActivatedThisTurn => None,
             Self::SpellCast(_) => Some(false),
             Self::HasType(t) => Some(card_types.contains(t)),

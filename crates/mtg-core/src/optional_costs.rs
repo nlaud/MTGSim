@@ -92,6 +92,7 @@ impl PendingCast {
             &alternative
                 .chain(optional)
                 .chain(spliced)
+                .chain(self.escalated.iter().cloned())
                 .collect::<Vec<_>>(),
         )
     }
@@ -127,18 +128,24 @@ fn printed_options(face: &CardFace) -> Vec<(KeywordId, Vec<Cost>)> {
         .collect()
 }
 
-fn asks_for_overload(condition: &Condition) -> bool {
+fn sets_the_targets(keyword: KeywordId) -> bool {
+    matches!(keyword, KeywordId::Overload | KeywordId::Awaken)
+}
+
+fn asks_for_the_cost(condition: &Condition) -> bool {
     match condition {
-        Condition::WasCastFor(keyword) => *keyword == KeywordId::Overload,
-        Condition::Not(inner) => asks_for_overload(inner),
+        Condition::WasCastFor(keyword) => sets_the_targets(*keyword),
+        Condition::Not(inner) => asks_for_the_cost(inner),
         _ => false,
     }
 }
 
 fn paid_for(condition: &Condition, paid: &[PaidCost], cast_for: Option<KeywordId>) -> Option<bool> {
     match condition {
-        Condition::WasCastFor(KeywordId::Overload) => Some(cast_for == Some(KeywordId::Overload)),
-        Condition::Not(inner) if asks_for_overload(inner) => {
+        Condition::WasCastFor(keyword) if sets_the_targets(*keyword) => {
+            Some(cast_for == Some(*keyword))
+        }
+        Condition::Not(inner) if asks_for_the_cost(inner) => {
             paid_for(inner, paid, cast_for).map(|paid| !paid)
         }
         Condition::WasKicked { with, times } => Some(times_kicked(paid, with.as_deref()) >= *times),
@@ -157,7 +164,7 @@ pub(crate) fn effects_as_cast(
             Effect::Conditional {
                 condition,
                 effects: inner,
-            } if asks_for_overload(condition) || !effect.targets_for_modes(&[]).is_empty() => {
+            } if asks_for_the_cost(condition) || !effect.targets_for_modes(&[]).is_empty() => {
                 match paid_for(condition, paid, cast_for) {
                     Some(true) => inner.clone(),
                     Some(false) => Vec::new(),
@@ -187,7 +194,7 @@ pub(crate) fn effects_as_cast(
 fn asks_how_it_was_cast(face: &CardFace) -> bool {
     face.abilities.iter().any(|ability| {
         matches!(ability, Ability::KeywordWith(ability)
-            if is_kicker(ability.kind) || ability.kind == KeywordId::Overload)
+            if is_kicker(ability.kind) || sets_the_targets(ability.kind))
     })
 }
 
@@ -254,7 +261,7 @@ impl Game {
     }
 
     pub(crate) fn optional_mana(&self, pending: &PendingCast) -> ManaCost {
-        let mut mana = ManaCost::default();
+        let mut mana = mana_part(&pending.escalated);
         for paid in pending.optional.iter().flatten() {
             let once = self.keyword_mana(pending.seat, paid.keyword, mana_part(&paid.cost));
             for _ in 0..paid.times {

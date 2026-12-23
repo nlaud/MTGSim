@@ -64,8 +64,15 @@ const MOST_ASKING_TOKENS: usize = 100;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnterAsk {
     Amplify(Value),
-    Devour { filter: Filter, count: Value },
+    Devour {
+        filter: Filter,
+        count: Value,
+    },
     Unleash,
+    Tribute {
+        count: Value,
+        opponent: Option<usize>,
+    },
     Riot,
 }
 
@@ -503,6 +510,7 @@ pub fn replacement_applies_to_event(
         (
             ReplacementKind::AsEntersChoose { .. }
             | ReplacementKind::Amplify { .. }
+            | ReplacementKind::Tribute { .. }
             | ReplacementKind::Devour { .. }
             | ReplacementKind::Sunburst,
             PendingEvent::EntersBattlefield { object, .. },
@@ -772,6 +780,7 @@ fn describe_replacement(kind: &ReplacementKind) -> String {
         ReplacementKind::EntersWithCounters { .. } => "Permanents enter with counters".into(),
         ReplacementKind::AsEntersChoose { .. } => "A choice as the permanent enters".into(),
         ReplacementKind::Amplify { .. }
+        | ReplacementKind::Tribute { .. }
         | ReplacementKind::Devour { .. }
         | ReplacementKind::Sunburst => "Permanents enter with counters".into(),
         ReplacementKind::EntersAsCopy { .. } => "The permanent enters as a copy".into(),
@@ -849,6 +858,12 @@ pub fn apply_replacement_to_event(
         }
         (ReplacementKind::Amplify { count }, PendingEvent::EntersBattlefield { asks, .. }) => {
             asks.push(EnterAsk::Amplify(count.clone()))
+        }
+        (ReplacementKind::Tribute { count }, PendingEvent::EntersBattlefield { asks, .. }) => {
+            asks.push(EnterAsk::Tribute {
+                count: count.clone(),
+                opponent: None,
+            });
         }
         (
             ReplacementKind::Devour { filter, count },
@@ -1238,7 +1253,7 @@ impl Game {
     }
 
     pub fn apply_and_execute_event(&mut self, mut event: PendingEvent) {
-        self.exile_flashback_spell(&mut event);
+        self.exile_spell_cast_from_graveyard(&mut event);
         if let PendingEvent::LifeGain { player, .. } = &event
             && self.player_cant_gain_life(*player)
         {
@@ -1985,6 +2000,8 @@ impl Game {
                 self.count_color_pairs(filter, controller, object)
             }
             Value::ExcessDamage
+            | Value::LifeLostThisWay
+            | Value::OpponentsAttackedThisCombat
             | Value::StickerStat(_)
             | Value::CreaturesBlocking { .. }
             | Value::LinkedExiled(_) => Qty::ZERO,
@@ -2232,6 +2249,7 @@ impl Game {
                 source_name: asker.source_name,
                 text: asker.text,
                 pays_life: true,
+                assists: None,
             });
             self.pending_enter_copy = Some(PendingEnterCopy {
                 event: ev,

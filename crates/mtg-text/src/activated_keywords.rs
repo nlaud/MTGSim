@@ -4,7 +4,7 @@ use mtg_ir::Qty;
 use mtg_ir::ability::ActivationRestriction;
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
-use mtg_ir::effect::{Affected, CombatEntry, DefenderSpec, Effect, LibraryCardDest};
+use mtg_ir::effect::{Affected, CombatEntry, DefenderSpec, Effect, LibraryCardDest, TokenOfSource};
 use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
@@ -39,6 +39,9 @@ pub(crate) fn activated_keyword_ability(
             }],
             sorcery_speed(),
         ),
+        KeywordId::Embalm => token_of_this_card(cost, TokenOfSource::Embalmed),
+        KeywordId::Eternalize => token_of_this_card(cost, TokenOfSource::Eternalized),
+        KeywordId::Encore => token_of_this_card(cost, TokenOfSource::Encored),
         KeywordId::Unearth => (cost, vec![Effect::UnearthSource], sorcery_speed()),
         KeywordId::LevelUp => (
             cost,
@@ -55,6 +58,15 @@ pub(crate) fn activated_keyword_ability(
                 Some(Filter::HasType(CardType::Creature)),
                 LibraryCardDest::Battlefield,
             )],
+            sorcery_speed(),
+        ),
+        KeywordId::Outlast => (
+            with(vec![Cost::Tap]),
+            vec![Effect::PutCounters {
+                target: Affected::Ref(ObjRef::Source),
+                counter: CounterKind::P1P1,
+                count: Value::Fixed(Qty::ONE),
+            }],
             sorcery_speed(),
         ),
         KeywordId::AuraSwap => (cost, vec![Effect::SwapWithAuraInHand], Vec::new()),
@@ -76,6 +88,18 @@ pub(crate) fn activated_keyword_ability(
         restrictions,
         keyword: Some(keyword),
     }
+}
+
+fn token_of_this_card(
+    mut costs: Vec<Cost>,
+    kind: TokenOfSource,
+) -> (Vec<Cost>, Vec<Effect>, Vec<ActivationRestriction>) {
+    costs.push(Cost::ExileSelfFromGraveyard);
+    (
+        costs,
+        vec![Effect::TokenOfSource(kind)],
+        vec![ActivationRestriction::SorcerySpeed],
+    )
 }
 
 fn a_target_creature() -> Affected {

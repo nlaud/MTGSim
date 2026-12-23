@@ -42,7 +42,7 @@ typesInPlay: boolean, supertypes: Array<SuperType>, subtypes: Array<string>, col
  * The object whose art the permanent shows when it is a copy of something (rule 707.2).
  * None for a permanent that shows its own art, and for a face-down one.
  */
-artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, optionalCostsPaid: Array<PaidCost>, spliced: Array<string>, isCopy: boolean, castFor: KeywordId | null, commander: CommanderId | null, 
+artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, optionalCostsPaid: Array<PaidCost>, spliced: Array<string>, isCopy: boolean, isFused: boolean, castFor: KeywordId | null, foretold: boolean, commander: CommanderId | null, 
 /**
  * For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
  * (rule 709.5c).
@@ -69,4 +69,4 @@ faceDownWard: boolean, flipped: boolean, doors: Array<DoorView>,
  * The components of a merged permanent below the topmost one, top first (rule 731.2).
  * Empty when the permanent is face down.
  */
-merged: Array<ObjectKind>, attractionLights?: Array<number>, goadedBy: Array<number>, detained: boolean, monstrous: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearer: boolean, suspected: boolean, unearthed: boolean, harnessed: boolean, hauntedBy: Array<GroupId>, regenerationShields: number, };
+merged: Array<ObjectKind>, attractionLights?: Array<number>, goadedBy: Array<number>, detained: boolean, monstrous: boolean, renowned: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearer: boolean, suspected: boolean, unearthed: boolean, harnessed: boolean, hauntedBy: Array<GroupId>, encodedBy: Array<GroupId>, regenerationShields: number, };

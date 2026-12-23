@@ -4,6 +4,7 @@ pub mod combat_entry;
 pub mod combat_timing;
 pub mod counters;
 pub mod exile_link;
+pub mod foretold;
 pub mod game_state;
 pub mod grant;
 pub mod keyword_actions;
@@ -684,6 +685,13 @@ fn parse_open_sentence(
             where_x: None,
         });
     }
+    if let Some(verb) = foretold::parse_becomes_foretold(stream) {
+        return Ok(SentenceAst {
+            verbs: vec![verb],
+            for_each: None,
+            where_x: None,
+        });
+    }
     if suspended::parse_gains_suspend(stream) {
         return Ok(SentenceAst {
             verbs: vec![VerbAst::GainSuspend],
@@ -777,6 +785,22 @@ fn parse_open_sentence(
             });
         } else {
             stream.restore(cp_unless);
+            if stream.match_word("unless")
+                && let Some(escaped) = crate::grammar::kicker::parse_cost_paid(stream)
+            {
+                let verb = verbs.remove(0);
+                verbs.push(VerbAst::Conditional {
+                    condition: ConditionAst::Not(Box::new(ConditionAst::WasCastFor(escaped))),
+                    sentence: Box::new(SentenceAst {
+                        verbs: vec![verb],
+                        for_each: None,
+                        where_x: None,
+                    }),
+                    instead: false,
+                });
+            } else {
+                stream.restore(cp_unless);
+            }
         }
     }
 

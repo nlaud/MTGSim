@@ -9,15 +9,20 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::ObjRef;
 
-const ALTERNATIVE_CASTS: [KeywordId; 4] = [
+const ALTERNATIVE_CASTS: [KeywordId; 9] = [
+    KeywordId::Bestow,
     KeywordId::Evoke,
     KeywordId::Prowl,
     KeywordId::Overload,
+    KeywordId::Dash,
+    KeywordId::Awaken,
+    KeywordId::Surge,
+    KeywordId::Emerge,
     KeywordId::Spectacle,
 ];
 
-pub(crate) fn is_alternative_cast(keyword: KeywordId) -> bool {
-    ALTERNATIVE_CASTS.contains(&keyword)
+pub(crate) fn is_cast_at_any_time(keyword: KeywordId) -> bool {
+    matches!(keyword, KeywordId::Madness | KeywordId::Miracle)
 }
 
 pub(crate) fn costs_of_card(costs: &[Cost], face: &CardFace) -> Option<Vec<Cost>> {
@@ -31,20 +36,34 @@ pub(crate) fn costs_of_card(costs: &[Cost], face: &CardFace) -> Option<Vec<Cost>
 }
 
 impl Game {
-    fn alternative_casts(&self, seat: usize, card_id: &str, face: &CardFace) -> Vec<KeywordCast> {
+    fn may_cast_for(&self, seat: usize, face: &CardFace, keyword: KeywordId) -> bool {
+        match keyword {
+            KeywordId::Prowl => self.may_prowl(seat, face),
+            KeywordId::Surge => self.players[seat].spells_cast_this_turn > 0,
+            KeywordId::Spectacle => self.an_opponent_lost_life(seat),
+            _ => true,
+        }
+    }
+
+    pub(crate) fn alternative_casts(
+        &self,
+        seat: usize,
+        card_id: &str,
+        face: &CardFace,
+    ) -> Vec<KeywordCast> {
         let mut casts = Vec::new();
         for keyword in ALTERNATIVE_CASTS {
-            let allowed = match keyword {
-                KeywordId::Prowl => self.may_prowl(seat, face),
-                KeywordId::Spectacle => self.an_opponent_lost_life(seat),
-                _ => true,
-            };
-            if !allowed {
+            if !self.may_cast_for(seat, face, keyword) {
                 continue;
             }
             for ability in self.keyword_abilities_of_spell(seat, card_id, face, keyword) {
                 if let Some(cost) = costs_of_card(&ability.cost, face) {
-                    let cast = KeywordCast { keyword, cost };
+                    let cast = KeywordCast {
+                        sacrifice: (keyword == KeywordId::Emerge)
+                            .then(|| crate::keywords::emerge::sacrificed(&ability)),
+                        keyword,
+                        cost,
+                    };
                     if !casts.contains(&cast) {
                         casts.push(cast);
                     }
@@ -82,7 +101,11 @@ impl Game {
         };
         self.alternative_casts(seat, &card_id, face)
             .iter()
-            .filter(|cast| self.can_pay_keyword_cast(seat, card, cast))
+            .filter(|cast| {
+                cast.keyword != KeywordId::Bestow
+                    && cast.sacrifice.is_none()
+                    && self.can_pay_keyword_cast(seat, card, cast)
+            })
             .map(|cast| self.keyword_mana(seat, cast.keyword, cast.mana()))
             .collect()
     }

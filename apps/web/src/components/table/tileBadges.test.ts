@@ -226,4 +226,13 @@ describe('tileBadges for keyword actions', () => {
     );
     expect(texts).toEqual([['Haunted'], ['Haunted x2']]);
   });
+
+  it('counts the cards that are encoded on a permanent', () => {
+    const texts = [[4], [4, 5]].map((encodedBy) =>
+      tileBadges(makeGroupView(1, { state: makeObjectViewState({ encodedBy }) }))
+        .filter((b) => b.kind === 'encoded')
+        .map((b) => b.text),
+    );
+    expect(texts).toEqual([['Encoded'], ['Encoded x2']]);
+  });
 });

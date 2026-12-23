@@ -6,6 +6,8 @@ card "Test Shield" {0} Creature - Troll 2/2: {0}: Regenerate this creature.
 card "Test Wall" {0} Creature - Wall 2/2: Indestructible
 card "Test Sac" {0} Instant: Sacrifice a creature.
 card "Test FoeSac" {0} Instant: Target opponent sacrifices a creature.
+card "Test Lamb" {0} Creature - Goat 0/1: When you sacrifice this creature, you gain 7 life.
+card "Test Kill" {0} Instant: Destroy target creature.
 card "Test Take" {0} Instant: Gain control of target creature.
 
 test "sacrificing moves a permanent from the battlefield to its owner's graveyard"
@@ -60,3 +62,22 @@ test "a player cannot sacrifice a permanent they do not control"
     and all pass
     then seat 2 battlefield has Test Bear x1
     and seat 2 graveyard is empty
+
+test "a permanent can see its own sacrifice, and no other way to die"
+    given seat 1 battlefield: Test Lamb x1
+    and seat 1 hand: Test Sac x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sac
+    and all pass
+    then seat 1 graveyard has Test Lamb x1, Test Sac x1
+    and the stack is empty
+    and seat 1 life is 27
+
+test "a destroyed permanent was not sacrificed"
+    given seat 1 battlefield: Test Lamb x1
+    and seat 1 hand: Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kill targeting seat 1 "Test Lamb"
+    and all pass
+    then seat 1 graveyard has Test Lamb x1, Test Kill x1
+    and seat 1 life is 20

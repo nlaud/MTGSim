@@ -928,6 +928,11 @@ impl Game {
                 Some(*object)
             }
             GameEventKind::Death { object } => Some(*object),
+            GameEventKind::KeywordDone { object, .. } | GameEventKind::Sacrificed { object }
+                if self.battlefield.find(*object).is_none() =>
+            {
+                Some(*object)
+            }
             _ => None,
         };
         let mut lki_sources: Vec<(GroupId, Qty)> = left.to_vec();
@@ -1431,8 +1436,13 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::KeywordActivated { player, keyword } => {
+            EventPattern::KeywordActivated {
+                player,
+                keyword,
+                of,
+            } => {
                 let GameEventKind::AbilityActivated {
+                    source: activated_of,
                     player: activator,
                     keyword: Some(activated),
                     ..
@@ -1441,6 +1451,11 @@ impl Game {
                     return None;
                 };
                 let matches = activated.is_a(*keyword)
+                    && of.as_ref().is_none_or(|of| {
+                        self.battlefield.find(*activated_of).is_some_and(|g| {
+                            self.matches_static_ability_filter(g, of, source, source_controller)
+                        })
+                    })
                     && self.matches_player_filter(player, source_controller, *activator);
                 matches.then_some(TriggerContext {
                     triggering_object: None,
@@ -1495,6 +1510,11 @@ impl Game {
                     AttackTargetFilter::Any => {}
                     AttackTargetFilter::Player(pf) => {
                         if !self.matches_player_filter(pf, source_controller, *defender_seat) {
+                            return None;
+                        }
+                    }
+                    AttackTargetFilter::PlayerWithMostLife => {
+                        if !self.attacks_player_with_most_life(*att) {
                             return None;
                         }
                     }
@@ -2307,6 +2327,18 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::Foretells { player } => {
+                let GameEventKind::Foretells { player: who } = &event.kind else {
+                    return None;
+                };
+                self.matches_player_filter(player, source_controller, *who)
+                    .then(|| TriggerContext {
+                        triggering_object: None,
+                        triggering_player: Some(*who),
+                        amount: Some(event.qty.clone()),
+                        damaged_object: None,
+                    })
+            }
             EventPattern::Scry { player } => {
                 let GameEventKind::Scry { player: p } = &event.kind else {
                     return None;
@@ -2403,7 +2435,11 @@ impl Game {
                 })
             }
             EventPattern::Crew { vehicle } => {
-                let GameEventKind::Crew { vehicle: v } = &event.kind else {
+                let GameEventKind::BecomesCrewed {
+                    vehicle: v,
+                    creatures,
+                } = &event.kind
+                else {
                     return None;
                 };
                 if !self.object_matches_event_filter(*v, vehicle, source, source_controller) {
@@ -2411,6 +2447,27 @@ impl Game {
                 }
                 Some(TriggerContext {
                     triggering_object: self.snapshot_object(*v, ZoneId::Battlefield).map(Box::new),
+                    triggering_player: None,
+                    amount: Some(creatures.clone()),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Crews { creature } => {
+                let GameEventKind::Crews {
+                    creature: crewing,
+                    vehicle,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.object_matches_event_filter(*crewing, creature, source, source_controller)
+                {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*vehicle, ZoneId::Battlefield)
+                        .map(Box::new),
                     triggering_player: None,
                     amount: Some(Qty::ONE),
                     damaged_object: None,
@@ -2512,6 +2569,43 @@ impl Game {
                         .map(Box::new),
                     triggering_player: None,
                     amount: Some(amount.clone()),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::KeywordDone {
+                keyword,
+                filter,
+                other,
+            } => {
+                let GameEventKind::KeywordDone {
+                    keyword: done,
+                    object,
+                    other: acted_on,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if done != keyword {
+                    return None;
+                }
+                let known = |id: GroupId| {
+                    self.snapshot_object(id, ZoneId::Battlefield)
+                        .or_else(|| self.lki.get(id).cloned())
+                };
+                let actor = known(*object)?;
+                if !self.snapshot_matches_filter(&actor, filter, source, source_controller) {
+                    return None;
+                }
+                if let Some(wanted) = other {
+                    let acted_on = known((*acted_on)?)?;
+                    if !self.snapshot_matches_filter(&acted_on, wanted, source, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_player: Some(actor.state.controller.0),
+                    triggering_object: Some(Box::new(actor)),
+                    amount: Some(Qty::ONE),
                     damaged_object: None,
                 })
             }
@@ -3111,6 +3205,8 @@ impl Game {
             | Value::DieResult
             | Value::StoredDieSum
             | Value::ExcessDamage
+            | Value::LifeLostThisWay
+            | Value::OpponentsAttackedThisCombat
             | Value::StickerStat(_)
             | Value::CreaturesBlocking { .. }
             | Value::ColorPairs(_)
@@ -3423,6 +3519,7 @@ impl Game {
             | Filter::BandedWithSource
             | Filter::PairedWithSource
             | Filter::ConvokedSource
+            | Filter::CrewedSource
             | Filter::Stickered
             | Filter::SameNameAsSelf
             | Filter::DifferentNameThanSelf
@@ -3435,6 +3532,7 @@ impl Game {
             | Filter::Transformed
             | Filter::RingBearer
             | Filter::Suspected
+            | Filter::Renowned
             | Filter::Kicked
             | Filter::Harnessed
             | Filter::HasKeyword(_)

@@ -1,0 +1,104 @@
+rule 702.120a
+title Escalate adds its cost for each mode beyond the first
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Choice" {1} Sorcery: Escalate {2}\nChoose one or more -\n• You gain 1 life.\n• You gain 10 life.\n• You gain 100 life.
+card "Test Pact" {1} Sorcery: Escalate - Discard a card.\nChoose one or more -\n• You gain 1 life.\n• You gain 10 life.\n• You gain 100 life.
+card "Test Muster" {1} Sorcery: Escalate - Tap an untapped creature you control.\nChoose one or more -\n• You gain 1 life.\n• You gain 10 life.\n• You gain 100 life.
+card "Test Twin" {0} Instant: Copy target sorcery spell you control.
+card "Test Toll" {0} Artifact: Sorcery spells cost {1} more to cast.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wall" {0} Creature - Wall 0/9
+
+test "one mode costs only the mana cost"
+    given seat 1 battlefield: Test Wastes x5
+    and seat 1 hand: Test Choice x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Choice modes 1
+    and all pass
+    then seat 1 life is 30
+    and seat 1 battlefield has Test Wastes x1 tapped, Test Wastes x4 untapped
+
+test "each mode beyond the first adds the escalate cost"
+    given seat 1 battlefield: Test Wastes x5
+    and seat 1 hand: Test Choice x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Choice modes 0,1,2
+    and all pass
+    then seat 1 life is 131
+    and Test Wastes is tapped
+
+test "two modes add it once"
+    given seat 1 battlefield: Test Wastes x5
+    and seat 1 hand: Test Choice x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Choice modes 0,2
+    and all pass
+    then seat 1 life is 121
+    and seat 1 battlefield has Test Wastes x3 tapped, Test Wastes x2 untapped
+
+test "no more modes can be chosen than the player can pay for"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Choice x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Choice modes 0,1,2
+    when seat 1 casts Test Choice modes 0,1
+    and all pass
+    then seat 1 life is 31
+
+test "an effect that raises the cost counts for the modes too"
+    given seat 1 battlefield: Test Wastes x3, Test Toll x1
+    and seat 1 hand: Test Choice x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Choice modes 0,1
+    when seat 1 casts Test Choice modes 0
+    and all pass
+    then seat 1 life is 21
+
+test "an escalate cost of discarded cards takes one card for each mode"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Pact x1, Test Bear x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pact modes 0,1,2
+    and all pass
+    then seat 1 life is 131
+    and seat 1 hand is empty
+    and seat 1 graveyard has Test Pact x1, Test Bear x1, Test Wall x1
+
+test "the spell itself cannot be discarded for its escalate cost"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Pact x1, Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Pact modes 0,1,2
+    when seat 1 casts Test Pact modes 0,1
+    and all pass
+    then seat 1 life is 31
+    and seat 1 hand is empty
+
+test "an escalate cost of creatures taps one for each mode"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x4
+    and seat 1 hand: Test Muster x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster modes 0,1,2
+    and all pass
+    then seat 1 life is 131
+    and seat 1 battlefield has Test Bear x2 tapped, Test Bear x2 untapped
+
+test "without untapped creatures only one mode can be chosen"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 2 battlefield: Test Bear x2
+    and seat 1 hand: Test Muster x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Muster modes 0,1
+    when seat 1 casts Test Muster modes 2
+    and all pass
+    then seat 1 life is 120
+
+test "a copy has the same modes and costs nothing"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Choice x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Choice modes 0,1
+    and seat 1 casts Test Twin targeting seat 1 "Test Choice"
+    and all pass
+    then seat 1 life is 42

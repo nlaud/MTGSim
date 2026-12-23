@@ -6,11 +6,8 @@
  * counting twice. `wins[r][c]` counts those seats that won alone. The diagonal is the mirror: the
  * seats of `r` in games where another seat plays `r` too.
  */
-export type Matrix = {
-  labels: Array<string>;
-  /**
-   * Empty in a summary saved before the matrix counted wins this way.
-   */
-  wins: Array<Array<number>>;
-  games: Array<Array<number>>;
-};
+export type Matrix = { labels: Array<string>, 
+/**
+ * Empty in a summary saved before the matrix counted wins this way.
+ */
+wins: Array<Array<number>>, games: Array<Array<number>>, };

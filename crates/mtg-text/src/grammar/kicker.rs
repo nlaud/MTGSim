@@ -30,6 +30,22 @@ pub(crate) fn parse_time_kicked(stream: &mut TokenStream) -> Option<ValueAst> {
 
 pub(crate) fn parse_cost_paid(stream: &mut TokenStream) -> Option<KeywordId> {
     let start = stream.checkpoint();
+    if (stream.match_word("it")
+        || stream.match_exact_token(&Token::SelfRef)
+        || match_words(stream, &["this", "permanent"]))
+        && stream.match_word("escaped")
+    {
+        return Some(KeywordId::Escape);
+    }
+    stream.restore(start);
+    if (stream.match_exact_token(&Token::SelfRef)
+        || match_words(stream, &["this", "spell"])
+        || stream.match_word("it"))
+        && match_words(stream, &["was", "foretold"])
+    {
+        return Some(KeywordId::Foretell);
+    }
+    stream.restore(start);
     if stream.match_word("its")
         || stream.match_exact_token(&Token::SelfRef) && stream.match_word("'s")
     {
@@ -40,6 +56,10 @@ pub(crate) fn parse_cost_paid(stream: &mut TokenStream) -> Option<KeywordId> {
             KeywordId::Evoke,
             KeywordId::Prowl,
             KeywordId::Overload,
+            KeywordId::Dash,
+            KeywordId::Awaken,
+            KeywordId::Surge,
+            KeywordId::Emerge,
             KeywordId::Spectacle,
             KeywordId::Miracle,
         ] {

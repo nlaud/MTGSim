@@ -1,0 +1,72 @@
+rule 702.128a
+rule 702.128b
+title Embalm makes a white Zombie token copy without a mana cost of a card in the graveyard
+
+card "Test Guard" {2}{B} Creature - Human Soldier 3/2: Flying\nEmbalm {1}
+card "Test Mountain" Land - Mountain
+card "Test Cutter" {0} Instant: Destroy target creature with mana value 0.
+card "Test Void" {4} Enchantment: Creatures you control with mana value 0 get +0/+7.
+card "Test Shambler" {0} Creature - Zombie 1/1
+card "Test Crown" {0} Enchantment: Zombies you control get +1/+0.
+card "Test Banner" {0} Enchantment: Soldiers you control get +0/+1.
+card "Test Night" {0} Enchantment: Black creatures you control get +5/+5.
+card "Test Wind" {0} Enchantment: Creatures with flying get +0/+3.
+card "Test Mourner" {0} Creature - Cat 1/1: Whenever you activate an eternalize or embalm ability, you gain 1 life.
+card "Test Sexton" {0} Artifact: {0}: Target creature card in your graveyard gains embalm until end of turn. The embalm cost is equal to its mana cost.
+card "Test Bear" {1}{R} Creature - Bear 2/2
+card "Test Twins" {0} Enchantment: If one or more tokens would be created, twice that many tokens are created instead.
+
+test "the card is exiled and a changed copy arrives"
+    given seat 1 battlefield: Test Mountain x1, Test Mourner x1, Test Crown x1, Test Banner x1, Test Night x1, Test Wind x1
+    and seat 1 graveyard: Test Guard
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guard
+    then seat 1 exile has Test Guard x1
+    when all pass
+    then seat 1 battlefield has Test Guard x1
+    and Test Guard is 4/6
+    and Test Guard is white
+    and seat 1 life is 21
+    and seat 1 exile has Test Guard x1
+
+test "the token has no mana cost"
+    given seat 1 battlefield: Test Mountain x1, Test Void x1
+    and seat 1 graveyard: Test Guard
+    and seat 2 hand: Test Cutter x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guard
+    and all pass
+    then Test Guard is 3/9
+    when seat 1 passes priority
+    and seat 2 casts Test Cutter targeting seat 1 "Test Guard"
+    and all pass
+    then seat 1 battlefield has Test Mountain x1
+
+test "only at sorcery speed"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Guard
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Guard
+
+test "an effect that doubles tokens makes two"
+    given seat 1 battlefield: Test Mountain x1, Test Twins x1
+    and seat 1 graveyard: Test Guard x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guard
+    and all pass
+    then seat 1 battlefield has Test Guard x2
+    and seat 1 graveyard has Test Guard x1
+
+test "a card can be given embalm for its mana cost"
+    given seat 1 battlefield: Test Mountain x2, Test Sexton x1
+    and seat 1 graveyard: Test Bear
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Bear
+    when seat 1 activates Test Sexton targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Bear
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is white
+    and seat 1 battlefield has Test Mountain tapped x2

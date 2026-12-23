@@ -88,11 +88,14 @@ pub enum HandCardsPurpose {
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum PermanentPickPurpose {
     Populate,
+    Exploit,
+    Encode,
     Explore,
     Connive,
     RingBearer,
     ForageFood,
     Offering,
+    Emerge,
     Champion,
     UmbraArmor,
     Soulbond,
@@ -167,6 +170,7 @@ pub enum SpecialActionKind {
     Suspend {
         option: usize,
     },
+    Foretell,
 }
 
 /// Why a card in the hand cannot be played or cast now. The variants are in the order the
@@ -179,6 +183,7 @@ pub enum CastBlock {
     SplitSecond,
     Prohibited,
     WrongTiming,
+    ForetoldThisTurn,
     LandAlreadyPlayed,
     NeedsLegend,
     NotEnoughMana,
@@ -360,6 +365,8 @@ pub enum DecisionRequest {
         /// (rule 700.2h).
         #[serde(default)]
         mode_costs: Vec<String>,
+        #[serde(default)]
+        escalate: Vec<mtg_ir::cost::Cost>,
     },
     /// A player separates revealed cards into two piles (rule 700.3). The answer names the
     /// cards of the first pile by position, and the rest make up the second pile.
@@ -408,6 +415,8 @@ pub enum DecisionRequest {
         /// (rule 607.2g), not a value of X.
         #[serde(default)]
         pays_life: bool,
+        #[serde(default)]
+        assists: Option<usize>,
     },
     /// Division of an amount among the targets of a spell as it is cast: damage or counters
     /// split so that each target gets at least 1 (rule 601.2d).
@@ -670,6 +679,10 @@ pub enum DecisionRequest {
     ChoosePlayer {
         seat: usize,
         options: Vec<usize>,
+        #[serde(default)]
+        assists: bool,
+        #[serde(default)]
+        cancellable: bool,
         #[serde(default)]
         source_name: String,
         #[serde(default)]
@@ -1023,6 +1036,7 @@ impl DecisionRequest {
             | DecisionRequest::PayMana { cancellable, .. }
             | DecisionRequest::ChooseModes { cancellable, .. }
             | DecisionRequest::ChooseX { cancellable, .. }
+            | DecisionRequest::ChoosePlayer { cancellable, .. }
             | DecisionRequest::ChooseDivision { cancellable, .. }
             | DecisionRequest::ChooseSacrifice { cancellable, .. }
             | DecisionRequest::ChooseCrew { cancellable, .. }
@@ -1426,6 +1440,7 @@ mod tests {
                 pawprint_budget: None,
                 mode_pawprints: Vec::new(),
                 mode_costs: Vec::new(),
+                escalate: Vec::new(),
             },
             DecisionRequest::ChooseX {
                 seat: 0,
@@ -1436,6 +1451,7 @@ mod tests {
                 source_name: String::new(),
                 text: String::new(),
                 pays_life: false,
+                assists: None,
             },
             DecisionRequest::ChooseDivision {
                 seat: 0,

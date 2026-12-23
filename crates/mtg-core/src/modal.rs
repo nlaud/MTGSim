@@ -129,6 +129,7 @@ impl Game {
             pawprint_budget,
             mode_pawprints,
             mode_costs,
+            escalate: Vec::new(),
         }
     }
 

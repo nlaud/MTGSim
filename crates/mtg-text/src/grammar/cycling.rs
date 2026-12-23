@@ -127,6 +127,21 @@ pub(crate) fn parse_hand_event(
         return Ok(None);
     };
     let start = stream.checkpoint();
+    if stream.match_word("activate")
+        && (stream.match_exact_token(&Token::SelfRef) && stream.match_word("'s")
+            || match_words(stream, &["this", "creature's"]))
+        && match_words(stream, &["outlast", "ability"])
+    {
+        return Ok(Some((
+            EventPatternAst::KeywordActivated {
+                player,
+                keyword: KeywordId::Outlast,
+                of: Some(NounPhraseAst::self_ref()),
+            },
+            false,
+        )));
+    }
+    stream.restore(start);
     if (stream.match_word("activate") || stream.match_word("activates"))
         && (stream.match_word("a") || stream.match_word("an"))
         && let Some(keyword) = [
@@ -140,9 +155,27 @@ pub(crate) fn parse_hand_event(
         && stream.match_word("ability")
     {
         return Ok(Some((
-            EventPatternAst::KeywordActivated { player, keyword },
+            EventPatternAst::KeywordActivated {
+                player,
+                keyword,
+                of: None,
+            },
             false,
         )));
+    }
+    stream.restore(start);
+    if match_words(
+        stream,
+        &["activate", "an", "eternalize", "or", "embalm", "ability"],
+    ) {
+        let activated = [KeywordId::Eternalize, KeywordId::Embalm].map(|keyword| {
+            EventPatternAst::KeywordActivated {
+                player: player.clone(),
+                keyword,
+                of: None,
+            }
+        });
+        return Ok(Some((EventPatternAst::AnyOf(activated.to_vec()), false)));
     }
     stream.restore(start);
     let casts = stream.match_word("cast") && stream.match_word("or");

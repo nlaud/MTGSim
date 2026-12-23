@@ -1,0 +1,40 @@
+rule 702.124b
+rule 702.124d
+rule 702.124e
+title Two commanders start in the command zone and are independent
+
+card "Test Plains" Land - Plains
+card "Test Alice" {W} Legendary Creature - Human 11/11: Partner
+card "Test Carol" {W} Legendary Creature - Human 11/11: Partner
+card "Test Void" {0} Instant: Destroy target creature.
+card "Test Flag" {0} Artifact Creature - Golem 1/1: As long as you control your commander, this creature gets +6/+6.
+card "Test Junk" {5} Artifact
+
+test "each has its own tax"
+    given option format commander
+    and seat 1 commander: Test Alice, Test Carol
+    and seat 1 battlefield: Test Plains x5
+    and seat 1 hand: Test Void x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Alice
+    and all pass
+    and seat 1 casts Test Void targeting seat 1 "Test Alice"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    and seat 1 casts Test Carol
+    and all pass
+    then seat 1 battlefield has Test Plains tapped x2
+    and seat 1 battlefield has Test Carol x1
+    when seat 1 casts Test Alice
+    and all pass
+    then seat 1 battlefield has Test Plains tapped x5
+
+test "either one is your commander"
+    given option format commander
+    and seat 1 commander: Test Alice, Test Carol
+    and seat 1 battlefield: Test Plains x1, Test Flag x1
+    given turn 1 main1, seat 1
+    then Test Flag is 1/1
+    when seat 1 casts Test Carol
+    and all pass
+    then Test Flag is 7/7

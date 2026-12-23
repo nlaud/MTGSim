@@ -76,6 +76,7 @@ pub(crate) fn keyword_cost(costs: &[Cost]) -> Option<&Cost> {
             cost,
             Cost::CollectEvidence(_)
                 | Cost::Forage
+                | Cost::ExileOthersFromGraveyard(_)
                 | Cost::Blight(_)
                 | Cost::Waterbend(_)
                 | Cost::ReturnToHand { .. }
@@ -148,6 +149,7 @@ fn describe(cost: &Cost) -> String {
     match cost {
         Cost::CollectEvidence(amount) => format!("collect evidence {amount}"),
         Cost::Forage => "forage".to_string(),
+        Cost::ExileOthersFromGraveyard(_) => "exile cards from your graveyard".to_string(),
         Cost::Blight(count) => format!("blight {count}"),
         Cost::Waterbend(mana) => format!("waterbend {mana}"),
         Cost::Sacrifice { .. } => "sacrifice permanents".to_string(),
@@ -237,7 +239,10 @@ impl Game {
                     .fold(0u64, u64::saturating_add);
                 total >= u64::from(*amount)
             }
-            Cost::Forage => self.has_forage_cards(payer) || !self.food_options(payer).is_empty(),
+            Cost::ExileOthersFromGraveyard(count) => self.has_cost_cards(payer, *count),
+            Cost::Forage => {
+                self.has_cost_cards(payer, FORAGE_CARDS) || !self.food_options(payer).is_empty()
+            }
             Cost::Blight(count) => !self
                 .blight_options(payer.seat, *count)
                 .into_iter()
@@ -385,11 +390,11 @@ impl Game {
         attacked
     }
 
-    fn has_forage_cards(&self, payer: &KeywordCostPayer) -> bool {
+    fn has_cost_cards(&self, payer: &KeywordCostPayer, count: u32) -> bool {
         self.cost_cards(payer)
             .iter()
             .fold(0usize, |total, (_, copies)| total.saturating_add(*copies))
-            >= FORAGE_CARDS as usize
+            >= count as usize
     }
 
     fn next_keyword_cost_question(
@@ -439,6 +444,9 @@ impl Game {
                 Some(self.graveyard_request(payer, *amount, None))
             }
             Cost::Forage => self.next_forage_question(payer, answers),
+            Cost::ExileOthersFromGraveyard(count) if answers.cards.is_none() => {
+                Some(self.graveyard_request(payer, 0, Some(*count)))
+            }
             Cost::Blight(count) if answers.permanent.is_none() => {
                 let options: Vec<GroupId> = self
                     .blight_options(payer.seat, *count)
@@ -545,7 +553,7 @@ impl Game {
     ) -> Option<DecisionRequest> {
         let foods = self.food_options(payer);
         if answers.by_food.is_none() {
-            if self.has_forage_cards(payer) && !foods.is_empty() {
+            if self.has_cost_cards(payer, FORAGE_CARDS) && !foods.is_empty() {
                 return Some(payer.option_request(
                     "Forage",
                     vec![
@@ -637,6 +645,10 @@ impl Game {
                 }
                 paid.action = Some(KeywordAction::Forage);
                 self.keyword_action_done(KeywordAction::Forage, seat, None);
+            }
+            Cost::ExileOthersFromGraveyard(_) => {
+                let cards = answers.cards.as_ref().ok_or_else(missing)?;
+                self.exile_cost_cards(ZoneId::Graveyard(seat), cards);
             }
             Cost::Blight(count) => {
                 let creature = answers.permanent.ok_or_else(missing)?;

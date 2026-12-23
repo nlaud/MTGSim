@@ -46,6 +46,13 @@ The keywords of rule 702 that a permanent or a player has, and the choices that 
 - Annihilator: the defending player clicks the permanents to sacrifice.
 - Living weapon: the Equipment enters under its Germ token.
 - Unearth: the returned creature has the badge "Unearthed" until it is exiled.
+- Exploit: the creature to sacrifice is a click on the table, and the button "Don't exploit" declines.
+- Tribute: a dialog asks the opponent for the counters as the creature enters.
+- Renown: the creature has the badge "Renowned" and its counters after the first hit.
+- Outlast: a click on the creature, and the stack entry says "Outlast".
+- Extort: a dialog asks for the payment as each trigger resolves.
+- Cipher: the creature to encode on is a click on the table, and "Don't encode" declines. The creature has the badge "Encoded", and its combat damage offers the free copy.
+- Myriad: a dialog asks for each other opponent, and the tokens attack with an arrow to their player.
 - A keyword of a player (hexproof, protection, shroud) is a tag at the seat (`.seat-tag.keyword`).
 - An Aura that enchants a player shows as a tag at that seat (`.seat-tag.enchanted`), and its own tile says which seat it is on.
 
@@ -60,6 +67,7 @@ The keywords of rule 702 that a permanent or a player has, and the choices that 
 
 - `verify/keyword-abilities.spec.ts` has most states. Phasing is in `verify/phasing.spec.ts`, and amplify, provoke, modular, sunburst, bushido and soulshift are in `verify/keyword-creatures.spec.ts`. Splice, storm, entwine, offering and convoke are in `verify/keyword-spells.spec.ts`. Ninjutsu, transmute, morph costs, dredge, haunt and epic are in `verify/keyword-zones.spec.ts`. Graft, vanishing, poisonous, aura swap and fortify are in `verify/keyword-counters.spec.ts`, and champion and hideaway are in `verify/keyword-exile.spec.ts`.
 - Soulbond, devour, unleash, living weapon, level up, umbra armor, annihilator and the icons of exalted, battle cry, persist, undying, wither and infect are in `verify/keyword-partners.spec.ts`. Its cards are 779, 780 and 787 to 797 of `table_ui_cards.rs`.
+- Exploit, tribute, renown, outlast, extort, cipher, myriad (three seats) and the icons of evolve, extort, dethrone, prowess, ingest, skulk, melee and menace are in `verify/keyword-battle.spec.ts`. Its cards are 830 to 834, 841 and 842 of `table_ui_cards.rs`.
 - `sendDecision` with `createTokens` takes keywords and abilities, so a token can have any keyword.
 - Cards: `Synthetic Paragon` (protection, ward {2}), `Synthetic Wader` (islandwalk), `Synthetic Tyrant` and `Synthetic Haggler` (ward costs), `Synthetic Warding` (chosen color), `Synthetic Tithe` (cumulative upkeep), `Synthetic Rumor` (echo), `Synthetic Candle` (fading), `Synthetic Drifting Isle` (phasing), `Synthetic Hourglass` (phases out a target), `Synthetic Malison` (enchant player), `Synthetic Bulwark` (hexproof from red for a player).
 

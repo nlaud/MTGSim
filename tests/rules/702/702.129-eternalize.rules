@@ -1,0 +1,59 @@
+rule 702.129a
+title Eternalize makes a black 4/4 Zombie token copy without a mana cost of a card in the graveyard
+
+card "Test Monk" {1}{G} Creature - Human Monk 1/1: Vigilance\nEternalize {2}
+card "Test Shambler" {0} Creature - Zombie 1/1
+card "Test Crown" {0} Enchantment: Zombies you control get +1/+0.
+card "Test Banner" {0} Enchantment: Monks you control get +0/+1.
+card "Test Night" {0} Enchantment: Green creatures you control get +5/+5.
+card "Test Wind" {0} Enchantment: Creatures with vigilance get +0/+3.
+card "Test Scribe" {1}{U} Creature - Human 1/3: Eternalize - {1}, Discard a card.
+card "Test Mountain" Land - Mountain
+card "Test Junk" {5} Artifact
+card "Test Cutter" {0} Instant: Destroy target creature with mana value 0.
+
+test "the token is a black 4/4 Zombie"
+    given seat 1 battlefield: Test Mountain x2, Test Crown x1, Test Banner x1, Test Night x1, Test Wind x1
+    and seat 1 graveyard: Test Monk
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Monk
+    and all pass
+    then seat 1 battlefield has Test Monk x1
+    and Test Monk is 5/8
+    and Test Monk is black
+    and seat 1 exile has Test Monk x1
+
+test "a card to discard is part of the cost"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Scribe
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Scribe
+
+test "the card is discarded as the ability is activated"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Scribe
+    and seat 1 hand: Test Junk x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Scribe
+    then seat 1 graveyard has Test Junk x1
+    when all pass
+    then Test Scribe is 4/4
+
+test "the token has no mana cost"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Monk
+    and seat 2 hand: Test Cutter x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Monk
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Cutter targeting seat 1 "Test Monk"
+    and all pass
+    then seat 1 battlefield has Test Mountain x2
+
+test "not in the turn of another player"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Monk
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Monk

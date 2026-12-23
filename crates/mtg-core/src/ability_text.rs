@@ -121,9 +121,9 @@ impl Game {
             for (ability_index, (ability, text)) in
                 face.abilities.iter().zip(&face.ability_texts).enumerate()
             {
-                let suspends = matches!(ability, Ability::KeywordWith(k)
-                    if k.kind == mtg_ir::keyword::KeywordId::Suspend);
-                if (suspends
+                let is_special = matches!(ability, Ability::KeywordWith(k)
+                    if matches!(k.kind, mtg_ir::KeywordId::Suspend | mtg_ir::KeywordId::Foretell));
+                if (is_special
                     || Self::ability_functions_in_zone(ability, mtg_ir::zone::ZoneKind::Hand))
                     && !text.is_empty()
                 {
@@ -323,6 +323,7 @@ impl Game {
             return text;
         }
         self.ability_rules_text(source, ability)
+            .or_else(|| crate::keywords::unprinted_trigger_text(ability))
             .unwrap_or_else(|| describe_ability(ability))
     }
 }
@@ -408,7 +409,10 @@ fn spell_text(face: &CardFace, chosen_modes: &[usize]) -> String {
         .abilities
         .iter()
         .zip(&face.ability_texts)
-        .filter(|(ability, _)| matches!(ability, Ability::Spell(_)));
+        .filter(|(ability, _)| {
+            matches!(ability, Ability::Spell(_))
+                || crate::keywords::is_keyword(ability, mtg_ir::KeywordId::Awaken)
+        });
     let mut any = false;
     for (ability, text) in spells {
         any = true;

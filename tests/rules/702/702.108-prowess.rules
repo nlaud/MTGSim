@@ -1,0 +1,62 @@
+rule 702.108a
+rule 702.108b
+title Prowess gives +1/+1 for each noncreature spell
+
+card "Test Monk" {0} Creature - Human Monk 1/1: Prowess
+card "Test Twin Monk" {0} Creature - Human Monk 1/1: Prowess, prowess
+card "Test Trinket" {0} Artifact: {T}: Add {C}.
+card "Test Golem" {0} Artifact Creature - Golem 1/1: Vigilance
+card "Test Call" {0} Sorcery: Create a 1/1 red Monk creature token with prowess.
+
+test "a noncreature spell gives +1/+1 until the end of the turn"
+    given seat 1 battlefield: Test Monk x1
+    and seat 1 hand: Test Trinket x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    then Test Monk is 2/2
+    when the game reaches turn 4 upkeep
+    then Test Monk is 1/1
+
+test "a creature spell gives nothing"
+    given seat 1 battlefield: Test Monk x1
+    and seat 1 hand: Test Golem x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Golem
+    and all pass
+    then Test Monk is 1/1
+
+test "a spell of an opponent gives nothing"
+    given seat 2 battlefield: Test Monk x1
+    and seat 1 hand: Test Trinket x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    then Test Monk is 1/1
+
+test "each creature of a pile gets it"
+    given seat 1 battlefield: Test Monk x4
+    and seat 1 hand: Test Trinket x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    then the stack is empty
+    and Test Monk is 2/2
+    and seat 1 has 1 pile of Test Monk
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Monk x1
+    and seat 1 hand: Test Trinket x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    then Test Twin Monk is 3/3
+
+test "a token with prowess gets it"
+    given seat 1 hand: Test Call x1, Test Trinket x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Call
+    and all pass
+    and seat 1 casts Test Trinket
+    and all pass
+    then Monk is 2/2

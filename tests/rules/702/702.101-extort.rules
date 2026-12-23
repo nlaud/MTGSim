@@ -1,0 +1,98 @@
+rule 702.101a
+rule 702.101b
+title Extort takes a life from each opponent for one white or black mana
+
+card "Test Marsh" Land: {T}: Add {B}.
+card "Test Plain" Land: {T}: Add {W}.
+card "Test Grove" Land: {T}: Add {G}.
+card "Test Toll" {0} Creature - Human Cleric 1/1: Extort
+card "Test Twin Toll" {0} Creature - Human Cleric 1/1: Extort\nExtort
+card "Test Trinket" {0} Artifact: {T}: Add {C}.
+card "Test Guild" {0} Enchantment: Other creatures you control have extort.
+card "Test Mouse" {0} Creature - Mouse 1/1: Vigilance
+
+test "each opponent loses 1 life and the controller gains the total"
+    given seat 1 battlefield: Test Toll x1, Test Marsh x1
+    and seat 1 hand: Test Trinket x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    and seat 1 pays the cost
+    then seat 2 life is 19
+    and seat 3 life is 19
+    and seat 1 life is 22
+
+test "white mana pays too"
+    given seat 1 battlefield: Test Toll x1, Test Plain x1
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    and seat 1 pays the cost
+    then seat 2 life is 19
+    and seat 1 life is 21
+
+test "nothing happens without the payment"
+    given seat 1 battlefield: Test Toll x1, Test Marsh x1
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    and seat 1 declines to pay the cost
+    then seat 2 life is 20
+    and seat 1 life is 20
+    and Test Marsh is untapped
+
+test "green mana does not pay"
+    given seat 1 battlefield: Test Toll x1, Test Grove x1
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    then the stack is empty
+    and seat 2 life is 20
+
+test "a spell of an opponent does not trigger it"
+    given seat 2 battlefield: Test Toll x1, Test Marsh x1
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    then the stack is empty
+
+test "each creature of a pile asks for its own payment"
+    given seat 1 battlefield: Test Toll x3, Test Marsh x2
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    and seat 1 pays the cost
+    and all pass
+    and seat 1 pays the cost
+    then seat 2 life is 18
+    and seat 1 life is 22
+    when all pass
+    and all pass
+    then the stack is empty
+    and seat 2 life is 18
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Toll x1, Test Marsh x2
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    and seat 1 pays the cost
+    and all pass
+    and seat 1 pays the cost
+    then seat 2 life is 18
+
+test "another permanent can give extort"
+    given seat 1 battlefield: Test Guild x1, Test Mouse x1, Test Marsh x1
+    and seat 1 hand: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trinket
+    and all pass
+    and seat 1 pays the cost
+    then seat 2 life is 19

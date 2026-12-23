@@ -344,6 +344,8 @@ pub enum Value {
         of: ObjRef,
         beyond: u32,
     },
+    LifeLostThisWay,
+    OpponentsAttackedThisCombat,
 }
 
 impl Value {

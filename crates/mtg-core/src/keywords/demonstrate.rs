@@ -41,6 +41,8 @@ impl Game {
                 self.pending_request = Some(DecisionRequest::ChoosePlayer {
                     seat: controller,
                     options: opponents,
+                    assists: false,
+                    cancellable: false,
                     source_name: asker.source_name,
                     text: asker.text,
                 });

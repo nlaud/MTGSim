@@ -1,0 +1,160 @@
+rule 702.109a
+title A dashed creature has haste and goes back to its owner's hand at the next end step
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Runner" {4} Creature - Goblin 3/2: Dash {2}
+card "Test Rusher" {5} Creature - Goblin 1/1: When this creature enters, if its dash cost was paid, you gain 3 life.\nDash {2}
+card "Test Chief" {0} Creature - Goblin 1/1: Dash costs you pay cost {1} less.
+card "Test Scout" {0} Creature - Scout 1/1
+card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Twin Spell" {0} Instant: Copy target creature spell you control.
+card "Test Blink" {0} Instant: Exile target creature, then return it to the battlefield under its owner's control.
+card "Test Hush" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Theft" {0} Creature - Rogue 1/1: When this creature enters, gain control of target creature an opponent controls for as long as you control this creature.
+
+test "a dashed creature attacks at once and returns at the end step"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Runner x1
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Runner x1
+    and all pass
+    then seat 2 life is 17
+    given turn 1 end, seat 1
+    then seat 1 battlefield has Test Runner x1
+    when all pass
+    then seat 1 hand has Test Runner x1
+    and seat 1 battlefield has Test Runner x0
+
+test "a creature cast for its mana cost has no haste and stays"
+    given seat 1 battlefield: Test Scout x1, Test Wastes x4
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Runner
+    and all pass
+    when the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test Runner x1
+    given turn 1 end, seat 1
+    then the stack is empty
+    and seat 1 battlefield has Test Runner x1
+
+test "an ability can ask if the dash cost was paid"
+    given seat 1 battlefield: Test Wastes x7
+    and seat 1 hand: Test Rusher x2
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Rusher (Dash)"
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23
+    when seat 1 casts Test Rusher
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23
+
+test "dash changes nothing about when the card can be cast"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Runner x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast Test Runner
+
+test "an effect can lower the dash cost, and not the mana cost"
+    given seat 1 battlefield: Test Wastes x1, Test Chief x1
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Runner
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 hand is empty
+
+test "two of them are dashed and both return, and a copy of one stays without haste"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Runner x2, Test Clone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    and seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Runner x2
+    given turn 1 end, seat 1
+    when all pass
+    and all pass
+    then the stack is empty
+    and seat 1 hand has Test Runner x2
+    and seat 1 battlefield has Test Runner x0
+
+test "a creature that copies a dashed creature was not dashed"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Runner x1, Test Clone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    and seat 1 casts Test Clone
+    and all pass
+    and seat 1 copies seat 1 "Test Runner"
+    then Test Clone is 3/2
+    when the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test Clone x1
+    when seat 1 attacks with Test Runner x1
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then the stack is empty
+    and seat 1 hand has Test Runner x1
+    and seat 1 battlefield has Test Clone x1
+
+test "a copy of a dashed spell is dashed too"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Runner x1, Test Twin Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and seat 1 casts Test Twin Spell targeting seat 1 "Test Runner"
+    and all pass
+    then seat 1 battlefield has Test Runner x2
+    given turn 1 end, seat 1
+    when all pass
+    and all pass
+    then the stack is empty
+    and seat 1 hand has Test Runner x1
+    and seat 1 battlefield has Test Runner x0
+
+test "a creature that left and came back is not returned"
+    given seat 1 battlefield: Test Scout x1, Test Wastes x2
+    and seat 1 hand: Test Runner x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Runner"
+    and all pass
+    when the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test Runner x1
+    given turn 1 end, seat 1
+    when all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Runner x1
+
+test "a dashed creature that lost its abilities has no haste and still returns"
+    given seat 1 battlefield: Test Scout x1, Test Wastes x2
+    and seat 1 hand: Test Runner x1, Test Hush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    and seat 1 casts Test Hush targeting seat 1 "Test Runner"
+    and all pass
+    when the game reaches turn 1 declareattackers
+    then seat 1 is refused attacking with Test Runner x1
+    given turn 1 end, seat 1
+    when all pass
+    then the stack is empty
+    and seat 1 hand has Test Runner x1
+
+test "it returns to the hand of its owner when another player controls it"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Runner x1
+    and seat 2 hand: Test Theft x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Runner x1

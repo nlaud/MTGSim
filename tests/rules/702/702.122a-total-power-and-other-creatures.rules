@@ -1,0 +1,63 @@
+rule 702.122a
+title Crew taps other untapped creatures with enough total power, and only the crew of the Vehicle
+
+card "Test Rig" {2} Artifact - Vehicle 6/6: Crew 3
+card "Test Mate" {1}{W} Creature - Human 2/2
+card "Test Ghost" {1}{W} Creature - Spirit 0/3
+card "Test Cart" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Drill" {2} Artifact - Vehicle 5/5: Crew 1. Activate only once each turn.
+card "Test Smith" {2} Enchantment: Vehicles you control have crew 2.
+card "Test Barge" {2} Artifact - Vehicle 4/4
+
+test "as many as needed are tapped, also when they have just arrived"
+    given seat 1 battlefield: Test Rig x1, Test Mate x3 sick
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    then seat 1 battlefield has Test Mate tapped x2
+    and Test Rig is 6/6
+
+test "too little power cannot crew"
+    given seat 1 battlefield: Test Rig x1, Test Mate x1, Test Ghost x4
+    and seat 2 battlefield: Test Mate x3
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Rig
+
+test "a tapped creature cannot crew"
+    given seat 1 battlefield: Test Rig x1, Test Mate x2 tapped
+    given turn 1 main1, seat 1
+    then seat 1 battlefield has Test Mate tapped x2
+    and seat 1 cannot activate Test Rig
+
+test "a Vehicle does not crew itself, but its twin can"
+    given seat 1 battlefield: Test Cart x1, Test Mate x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cart
+    and all pass
+    then seat 1 battlefield has Test Mate tapped x1
+    and seat 1 cannot activate Test Cart
+
+test "a crewed Vehicle can crew another one"
+    given seat 1 battlefield: Test Cart x2, Test Mate x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cart
+    and all pass
+    and seat 1 activates Test Cart
+    and all pass
+    then seat 1 battlefield has Test Cart tapped x1
+    and seat 1 battlefield has Test Cart x2
+
+test "once each turn"
+    given seat 1 battlefield: Test Drill x1, Test Mate x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Drill
+    and all pass
+    then seat 1 cannot activate Test Drill
+
+test "a Vehicle can be given crew"
+    given seat 1 battlefield: Test Barge x1, Test Smith x1, Test Mate x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Barge
+    and all pass
+    then Test Barge is 4/4
+    and seat 1 battlefield has Test Mate tapped x1

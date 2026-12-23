@@ -1,7 +1,8 @@
 use mtg_core::AttackTarget;
 use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{
-    BlockAssignment, Decision, DecisionRequest, PriorityAction, SpecialActionKind,
+    BlockAssignment, Decision, DecisionRequest, PermanentPickPurpose, PriorityAction,
+    SpecialActionKind,
 };
 use mtg_core::game::Game;
 use mtg_core::object::GroupId;
@@ -557,6 +558,9 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             }
         }
         DecisionRequest::ChooseX {
+            assists: Some(_), ..
+        } => raw.push(Decision::ChooseX { x_value: Qty::ZERO }),
+        DecisionRequest::ChooseX {
             min,
             max,
             cancellable,
@@ -637,7 +641,10 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 if total >= i64::from(*power) {
                     break;
                 }
-                let per = i64::from(*p).max(1);
+                let per = i64::from(*p);
+                if per <= 0 {
+                    continue;
+                }
                 let have = qty.to_i64().unwrap_or(1);
                 let need = (i64::from(*power) - total + per - 1) / per;
                 let take = need.min(have);
@@ -817,13 +824,9 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 players: Vec::new(),
             });
         }
-        DecisionRequest::ChoosePermanent { options, .. } => {
-            raw.extend(
-                options
-                    .iter()
-                    .map(|&choice| Decision::ChoosePermanent { choice }),
-            );
-        }
+        DecisionRequest::ChoosePermanent {
+            options, purpose, ..
+        } => raw.extend(permanent_choices(options, purpose)),
         DecisionRequest::ChooseExert { options, .. } => raw.extend(exert_choices(options)),
         DecisionRequest::ChoosePlayer { options, .. } => raw.extend(
             options
@@ -1438,7 +1441,10 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 if total >= i64::from(*power) {
                     break;
                 }
-                let per = i64::from(*p).max(1);
+                let per = i64::from(*p);
+                if per <= 0 {
+                    continue;
+                }
                 let have = qty.to_i64().unwrap_or(1);
                 let need = (i64::from(*power) - total + per - 1) / per;
                 let take = need.min(have);
@@ -1634,11 +1640,9 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             ]
             .into_iter(),
         ),
-        DecisionRequest::ChoosePermanent { options, .. } => Box::new(
-            options
-                .iter()
-                .map(|&choice| Decision::ChoosePermanent { choice }),
-        ),
+        DecisionRequest::ChoosePermanent {
+            options, purpose, ..
+        } => Box::new(permanent_choices(options, purpose)),
         DecisionRequest::ChooseExert { options, .. } => Box::new(exert_choices(options)),
         DecisionRequest::ChoosePlayer { options, .. } => Box::new(
             options
@@ -1889,6 +1893,22 @@ fn exert_choices(options: &[mtg_core::object::GroupId]) -> impl Iterator<Item = 
     [all, Vec::new()]
         .into_iter()
         .map(|chosen| Decision::ChooseExert { chosen })
+}
+
+fn permanent_choices(
+    options: &[GroupId],
+    purpose: &PermanentPickPurpose,
+) -> impl Iterator<Item = Decision> + use<> {
+    let decline = matches!(
+        purpose,
+        PermanentPickPurpose::Exploit | PermanentPickPurpose::Encode
+    )
+    .then_some(Decision::CancelCast);
+    let options = options.to_vec();
+    options
+        .into_iter()
+        .map(|choice| Decision::ChoosePermanent { choice })
+        .chain(decline)
 }
 
 fn vote_choices(options: usize, optional: bool) -> impl Iterator<Item = Decision> {

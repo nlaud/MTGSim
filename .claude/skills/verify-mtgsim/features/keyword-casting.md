@@ -25,6 +25,12 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - Rebound: the spell waits face up in exile, and its trigger in the next upkeep of its owner asks to cast it.
 - Retrace, unearth and scavenge: the card is in the second hand with the tag "Graveyard". The land for retrace is a pick in the hand.
 - Reinforce is in the menu of the hand card.
+- Dash, surge, awaken, emerge and bestow are costs in the dialog "Cast <card>", each with a line that says what follows. The stack entry has the name of the keyword as its note.
+- Emerge: the creature to sacrifice is a click on the table, and its mana value is off the cost before the mana is paid.
+- Awaken and bestow: the land or the creature is a click on the table.
+- A bestowed card is under its creature, as every Aura is, and it is a creature again when that creature is gone.
+- Escalate: the dialog of the modes says what each further mode costs, and it stops at the number of modes that can be paid.
+- Fuse: the dialog offers each half and both. The fused spell has both names and the note "Fused".
 - A card with flashback is in the second hand next to the hand (see [hand-and-zones.md](hand-and-zones.md)).
 
 ## How to get to it (user POV)
@@ -36,6 +42,7 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 ## Driving it with Playwright
 
 - `verify/keyword-casting.spec.ts` has the first states. Replicate, gravestorm, split second, forecast, transfigure, evoke and prowl are in `verify/keyword-costs.spec.ts`. Suspend, champion, hideaway, delve, recover and ripple are in `verify/keyword-exile.spec.ts`. Overload, conspire, miracle, cascade, rebound, retrace, unearth, scavenge and reinforce are in `verify/keyword-recast.spec.ts`, with the cards 781 to 786 and 789 to 791 of `table_ui_cards.rs`.
+- Dash, emerge, bestow, surge, awaken, escalate and fuse are in `verify/keyword-ways.spec.ts`. Its cards are 835 to 840 of `table_ui_cards.rs` and the split card `Synthetic Ebb // Synthetic Flow`.
 - Cards: `Synthetic Drifter` (cycling), `Synthetic Legate` (two kickers), `Synthetic Swarm` (multikicker), `Synthetic Refrain` (buyback), `Synthetic Feast` (a kicker that sacrifices), `Synthetic Frenzy` (madness), `Synthetic Fling` (discards).
 
 ## Gotchas

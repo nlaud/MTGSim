@@ -76,7 +76,10 @@ impl Game {
     }
 }
 
-fn add_viewer(state: &mut ObjectState, viewer: usize) {
+pub(super) fn add_viewer(state: &mut ObjectState, viewer: usize) {
+    if state.face_down_viewers.contains(&PlayerId(viewer)) {
+        return;
+    }
     state.face_down_viewers.push(PlayerId(viewer));
     state.face_down_viewers.sort_by_key(|seat| seat.0);
 }

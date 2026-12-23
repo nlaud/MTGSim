@@ -89,6 +89,9 @@ pub enum PendingResolutionChoice {
     Populate {
         controller: usize,
     },
+    Exploit,
+    Encode,
+    Myriad(crate::keywords::myriad::MyriadOffer),
     Bolster {
         count: Qty,
     },
@@ -178,6 +181,7 @@ pub struct ResolutionContext {
     pub stop: bool,
     pub last_die_result: Option<i64>,
     pub excess_damage: Qty,
+    pub life_lost: Qty,
     pub last_nonland_discarded: u32,
     pub last_sticker: Option<mtg_ir::sticker::StickerDef>,
     pub illegal_targets: Vec<bool>,
@@ -219,6 +223,7 @@ impl ResolutionContext {
             stop: false,
             last_die_result: None,
             excess_damage: Qty::ZERO,
+            life_lost: Qty::ZERO,
             last_nonland_discarded: 0,
             last_sticker: None,
             illegal_targets: Vec::new(),
@@ -557,6 +562,7 @@ impl Game {
             let state = ab.source_snapshot.as_ref().map(|s| &s.state);
             context.activity_tracker = self.make_ability_tracker(card_id, state, idx, kind);
         }
+        self.note_crewed(ab);
         let effects = ab.effects.clone();
         self.pending_resolution = Some(PendingResolution {
             spell: spell_group.id,
@@ -571,13 +577,13 @@ impl Game {
 
     fn resolve_permanent_spell(
         &mut self,
-        spell_group: Group,
+        mut spell_group: Group,
         face: &mtg_ir::CardFace,
         card_id: String,
     ) {
         let controller = self.compute_characteristics(&spell_group).controller;
         let enchant_spec = face.enchant_target_spec();
-        let is_aura = !spell_group.state.face_down
+        let mut is_aura = !spell_group.state.face_down
             && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
                 || enchant_spec.is_some());
 
@@ -612,7 +618,11 @@ impl Game {
                 }
                 _ => {}
             }
-            if !legal {
+            if !legal && spell_group.state.bestowed {
+                spell_group.state.bestowed = false;
+                spell_group.state.targets.clear();
+                is_aura = false;
+            } else if !legal {
                 self.stack.pop_top_group();
                 self.put_away_spell(spell_group, SpellExit::DidNotResolve);
                 return;
@@ -645,6 +655,7 @@ impl Game {
         };
         state.targets.clear();
         state.spells_cast_before = 0;
+        state.foretold = None;
         state.summoning_sick = true;
         if state.is_copy
             && let Some(token) = self.token_from_spell_copy(&state)
@@ -665,6 +676,7 @@ impl Game {
         self.follow_exile_link(spell_group.id, actual_gid);
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(actual_gid, controller);
+        self.return_dashed_at_the_end_step(actual_gid, controller);
         self.push_room_entry_events(actual_gid);
         self.game_events.push(GameEvent {
             kind: GameEventKind::ZoneChange {
@@ -1406,7 +1418,9 @@ impl Game {
                     let total_amt = &amt * &context.batch_qty;
                     let targets = self.eval_context_player(player, controller, context);
                     for p in targets {
+                        let before = self.players[p].life.clone();
                         self.lose_life(p, &total_amt, context.batch_qty.clone());
+                        context.life_lost += &(&before - &self.players[p].life);
                     }
                 }
             }
@@ -2705,12 +2719,18 @@ impl Game {
         let controller = spell.state.controller.0;
         let mut state = spell.state;
         self.reveal_if_face_down(&state);
-        let flashback = state.cast_for == Some(mtg_ir::KeywordId::Flashback);
+        let encodes_on = state
+            .encodes_on
+            .filter(|_| exit == SpellExit::Resolved)
+            .filter(|creature| self.battlefield.find(*creature).is_some());
+        let exiled = crate::card_abilities::exiled_as_it_leaves_the_stack(&state);
         let bought_back = exit == SpellExit::Resolved && state.was_bought_back();
         let adventure = exit == SpellExit::Resolved && state.cast_as_adventure;
         state.become_new_object();
         let omen = adventure && self.get_card_def(&state.kind).is_some_and(|d| d.has_omen());
-        if flashback {
+        if let Some(creature) = encodes_on {
+            self.exile_encoded(state, spell.qty, creature, controller);
+        } else if exiled {
             self.exile
                 .insert(state, spell.qty, crate::PilePin::Unpinned, new_gid);
         } else if bought_back {
@@ -3175,6 +3195,10 @@ impl Game {
                 Qty::from(sum)
             }
             Value::ExcessDamage => context.excess_damage.clone(),
+            Value::LifeLostThisWay => context.life_lost.clone(),
+            Value::OpponentsAttackedThisCombat => {
+                self.opponents_attacked_this_combat(self.context_controller(context))
+            }
             Value::StickerStat(stat) => self.sticker_stat(*stat, context),
             Value::CreaturesBlocking { of, beyond } => {
                 self.creatures_blocking(of, *beyond, context)
@@ -3370,7 +3394,14 @@ impl Game {
                 .total_count()
                 .to_i64()
                 .unwrap_or(0),
-            Value::ExcessDamage | Value::StickerStat(_) | Value::CreaturesBlocking { .. } => 0,
+            Value::ExcessDamage
+            | Value::LifeLostThisWay
+            | Value::StickerStat(_)
+            | Value::CreaturesBlocking { .. } => 0,
+            Value::OpponentsAttackedThisCombat => self
+                .opponents_attacked_this_combat(viewer)
+                .to_i64()
+                .unwrap_or(0),
             Value::ColorPairs(filter) => self
                 .count_color_pairs(filter, viewer, source)
                 .to_i64()
@@ -4349,7 +4380,7 @@ impl Game {
             self.answer_cast_copy(asked, accept);
             return Ok(crate::game::DecisionOutcome::Handled);
         }
-        if self.answer_step_skip(accept) {
+        if self.answer_tribute(accept) || self.answer_step_skip(accept) {
             return Ok(crate::game::DecisionOutcome::Handled);
         }
         if self.answer_reveal_turn_up(accept) || self.answer_keyword_optional(accept) {
@@ -4386,7 +4417,8 @@ impl Game {
         let pending = self.pending_resolution.as_mut().and_then(|res| {
             match res.context.pending.as_ref()? {
                 PendingResolutionChoice::LearnAskDiscard { .. }
-                | PendingResolutionChoice::LearnAskLesson { .. } => res.context.pending.take(),
+                | PendingResolutionChoice::LearnAskLesson { .. }
+                | PendingResolutionChoice::Myriad(_) => res.context.pending.take(),
                 _ => None,
             }
         });
@@ -4402,6 +4434,7 @@ impl Game {
             PendingResolutionChoice::LearnAskLesson { controller } => {
                 self.answer_learn_ask_lesson(controller, accept);
             }
+            PendingResolutionChoice::Myriad(offer) => self.answer_myriad(offer, accept),
             _ => {}
         }
         if self.pending_request.is_none() {

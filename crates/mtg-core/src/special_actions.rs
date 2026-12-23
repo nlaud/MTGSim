@@ -55,6 +55,7 @@ impl Game {
                 continue;
             };
             actions.extend(self.suspend_actions(seat, group));
+            actions.extend(self.foretell_action(seat, group));
             for (index, ability) in def.active_face(&group.state).abilities.iter().enumerate() {
                 if matches!(ability, Ability::SpecialAction(SpecialAction::DiscardSelf)) {
                     actions.push(PriorityAction::Special {

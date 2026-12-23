@@ -48,7 +48,8 @@ impl Game {
             .unwrap_or_default()
     }
 
-    pub(crate) fn less_the_offering(&self, pending: &PendingCast, cost: ManaCost) -> ManaCost {
+    pub(crate) fn less_the_sacrifice(&self, pending: &PendingCast, cost: ManaCost) -> ManaCost {
+        let cost = self.less_the_emerged(pending, cost);
         match pending.offered {
             Some(offered) => cost.reduce(&self.mana_cost_of_offered(offered)),
             None => cost,
@@ -63,6 +64,7 @@ impl Game {
         self.permanents_to_offer(pending.seat, pending.spell_group_id, face)
             .into_iter()
             .map(|(id, _)| id)
+            .filter(|id| pending.emerged_from != Some(*id))
             .filter(|id| {
                 let form = PendingCast {
                     offered: Some(*id),
@@ -93,11 +95,11 @@ impl Game {
         })
     }
 
-    pub(crate) fn is_choosing_offering(&self) -> bool {
+    pub(crate) fn is_choosing_a_sacrifice_to_cast(&self) -> bool {
         matches!(
             self.pending_request,
             Some(DecisionRequest::ChoosePermanent {
-                purpose: PermanentPickPurpose::Offering,
+                purpose: PermanentPickPurpose::Offering | PermanentPickPurpose::Emerge,
                 ..
             })
         )
@@ -107,21 +109,31 @@ impl Game {
         &mut self,
         choice: GroupId,
     ) -> Result<DecisionOutcome, DecisionError> {
-        let Some(DecisionRequest::ChoosePermanent { seat, options, .. }) = &self.pending_request
+        let Some(DecisionRequest::ChoosePermanent {
+            seat,
+            options,
+            purpose,
+            ..
+        }) = &self.pending_request
         else {
             return Err(DecisionError::InvalidDecision(
                 "No permanent choice is pending".into(),
             ));
         };
         let seat = *seat;
+        let emerges = *purpose == PermanentPickPurpose::Emerge;
         if !options.contains(&choice) {
             return Err(DecisionError::InvalidDecision(
                 "That permanent cannot be chosen".into(),
             ));
         }
-        let offered = self.split_and_pin_one(ZoneId::Battlefield, choice);
+        let sacrificed = self.split_and_pin_one(ZoneId::Battlefield, choice);
         if let Some(pending) = self.pending_cast.as_mut() {
-            pending.offered = offered;
+            if emerges {
+                pending.emerged_from = sacrificed;
+            } else {
+                pending.offered = sacrificed;
+            }
         }
         let outcome = self.advance_cast(seat)?;
         self.decision_log.push(Decision::ChoosePermanent { choice });

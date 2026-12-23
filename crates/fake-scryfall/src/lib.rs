@@ -1562,6 +1562,28 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
         ),
         multiface_card(
             base_url,
+            "ab1e0000-0000-0000-0000-000000000843",
+            "00000000-0000-0000-0000-000000000843",
+            "Synthetic Ebb // Synthetic Flow",
+            "split",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Ebb",
+                    "mana_cost": "{G}",
+                    "type_line": "Sorcery",
+                    "oracle_text": "You gain 3 life.\nFuse",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Flow",
+                    "mana_cost": "{G}",
+                    "type_line": "Sorcery",
+                    "oracle_text": "You gain 5 life.\nFuse",
+                }),
+            ],
+            false,
+        ),
+        multiface_card(
+            base_url,
             "40404040-4040-4040-4040-404040404040",
             "00000000-0000-0000-0000-000000000040",
             "Synthetic Paladin // Synthetic Oath",

@@ -116,7 +116,7 @@ import {
   isValidDivision,
 } from './table/divisionPlan';
 import { keepSingleChoices, slotChoices, targetRequestText } from './table/targetPrompt';
-import { canCancel } from './table/cancellable';
+import { canCancel, declineLabel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
@@ -258,7 +258,9 @@ function choiceText(
     case 'chooseStoredDieRolls':
       return `${name} chooses stored die rolls to reroll`;
     case 'chooseX':
-      return `${name} chooses X`;
+      return request.assists === null
+        ? `${name} chooses X`
+        : `${name} decides how much mana to pay for ${names[request.assists] ?? 'a player'}`;
     case 'chooseDivision':
       return `${name} divides the amount among the targets`;
     case 'chooseSacrifice':
@@ -310,7 +312,7 @@ function choiceText(
     case 'chooseExert':
       return `${name} decides which attackers to exert`;
     case 'choosePlayer':
-      return `${name} chooses a player`;
+      return request.assists ? `${name} chooses a player to assist` : `${name} chooses a player`;
     case 'chooseAttackTarget':
       return `${name} chooses what the creature attacks`;
     case 'orderLibraryCards':
@@ -2020,6 +2022,7 @@ function ActiveGameScreen({
                   : boardPick?.kind === 'timeTravel'
                     ? 'Confirm'
                     : 'Sacrifice';
+  const declineChoice = declineLabel(activeRequest);
   const boardPickPanel = boardPick
     ? {
         status: pickStatus(
@@ -2058,6 +2061,9 @@ function ActiveGameScreen({
               },
             }
           : {}),
+        ...(declineChoice !== null
+          ? { decline: { label: declineChoice, onDecline: handleCancelCast } }
+          : {}),
         ...(boardPick.kind === 'devour'
           ? {
               decline: {
@@ -2084,6 +2090,16 @@ function ActiveGameScreen({
                 label: boardPick.orPay ? `Pay ${boardPick.orPay} instead` : "Don't behold",
                 onDecline: () => {
                   sendDecision({ action: 'chooseBehold', choice: null });
+                },
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'player' && boardPick.alone !== null
+          ? {
+              decline: {
+                label: 'Cast without help',
+                onDecline: () => {
+                  sendDecision({ action: 'choosePlayer', choice: boardPick.alone ?? viewerSeat });
                 },
               },
             }
@@ -2981,6 +2997,7 @@ function ActiveGameScreen({
                 pawprintBudget={activeRequest.pawprintBudget}
                 modePawprints={activeRequest.modePawprints}
                 modeCosts={activeRequest.modeCosts}
+                escalate={activeRequest.escalate}
                 chooserNote={chooserNote}
                 onConfirm={(modes) => {
                   sendDecision({ action: 'chooseModes', modes });
@@ -3094,6 +3111,9 @@ function ActiveGameScreen({
             sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
             ability={asker}
             paysLife={activeRequest.paysLife}
+            assists={
+              activeRequest.assists === null ? undefined : playerNames[activeRequest.assists]
+            }
             onConfirm={(xValue) => {
               sendDecision({ action: 'chooseX', xValue });
             }}

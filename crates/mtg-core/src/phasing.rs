@@ -188,6 +188,7 @@ impl Game {
         if let Some(group) = self.battlefield.find_mut(id) {
             if host_gone {
                 group.state.attached_to = None;
+                group.state.bestowed = false;
             }
             if player_gone {
                 group.state.attached_to_player = None;

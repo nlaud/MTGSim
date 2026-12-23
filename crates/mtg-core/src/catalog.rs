@@ -23,6 +23,9 @@ pub struct CardDef {
     #[ts(skip)]
     pub room_faces: Vec<CardFace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub bestowed_face: Option<CardFace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub interchangeable_key: Option<String>,
 }
@@ -47,12 +50,14 @@ impl CardDef {
             faces: vec![face],
             layout: CardLayout::Normal,
             room_faces: Vec::new(),
+            bestowed_face: None,
             interchangeable_key: None,
         }
     }
 
     pub fn from_face(card_id: impl Into<String>, face: CardFace) -> Self {
         let face = with_every_creature_type(face);
+        let bestowed_face = crate::keywords::bestowed_face(&face);
         Self {
             card_id: card_id.into(),
             name: face.name.clone(),
@@ -61,6 +66,7 @@ impl CardDef {
             faces: vec![face],
             layout: CardLayout::Normal,
             room_faces: Vec::new(),
+            bestowed_face,
             interchangeable_key: None,
         }
     }
@@ -97,9 +103,10 @@ impl CardDef {
             card_id: card_id.into(),
             name,
             card_types,
-            face: primary_face,
+            face: primary_face.clone(),
             faces,
             layout,
+            bestowed_face: crate::keywords::bestowed_face(&primary_face),
             room_faces,
             interchangeable_key: None,
         }
@@ -219,6 +226,11 @@ impl CardDef {
     }
 
     pub fn active_face<'a>(&'a self, state: &crate::object::ObjectState) -> &'a CardFace {
+        if state.bestowed
+            && let Some(face) = &self.bestowed_face
+        {
+            return face;
+        }
         match self.layout {
             CardLayout::Prototype => {
                 if state.cast_prototyped && self.faces.len() > 1 {
@@ -432,6 +444,7 @@ pub fn oracle_filter_supported(filter: &mtg_ir::Filter) -> bool {
         Filter::HasType(_)
         | Filter::HasSupertype(_)
         | Filter::HasSubtype(_)
+        | Filter::Named(_)
         | Filter::SubtypeBatch(_)
         | Filter::Color(_)
         | Filter::Historic
@@ -472,6 +485,7 @@ pub fn face_matches_oracle_filter(
     match filter {
         Filter::HasType(t) => face.card_types.contains(t),
         Filter::HasSupertype(s) => face.supertypes.contains(s),
+        Filter::Named(name) => face.name.eq_ignore_ascii_case(name),
         Filter::HasSubtype(st) => face
             .subtypes
             .iter()

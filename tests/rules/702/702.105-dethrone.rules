@@ -1,0 +1,86 @@
+rule 702.105a
+rule 702.105b
+title Dethrone gives a +1/+1 counter for an attack on the player with the most life
+
+card "Test Rebel" {0} Creature - Human Rogue 2/2: Dethrone
+card "Test Twin Rebel" {0} Creature - Human Rogue 2/2: Dethrone\nDethrone
+card "Test Watcher" {0} Enchantment: Whenever a creature you control attacks the player with the most life or tied for most life, you gain 1 life.
+card "Test Sage" {0} Planeswalker - Sage loyalty 4: +1: You gain 1 life.
+
+test "an attack on the player with the most life gives a counter"
+    given seat 1 battlefield: Test Rebel x1
+    and seat 2 life: 25
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel against seat 2
+    and all pass
+    then Test Rebel has 1 +1/+1 counters
+
+test "a tie for the most life is enough"
+    given seat 1 battlefield: Test Rebel x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel against seat 2
+    and all pass
+    then Test Rebel has 1 +1/+1 counters
+
+test "an attack on another player gives none"
+    given seat 1 battlefield: Test Rebel x2
+    and seat 2 life: 20
+    and seat 3 life: 21
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel against seat 2 and Test Rebel against seat 3
+    and all pass
+    then the stack is empty
+    and seat 1 has 2 piles of Test Rebel
+
+test "an attack on a player with less life than another opponent gives none"
+    given seat 1 battlefield: Test Rebel x1
+    and seat 2 life: 20
+    and seat 3 life: 21
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel against seat 2
+    and all pass
+    then Test Rebel has 0 +1/+1 counters
+
+test "a leader who attacks gets nothing"
+    given seat 1 battlefield: Test Rebel x1
+    and seat 1 life: 21
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel against seat 2
+    and all pass
+    then the stack is empty
+    and Test Rebel has 0 +1/+1 counters
+
+test "an attack on a planeswalker of the leader gives none"
+    given seat 1 battlefield: Test Rebel x1
+    and seat 2 battlefield: Test Sage x1
+    and seat 2 life: 25
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel against seat 2 "Test Sage"
+    and all pass
+    then the stack is empty
+    and Test Rebel has 0 +1/+1 counters
+
+test "each creature of a pile gets its counter"
+    given seat 1 battlefield: Test Rebel x3
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Rebel x3 against seat 2
+    and all pass
+    then the stack is empty
+    and Test Rebel is 3/3
+    and seat 1 has 1 pile of Test Rebel
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Rebel x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Rebel against seat 2
+    and all pass
+    then Test Twin Rebel has 2 +1/+1 counters
+
+test "other abilities see the same attack"
+    given seat 1 battlefield: Test Watcher x1, Test Twin Rebel x1
+    and seat 1 life: 10
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Rebel against seat 2
+    and seat 1 orders triggers 0, 1, 2
+    and all pass
+    then seat 1 life is 11

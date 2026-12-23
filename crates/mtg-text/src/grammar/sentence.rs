@@ -10,7 +10,7 @@ use crate::grammar::effect::{
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::static_ability::parse_static_line;
 use crate::grammar::stream::TokenStream;
-use crate::grammar::trigger::parse_triggered_line;
+use crate::grammar::trigger::{match_words, parse_triggered_line};
 use crate::registry::is_deckbuilding_keyword;
 use crate::tokenize::Token;
 use mtg_ir::KeywordId;
@@ -90,7 +90,7 @@ pub fn try_parse_keyword_line_full(
     }
 }
 
-pub fn crew_ability(n: u32) -> AbilityAst {
+pub fn crew_ability(n: u32, restrictions: Vec<mtg_ir::ActivationRestriction>) -> AbilityAst {
     AbilityAst::Activated {
         costs: vec![CostAst::Crew(n)],
         effects: vec![SentenceAst {
@@ -99,8 +99,8 @@ pub fn crew_ability(n: u32) -> AbilityAst {
             where_x: None,
         }],
         is_mana_ability: false,
-        restrictions: Vec::new(),
-        keyword: None,
+        restrictions,
+        keyword: Some(mtg_ir::KeywordId::Crew),
     }
 }
 
@@ -348,8 +348,13 @@ pub fn parse_line(
         if let Some(n) = n_opt {
             stream.next();
             let _ = stream.match_exact_token(&Token::Period);
+            let mut restrictions = Vec::new();
+            if match_words(stream, &["activate", "only", "once", "each", "turn"]) {
+                restrictions.push(mtg_ir::ActivationRestriction::OncePerTurn);
+                let _ = stream.match_exact_token(&Token::Period);
+            }
             if !stream.has_more() {
-                return Ok(Some(crew_ability(n)));
+                return Ok(Some(crew_ability(n, restrictions)));
             }
         }
         stream.restore(cp_crew);

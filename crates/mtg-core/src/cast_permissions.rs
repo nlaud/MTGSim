@@ -37,10 +37,10 @@ impl Game {
         let Some(def) = self.catalog.peek(card_id) else {
             return false;
         };
-        let face = def
-            .faces
-            .get(pending.face_index.unwrap_or(0))
-            .unwrap_or(&def.face);
+        let face = def.face_to_cast(
+            pending.face_index.unwrap_or(0),
+            pending.keyword_cast.as_ref(),
+        );
         self.cast_permissions_with_x(seat, card_id, face, x)
             .prohibited
     }

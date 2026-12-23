@@ -345,10 +345,17 @@ pub struct ObjectState {
     pub convoked: BTreeSet<GroupId>,
     #[serde(default)]
     #[ts(skip)]
+    pub crewed: BTreeSet<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub crewed_as: BTreeSet<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
     pub current_face: usize,
     #[serde(default)]
     pub monstrous: bool,
     #[serde(default)]
+    pub renowned: bool,
     pub paired: Option<Paired>,
     #[serde(default)]
     #[ts(skip)]
@@ -371,12 +378,17 @@ pub struct ObjectState {
     pub cast_prototyped: bool,
     #[serde(default)]
     #[ts(skip)]
+    pub bestowed: bool,
+    #[serde(default)]
+    #[ts(skip)]
     pub cast_as_adventure: bool,
     #[serde(default)]
     #[ts(skip)]
     pub on_an_adventure: bool,
     #[serde(default)]
     #[ts(skip)]
+    pub foretold: Option<crate::keywords::foretell::Foretold>,
+    #[serde(default)]
     pub is_fused: bool,
     /// A split card on the stack was cast as one half (rule 709.3); off the stack it has both halves.
     #[serde(default)]
@@ -466,6 +478,11 @@ pub struct ObjectState {
     pub assimilated_with: Option<GroupId>,
     #[serde(default)]
     pub haunted_by: Vec<GroupId>,
+    #[serde(default)]
+    pub encoded_by: Vec<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub encodes_on: Option<GroupId>,
     #[serde(default)]
     #[ts(skip)]
     pub without_epic: bool,
@@ -624,8 +641,11 @@ impl ObjectState {
             spells_cast_before: 0,
             convoke_mark: None,
             convoked: BTreeSet::new(),
+            crewed: BTreeSet::new(),
+            crewed_as: BTreeSet::new(),
             current_face: 0,
             monstrous: false,
+            renowned: false,
             paired: None,
             devoured: Vec::new(),
             exerted_by: Vec::new(),
@@ -635,8 +655,10 @@ impl ObjectState {
             harnessed: false,
             transform_count: 0,
             cast_prototyped: false,
+            bestowed: false,
             cast_as_adventure: false,
             on_an_adventure: false,
+            foretold: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -644,6 +666,8 @@ impl ObjectState {
             put_with: None,
             assimilated_with: None,
             haunted_by: Vec::new(),
+            encoded_by: Vec::new(),
+            encodes_on: None,
             without_epic: false,
             held_by: None,
             room: crate::room::RoomDoors::default(),
@@ -718,8 +742,11 @@ impl ObjectState {
             spells_cast_before: 0,
             convoke_mark: None,
             convoked: BTreeSet::new(),
+            crewed: BTreeSet::new(),
+            crewed_as: BTreeSet::new(),
             current_face: 0,
             monstrous: false,
+            renowned: false,
             paired: None,
             devoured: Vec::new(),
             exerted_by: Vec::new(),
@@ -729,8 +756,10 @@ impl ObjectState {
             harnessed: false,
             transform_count: 0,
             cast_prototyped: false,
+            bestowed: false,
             cast_as_adventure: false,
             on_an_adventure: false,
+            foretold: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -738,6 +767,8 @@ impl ObjectState {
             put_with: None,
             assimilated_with: None,
             haunted_by: Vec::new(),
+            encoded_by: Vec::new(),
+            encodes_on: None,
             without_epic: false,
             held_by: None,
             room: crate::room::RoomDoors::default(),
@@ -812,8 +843,11 @@ impl ObjectState {
             spells_cast_before: 0,
             convoke_mark: None,
             convoked: BTreeSet::new(),
+            crewed: BTreeSet::new(),
+            crewed_as: BTreeSet::new(),
             current_face: 0,
             monstrous: false,
+            renowned: false,
             paired: None,
             devoured: Vec::new(),
             exerted_by: Vec::new(),
@@ -823,8 +857,10 @@ impl ObjectState {
             harnessed: false,
             transform_count: 0,
             cast_prototyped: false,
+            bestowed: false,
             cast_as_adventure: false,
             on_an_adventure: false,
+            foretold: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -832,6 +868,8 @@ impl ObjectState {
             put_with: None,
             assimilated_with: None,
             haunted_by: Vec::new(),
+            encoded_by: Vec::new(),
+            encodes_on: None,
             without_epic: false,
             held_by: None,
             room: crate::room::RoomDoors::default(),

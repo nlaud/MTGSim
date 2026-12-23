@@ -3,6 +3,8 @@
 mod activated_keywords;
 pub mod ast;
 pub mod audit;
+mod awaken;
+mod cipher;
 pub mod error;
 pub mod grammar;
 pub mod lower;
@@ -642,6 +644,26 @@ pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
     Some((cost, power, toughness))
 }
 
+enum PartnerLine {
+    Plain(KeywordId),
+    With(String),
+}
+
+fn partner_line(line: &str) -> Option<PartnerLine> {
+    let line = line.trim().trim_end_matches('.');
+    if let Some(name) = strip_prefix_ignore_case(line, "partner with ") {
+        return Some(PartnerLine::With(name.to_string()));
+    }
+    let keyword = match line.to_ascii_lowercase().as_str() {
+        "choose a background" => KeywordId::ChooseABackground,
+        "doctor's companion" => KeywordId::DoctorsCompanion,
+        "partner" => KeywordId::Partner,
+        other if other.starts_with("partner -") => KeywordId::Partner,
+        _ => return None,
+    };
+    Some(PartnerLine::Plain(keyword))
+}
+
 pub fn is_deckbuilding_ability_line(line: &str) -> bool {
     let trimmed = line.trim();
     if trimmed.is_empty() {
@@ -1080,6 +1102,18 @@ pub fn parse_single_face(
                 station_striations.push(min);
                 line = rest;
             }
+            match partner_line(line) {
+                Some(PartnerLine::Plain(keyword)) if !keywords.contains(&keyword) => {
+                    keywords.push(keyword);
+                }
+                Some(PartnerLine::With(name)) => {
+                    abilities.push(Ability::KeywordWith(mtg_ir::KeywordAbility::with_quality(
+                        KeywordId::Partner,
+                        mtg_ir::KeywordQuality::Filter(mtg_ir::Filter::Named(name)),
+                    )));
+                }
+                _ => {}
+            }
             if line.is_empty()
                 || parse_prototype_line(line).is_some()
                 || is_deckbuilding_ability_line(line)
@@ -1471,6 +1505,9 @@ pub fn parse_single_face(
     }
 
     lower::name_that_player(&mut abilities)?;
+
+    awaken::add_awaken_effect(&mut abilities);
+    cipher::add_encoding(&mut abilities);
 
     if overload::has_overload(&abilities)
         && let Some(text) = oracle_text

@@ -1,0 +1,59 @@
+rule 702.143a
+title A card with foretell is exiled face down for {2} and cast for its foretell cost on a later turn
+
+card "Test Vision" {5}{U} Sorcery: You gain 7 life.\nForetell {U}
+card "Test Glimpse" {3}{U} Instant: You gain 3 life.\nForetell {1}{U}
+card "Test Island" Land - Island
+card "Test Scout" {1} Artifact Creature - Scout 1/1
+card "Test Pinger" {9} Artifact: {0}: You gain 1 life.
+
+test "it costs {2} to exile it and the foretell cost on a later turn"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Vision x1
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    then seat 1 battlefield has Test Island tapped x2
+    and seat 1 hand is empty
+    and seat 1 sees exile as Test Vision
+    and seat 2 sees exile as a face-down card
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Vision
+    then seat 1 battlefield has Test Island tapped x1
+    when all pass
+    then seat 1 life is 27
+    and seat 1 graveyard has Test Vision x1
+
+test "not in the turn it was foretold"
+    given seat 1 battlefield: Test Island x9
+    and seat 1 hand: Test Vision x1
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    then seat 1 cannot cast Test Vision
+
+test "a foretold instant waits only for the turn to end"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Glimpse x1
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Glimpse
+    and the game reaches turn 2 upkeep
+    and seat 2 passes priority
+    and seat 1 casts Test Glimpse
+    and all pass
+    then seat 1 life is 23
+
+test "it keeps the timing of the card and is not cast for its mana cost"
+    given seat 1 battlefield: Test Island x9
+    and seat 1 hand: Test Vision x1
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    and the game reaches turn 2 main1
+    then seat 1 cannot cast Test Vision
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Vision
+    then seat 1 battlefield has Test Island tapped x1

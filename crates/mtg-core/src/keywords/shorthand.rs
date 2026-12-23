@@ -129,6 +129,15 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
         KeywordId::Echo => super::echo::trigger(&keyword.cost),
         KeywordId::Recover => super::recover::trigger(&keyword.cost),
         KeywordId::Fading => super::fading::trigger(),
+        KeywordId::Evolve => super::evolve::trigger(),
+        KeywordId::Extort => super::extort::trigger(),
+        KeywordId::Dethrone => super::dethrone::trigger(),
+        KeywordId::Prowess => super::prowess::trigger(),
+        KeywordId::Exploit => super::exploit::trigger(),
+        KeywordId::Renown => super::renown::trigger(number(keyword)),
+        KeywordId::Ingest => super::ingest::trigger(),
+        KeywordId::Myriad => super::myriad::trigger(),
+        KeywordId::Melee => super::melee::trigger(),
         KeywordId::Ripple => super::ripple::trigger(number(keyword)),
         KeywordId::Hideaway => super::hideaway::trigger(number(keyword)),
         KeywordId::Persist => super::persist::trigger(CounterKind::M1M1),
@@ -143,12 +152,23 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
         KeywordId::Demonstrate => super::demonstrate::trigger(),
         KeywordId::LivingWeapon => super::living_weapon::trigger(),
         KeywordId::Champion => return super::champion::triggers(keyword),
+        KeywordId::Partner => return super::partner::triggers(keyword),
         KeywordId::Suspend => return super::suspend::triggers(),
         KeywordId::Soulbond => return super::soulbond::triggers(),
         KeywordId::Vanishing => return super::vanishing::triggers(),
         _ => return Vec::new(),
     };
     vec![trigger]
+}
+
+pub(crate) fn continuous_ability(ability: &Ability) -> Option<Cow<'_, StaticAbility>> {
+    match ability {
+        Ability::Static(ability) => Some(Cow::Borrowed(ability)),
+        Ability::KeywordWith(keyword) if keyword.kind == KeywordId::Dash => {
+            Some(Cow::Owned(super::dash::haste()))
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn static_ability(ability: &Ability) -> Option<Cow<'_, StaticAbility>> {
@@ -165,6 +185,7 @@ pub(crate) fn static_ability(ability: &Ability) -> Option<Cow<'_, StaticAbility>
             KeywordId::Graft => Some(super::graft::enters_with(number(keyword))),
             KeywordId::Absorb => Some(super::absorb::prevention(number(keyword))),
             KeywordId::Amplify => Some(super::amplify::enters_with(number(keyword))),
+            KeywordId::Tribute => Some(super::tribute::enters_with(number(keyword))),
             KeywordId::Devour => Some(super::devour::enters_with(
                 keyword.quality.as_ref(),
                 number(keyword),

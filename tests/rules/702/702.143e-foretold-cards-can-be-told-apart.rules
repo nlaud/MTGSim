@@ -1,0 +1,21 @@
+rule 702.143e
+title Each foretold card keeps its own turn and cost
+
+card "Test Vision" {5}{U} Sorcery: You gain 7 life.\nForetell {U}
+card "Test Island" Land - Island
+card "Test Scout" {1} Artifact Creature - Scout 1/1
+
+test "the copy foretold earlier can be cast and the later one cannot"
+    given seat 1 battlefield: Test Island x5
+    and seat 1 hand: Test Vision x2
+    and seat 1 library: Test Scout x5
+    and seat 2 library: Test Scout x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    and the game reaches turn 3 main1
+    and seat 1 foretells Test Vision
+    and seat 1 casts Test Vision
+    and all pass
+    then seat 1 life is 27
+    and seat 1 cannot cast Test Vision
+    and seat 1 sees exile as Test Vision

@@ -1,0 +1,99 @@
+rule 702.117a
+title Surge is a cheaper cost after another spell was cast this turn
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Spark" {0} Instant: You gain 1 life.
+card "Test Wave" {4} Sorcery: You gain 5 life. If this spell's surge cost was paid, draw a card.\nSurge {1}
+card "Test Crasher" {4} Creature - Ogre 3/3: When this creature enters, if its surge cost was paid, you gain 2 life.\nSurge {1}
+card "Test Meteor" {X}{X}{2} Sorcery: ~ deals X damage to target player.\nSurge {X}{1}
+card "Test Denial" {0} Instant: Counter target spell.
+card "Test Wall" {0} Creature - Wall 0/9
+
+test "without another spell this turn the surge cost cannot be paid"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Wave x1, Test Spark x1
+    and seat 1 library: Test Wall x2
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Wave
+    when seat 1 casts Test Spark
+    and all pass
+    then seat 1 can cast Test Wave
+    when seat 1 casts "Test Wave (Surge)"
+    and all pass
+    then seat 1 life is 26
+    and seat 1 hand has Test Wall x1
+
+test "a spell of an opponent does not count"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Wave x1
+    and seat 2 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Spark
+    and all pass
+    then seat 2 life is 21
+    given turn 1 main2, seat 1
+    then seat 1 cannot cast Test Wave
+
+test "a countered spell was cast too"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Wave x1, Test Spark x1
+    and seat 2 hand: Test Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 passes priority
+    and seat 2 casts Test Denial targeting seat 1 "Test Spark"
+    and all pass
+    then seat 1 life is 20
+    and seat 1 can cast Test Wave
+
+test "the spell of an earlier turn does not count"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Wave x1, Test Spark x1
+    and seat 1 library: Test Wall x5
+    and seat 2 library: Test Wall x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    when the game reaches turn 3 main1
+    then seat 1 cannot cast Test Wave
+
+test "a player with the mana may pay the mana cost, and then the surge cost was not paid"
+    given seat 1 battlefield: Test Wastes x5
+    and seat 1 hand: Test Wave x1, Test Spark x1, Test Crasher x1
+    and seat 1 library: Test Wall x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    and seat 1 casts Test Wave
+    and all pass
+    then seat 1 life is 26
+    and seat 1 hand has Test Wall x0
+    when seat 1 casts "Test Crasher (Surge)"
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 28
+
+test "a creature cast for its surge cost stays, unlike a dashed one"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Spark x1, Test Crasher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    and seat 1 casts "Test Crasher (Surge)"
+    and all pass
+    then seat 1 life is 23
+    given turn 1 end, seat 1
+    then the stack is empty
+    and seat 1 battlefield has Test Crasher x1
+
+test "the X of a surge cost is paid once"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Meteor x1, Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    and seat 1 casts "Test Meteor (Surge)" x 3 targeting seat 2
+    and all pass
+    then seat 2 life is 17

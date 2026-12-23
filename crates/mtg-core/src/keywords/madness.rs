@@ -97,6 +97,7 @@ impl Game {
         let cast = KeywordCast {
             keyword: KeywordId::Madness,
             cost: cost.to_vec(),
+            sacrifice: None,
         };
         if !self.can_cast_for(controller, card, &cast) {
             self.discard_uncast(card);

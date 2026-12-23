@@ -13,6 +13,7 @@ use mtg_ir::obj_ref::{ObjRef, PlayerRef};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingCombat {
     Attack { fixed: Option<AttackTarget> },
+    AttackSeat(usize),
     Reselect,
 }
 
@@ -31,7 +32,7 @@ pub(crate) enum CombatEntrySettling {
 }
 
 impl Game {
-    fn combat_in_progress(&self) -> bool {
+    pub(crate) fn combat_in_progress(&self) -> bool {
         matches!(
             self.step,
             Step::DeclareAttackers
@@ -42,7 +43,7 @@ impl Game {
         )
     }
 
-    fn can_join_combat(&self, gid: GroupId) -> bool {
+    pub(crate) fn can_join_combat(&self, gid: GroupId) -> bool {
         let Some(group) = self.battlefield.find(gid) else {
             return false;
         };
@@ -336,6 +337,11 @@ impl Game {
                     fixed: Some(target),
                 } => vec![target],
                 PendingCombat::Attack { fixed: None } => self.attack_options(seat, None),
+                PendingCombat::AttackSeat(defender) => self
+                    .attack_options(seat, Some(defender))
+                    .into_iter()
+                    .filter(|&target| self.defender_seat_of(target) == Some(defender))
+                    .collect(),
                 PendingCombat::Reselect => self.attack_options(seat, locked_to),
             };
             let only_current = matches!(entry.kind, PendingCombat::Reselect)
@@ -365,7 +371,7 @@ impl Game {
         let Some(defender_seat) = self.defender_seat_of(target) else {
             return;
         };
-        let enters = matches!(entry.kind, PendingCombat::Attack { .. });
+        let enters = !matches!(entry.kind, PendingCombat::Reselect);
         let enters_unblocked = enters && self.blocks_are_declared();
         let Some(new_gid) = self.modify_battlefield_state(entry.group, &entry.qty, |s| {
             s.attacking = Some(target);
@@ -375,7 +381,7 @@ impl Game {
             return;
         };
         match entry.kind {
-            PendingCombat::Attack { .. } => {
+            PendingCombat::Attack { .. } | PendingCombat::AttackSeat(_) => {
                 if let Some(existing) = self
                     .attacks
                     .iter_mut()

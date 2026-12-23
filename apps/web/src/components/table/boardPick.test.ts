@@ -382,6 +382,18 @@ describe('boardPickOf for proliferate and permanent picks', () => {
     expect(populate && pickStatus(populate, new Map())).toBe(
       'Populate: click a creature token you control to copy',
     );
+    const exploit = boardPickOf({
+      kind: 'choosePermanent',
+      seat: 0,
+      cancellable: true,
+      purpose: { kind: 'exploit' },
+      options: [2, 4],
+      sourceName: 'Test Ghoul',
+      text: '',
+    });
+    expect(exploit && pickStatus(exploit, new Map())).toBe(
+      'Exploit: click a creature you control to sacrifice, or decline',
+    );
     const bolster = boardPickOf({
       kind: 'choosePermanent',
       seat: 0,
@@ -427,12 +439,30 @@ describe('exert, player and explore picks', () => {
       kind: 'choosePlayer',
       seat: 0,
       options: [1, 2],
+      assists: false,
+      cancellable: false,
       sourceName: 'Test Duel',
       text: 'Choose an opponent to clash with.',
     });
     expect(pick).toMatchObject({ kind: 'player', candidates: [], seats: [1, 2] });
     expect(pick && pickStatus(pick, new Map(), 'Test Duel')).toBe(
       'Choose a player for Test Duel: click a seat',
+    );
+  });
+
+  it('offers the helpers of a spell with assist, and the caster only as a button', () => {
+    const pick = boardPickOf({
+      kind: 'choosePlayer',
+      seat: 0,
+      options: [0, 2],
+      assists: true,
+      cancellable: true,
+      sourceName: 'Test Bridge',
+      text: '',
+    });
+    expect(pick).toMatchObject({ kind: 'player', seats: [2], alone: 0 });
+    expect(pick && pickStatus(pick, new Map(), 'Test Bridge')).toBe(
+      'Assist: click a player who may pay for Test Bridge',
     );
   });
 

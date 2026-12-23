@@ -394,16 +394,17 @@ pub fn is_legendary_background_enchantment(card: &CardDetail) -> bool {
 
 pub fn is_legendary_time_lord_doctor(card: &CardDetail) -> bool {
     let check = |type_line: &str| {
-        let words: Vec<&str> = type_line
-            .split(|c: char| !c.is_alphabetic())
-            .filter(|w| !w.is_empty())
+        let Some((types, subtypes)) = type_line.split_once(['\u{2014}', '\u{2013}', '-']) else {
+            return false;
+        };
+        let mut subtypes: Vec<String> = subtypes
+            .split_whitespace()
+            .map(str::to_ascii_lowercase)
             .collect();
-        let is_legendary = words.iter().any(|w| w.eq_ignore_ascii_case("legendary"));
-        let is_creature = words.iter().any(|w| w.eq_ignore_ascii_case("creature"));
-        let has_doctor = words.iter().any(|w| w.eq_ignore_ascii_case("doctor"));
-        let has_time = words.iter().any(|w| w.eq_ignore_ascii_case("time"));
-        let has_lord = words.iter().any(|w| w.eq_ignore_ascii_case("lord"));
-        is_legendary && is_creature && has_doctor && has_time && has_lord
+        subtypes.sort_unstable();
+        has_type_word(types, "legendary")
+            && has_type_word(types, "creature")
+            && subtypes == ["doctor", "lord", "time"]
     };
     let is_tl_doc = check(&card.type_line) || card.faces.iter().any(|f| check(&f.type_line));
     if !is_tl_doc {
@@ -661,28 +662,51 @@ pub fn has_duplicate_mana_symbols(cost: &str) -> bool {
     false
 }
 
+const ACTIVATED_KEYWORDS: [&str; 20] = [
+    "aura swap",
+    "commander ninjutsu",
+    "craft with",
+    "crew ",
+    "embalm",
+    "encore",
+    "equip ",
+    "eternalize",
+    "fortify",
+    "level up",
+    "ninjutsu",
+    "outlast",
+    "reconfigure",
+    "reinforce",
+    "saddle ",
+    "scavenge",
+    "station",
+    "transfigure",
+    "transmute",
+    "unearth",
+];
+
 pub fn has_activated_ability(card: &CardDetail) -> bool {
-    let is_land = card
-        .type_line
-        .split_whitespace()
-        .any(|w| w.eq_ignore_ascii_case("Land"));
-    if is_land {
+    let has_mana_ability = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .any(|land| has_type_word(&card.type_line, land));
+    if has_mana_ability {
         return true;
     }
     let check_text = |text: &str| -> bool {
         let stripped = strip_reminder_text(text);
         for line in stripped.lines() {
-            let trimmed = line.trim();
-            if trimmed.contains(':') {
+            let without_quotes: String = line.split('"').step_by(2).collect();
+            if without_quotes.contains(':') {
                 return true;
             }
-            let lower = trimmed.to_ascii_lowercase();
-            if lower.starts_with("cycling ")
-                || lower.starts_with("equip ")
-                || lower.starts_with("crew ")
-                || lower.starts_with("unearth ")
-                || lower.starts_with("flashback ")
-                || lower.starts_with("buyback ")
+            let lower = without_quotes.trim().to_ascii_lowercase();
+            let is_cycling = lower
+                .split_once('{')
+                .is_some_and(|(word, _)| word.trim_end().ends_with("cycling"));
+            if is_cycling
+                || ACTIVATED_KEYWORDS
+                    .iter()
+                    .any(|keyword| lower.starts_with(keyword))
             {
                 return true;
             }

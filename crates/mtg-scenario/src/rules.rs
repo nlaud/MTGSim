@@ -751,6 +751,8 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         }
     } else if let Some(name) = with_text("suspends ") {
         ScenarioCmd::SuspendStep(bare_name(name))
+    } else if let Some(name) = with_text("foretells ") {
+        ScenarioCmd::ForetellStep(bare_name(name))
     } else if let Some(body) = with_text("unlocks the ") {
         let (side, name) = body
             .split_once(" door of ")
@@ -1177,6 +1179,12 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     }
     if let Some(name) = caps[2].trim().strip_prefix("cannot suspend ") {
         return Ok(Some(ScenarioCmd::ExpectCannotSuspend {
+            seat,
+            name: bare_name(name),
+        }));
+    }
+    if let Some(name) = caps[2].trim().strip_prefix("cannot foretell ") {
+        return Ok(Some(ScenarioCmd::ExpectCannotForetell {
             seat,
             name: bare_name(name),
         }));

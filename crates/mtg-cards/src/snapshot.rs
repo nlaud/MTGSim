@@ -4,8 +4,9 @@ use crate::support::SupportStatus;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
-const NAME_KEYS: [&str; 7] = [
+const NAME_KEYS: [&str; 8] = [
     "name",
+    "named",
     "description",
     "partner",
     "into",
@@ -92,6 +93,13 @@ pub fn compute_ir_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_name_in_a_filter_is_cleared() {
+        let mut filter = serde_json::json!({ "filter": { "named": "Testwarden" } });
+        strip_names(&mut filter);
+        assert_eq!(filter, serde_json::json!({ "filter": { "named": "" } }));
+    }
 
     #[test]
     fn names_are_cleared_at_any_depth() {

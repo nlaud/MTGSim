@@ -99,6 +99,9 @@ const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
   proliferate: 'Proliferate',
   cascade: 'Cascade',
   populate: 'Populate',
+  exploit: 'Sacrifice a creature',
+  encode: 'encode this card on a creature you control',
+  myriad: 'Make a token for each other opponent',
   demonstrate: 'An opponent of your choice copies this spell too',
   learn: 'Learn',
   attachToCreatedToken: 'Attach this to the token',
@@ -125,6 +128,9 @@ export function summarizeEffect(eff: Effect): string {
   }
   if ('destroy' in eff) {
     return 'Destroy target';
+  }
+  if ('tokenOfSource' in eff) {
+    return 'Create a token copy of this card';
   }
   if ('exile' in eff) {
     return 'Exile target';

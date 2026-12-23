@@ -1,0 +1,169 @@
+rule 702.119a
+rule 702.119b
+rule 702.119c
+title Emerge sacrifices a permanent as the spell is cast, and its mana value lowers the generic cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Isle" Basic Land - Island
+card "Test Wurm" {9} Creature - Eldrazi 6/6: Emerge {6}{U}
+card "Test Hulk" {8} Creature - Eldrazi 5/5: Emerge from artifact {5}{C}
+card "Test Herald" {7} Creature - Eldrazi 2/2: When this creature enters, if its emerge cost was paid, you gain 5 life.\nEmerge {4}
+card "Test Mother" {4} Creature - Beast 4/4
+card "Test Cub" {1} Creature - Bear 1/1
+card "Test Giant" {9} Creature - Giant 9/9
+card "Test Engine" {3} Artifact
+card "Test Martyr" {4} Creature - Cleric 1/1: When you sacrifice this creature while casting a spell with emerge, you gain 7 life.
+card "Test Brood" {0} Enchantment: Each creature spell you cast has emerge. The emerge cost is equal to its mana cost.
+card "Test Toll" {0} Artifact: Creature spells cost {1} more to cast.
+card "Test Spawn" {0} Sorcery: Create a 1/1 colorless Horror creature token.
+card "Test Burst" {0} Instant: Destroy target creature.
+card "Test Big" {6}{U} Creature - Whale 7/7
+
+test "the mana value of the sacrificed creature comes off the generic mana"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Mother x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Wurm
+    when seat 1 casts "Test Wurm (Emerge)"
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Mother"
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Mother x1
+    and the stack has Test Wurm
+    and Test Wastes is tapped
+    and Test Isle is tapped
+    when all pass
+    then seat 1 battlefield has Test Wurm x1
+
+test "a creature whose mana value is too low cannot be chosen"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Cub x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Wurm
+
+test "without a creature the emerge cost cannot be paid"
+    given seat 1 battlefield: Test Wastes x7, Test Isle x1, Test Engine x1
+    and seat 2 battlefield: Test Mother x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Wurm
+
+test "colored mana of the cost is never lowered"
+    given seat 1 battlefield: Test Wastes x3, Test Giant x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Wurm
+
+test "the sacrificed creature can tap for nothing else, and one of a pile is enough"
+    given seat 1 battlefield: Test Isle x1, Test Giant x3
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Wurm (Emerge)"
+    and seat 1 chooses permanent seat 1 "Test Giant"
+    and all pass
+    then seat 1 battlefield has Test Giant x2, Test Wurm x1
+
+test "a more expensive spell still counts the whole mana value"
+    given seat 1 battlefield: Test Isle x1, Test Giant x1
+    and seat 2 battlefield: Test Toll x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Wurm
+
+test "a creature token has mana value zero"
+    given seat 1 battlefield: Test Wastes x6, Test Isle x1
+    and seat 1 hand: Test Wurm x1, Test Spawn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spawn
+    and all pass
+    and seat 1 casts "Test Wurm (Emerge)"
+    and seat 1 chooses permanent seat 1 "Horror"
+    and seat 1 pays automatically
+    then Test Wastes is tapped
+    when all pass
+    then seat 1 battlefield has Test Wurm x1, Horror x0
+
+test "a cancelled cast sacrifices nothing"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Mother x1, Test Giant x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Wurm (Emerge)"
+    and seat 1 cancels the cast
+    then seat 1 battlefield has Test Mother x1, Test Giant x1
+    and seat 1 hand has Test Wurm x1
+
+test "a spell that is countered keeps the sacrifice"
+    given seat 1 battlefield: Test Wastes x9, Test Mother x1
+    and seat 1 hand: Test Herald x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Herald (Emerge)"
+    and seat 1 chooses permanent seat 1 "Test Mother"
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 25
+
+test "a creature cast for its mana cost did not emerge"
+    given seat 1 battlefield: Test Wastes x9, Test Mother x1
+    and seat 1 hand: Test Herald x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 20
+    and seat 1 battlefield has Test Mother x1
+
+test "emerge from artifact sacrifices an artifact and no creature"
+    given seat 1 battlefield: Test Wastes x3, Test Mother x1, Test Engine x1
+    and seat 1 hand: Test Hulk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hulk (Emerge)"
+    and seat 1 chooses permanent seat 1 "Test Engine"
+    and all pass
+    then seat 1 battlefield has Test Hulk x1, Test Mother x1
+    and seat 1 graveyard has Test Engine x1
+
+test "a creature cannot be sacrificed to emerge from an artifact"
+    given seat 1 battlefield: Test Wastes x7, Test Mother x1
+    and seat 1 hand: Test Hulk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Hulk
+
+test "a sacrificed creature can see that it was sacrificed for emerge"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Martyr x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Wurm (Emerge)"
+    and seat 1 chooses permanent seat 1 "Test Martyr"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 27
+    and the stack has Test Wurm
+
+test "a creature that is destroyed was not sacrificed for emerge"
+    given seat 1 battlefield: Test Martyr x1
+    and seat 1 hand: Test Burst x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burst targeting seat 1 "Test Martyr"
+    and all pass
+    then the stack is empty
+    and seat 1 graveyard has Test Martyr x1, Test Burst x1
+    and seat 1 life is 20
+
+test "an effect can give emerge to spells, for their mana cost"
+    given seat 1 battlefield: Test Wastes x2, Test Isle x1, Test Mother x1, Test Brood x1
+    and seat 1 hand: Test Big x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Big (Emerge)"
+    and seat 1 chooses permanent seat 1 "Test Mother"
+    and all pass
+    then seat 1 battlefield has Test Big x1
+    and seat 1 graveyard has Test Mother x1
+
+test "emerge does not change when the card can be cast"
+    given seat 1 battlefield: Test Wastes x9, Test Isle x1, Test Mother x1
+    and seat 1 hand: Test Wurm x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast Test Wurm

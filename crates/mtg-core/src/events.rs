@@ -224,6 +224,9 @@ pub enum GameEventKind {
     BattleDefeated {
         battle: GroupId,
     },
+    Foretells {
+        player: usize,
+    },
     Scry {
         player: usize,
     },
@@ -245,6 +248,11 @@ pub enum GameEventKind {
         object: GroupId,
         amount: Qty,
     },
+    KeywordDone {
+        keyword: mtg_ir::KeywordId,
+        object: GroupId,
+        other: Option<GroupId>,
+    },
     Exert {
         object: GroupId,
         player: usize,
@@ -255,7 +263,12 @@ pub enum GameEventKind {
         card: GroupId,
         x: Qty,
     },
-    Crew {
+    BecomesCrewed {
+        vehicle: GroupId,
+        creatures: Qty,
+    },
+    Crews {
+        creature: GroupId,
         vehicle: GroupId,
     },
     Equip {

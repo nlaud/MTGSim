@@ -1,0 +1,68 @@
+rule 702.102b
+title A fused split spell has the combined characteristics of its two halves
+
+card "Test Jolt" {R} Instant: ~ deals 2 damage to any target.\nFuse
+card "Test Soothe" {1}{W} Instant: You gain 3 life.\nFuse
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test White Denial" {0} Instant: Counter target white spell.
+card "Test Red Denial" {0} Instant: Counter target red spell.
+card "Test Small Denial" {0} Instant: Counter target spell with mana value 1.
+card "Test Big Denial" {0} Instant: Counter target spell with mana value 3.
+card "Test Watcher" {0} Enchantment: Whenever you cast a multicolored spell, you gain 100 life.
+multiface split "Test Jolt // Test Soothe" = "Test Jolt" + "Test Soothe"
+
+test "one half has only its own color and mana value"
+    given seat 1 battlefield: Test Mountain x1, Test Plains x2, Test Watcher x1
+    and seat 1 hand: Test Jolt // Test Soothe x1
+    and seat 2 hand: Test White Denial x1, Test Big Denial x1, Test Small Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jolt targeting seat 2
+    and seat 1 passes priority
+    then seat 2 is refused casting Test White Denial targeting seat 1 "Test Jolt // Test Soothe"
+    and seat 2 is refused casting Test Big Denial targeting seat 1 "Test Jolt // Test Soothe"
+    when seat 2 casts Test Small Denial targeting seat 1 "Test Jolt // Test Soothe"
+    and all pass
+    then seat 2 life is 20
+    and seat 1 life is 20
+
+test "a fused spell has both colors and the mana value of both costs"
+    given seat 1 battlefield: Test Mountain x1, Test Plains x2, Test Watcher x1
+    and seat 1 hand: Test Jolt // Test Soothe x1
+    and seat 2 hand: Test White Denial x1, Test Red Denial x1, Test Big Denial x1, Test Small Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jolt // Test Soothe (Fuse) targeting seat 2
+    then the stack has Test Jolt // Test Soothe
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 120
+    when seat 1 passes priority
+    then seat 2 is refused casting Test Small Denial targeting seat 1 "Test Jolt // Test Soothe"
+    when seat 2 casts Test Big Denial targeting seat 1 "Test Jolt // Test Soothe"
+    and all pass
+    then seat 2 life is 20
+    and seat 1 life is 120
+
+test "a fused spell can be named by each of its colors"
+    given seat 1 battlefield: Test Mountain x1, Test Plains x2
+    and seat 1 hand: Test Jolt // Test Soothe x1
+    and seat 2 hand: Test White Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jolt // Test Soothe (Fuse) targeting seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test White Denial targeting seat 1 "Test Jolt // Test Soothe"
+    and all pass
+    then seat 2 life is 20
+    and seat 1 life is 20
+
+test "the other color works too"
+    given seat 1 battlefield: Test Mountain x1, Test Plains x2
+    and seat 1 hand: Test Jolt // Test Soothe x1
+    and seat 2 hand: Test Red Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jolt // Test Soothe (Fuse) targeting seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Red Denial targeting seat 1 "Test Jolt // Test Soothe"
+    and all pass
+    then seat 2 life is 20
+    and seat 1 life is 20

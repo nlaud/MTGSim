@@ -38,6 +38,10 @@ impl Game {
         state.is_fused = pending.is_fused;
         state.half_chosen = !pending.is_fused;
         state.cast_prototyped = pending.is_prototyped;
+        state.bestowed = pending
+            .keyword_cast
+            .as_ref()
+            .is_some_and(|cast| cast.keyword == mtg_ir::KeywordId::Bestow);
         state.face_down = pending.face_down;
         if pending.face_index == Some(1)
             && self

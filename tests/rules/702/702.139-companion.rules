@@ -1,0 +1,95 @@
+rule 702.139a
+rule 702.139b
+rule 702.139c
+rule 702.139d
+title A companion is brought in once for three mana when the starting deck meets its condition
+
+card "Test Plains" Land - Plains
+card "Test Basic" Basic Land - Plains
+card "Test Pet" {W} Creature - Cat 2/2: Companion - Each permanent card in your starting deck has mana value 1 or less.
+card "Test Lizard" {W} Creature - Lizard 2/2: Companion - Each permanent card in your starting deck has an activated ability.
+card "Test Gadget" {1} Artifact: {2}: You gain 1 life.
+card "Test Cycler" {W} Creature - Bird 1/1: Plainscycling {2}
+card "Test Mummy" {W} Creature - Zombie 1/1: Embalm {W}
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +1/+0.\nEquip {1}
+card "Test Charm" {1} Artifact - Equipment: Equipped creature has "{T}: You gain 1 life."
+card "Test Quiet Land" Land: This land enters tapped.
+card "Test Squire" {W} Creature - Soldier 2/1
+card "Test Giant" {4}{W} Creature - Giant 5/5
+card "Test Chief" {2}{W} Legendary Creature - Human 3/3
+card "Test Recruit" {W} Legendary Creature - Human 1/1
+card "Test Void" {0} Instant: Destroy target creature.
+card "Test Wait" {W} Instant: You gain 1 life.
+
+test "the condition looks at the starting deck without the sideboard"
+    given seat 1 companion: Test Pet
+    and seat 1 deck: Test Basic x56, Test Squire x4
+    and seat 1 sideboard: Test Giant x1
+    then seat 1 modern deck is legal
+    given seat 2 companion: Test Pet
+    and seat 2 deck: Test Basic x59, Test Giant x1
+    then seat 2 modern deck is not legal
+
+test "in Commander the commander counts"
+    given seat 1 commander: Test Recruit
+    and seat 1 companion: Test Pet
+    and seat 1 deck: Test Basic x99
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Chief
+    and seat 2 companion: Test Pet
+    and seat 2 deck: Test Basic x99
+    then seat 2 commander deck is not legal
+
+test "it costs three mana, once, and then the card is an ordinary card"
+    given seat 1 companion: Test Pet
+    and seat 1 battlefield: Test Plains x8
+    and seat 1 hand: Test Void x1
+    given turn 1 main1, seat 1
+    when seat 1 takes the companion
+    then seat 1 hand has Test Pet x1
+    and seat 1 battlefield has Test Plains tapped x3
+    when seat 1 casts Test Pet
+    and all pass
+    and seat 1 casts Test Void targeting seat 1 "Test Pet"
+    and all pass
+    then seat 1 graveyard has Test Pet x1
+
+test "only with an empty stack in the player's own main phase"
+    given seat 1 companion: Test Pet
+    and seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Wait x1
+    given turn 1 upkeep, seat 1
+    then the engine refuses that seat 1 takes the companion
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wait
+    then the engine refuses that seat 1 takes the companion
+
+test "not in the turn of another player, and not with too little mana"
+    given seat 1 companion: Test Pet
+    and seat 1 battlefield: Test Plains x2
+    given turn 1 main1, seat 1
+    then the engine refuses that seat 1 takes the companion
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then the engine refuses that seat 1 takes the companion
+
+test "both players can have one"
+    given seat 1 companion: Test Pet
+    and seat 2 companion: Test Pet
+    and seat 1 battlefield: Test Plains x3
+    and seat 2 battlefield: Test Plains x3
+    given turn 2 main1, seat 2
+    when seat 2 takes the companion
+    then seat 2 hand has Test Pet x1
+    and seat 1 hand is empty
+
+test "a condition about activated abilities counts keywords and basic land types, and no ability in quotes"
+    given seat 1 companion: Test Lizard
+    and seat 1 deck: Test Basic x44, Test Gadget x4, Test Cycler x4, Test Mummy x4, Test Blade x4
+    then seat 1 modern deck is legal
+    given seat 2 companion: Test Lizard
+    and seat 2 deck: Test Basic x59, Test Charm x1
+    then seat 2 modern deck is not legal
+    given seat 3 companion: Test Lizard
+    and seat 3 deck: Test Basic x59, Test Quiet Land x1
+    then seat 3 modern deck is not legal

@@ -279,6 +279,21 @@ export const CARD = {
   cradle: 795,
   quell: 796,
   cowl: 797,
+  swamp: 102,
+  gravehand: 830,
+  levier: 831,
+  tributary: 832,
+  upstart: 833,
+  legion: 834,
+  sprinter: 835,
+  onrush: 836,
+  groundswell: 837,
+  emergent: 838,
+  barrage: 839,
+  emissary: 840,
+  whisper: 841,
+  veteran: 842,
+  ebb: 843,
 } as const;
 
 export function printingOf(number: number): string {

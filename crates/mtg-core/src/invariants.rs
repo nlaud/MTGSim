@@ -206,11 +206,12 @@ impl InvariantsChecker {
                     .iter()
                     .find(|t| t.eq_ignore_ascii_case(first))
                 {
+                    let named =
+                        |subtypes: &[String]| subtypes.iter().any(|s| s.eq_ignore_ascii_case(sub));
                     let present = game.battlefield.groups.iter().any(|g| {
-                        game.compute_characteristics(g)
-                            .subtypes
-                            .iter()
-                            .any(|s| s.eq_ignore_ascii_case(sub))
+                        named(&game.compute_characteristics(g).subtypes)
+                            || matches!(&g.state.kind, crate::object::ObjectKind::Token(token)
+                                if token.back.is_some() && named(&token.subtypes))
                     });
                     if !present {
                         return Err(InvariantError::ArtifactTokenIsCreature {
@@ -950,7 +951,7 @@ pub fn check_decision_request_has_legal_answer(
         DecisionRequest::ChooseCrew { power, options, .. } => {
             let total: i64 = options
                 .iter()
-                .map(|(_, q, p)| q.to_i64().unwrap_or(1) * i64::from(*p))
+                .map(|(_, q, p)| q.to_i64().unwrap_or(1) * i64::from(*p).max(0))
                 .sum();
             if total < i64::from(*power) {
                 Err(InvariantError::NoLegalDecision(format!(
@@ -1435,7 +1436,10 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 if total >= i64::from(*power) {
                     break;
                 }
-                let per = i64::from(*p).max(1);
+                let per = i64::from(*p);
+                if per <= 0 {
+                    continue;
+                }
                 let have = qty.to_i64().unwrap_or(1);
                 let need = (i64::from(*power) - total + per - 1) / per;
                 let take = need.min(have);
@@ -5626,6 +5630,39 @@ mod tests {
             matches!(res, Err(InvariantError::ArtifactTokenIsCreature { .. })),
             "should detect creature Treasure: {res:?}"
         );
+    }
+
+    #[test]
+    fn an_incubator_that_transforms_as_it_is_created_is_no_violation() {
+        let mut game = make_test_game();
+        let token = crate::catalog::TokenDef {
+            subtypes: vec!["Incubator".to_string()],
+            back: Some(Box::new(crate::catalog::TokenDef::new(
+                "Phyrexian Token",
+                vec![CardType::Artifact, CardType::Creature],
+                Some(0),
+                Some(0),
+            ))),
+            ..crate::catalog::TokenDef::new("Incubator", vec![CardType::Artifact], None, None)
+        };
+        let mut state = ObjectState::new_token(token, PlayerId(0));
+        state.current_face = 1;
+        let gid = game.gen_group_id();
+        game.battlefield
+            .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
+        game.log_events.push(crate::game::LogEvent::CreateTokens {
+            seat: 0,
+            name: "Incubator".to_string(),
+            qty: Qty::ONE,
+        });
+        let checker = InvariantsChecker::new();
+        assert!(
+            !game
+                .compute_characteristics(&game.battlefield.groups[0])
+                .subtypes
+                .contains(&"Incubator".to_string())
+        );
+        assert!(checker.check_created_artifact_tokens_remain(&game).is_ok());
     }
 
     #[test]

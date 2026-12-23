@@ -8,12 +8,12 @@ use crate::object::{Group, GroupId, ObjectState};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::zone::{ObjectSnapshot, ZoneId};
+use mtg_ir::Ability;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction, ManaRestriction};
 use mtg_ir::obj_ref::Value;
-use mtg_ir::{Ability, CardType};
 
 struct BattlefieldActivation {
     group_id: GroupId,
@@ -439,13 +439,11 @@ impl Game {
                         ));
                     }
                 }
-                Cost::Loyalty(_) => {}
-                Cost::Crew(power) => {
-                    self.tap_creatures_for_mana_ability_crew(seat, act.group_id, power);
-                }
+                Cost::Loyalty(_) | Cost::Crew(_) => {}
                 Cost::Waterbend(_)
                 | Cost::CollectEvidence(_)
                 | Cost::Forage
+                | Cost::ExileOthersFromGraveyard(_)
                 | Cost::Blight(_)
                 | Cost::Champion { .. }
                 | Cost::ReturnToHand { .. }
@@ -519,37 +517,6 @@ impl Game {
             source_state,
             granter,
         })
-    }
-
-    fn tap_creatures_for_mana_ability_crew(&mut self, seat: usize, vehicle: GroupId, power: u32) {
-        let mut needed = power as i32;
-        let mut to_tap: Vec<(GroupId, Qty)> = Vec::new();
-        for g in &self.battlefield.groups {
-            if needed <= 0 {
-                break;
-            }
-            let chars = self.compute_characteristics(g);
-            if chars.controller == seat
-                && !g.state.tapped
-                && chars.card_types.contains(&CardType::Creature)
-                && let Some(p) = chars.power
-                && p > 0
-            {
-                let count = ((needed + p - 1) / p) as i64;
-                let avail = g.qty.to_i64().unwrap_or(1);
-                let take = count.min(avail);
-                to_tap.push((g.id, Qty::Small(take)));
-                needed -= p * (take as i32);
-            }
-        }
-        for (gid, q) in to_tap {
-            let now = self.modify_battlefield_state(gid, &q, |s| s.tapped = true);
-            self.emit_becomes_tapped(now.unwrap_or(gid), q);
-        }
-        self.game_events.push(crate::events::GameEvent {
-            kind: crate::events::GameEventKind::Crew { vehicle },
-            qty: Qty::ONE,
-        });
     }
 
     fn produce_mana_from_ability(

@@ -97,6 +97,8 @@ impl Game {
     pub(crate) fn granter_of_source(&self, source: GroupId) -> Granter {
         let zone = if self.stack.find(source).is_some() {
             ZoneId::Stack
+        } else if self.exile.find(source).is_some() {
+            ZoneId::Exile
         } else if self.command.find(source).is_some() {
             ZoneId::Command
         } else {
