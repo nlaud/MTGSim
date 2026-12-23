@@ -154,12 +154,14 @@ describe('castNotes', () => {
       xValue: '12000000000000',
       chosenModes: [0, 2],
       optionalCostsPaid: [{ keyword: 'kicker', cost: [], times: 1 }],
+      isFused: true,
       castFor: 'flashback',
     });
     expect(castNotes(spell)).toEqual([
       'X = 12,000,000,000,000',
       'Modes 1, 3',
       'Kicked',
+      'Fused',
       'Flashback',
     ]);
     expect(castNotes(permanent(1, 'host'))).toEqual([]);

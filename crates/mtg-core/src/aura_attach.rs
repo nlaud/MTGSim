@@ -56,6 +56,7 @@ impl Game {
         }
         let Some(attachment) = self.modify_battlefield_state(attachment, qty, |state| {
             state.attached_to = to;
+            state.bestowed &= to.is_some();
             state.awaiting_attachment = false;
         }) else {
             return;
@@ -158,6 +159,8 @@ impl Game {
                         self.pending_request = Some(DecisionRequest::ChoosePlayer {
                             seat,
                             options,
+                            assists: false,
+                            cancellable: false,
                             source_name: self.permanent_name(&group.state),
                             text: "Choose the player it enchants".to_string(),
                         });

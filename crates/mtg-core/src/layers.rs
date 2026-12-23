@@ -228,7 +228,7 @@ impl LayerInputs<'_> {
             };
             let src_ctrl = src_chars.controller;
             for (ab_idx, entry) in src_chars.abilities.iter().enumerate() {
-                let Ability::Static(sa) = &entry.ability else {
+                let Some(sa) = crate::keywords::continuous_ability(&entry.ability) else {
                     continue;
                 };
                 if let Some(ref cond) = sa.condition
@@ -531,6 +531,17 @@ fn finish_layer(
     if matches!(layer, Layer::Control | Layer::Type) {
         update_modified_by_attachment(battlefield, current_chars);
     }
+    if layer == Layer::Copy {
+        for g in battlefield.iter().filter(|g| g.state.bestowed) {
+            if let Some(chars) = current_chars.get_mut(&g.id) {
+                crate::keywords::bestow(
+                    &mut chars.card_types,
+                    &mut chars.subtypes,
+                    &mut chars.enchant,
+                );
+            }
+        }
+    }
     if layer == Layer::Type {
         for g in battlefield {
             if let Some(chars) = current_chars.get_mut(&g.id)
@@ -816,7 +827,7 @@ fn apply_layer_record(
     let still_exists = if record.origin == RecordOrigin::StaticAbility {
         if let Some(src_chars) = current_chars.get(&chosen_rec.source) {
             src_chars.iter_abilities().any(|ab| {
-                if let Ability::Static(sa) = ab {
+                if let Some(sa) = crate::keywords::continuous_ability(ab) {
                     // "You control it" names the source's controller, which the record
                     // already holds instead of the printed seat (rule 613.1b).
                     sa.modifications
@@ -1391,6 +1402,7 @@ fn apply_continuous_modification_with_copy(
         | ContinuousModification::CantBeCountered
         | ContinuousModification::CantBeCopied
         | ContinuousModification::CastableFromGraveyard
+        | ContinuousModification::CastableFromGraveyardFor(_)
         | ContinuousModification::CantHaveCounters(_)
         | ContinuousModification::DoubleCountersYouPut(_)
         | ContinuousModification::CantGainLife(_)
@@ -1492,6 +1504,13 @@ fn apply_continuous_modification_with_copy(
                 chars.cant_attack_players.push(s);
             }
         }
+        ContinuousModification::CantCrew => {
+            chars.crewing.cant = true;
+        }
+        ContinuousModification::CrewsAs(power) => {
+            chars.crewing.more = chars.crewing.more.saturating_add(power.more);
+            chars.crewing.uses_toughness |= power.uses_toughness;
+        }
         ContinuousModification::CantBlock => {
             chars.cant_block = true;
         }
@@ -1536,6 +1555,9 @@ fn apply_continuous_modification_with_copy(
         }
         ContinuousModification::AttacksEachCombatIfAble => {
             chars.attacks_each_combat_if_able = true;
+        }
+        ContinuousModification::AttacksPlayerIfAble(player) => {
+            chars.attacks_players_if_able.push(*player);
         }
         ContinuousModification::GoadedBy(goader) => {
             chars.attacks_each_combat_if_able = true;
@@ -1691,6 +1713,8 @@ fn eval_val(
         | Value::StickerStat(_)
         | Value::CreaturesBlocking { .. }
         | Value::ExcessDamage
+        | Value::LifeLostThisWay
+        | Value::OpponentsAttackedThisCombat
         | Value::ColorPairs(_)
         | Value::LinkedExiled(_) => 0,
         Value::TimesKicked { with } => i32::try_from(crate::game::Game::static_times_kicked(
@@ -1896,6 +1920,10 @@ pub fn chars_match_filter(
             .find(|g| g.id == source_id)
             .and_then(|g| g.state.convoke_mark)
             .is_some_and(|mark| group.state.convoked.contains(&mark)),
+        Filter::CrewedSource => battlefield
+            .iter()
+            .find(|g| g.id == source_id)
+            .is_some_and(|source| crate::keywords::crew::crewed(&group.state, &source.state)),
         Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
         Filter::ChosenColor => match battlefield
             .iter()
@@ -1945,8 +1973,10 @@ pub fn chars_match_filter(
         }
         Filter::Kicked => group.state.times_kicked() > 0,
         Filter::Suspected => group.state.suspected,
+        Filter::Renowned => group.state.renowned,
         Filter::Harnessed => group.state.harnessed,
         Filter::HasKeyword(kind) => chars.has_keyword(*kind),
+        Filter::Named(name) => chars.name.eq_ignore_ascii_case(name),
         Filter::HasAdventure | Filter::HasOmen | Filter::HasPrepareSpell => false,
         Filter::ActivatedThisTurn => group.state.activations_this_turn.values().any(|n| *n > 0),
         Filter::AttachedToSelf => {
@@ -2019,6 +2049,8 @@ pub fn chars_match_filter(
                 | Value::StickerStat(_)
                 | Value::CreaturesBlocking { .. }
                 | Value::ExcessDamage
+                | Value::LifeLostThisWay
+                | Value::OpponentsAttackedThisCombat
                 | Value::ColorPairs(_) => 0,
             };
             let actual = match prop {
@@ -2034,8 +2066,13 @@ pub fn chars_match_filter(
                 | ObjProperty::Colors
                 | ObjProperty::CardTypes
                 | ObjProperty::Subtypes
-                | ObjProperty::CounterCount(_)
                 | ObjProperty::XValue => 0,
+                ObjProperty::CounterCount(kind) => group
+                    .state
+                    .counters
+                    .get(kind)
+                    .and_then(|count| count.to_i64())
+                    .unwrap_or(0),
             };
             cmp.compare_i64(actual, wanted)
         }

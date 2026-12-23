@@ -3,6 +3,7 @@ use crate::error::ParseError;
 use crate::grammar::condition::parse_condition;
 use crate::grammar::cycling::parse_hand_event;
 use crate::grammar::effect::{parse_sentence, parse_sentence_allowing_may};
+use crate::grammar::keyword_events::parse_keyword_event;
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
 use crate::grammar::transform::parse_transforms_event;
@@ -380,7 +381,9 @@ pub(crate) fn parse_trigger_head(
                     order: None,
                     from_zone: None,
                 })
-            } else if let Some(pattern) = parse_counter_put_event(stream) {
+            } else if let Some(pattern) = parse_counter_put_event(stream)
+                .or_else(|| crate::grammar::keyword_events::parse_own_sacrifice(stream))
+            {
                 TriggerAst::When(pattern)
             } else if stream.match_word("you")
                 && stream.match_word("lose")
@@ -415,6 +418,10 @@ pub(crate) fn parse_trigger_head(
                                 None => enters,
                             },
                         )
+                    } else if let Some(event) =
+                        parse_keyword_event(stream, &NounPhraseAst::self_ref())
+                    {
+                        TriggerAst::When(event)
                     } else if stream.match_word("attacks") {
                         let alone = stream.match_word("alone");
                         TriggerAst::When(EventPatternAst::Attacks {
@@ -877,7 +884,9 @@ fn parse_whenever_body(
     stream.restore(cp_prevented);
 
     let pattern = if stream.match_exact_token(&Token::SelfRef) {
-        if stream.match_word("attacks") {
+        if let Some(event) = parse_keyword_event(stream, &NounPhraseAst::self_ref()) {
+            event
+        } else if stream.match_word("attacks") {
             if stream.match_word("and")
                 && (stream.match_word("isn't") || stream.match_word("isnt"))
                 && stream.match_word("blocked")
@@ -919,6 +928,10 @@ fn parse_whenever_body(
                 source: NounPhraseAst::self_ref(),
                 target,
                 combat_only,
+            }
+        } else if attempt(stream, |s| match_words(s, &["becomes", "crewed"])) {
+            EventPatternAst::Crew {
+                vehicle: NounPhraseAst::self_ref(),
             }
         } else if stream.match_word("becomes") {
             if stream.match_word("blocked") {
@@ -1046,6 +1059,10 @@ fn parse_whenever_body(
         } else if attempt(stream, |s| match_words(s, &["mentors", "a", "creature"])) {
             EventPatternAst::Mentors {
                 filter: NounPhraseAst::self_ref(),
+            }
+        } else if attempt(stream, |s| match_words(s, &["crews", "a", "vehicle"])) {
+            EventPatternAst::Crews {
+                creature: NounPhraseAst::self_ref(),
             }
         } else if stream.match_word("connives") {
             EventPatternAst::Connive {
@@ -1296,6 +1313,10 @@ fn parse_whenever_body(
             EventPatternAst::LandPlayed {
                 player: mtg_ir::trigger::PlayerFilter::You,
             }
+        } else if match_words(stream, &["foretell", "a", "card"]) {
+            EventPatternAst::Foretells {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
         } else if stream.match_word("scry") || stream.match_word("scries") {
             EventPatternAst::Scry {
                 player: mtg_ir::trigger::PlayerFilter::You,
@@ -1444,6 +1465,8 @@ fn parse_whenever_body(
                 from: None,
                 to: Some(mtg_ir::zone::ZoneKind::Battlefield),
             }
+        } else if let Some(event) = parse_keyword_event(stream, &np) {
+            event
         } else if stream.match_word("attacks") || stream.match_word("attack") {
             let alone = stream.match_word("alone");
             EventPatternAst::Attacks { filter: np, alone }
@@ -1456,6 +1479,8 @@ fn parse_whenever_body(
                 target,
                 combat_only,
             }
+        } else if attempt(stream, |s| match_words(s, &["becomes", "crewed"])) {
+            EventPatternAst::Crew { vehicle: np }
         } else if stream.match_word("becomes") {
             if stream.match_word("tapped") {
                 EventPatternAst::BecomesTapped { filter: np }
@@ -1536,6 +1561,8 @@ fn parse_whenever_body(
             EventPatternAst::Explore { filter: np }
         } else if attempt(stream, |s| match_words(s, &["mentors", "a", "creature"])) {
             EventPatternAst::Mentors { filter: np }
+        } else if attempt(stream, |s| match_words(s, &["crews", "a", "vehicle"])) {
+            EventPatternAst::Crews { creature: np }
         } else if stream.match_word("connives") {
             EventPatternAst::Connive { filter: np }
         } else if stream.match_word("fights") {

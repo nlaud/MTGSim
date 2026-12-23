@@ -304,8 +304,11 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::AbilityActivated")?;
             check_filter(filter)?;
         }
-        EventPattern::KeywordActivated { .. } => {
+        EventPattern::KeywordActivated { of, .. } => {
             check_variant("EventPattern::KeywordActivated")?;
+            if let Some(of) = of {
+                check_filter(of)?;
+            }
         }
         EventPattern::Attacks { filter, alone: _ } => {
             check_variant("EventPattern::Attacks")?;
@@ -508,6 +511,10 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::BattleDefeated")?;
             check_filter(filter)?;
         }
+        EventPattern::Foretells { player } => {
+            check_variant("EventPattern::Foretells")?;
+            check_player_filter(player)?;
+        }
         EventPattern::Scry { player } => {
             check_variant("EventPattern::Scry")?;
             check_player_filter(player)?;
@@ -536,6 +543,13 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::BecomesMonstrous")?;
             check_filter(filter)?;
         }
+        EventPattern::KeywordDone { filter, other, .. } => {
+            check_variant("EventPattern::KeywordDone")?;
+            check_filter(filter)?;
+            if let Some(other) = other {
+                check_filter(other)?;
+            }
+        }
         EventPattern::Exert { filter, .. } => {
             check_variant("EventPattern::Exert")?;
             check_filter(filter)?;
@@ -544,6 +558,10 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::Cycle")?;
             check_player_filter(player)?;
             check_filter(filter)?;
+        }
+        EventPattern::Crews { creature } => {
+            check_variant("EventPattern::Crews")?;
+            check_filter(creature)?;
         }
         EventPattern::Crew { vehicle } => {
             check_variant("EventPattern::Crew")?;
@@ -620,6 +638,9 @@ fn check_attack_target_filter(target: &AttackTargetFilter) -> Result<(), Unsuppo
             check_player_filter(pf)
         }
         AttackTargetFilter::Planeswalker => check_variant("AttackTargetFilter::Planeswalker"),
+        AttackTargetFilter::PlayerWithMostLife => {
+            check_variant("AttackTargetFilter::PlayerWithMostLife")
+        }
         AttackTargetFilter::Battle => check_variant("AttackTargetFilter::Battle"),
     }
 }
@@ -708,6 +729,7 @@ fn check_cost(cost: &Cost) -> Result<(), Unsupported> {
         }
         Cost::CollectEvidence(_) => check_variant("Cost::CollectEvidence"),
         Cost::Forage => check_variant("Cost::Forage"),
+        Cost::ExileOthersFromGraveyard(_) => check_variant("Cost::ExileOthersFromGraveyard"),
         Cost::Blight(_) => check_variant("Cost::Blight"),
         Cost::Optional { cost, .. } => {
             check_variant("Cost::Optional")?;
@@ -1220,6 +1242,8 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_target_spec(target)?;
         }
         Effect::UnearthSource => check_variant("Effect::UnearthSource")?,
+        Effect::TokenOfSource(_) => check_variant("Effect::TokenOfSource")?,
+        Effect::SacrificeEncored(_) => check_variant("Effect::SacrificeEncored")?,
         Effect::AttachToCreatedToken => {
             check_variant("Effect::AttachToCreatedToken")?;
         }
@@ -1611,6 +1635,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::GainSuspend")?;
             check_affected(target)?;
         }
+        Effect::BecomeForetold { target, .. } => {
+            check_variant("Effect::BecomeForetold")?;
+            check_affected(target)?;
+        }
         Effect::PlayExiled { .. } => check_variant("Effect::PlayExiled")?,
         Effect::Cascade => check_variant("Effect::Cascade")?,
         Effect::Pair(_) => check_variant("Effect::Pair")?,
@@ -1640,8 +1668,11 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             })?;
             check_affected(target)?;
         }
-        Effect::Earthbend { target, count } => {
-            check_variant("Effect::Earthbend")?;
+        Effect::Earthbend { target, count } | Effect::Awaken { target, count } => {
+            check_variant(match eff {
+                Effect::Earthbend { .. } => "Effect::Earthbend",
+                _ => "Effect::Awaken",
+            })?;
             check_target_spec(target)?;
             check_value(count)?;
         }
@@ -1662,6 +1693,13 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         }
         Effect::Proliferate => check_variant("Effect::Proliferate")?,
         Effect::Populate => check_variant("Effect::Populate")?,
+        Effect::KeywordCounters { count, .. } => {
+            check_variant("Effect::KeywordCounters")?;
+            check_value(count)?;
+        }
+        Effect::Exploit => check_variant("Effect::Exploit")?,
+        Effect::Encode => check_variant("Effect::Encode")?,
+        Effect::Myriad => check_variant("Effect::Myriad")?,
         Effect::Bolster { count } => {
             check_variant("Effect::Bolster")?;
             check_value(count)?;
@@ -2010,6 +2048,8 @@ fn check_value(val: &Value) -> Result<(), Unsupported> {
         Value::CardsInHand => check_variant("Value::CardsInHand"),
         Value::StickerStat(_) => check_variant("Value::StickerStat"),
         Value::CreaturesBlocking { .. } => check_variant("Value::CreaturesBlocking"),
+        Value::LifeLostThisWay => check_variant("Value::LifeLostThisWay"),
+        Value::OpponentsAttackedThisCombat => check_variant("Value::OpponentsAttackedThisCombat"),
     }
 }
 
@@ -2121,6 +2161,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::CantHaveCounters(_) => {
             check_variant("ContinuousModification::CantHaveCounters")?;
+        }
+        ContinuousModification::CastableFromGraveyardFor(_) => {
+            check_variant("ContinuousModification::CastableFromGraveyardFor")?;
         }
         ContinuousModification::CastableFromGraveyard => {
             check_variant("ContinuousModification::CastableFromGraveyard")?;
@@ -2251,6 +2294,12 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
             check_variant("ContinuousModification::CantAttackPlayer")?;
             check_player_ref(p)?;
         }
+        ContinuousModification::CantCrew => {
+            check_variant("ContinuousModification::CantCrew")?;
+        }
+        ContinuousModification::CrewsAs(_) => {
+            check_variant("ContinuousModification::CrewsAs")?;
+        }
         ContinuousModification::CantBlock => {
             check_variant("ContinuousModification::CantBlock")?;
         }
@@ -2307,6 +2356,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::AttacksEachCombatIfAble => {
             check_variant("ContinuousModification::AttacksEachCombatIfAble")?;
+        }
+        ContinuousModification::AttacksPlayerIfAble(_) => {
+            check_variant("ContinuousModification::AttacksPlayerIfAble")?;
         }
         ContinuousModification::GoadedBy(_) => {
             check_variant("ContinuousModification::GoadedBy")?;
@@ -2420,6 +2472,10 @@ fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
         }
         ReplacementKind::Amplify { count } => {
             check_variant("ReplacementKind::Amplify")?;
+            check_value(count)?;
+        }
+        ReplacementKind::Tribute { count } => {
+            check_variant("ReplacementKind::Tribute")?;
             check_value(count)?;
         }
         ReplacementKind::Devour { filter, count } => {
@@ -2651,6 +2707,7 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::HasType(_) => check_variant("Filter::HasType"),
         Filter::HasSupertype(_) => check_variant("Filter::HasSupertype"),
         Filter::HasSubtype(_) => check_variant("Filter::HasSubtype"),
+        Filter::Named(_) => check_variant("Filter::Named"),
         Filter::SubtypeBatch(batch) => {
             check_variant("Filter::SubtypeBatch")?;
             check_subtype_batch(*batch)
@@ -2679,6 +2736,7 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::BandedWithSource => check_variant("Filter::BandedWithSource"),
         Filter::PairedWithSource => check_variant("Filter::PairedWithSource"),
         Filter::ConvokedSource => check_variant("Filter::ConvokedSource"),
+        Filter::CrewedSource => check_variant("Filter::CrewedSource"),
         Filter::DealtDamageThisTurn => check_variant("Filter::DealtDamageThisTurn"),
         Filter::ChosenColor => check_variant("Filter::ChosenColor"),
         Filter::ChosenName => check_variant("Filter::ChosenName"),
@@ -2693,6 +2751,7 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::Transformed => check_variant("Filter::Transformed"),
         Filter::RingBearer => check_variant("Filter::RingBearer"),
         Filter::Suspected => check_variant("Filter::Suspected"),
+        Filter::Renowned => check_variant("Filter::Renowned"),
         Filter::Harnessed => check_variant("Filter::Harnessed"),
         Filter::HasKeyword(kind) => {
             check_variant("Filter::HasKeyword")?;
@@ -2838,6 +2897,7 @@ mod tests {
             ),
             (Cost::CollectEvidence(1), true),
             (Cost::Forage, true),
+            (Cost::ExileOthersFromGraveyard(1), true),
             (
                 Cost::ReturnToHand {
                     filter: Filter::Tapped,
@@ -2923,6 +2983,7 @@ mod tests {
                     Cost::PerCounter { .. } => "Cost::PerCounter",
                     Cost::CollectEvidence(_) => "Cost::CollectEvidence",
                     Cost::Forage => "Cost::Forage",
+                    Cost::ExileOthersFromGraveyard(_) => "Cost::ExileOthersFromGraveyard",
                     Cost::Blight(_) => "Cost::Blight",
                     Cost::Optional { .. } => "Cost::Optional",
                     Cost::DiscardCard(_) => "Cost::DiscardCard",
@@ -3024,6 +3085,7 @@ mod tests {
                 EventPattern::KeywordActivated {
                     player: PlayerFilter::You,
                     keyword: KeywordId::Ninjutsu,
+                    of: None,
                 },
                 true,
             ),
@@ -3257,6 +3319,12 @@ mod tests {
                 true,
             ),
             (
+                EventPattern::Foretells {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
                 EventPattern::Scry {
                     player: PlayerFilter::You,
                 },
@@ -3299,6 +3367,14 @@ mod tests {
                 true,
             ),
             (
+                EventPattern::KeywordDone {
+                    keyword: mtg_ir::KeywordId::Exploit,
+                    filter: dummy_filter.clone(),
+                    other: Some(dummy_filter.clone()),
+                },
+                true,
+            ),
+            (
                 EventPattern::Exert {
                     filter: dummy_filter.clone(),
                     as_it_attacks: false,
@@ -3315,6 +3391,12 @@ mod tests {
             (
                 EventPattern::Crew {
                     vehicle: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Crews {
+                    creature: dummy_filter.clone(),
                 },
                 true,
             ),
@@ -3408,6 +3490,7 @@ mod tests {
                     EventPattern::SpellResolved => "EventPattern::SpellResolved",
                     EventPattern::SagaChapter { .. } => "EventPattern::SagaChapter",
                     EventPattern::BattleDefeated { .. } => "EventPattern::BattleDefeated",
+                    EventPattern::Foretells { .. } => "EventPattern::Foretells",
                     EventPattern::Scry { .. } => "EventPattern::Scry",
                     EventPattern::TakeInitiative { .. } => "EventPattern::TakeInitiative",
                     EventPattern::Surveil { .. } => "EventPattern::Surveil",
@@ -3415,10 +3498,12 @@ mod tests {
                     EventPattern::Mentors { .. } => "EventPattern::Mentors",
                     EventPattern::Connive { .. } => "EventPattern::Connive",
                     EventPattern::BecomesMonstrous { .. } => "EventPattern::BecomesMonstrous",
+                    EventPattern::KeywordDone { .. } => "EventPattern::KeywordDone",
                     EventPattern::Championed { .. } => "EventPattern::Championed",
                     EventPattern::Exert { .. } => "EventPattern::Exert",
                     EventPattern::Cycle { .. } => "EventPattern::Cycle",
                     EventPattern::Crew { .. } => "EventPattern::Crew",
+                    EventPattern::Crews { .. } => "EventPattern::Crews",
                     EventPattern::Equip { .. } => "EventPattern::Equip",
                     EventPattern::Fight { .. } => "EventPattern::Fight",
                     EventPattern::Proliferate { .. } => "EventPattern::Proliferate",
@@ -3443,6 +3528,7 @@ mod tests {
         let at_targets = [
             (AttackTargetFilter::Any, true),
             (AttackTargetFilter::Player(PlayerFilter::You), true),
+            (AttackTargetFilter::PlayerWithMostLife, true),
             (AttackTargetFilter::Planeswalker, false),
             (AttackTargetFilter::Battle, false),
         ];
@@ -3452,6 +3538,9 @@ mod tests {
                 let name = match at {
                     AttackTargetFilter::Any => "AttackTargetFilter::Any",
                     AttackTargetFilter::Player(_) => "AttackTargetFilter::Player",
+                    AttackTargetFilter::PlayerWithMostLife => {
+                        "AttackTargetFilter::PlayerWithMostLife"
+                    }
                     AttackTargetFilter::Planeswalker => "AttackTargetFilter::Planeswalker",
                     AttackTargetFilter::Battle => "AttackTargetFilter::Battle",
                 };

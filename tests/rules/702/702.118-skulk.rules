@@ -1,0 +1,43 @@
+rule 702.118a
+rule 702.118b
+rule 702.118c
+title A creature with greater power cannot block a creature with skulk
+
+card "Test Sneak" {0} Creature - Human Rogue 2/1: Skulk
+card "Test Twin Sneak" {0} Creature - Human Rogue 2/1: Skulk\nSkulk
+card "Test Ogre" {0} Creature - Ogre 3/3: Vigilance
+card "Test Bear" {0} Creature - Bear 2/2: Vigilance
+card "Test Growth" {0} Instant: Target creature gets +4/+5 until end of turn.
+
+test "only a creature with no greater power blocks it"
+    given seat 1 battlefield: Test Sneak x1
+    and seat 2 battlefield: Test Ogre x1, Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Sneak against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Sneak with Test Ogre
+    when seat 2 blocks Test Sneak with Test Bear
+    then Test Bear is blocking
+
+test "the powers at the declaration of blockers count"
+    given seat 1 battlefield: Test Sneak x1
+    and seat 2 battlefield: Test Ogre x1, Test Bear x1
+    and seat 1 hand: Test Growth x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Sneak against seat 2
+    and seat 1 casts Test Growth targeting seat 1 "Test Sneak"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    given turn 3 declareblockers, seat 2
+    when seat 2 blocks Test Sneak with Test Ogre
+    then Test Ogre is blocking
+
+test "more instances change nothing"
+    given seat 1 battlefield: Test Twin Sneak x1
+    and seat 2 battlefield: Test Ogre x1, Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Sneak against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Twin Sneak with Test Ogre
+    when seat 2 blocks Test Twin Sneak with Test Bear
+    then Test Bear is blocking

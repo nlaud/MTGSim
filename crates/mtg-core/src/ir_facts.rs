@@ -94,8 +94,10 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::Connive { .. }
         | EventPattern::Championed { .. }
         | EventPattern::BecomesMonstrous { .. }
+        | EventPattern::KeywordDone { .. }
         | EventPattern::Exert { .. }
         | EventPattern::Crew { .. }
+        | EventPattern::Crews { .. }
         | EventPattern::Equip { .. }
         | EventPattern::Fight { .. }
         | EventPattern::KeywordAction {
@@ -110,6 +112,7 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::SearchesLibrary { .. }
         | EventPattern::Shuffles { .. }
         | EventPattern::LosesGame { .. }
+        | EventPattern::Foretells { .. }
         | EventPattern::Scry { .. }
         | EventPattern::Surveil { .. }
         | EventPattern::Proliferate { .. }
@@ -175,6 +178,7 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::SagaChapter { .. }
         | EventPattern::ClassLevelUp { .. }
         | EventPattern::BattleDefeated { .. }
+        | EventPattern::Foretells { .. }
         | EventPattern::Scry { .. }
         | EventPattern::Surveil { .. }
         | EventPattern::Explore { .. }
@@ -182,9 +186,11 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::Connive { .. }
         | EventPattern::Championed { .. }
         | EventPattern::BecomesMonstrous { .. }
+        | EventPattern::KeywordDone { .. }
         | EventPattern::Exert { .. }
         | EventPattern::Cycle { .. }
         | EventPattern::Crew { .. }
+        | EventPattern::Crews { .. }
         | EventPattern::Equip { .. }
         | EventPattern::Fight { .. }
         | EventPattern::Proliferate { .. }
@@ -251,6 +257,8 @@ pub fn layers_value_unread(value: &Value) -> bool {
         | Value::StickerStat(_)
         | Value::CreaturesBlocking { .. }
         | Value::ExcessDamage
+        | Value::LifeLostThisWay
+        | Value::OpponentsAttackedThisCombat
         | Value::ColorPairs(_)
         | Value::LinkedExiled(_) => true,
     }
@@ -321,6 +329,8 @@ pub fn trigger_condition_value_unread(value: &Value) -> bool {
         | Value::DieResult
         | Value::StoredDieSum
         | Value::ExcessDamage
+        | Value::LifeLostThisWay
+        | Value::OpponentsAttackedThisCombat
         | Value::StickerStat(_)
         | Value::CreaturesBlocking { .. }
         | Value::ColorPairs(_)
@@ -388,7 +398,7 @@ pub fn static_zone_condition_works(condition: &Condition, top_level: bool) -> bo
 pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
     use mtg_ir::Cost;
     match cost {
-        Cost::Mana(_) | Cost::ExileSelfFromGraveyard => true,
+        Cost::Mana(_) | Cost::ExileSelfFromGraveyard | Cost::DiscardCard(_) => true,
         Cost::PayLife(value) => matches!(value, Value::Fixed(_)),
         Cost::DiscardSelf
         | Cost::RevealSelfFromHand
@@ -403,9 +413,9 @@ pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
         | Cost::RemoveCounters { .. }
         | Cost::CollectEvidence(_)
         | Cost::Forage
+        | Cost::ExileOthersFromGraveyard(_)
         | Cost::Blight(_)
         | Cost::Optional { .. }
-        | Cost::DiscardCard(_)
         | Cost::Champion { .. }
         | Cost::ReturnToHand { .. }
         | Cost::HandCard { .. }

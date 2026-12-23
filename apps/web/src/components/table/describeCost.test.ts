@@ -6,6 +6,9 @@ describe('costAction', () => {
   it('names a keyword cost by its action', () => {
     expect(costAction([{ collectEvidence: 4 }])).toBe('Collect evidence 4');
     expect(costAction(['forage'])).toBe('Forage');
+    expect(costAction([{ exileOthersFromGraveyard: 2 }])).toBe(
+      'Exile 2 other cards from your graveyard',
+    );
     expect(costAction([{ blight: 1 }])).toBe('Blight 1');
   });
 

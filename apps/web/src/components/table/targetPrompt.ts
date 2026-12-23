@@ -32,6 +32,7 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   blocking: ['adjectives', 'blocking'],
   bandedWithSource: ['suffixes', 'banded with this creature'],
   pairedWithSource: ['suffixes', 'paired with this creature'],
+  crewedSource: ['suffixes', 'that crewed this Vehicle this turn'],
   convokedSource: ['suffixes', 'that convoked this spell'],
   attacking: ['adjectives', 'attacking'],
   chosenColor: ['suffixes', 'of the chosen color'],
@@ -60,6 +61,7 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   differentNameThanSelf: ['suffixes', 'with a different name than this'],
   ringBearer: ['adjectives', 'Ring-bearer'],
   suspected: ['adjectives', 'suspected'],
+  renowned: ['adjectives', 'renowned'],
   harnessed: ['adjectives', 'harnessed'],
   kicked: ['adjectives', 'kicked'],
 };
@@ -136,6 +138,8 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.suffixes.push(`owned by ${seatLabel(filter.ownedByPlayer, names)}`);
   } else if ('spellCast' in filter) {
     collect(filter.spellCast, names, parts);
+  } else if ('named' in filter) {
+    parts.suffixes.push(`named ${filter.named}`);
   } else if ('targetCount' in filter) {
     const count = filter.targetCount;
     parts.suffixes.push(count === 1 ? 'with one target' : `with ${count.toString()} targets`);

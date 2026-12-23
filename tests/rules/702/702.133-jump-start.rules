@@ -1,0 +1,80 @@
+rule 702.133a
+title Jump-start casts a card from the graveyard for its mana cost and a discarded card, and exiles it
+
+card "Test Spark" {R} Sorcery: You gain 2 life.\nJump-start
+card "Test Mountain" Land - Mountain
+card "Test Junk" {5} Artifact
+card "Test No" {0} Instant: Counter target spell.
+card "Test Study" {0} Enchantment: Each instant and sorcery card in your graveyard has jump-start.
+card "Test Growth" {R} Instant: You gain 1 life.
+card "Test Bear" {R} Creature - Bear 2/2
+
+test "it costs its mana cost and any card, and is exiled"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Spark
+    and seat 1 hand: Test Junk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    then seat 1 graveyard has Test Junk x1
+    when all pass
+    then seat 1 life is 22
+    and seat 1 exile has Test Spark x1
+    and seat 1 battlefield has Test Mountain tapped x1
+
+test "without a card in hand it cannot be cast"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 graveyard: Test Spark
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Spark
+
+test "without the mana it cannot be cast"
+    given seat 1 graveyard: Test Spark
+    and seat 1 hand: Test Junk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Spark
+
+test "from the hand it is not exiled and costs no card"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1, Test Junk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and all pass
+    then seat 1 graveyard has Test Spark x1
+    and seat 1 hand has Test Junk x1
+
+test "a countered spell is exiled too"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Spark
+    and seat 1 hand: Test Junk x1
+    and seat 2 hand: Test No x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 passes priority
+    and seat 2 casts Test No targeting seat 1 "Test Spark"
+    and all pass
+    then seat 1 life is 20
+    and seat 1 exile has Test Spark x1
+
+test "a permanent gives it to instants and sorceries of its controller only"
+    given seat 1 battlefield: Test Mountain x2, Test Study x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Growth, Test Bear
+    and seat 2 graveyard: Test Growth
+    and seat 1 hand: Test Junk x1
+    and seat 2 hand: Test Junk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Bear
+    when seat 1 casts Test Growth
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Growth
+    when all pass
+    then seat 1 life is 21
+    and seat 1 exile has Test Growth x1
+
+test "a sorcery keeps its timing"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 graveyard: Test Spark
+    and seat 1 hand: Test Junk x1
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot cast Test Spark

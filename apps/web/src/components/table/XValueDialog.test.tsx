@@ -20,4 +20,11 @@ describe('XValueDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onConfirm).toHaveBeenCalledWith('7');
   });
+
+  it('asks a helper how much mana to pay for the spell of another player', () => {
+    render(<XValueDialog min="0" max="4" sourceName="Bridge" assists="Ada" onConfirm={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Assist: Bridge' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Mana'), { target: { value: '3' } });
+    expect(screen.getByText('Pay 3')).toBeTruthy();
+  });
 });

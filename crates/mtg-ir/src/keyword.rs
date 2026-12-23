@@ -15,6 +15,7 @@ pub enum KeywordForm {
     ValueCost,
     ForQuality,
     OntoQualityCost,
+    FromQualityCost,
     Quality,
     QualityCost,
     QualityValue,
@@ -172,18 +173,50 @@ keywords! {
     Overload "702.96" "overload" Cost;
     Scavenge "702.97" "scavenge" Own;
     Unleash "702.98" "unleash" Plain;
+    Cipher "702.99" "cipher" Plain;
+    Evolve "702.100" "evolve" Stacking;
+    Extort "702.101" "extort" Stacking;
     Fuse "702.102" "fuse" Plain;
+    Bestow "702.103" "bestow" Cost;
+    Tribute "702.104" "tribute" Value;
+    Dethrone "702.105" "dethrone" Stacking;
+    Outlast "702.107" "outlast" Own;
+    Prowess "702.108" "prowess" Stacking;
+    Dash "702.109" "dash" Cost;
+    Exploit "702.110" "exploit" Stacking;
     Menace "702.111" "menace" Plain;
+    Renown "702.112" "renown" Value;
+    Awaken "702.113" "awaken" ValueCost;
+    Devoid "702.114" "devoid" Plain;
+    Ingest "702.115" "ingest" Stacking;
+    Myriad "702.116" "myriad" Stacking;
+    Surge "702.117" "surge" Cost;
+    Skulk "702.118" "skulk" Plain;
+    Emerge "702.119" "emerge" FromQualityCost;
+    Escalate "702.120" "escalate" Cost;
+    Melee "702.121" "melee" Stacking;
     Fabricate "702.123" "fabricate" Value;
     Undaunted "702.125" "undaunted" Stacking;
+    Assist "702.132" "assist" Plain;
     Improvise "702.126" "improvise" Plain;
+    Aftermath "702.127" "aftermath" Plain;
+    Embalm "702.128" "embalm" Own;
+    Eternalize "702.129" "eternalize" Own;
     Afflict "702.130" "afflict" Value;
     Ascend "702.131" "ascend" Plain;
+    JumpStart "702.133" "jump-start" Plain;
     Mentor "702.134" "mentor" Stacking;
     Afterlife "702.135" "afterlife" Value;
     Riot "702.136" "riot" Stacking;
     Spectacle "702.137" "spectacle" Cost;
+    Escape "702.138" "escape" Cost;
+    Encore "702.141" "encore" Own;
     Boast "702.142" "boast" Own;
+    Crew "702.122" "crew" Own;
+    Partner "702.124" "partner" Plain;
+    ChooseABackground "702.124k" "choose a background" Plain;
+    DoctorsCompanion "702.124m" "doctor's companion" Plain;
+    Foretell "702.143" "foretell" Cost;
     Demonstrate "702.144" "demonstrate" Stacking;
     ReadAhead "702.155" "read ahead" Own;
     SpaceSculptor "702.158" "space sculptor" Own;

@@ -200,6 +200,11 @@ pub enum CastMode {
     Evoke,
     Overload,
     Prowl,
+    Bestow,
+    Dash,
+    Surge,
+    Awaken,
+    Emerge,
     Spectacle,
     Alternative,
     FaceDown,
@@ -207,7 +212,7 @@ pub enum CastMode {
 }
 
 impl CastMode {
-    const NAMED: [Self; 14] = [
+    const NAMED: [Self; 19] = [
         Self::Fuse,
         Self::Prototype,
         Self::Kicked,
@@ -218,6 +223,11 @@ impl CastMode {
         Self::Evoke,
         Self::Overload,
         Self::Prowl,
+        Self::Bestow,
+        Self::Dash,
+        Self::Surge,
+        Self::Awaken,
+        Self::Emerge,
         Self::Spectacle,
         Self::Alternative,
         Self::FaceDown,
@@ -237,6 +247,11 @@ impl CastMode {
             Self::Evoke => "Evoke",
             Self::Overload => "Overload",
             Self::Prowl => "Prowl",
+            Self::Bestow => "Bestow",
+            Self::Dash => "Dash",
+            Self::Surge => "Surge",
+            Self::Awaken => "Awaken",
+            Self::Emerge => "Emerge",
             Self::Spectacle => "Spectacle",
             Self::Alternative => "Alternative",
             Self::FaceDown => "Face down",
@@ -566,6 +581,11 @@ pub enum ScenarioCmd {
         card_name: String,
     },
     ChooseFaceStep(String),
+    ForetellStep(String),
+    ExpectCannotForetell {
+        seat: usize,
+        name: String,
+    },
     SuspendStep(String),
     ExpectCannotSuspend {
         seat: usize,

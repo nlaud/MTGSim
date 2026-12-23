@@ -1,0 +1,34 @@
+rule 702.115a
+rule 702.115b
+title Ingest exiles the top card of the library of the damaged player
+
+card "Test Leech" {0} Creature - Eldrazi 1/1: Ingest
+card "Test Twin Leech" {0} Creature - Eldrazi 1/1: Ingest\nIngest
+card "Test Card" {1} Artifact: {T}: Add {C}.
+
+test "each damaged player exiles one card for each creature"
+    given seat 1 battlefield: Test Leech x3
+    and seat 2 library: Test Card x5
+    and seat 3 library: Test Card x5
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Leech x2 against seat 2 and Test Leech against seat 3
+    and all pass
+    then the stack is empty
+    and seat 2 exile has Test Card x2
+    and seat 3 exile has Test Card x1
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Leech x1
+    and seat 2 library: Test Card x5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Leech against seat 2
+    and all pass
+    then seat 2 exile has Test Card x2
+
+test "an empty library gives nothing"
+    given seat 1 battlefield: Test Leech x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Leech against seat 2
+    and all pass
+    then the stack is empty
+    and seat 2 life is 19

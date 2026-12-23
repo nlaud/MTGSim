@@ -189,7 +189,7 @@ impl Game {
         }
     }
 
-    fn cast_state(&self, source: Option<GroupId>) -> Option<&ObjectState> {
+    pub(crate) fn cast_state(&self, source: Option<GroupId>) -> Option<&ObjectState> {
         source.and_then(|id| {
             self.battlefield
                 .find(id)
@@ -238,6 +238,7 @@ impl Game {
     ) -> bool {
         self.cast_state(source).is_some_and(|state| {
             state.cast_for == Some(keyword)
+                || keyword == mtg_ir::KeywordId::Foretell && state.foretold.is_some()
                 || state
                     .optional_costs_paid
                     .iter()

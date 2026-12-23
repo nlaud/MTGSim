@@ -10,7 +10,12 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
-import { activatedAbilityWords, suspendAction, type CardAction } from './cardActions';
+import {
+  activatedAbilityWords,
+  foretellAction,
+  suspendAction,
+  type CardAction,
+} from './cardActions';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { HandCardDialog, type HandCardAction } from './HandCardDialog';
 import { OutsideCardActionDialog } from './OutsideCardActionDialog';
@@ -350,6 +355,9 @@ export function HandArea({
     const canSuspend = handSpecials.some(
       (a) => a.groupId === group.id && a.action.kind === 'suspend',
     );
+    const canForetell = handSpecials.some(
+      (a) => a.groupId === group.id && a.action.kind === 'foretell',
+    );
     const pickCount = key !== null ? (pickedKeys.includes(key) ? 1 : 0) : pickedFrom(group).length;
     const isPicked = pickCount > 0;
 
@@ -472,9 +480,9 @@ export function HandArea({
             <div className="hand-card-fallback">{info.name}</div>
           )}
           {key === null && <span className="count">x{formatQty(group.qty)}</span>}
-          {(hasAbility || canSuspend) && (
+          {(hasAbility || canSuspend || canForetell) && (
             <span className="hand-ability-badge" aria-hidden="true">
-              {hasAbility ? 'Ability' : 'Suspend'}
+              {hasAbility ? 'Ability' : canSuspend ? 'Suspend' : 'Foretell'}
             </span>
           )}
           {isPicked && (
@@ -492,7 +500,10 @@ export function HandArea({
   const menuSuspends = menuSpecials.flatMap(({ action }) =>
     action.kind === 'suspend' ? [action] : [],
   );
-  const menuSpecial = menuSpecials.find(({ action }) => action.kind !== 'suspend');
+  const menuForetell = menuSpecials.find(({ action }) => action.kind === 'foretell');
+  const menuSpecial = menuSpecials.find(
+    ({ action }) => action.kind !== 'suspend' && action.kind !== 'foretell',
+  );
   const menuAbilityIndices = menuId === undefined ? [] : (handActivations.get(menuId) ?? []);
   const menuActions: HandCardAction[] =
     menuId === undefined || !menuSpecial
@@ -506,7 +517,7 @@ export function HandArea({
         ];
   const menuCardActions: CardAction[] = (() => {
     if (menuId === undefined) return [];
-    if (menuAbilityIndices.length === 0 && menuSuspends.length === 0) return [];
+    if (menuAbilityIndices.length === 0 && menuSuspends.length === 0 && !menuForetell) return [];
     const name = menuInfo?.name ?? 'Card';
     const legal = { costText: '', isLegal: true, disabledReason: null };
     const list: CardAction[] = [];
@@ -538,6 +549,9 @@ export function HandArea({
       });
     }
     list.push(...menuSuspends.map((action) => suspendAction(menuId, action, name, abilityTexts)));
+    if (menuForetell) {
+      list.push(foretellAction(menuId, menuForetell.action, name, abilityTexts));
+    }
     for (const abilityIndex of menuAbilityIndices) {
       const words = activatedAbilityWords(menuId, abilityIndex, null, name, abilityTexts);
       list.push({

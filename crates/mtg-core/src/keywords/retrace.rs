@@ -31,6 +31,7 @@ impl Game {
                     action: HandCardAction::Discard,
                 },
             ],
+            sacrifice: None,
         })
     }
 }

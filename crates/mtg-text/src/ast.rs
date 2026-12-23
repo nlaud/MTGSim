@@ -47,6 +47,7 @@ pub enum AdjectiveAst {
     Transformed,
     RingBearer,
     Suspected,
+    Renowned,
     Harnessed,
     Worthy,
     Commander,
@@ -122,6 +123,7 @@ pub enum QualifierAst {
     DealtDamageThisTurn,
     BandedWithSource,
     ConvokedSource,
+    CrewedSource,
     OfTheChosenColor,
     WithTheChosenName,
     OfTheChosenType,
@@ -223,6 +225,7 @@ pub enum ValueAst {
     SpellsCastThisTurn,
     GreatestPower(Box<NounPhraseAst>),
     ExcessDamage,
+    LifeLostThisWay,
     CardsDrawnThisTurn {
         opponents: bool,
     },
@@ -700,6 +703,9 @@ pub enum VerbAst {
     MayCastExiled,
     PlayExiled,
     GainSuspend,
+    BecomeForetold {
+        ability: Option<KeywordAbilityAst>,
+    },
     GrantToCards {
         cards: NounPhraseAst,
         abilities: Vec<AbilityAst>,
@@ -969,6 +975,7 @@ pub enum CostAst {
     Waterbend(ManaCost),
     CollectEvidence(u32),
     Forage,
+    ExileOthersFromGraveyard(u32),
     Blight(u32),
     Optional {
         cost: Box<CostAst>,
@@ -1276,6 +1283,7 @@ pub enum ContinuousModificationAst {
     CantBeCountered,
     CantBeCopied,
     CastableFromGraveyard,
+    CastableFromGraveyardFor(mtg_ir::KeywordId),
     CantGainLife(mtg_ir::continuous::PlayerScope),
     CantLoseLife(mtg_ir::continuous::PlayerScope),
     CantDraw(mtg_ir::continuous::PlayerScope),
@@ -1301,6 +1309,8 @@ pub enum ContinuousModificationAst {
     CantAttackAlone,
     CantAttackPlayer(SubjectAst),
     CantBlock,
+    CantCrew,
+    CrewsAs(mtg_ir::continuous::CrewPower),
     CantBeBlocked,
     CantBeRegenerated,
     CantTransform,
@@ -1494,6 +1504,7 @@ pub enum ConditionAst {
         or_tied: bool,
     },
     Monstrous,
+    ItIsRenowned,
     Paired,
     AdditionalCostPaid(Option<mtg_ir::KeywordAction>),
     AttackedThisTurn,
@@ -1533,6 +1544,12 @@ pub enum EventPatternAst {
     KeywordActivated {
         player: mtg_ir::PlayerFilter,
         keyword: KeywordId,
+        of: Option<NounPhraseAst>,
+    },
+    KeywordDone {
+        keyword: KeywordId,
+        filter: NounPhraseAst,
+        other: Option<NounPhraseAst>,
     },
     Attacks {
         filter: NounPhraseAst,
@@ -1670,6 +1687,9 @@ pub enum EventPatternAst {
     BattleDefeated {
         filter: NounPhraseAst,
     },
+    Foretells {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
     Scry {
         player: mtg_ir::trigger::PlayerFilter,
     },
@@ -1702,6 +1722,9 @@ pub enum EventPatternAst {
     },
     Crew {
         vehicle: NounPhraseAst,
+    },
+    Crews {
+        creature: NounPhraseAst,
     },
     Equip {
         equipment: NounPhraseAst,

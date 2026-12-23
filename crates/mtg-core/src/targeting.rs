@@ -9,7 +9,7 @@ use mtg_ir::{CardType, Filter};
 
 fn asks_about_the_source(filter: &Filter) -> bool {
     match filter {
-        Filter::ConvokedSource => true,
+        Filter::ConvokedSource | Filter::CrewedSource => true,
         Filter::PropertyCompare { value, .. } => source_property(value).is_some(),
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(asks_about_the_source),
         Filter::Not(inner) => asks_about_the_source(inner),
@@ -40,6 +40,16 @@ impl Game {
                 Filter::And(Vec::new())
             }
             Filter::ConvokedSource => Filter::Or(Vec::new()),
+            Filter::CrewedSource => {
+                let crewed = self
+                    .cast_state(Some(source))
+                    .is_some_and(|vehicle| crate::keywords::crew::crewed(&group.state, vehicle));
+                if crewed {
+                    Filter::And(Vec::new())
+                } else {
+                    Filter::Or(Vec::new())
+                }
+            }
             Filter::PropertyCompare { prop, cmp, value } => {
                 let value = match source_property(value) {
                     Some(wanted) => {
@@ -251,6 +261,7 @@ impl Game {
             }
             Filter::Kicked => state.times_kicked() > 0,
             Filter::Suspected => state.suspected,
+            Filter::Renowned => state.renowned,
             Filter::Harnessed => state.harnessed,
             Filter::HasKeyword(kind) => self.printed_characteristics(state).has_keyword(*kind),
             Filter::ActivatedThisTurn => state.activations_this_turn.values().any(|n| *n > 0),

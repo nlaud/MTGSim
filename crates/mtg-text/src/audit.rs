@@ -3,7 +3,7 @@ use mtg_ir::ability::{Ability, ActivationRestriction, StaticAbility};
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::cost::{Cost, HandCardAction};
-use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::effect::{Affected, Effect, TokenOfSource};
 use mtg_ir::filter::{Filter, SubtypeBatchKind, TargetController};
 use mtg_ir::mana::{Color, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
@@ -226,6 +226,7 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::HasType(t) => type_word(*t).into(),
         Filter::HasSupertype(s) => supertype_word(*s).into(),
         Filter::HasSubtype(s) => s.to_lowercase(),
+        Filter::Named(name) => format!("named {}", name.to_lowercase()),
         Filter::SubtypeBatch(SubtypeBatchKind::Outlaw) => "outlaw".into(),
         Filter::Controller(TargetController::You) => "you control".into(),
         Filter::Controller(TargetController::Opponent) => "an opponent controls".into(),
@@ -241,6 +242,7 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::PairedWithSource => "the creature it is paired with".into(),
         Filter::BandedWithSource => "banded with ~".into(),
         Filter::ConvokedSource => "that convoked ~".into(),
+        Filter::CrewedSource => "that crewed ~ this turn".into(),
         Filter::DealtDamageThisTurn => "that was dealt damage this turn".into(),
         Filter::ChosenColor => "of the chosen color".into(),
         Filter::ChosenName => "with the chosen name".into(),
@@ -255,6 +257,7 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Transformed => "transformed".into(),
         Filter::RingBearer => "Ring-bearer".into(),
         Filter::Suspected => "suspected".into(),
+        Filter::Renowned => "renowned".into(),
         Filter::Harnessed => "harnessed".into(),
         Filter::HasKeyword(kind) => format!("with {}", kind.name()),
         Filter::HasAdventure => "that has an Adventure".into(),
@@ -426,6 +429,8 @@ pub fn render_value(v: &Value) -> String {
             }
         ),
         Value::ExcessDamage => "the excess damage dealt this way".into(),
+        Value::LifeLostThisWay => "the life lost this way".into(),
+        Value::OpponentsAttackedThisCombat => "the opponents you attacked this combat".into(),
         Value::StickerStat(s) => format!("sticker {s:?}"),
         Value::CreaturesBlocking { beyond: 0, .. } => "the number of creatures blocking it".into(),
         Value::CreaturesBlocking { .. } => {
@@ -488,6 +493,7 @@ fn render_duration(d: EffectDuration) -> &'static str {
         EffectDuration::UntilYourNextTurn => "until your next turn",
         EffectDuration::WhileSourceOnBattlefield => "for as long as you control ~",
         EffectDuration::UntilSourceLeaves => "until ~ leaves",
+        EffectDuration::WhileSourceExiled => "for as long as ~ is exiled",
         EffectDuration::UntilControlLost => "until you lose control of it",
         EffectDuration::Indefinite => "",
     }
@@ -1219,6 +1225,14 @@ pub fn render_effect(e: &Effect) -> String {
             format!("{} endures {}", render_affected(target), render_value(count))
         }
         Effect::TimeTravel { .. } => "time travel".into(),
+        Effect::BecomeForetold { target, ability } => {
+            let mut text = format!("{} becomes foretold", render_affected(target));
+            if let Some(less) = ability.as_ref().and_then(|ability| ability.value.as_ref()) {
+                let less = render_value(less);
+                text.push_str(&format!(". its foretell cost is its mana cost reduced by {{{less}}}"));
+            }
+            text
+        }
         Effect::GainSuspend { target } => format!("{} gains suspend", render_affected(target)),
         Effect::PlayExiled { .. } => "you may play the exiled card without paying its mana cost".into(),
         Effect::Cascade => "cascade".to_string(),
@@ -1234,6 +1248,7 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::Blight { count, .. } => format!("blight {}", render_value(count)),
         Effect::Airbend { target } => format!("airbend {}", render_affected(target)),
         Effect::Earthbend { count, .. } => format!("earthbend {}", render_value(count)),
+        Effect::Awaken { count, .. } => format!("awaken {}", render_value(count)),
         Effect::EmpowerJace { count, .. } => format!("empower Jace {}", render_value(count)),
         Effect::Assimilate { target } => format!("assimilate {}", render_affected(target)),
         Effect::ReturnEarthbent => "return that land tapped".into(),
@@ -1242,6 +1257,14 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::Monstrosity { count } => format!("monstrosity {}", render_value(count)),
         Effect::Proliferate => "proliferate".into(),
         Effect::Populate => "populate".into(),
+        Effect::KeywordCounters { keyword, count } => {
+            format!("{} {}", keyword.name(), render_value(count))
+        }
+        Effect::Exploit => "you may sacrifice a creature".into(),
+        Effect::Encode => "you may encode ~ on a creature you control".into(),
+        Effect::Myriad => {
+            "for each other opponent you may create a tapped attacking token copy".into()
+        }
         Effect::Bolster { count } => format!("bolster {}", render_value(count)),
         Effect::Support { target } => format!("support {}", target.count),
         Effect::Adapt { count } => format!("adapt {}", render_value(count)),
@@ -1291,6 +1314,10 @@ pub fn render_effect(e: &Effect) -> String {
             format!("attach the token to {}", render_target_spec(target))
         }
         Effect::UnearthSource => "unearth ~".into(),
+        Effect::TokenOfSource(TokenOfSource::Embalmed) => "embalm ~".into(),
+        Effect::TokenOfSource(TokenOfSource::Eternalized) => "eternalize ~".into(),
+        Effect::TokenOfSource(TokenOfSource::Encored) => "encore ~".into(),
+        Effect::SacrificeEncored(_) => "sacrifice the encored tokens".into(),
         Effect::AttachToCreatedToken => "attach ~ to the token".into(),
         Effect::Unattach => "unattach ~".into(),
         Effect::Transform { target } => format!("transform {}", render_affected(target)),
@@ -1601,6 +1628,10 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::RemoveKeyword(k) => format!("lose {}", k.name()),
         ContinuousModification::CantHaveKeyword(k) => format!("can't have {}", k.name()),
         ContinuousModification::CantHaveCounters(_) => "can't have counters put on it".into(),
+        ContinuousModification::CastableFromGraveyardFor(keyword) => format!(
+            "you may cast that from your graveyard using its {} ability",
+            keyword.name()
+        ),
         ContinuousModification::CastableFromGraveyard => {
             "you may cast that from your graveyard".into()
         }
@@ -1682,6 +1713,8 @@ fn render_modification(m: &ContinuousModification) -> String {
             format!("can't attack {who}")
         }
         ContinuousModification::CantBlock => "can't block".into(),
+        ContinuousModification::CantCrew => "can't crew vehicles".into(),
+        ContinuousModification::CrewsAs(power) => render_crews_as(power),
         ContinuousModification::CantBeBlocked => "can't be blocked".into(),
         ContinuousModification::DoesntUntap => "doesn't untap during your untap step".into(),
         ContinuousModification::BlockTax { generic } => {
@@ -1831,6 +1864,7 @@ fn render_modification(m: &ContinuousModification) -> String {
             "may spend mana as though it were mana of any type".into()
         }
         ContinuousModification::GoadedBy(_) => "is goaded".into(),
+        ContinuousModification::AttacksPlayerIfAble(_) => "attacks that player if able".into(),
         ContinuousModification::Detained => "is detained".into(),
         ContinuousModification::CantBeRegenerated => "can't be regenerated".into(),
         ContinuousModification::CantTransform => "can't transform".into(),
@@ -1916,6 +1950,7 @@ fn render_payment(c: &Cost) -> String {
         Cost::PayLife(_)
         | Cost::CollectEvidence(_)
         | Cost::Forage
+        | Cost::ExileOthersFromGraveyard(_)
         | Cost::Blight(_)
         | Cost::Waterbend(_) => render_cost(c),
         other => format!("pay {}", render_cost(other)),
@@ -1979,6 +2014,9 @@ fn render_cost(c: &Cost) -> String {
         ),
         Cost::CollectEvidence(amount) => format!("collect evidence {amount}"),
         Cost::Forage => "forage".into(),
+        Cost::ExileOthersFromGraveyard(count) => {
+            format!("exile {count} other cards from your graveyard")
+        }
         Cost::Blight(count) => format!("blight {count}"),
         Cost::Optional { cost, or_pay } => match or_pay {
             Some(mana) => format!("{} or pay {}", render_cost(cost), render_mana(mana)),
@@ -2203,10 +2241,30 @@ fn render_event(e: &EventPattern) -> String {
             }
             s
         }
-        EventPattern::KeywordActivated { player, keyword } => format!(
-            "{} activates a {} ability",
+        EventPattern::KeywordActivated {
+            player,
+            keyword,
+            of,
+        } => format!(
+            "{} activates a {} ability{}",
             render_player_filter(player),
-            keyword.name()
+            keyword.name(),
+            of.as_ref()
+                .map(|of| format!(" of {}", render_filter(of)))
+                .unwrap_or_default()
+        ),
+        EventPattern::KeywordDone {
+            keyword,
+            filter,
+            other,
+        } => format!(
+            "{} does its {}{}",
+            render_filter(filter),
+            keyword.name(),
+            other
+                .as_ref()
+                .map(|other| format!(" with {}", render_filter(other)))
+                .unwrap_or_default()
         ),
         EventPattern::Attacks { filter, alone } => {
             let mut s = format!("{} attacks", render_filter(filter));
@@ -2221,6 +2279,9 @@ fn render_event(e: &EventPattern) -> String {
                 AttackTargetFilter::Player(p) => render_player_filter(p),
                 AttackTargetFilter::Planeswalker => "planeswalker".into(),
                 AttackTargetFilter::Battle => "battle".into(),
+                AttackTargetFilter::PlayerWithMostLife => {
+                    "the player with the most life or tied for most life".into()
+                }
             };
             format!("{} attacks {t}", render_filter(attacker))
         }
@@ -2408,6 +2469,9 @@ fn render_event(e: &EventPattern) -> String {
         EventPattern::BattleDefeated { filter } => {
             format!("{} is defeated", render_filter(filter))
         }
+        EventPattern::Foretells { player } => {
+            format!("{} foretell a card", render_player_filter(player))
+        }
         EventPattern::Scry { player } => format!("{} scry", render_player_filter(player)),
         EventPattern::Surveil { player } => format!("{} surveil", render_player_filter(player)),
         EventPattern::Mentors { filter } => {
@@ -2430,6 +2494,9 @@ fn render_event(e: &EventPattern) -> String {
             render_player_filter(player),
             render_filter(filter)
         ),
+        EventPattern::Crews { creature } => {
+            format!("{} crews a vehicle", render_filter(creature))
+        }
         EventPattern::Crew { vehicle } => format!("{} becomes crewed", render_filter(vehicle)),
         EventPattern::Equip { equipment } => {
             format!("{} becomes equipped", render_filter(equipment))
@@ -2611,6 +2678,7 @@ fn render_replacement(r: &ReplacementEffect) -> String {
             render_value(count),
             counter_word(*counter)
         ),
+        ReplacementKind::Tribute { count } => format!("tribute {}", render_value(count)),
         ReplacementKind::Devour { filter, count } => {
             format!("devour {} {}", render_filter(filter), render_value(count))
         }
@@ -3018,6 +3086,9 @@ pub fn render_ability(a: &Ability) -> String {
             ..
         } => {
             if let [Cost::Crew(n)] = costs.as_slice() {
+                if restrictions.contains(&ActivationRestriction::OncePerTurn) {
+                    return format!("crew {n}. activate only once each turn");
+                }
                 return format!("crew {n}");
             }
             let sorcery = restrictions.contains(&ActivationRestriction::SorcerySpeed);
@@ -3487,6 +3558,19 @@ pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
     mismatches
 }
 
+fn is_partner_keyword(keyword: mtg_ir::KeywordId) -> bool {
+    use mtg_ir::KeywordId::{ChooseABackground, DoctorsCompanion, Partner};
+    matches!(keyword, ChooseABackground | DoctorsCompanion | Partner)
+}
+
+fn is_partner_ability(ability: &Ability) -> bool {
+    match ability {
+        Ability::Keyword(keyword) => is_partner_keyword(*keyword),
+        Ability::KeywordWith(keyword) => is_partner_keyword(keyword.kind),
+        _ => false,
+    }
+}
+
 pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec<Mismatch> {
     let normalized = oracle_text
         .map(|t| normalize_oracle_text(t, name))
@@ -3509,6 +3593,12 @@ pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec
     shown.abilities = shown
         .abilities
         .split_off(intrinsic.min(shown.abilities.len()));
+    shown
+        .abilities
+        .retain(|ability| !is_partner_ability(ability));
+    shown
+        .keywords
+        .retain(|keyword| !is_partner_keyword(*keyword));
     let kept: Vec<&str> = normalized
         .lines()
         .filter(|l| {
@@ -3518,6 +3608,19 @@ pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec
         })
         .collect();
     compare(&kept.join("\n"), &render_face(&shown))
+}
+
+fn render_crews_as(power: &mtg_ir::continuous::CrewPower) -> String {
+    let what = if power.also_saddles {
+        "saddles mounts and crews vehicles"
+    } else {
+        "crews vehicles"
+    };
+    if power.uses_toughness {
+        format!("{what} using its toughness rather than its power")
+    } else {
+        format!("{what} as though its power were {} greater", power.more)
+    }
 }
 
 #[cfg(test)]

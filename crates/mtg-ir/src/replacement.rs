@@ -263,6 +263,9 @@ pub enum ReplacementKind {
     Amplify {
         count: Value,
     },
+    Tribute {
+        count: Value,
+    },
     Devour {
         filter: Filter,
         count: Value,

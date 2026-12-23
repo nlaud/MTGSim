@@ -1,0 +1,26 @@
+rule 116.2h
+title A player with priority in their own turn may pay {2} and exile a card with foretell
+
+card "Test Vision" {5}{U} Sorcery: You gain 7 life.\nForetell {U}
+card "Test Island" Land - Island
+card "Test Scout" {1} Artifact Creature - Scout 1/1
+card "Test Chant" {U} Instant: You gain 3 life.\nSplit second
+
+test "also with a spell with split second on the stack"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Vision x1, Test Chant x1
+    given turn 1 upkeep, seat 1
+    when seat 1 casts Test Chant
+    and seat 1 foretells Test Vision
+    then the stack has Test Chant
+    and seat 1 hand is empty
+
+test "not in the turn of another player and not without the mana"
+    given seat 1 battlefield: Test Island x1
+    and seat 2 battlefield: Test Island x3
+    and seat 1 hand: Test Vision x1
+    and seat 2 hand: Test Vision x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot foretell Test Vision
+    when seat 1 passes priority
+    then seat 2 cannot foretell Test Vision

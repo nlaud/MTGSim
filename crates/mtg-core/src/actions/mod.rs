@@ -33,6 +33,7 @@ mod goad;
 mod harness;
 mod heal;
 mod incubate;
+mod keyword_counters;
 mod learn;
 mod look_top;
 mod mill;
@@ -149,6 +150,10 @@ impl Game {
             Effect::Attach { .. } => self.action_attach(eff, controller, context, step_res),
             Effect::Unattach => self.action_unattach(eff, controller, context, step_res),
             Effect::UnearthSource => self.unearth(controller, context),
+            Effect::TokenOfSource(kind) => {
+                self.token_of_source(*kind, controller, context, step_res)
+            }
+            Effect::SacrificeEncored(encored) => self.sacrifice_encored(*encored, controller),
             Effect::AttachToCreatedToken => self.attach_to_created_token(context),
             Effect::AttachCreatedToken { .. } => {
                 self.action_attach_created_token(eff, controller, context, step_res)
@@ -243,6 +248,12 @@ impl Game {
             }
             Effect::Proliferate => self.action_proliferate(eff, controller, context, step_res),
             Effect::Populate => self.action_populate(eff, controller, context, step_res),
+            Effect::KeywordCounters { keyword, count } => {
+                self.put_keyword_counters(*keyword, count, controller, context)
+            }
+            Effect::Exploit => self.begin_exploit(controller, context),
+            Effect::Encode => self.begin_encoding(controller, context),
+            Effect::Myriad => self.begin_myriad(controller, context),
             Effect::Bolster { .. } => self.action_bolster(eff, controller, context, step_res),
             Effect::Support { .. } => self.action_support(eff, controller, context, step_res),
             Effect::Adapt { .. } => self.action_adapt(eff, controller, context, step_res),
@@ -273,6 +284,9 @@ impl Game {
             }
             Effect::Endure { .. } => self.action_endure(eff, controller, context, step_res),
             Effect::GainSuspend { target } => self.gain_suspend(target, context),
+            Effect::BecomeForetold { target, ability } => {
+                self.become_foretold(target, ability.as_deref(), context);
+            }
             Effect::PlayExiled { suspended } => {
                 self.offer_exiled_cards(*suspended, controller, context);
             }
@@ -290,6 +304,7 @@ impl Game {
             Effect::Blight { .. } => self.action_blight(eff, controller, context, step_res),
             Effect::Airbend { .. } => self.action_airbend(eff, controller, context, step_res),
             Effect::Earthbend { .. } => self.action_earthbend(eff, controller, context, step_res),
+            Effect::Awaken { count, .. } => self.awaken(count, controller, context),
             Effect::EmpowerJace { .. } => {
                 self.action_empower_jace(eff, controller, context, step_res)
             }

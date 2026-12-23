@@ -1,12 +1,28 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import type { Cost } from '../../generated/Cost';
 import type { FaceOption } from '../../generated/FaceOption';
+import type { KeywordCast } from '../../generated/KeywordCast';
+import type { KeywordId } from '../../generated/KeywordId';
 import { formatCardText } from './abilitySummary';
 import { costAction, isMoreThanMana } from './describeCost';
 import { isChapterChoice } from './faceChoice';
 import { KEYWORD_NAMES } from './keywordNames';
 import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
+
+const WHAT_IT_DOES: Partial<Record<KeywordId, string>> = {
+  awaken: 'A land you control becomes a creature as well.',
+  bestow: 'It becomes an Aura on a creature. When that creature is gone, it is a creature.',
+  dash: 'It has haste and returns to your hand at the next end step.',
+  emerge: 'The mana value of that permanent lowers this cost.',
+};
+
+function wholeCost(cast: KeywordCast): Cost[] {
+  return cast.sacrifice === null
+    ? cast.cost
+    : [...cast.cost, { sacrifice: { filter: cast.sacrifice, count: { fixed: '1' } } }];
+}
 
 export interface FaceChoiceDialogProps {
   options: FaceOption[];
@@ -94,9 +110,10 @@ export function FaceChoiceDialog({
             const cost = opt.costNow ?? opt.manaCost;
             const costStr = cost ? formatManaCost(cost) : opt.isLand ? 'Land' : null;
             const deeds =
-              opt.keywordCast && isMoreThanMana(opt.keywordCast.cost)
-                ? costAction(opt.keywordCast.cost)
+              opt.keywordCast && isMoreThanMana(wholeCost(opt.keywordCast))
+                ? costAction(wholeCost(opt.keywordCast))
                 : null;
+            const note = opt.keywordCast && WHAT_IT_DOES[opt.keywordCast.keyword];
             const printed = opt.manaCost ? formatManaCost(opt.manaCost) : null;
             const printedStr = printed !== null && printed !== costStr ? printed : null;
             return (
@@ -136,6 +153,7 @@ export function FaceChoiceDialog({
                       </span>
                     )
                   )}
+                  {note && <span className="optional-cost-note">{note}</span>}
                   {opt.unaffordable && (
                     <span className="face-option-cost">You cannot pay this now.</span>
                   )}

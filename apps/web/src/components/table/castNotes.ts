@@ -37,6 +37,7 @@ export function castNotes(group: GroupView | Group): string[] {
       ...s.spliced.map((card) => `Spliced: ${typeof card === 'string' ? card : card.name}`),
     );
   }
+  if ('isFused' in s && s.isFused) notes.push('Fused');
   if ('castFor' in s && s.castFor !== null) notes.push(KEYWORD_NAMES[s.castFor]);
   return notes;
 }

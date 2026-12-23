@@ -1,4 +1,4 @@
-use crate::ast::{AbilityAst, ValueAst};
+use crate::ast::{AbilityAst, CostAst, ValueAst};
 use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::match_words;
 use crate::tokenize::Token;
@@ -14,9 +14,13 @@ pub(crate) fn parse_activated_keyword(stream: &mut TokenStream) -> Option<Abilit
         (&["ninjutsu"], KeywordId::Ninjutsu),
         (&["transmute"], KeywordId::Transmute),
         (&["transfigure"], KeywordId::Transfigure),
+        (&["outlast"], KeywordId::Outlast),
         (&["aura", "swap"], KeywordId::AuraSwap),
         (&["reinforce"], KeywordId::Reinforce),
         (&["unearth"], KeywordId::Unearth),
+        (&["embalm"], KeywordId::Embalm),
+        (&["eternalize"], KeywordId::Eternalize),
+        (&["encore"], KeywordId::Encore),
         (&["level", "up"], KeywordId::LevelUp),
         (&["scavenge"], KeywordId::Scavenge),
     ]
@@ -37,15 +41,15 @@ fn parameters(stream: &mut TokenStream, kind: KeywordId) -> Option<AbilityAst> {
     } else {
         Some(crate::grammar::parse_value(stream).ok()?)
     };
-    let after_dash = stream.match_exact_token(&Token::Minus);
-    if !after_dash && !matches!(stream.peek_token(), Some(Token::Mana(_))) {
+    let cost = if stream.match_exact_token(&Token::Minus) {
+        crate::grammar::parse_costs(stream).ok()?
+    } else if let Some(Token::Mana(mana)) = stream.peek_token().cloned() {
+        stream.next();
+        vec![CostAst::Mana(mana)]
+    } else {
         return None;
-    }
-    Some(AbilityAst::ActivatedKeyword {
-        kind,
-        value,
-        cost: crate::grammar::parse_costs(stream).ok()?,
-    })
+    };
+    Some(AbilityAst::ActivatedKeyword { kind, value, cost })
 }
 
 pub(crate) fn parse_activated_keyword_line(stream: &mut TokenStream) -> Option<AbilityAst> {

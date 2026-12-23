@@ -2387,5 +2387,120 @@ Enchanted creature gets +2/+1.
 Umbra armor",
             serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
         ),
+        card(
+            830,
+            "Synthetic Gravehand",
+            "{G}",
+            "Creature - Synthetic Zombie",
+            "Exploit",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "1", "cmc": 1.0 }),
+        ),
+        card(
+            831,
+            "Synthetic Levier",
+            "{G}",
+            "Creature - Synthetic Advisor",
+            "Extort",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "1", "toughness": "3", "cmc": 1.0 }),
+        ),
+        card(
+            832,
+            "Synthetic Tributary",
+            "{G}",
+            "Creature - Synthetic Giant",
+            "Tribute 2
+When this creature enters, if tribute wasn't paid, you gain 12 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            833,
+            "Synthetic Upstart",
+            "{G}",
+            "Creature - Synthetic Knight",
+            "Haste
+Renown 2",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            834,
+            "Synthetic Legion",
+            "{G}",
+            "Creature - Synthetic Soldier",
+            "Haste
+Myriad",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            835,
+            "Synthetic Sprinter",
+            "{3}{G}",
+            "Creature - Synthetic Goblin",
+            "Dash {1}{G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "4", "toughness": "2", "cmc": 4.0 }),
+        ),
+        card(
+            836,
+            "Synthetic Onrush",
+            "{3}{G}",
+            "Sorcery",
+            "You gain 4 life.
+Surge {G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 4.0 }),
+        ),
+        card(
+            837,
+            "Synthetic Groundswell",
+            "{G}",
+            "Sorcery",
+            "You gain 3 life.
+Awaken 3-{1}{G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
+        ),
+        card(
+            838,
+            "Synthetic Emergent",
+            "{6}{G}",
+            "Creature - Synthetic Eldrazi",
+            "Emerge {3}{G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "6", "toughness": "6", "cmc": 7.0 }),
+        ),
+        card(
+            839,
+            "Synthetic Barrage",
+            "{G}",
+            "Sorcery",
+            "Escalate {1}
+Choose one or more -
+• You gain 3 life.
+• You gain 5 life.
+• You gain 7 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
+        ),
+        card(
+            840,
+            "Synthetic Emissary",
+            "{1}{G}",
+            "Enchantment Creature - Synthetic Satyr",
+            "Bestow {2}{G}
+Enchanted creature gets +3/+3.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "3", "toughness": "3", "cmc": 2.0 }),
+        ),
+        card(
+            841,
+            "Synthetic Whisper",
+            "{G}",
+            "Sorcery",
+            "You gain 3 life.
+Cipher",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
+        ),
+        card(
+            842,
+            "Synthetic Veteran",
+            "{G}",
+            "Creature - Synthetic Soldier",
+            "Outlast {G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "1", "toughness": "1", "cmc": 1.0 }),
+        ),
     ]
 }

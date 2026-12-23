@@ -682,6 +682,8 @@ pub enum Effect {
     },
     AttachToCreatedToken,
     UnearthSource,
+    TokenOfSource(TokenOfSource),
+    SacrificeEncored(u64),
     /// Returns the source card itself from the zone it is in ("return this card from your
     /// graveyard to your hand"). An ability with this effect works only in that zone
     /// (rule 113.6m).
@@ -899,6 +901,13 @@ pub enum Effect {
     },
     Proliferate,
     Populate,
+    KeywordCounters {
+        keyword: KeywordId,
+        count: Value,
+    },
+    Exploit,
+    Encode,
+    Myriad,
     Bolster {
         count: Value,
     },
@@ -972,6 +981,10 @@ pub enum Effect {
     GainSuspend {
         target: Affected,
     },
+    BecomeForetold {
+        target: Affected,
+        ability: Option<Box<crate::keyword::KeywordAbility>>,
+    },
     PlayExiled {
         suspended: bool,
     },
@@ -996,6 +1009,10 @@ pub enum Effect {
         target: Affected,
     },
     Earthbend {
+        target: TargetSpec,
+        count: Value,
+    },
+    Awaken {
         target: TargetSpec,
         count: Value,
     },
@@ -1040,6 +1057,15 @@ pub enum LibraryCardDest {
 pub enum RevealZone {
     Hand,
     TopOfLibrary,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TokenOfSource {
+    Embalmed,
+    Eternalized,
+    Encored,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -1266,9 +1292,10 @@ impl Effect {
             | Self::Airbend { target }
             | Self::Assimilate { target }
             | Self::GrantTrigger { target, .. } => target.target_spec(),
-            Self::Support { target } | Self::Mentor { target } | Self::Earthbend { target, .. } => {
-                Some(target)
-            }
+            Self::Support { target }
+            | Self::Mentor { target }
+            | Self::Earthbend { target, .. }
+            | Self::Awaken { target, .. } => Some(target),
             Self::SelfReplacement { replaced, .. } => replaced.target_spec(),
             Self::RemoveCounters { target, .. } => target.target_spec(),
             Self::MoveAllCounters { to, .. } => to.target_spec(),
@@ -1403,9 +1430,10 @@ impl Effect {
             | Self::Airbend { target }
             | Self::Assimilate { target }
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
-            Self::Support { target } | Self::Mentor { target } | Self::Earthbend { target, .. } => {
-                Some(target)
-            }
+            Self::Support { target }
+            | Self::Mentor { target }
+            | Self::Earthbend { target, .. }
+            | Self::Awaken { target, .. } => Some(target),
             Self::SelfReplacement { replaced, .. } => replaced.target_spec_mut(),
             Self::RemoveCounters { target, .. } => target.target_spec_mut(),
             Self::MoveAllCounters { to, .. } => to.target_spec_mut(),
@@ -1516,6 +1544,7 @@ impl Effect {
             | Self::EachPlayerLosesLifeUnless { life: amount, .. }
             | Self::Bolster { count: amount }
             | Self::Monstrosity { count: amount }
+            | Self::KeywordCounters { count: amount, .. }
             | Self::Adapt { count: amount }
             | Self::Amass { count: amount, .. }
             | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),

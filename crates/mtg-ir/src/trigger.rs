@@ -243,6 +243,7 @@ pub enum EventPattern {
     KeywordActivated {
         player: PlayerFilter,
         keyword: crate::keyword::KeywordId,
+        of: Option<Filter>,
     },
     Attacks {
         filter: Filter,
@@ -380,6 +381,9 @@ pub enum EventPattern {
     BattleDefeated {
         filter: Filter,
     },
+    Foretells {
+        player: PlayerFilter,
+    },
     Scry {
         player: PlayerFilter,
     },
@@ -402,6 +406,11 @@ pub enum EventPattern {
     BecomesMonstrous {
         filter: Filter,
     },
+    KeywordDone {
+        keyword: KeywordId,
+        filter: Filter,
+        other: Option<Filter>,
+    },
     Exert {
         filter: Filter,
         as_it_attacks: bool,
@@ -412,6 +421,9 @@ pub enum EventPattern {
     },
     Crew {
         vehicle: Filter,
+    },
+    Crews {
+        creature: Filter,
     },
     Equip {
         equipment: Filter,
@@ -508,6 +520,7 @@ pub enum DamageTargetFilter {
 pub enum AttackTargetFilter {
     Any,
     Player(PlayerFilter),
+    PlayerWithMostLife,
     Planeswalker,
     Battle,
 }

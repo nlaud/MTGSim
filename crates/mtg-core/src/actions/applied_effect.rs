@@ -1,4 +1,4 @@
-use crate::continuous::{ContinuousEffectRecord, EffectFilter};
+use crate::continuous::{ContinuousEffectRecord, EffectFilter, EffectId};
 use crate::game::Game;
 use crate::object::GroupId;
 use mtg_ir::Ability;
@@ -12,9 +12,9 @@ impl Game {
         duration: EffectDuration,
         source: GroupId,
         controller: usize,
-    ) {
+    ) -> Option<EffectId> {
         if objects.is_empty() {
-            return;
+            return None;
         }
         let id = self.gen_effect_id();
         for object in objects {
@@ -36,6 +36,7 @@ impl Game {
             condition: None,
         });
         self.bump_characteristics_generation();
+        Some(id)
     }
 
     pub(crate) fn static_modifications_of(

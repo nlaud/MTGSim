@@ -38,6 +38,9 @@ function describeDeed(cost: Cost): string | null {
   if (cost === 'forage') return 'forage';
   if (typeof cost !== 'object') return null;
   if ('collectEvidence' in cost) return `collect evidence ${cost.collectEvidence.toString()}`;
+  if ('exileOthersFromGraveyard' in cost) {
+    return `exile ${cost.exileOthersFromGraveyard.toString()} other cards from your graveyard`;
+  }
   if ('blight' in cost) return `blight ${cost.blight.toString()}`;
   if ('waterbend' in cost) return `waterbend ${formatManaCost(cost.waterbend)}`;
   if ('sacrifice' in cost) {

@@ -137,6 +137,9 @@ pub struct ComputedCharacteristics {
     #[serde(default)]
     pub cant_attack_players: Vec<usize>,
     pub cant_block: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub crewing: crate::keywords::crew::Crewing,
     pub cant_be_blocked: bool,
     #[serde(default)]
     #[ts(skip)]
@@ -163,6 +166,7 @@ pub struct ComputedCharacteristics {
     pub attacks_each_combat_if_able: bool,
     #[serde(default)]
     pub goaded_by: Vec<usize>,
+    pub attacks_players_if_able: Vec<usize>,
     #[serde(default)]
     pub detained: bool,
     #[serde(default)]
@@ -316,6 +320,7 @@ impl ComputedCharacteristics {
                 cant_attack_alone: false,
                 cant_attack_players: Vec::new(),
                 cant_block: false,
+                crewing: Default::default(),
                 cant_be_blocked: false,
                 as_though_without: Vec::new(),
                 may_block_creatures_with: Vec::new(),
@@ -330,6 +335,7 @@ impl ComputedCharacteristics {
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
                 goaded_by: Vec::new(),
+                attacks_players_if_able: Vec::new(),
                 detained: false,
                 cant_be_regenerated: false,
                 cant_transform: false,
@@ -472,6 +478,7 @@ impl ComputedCharacteristics {
                         cant_attack_alone: false,
                         cant_attack_players: Vec::new(),
                         cant_block: false,
+                        crewing: Default::default(),
                         cant_be_blocked: false,
                         as_though_without: Vec::new(),
                         may_block_creatures_with: Vec::new(),
@@ -486,6 +493,7 @@ impl ComputedCharacteristics {
                         cant_have: Vec::new(),
                         attacks_each_combat_if_able: false,
                         goaded_by: Vec::new(),
+                        attacks_players_if_able: Vec::new(),
                         detained: false,
                         cant_be_regenerated: false,
                         cant_transform: false,
@@ -500,6 +508,7 @@ impl ComputedCharacteristics {
                 }
             }
             ObjectKind::Token(token) => {
+                let mana_value = token.mana_cost.as_ref().map_or(0, |cost| cost.mana_value());
                 let token = match (&token.back, state.current_face) {
                     (Some(back), 1) => back.as_ref(),
                     _ => token,
@@ -522,13 +531,19 @@ impl ComputedCharacteristics {
                     .into_iter()
                     .map(|ab| ComputedAbility::new(ab, token.granter))
                     .collect();
+                let mut card_types = token.card_types.clone();
+                let mut subtypes = token.subtypes.clone();
+                let mut enchant = token.enchant.clone();
+                if state.bestowed {
+                    crate::keywords::bestow(&mut card_types, &mut subtypes, &mut enchant);
+                }
                 Self {
                     name: token.name.clone(),
                     interchangeable_key: token.interchangeable_key.clone(),
-                    enchant: token.enchant.clone(),
-                    card_types: token.card_types.clone(),
+                    enchant,
+                    card_types,
                     supertypes: token.supertypes.clone(),
-                    subtypes: token.subtypes.clone(),
+                    subtypes,
                     colors: token.colors.clone(),
                     controller: state.controller.0,
                     keywords,
@@ -537,12 +552,13 @@ impl ComputedCharacteristics {
                     toughness: token.toughness,
                     base_power: None,
                     base_toughness: None,
-                    mana_value: 0,
-                    mana_cost: None,
+                    mana_value,
+                    mana_cost: token.mana_cost.clone(),
                     cant_attack: false,
                     cant_attack_alone: false,
                     cant_attack_players: Vec::new(),
                     cant_block: false,
+                    crewing: Default::default(),
                     cant_be_blocked: false,
                     as_though_without: Vec::new(),
                     may_block_creatures_with: Vec::new(),
@@ -557,6 +573,7 @@ impl ComputedCharacteristics {
                     cant_have: Vec::new(),
                     attacks_each_combat_if_able: false,
                     goaded_by: Vec::new(),
+                    attacks_players_if_able: Vec::new(),
                     detained: false,
                     cant_be_regenerated: false,
                     cant_transform: false,
@@ -588,6 +605,7 @@ impl ComputedCharacteristics {
                 cant_attack_alone: false,
                 cant_attack_players: Vec::new(),
                 cant_block: false,
+                crewing: Default::default(),
                 cant_be_blocked: false,
                 as_though_without: Vec::new(),
                 may_block_creatures_with: Vec::new(),
@@ -602,6 +620,7 @@ impl ComputedCharacteristics {
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
                 goaded_by: Vec::new(),
+                attacks_players_if_able: Vec::new(),
                 detained: false,
                 cant_be_regenerated: false,
                 cant_transform: false,
@@ -636,6 +655,7 @@ impl ComputedCharacteristics {
             cant_attack_alone: false,
             cant_attack_players: Vec::new(),
             cant_block: false,
+            crewing: Default::default(),
             cant_be_blocked: false,
             as_though_without: Vec::new(),
             may_block_creatures_with: Vec::new(),
@@ -650,6 +670,7 @@ impl ComputedCharacteristics {
             cant_have: Vec::new(),
             attacks_each_combat_if_able: false,
             goaded_by: Vec::new(),
+            attacks_players_if_able: Vec::new(),
             detained: false,
             cant_be_regenerated: false,
             cant_transform: false,

@@ -3,7 +3,7 @@ use crate::decision::{BlockAssignment, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::keywords::{
     can_block, can_block_fear, can_block_horsemanship, can_block_intimidate, can_block_shadow,
-    landwalk_stops_blocks, min_blockers,
+    can_block_skulk, landwalk_stops_blocks, min_blockers,
 };
 use crate::object::{Group, GroupId};
 use crate::qty::Qty;
@@ -30,6 +30,17 @@ impl Game {
             .collect()
     }
 
+    fn may_also_attack(
+        &self,
+        target: AttackTarget,
+        others: &[(GroupId, Qty, AttackTarget)],
+    ) -> bool {
+        self.config.attack_multiple_players
+            || others.iter().all(|(_, _, other)| {
+                self.attack_target_defender(*other) == self.attack_target_defender(target)
+            })
+    }
+
     pub(crate) fn required_attacks(
         &self,
         legal_attackers: &[GroupId],
@@ -42,10 +53,17 @@ impl Game {
                 continue;
             };
             let chars = self.compute_characteristics(group);
-            if !chars.attacks_each_combat_if_able {
-                continue;
-            }
-            if let Some(&target) = self.free_attack_targets(id, defenders).first() {
+            let targets = self.free_attack_targets(id, defenders);
+            let named = targets.iter().find(|target| {
+                matches!(target, AttackTarget::Player(seat)
+                    if chars.attacks_players_if_able.contains(seat))
+            });
+            let target = match named {
+                Some(target) if self.may_also_attack(*target, &attacks) => Some(target),
+                _ if chars.attacks_each_combat_if_able => targets.first(),
+                _ => None,
+            };
+            if let Some(&target) = target {
                 alone = chars.cant_attack_alone && group.qty == Qty::ONE;
                 attacks.push((id, group.qty.clone(), target));
             }
@@ -84,6 +102,7 @@ impl Game {
             || !can_block_fear(&att_chars, &blk_chars)
             || !can_block_horsemanship(&att_chars, &blk_chars)
             || !can_block_shadow(&att_chars, &blk_chars)
+            || !can_block_skulk(&att_chars, &blk_chars)
         {
             return false;
         }

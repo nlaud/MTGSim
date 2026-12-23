@@ -1748,6 +1748,10 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_cond_tapped);
 
+    if let Some(escapes) = crate::grammar::escapes_with::parse_escapes_with(stream)? {
+        return Ok(Some(escapes));
+    }
+
     let cp_et = stream.checkpoint();
     if stream.match_exact_token(&Token::SelfRef) || stream.match_word("this") {
         if stream.match_word("enters") {
@@ -1838,6 +1842,11 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         && stream.match_word("graveyard")
     {
         let mut condition = None;
+        let mut permission = ContinuousModificationAst::CastableFromGraveyard;
+        if match_words(stream, &["using", "its", "bestow", "ability"]) {
+            permission =
+                ContinuousModificationAst::CastableFromGraveyardFor(mtg_ir::KeywordId::Bestow);
+        }
         let cp_as = stream.checkpoint();
         if stream.match_word("as") && stream.match_word("long") && stream.match_word("as") {
             condition = Some(parse_condition(stream)?);
@@ -1848,7 +1857,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         if !stream.has_more() {
             return Ok(Some(AbilityAst::Static(StaticAbilityAst {
                 filter: NounPhraseAst::self_ref(),
-                modifications: vec![ContinuousModificationAst::CastableFromGraveyard],
+                modifications: vec![permission],
                 condition,
                 replacement: None,
             })));
@@ -2413,6 +2422,11 @@ pub(crate) fn parse_static_clause(
 ) -> Result<bool, ParseError> {
     let cp = stream.checkpoint();
 
+    if let Some(power) = crate::grammar::crews::crews_as(stream) {
+        modifications.push(ContinuousModificationAst::CrewsAs(power));
+        return Ok(true);
+    }
+
     if let Some(as_though) = crate::grammar::as_though::parse_as_though(stream) {
         if as_though.this_turn {
             stream.restore(cp);
@@ -2447,6 +2461,10 @@ pub(crate) fn parse_static_clause(
             {
                 modifications.push(ContinuousModificationAst::CantAttack);
                 modifications.push(ContinuousModificationAst::CantBlock);
+            } else if crate::grammar::crews::block_or_crew(stream) {
+                modifications.push(ContinuousModificationAst::CantAttack);
+                modifications.push(ContinuousModificationAst::CantBlock);
+                modifications.push(ContinuousModificationAst::CantCrew);
             } else {
                 modifications.push(ContinuousModificationAst::CantAttack);
             }
@@ -2853,6 +2871,27 @@ fn parse_additional_count(stream: &mut TokenStream) -> Option<u32> {
     }
     None
 }
+fn parse_spells_that_cannot_be_cast(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let cp = stream.checkpoint();
+    let banned = parse_noun_phrase(stream).ok().filter(|spells| {
+        spells.head == HeadNounAst::Spell
+            && match_words(stream, &["can't", "be", "cast"])
+            && stream.match_exact_token(&Token::Period)
+            && !stream.has_more()
+    });
+    if banned.is_none() {
+        stream.restore(cp);
+    }
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: banned?,
+        modifications: vec![ContinuousModificationAst::CantCastSpells(
+            mtg_ir::continuous::CastScope::Players,
+        )],
+        condition: None,
+        replacement: None,
+    }))
+}
+
 fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     use mtg_ir::continuous::CastScope;
     let cp = stream.checkpoint();
@@ -2899,6 +2938,9 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         return Ok(None);
     }
     stream.restore(cp);
+    if let Some(ban) = parse_spells_that_cannot_be_cast(stream) {
+        return Ok(Some(ban));
+    }
     if stream.match_word("you")
         && stream.match_word("may")
         && stream.match_word("spend")
@@ -3251,6 +3293,7 @@ fn parse_keyword_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> {
     let parsed = (|| {
         let keyword = [
             mtg_ir::KeywordId::Buyback,
+            mtg_ir::KeywordId::Dash,
             mtg_ir::KeywordId::Flashback,
             mtg_ir::KeywordId::Kicker,
             mtg_ir::KeywordId::Madness,

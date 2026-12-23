@@ -1,4 +1,4 @@
-use crate::combat::{AttackDeclaration, BlockDeclaration, check_assignment};
+use crate::combat::{AttackDeclaration, AttackTarget, BlockDeclaration, check_assignment};
 use crate::decision::DecisionError;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest};
 use crate::game::*;
@@ -104,12 +104,27 @@ impl Game {
             }
         }
 
-        for (gid, needed, _) in self.required_attacks(&legal_attackers, &defenders) {
+        for (gid, needed, wanted) in self.required_attacks(&legal_attackers, &defenders) {
             let required = self
                 .battlefield
                 .find(gid)
                 .is_some_and(|g| self.compute_characteristics(g).attacks_each_combat_if_able);
             let used = declared_by_group.get(&gid).cloned().unwrap_or(Qty::ZERO);
+            let names_player = matches!(wanted, crate::combat::AttackTarget::Player(seat)
+            if self.battlefield.find(gid).is_some_and(|group| {
+                self.compute_characteristics(group)
+                    .attacks_players_if_able
+                    .contains(&seat)
+            }));
+            let at_the_player = attacks
+                .iter()
+                .filter(|(attacker, _, target)| *attacker == gid && *target == wanted)
+                .fold(Qty::ZERO, |sum, (_, qty, _)| &sum + qty);
+            if names_player && at_the_player < needed {
+                return Err(DecisionError::InvalidDecision(
+                    "A creature that must attack a player did not attack that player".to_string(),
+                ));
+            }
             if required && used < needed {
                 return Err(DecisionError::InvalidDecision(
                     "A creature that must attack each combat did not attack".to_string(),
@@ -121,8 +136,8 @@ impl Game {
             .iter()
             .filter(|gid| {
                 self.battlefield.find(**gid).is_some_and(|group| {
-                    self.compute_characteristics(group)
-                        .attacks_each_combat_if_able
+                    let chars = self.compute_characteristics(group);
+                    chars.attacks_each_combat_if_able || !chars.attacks_players_if_able.is_empty()
                 })
             })
             .copied()
@@ -208,6 +223,9 @@ impl Game {
                 }),
             }
             self.combat_defenders_by_attacker.insert(new_gid, def_seat);
+            if let AttackTarget::Player(seat) = target {
+                self.players_attacked_this_combat.insert(*seat);
+            }
             let attacker_name = self.group_name(new_gid);
             self.log_events.push(LogEvent::Note(format!(
                 "Seat {} attacks Seat {} with {}",

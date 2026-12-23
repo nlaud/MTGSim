@@ -125,7 +125,7 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                 qualifiers: parse_qualifiers(stream)?,
             });
         }
-        if ["artifact", "land", "enchantment", "planeswalker"]
+        if ["artifact", "land", "enchantment", "planeswalker", "vehicle"]
             .iter()
             .any(|w| stream.match_word(w))
         {
@@ -243,6 +243,10 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                     })
                 }
                 AdjectiveAst::Token if stream.peek_word() == Some("created") => {
+                    Some(HeadNounAst::Permanent)
+                }
+                AdjectiveAst::Token if stream.peek_word() == Some("you") => {
+                    adjectives.push(AdjectiveAst::Token);
                     Some(HeadNounAst::Permanent)
                 }
                 AdjectiveAst::RingBearer => {
@@ -457,6 +461,7 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "face-down" => return Some(AdjectiveAst::FaceDown),
         "transformed" => return Some(AdjectiveAst::Transformed),
         "suspected" => return Some(AdjectiveAst::Suspected),
+        "renowned" => return Some(AdjectiveAst::Renowned),
         "ring-bearer" | "ring-bearers" => return Some(AdjectiveAst::RingBearer),
         "harnessed" => return Some(AdjectiveAst::Harnessed),
         "worthy" => return Some(AdjectiveAst::Worthy),
@@ -619,6 +624,10 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
     let mut qualifiers = Vec::new();
 
     while stream.has_more() {
+        if let Some(counted) = counters_qualifier(stream) {
+            qualifiers.push(counted);
+            continue;
+        }
         skip_that_before_you(stream);
         if stream.match_word("you") {
             if stream.match_word("control") || stream.match_word("cast") {
@@ -735,6 +744,14 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
                     && (stream.match_word("spell") || stream.match_word("creature"))))
         {
             qualifiers.push(QualifierAst::ConvokedSource);
+            continue;
+        }
+        stream.restore(cp_dealt);
+        if match_words(stream, &["that", "crewed"])
+            && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("it"))
+            && match_words(stream, &["this", "turn"])
+        {
+            qualifiers.push(QualifierAst::CrewedSource);
             continue;
         }
         stream.restore(cp_dealt);
@@ -942,6 +959,40 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
     }
 
     Ok(qualifiers)
+}
+
+fn counters_qualifier(stream: &mut TokenStream) -> Option<QualifierAst> {
+    let start = stream.checkpoint();
+    let with = stream.match_word("with");
+    if !with && !stream.match_word("without") {
+        return None;
+    }
+    let after_with = stream.checkpoint();
+    let mut least = 1;
+    if let Some(Token::Number(count)) = stream.peek_token().cloned() {
+        stream.next();
+        if match_words(stream, &["or", "more"]) {
+            least = count;
+        } else {
+            stream.restore(after_with);
+        }
+    } else if !match_words(stream, &["one", "or", "more"]) {
+        let _ = stream.match_word("a") || stream.match_word("an");
+    }
+    let found = parse_counter_kind(stream).filter(|_| {
+        (stream.match_word("counter") || stream.match_word("counters"))
+            && stream.match_word("on")
+            && (stream.match_word("it") || stream.match_word("them"))
+    });
+    let Some(kind) = found else {
+        stream.restore(start);
+        return None;
+    };
+    Some(QualifierAst::PropertyCompare {
+        prop: ObjProperty::CounterCount(kind),
+        cmp: if with { Cmp::GreaterOrEqual } else { Cmp::Less },
+        value: ValueAst::Fixed(least),
+    })
 }
 
 fn parse_comparison_value(stream: &mut TokenStream) -> Result<(Cmp, ValueAst), ParseError> {
@@ -1283,6 +1334,9 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let _ = stream.match_word("the") || stream.match_word("that");
     if stream.match_word("amount") {
         let _ = stream.match_word("of");
+    }
+    if match_words(stream, &["life", "lost", "this", "way"]) {
+        return Ok(ValueAst::LifeLostThisWay);
     }
     if stream.match_word("excess") && stream.match_word("damage") {
         if stream.match_word("dealt") {

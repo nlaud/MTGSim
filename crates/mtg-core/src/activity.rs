@@ -533,6 +533,7 @@ fn is_self_cast_or_stack_only(sa: &StaticAbility) -> bool {
     }
     sa.modifications.iter().all(|m| match m {
         ContinuousModification::CastableFromGraveyard
+        | ContinuousModification::CastableFromGraveyardFor(_)
         | ContinuousModification::CastOnlyDuring(_)
         | ContinuousModification::ChooseColorBeforeGame => true,
         ContinuousModification::CantBeCountered
@@ -572,10 +573,13 @@ fn filter_requires_chosen(filter: &mtg_ir::Filter) -> bool {
 
 pub fn static_zone_condition(sa: &StaticAbility, zone: ZoneKind) -> Option<Vec<&Condition>> {
     if sa.condition.is_none() && is_self_cast_or_stack_only(sa) {
-        if sa
-            .modifications
-            .contains(&ContinuousModification::CastableFromGraveyard)
-            && zone == ZoneKind::Graveyard
+        if sa.modifications.iter().any(|m| {
+            matches!(
+                m,
+                ContinuousModification::CastableFromGraveyard
+                    | ContinuousModification::CastableFromGraveyardFor(_)
+            )
+        }) && zone == ZoneKind::Graveyard
         {
             return Some(Vec::new());
         }

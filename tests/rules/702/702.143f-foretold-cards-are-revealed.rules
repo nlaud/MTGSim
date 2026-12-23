@@ -1,0 +1,23 @@
+rule 702.143f
+title Foretold cards are revealed when their owner leaves and when the game ends
+
+card "Test Vision" {5}{U} Sorcery: You gain 7 life.\nForetell {U}
+card "Test Island" Land - Island
+
+test "when its owner leaves the game"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Vision x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    and seat 1 concedes
+    then seat 2 log says: The face-down card Test Vision is revealed
+
+test "at the end of the game"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Vision x1
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Vision
+    and seat 2 concedes
+    then the game is over and seat 1 won
+    and seat 2 log says: The face-down card Test Vision is revealed

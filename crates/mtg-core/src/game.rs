@@ -92,6 +92,9 @@ pub struct PendingCast {
     pub colors_spent: std::collections::BTreeSet<mtg_ir::mana::Color>,
     pub convoke_mark: Option<GroupId>,
     pub offered: Option<GroupId>,
+    pub emerged_from: Option<GroupId>,
+    pub escalated: Vec<mtg_ir::cost::Cost>,
+    pub assist: Option<crate::keywords::assist::Assist>,
     pub spliced: Option<Vec<crate::keywords::splice::SplicedCard>>,
     pub activation: Option<PendingActivation>,
     pub action: Option<Box<PaidAction>>,
@@ -128,6 +131,9 @@ impl PendingCast {
             colors_spent: std::collections::BTreeSet::new(),
             convoke_mark: None,
             offered: None,
+            emerged_from: None,
+            escalated: Vec::new(),
+            assist: None,
             spliced: None,
             activation: None,
             action: None,
@@ -372,6 +378,7 @@ pub struct Game {
     /// Defending player each attacking creature attacked this combat, kept even if removed from
     /// combat so effects referring to defending player still find them (rule 802.2a).
     pub combat_defenders_by_attacker: std::collections::HashMap<GroupId, usize>,
+    pub players_attacked_this_combat: std::collections::BTreeSet<usize>,
     pub blocks: Vec<BlockDeclaration>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// The changes to life totals since [`Game::clear_life_changes`], for the table to animate.
@@ -383,6 +390,7 @@ pub struct Game {
     pub exile_hold: Option<GroupId>,
     pub enters_with_counter: Option<mtg_ir::CounterKind>,
     pub umbra_armor_choices: Vec<GroupId>,
+    pub refused_assists: Vec<(u32, Step, GroupId)>,
     pub next_spell_effects: Vec<(usize, crate::continuous::EffectId)>,
     pub ability_resolutions_this_turn: (u32, std::collections::HashMap<(GroupId, usize), u32>),
     pub declared_attackers_this_step: bool,
@@ -547,6 +555,7 @@ impl Clone for Game {
             attacked_this_turn: self.attacked_this_turn.clone(),
             combat_progress: self.combat_progress.clone(),
             combat_defenders_by_attacker: self.combat_defenders_by_attacker.clone(),
+            players_attacked_this_combat: self.players_attacked_this_combat.clone(),
             blocks: self.blocks.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             life_changes: self.life_changes.clone(),
@@ -557,6 +566,7 @@ impl Clone for Game {
             exile_hold: self.exile_hold,
             enters_with_counter: self.enters_with_counter,
             umbra_armor_choices: self.umbra_armor_choices.clone(),
+            refused_assists: self.refused_assists.clone(),
             next_spell_effects: self.next_spell_effects.clone(),
             ability_resolutions_this_turn: self.ability_resolutions_this_turn.clone(),
             declared_attackers_this_step: self.declared_attackers_this_step,
@@ -811,6 +821,7 @@ impl Game {
             attacked_this_turn: Vec::new(),
             combat_progress: Default::default(),
             combat_defenders_by_attacker: std::collections::HashMap::new(),
+            players_attacked_this_combat: std::collections::BTreeSet::new(),
             blocks: Vec::new(),
             combat_damage_events: Vec::new(),
             life_changes: Vec::new(),
@@ -821,6 +832,7 @@ impl Game {
             exile_hold: None,
             enters_with_counter: None,
             umbra_armor_choices: Vec::new(),
+            refused_assists: Vec::new(),
             next_spell_effects: Vec::new(),
             ability_resolutions_this_turn: (0, std::collections::HashMap::new()),
             declared_attackers_this_step: false,
@@ -1790,11 +1802,19 @@ impl Game {
                 permanents,
                 players,
             } => handled(self.apply_choose_proliferate(permanents, players)),
-            Decision::ChoosePermanent { choice } if self.is_choosing_offering() => {
+            Decision::ChoosePermanent { choice } if self.is_choosing_a_sacrifice_to_cast() => {
                 self.apply_offering(choice)
             }
             Decision::ChoosePermanent { choice } => handled(self.apply_choose_permanent(choice)),
             Decision::ChooseExert { chosen } => handled(self.apply_choose_exert(chosen)),
+            Decision::ChoosePlayer { choice }
+                if matches!(
+                    self.pending_request,
+                    Some(DecisionRequest::ChoosePlayer { assists: true, .. })
+                ) =>
+            {
+                self.choose_assistant(choice)
+            }
             Decision::ChoosePlayer { choice } => handled(self.apply_choose_player(choice)),
             Decision::ChooseVote { choice } => handled(self.apply_choose_vote(choice)),
             Decision::ChooseEffectOption { choice } => self.apply_choose_effect_option(choice),

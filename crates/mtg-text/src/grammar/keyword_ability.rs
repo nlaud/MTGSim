@@ -41,7 +41,7 @@ fn either_kind(stream: &mut TokenStream) -> Option<Filter> {
 }
 
 pub(crate) fn spell_gains(stream: &mut TokenStream) -> Option<Vec<KeywordAbilityAst>> {
-    if let Some(gain) = crate::grammar::cards_have::parse_replicate_for_mana_cost(stream) {
+    if let Some(gain) = crate::grammar::cards_have::parse_keyword_for_mana_cost(stream) {
         return Some(vec![gain]);
     }
     let mut gains = Vec::new();
@@ -275,6 +275,11 @@ fn parameters(
                 return None;
             }
             ability.quality = Some(known(either_kind(stream)?));
+        }
+        KeywordForm::FromQualityCost => {
+            if stream.match_word("from") {
+                ability.quality = Some(known(either_kind(stream)?));
+            }
         }
         KeywordForm::QualityValue => {
             ability.quality = card_type_or_subtype(stream).map(known);

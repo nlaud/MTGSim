@@ -19,7 +19,42 @@ fn refers_to_linked_exile(abilities: &[mtg_ir::Ability]) -> bool {
     mentions(abilities, &linked)
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct CopiedFrom {
+    room: Option<String>,
+    art: Option<crate::copy::ArtSource>,
+}
+
 impl Game {
+    fn copied_permanent(&self, copied: crate::object::GroupId) -> CopiedFrom {
+        CopiedFrom {
+            room: self
+                .battlefield
+                .find(copied)
+                .and_then(|g| match &g.state.kind {
+                    ObjectKind::Card(id) if self.catalog.peek(id).is_some_and(|d| d.is_room()) => {
+                        Some(id.clone())
+                    }
+                    ObjectKind::Token(t) => t.room.clone(),
+                    _ => None,
+                }),
+            art: self.art_source_of_object(copied),
+        }
+    }
+
+    pub(crate) fn copied_card(&self, card: &crate::object::ObjectState) -> CopiedFrom {
+        CopiedFrom {
+            room: None,
+            art: match &card.kind {
+                ObjectKind::Card(oracle_id) => Some(crate::copy::ArtSource::Card {
+                    oracle_id: oracle_id.clone(),
+                    face: card.current_face,
+                }),
+                _ => None,
+            },
+        }
+    }
+
     fn battlefield_group_ids(&self) -> std::collections::HashSet<crate::object::GroupId> {
         self.battlefield.groups.iter().map(|g| g.id).collect()
     }
@@ -299,10 +334,11 @@ impl Game {
                         _ => {}
                     }
                 }
+                let from = self.copied_permanent(tgid);
                 for p in recipients {
                     self.create_tokens_from_copiable(
                         p,
-                        tgid,
+                        from.clone(),
                         final_copiable.clone(),
                         total_cnt.clone(),
                         context,
@@ -346,31 +382,22 @@ impl Game {
         context: &ResolutionContext,
         step_res: &mut StepResult,
     ) {
-        if let Some(copiable) = self.copiable_values_of(target) {
+        if let Some(copiable) = self.last_copiable_values_of(target) {
             let qty = context.batch_qty.clone();
-            self.create_tokens_from_copiable(controller, target, copiable, qty, context, step_res);
+            let from = self.copied_permanent(target);
+            self.create_tokens_from_copiable(controller, from, copiable, qty, context, step_res);
         }
     }
 
-    fn create_tokens_from_copiable(
+    pub(crate) fn create_tokens_from_copiable(
         &mut self,
         seat: usize,
-        copied: crate::object::GroupId,
+        copied: CopiedFrom,
         copiable: mtg_ir::CopiableValues,
         qty: crate::qty::Qty,
         context: &ResolutionContext,
         step_res: &mut StepResult,
     ) {
-        let room = self
-            .battlefield
-            .find(copied)
-            .and_then(|g| match &g.state.kind {
-                ObjectKind::Card(id) if self.catalog.peek(id).is_some_and(|d| d.is_room()) => {
-                    Some(id.clone())
-                }
-                ObjectKind::Token(t) => t.room.clone(),
-                _ => None,
-            });
         let source = context
             .source_snapshot
             .as_ref()
@@ -392,9 +419,9 @@ impl Game {
             mana_cost: copiable.mana_cost,
             enchant: copiable.enchant,
             source,
-            copy_art: self.art_source_of_object(copied).map(Box::new),
+            copy_art: copied.art.map(Box::new),
             back: None,
-            room,
+            room: copied.room,
             interchangeable_key: copiable.interchangeable_key,
             granter: copiable.granter.map(crate::object::GroupId),
             is_emblem: false,

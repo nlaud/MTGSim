@@ -200,6 +200,7 @@ export function OutsideHandArea({
     const taxText = tax > 0 ? `, costs ${tax.toString()} more with commander tax` : '';
     const qty = formatQty(group.qty);
     const timeCounters = card.suspended ? formatQty(group.state.counters.time ?? '0') : null;
+    const place = 'foretold' in group.state && group.state.foretold ? 'Foretold' : ZONE_NAME[zone];
     const timeText =
       timeCounters === null
         ? ''
@@ -222,7 +223,7 @@ export function OutsideHandArea({
         data-zone={zone}
         role="button"
         tabIndex={0}
-        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, in ${ZONE_NAME[zone]}${timeText}${taxText}${hint}`}
+        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, ${place === 'Foretold' ? 'foretold in exile' : `in ${place}`}${timeText}${taxText}${hint}`}
         onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
           if (zoomSrcs.length > 0 && !draggingKey) {
             onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
@@ -253,7 +254,7 @@ export function OutsideHandArea({
           )}
           {qty !== '1' && <span className="count">x{qty}</span>}
           <span className="zone-tag">
-            {timeCounters === null ? ZONE_NAME[zone] : `Suspended: ${timeCounters}`}
+            {timeCounters === null ? place : `Suspended: ${timeCounters}`}
           </span>
           {tax > 0 && (
             <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>

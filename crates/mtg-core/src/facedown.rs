@@ -320,6 +320,12 @@ impl Game {
             .groups
             .iter()
             .chain(self.stack.iter_top_to_bottom())
+            .chain(
+                self.exile
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.foretold.is_some()),
+            )
             .filter(|g| g.state.face_down && owner.is_none_or(|o| g.state.owner == o))
             .map(|g| g.state.clone())
             .collect();

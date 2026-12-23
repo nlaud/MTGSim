@@ -28,6 +28,13 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         }),
         Variant::of(&Effect::Attach { target: any }),
         Variant::of(&Effect::Unattach),
+        Variant::of(&Effect::KeywordCounters {
+            keyword: mtg_ir::KeywordId::Evolve,
+            count: Value::X,
+        }),
+        Variant::of(&Effect::Exploit),
+        Variant::of(&Effect::Encode),
+        Variant::of(&Effect::Myriad),
         Variant::of(&Effect::AttachToCreatedToken),
         Variant::of(&Effect::PlayExiled { suspended: true }),
         Variant::of(&Effect::SwapWithAuraInHand),

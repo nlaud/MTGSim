@@ -1,10 +1,11 @@
 use crate::ast::{
     AbilityAst, AdjectiveAst, ConditionAst, ContinuousModificationAst, CostAst, DeterminerAst,
-    KeywordAbilityAst, NounPhraseAst, StaticAbilityAst, VerbAst,
+    KeywordAbilityAst, NounPhraseAst, QualifierAst, StaticAbilityAst, ValueAst, VerbAst,
 };
 use crate::grammar::activated_keywords::parse_activated_keyword;
 use crate::grammar::cycling::parse_cycling;
-use crate::grammar::keyword_ability::spell_gains;
+use crate::grammar::keyword_ability::{keyword_names, spell_gains};
+use crate::grammar::keyword_cost::parse_keyword_cost;
 use crate::grammar::object_phrase::{parse_noun_phrase, try_parse_adjective};
 use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::match_words;
@@ -93,7 +94,7 @@ fn cards(stream: &mut TokenStream) -> Option<CardsAst> {
     {
         other_than.extend(try_parse_adjective(stream));
     }
-    let phrase = if let Some(either) = one_kind_and_another(stream) {
+    let mut phrase = if let Some(either) = one_kind_and_another(stream) {
         NounPhraseAst {
             determiner,
             adjectives: other_than.into_iter().chain([either]).collect(),
@@ -115,6 +116,10 @@ fn cards(stream: &mut TokenStream) -> Option<CardsAst> {
     } else {
         return None;
     };
+    if stream.match_word("without") {
+        let kinds = keyword_names(stream)?;
+        phrase.qualifiers.push(QualifierAst::WithoutKeyword(kinds));
+    }
     Some(CardsAst {
         phrase,
         zone,
@@ -148,13 +153,19 @@ fn granted(
         !until_end_of_turn || match_words(stream, &["until", "end", "of", "turn"])
     };
     let before = stream.checkpoint();
-    if let Some(ability) = parse_cycling(stream).or_else(|| parse_activated_keyword(stream)) {
+    if let Some(mut ability) = parse_cycling(stream).or_else(|| parse_activated_keyword(stream)) {
+        price_x_at_mana_value(stream, &mut ability);
         let ends = lasts(stream);
         let _ = stream.match_exact_token(&Token::Period);
         return ends.then(|| vec![ability]);
     }
     stream.restore(before);
-    for kind in [KeywordId::Scavenge, KeywordId::Unearth] {
+    for kind in [
+        KeywordId::Scavenge,
+        KeywordId::Unearth,
+        KeywordId::Embalm,
+        KeywordId::Encore,
+    ] {
         if stream.match_word(kind.name())
             && lasts(stream)
             && stream.match_exact_token(&Token::Period)
@@ -169,6 +180,18 @@ fn granted(
         }
         stream.restore(before);
     }
+    if stream.match_word(KeywordId::Foretell.name())
+        && stream.match_exact_token(&Token::Period)
+        && let Some(foretell) = foretell_for_less(stream)
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Some(vec![AbilityAst::Keyword(foretell)]);
+    }
+    stream.restore(before);
+    if let Some(escape) = escape_for_mana_cost_and_cards(stream, until_end_of_turn) {
+        return Some(vec![AbilityAst::Keyword(escape)]);
+    }
+    stream.restore(before);
     for kind in [KeywordId::Flashback, KeywordId::Madness, KeywordId::Miracle] {
         if !stream.match_word(kind.name()) {
             continue;
@@ -194,12 +217,69 @@ fn granted(
     ends.then(|| abilities.into_iter().map(AbilityAst::Keyword).collect())
 }
 
+fn price_x_at_mana_value(stream: &mut TokenStream, ability: &mut AbilityAst) {
+    let start = stream.checkpoint();
+    let AbilityAst::ActivatedKeyword { cost, .. } = ability else {
+        return;
+    };
+    let only_x = matches!(cost.as_slice(), [CostAst::Mana(mana)]
+        if mana.x == 1 && mana.mana_value() == 0);
+    if only_x
+        && stream.match_exact_token(&Token::Comma)
+        && stream.match_word("where")
+        && stream.match_exact_token(&Token::Variable('X'))
+        && match_words(stream, &["is", "its", "mana", "value"])
+    {
+        *cost = vec![CostAst::GenericMana(ValueAst::Property {
+            of: Box::new(NounPhraseAst::self_ref()),
+            prop: mtg_ir::obj_ref::ObjProperty::ManaValue,
+        })];
+        return;
+    }
+    stream.restore(start);
+}
+
+fn escape_for_mana_cost_and_cards(
+    stream: &mut TokenStream,
+    until_end_of_turn: bool,
+) -> Option<KeywordAbilityAst> {
+    let kind = KeywordId::Escape;
+    let named = stream.match_word(kind.name())
+        && (!until_end_of_turn || match_words(stream, &["until", "end", "of", "turn"]))
+        && stream.match_exact_token(&Token::Period)
+        && costs_its_mana_cost(stream, kind)
+        && stream.match_word("plus");
+    let cards = named.then(|| parse_keyword_cost(stream)).flatten()?;
+    let _ = stream.match_exact_token(&Token::Period);
+    let mut escape = keyword_for_its_mana_cost(kind);
+    escape.cost.push(cards);
+    Some(escape)
+}
+
 fn costs_its_mana_cost(stream: &mut TokenStream, kind: KeywordId) -> bool {
     (stream.match_word("the") || stream.match_word("its"))
         && stream.match_word(kind.name())
         && match_words(stream, &["cost", "is", "equal", "to"])
-        && (stream.match_word("its") || match_words(stream, &["that", "card's"]))
+        && (stream.match_word("its")
+            || match_words(stream, &["that", "card's"])
+            || match_words(stream, &["the", "card's"]))
         && match_words(stream, &["mana", "cost"])
+}
+
+pub(crate) fn foretell_for_less(stream: &mut TokenStream) -> Option<KeywordAbilityAst> {
+    let kind = KeywordId::Foretell;
+    let reduced = match_words(stream, &["its", kind.name(), "cost", "is"]) && {
+        let _ = match_words(stream, &["equal", "to"]);
+        match_words(stream, &["its", "mana", "cost", "reduced", "by"])
+    };
+    let Some(Token::Mana(less)) = stream.peek_token().cloned().filter(|_| reduced) else {
+        return None;
+    };
+    stream.next();
+    Some(KeywordAbilityAst {
+        value: Some(ValueAst::Fixed(i64::from(less.generic))),
+        ..keyword_for_its_mana_cost(kind)
+    })
 }
 
 fn keyword_for_its_mana_cost(kind: KeywordId) -> KeywordAbilityAst {
@@ -209,16 +289,17 @@ fn keyword_for_its_mana_cost(kind: KeywordId) -> KeywordAbilityAst {
     )
 }
 
-pub(crate) fn parse_replicate_for_mana_cost(stream: &mut TokenStream) -> Option<KeywordAbilityAst> {
+pub(crate) fn parse_keyword_for_mana_cost(stream: &mut TokenStream) -> Option<KeywordAbilityAst> {
     let start = stream.checkpoint();
-    let kind = KeywordId::Replicate;
-    if stream.match_word(kind.name())
-        && stream.match_exact_token(&Token::Period)
-        && costs_its_mana_cost(stream, kind)
-    {
-        return Some(keyword_for_its_mana_cost(kind));
+    for kind in [KeywordId::Replicate, KeywordId::Emerge] {
+        if stream.match_word(kind.name())
+            && stream.match_exact_token(&Token::Period)
+            && costs_its_mana_cost(stream, kind)
+        {
+            return Some(keyword_for_its_mana_cost(kind));
+        }
+        stream.restore(start);
     }
-    stream.restore(start);
     None
 }
 

@@ -3,6 +3,7 @@ use crate::continuous::{ComputedCharacteristics, EffectFilter};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{Group, GroupId, ObjectKind};
+use crate::qty::Qty;
 use mtg_ir::continuous::ContinuousModification;
 use serde::{Deserialize, Serialize};
 
@@ -136,7 +137,9 @@ impl Game {
         };
         let def = self.catalog.peek(oracle_id)?;
         let make = |face_state: &crate::object::ObjectState| {
-            let chars = ComputedCharacteristics::from_base(face_state, self.catalog.as_ref());
+            let mut unbestowed = face_state.clone();
+            unbestowed.bestowed = false;
+            let chars = ComputedCharacteristics::from_base(&unbestowed, self.catalog.as_ref());
             let abilities = chars
                 .abilities
                 .into_iter()
@@ -189,9 +192,24 @@ impl Game {
         Some(made)
     }
 
+    pub(crate) fn last_copiable_values_of(
+        &self,
+        group_id: GroupId,
+    ) -> Option<mtg_ir::CopiableValues> {
+        self.copiable_values_of(group_id).or_else(|| {
+            let state = self.lki.get(group_id)?.state.clone();
+            self.copiable_values_in(&Group::new(group_id, Qty::ONE, state))
+        })
+    }
+
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
-        let group = self.battlefield.find(group_id)?;
-        let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
+        self.copiable_values_in(self.battlefield.find(group_id)?)
+    }
+
+    fn copiable_values_in(&self, group: &Group) -> Option<mtg_ir::CopiableValues> {
+        let mut unbestowed = group.state.clone();
+        unbestowed.bestowed = false;
+        let mut chars = ComputedCharacteristics::from_base(&unbestowed, self.catalog.as_ref());
         struct CopyStep {
             timestamp: u64,
             source: GroupId,
@@ -268,35 +286,55 @@ impl Game {
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,
         };
-        let granter = chars
-            .abilities
-            .iter()
-            .find_map(|entry| {
-                entry
-                    .granter
-                    .filter(|_| crate::granter::needs_granter(&entry.ability))
-            })
-            .map(|g| g.0);
-        let abilities = chars
-            .abilities
-            .into_iter()
-            .map(|entry| entry.ability)
-            .collect();
-        Some(mtg_ir::CopiableValues {
-            granter,
-            name: chars.name,
-            card_types: chars.card_types,
-            supertypes: chars.supertypes,
-            subtypes: chars.subtypes,
-            colors: chars.colors,
-            power: chars.power,
-            toughness: chars.toughness,
-            keywords: chars.keywords,
-            abilities,
+        Some(copiable_values(chars, mana_cost))
+    }
+
+    pub(crate) fn copiable_values_of_card(
+        &self,
+        card: &crate::object::ObjectState,
+    ) -> mtg_ir::CopiableValues {
+        let mana_cost = self
+            .get_card_def(&card.kind)
+            .and_then(|def| def.active_face(card).mana_cost.clone());
+        copiable_values(
+            ComputedCharacteristics::from_base(card, self.catalog.as_ref()),
             mana_cost,
-            enchant: chars.enchant,
-            interchangeable_key: chars.interchangeable_key,
+        )
+    }
+}
+
+fn copiable_values(
+    chars: ComputedCharacteristics,
+    mana_cost: Option<mtg_ir::ManaCost>,
+) -> mtg_ir::CopiableValues {
+    let granter = chars
+        .abilities
+        .iter()
+        .find_map(|entry| {
+            entry
+                .granter
+                .filter(|_| crate::granter::needs_granter(&entry.ability))
         })
+        .map(|g| g.0);
+    let abilities = chars
+        .abilities
+        .into_iter()
+        .map(|entry| entry.ability)
+        .collect();
+    mtg_ir::CopiableValues {
+        granter,
+        name: chars.name,
+        card_types: chars.card_types,
+        supertypes: chars.supertypes,
+        subtypes: chars.subtypes,
+        colors: chars.colors,
+        power: chars.power,
+        toughness: chars.toughness,
+        keywords: chars.keywords,
+        abilities,
+        mana_cost,
+        enchant: chars.enchant,
+        interchangeable_key: chars.interchangeable_key,
     }
 }
 

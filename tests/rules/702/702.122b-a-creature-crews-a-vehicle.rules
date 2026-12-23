@@ -1,0 +1,49 @@
+rule 702.122b
+title A creature crews a Vehicle when it is tapped for the cost
+
+card "Test Rig" {2} Artifact - Vehicle 6/6: Crew 2
+card "Test Driver" {1}{W} Creature - Human 2/2: Whenever this creature crews a Vehicle, that Vehicle gets +7/+0 until end of turn.
+card "Test Mate" {1}{W} Creature - Human 2/2
+card "Test Weak" {1}{W} Creature - Human 1/1: Whenever this creature crews a Vehicle, you gain 4 life.
+card "Test Ace" {1}{W} Creature - Pilot 1/1: This creature crews Vehicles as though its power were 1 greater.
+card "Test Ox" {1}{W} Creature - Ox 0/4: Test Ox crews Vehicles using its toughness rather than its power.
+card "Test Barge" {2} Artifact - Vehicle 4/4: Crew 4
+
+test "the ability triggers at the payment and resolves first"
+    given seat 1 battlefield: Test Rig x1, Test Driver x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Driver tapped x1
+    when all pass
+    then Test Rig is 13/6
+
+test "a creature that is not tapped for it does not crew"
+    given seat 1 battlefield: Test Rig x1, Test Mate x1, Test Driver x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    then Test Rig is 6/6
+
+test "each creature of a pile crews"
+    given seat 1 battlefield: Test Rig x1, Test Weak x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    then seat 1 life is 28
+
+test "one creature crews with more than its power"
+    given seat 1 battlefield: Test Rig x1, Test Ace x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    then Test Rig is 6/6
+    and Test Ace is 1/1
+
+test "one creature crews with its toughness"
+    given seat 1 battlefield: Test Barge x1, Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Barge
+    and all pass
+    then Test Barge is 4/4

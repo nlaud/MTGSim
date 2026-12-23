@@ -239,7 +239,18 @@ impl Game {
         }
         changed |= self.start_engines();
         dying.extend(self.older_roles());
-        dying.extend(self.illegal_auras());
+        for aura in self.illegal_auras() {
+            if self
+                .battlefield
+                .find(aura.gid)
+                .is_some_and(|group| group.state.bestowed)
+            {
+                self.end_bestow(aura.gid, &aura.qty);
+                changed = true;
+            } else {
+                dying.push(aura);
+            }
+        }
         changed |= self.unattach_illegal_attachments();
         changed |= self.defeat_battles(&mut dying);
         match self.reassign_protectors(&mut dying) {
@@ -1010,6 +1021,7 @@ impl Game {
         self.bump_characteristics_generation();
         self.attacks.clear();
         self.combat_defenders_by_attacker.clear();
+        self.players_attacked_this_combat.clear();
         self.blocks.clear();
         self.blocked_attackers.clear();
         self.combat_damage_events.clear();

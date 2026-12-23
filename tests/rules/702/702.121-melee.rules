@@ -1,0 +1,60 @@
+rule 702.121a
+rule 702.121b
+title Melee gives +1/+1 for each opponent attacked in the combat
+
+card "Test Lancer" {0} Creature - Human Knight 1/1: Melee
+card "Test Twin Lancer" {0} Creature - Human Knight 1/1: Melee\nMelee
+card "Test Bear" {0} Creature - Bear 2/2: Vigilance
+card "Test Sage" {0} Planeswalker - Sage loyalty 4: +1: You gain 1 life.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Spur" {0} Enchantment: Other creatures you control have melee.
+
+test "each attacked opponent gives +1/+1"
+    given seat 1 battlefield: Test Lancer x1, Test Bear x2
+    and seat 3 life: 20
+    and seat 4 life: 20
+    given turn 5 declare attackers, seat 1
+    when seat 1 attacks with Test Lancer against seat 2 and Test Bear x2 against seat 3
+    and all pass
+    then Test Lancer is 3/3
+
+test "the attack of a creature that has left still counts"
+    given seat 1 battlefield: Test Lancer x1, Test Bear x1
+    and seat 3 life: 20
+    and seat 1 hand: Test Zap x1
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Lancer against seat 2 and Test Bear against seat 3
+    and seat 1 casts Test Zap targeting seat 1 "Test Bear"
+    and all pass
+    then Test Lancer is 3/3
+
+test "an attack on a planeswalker does not count"
+    given seat 1 battlefield: Test Lancer x1, Test Bear x1
+    and seat 3 battlefield: Test Sage x1
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Lancer against seat 2 and Test Bear against seat 3 "Test Sage"
+    and all pass
+    then Test Lancer is 2/2
+
+test "each creature of a pile gets the bonus"
+    given seat 1 battlefield: Test Lancer x3
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Lancer x2 against seat 2 and Test Lancer against seat 3
+    and all pass
+    then seat 2 life is 14
+    and seat 3 life is 17
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Lancer x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Lancer against seat 2
+    and all pass
+    then Test Twin Lancer is 3/3
+
+test "another permanent can give melee"
+    given seat 1 battlefield: Test Spur x1, Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then Test Bear is 3/3

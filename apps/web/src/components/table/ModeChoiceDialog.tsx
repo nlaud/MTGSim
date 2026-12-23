@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import type { Cost } from '../../generated/Cost';
 import { formatCardText } from './abilitySummary';
+import { costAction } from './describeCost';
 import { modeRule } from './modeRule';
 import { pawprintsLeft, pawprintsUsed } from './modeChoice';
 import { TableDialog } from './TableDialog';
@@ -15,6 +17,7 @@ interface ModeChoiceDialogProps {
   pawprintBudget?: number | null | undefined;
   modePawprints?: number[] | undefined;
   modeCosts?: string[] | undefined;
+  escalate?: Cost[] | undefined;
   chooserNote?: string | undefined;
   onConfirm: (modes: number[]) => void;
   onCancel?: (() => void) | undefined;
@@ -30,6 +33,7 @@ export function ModeChoiceDialog({
   pawprintBudget = null,
   modePawprints = [],
   modeCosts = [],
+  escalate = [],
   chooserNote,
   onConfirm,
   onCancel,
@@ -73,6 +77,11 @@ export function ModeChoiceDialog({
     >
       <form onSubmit={submit}>
         {chooserNote && <p className="modal-hint">{chooserNote}</p>}
+        {escalate.length > 0 && (
+          <p className="modal-hint modal-note">
+            Escalate: {costAction(escalate)} for each mode after the first
+          </p>
+        )}
         <div className="choice-list" role={single ? 'radiogroup' : 'group'} aria-label="Modes">
           {modes.map((description, index) => {
             const times = picked.filter((i) => i === index).length;

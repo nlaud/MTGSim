@@ -30,7 +30,7 @@ impl Game {
         }
         let returns_itself = effects.iter().any(|effect| match effect {
             Effect::ReturnSource { from, .. } => *from == zone,
-            Effect::UnearthSource => zone == ZoneKind::Graveyard,
+            Effect::UnearthSource | Effect::TokenOfSource(_) => zone == ZoneKind::Graveyard,
             _ => false,
         });
         returns_itself
@@ -151,6 +151,7 @@ impl Game {
                         Cost::Waterbend(_)
                         | Cost::CollectEvidence(_)
                         | Cost::Forage
+                        | Cost::ExileOthersFromGraveyard(_)
                         | Cost::Blight(_)
                         | Cost::Optional { .. }
                         | Cost::Sacrifice { .. }

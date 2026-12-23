@@ -35,7 +35,7 @@ defeated: boolean, activationsThisTurn: { [key in number]: number }, loyaltyActi
  * How a spell's divided amount is split among its targets, one part per target
  * (rule 601.2d).
  */
-division: Array<number>, castFor: KeywordId | null, castFromHand: boolean, optionalCostsPaid: Array<PaidCost>, spliced: Array<SplicedCard>, additionalCostPaid: KeywordAction | null, monstrous: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearerFor: number | null, suspected: boolean, unearthed: boolean, harnessed: boolean, unlocked: number, 
+division: Array<number>, castFor: KeywordId | null, castFromHand: boolean, optionalCostsPaid: Array<PaidCost>, spliced: Array<SplicedCard>, additionalCostPaid: KeywordAction | null, monstrous: boolean, renowned: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearerFor: number | null, suspected: boolean, unearthed: boolean, harnessed: boolean, isFused: boolean, unlocked: number, 
 /**
  * The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
  * level counts as level 1 (rule 717.2d).
@@ -61,7 +61,7 @@ commander: CommanderId | null,
  * For a dungeon card in the command zone: the room the venture marker is in, as an index
  * into the rooms of the card (rule 309.4).
  */
-ventureRoom: number | null, hauntedBy: Array<GroupId>, 
+ventureRoom: number | null, hauntedBy: Array<GroupId>, encodedBy: Array<GroupId>, 
 /**
  * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
  */

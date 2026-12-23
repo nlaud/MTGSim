@@ -2,10 +2,12 @@ use crate::decision::{AbilityBlock, BlockedAbility, BlockedCard, CastBlock, Prio
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, PendingCast};
 use crate::keywords::Source;
+use crate::keywords::aftermath::{halves, halves_castable_outside_graveyard, has_aftermath};
 use crate::object::{Group, GroupId, ObjectKind, PlayerId};
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
+use mtg_ir::CardLayout;
 use mtg_ir::cost::Cost;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{CounterKind, Value};
@@ -15,6 +17,22 @@ struct OutsideHandCast {
     card_id: String,
     face: CardFace,
     costs: Vec<ManaCost>,
+}
+
+fn faces_castable_from_hand(def: &crate::catalog::CardDef) -> Vec<&CardFace> {
+    if def.faces.is_empty() {
+        return vec![&def.face];
+    }
+    if matches!(
+        def.layout,
+        CardLayout::Prepare | CardLayout::Transform | CardLayout::Flip
+    ) {
+        return vec![&def.faces[0]];
+    }
+    def.faces
+        .iter()
+        .filter(|face| !has_aftermath(face))
+        .collect()
 }
 
 impl Game {
@@ -66,8 +84,49 @@ impl Game {
                 crate::facedown::face_down_face(),
                 &[crate::facedown::face_down_cast_cost()],
             ),
+            Some(_)
+                if self
+                    .find_pending_spell_group(seat, group_id, false)
+                    .is_some_and(|card| {
+                        self.bestow_blocker(seat, card, card_id, false).is_none()
+                    }) =>
+            {
+                None
+            }
             face_up => face_up,
         }
+    }
+
+    fn outside_hand_blocker(&self, seat: usize, cast: &OutsideHandCast) -> Option<CastBlock> {
+        self.spell_blocker(seat, cast.group_id, &cast.card_id, &cast.face, &cast.costs)
+            .filter(|_| !self.can_bestow_from_outside_hand(seat, cast))
+    }
+
+    fn can_bestow_from_outside_hand(&self, seat: usize, cast: &OutsideHandCast) -> bool {
+        let Some(def) = self
+            .catalog
+            .peek(&cast.card_id)
+            .filter(|def| def.bestowed_face.is_some())
+        else {
+            return false;
+        };
+        let in_graveyard = self.find_pending_spell_group(seat, cast.group_id, true);
+        let Some(card) =
+            in_graveyard.or_else(|| self.find_pending_spell_group(seat, cast.group_id, false))
+        else {
+            return false;
+        };
+        let allowed = match in_graveyard {
+            Some(card) => {
+                self.may_cast_from_graveyard_without_flashback(seat, card, def)
+                    || !self.bestow_from_graveyard(card, &def.face).is_empty()
+            }
+            None => card.state.may_cast_alt_cost.is_none(),
+        };
+        allowed
+            && self
+                .bestow_blocker(seat, card, &cast.card_id, in_graveyard.is_some())
+                .is_none()
     }
 
     fn face_cast_costs(&self, seat: usize, group_id: GroupId, face: &CardFace) -> Vec<ManaCost> {
@@ -122,7 +181,7 @@ impl Game {
             || pending
                 .keyword_cast
                 .as_ref()
-                .is_some_and(|cast| !crate::alternative_casts::is_alternative_cast(cast.keyword))
+                .is_some_and(|cast| crate::alternative_casts::is_cast_at_any_time(cast.keyword))
             || self
                 .find_cast_spell_info(pending.seat, pending.spell_group_id, pending.from_graveyard)
                 .is_ok_and(|(card_id, _)| {
@@ -133,7 +192,7 @@ impl Game {
                 })
     }
 
-    fn spell_blocker(
+    pub(crate) fn spell_blocker(
         &self,
         seat: usize,
         group_id: GroupId,
@@ -196,14 +255,16 @@ impl Game {
                 && (keyword_cost.is_none()
                     || self.can_pay_spell_keyword_cost(seat, group_id, face, &total_cost))
         });
-        if costs.is_empty() {
+        let emerges = has_timing && self.can_emerge(seat, group_id, card_id, face);
+        if costs.is_empty() && !emerges {
             return Some(CastBlock::CannotPayCost);
         }
-        if !can_afford {
+        if !can_afford && !emerges {
             return Some(match keyword_cost {
                 Some(
                     Cost::CollectEvidence(_)
                     | Cost::Forage
+                    | Cost::ExileOthersFromGraveyard(_)
                     | Cost::Blight(_)
                     | Cost::Champion { .. }
                     | Cost::ReturnToHand { .. }
@@ -259,6 +320,7 @@ impl Game {
         cards.extend(self.adventures_in_exile(seat));
         cards.extend(self.exiled_cards_player_may_cast(seat));
         cards.extend(self.face_down_exiled_spells(seat));
+        cards.extend(self.foretold_spells(seat));
         cards.extend(self.prepared_spells(seat));
         cards.extend(self.commanders_in_command_zone(seat));
         cards.extend(self.library_top_spell(seat));
@@ -299,18 +361,22 @@ impl Game {
                 && let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
-                && let Some(cost) = group
-                    .state
-                    .may_cast_alt_cost
-                    .as_ref()
-                    .or(def.face.mana_cost.as_ref())
             {
-                cards.push(OutsideHandCast {
-                    group_id: group.id,
-                    card_id: card_id.clone(),
-                    face: def.face.clone(),
-                    costs: vec![cost.clone()],
-                });
+                for face in halves_castable_outside_graveyard(def) {
+                    if let Some(cost) = group
+                        .state
+                        .may_cast_alt_cost
+                        .as_ref()
+                        .or(face.mana_cost.as_ref())
+                    {
+                        cards.push(OutsideHandCast {
+                            group_id: group.id,
+                            card_id: card_id.clone(),
+                            face: face.clone(),
+                            costs: vec![cost.clone()],
+                        });
+                    }
+                }
             }
         }
         cards
@@ -338,6 +404,33 @@ impl Game {
                         card_id: card_id.clone(),
                         face,
                         costs: vec![cost],
+                    });
+                }
+            }
+        }
+        cards
+    }
+
+    fn foretold_spells(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
+        for group in &self.exile.groups {
+            if group.state.foretold.is_some()
+                && group.state.owner.0 == seat
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.peek(card_id)
+            {
+                for face in halves(def).into_iter().filter(|face| !face.is_land()) {
+                    let costs = self
+                        .foretold_casts(seat, group, face)
+                        .iter()
+                        .filter(|cast| self.can_pay_keyword_cast(seat, group.id, cast))
+                        .map(|cast| self.keyword_mana(seat, cast.keyword, cast.mana()))
+                        .collect();
+                    cards.push(OutsideHandCast {
+                        group_id: group.id,
+                        card_id: card_id.clone(),
+                        face: face.clone(),
+                        costs,
                     });
                 }
             }
@@ -407,14 +500,17 @@ impl Game {
             && let ObjectKind::Card(ref card_id) = group.state.kind
             && let Some(def) = self.catalog.peek(card_id)
             && !def.is_land()
-            && let Some(cost) = def.face.mana_cost.as_ref()
         {
-            cards.push(OutsideHandCast {
-                group_id: group.id,
-                card_id: card_id.clone(),
-                face: def.face.clone(),
-                costs: vec![cost.clone()],
-            });
+            for face in halves_castable_outside_graveyard(def) {
+                if let Some(cost) = &face.mana_cost {
+                    cards.push(OutsideHandCast {
+                        group_id: group.id,
+                        card_id: card_id.clone(),
+                        face: face.clone(),
+                        costs: vec![cost.clone()],
+                    });
+                }
+            }
         }
         cards
     }
@@ -479,19 +575,26 @@ impl Game {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
             {
-                let casts = self.graveyard_keyword_casts(seat, group, &def.face);
-                let payable: Vec<ManaCost> = casts
-                    .iter()
-                    .filter(|cast| self.can_pay_keyword_cast(seat, group.id, cast))
-                    .map(|cast| self.keyword_mana(seat, cast.keyword, cast.mana()))
-                    .collect();
-                if !casts.is_empty() {
-                    cards.push(OutsideHandCast {
-                        group_id: group.id,
-                        card_id: card_id.clone(),
-                        face: def.face.clone(),
-                        costs: payable,
-                    });
+                for face in halves(def) {
+                    let casts = self.graveyard_keyword_casts(seat, group, face);
+                    let payable: Vec<ManaCost> = casts
+                        .iter()
+                        .filter(|cast| self.can_pay_keyword_cast(seat, group.id, cast))
+                        .map(|cast| self.keyword_mana(seat, cast.keyword, cast.mana()))
+                        .collect();
+                    if !casts.is_empty() {
+                        let bestowed = def.bestowed_face.as_ref().filter(|_| {
+                            casts
+                                .iter()
+                                .all(|cast| cast.keyword == mtg_ir::KeywordId::Bestow)
+                        });
+                        cards.push(OutsideHandCast {
+                            group_id: group.id,
+                            card_id: card_id.clone(),
+                            face: bestowed.unwrap_or(face).clone(),
+                            costs: payable,
+                        });
+                    }
                 }
             }
         }
@@ -532,6 +635,7 @@ impl Game {
             .into_iter()
             .map(|c| c.group_id)
             .collect();
+        ids.dedup();
         for group in self.players[seat].graveyard.iter_top_to_bottom() {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
@@ -573,11 +677,7 @@ impl Game {
             let Some(def) = self.catalog.peek(card_id) else {
                 continue;
             };
-            let faces: Vec<&CardFace> = if def.faces.is_empty() {
-                vec![&def.face]
-            } else {
-                def.faces.iter().collect()
-            };
+            let faces = faces_castable_from_hand(def);
             let reason = faces
                 .iter()
                 .filter_map(|face| {
@@ -599,9 +699,17 @@ impl Game {
             if usable(c.group_id) {
                 continue;
             }
-            if let Some(reason) =
-                self.spell_blocker(seat, c.group_id, &c.card_id, &c.face, &c.costs)
-            {
+            let waits = self
+                .exile
+                .find(c.group_id)
+                .and_then(|group| group.state.foretold.as_ref())
+                .is_some_and(|foretold| foretold.turn == self.turn_number);
+            let reason = if waits {
+                Some(CastBlock::ForetoldThisTurn)
+            } else {
+                self.outside_hand_blocker(seat, &c)
+            };
+            if let Some(reason) = reason {
                 blocked.push(BlockedCard {
                     group_id: c.group_id,
                     reason,
@@ -763,17 +871,9 @@ impl Game {
                 }
                 true
             }
-            Cost::Station => !self.crew_options(seat, group.id).is_empty(),
+            Cost::Station => !self.station_options(seat, group.id).is_empty(),
             Cost::Crew(power) => {
-                let total_power =
-                    self.crew_options(seat, group.id)
-                        .iter()
-                        .fold(0i64, |acc, (_, q, p)| {
-                            acc.saturating_add(
-                                q.to_i64().unwrap_or(i64::MAX).saturating_mul(i64::from(*p)),
-                            )
-                        });
-                if total_power < i64::from(*power) {
+                if self.power_to_crew(seat, group.id) < i64::from(*power) {
                     return Err(AbilityBlock::NotEnoughCrewPower);
                 }
                 true
@@ -781,6 +881,7 @@ impl Game {
             Cost::Waterbend(_)
             | Cost::CollectEvidence(_)
             | Cost::Forage
+            | Cost::ExileOthersFromGraveyard(_)
             | Cost::Blight(_)
             | Cost::Champion { .. }
             | Cost::ReturnToHand { .. }
@@ -906,11 +1007,7 @@ impl Game {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
             {
-                let faces_to_check: Vec<&CardFace> = if def.faces.is_empty() {
-                    vec![&def.face]
-                } else {
-                    def.faces.iter().collect()
-                };
+                let faces_to_check = faces_castable_from_hand(def);
 
                 let mut can_cast_any = false;
                 for face in faces_to_check {
@@ -937,13 +1034,11 @@ impl Game {
     fn castable_spells_outside_hand(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
         for c in self.castable_outside_hand(seat) {
-            if self
-                .spell_blocker(seat, c.group_id, &c.card_id, &c.face, &c.costs)
-                .is_none()
-            {
-                actions.push(PriorityAction::CastSpell {
-                    group_id: c.group_id,
-                });
+            let action = PriorityAction::CastSpell {
+                group_id: c.group_id,
+            };
+            if !actions.contains(&action) && self.outside_hand_blocker(seat, &c).is_none() {
+                actions.push(action);
             }
         }
         actions
@@ -1097,6 +1192,7 @@ impl Game {
                                 }
                                 Cost::CollectEvidence(_)
                                 | Cost::Forage
+                                | Cost::ExileOthersFromGraveyard(_)
                                 | Cost::Blight(_)
                                 | Cost::Champion { .. }
                                 | Cost::ReturnToHand { .. }

@@ -69,6 +69,8 @@ fn map_groups(
         s.triggers_this_turn.clear();
         s.loyalty_activated_this_turn = false;
         s.attacked_this_turn = false;
+        s.crewed.clear();
+        s.crewed_as.clear();
         s
     };
     let now: Vec<(GroupId, ObjectState)> = group_states(game)

@@ -415,6 +415,17 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                                             keyword == Some(KeywordId::Overload)
                                         }
                                         Some(CastMode::Prowl) => keyword == Some(KeywordId::Prowl),
+                                        Some(CastMode::Bestow) => {
+                                            keyword == Some(KeywordId::Bestow)
+                                        }
+                                        Some(CastMode::Dash) => keyword == Some(KeywordId::Dash),
+                                        Some(CastMode::Surge) => keyword == Some(KeywordId::Surge),
+                                        Some(CastMode::Awaken) => {
+                                            keyword == Some(KeywordId::Awaken)
+                                        }
+                                        Some(CastMode::Emerge) => {
+                                            keyword == Some(KeywordId::Emerge)
+                                        }
                                         Some(CastMode::Spectacle) => {
                                             keyword == Some(KeywordId::Spectacle)
                                         }
@@ -617,6 +628,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         break;
                     }
                     let each = i64::from(each);
+                    if each <= 0 {
+                        continue;
+                    }
                     let take = qty
                         .to_i64()
                         .unwrap_or(i64::MAX)
@@ -1968,10 +1982,12 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     DecisionRequest::OrderTriggers { groups, .. } => Decision::OrderTriggers {
                         order: (0..groups.len()).collect(),
                     },
-                    DecisionRequest::DeclareAttackers { .. } => Decision::DeclareAttackers {
-                        attacks: Vec::new(),
-                        bands: Vec::new(),
-                    },
+                    DecisionRequest::DeclareAttackers { .. } => game
+                        .required_combat_decision()
+                        .unwrap_or(Decision::DeclareAttackers {
+                            attacks: Vec::new(),
+                            bands: Vec::new(),
+                        }),
                     DecisionRequest::DeclareBlockers { .. } => {
                         Decision::DeclareBlockers { blocks: Vec::new() }
                     }
@@ -2200,6 +2216,26 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .context(format!("Failed to take the special action on '{name}'"))
             })?;
             let _ = game.advance();
+        }
+        ScenarioCmd::ForetellStep(name) => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let seat = game.priority_player.unwrap_or(game.active_player);
+            let (group_id, special) = foretell_action(game, seat, &name)
+                .ok_or_else(|| anyhow!("Seat {} cannot foretell '{name}'", seat + 1))?;
+            game.submit(Decision::Special { group_id, special })
+                .map_err(|e| {
+                    anyhow::Error::new(e).context(format!("Failed to foretell '{name}'"))
+                })?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectCannotForetell { seat, name } => {
+            find_card_in_hand(game, seat - 1, &name)
+                .ok_or_else(|| anyhow!("'{name}' not found in the hand of seat {seat}"))?;
+            if foretell_action(game, seat - 1, &name).is_some() {
+                return Err(anyhow!("Seat {seat} can foretell '{name}'"));
+            }
         }
         ScenarioCmd::SuspendStep(name) => {
             if game.pending_request.is_none() {
@@ -3573,21 +3609,42 @@ fn face_up_action(
     })
 }
 
+fn foretell_action(
+    game: &Game,
+    seat: usize,
+    name: &str,
+) -> Option<(GroupId, mtg_core::decision::SpecialActionKind)> {
+    use mtg_core::decision::SpecialActionKind;
+    special_action(game, seat, name, |action| {
+        matches!(action, SpecialActionKind::Foretell)
+    })
+}
+
 fn suspend_action(
     game: &Game,
     seat: usize,
     name: &str,
 ) -> Option<(GroupId, mtg_core::decision::SpecialActionKind)> {
     use mtg_core::decision::SpecialActionKind;
+    special_action(game, seat, name, |action| {
+        matches!(action, SpecialActionKind::Suspend { .. })
+    })
+}
+
+fn special_action(
+    game: &Game,
+    seat: usize,
+    name: &str,
+    is_meant: impl Fn(&mtg_core::decision::SpecialActionKind) -> bool,
+) -> Option<(GroupId, mtg_core::decision::SpecialActionKind)> {
     let card = find_card_in_hand(game, seat, name)?;
     let Some(DecisionRequest::Priority { actions, .. }) = &game.pending_request else {
         return None;
     };
     actions.iter().find_map(|action| match action {
-        PriorityAction::Special {
-            group_id,
-            action: action @ SpecialActionKind::Suspend { .. },
-        } if *group_id == card => Some((card, *action)),
+        PriorityAction::Special { group_id, action } if *group_id == card && is_meant(action) => {
+            Some((card, *action))
+        }
         _ => None,
     })
 }

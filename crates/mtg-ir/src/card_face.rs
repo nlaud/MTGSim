@@ -172,6 +172,9 @@ impl CardFace {
     }
 
     pub fn colors(&self) -> Vec<crate::mana::Color> {
+        if self.keywords.contains(&KeywordId::Devoid) {
+            return Vec::new();
+        }
         let mut colors = self
             .mana_cost
             .as_ref()

@@ -209,6 +209,7 @@ impl Game {
         self.declared_blockers_this_step = false;
         self.blockers_declared_by.clear();
         self.combat_defenders_by_attacker.clear();
+        self.players_attacked_this_combat.clear();
         self.first_strike_damage_done = false;
         self.regular_damage_done = false;
         self.damage_assignments = None;
@@ -494,6 +495,7 @@ impl Game {
         self.battlefield.merge_equal_unpinned();
         self.attacks.clear();
         self.combat_defenders_by_attacker.clear();
+        self.players_attacked_this_combat.clear();
         self.blocks.clear();
         self.blocked_attackers.clear();
     }
@@ -590,6 +592,8 @@ impl Game {
             g.state.activations_this_turn.clear();
             g.state.loyalty_activated_this_turn = false;
             g.state.attacked_this_turn = false;
+            g.state.crewed.clear();
+            g.state.crewed_as.clear();
             g.state.triggers_this_turn.clear();
         }
         self.log_events.push(LogEvent::TurnStart {

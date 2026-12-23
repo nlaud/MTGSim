@@ -181,6 +181,8 @@ impl Game {
             Some(PendingResolutionChoice::Populate { controller }) => {
                 self.create_token_copy_of(controller, choice, &res.context, &mut step_res);
             }
+            Some(PendingResolutionChoice::Exploit) => self.finish_exploit(choice, &res.context),
+            Some(PendingResolutionChoice::Encode) => self.finish_encoding(choice, &res.context),
             Some(PendingResolutionChoice::Soulbond { seat }) => {
                 self.pair_creatures(res.context.source_permanent(), choice, seat);
             }

@@ -257,6 +257,7 @@ impl Game {
                 self.use_special_ability(seat, group_id, ability_index)?
             }
             SpecialActionKind::Suspend { option } => self.suspend_card(seat, group_id, option)?,
+            SpecialActionKind::Foretell => self.foretell_card(seat, group_id)?,
             SpecialActionKind::EndEffect => self.end_effect_by_cost(seat, group_id)?,
         };
         if payment == Payment::Paid {

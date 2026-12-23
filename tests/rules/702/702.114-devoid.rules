@@ -1,0 +1,58 @@
+rule 702.114a
+title Devoid makes an object colorless in every zone
+
+card "Test Marsh" Land: {T}: Add {B}.
+card "Test Spawn" {B} Creature - Eldrazi 2/2: Devoid
+card "Test Bolt" {B} Instant: Devoid\nThis spell deals 1 damage to any target.
+card "Test Ward" {0} Creature - Human 1/1: Protection from black
+card "Test Prism" {0} Artifact: Whenever you cast a colorless spell, you gain 1 life.
+card "Test Recall" {0} Sorcery: Return target colorless card from your graveyard to your hand.
+card "Test Mill" {0} Artifact: {T}: Add {B}. Spend this mana only to cast a creature spell with devoid.
+card "Test Fade" {0} Sorcery: Target creature loses all abilities until end of turn.
+card "Test Paint" {0} Sorcery: Target creature becomes black until end of turn.
+
+test "a permanent with devoid is colorless"
+    given seat 1 battlefield: Test Spawn x1
+    given turn 1 main1, seat 1
+    then Test Spawn is colorless
+
+test "a spell with devoid is colorless"
+    given seat 1 battlefield: Test Marsh x1, Test Prism x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 battlefield: Test Ward x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2 "Test Ward"
+    and all pass
+    then seat 1 life is 21
+    when all pass
+    then seat 2 graveyard has Test Ward x1
+
+test "a card with devoid is colorless in the graveyard"
+    given seat 1 graveyard: Test Spawn x1
+    and seat 1 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Recall targeting seat 1 "Test Spawn"
+    and all pass
+    then seat 1 hand has Test Spawn x1
+
+test "the loss of the ability does not give the color back"
+    given seat 1 battlefield: Test Spawn x1
+    and seat 1 hand: Test Fade x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fade targeting seat 1 "Test Spawn"
+    and all pass
+    then Test Spawn is colorless
+
+test "another effect can still give a color"
+    given seat 1 battlefield: Test Spawn x1
+    and seat 1 hand: Test Paint x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Paint targeting seat 1 "Test Spawn"
+    and all pass
+    then Test Spawn is black
+
+test "mana can be for spells with devoid only"
+    given seat 1 battlefield: Test Mill x1
+    and seat 1 hand: Test Spawn x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Spawn

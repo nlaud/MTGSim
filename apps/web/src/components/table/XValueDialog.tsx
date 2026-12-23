@@ -11,6 +11,7 @@ interface XValueDialogProps {
   sourceName?: string | undefined;
   ability?: AskerText | undefined;
   paysLife?: boolean | undefined;
+  assists?: string | undefined;
   onConfirm: (x: Qty) => void;
   onCancel?: (() => void) | undefined;
 }
@@ -21,6 +22,7 @@ export function XValueDialog({
   sourceName,
   ability,
   paysLife = false,
+  assists,
   onConfirm,
   onCancel,
 }: XValueDialogProps) {
@@ -40,25 +42,26 @@ export function XValueDialog({
     if (valid) onConfirm(value.toString());
   };
 
+  const pays = paysLife || assists !== undefined;
+  const question = assists !== undefined ? 'Assist' : paysLife ? 'Pay life' : 'Choose X';
+
   return (
     <TableDialog
-      title={
-        paysLife
-          ? sourceName
-            ? `Pay life: ${sourceName}`
-            : 'Pay life'
-          : sourceName
-            ? `Choose X: ${sourceName}`
-            : 'Choose X'
+      title={sourceName ? `${question}: ${sourceName}` : question}
+      subtitle={
+        assists !== undefined
+          ? `How much generic mana to pay for the spell of ${assists}. You may pay 0.`
+          : paysLife
+            ? 'How much life to pay as it enters.'
+            : 'The value of X in the cost.'
       }
-      subtitle={paysLife ? 'How much life to pay as it enters.' : 'The value of X in the cost.'}
       ability={ability}
       className="x-value-dialog"
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
         <label className="table-dialog-label" htmlFor="x-value">
-          {paysLife ? 'Life' : 'X'}
+          {assists !== undefined ? 'Mana' : paysLife ? 'Life' : 'X'}
         </label>
         <input
           id="x-value"
@@ -76,7 +79,7 @@ export function XValueDialog({
           }}
         />
         <output className="x-preview" htmlFor="x-value">
-          {valid ? `${paysLife ? 'Pay' : 'X ='} ${formatQty(value.toString())}` : range}
+          {valid ? `${pays ? 'Pay' : 'X ='} ${formatQty(value.toString())}` : range}
         </output>
         <div className="modal-foot">
           <span className="table-dialog-buttons">

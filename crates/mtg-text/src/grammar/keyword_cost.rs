@@ -45,6 +45,10 @@ pub(crate) fn parse_keyword_cost(stream: &mut TokenStream) -> Option<CostAst> {
         match_fixed_amount(stream).map(CostAst::CollectEvidence)
     } else if stream.match_word("forage") {
         Some(CostAst::Forage)
+    } else if stream.match_word("exile") {
+        match_fixed_amount(stream)
+            .filter(|_| match_words(stream, &["other", "cards", "from", "your", "graveyard"]))
+            .map(CostAst::ExileOthersFromGraveyard)
     } else if stream.match_word("blight") {
         match_fixed_amount(stream).map(CostAst::Blight)
     } else if stream.match_word("waterbend") {

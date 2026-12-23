@@ -115,6 +115,7 @@ impl Game {
                 source_name: asker.source_name,
                 text: asker.text,
                 pays_life: false,
+                assists: None,
             }));
         }
         let x = x.and_then(|x| x.to_i64()).unwrap_or(0).max(0);

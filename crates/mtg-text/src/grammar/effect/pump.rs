@@ -1,5 +1,6 @@
 use crate::ast::*;
 use crate::error::ParseError;
+use crate::grammar::keyword_ability::parse_keyword_abilities;
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 
@@ -108,8 +109,7 @@ pub(crate) fn parse_pump_and_keywords(
                 if stream.peek_word() == Some("until") {
                     break;
                 }
-                if let Some(kas) = crate::grammar::keyword_ability::parse_keyword_abilities(stream)
-                {
+                if let Some(kas) = parse_keyword_abilities(stream) {
                     abilities.extend(kas);
                     let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
                     continue;
@@ -125,6 +125,10 @@ pub(crate) fn parse_pump_and_keywords(
         }
 
         if stream.peek_word() != Some("until") {
+            if let Some(more) = parse_keyword_abilities(stream) {
+                abilities.extend(more);
+                continue;
+            }
             if let Some(kw) = try_parse_next_keyword(stream) {
                 keywords.push(kw);
                 continue;

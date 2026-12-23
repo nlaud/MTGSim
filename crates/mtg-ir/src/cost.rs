@@ -93,6 +93,7 @@ pub enum Cost {
     },
     CollectEvidence(u32),
     Forage,
+    ExileOthersFromGraveyard(u32),
     Blight(u32),
     /// An additional cost the player may choose not to pay, or may replace with mana.
     Optional {

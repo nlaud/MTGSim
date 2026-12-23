@@ -1,0 +1,15 @@
+rule 702.122d
+title A creature that cannot crew Vehicles is not tapped for a crew cost
+
+card "Test Rig" {2} Artifact - Vehicle 6/6: Crew 2
+card "Test Mate" {1}{W} Creature - Human 2/2
+card "Test Chains" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +3/+0 and can't attack, block, or crew Vehicles.
+
+test "it cannot crew"
+    given seat 1 battlefield: Test Rig x1, Test Mate x1
+    and seat 1 hand: Test Chains x1
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rig
+    when seat 1 casts Test Chains targeting seat 1 "Test Mate"
+    and all pass
+    then seat 1 cannot activate Test Rig

@@ -34,12 +34,14 @@ export interface TileBadge {
     | 'regen'
     | 'detained'
     | 'monstrous'
+    | 'renowned'
     | 'exerted'
     | 'ring-bearer'
     | 'suspected'
     | 'harnessed'
     | 'unearthed'
     | 'haunted'
+    | 'encoded'
     | 'time'
     | 'age'
     | 'fade'
@@ -319,6 +321,13 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       title: 'This permanent is monstrous and stays monstrous until it leaves the battlefield.',
     });
   }
+  if ('renowned' in state && state.renowned) {
+    badges.push({
+      kind: 'renowned',
+      text: 'Renowned',
+      title: 'This permanent is renowned and stays renowned until it leaves the battlefield.',
+    });
+  }
   if ('ringBearer' in state && state.ringBearer) {
     badges.push({
       kind: 'ring-bearer',
@@ -353,6 +362,14 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       kind: 'haunted',
       text: cards === 1 ? 'Haunted' : `Haunted x${cards.toString()}`,
       title: `${cards === 1 ? 'An exiled card haunts' : `${cards.toString()} exiled cards haunt`} this permanent and can trigger when it dies.`,
+    });
+  }
+  if ('encodedBy' in state && state.encodedBy.length > 0) {
+    const cards = state.encodedBy.length;
+    badges.push({
+      kind: 'encoded',
+      text: cards === 1 ? 'Encoded' : `Encoded x${cards.toString()}`,
+      title: `${cards === 1 ? 'An exiled card is' : `${cards.toString()} exiled cards are`} encoded on this permanent. Its controller may cast a free copy when it deals combat damage to a player.`,
     });
   }
   if (state.exertedBy.length > 0) {

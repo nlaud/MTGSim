@@ -651,12 +651,24 @@ pub fn lower_event_pattern(
                 not_mana: *not_mana,
             })
         }
-        EventPatternAst::KeywordActivated { player, keyword } => {
-            Ok(mtg_ir::trigger::EventPattern::KeywordActivated {
-                player: player.clone(),
-                keyword: *keyword,
-            })
-        }
+        EventPatternAst::KeywordActivated {
+            player,
+            keyword,
+            of,
+        } => Ok(mtg_ir::trigger::EventPattern::KeywordActivated {
+            player: player.clone(),
+            keyword: *keyword,
+            of: of.as_ref().map(lower_filter).transpose()?,
+        }),
+        EventPatternAst::KeywordDone {
+            keyword,
+            filter,
+            other,
+        } => Ok(mtg_ir::trigger::EventPattern::KeywordDone {
+            keyword: *keyword,
+            filter: lower_filter(filter)?,
+            other: other.as_ref().map(lower_filter).transpose()?,
+        }),
         EventPatternAst::Attacks { filter, alone } => Ok(mtg_ir::trigger::EventPattern::Attacks {
             filter: lower_filter(filter)?,
             alone: *alone,
@@ -857,6 +869,9 @@ pub fn lower_event_pattern(
                 filter: lower_filter(filter)?,
             })
         }
+        EventPatternAst::Foretells { player } => Ok(mtg_ir::trigger::EventPattern::Foretells {
+            player: player.clone(),
+        }),
         EventPatternAst::Scry { player } => Ok(mtg_ir::trigger::EventPattern::Scry {
             player: player.clone(),
         }),
@@ -896,6 +911,9 @@ pub fn lower_event_pattern(
         }),
         EventPatternAst::Crew { vehicle } => Ok(mtg_ir::trigger::EventPattern::Crew {
             vehicle: lower_filter(vehicle)?,
+        }),
+        EventPatternAst::Crews { creature } => Ok(mtg_ir::trigger::EventPattern::Crews {
+            creature: lower_filter(creature)?,
         }),
         EventPatternAst::Equip { equipment } => Ok(mtg_ir::trigger::EventPattern::Equip {
             equipment: lower_filter(equipment)?,
@@ -1043,6 +1061,14 @@ pub fn lower_condition(
             choice: choice.clone(),
             or_tied: *or_tied,
         }),
+        ConditionAst::ItIsRenowned => Ok(if ctx.is_triggered {
+            mtg_ir::trigger::Condition::YouControl(Filter::And(vec![
+                Filter::SelfRef,
+                Filter::Renowned,
+            ]))
+        } else {
+            mtg_ir::trigger::Condition::TargetsMatch(Filter::Renowned)
+        }),
         ConditionAst::Paired => Ok(mtg_ir::trigger::Condition::Paired),
         ConditionAst::Monstrous => Ok(mtg_ir::trigger::Condition::Monstrous),
         ConditionAst::AdditionalCostPaid(action) => {
@@ -1095,6 +1121,7 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         CostAst::Waterbend(mc) => Ok(Cost::Waterbend(mc.clone())),
         CostAst::CollectEvidence(amount) => Ok(Cost::CollectEvidence(*amount)),
         CostAst::Forage => Ok(Cost::Forage),
+        CostAst::ExileOthersFromGraveyard(count) => Ok(Cost::ExileOthersFromGraveyard(*count)),
         CostAst::Blight(count) => Ok(Cost::Blight(*count)),
         CostAst::Optional { cost, or_pay } => Ok(Cost::Optional {
             cost: Box::new(lower_cost(cost, ctx)?),
@@ -1447,6 +1474,18 @@ pub fn lower_verb(
                 .ok_or_else(|| unsupported("Suspend without an exiled card before it"))?;
             Ok(Effect::GainSuspend {
                 target: Affected::Ref(ctx.result_of_step(step)),
+            })
+        }
+        VerbAst::BecomeForetold { ability } => {
+            let step = ctx
+                .exile_step()
+                .ok_or_else(|| unsupported("Foretold without an exiled card before it"))?;
+            Ok(Effect::BecomeForetold {
+                target: Affected::Ref(ctx.result_of_step(step)),
+                ability: ability
+                    .as_ref()
+                    .map(|ability| lower_keyword_ability(ability, ctx).map(Box::new))
+                    .transpose()?,
             })
         }
         VerbAst::MayCastExiled => {
@@ -3453,6 +3492,7 @@ pub fn adjective_to_string(adj: &AdjectiveAst) -> String {
         AdjectiveAst::Transformed => "transformed".to_string(),
         AdjectiveAst::RingBearer => "Ring-bearer".to_string(),
         AdjectiveAst::Suspected => "suspected".to_string(),
+        AdjectiveAst::Renowned => "renowned".to_string(),
         AdjectiveAst::Harnessed => "harnessed".to_string(),
         AdjectiveAst::Worthy => "worthy".to_string(),
         AdjectiveAst::Commander => "commander".to_string(),
@@ -3488,6 +3528,7 @@ pub fn qualifier_to_string(q: &QualifierAst) -> String {
         QualifierAst::AttachedToIt => "attached to it".to_string(),
         QualifierAst::BandedWithSource => "banded with ~".to_string(),
         QualifierAst::ConvokedSource => "that convoked ~".to_string(),
+        QualifierAst::CrewedSource => "that crewed ~ this turn".to_string(),
         QualifierAst::DealtDamageThisTurn => "that was dealt damage this turn".to_string(),
         QualifierAst::OfTheChosenColor => "of the chosen color".to_string(),
         QualifierAst::WithTheChosenName => "with the chosen name".to_string(),
@@ -3672,6 +3713,7 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
             QualifierAst::DealtDamageThisTurn => parts.push(Filter::DealtDamageThisTurn),
             QualifierAst::BandedWithSource => parts.push(Filter::BandedWithSource),
             QualifierAst::ConvokedSource => parts.push(Filter::ConvokedSource),
+            QualifierAst::CrewedSource => parts.push(Filter::CrewedSource),
             QualifierAst::OfTheChosenColor => parts.push(Filter::ChosenColor),
             QualifierAst::WithTheChosenName => parts.push(Filter::ChosenName),
             QualifierAst::OfTheChosenType => parts.push(Filter::ChosenType),
@@ -3731,6 +3773,7 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::Transformed => Filter::Transformed,
         AdjectiveAst::RingBearer => Filter::RingBearer,
         AdjectiveAst::Suspected => Filter::Suspected,
+        AdjectiveAst::Renowned => Filter::Renowned,
         AdjectiveAst::Harnessed => Filter::Harnessed,
         AdjectiveAst::Worthy => Filter::Worthy,
         AdjectiveAst::CardType(ct) => Filter::HasType(*ct),
@@ -3819,6 +3862,7 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
         },
         ValueAst::CommanderColorIdentityCount => Value::CommanderColorIdentityCount(PlayerRef::You),
         ValueAst::ExcessDamage => Value::ExcessDamage,
+        ValueAst::LifeLostThisWay => Value::LifeLostThisWay,
         ValueAst::CardsInHand => Value::CardsInHand,
         ValueAst::StickerStat(s) => Value::StickerStat(*s),
         ValueAst::GreatestPower(np) => Value::GreatestPower(lower_filter(np)?),
@@ -4094,6 +4138,9 @@ fn lower_continuous_modification(
         ContinuousModificationAst::CantHaveCounters(kind) => {
             Ok(ContinuousModification::CantHaveCounters(*kind))
         }
+        ContinuousModificationAst::CastableFromGraveyardFor(keyword) => {
+            Ok(ContinuousModification::CastableFromGraveyardFor(*keyword))
+        }
         ContinuousModificationAst::CastableFromGraveyard => {
             Ok(ContinuousModification::CastableFromGraveyard)
         }
@@ -4181,6 +4228,8 @@ fn lower_continuous_modification(
             ContinuousModification::CantAttackPlayer(ctx.resolve_player(subj)?),
         ),
         ContinuousModificationAst::CantBlock => Ok(ContinuousModification::CantBlock),
+        ContinuousModificationAst::CantCrew => Ok(ContinuousModification::CantCrew),
+        ContinuousModificationAst::CrewsAs(power) => Ok(ContinuousModification::CrewsAs(*power)),
         ContinuousModificationAst::CantBeBlocked => Ok(ContinuousModification::CantBeBlocked),
         ContinuousModificationAst::CantBeRegenerated => {
             Ok(ContinuousModification::CantBeRegenerated)

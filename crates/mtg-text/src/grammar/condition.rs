@@ -9,11 +9,17 @@ use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::obj_ref::{Cmp, PlayerRef};
 
 pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseError> {
+    if let Some(condition) = crate::grammar::crews::crewed_by(stream) {
+        return Ok(condition);
+    }
     let cp = stream.checkpoint();
 
     if stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")) {
         if stream.match_word("your") && stream.match_word("turn") {
             return Ok(ConditionAst::YourTurn);
+        }
+        if stream.match_word("renowned") {
+            return Ok(ConditionAst::ItIsRenowned);
         }
         stream.restore(cp);
         return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -108,9 +114,12 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         let designation = if match_words(stream, &["your", "ring-bearer"]) {
             Some(AdjectiveAst::RingBearer)
         } else {
-            stream
-                .match_word("suspected")
-                .then_some(AdjectiveAst::Suspected)
+            [
+                ("suspected", AdjectiveAst::Suspected),
+                ("renowned", AdjectiveAst::Renowned),
+            ]
+            .into_iter()
+            .find_map(|(word, designation)| stream.match_word(word).then_some(designation))
         };
         if let Some(designation) = designation {
             let mut designated = NounPhraseAst::self_ref();
@@ -140,6 +149,15 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
     stream.restore(cp);
+
+    if match_words(stream, &["you", "control", "your", "commander"]) {
+        return Ok(ConditionAst::YouControl(NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head: HeadNounAst::Commander,
+            qualifiers: vec![QualifierAst::YouOwn],
+        }));
+    }
 
     if stream.match_word("you") && stream.match_word("control") {
         if stream.match_word("no") {
@@ -286,6 +304,10 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         return Ok(ConditionAst::PaidAsEntered);
     }
     stream.restore(cp);
+
+    if match_words(stream, &["tribute", "wasn't", "paid"]) {
+        return Ok(ConditionAst::Not(Box::new(ConditionAst::PaidAsEntered)));
+    }
 
     if stream.match_word("you")
         && stream.match_word("chose")

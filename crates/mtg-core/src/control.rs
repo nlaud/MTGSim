@@ -1,8 +1,9 @@
 use crate::continuous::{ContinuousEffectRecord, EffectId};
 use crate::game::Game;
+use crate::object::GroupId;
 use crate::resolution::ResolutionContext;
 use crate::turn::{Phase, Step};
-use mtg_ir::continuous::ContinuousModification;
+use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::Effect;
 use std::collections::HashSet;
 
@@ -32,6 +33,8 @@ impl Game {
                         .battlefield
                         .find(e.source)
                         .is_none_or(|g| self.effective_controller(g) != e.controller)
+                    || e.duration == EffectDuration::WhileSourceExiled
+                        && self.exile.find(e.source).is_none()
             })
             .cloned()
             .collect();
@@ -48,6 +51,11 @@ impl Game {
             .filter(|e| matches!(e.modification, ContinuousModification::ChangeController(_)))
             .map(|e| e.id)
             .collect();
+        let gone_cards: HashSet<GroupId> = ended
+            .iter()
+            .filter(|e| e.duration == EffectDuration::WhileSourceExiled)
+            .map(|e| e.source)
+            .collect();
         self.continuous_effects.retain(|e| !ids.contains(&e.id));
         for group in self.permanents_even_phased_out() {
             let effects = &mut group.state.applied_effects;
@@ -55,6 +63,10 @@ impl Game {
                 group.state.summoning_sick = true;
             }
             effects.retain(|id| !ids.contains(id));
+            group
+                .state
+                .encoded_by
+                .retain(|card| !gone_cards.contains(card));
         }
         self.bump_characteristics_generation();
     }

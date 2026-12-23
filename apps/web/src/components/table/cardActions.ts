@@ -134,6 +134,29 @@ export function suspendAction(
   };
 }
 
+export function foretellAction(
+  groupId: GroupId,
+  action: SpecialActionKind,
+  cardName: string,
+  texts: readonly AbilityText[] = [],
+): CardAction {
+  const text = texts.find((t) => t.groupId === groupId && t.text.startsWith('Foretell '))?.text;
+  const cost = text
+    ? formatCardText(text, cardName)
+        .replace(/\s*\([^()]*\)/g, '')
+        .replace(/^Foretell /, '')
+    : null;
+  return {
+    key: 'foretell',
+    run: { kind: 'special', action },
+    kindLabel: 'Special',
+    costText: 'Foretell: {2}',
+    effectText: `Exile ${cardName} face down. Cast it on a later turn for ${cost ?? 'its foretell cost'}.`,
+    isLegal: true,
+    disabledReason: null,
+  };
+}
+
 export function permanentActions(
   group: GroupView | Group,
   {

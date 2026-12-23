@@ -17,13 +17,18 @@ pub(super) enum Asked {
 
 fn asks_for_each(chars: &ComputedCharacteristics) -> bool {
     chars.keywords.contains(&KeywordId::Unleash)
-        || [KeywordId::Amplify, KeywordId::Devour, KeywordId::Riot]
-            .into_iter()
-            .any(|kind| {
-                super::keyword_abilities(&chars.abilities, kind)
-                    .next()
-                    .is_some()
-            })
+        || [
+            KeywordId::Amplify,
+            KeywordId::Devour,
+            KeywordId::Riot,
+            KeywordId::Tribute,
+        ]
+        .into_iter()
+        .any(|kind| {
+            super::keyword_abilities(&chars.abilities, kind)
+                .next()
+                .is_some()
+        })
 }
 
 impl Game {
@@ -53,6 +58,10 @@ impl Game {
                     self.ask_devour(object, seat, &filter)
                 }
                 Some(EnterAsk::Unleash) => self.ask_unleash(object, seat),
+                Some(EnterAsk::Tribute { count, opponent }) => {
+                    let (count, opponent) = (count.clone(), *opponent);
+                    self.ask_tribute(object, seat, &count, opponent)
+                }
                 Some(EnterAsk::Riot) => self.ask_riot(object, seat),
             };
             match asked {

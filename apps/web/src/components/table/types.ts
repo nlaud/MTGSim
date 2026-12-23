@@ -219,6 +219,7 @@ export function getGroupCardInfo(
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
   const doors = 'doors' in group.state ? group.state.doors : [];
+  const fused = 'isFused' in group.state && group.state.isFused;
   const roomName = doors
     .filter((door) => door.unlocked)
     .map((door) => door.name)
@@ -226,7 +227,7 @@ export function getGroupCardInfo(
   const name =
     currentName ??
     (copied ? copiedName(copied, cardCache) : null) ??
-    (roomName || (face ? face.name : detail.name));
+    (roomName || (face && !fused ? face.name : detail.name));
   const typeLine = face ? face.typeLine : detail.typeLine;
   const printed: CardType[] = [
     ...(typeLine.includes('Creature') ? (['creature'] as const) : []),
