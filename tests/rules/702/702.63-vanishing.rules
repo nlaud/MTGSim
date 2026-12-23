@@ -1,0 +1,72 @@
+rule 702.63a
+rule 702.63b
+rule 702.63c
+title A permanent with vanishing loses a time counter each upkeep and goes with the last one
+
+card "Test Mayfly" {0} Creature - Insect 3/3: Vanishing 2
+card "Test Shade" {0} Creature - Spirit 1/1: Vanishing\nThis creature enters with a time counter on it for each Insect you control.
+card "Test Ghost" {0} Creature - Spirit 1/1: Vanishing
+card "Test Twin Mayfly" {0} Creature - Insect 3/3: Vanishing 1\nVanishing 2
+card "Test Rewind" {0} Instant: Remove a time counter from target permanent.
+card "Test Hourglass" {0} Instant: Put a time counter on target permanent.
+
+test "it enters with its counters, loses one each upkeep of its controller, and is sacrificed"
+    given seat 1 hand: Test Mayfly x1
+    and seat 1 library: Test Ghost x9
+    and seat 2 library: Test Ghost x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mayfly
+    and all pass
+    then Test Mayfly has 2 time counters
+    when the game reaches turn 2 main1
+    then Test Mayfly has 2 time counters
+    when the game reaches turn 3 main1
+    then Test Mayfly has 1 time counters
+    when the game reaches turn 5 upkeep
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Mayfly x1
+    and Test Mayfly has 0 time counters
+    when all pass
+    then seat 1 graveyard has Test Mayfly x1
+
+test "without a number it has no counters, and without counters nothing happens"
+    given seat 1 battlefield: Test Ghost x1
+    and seat 1 library: Test Ghost x9
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    then the stack is empty
+    when the game reaches turn 3 main1
+    then seat 1 battlefield has Test Ghost x1
+
+test "any way to remove the last counter triggers the sacrifice"
+    given seat 1 battlefield: Test Ghost counters time: 2 x1
+    and seat 2 hand: Test Rewind x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Rewind targeting seat 1 "Test Ghost"
+    and all pass
+    then seat 1 battlefield has Test Ghost x1
+    and the stack is empty
+    when seat 2 casts Test Rewind targeting seat 1 "Test Ghost"
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Ghost x1
+
+test "each instance works on its own"
+    given seat 1 hand: Test Twin Mayfly x1
+    and seat 1 library: Test Ghost x9
+    and seat 2 library: Test Ghost x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Mayfly
+    and all pass
+    then Test Twin Mayfly has 3 time counters
+    when the game reaches turn 3 main1
+    then Test Twin Mayfly has 1 time counters
+
+test "each permanent of a pile loses its own counter"
+    given seat 1 battlefield: Test Mayfly counters time: 1 x3, Test Mayfly counters time: 2 x1
+    and seat 1 library: Test Ghost x9
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 main1
+    then seat 1 graveyard has Test Mayfly x3
+    and seat 1 battlefield has Test Mayfly x1

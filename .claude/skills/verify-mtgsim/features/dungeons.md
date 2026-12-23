@@ -21,6 +21,7 @@ Venturing into the dungeon: the dialog to pick a dungeon, the small dungeon badg
 ## Driving it with Playwright
 
 - Journey: `apps/web/verify/dungeon.spec.ts`.
+- Journey: `apps/web/verify/library_actions.spec.ts` also verifies entering a dungeon room (`Synthetic Vault`) whose room ability scries and opens the `Scry 2` dialog.
 - Cards: `CARD.delver` (Synthetic Delver, ventures as it enters) and `CARD.warren` (Synthetic Warren, a dungeon with a fork after its first room). A deck with the dungeon in its sideboard ventures into it without the pick dialog. A deck without one gets the dialog with every dungeon.
 - Pass with `page.keyboard.press('Space')`, as a player does. A mouse pass hides focus bugs, since the browser shows the focus ring only after a key.
 - Dialog: `getByRole('dialog', { name: 'Venture into the dungeon' })`. Assert `dialog.locator(':focus-visible')` has a count of 0.

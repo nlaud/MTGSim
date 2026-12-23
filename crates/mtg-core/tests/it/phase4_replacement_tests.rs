@@ -512,6 +512,7 @@ fn test_token_batch_doubling_counted() {
             kind: ReplacementKind::TokenCreation {
                 player: PlayerFilter::You,
                 multiplier: 2,
+                card_type: None,
             },
         },
         duration: EffectDuration::WhileSourceOnBattlefield,

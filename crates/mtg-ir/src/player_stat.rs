@@ -19,12 +19,15 @@ pub enum PlayerStat {
     CrimesCommittedThisTurn,
     /// The mana the player spent to cast spells this turn (rule 700.14).
     ManaSpentOnSpellsThisTurn,
+    DamageToOpponentsThisTurn,
     /// The player's speed, zero when they have none (rule 702.179f).
     Speed,
     /// One when the player is the monarch, else zero (rule 726.1).
     Monarch,
     /// One when the player has the initiative, else zero (rule 727.1).
     Initiative,
+    CitysBlessing,
+    LifeLostThisTurn,
     /// The rad counters the player has (rule 729.1).
     RadCounters,
 }

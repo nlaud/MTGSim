@@ -1,0 +1,105 @@
+rule 702.24a
+rule 702.24b
+title Cumulative upkeep costs more each upkeep
+
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Plains" Land - Plains
+card "Test Costly Bear" {1}{G} Creature - Bear 2/2: Cumulative upkeep {1}
+card "Test Either Bear" {1}{G} Creature - Bear 2/2: Cumulative upkeep {G} or {W}
+card "Test Hungry Bear" {1}{G} Creature - Bear 2/2: Cumulative upkeep—Sacrifice a creature.
+card "Test Double Bear" {1}{G} Creature - Bear 2/2: Cumulative upkeep—Pay 1 life.\nCumulative upkeep—Pay 1 life.
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Burden" {1}{B} Enchantment - Aura: Enchant creature\nEnchanted creature gets +0/+1 and has "Cumulative upkeep {1}."
+
+test "the cost is paid once for each counter, all or nothing"
+    given seat 1 battlefield: Test Costly Bear counters age: 1 x1, Test Forest x2
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then Test Costly Bear has 2 age counters
+    and Test Forest is tapped
+
+test "a player who can pay only a part of it sacrifices the permanent"
+    given seat 1 battlefield: Test Costly Bear counters age: 1 x1, Test Forest x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 graveyard has Test Costly Bear x1
+    and Test Forest is untapped
+
+test "a player may decline to pay"
+    given seat 1 battlefield: Test Costly Bear x1, Test Forest x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then the question from "Test Costly Bear" says: Cumulative upkeep {1}
+    when seat 1 declines to pay the cost
+    then seat 1 graveyard has Test Costly Bear x1
+
+test "it does not trigger in the upkeep of another player"
+    given seat 1 battlefield: Test Costly Bear x1
+    given turn 2 upkeep, seat 2
+    then the stack is empty
+
+test "a choice between two colors is made for each counter"
+    given seat 1 battlefield: Test Either Bear counters age: 2 x1, Test Forest x1, Test Plains x2
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then Test Either Bear has 3 age counters
+    and Test Forest is tapped
+    and Test Plains is tapped
+
+test "the same creature is not sacrificed twice"
+    given seat 1 battlefield: Test Hungry Bear counters age: 1 x1, Test Cub x2
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    and seat 1 sacrifices Test Cub, Test Cub
+    then seat 1 graveyard has Test Cub x2
+    and seat 1 battlefield has Test Hungry Bear x1
+
+test "two creatures are needed for two counters, and it can be one of them"
+    given seat 1 battlefield: Test Hungry Bear counters age: 1 x1, Test Cub x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 graveyard has Test Cub x1, Test Hungry Bear x1
+
+test "each of two instances triggers and both count every age counter"
+    given seat 1 battlefield: Test Double Bear x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 life is 19
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 life is 17
+    and Test Double Bear has 2 age counters
+
+test "each permanent of a pile has its own counters and its own cost"
+    given seat 1 battlefield: Test Costly Bear x3, Test Forest x2
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    and all pass
+    and seat 1 declines to pay the cost
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 battlefield has Test Costly Bear x2
+    and seat 1 graveyard has Test Costly Bear x1
+    and Test Costly Bear has 1 age counters
+
+test "the controller of the creature pays, not the player whose Aura gives it"
+    given seat 1 battlefield: Test Cub x1, Test Forest x1
+    and seat 2 hand: Test Burden x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 1 library: Test Forest x9
+    and seat 2 library: Test Forest x9
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Burden targeting seat 1 "Test Cub"
+    and seat 2 pays automatically
+    and all pass
+    and the game reaches turn 3 upkeep
+    when all pass
+    and seat 1 pays the cost
+    then Test Cub has 1 age counters

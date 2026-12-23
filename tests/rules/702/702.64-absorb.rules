@@ -1,0 +1,57 @@
+rule 702.64a
+rule 702.64b
+rule 702.64c
+title Absorb prevents some of the damage of each source each time
+
+card "Test Sponge" {0} Creature - Sponge 2/8: Absorb 1
+card "Test Twin Sponge" {0} Creature - Sponge 2/8: Absorb 1\nAbsorb 2
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ox" {0} Creature - Ox 2/5
+card "Test Mouse" {0} Creature - Mouse 1/1
+card "Test Flare" {0} Instant: ~ deals 5 damage to any target.
+card "Test Zap" {0} Instant: ~ deals 3 damage to any target.
+
+test "damage of one source loses the number each time it is dealt"
+    given seat 1 hand: Test Zap x2
+    and seat 2 battlefield: Test Sponge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Sponge"
+    and all pass
+    then Test Sponge has 2 damage
+    when seat 1 casts Test Zap targeting seat 2 "Test Sponge"
+    and all pass
+    then Test Sponge has 4 damage
+
+test "it applies to each of several sources that deal damage together"
+    given seat 1 battlefield: Test Sponge x1
+    and seat 2 battlefield: Test Bear x3, Test Mouse x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Sponge against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Sponge with Test Bear x3 and Test Sponge with Test Mouse
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 divides damage "Test Sponge": "Test Bear" 1*2 2*0, "Test Mouse" 1*0
+    and the game reaches turn 3 main2
+    then Test Sponge has 3 damage
+
+test "each instance applies on its own"
+    given seat 1 hand: Test Flare x1
+    and seat 2 battlefield: Test Twin Sponge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flare targeting seat 2 "Test Twin Sponge"
+    and all pass
+    then the stack is empty
+    and Test Twin Sponge has 2 damage
+
+test "it protects only the creature that has it"
+    given seat 1 hand: Test Zap x2
+    and seat 2 battlefield: Test Sponge x1, Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and all pass
+    then seat 2 life is 17
+    when seat 1 casts Test Zap targeting seat 2 "Test Ox"
+    and all pass
+    then Test Ox has 3 damage

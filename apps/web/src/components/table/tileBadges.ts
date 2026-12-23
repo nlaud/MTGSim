@@ -5,6 +5,7 @@ import type { GroupView } from '../../generated/GroupView';
 import { formatQty } from '../cardStackUtils';
 import { sectorName } from './boardPick';
 import { classLevelCount } from './classLevel';
+import { turnUpCost } from './describeCost';
 
 export interface TileBadge {
   kind:
@@ -14,9 +15,9 @@ export interface TileBadge {
     | 'shield'
     | 'finality'
     | 'hone'
-    | 'keyword'
     | 'sticker'
     | 'protector'
+    | 'enchants'
     | 'control'
     | 'sector'
     | 'dice'
@@ -28,13 +29,29 @@ export interface TileBadge {
     | 'chosen'
     | 'flipped'
     | 'merged'
-    | 'lights';
+    | 'lights'
+    | 'goaded'
+    | 'regen'
+    | 'detained'
+    | 'monstrous'
+    | 'exerted'
+    | 'ring-bearer'
+    | 'suspected'
+    | 'harnessed'
+    | 'unearthed'
+    | 'haunted'
+    | 'time'
+    | 'age'
+    | 'fade'
+    | 'turn-up'
+    | 'band'
+    | 'pair';
   text: string;
   title: string;
 }
 
 type CounterBadgeSpec = {
-  kind: 'stun' | 'shield' | 'level' | 'charge' | 'finality' | 'hone';
+  kind: 'stun' | 'shield' | 'level' | 'charge' | 'finality' | 'hone' | 'time' | 'age' | 'fade';
   label: string;
   title: (n: string) => string;
 } | null;
@@ -81,6 +98,21 @@ const SIMPLE_COUNTER_BADGES: Record<PlainCounterKind, CounterBadgeSpec> = {
     kind: 'level',
     label: 'Level',
     title: (n) => `Level counters: ${n}. The level symbols of this creature count them.`,
+  },
+  time: {
+    kind: 'time',
+    label: 'Time',
+    title: (n) => `Time counters: ${n}. Time travel can add or remove one.`,
+  },
+  age: {
+    kind: 'age',
+    label: 'Age',
+    title: (n) => `Age counters: ${n}. The cumulative upkeep is paid once for each of them.`,
+  },
+  fade: {
+    kind: 'fade',
+    label: 'Fade',
+    title: (n) => `Fade counters: ${n}. One goes away each upkeep, and then the permanent does.`,
   },
 };
 
@@ -179,15 +211,6 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
   }
   for (const [counterKind, count] of Object.entries(state.counters)) {
     if (count === undefined) continue;
-    if (counterKind.startsWith('keyword:')) {
-      const keyword = counterKind.slice('keyword:'.length);
-      badges.push({
-        kind: 'keyword',
-        text: `${keyword} ${formatQty(count)}`,
-        title: `${keyword} counters: ${formatQty(count)}, the permanent has ${keyword}`,
-      });
-      continue;
-    }
     const spec = SIMPLE_COUNTER_BADGES[counterKind as PlainCounterKind] as
       CounterBadgeSpec | undefined;
     if (spec) {
@@ -221,6 +244,13 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       title: `Protected by ${seatLabel(state.protector)}`,
     });
   }
+  if (state.attachedToPlayer !== null) {
+    badges.push({
+      kind: 'enchants',
+      text: `On Seat ${(state.attachedToPlayer + 1).toString()}`,
+      title: `This Aura enchants ${seatLabel(state.attachedToPlayer)}`,
+    });
+  }
   if (state.sector !== null) {
     const label = sectorName(state.sector);
     badges.push({
@@ -249,6 +279,103 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       kind: 'merged',
       text: `Merged ${(state.merged.length + 1).toString()}`,
       title: `One permanent made of ${(state.merged.length + 1).toString()} cards. The top card gives its characteristics, and it has the abilities of every card.`,
+    });
+  }
+  if ('band' in state && state.band !== null) {
+    const name = `Band ${(state.band + 1).toString()}`;
+    badges.push({
+      kind: 'band',
+      text: name,
+      title: `${name}: what blocks one creature of the band blocks all of them`,
+    });
+  }
+  if (state.paired !== null) {
+    const name = `Pair ${(state.paired.number + 1).toString()}`;
+    badges.push({
+      kind: 'pair',
+      text: name,
+      title: `${name}: paired with the other creature of ${name} while both are creatures that their controller keeps`,
+    });
+  }
+  if ('goadedBy' in state && state.goadedBy.length > 0) {
+    const goaders = state.goadedBy.map(seatLabel).join(' and ');
+    badges.push({
+      kind: 'goaded',
+      text: 'Goaded',
+      title: `Goaded by ${goaders}: attacks each combat if able, and attacks a player other than ${goaders} if able`,
+    });
+  }
+  if ('detained' in state && state.detained) {
+    badges.push({
+      kind: 'detained',
+      text: 'Detained',
+      title: "Cannot attack, block, or activate abilities until its detainer's next turn.",
+    });
+  }
+  if ('monstrous' in state && state.monstrous) {
+    badges.push({
+      kind: 'monstrous',
+      text: 'Monstrous',
+      title: 'This permanent is monstrous and stays monstrous until it leaves the battlefield.',
+    });
+  }
+  if ('ringBearer' in state && state.ringBearer) {
+    badges.push({
+      kind: 'ring-bearer',
+      text: 'Ring-bearer',
+      title: 'Your Ring-bearer is legendary and gains the unlocked abilities of The Ring.',
+    });
+  }
+  if ('suspected' in state && state.suspected) {
+    badges.push({
+      kind: 'suspected',
+      text: 'Suspected',
+      title: 'This creature has menace and cannot block.',
+    });
+  }
+  if ('unearthed' in state && state.unearthed) {
+    badges.push({
+      kind: 'unearthed',
+      text: 'Unearthed',
+      title: 'Exiled at the next end step, or if it would leave the battlefield.',
+    });
+  }
+  if ('harnessed' in state && state.harnessed) {
+    badges.push({
+      kind: 'harnessed',
+      text: 'Harnessed',
+      title: 'This permanent is harnessed.',
+    });
+  }
+  if ('hauntedBy' in state && state.hauntedBy.length > 0) {
+    const cards = state.hauntedBy.length;
+    badges.push({
+      kind: 'haunted',
+      text: cards === 1 ? 'Haunted' : `Haunted x${cards.toString()}`,
+      title: `${cards === 1 ? 'An exiled card haunts' : `${cards.toString()} exiled cards haunt`} this permanent and can trigger when it dies.`,
+    });
+  }
+  if (state.exertedBy.length > 0) {
+    badges.push({
+      kind: 'exerted',
+      text: 'Exerted',
+      title: `This permanent does not untap during ${state.exertedBy.map((seat) => `${seatLabel(seat)}'s`).join(' or ')} next untap step.`,
+    });
+  }
+  if (state.faceDown && 'turnUpCosts' in state && state.turnUpCosts.length > 0) {
+    const cost = state.turnUpCosts.map(turnUpCost).join(' or');
+    badges.push({
+      kind: 'turn-up',
+      text: `Turn up${cost}`,
+      title: `Click to turn this permanent face up${cost.startsWith(':') ? '' : ' for'}${cost}.`,
+    });
+  }
+  if (state.regenerationShields > 0) {
+    const shields = state.regenerationShields;
+    badges.push({
+      kind: 'regen',
+      text: shields > 1 ? `Regen ${shields.toString()}` : 'Regen',
+      title: `Regeneration shield${shields > 1 ? `s: ${shields.toString()}` : ''}. The next time this permanent would be destroyed this turn, it is tapped and its damage is removed instead, and it leaves combat.`,
     });
   }
   if (state.controller !== state.owner) {

@@ -1,0 +1,103 @@
+rule 701.72a
+rule 701.72b
+rule 701.72c
+title Assimilate gains control of a permanent or puts a card onto the battlefield with a +1/+1 counter as a Borg artifact creature
+
+card "Test Assimilate" {0} Sorcery: Assimilate target creature an opponent controls.
+card "Test Assimilate Grave" {0} Sorcery: Assimilate target creature card from a graveyard.
+card "Test Hive" {0} Creature - Borg 1/1: When this creature enters, assimilate target creature an opponent controls.\n{0}: Destroy target creature assimilated with this creature.
+card "Test Kill Borg" {0} Instant: Destroy target artifact creature.
+card "Test Ping Borg" {0} Instant: Put a +1/+1 counter on target Borg.
+card "Test Drone" {0} Creature - Borg 1/1
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Elf" {0} Creature - Elf 2/2
+card "Test Shrine" {0} Enchantment Creature - Elf Shrine 2/2
+card "Test Unravel" {0} Instant: Destroy target enchantment.
+card "Test Banner" {0} Enchantment
+card "Test Absorb" {0} Sorcery: Assimilate target enchantment an opponent controls.
+card "Test Elf Ping" {0} Instant: Put a +1/+1 counter on target Elf.
+card "Test Shrine Ping" {0} Instant: Put a +1/+1 counter on target Shrine.
+
+test "assimilate gains control of an opponent's creature and turns it into a Borg artifact creature with a +1/+1 counter"
+    given seat 2 battlefield: Test Elf x1
+    and seat 1 hand: Test Assimilate x1, Test Ping Borg x1, Test Kill Borg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Assimilate targeting seat 2 "Test Elf"
+    and all pass
+    then seat 1 battlefield has Test Elf x1
+    and Test Elf has 1 +1/+1 counters
+    and Test Elf is 3/3
+    when seat 1 casts Test Ping Borg targeting seat 1 "Test Elf"
+    and all pass
+    then Test Elf has 2 +1/+1 counters
+    when seat 1 casts Test Kill Borg targeting seat 1 "Test Elf"
+    and all pass
+    then seat 2 graveyard has Test Elf x1
+
+test "assimilate puts a creature card from a graveyard onto the battlefield under your control as a Borg artifact creature with a +1/+1 counter"
+    given seat 2 graveyard: Test Elf x1
+    and seat 1 hand: Test Assimilate Grave x1, Test Ping Borg x1, Test Kill Borg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Assimilate Grave targeting seat 2 "Test Elf"
+    and all pass
+    then seat 1 battlefield has Test Elf x1
+    and Test Elf has 1 +1/+1 counters
+    and Test Elf is 3/3
+    when seat 1 casts Test Ping Borg targeting seat 1 "Test Elf"
+    and all pass
+    then Test Elf has 2 +1/+1 counters
+    when seat 1 casts Test Kill Borg targeting seat 1 "Test Elf"
+    and all pass
+    then seat 2 graveyard has Test Elf x1
+
+test "an ability that names the creatures assimilated with an object finds only what that object assimilated"
+    given seat 2 battlefield: Test Elf x1, Test Ogre x1
+    and seat 1 hand: Test Hive x1, Test Assimilate x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Assimilate targeting seat 2 "Test Ogre"
+    and all pass
+    and seat 1 casts Test Hive
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Elf x1
+    and seat 1 battlefield has Test Ogre x1
+    when seat 1 activates Test Hive targeting seat 1 "Test Elf"
+    and all pass
+    then seat 2 graveyard has Test Elf x1
+    and seat 1 battlefield has Test Ogre x1
+    and seat 1 cannot activate Test Hive ability 0
+
+test "a second copy of the object does not know what the first one assimilated"
+    given seat 2 battlefield: Test Elf x1, Test Ogre x1
+    and seat 1 hand: Test Hive x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hive
+    and all pass
+    and seat 1 targets seat 2 "Test Elf"
+    and all pass
+    and seat 1 casts Test Hive
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Elf x1
+    and seat 1 battlefield has Test Ogre x1
+    and seat 1 has 2 piles of Test Hive
+
+test "an assimilated permanent keeps its other card types and their subtypes and loses its creature types"
+    given seat 2 battlefield: Test Shrine x1
+    and seat 1 hand: Test Assimilate x1, Test Elf Ping x1, Test Shrine Ping x1, Test Unravel x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Elf Ping
+    when seat 1 casts Test Assimilate targeting seat 2 "Test Shrine"
+    and all pass
+    then seat 1 cannot cast Test Elf Ping
+    and seat 1 can cast Test Shrine Ping
+    and seat 1 can cast Test Unravel
+
+test "a permanent that was not a creature becomes one with the power and toughness of its counter"
+    given seat 2 battlefield: Test Banner x1
+    and seat 1 hand: Test Absorb x1, Test Kill Borg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Absorb targeting seat 2 "Test Banner"
+    and all pass
+    then Test Banner is 1/1
+    and seat 1 can cast Test Kill Borg

@@ -5,9 +5,24 @@ use crate::grammar::effect::grant::{parse_copy_exceptions, parse_grants};
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value_expression};
 use crate::grammar::replacement::parse_enters_counters;
 use crate::grammar::stream::TokenStream;
+use crate::grammar::trigger::match_words;
 use crate::tokenize::Token;
 use mtg_ir::replacement::{AsEntersChoice, DrawReplacementAction};
 use mtg_ir::zone::ZoneKind;
+
+fn parse_multiplier(stream: &mut TokenStream) -> Option<u32> {
+    if stream.match_word("twice") {
+        return Some(2);
+    }
+    let cp = stream.checkpoint();
+    if (stream.match_exact_token(&Token::Number(3)) || stream.match_word("three"))
+        && stream.match_word("times")
+    {
+        return Some(3);
+    }
+    stream.restore(cp);
+    None
+}
 
 pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     if !stream.has_more() {
@@ -15,6 +30,13 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
 
     let cp_start = stream.checkpoint();
+
+    if let Some(ability) = crate::grammar::keywords_among::parse_static(stream)
+        .or_else(|| crate::grammar::as_though::parse_static(stream))
+        .or_else(|| crate::grammar::cards_have::parse_static(stream))
+    {
+        return Ok(Some(ability));
+    }
 
     if let Some(kind) = crate::grammar::effect::turn_structure::parse_static_skip(stream) {
         return Ok(Some(AbilityAst::Static(StaticAbilityAst {
@@ -118,6 +140,87 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         })));
     }
     stream.restore(cp_cant_life);
+
+    let cp_search_repl = stream.checkpoint();
+    if stream.match_word("if") {
+        let player = if stream.match_word("an") && stream.match_word("opponent") {
+            Some(mtg_ir::trigger::PlayerFilter::Opponent)
+        } else if stream.match_word("you") {
+            Some(mtg_ir::trigger::PlayerFilter::You)
+        } else if stream.match_word("a") && stream.match_word("player") {
+            Some(mtg_ir::trigger::PlayerFilter::Any)
+        } else {
+            None
+        };
+        if let Some(player) = player
+            && stream.match_word("would")
+            && stream.match_word("search")
+            && (stream.match_word("a") || stream.match_word("their") || stream.match_word("your"))
+            && stream.match_word("library")
+            && stream.match_exact_token(&Token::Comma)
+            && (stream.match_word("that") && stream.match_word("player")
+                || stream.match_word("they")
+                || stream.match_word("you"))
+            && (stream.match_word("searches") || stream.match_word("search"))
+            && stream.match_word("the")
+            && stream.match_word("top")
+            && let Ok(ValueAst::Fixed(n)) = parse_value_expression(stream)
+            && (stream.match_word("cards") || stream.match_word("card"))
+            && stream.match_word("of")
+            && stream.match_word("that")
+            && stream.match_word("library")
+            && stream.match_word("instead")
+            && n > 0
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: false,
+                    condition: None,
+                    kind: ReplacementKindAst::SearchLibraryTop {
+                        player,
+                        count: n as u32,
+                    },
+                }),
+            })));
+        }
+    }
+    stream.restore(cp_search_repl);
+
+    let cp_surveil_bonus = stream.checkpoint();
+    if stream.match_word("you")
+        && stream.match_word("may")
+        && stream.match_word("look")
+        && stream.match_word("at")
+        && stream.match_word("an")
+        && stream.match_word("additional")
+        && let Some(n) = (if stream.match_word("card") {
+            Some(1)
+        } else if let Ok(ValueAst::Fixed(n)) = parse_value_expression(stream)
+            && stream.match_word("cards")
+        {
+            Some(n)
+        } else {
+            None
+        })
+        && stream.match_word("each")
+        && stream.match_word("time")
+        && stream.match_word("you")
+        && stream.match_word("surveil")
+        && n > 0
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::SurveilBonus(n as u32)],
+            condition: None,
+            replacement: None,
+        })));
+    }
+    stream.restore(cp_surveil_bonus);
 
     let cp_pgl = stream.checkpoint();
     if stream.match_word("noncombat")
@@ -274,6 +377,10 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         return Ok(Some(ability));
     }
 
+    if let Some(ability) = parse_cant_cycle(stream) {
+        return Ok(Some(ability));
+    }
+
     {
         let cp_act = stream.checkpoint();
         if stream.match_word("activated")
@@ -307,6 +414,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                     modifications: vec![ContinuousModificationAst::CantActivateAbilities {
                         except_mana,
                         any_zone,
+                        keyword: None,
                     }],
                     condition: None,
                     replacement: None,
@@ -317,6 +425,10 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
 
     if let Some(ability) = parse_activation_cost_change(stream) {
+        return Ok(Some(ability));
+    }
+
+    if let Some(ability) = parse_keyword_cost_change(stream) {
         return Ok(Some(ability));
     }
 
@@ -701,6 +813,47 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_land);
 
+    let cp_villainous = stream.checkpoint();
+    let faces_again = match_words(
+        stream,
+        &[
+            "if",
+            "an",
+            "opponent",
+            "would",
+            "face",
+            "a",
+            "villainous",
+            "choice",
+        ],
+    ) && stream.match_exact_token(&Token::Comma)
+        && (match_words(stream, &["they", "face"])
+            || match_words(stream, &["that", "player", "faces"]))
+        && match_words(stream, &["that", "choice", "an", "additional", "time"]);
+    if faces_again {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::ExtraVillainousChoice(1)],
+            condition: None,
+            replacement: None,
+        })));
+    }
+    stream.restore(cp_villainous);
+
+    if match_words(stream, &["permanents", "can't", "phase", "in"]) {
+        let _ = stream.match_exact_token(&Token::Period);
+        if !stream.has_more() {
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: vec![ContinuousModificationAst::CantPhaseIn],
+                condition: None,
+                replacement: None,
+            })));
+        }
+    }
+    stream.restore(cp_villainous);
+
     let cp_block_tax = stream.checkpoint();
     if stream.match_word("creatures")
         && (stream.match_word("can't") || stream.match_word("cannot"))
@@ -867,42 +1020,117 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
         }
         stream.restore(cp_if);
-        let cp_if2 = stream.checkpoint();
-        stream.match_word("if");
-
-        let is_one = stream.match_word("one") || stream.match_exact_token(&Token::Number(1));
-        if is_one
-            && stream.match_word("or")
-            && stream.match_word("more")
-            && stream.match_word("tokens")
+        let cp_regen = stream.checkpoint();
+        if stream.match_word("if")
+            && (stream.match_exact_token(&Token::SelfRef)
+                || (stream.match_word("this")
+                    && (stream.match_word("creature") || stream.match_word("permanent"))))
             && stream.match_word("would")
             && stream.match_word("be")
-            && stream.match_word("created")
+            && stream.match_word("destroyed")
+            && stream.match_exact_token(&Token::Comma)
         {
-            let _ = stream.match_exact_token(&Token::Comma);
-            if (stream.match_word("twice") || stream.match_word("double"))
-                && stream.match_word("that")
-                && stream.match_word("many")
-                && stream.match_word("tokens")
-                && (stream.match_word("are")
-                    || (stream.match_word("would") && stream.match_word("be")))
-                && stream.match_word("created")
-                && stream.match_word("instead")
+            let _ = stream.match_word("instead");
+            if stream.match_word("regenerate")
+                && (stream.match_word("it") || stream.match_exact_token(&Token::SelfRef))
             {
                 let _ = stream.match_exact_token(&Token::Period);
                 return Ok(Some(AbilityAst::Static(StaticAbilityAst {
                     filter: NounPhraseAst::self_ref(),
-                    modifications: Vec::new(),
+                    modifications: vec![ContinuousModificationAst::StaticRegenerate],
                     condition: None,
-                    replacement: Some(ReplacementEffectAst {
-                        is_self: false,
-                        condition: None,
-                        kind: ReplacementKindAst::TokenCreation {
-                            player: SubjectAst::You,
-                            multiplier: 2,
-                        },
-                    }),
+                    replacement: None,
                 })));
+            }
+        }
+        stream.restore(cp_regen);
+
+        let cp_mill = stream.checkpoint();
+        if stream.match_word("if")
+            && stream.match_word("an")
+            && stream.match_word("opponent")
+            && stream.match_word("would")
+            && stream.match_word("mill")
+            && (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
+            && stream.match_word("or")
+            && stream.match_word("more")
+            && stream.match_word("cards")
+            && stream.match_exact_token(&Token::Comma)
+            && stream.match_word("they")
+            && stream.match_word("mill")
+            && let Some(multiplier) = parse_multiplier(stream)
+            && stream.match_word("that")
+            && stream.match_word("many")
+            && stream.match_word("cards")
+            && stream.match_word("instead")
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: false,
+                    condition: None,
+                    kind: ReplacementKindAst::Mill {
+                        player: SubjectAst::TargetOpponent,
+                        multiplier,
+                    },
+                }),
+            })));
+        }
+        stream.restore(cp_mill);
+
+        let cp_if2 = stream.checkpoint();
+        stream.match_word("if");
+
+        let is_one = stream.match_word("one") || stream.match_exact_token(&Token::Number(1));
+        if is_one && stream.match_word("or") && stream.match_word("more") {
+            let card_type = stream
+                .match_word("creature")
+                .then_some(mtg_ir::card_type::CardType::Creature);
+            if stream.match_word("tokens")
+                && stream.match_word("would")
+                && stream.match_word("be")
+                && stream.match_word("created")
+            {
+                let _ = stream.match_word("under")
+                    && stream.match_word("your")
+                    && stream.match_word("control");
+                let _ = stream.match_exact_token(&Token::Comma);
+                let multiplier = if stream.match_word("double") {
+                    Some(2)
+                } else {
+                    parse_multiplier(stream)
+                };
+                if let Some(multiplier) = multiplier
+                    && stream.match_word("that")
+                    && stream.match_word("many")
+                    && {
+                        let _ = stream.match_word("of") && stream.match_word("those");
+                        stream.match_word("tokens")
+                    }
+                    && (stream.match_word("are")
+                        || (stream.match_word("would") && stream.match_word("be")))
+                    && stream.match_word("created")
+                    && stream.match_word("instead")
+                {
+                    let _ = stream.match_exact_token(&Token::Period);
+                    return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                        filter: NounPhraseAst::self_ref(),
+                        modifications: Vec::new(),
+                        condition: None,
+                        replacement: Some(ReplacementEffectAst {
+                            is_self: false,
+                            condition: None,
+                            kind: ReplacementKindAst::TokenCreation {
+                                player: SubjectAst::You,
+                                multiplier,
+                                card_type,
+                            },
+                        }),
+                    })));
+                }
             }
         }
         stream.restore(cp_if2);
@@ -912,13 +1140,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             if stream.match_word("for") && stream.match_word("mana") {
                 let _ = stream.match_exact_token(&Token::Comma);
                 let _ = stream.match_word("it") && stream.match_word("produces");
-                let multiplier = if stream.match_word("twice") {
-                    Some(2)
-                } else if stream.match_word("three") && stream.match_word("times") {
-                    Some(3)
-                } else {
-                    None
-                };
+                let multiplier = parse_multiplier(stream);
                 if let Some(multiplier) = multiplier
                     && stream.match_word("as")
                     && stream.match_word("much")
@@ -1584,6 +1806,23 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                         kind: ReplacementKindAst::EntersTapped { filter: Some(np) },
                     }),
                 })));
+            } else if stream.match_word("with") {
+                let (counter, count) = parse_enters_counters(stream)?;
+                let _ = stream.match_exact_token(&Token::Period);
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: NounPhraseAst::self_ref(),
+                    modifications: Vec::new(),
+                    condition: None,
+                    replacement: Some(ReplacementEffectAst {
+                        is_self: false,
+                        condition: None,
+                        kind: ReplacementKindAst::EntersWithCounters {
+                            filter: Some(np),
+                            counter,
+                            count,
+                        },
+                    }),
+                })));
             }
         }
     }
@@ -1740,6 +1979,25 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
     }
     stream.restore(cp_reveal);
+    if crate::grammar::trigger::match_words(stream, &["as", "you", "cascade"])
+        && stream.match_exact_token(&Token::Comma)
+        && crate::grammar::trigger::match_words(
+            stream,
+            &["you", "may", "put", "a", "land", "card", "from", "among"],
+        )
+        && (crate::grammar::trigger::match_words(stream, &["the", "exiled", "cards"])
+            || crate::grammar::trigger::match_words(stream, &["those", "cards"]))
+        && crate::grammar::trigger::match_words(stream, &["onto", "the", "battlefield", "tapped"])
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::PutLandAsYouCascade],
+            condition: None,
+            replacement: None,
+        })));
+    }
+    stream.restore(cp_reveal);
 
     let cp_double = stream.checkpoint();
     if stream.match_word("if")
@@ -1774,18 +2032,30 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     stream.restore(cp_double);
 
     let cp_you_have = stream.checkpoint();
-    if stream.match_word("you")
-        && stream.match_word("have")
-        && let Some(kw) = crate::grammar::effect::pump::try_parse_next_keyword(stream)
-    {
-        let _ = stream.match_exact_token(&Token::Period);
-        if !stream.has_more() {
-            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
-                filter: NounPhraseAst::self_ref(),
-                modifications: vec![ContinuousModificationAst::PlayerKeyword(kw)],
-                condition: None,
-                replacement: None,
-            })));
+    if stream.match_word("you") && stream.match_word("have") {
+        if let Some(kas) = crate::grammar::keyword_ability::parse_keyword_abilities(stream) {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: NounPhraseAst::self_ref(),
+                    modifications: kas
+                        .into_iter()
+                        .map(ContinuousModificationAst::PlayerKeywordWith)
+                        .collect(),
+                    condition: None,
+                    replacement: None,
+                })));
+            }
+        } else if let Some(kw) = crate::grammar::effect::pump::try_parse_next_keyword(stream) {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: NounPhraseAst::self_ref(),
+                    modifications: vec![ContinuousModificationAst::PlayerKeyword(kw)],
+                    condition: None,
+                    replacement: None,
+                })));
+            }
         }
     }
     stream.restore(cp_you_have);
@@ -1815,10 +2085,28 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
     } else {
         stream.restore(cp_leading);
+        if stream.match_word("during")
+            && stream.match_word("your")
+            && stream.match_word("turn")
+            && stream.match_exact_token(&Token::Comma)
+        {
+            leading_condition = Some(ConditionAst::YourTurn);
+        } else {
+            stream.restore(cp_leading);
+        }
     }
 
     let cp_subj = stream.checkpoint();
-    let subject = match parse_noun_phrase(stream) {
+    let subject = match paired_subject(stream, leading_condition.as_ref())
+        .map_or_else(|| parse_noun_phrase(stream), Ok)
+    {
+        Ok(np) if np.head == HeadNounAst::It => {
+            if !leading_condition.as_ref().is_some_and(names_source) {
+                stream.restore(cp_start);
+                return Ok(None);
+            }
+            NounPhraseAst::self_ref()
+        }
         Ok(np) => np,
         Err(_) => {
             stream.restore(cp_subj);
@@ -1874,9 +2162,14 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                     | ContinuousModificationAst::CostIncrease(_)
             )
         });
-        if is_cost && stream.match_word("if") {
+        if stream.match_word("if") {
             match parse_condition(stream) {
-                Ok(c) if condition.is_none() => condition = Some(c),
+                Ok(c)
+                    if condition.is_none()
+                        && (is_cost || crate::grammar::counted::is_about_devoured(&c)) =>
+                {
+                    condition = Some(c)
+                }
                 _ => {
                     stream.restore(cp_start);
                     return Ok(None);
@@ -1893,6 +2186,31 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         condition,
         replacement: None,
     })))
+}
+
+fn paired_subject(
+    stream: &mut TokenStream,
+    condition: Option<&ConditionAst>,
+) -> Option<NounPhraseAst> {
+    let names_both = matches!(condition, Some(ConditionAst::Paired))
+        && (match_words(stream, &["both", "creatures"])
+            || match_words(stream, &["each", "of", "those", "creatures"]));
+    names_both.then(|| NounPhraseAst {
+        head: HeadNounAst::PairedCreatures,
+        ..NounPhraseAst::self_ref()
+    })
+}
+
+fn names_source(condition: &ConditionAst) -> bool {
+    match condition {
+        ConditionAst::YouControl(np) => np.head == HeadNounAst::SelfToken,
+        ConditionAst::Monstrous
+        | ConditionAst::HadToAttack
+        | ConditionAst::SourceInZone(_)
+        | ConditionAst::SourceNotInZones(_) => true,
+        ConditionAst::All(all) => all.iter().any(names_source),
+        _ => false,
+    }
 }
 
 fn parse_life_gain_change(
@@ -2095,6 +2413,15 @@ pub(crate) fn parse_static_clause(
 ) -> Result<bool, ParseError> {
     let cp = stream.checkpoint();
 
+    if let Some(as_though) = crate::grammar::as_though::parse_as_though(stream) {
+        if as_though.this_turn {
+            stream.restore(cp);
+            return Ok(false);
+        }
+        modifications.extend(as_though.modifications);
+        return Ok(true);
+    }
+
     if stream.match_word("doesn't") {
         if stream.match_word("untap")
             && stream.match_word("during")
@@ -2134,6 +2461,10 @@ pub(crate) fn parse_static_clause(
         }
         if stream.match_word("block") {
             modifications.push(ContinuousModificationAst::CantBlock);
+            return Ok(true);
+        }
+        if stream.match_word("transform") {
+            modifications.push(ContinuousModificationAst::CantTransform);
             return Ok(true);
         }
         if stream.match_word("enter") {
@@ -2394,6 +2725,9 @@ pub(crate) fn parse_static_clause(
         match parse_grants(stream) {
             Ok(grants) => {
                 modifications.extend(grants);
+                if let Some(keep) = parse_protection_keep_rider(stream) {
+                    modifications.push(ContinuousModificationAst::ProtectionKeep(keep));
+                }
                 return Ok(true);
             }
             Err(e) if quoted => return Err(e),
@@ -2402,6 +2736,22 @@ pub(crate) fn parse_static_clause(
                 return Ok(false);
             }
         }
+    }
+
+    if stream.match_word("isn't") || stream.match_word("aren't") {
+        let _ = stream.match_word("a") || stream.match_word("an");
+        if let Some(card_type) = stream
+            .peek_word()
+            .and_then(crate::registry::parse_card_type)
+        {
+            stream.next();
+            if !matches!(stream.peek_token(), Some(Token::Word(w)) if w != "and") {
+                modifications.push(ContinuousModificationAst::RemoveType(card_type));
+                return Ok(true);
+            }
+        }
+        stream.restore(cp);
+        return Ok(false);
     }
 
     if stream.match_word("is") || stream.match_word("are") {
@@ -2578,12 +2928,12 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     if let Ok(np) = parse_noun_phrase(stream)
         && np.head == HeadNounAst::Spell
         && (stream.match_word("have") || stream.match_word("has"))
-        && let Some(keyword) = crate::grammar::effect::pump::try_parse_next_keyword(stream)
+        && let Some(gains) = crate::grammar::keyword_ability::spell_gains(stream)
     {
         let _ = stream.match_exact_token(&Token::Period);
         return Ok(Some(AbilityAst::Static(StaticAbilityAst {
             filter: np,
-            modifications: vec![ContinuousModificationAst::SpellsCastGainKeyword(keyword)],
+            modifications: vec![ContinuousModificationAst::SpellsCastGain(gains)],
             condition: None,
             replacement: None,
         })));
@@ -2762,10 +3112,32 @@ fn parse_activation_cost_clause(
 ) -> Option<(NounPhraseAst, ContinuousModificationAst, bool)> {
     let cp = stream.checkpoint();
     let parsed = (|| {
-        if !(stream.match_word("activated") && stream.match_word("abilities")) {
+        let equip_costs = match_words(stream, &["equip", "costs", "you", "pay"]);
+        let equip = equip_costs || match_words(stream, &["equip", "abilities", "you", "activate"]);
+        let cycling = !equip && match_words(stream, &["cycling", "abilities", "you", "activate"]);
+        let ninjutsu = !equip
+            && !cycling
+            && match_words(stream, &["ninjutsu", "abilities", "you", "activate"]);
+        let from_hand = cycling || ninjutsu;
+        if !equip && !from_hand && !match_words(stream, &["activated", "abilities"]) {
             return None;
         }
-        let filter = if stream.match_word("of") {
+        let filter = if equip {
+            let others = match_words(stream, &["of", "other", "equipment"]);
+            NounPhraseAst {
+                determiner: others.then_some(DeterminerAst::Other),
+                adjectives: Vec::new(),
+                head: HeadNounAst::Subtype("Equipment".to_string()),
+                qualifiers: vec![QualifierAst::YouControl],
+            }
+        } else if from_hand {
+            NounPhraseAst {
+                determiner: None,
+                adjectives: Vec::new(),
+                head: HeadNounAst::Permanent,
+                qualifiers: vec![QualifierAst::YouControl],
+            }
+        } else if stream.match_word("of") {
             parse_noun_phrase(stream).ok()?
         } else {
             NounPhraseAst {
@@ -2792,7 +3164,7 @@ fn parse_activation_cost_clause(
         } else {
             return None;
         };
-        if !(stream.match_word("to") && stream.match_word("activate")) {
+        if !equip_costs && !match_words(stream, &["to", "activate"]) {
             return None;
         }
         let this_turn = stream.match_word("this") && stream.match_word("turn");
@@ -2835,9 +3207,95 @@ fn parse_activation_cost_clause(
                 increase,
                 floor_one,
                 except_mana,
+                keyword: [
+                    (equip, mtg_ir::KeywordId::Equip),
+                    (cycling, mtg_ir::KeywordId::Cycling),
+                    (ninjutsu, mtg_ir::KeywordId::Ninjutsu),
+                ]
+                .into_iter()
+                .find_map(|(named, keyword)| named.then_some(keyword)),
             },
             this_turn,
         ))
+    })();
+    if parsed.is_none() {
+        stream.restore(cp);
+    }
+    parsed
+}
+
+fn parse_cant_cycle(stream: &mut TokenStream) -> Option<AbilityAst> {
+    if !match_words(stream, &["players", "can't", "cycle", "cards"]) {
+        return None;
+    }
+    let _ = stream.match_exact_token(&Token::Period);
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head: HeadNounAst::Permanent,
+            qualifiers: Vec::new(),
+        },
+        modifications: vec![ContinuousModificationAst::CantActivateAbilities {
+            except_mana: false,
+            any_zone: true,
+            keyword: Some(mtg_ir::KeywordId::Cycling),
+        }],
+        condition: None,
+        replacement: None,
+    }))
+}
+
+fn parse_keyword_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let cp = stream.checkpoint();
+    let parsed = (|| {
+        let keyword = [
+            mtg_ir::KeywordId::Buyback,
+            mtg_ir::KeywordId::Flashback,
+            mtg_ir::KeywordId::Kicker,
+            mtg_ir::KeywordId::Madness,
+            mtg_ir::KeywordId::Morph,
+        ];
+        let _ = stream.match_word("all");
+        let keyword = keyword
+            .into_iter()
+            .find(|keyword| stream.match_word(keyword.name()))?;
+        if !stream.match_word("costs") {
+            return None;
+        }
+        let payer = if match_words(stream, &["you", "pay"]) {
+            mtg_ir::PlayerFilter::You
+        } else if match_words(stream, &["your", "opponents", "pay"]) {
+            mtg_ir::PlayerFilter::Opponent
+        } else {
+            mtg_ir::PlayerFilter::Any
+        };
+        if !stream.match_word("cost") {
+            return None;
+        }
+        let Some(Token::Mana(mana)) = stream.peek_token().cloned() else {
+            return None;
+        };
+        if mana.generic == 0 || mana.mana_value() != mana.generic || mana.x > 0 {
+            return None;
+        }
+        stream.next();
+        let increase = stream.match_word("more");
+        if !increase && !stream.match_word("less") {
+            return None;
+        }
+        let _ = stream.match_exact_token(&Token::Period);
+        Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::KeywordCostChange {
+                keyword,
+                generic: mana.generic,
+                increase,
+                payer,
+            }],
+            condition: None,
+            replacement: None,
+        }))
     })();
     if parsed.is_none() {
         stream.restore(cp);
@@ -3231,8 +3689,9 @@ fn parse_named_enter_choice(
     stream: &mut TokenStream,
 ) -> Result<Option<AsEntersChoice>, ParseError> {
     let start = stream.checkpoint();
-    let phrases: [(&[&str], AsEntersChoice); 8] = [
+    let phrases: [(&[&str], AsEntersChoice); 9] = [
         (&["a", "color"], AsEntersChoice::Color),
+        (&["a", "player"], AsEntersChoice::Player),
         (&["an", "opponent"], AsEntersChoice::Opponent),
         (&["a", "card", "type"], AsEntersChoice::CardType),
         (&["any", "card", "type"], AsEntersChoice::CardType),
@@ -3265,4 +3724,49 @@ fn parse_named_enter_choice(
     }
     stream.restore(start);
     Ok(None)
+}
+
+fn parse_protection_keep_rider(
+    stream: &mut TokenStream,
+) -> Option<mtg_ir::keyword::ProtectionKeep> {
+    let cp = stream.checkpoint();
+    let _ = stream.match_exact_token(&Token::Period);
+    if !(stream.match_word("this")
+        && stream.match_word("effect")
+        && (stream.match_word("doesn't")
+            || stream.match_word("doesnt")
+            || (stream.match_word("does") && stream.match_word("not")))
+        && stream.match_word("remove"))
+    {
+        stream.restore(cp);
+        return None;
+    }
+    let already_attached = [
+        "auras",
+        "and",
+        "equipment",
+        "you",
+        "control",
+        "that",
+        "are",
+        "already",
+        "attached",
+        "to",
+    ];
+    let keep =
+        if stream.match_exact_token(&Token::SelfRef) || match_words(stream, &["this", "aura"]) {
+            Some(mtg_ir::keyword::ProtectionKeep::SelfAura)
+        } else if match_words(stream, &already_attached)
+            && (stream.match_word("it") || match_words(stream, &["that", "creature"]))
+        {
+            Some(mtg_ir::keyword::ProtectionKeep::AlreadyAttachedControlled)
+        } else if stream.match_word("auras") {
+            Some(mtg_ir::keyword::ProtectionKeep::AllAuras)
+        } else {
+            None
+        };
+    if keep.is_none() {
+        stream.restore(cp);
+    }
+    keep
 }

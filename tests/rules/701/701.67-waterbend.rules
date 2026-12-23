@@ -1,0 +1,102 @@
+rule 701.67a
+rule 701.67b
+rule 701.67c
+title Waterbending lets untapped artifacts and creatures pay generic mana in the waterbend cost and triggers regardless of how it is paid
+
+card "Test Water Spell" {0} Sorcery: You may waterbend {3}. If you do, you gain 1 life.
+card "Test Water Relic" {0} Artifact: Waterbend {2}: You gain 3 life.
+card "Test Water Mix" {0} Artifact: {1}, Waterbend {2}: You gain 3 life.
+card "Test Water Rite" {1} Sorcery: As an additional cost to cast this spell, waterbend {2}.\nYou gain 6 life.
+card "Test Water Watch" {0} Enchantment: Whenever you waterbend, you gain 2 life.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Rock" {0} Artifact
+card "Test Plains" Basic Land - Plains: {T}: Add {W}.
+card "Test Water Wheel" {0} Artifact: {T}, Waterbend {1}: You gain 3 life.
+card "Test Diver" {0} Creature - Merfolk 1/1: Whenever this creature becomes tapped, you gain 7 life.
+
+test "waterbending in an effect lets untapped artifacts and creatures pay generic mana and triggers"
+    given seat 1 battlefield: Test Bear x1, Test Rock x1, Test Plains x1, Test Water Watch x1
+    and seat 1 hand: Test Water Spell x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Water Spell
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 is asked to waterbend
+    when seat 1 waterbends with Test Bear, Test Rock
+    and all pass
+    then Test Bear is tapped
+    and Test Rock is tapped
+    and Test Plains is tapped
+    and seat 1 life is 23
+
+test "waterbending in an effect triggers even when paid with only mana"
+    given seat 1 battlefield: Test Bear x1, Test Plains x3, Test Water Watch x1
+    and seat 1 hand: Test Water Spell x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Water Spell
+    and all pass
+    and seat 1 pays the cost
+    when seat 1 waterbends with nothing
+    and all pass
+    then Test Bear is untapped
+    and seat 1 life is 23
+
+test "waterbend activated ability pays generic mana by tapping artifacts or creatures"
+    given seat 1 battlefield: Test Water Relic x1, Test Bear x1, Test Rock x1, Test Water Watch x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Water Relic ability 0
+    then seat 1 is asked to waterbend
+    when seat 1 waterbends with Test Bear, Test Rock
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is tapped
+    and Test Rock is tapped
+    and seat 1 life is 25
+
+test "waterbend tapping only pays generic mana in the waterbend cost, not other generic mana"
+    given seat 1 battlefield: Test Water Mix x1, Test Bear x1, Test Rock x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Water Mix ability 0
+
+test "a spell with a waterbend cost lets artifacts and creatures pay only the generic mana of that cost"
+    given seat 1 battlefield: Test Bear x3, Test Plains x1
+    and seat 1 hand: Test Water Rite x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Water Rite
+    when seat 1 casts Test Water Rite
+    then seat 1 is asked to waterbend
+    when seat 1 waterbends with Test Bear x2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 26
+    and Test Plains is tapped
+
+test "artifacts and creatures cannot pay the mana cost of a spell with a waterbend cost"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Water Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Water Rite
+
+test "tapped artifacts and creatures cannot pay a waterbend cost"
+    given seat 1 battlefield: Test Water Relic x1, Test Bear x1 tapped
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Water Relic ability 0
+
+test "an artifact that taps itself for the cost cannot pay the waterbend part as well"
+    given seat 1 battlefield: Test Water Wheel x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Water Wheel ability 0
+
+test "a creature that pays for waterbending becomes tapped"
+    given seat 1 battlefield: Test Water Relic x1, Test Diver x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Water Relic ability 0
+    and seat 1 waterbends with Test Diver, Test Water Relic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 30

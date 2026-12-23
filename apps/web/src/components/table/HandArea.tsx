@@ -1,15 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
+import type { AbilityText } from '../../generated/AbilityText';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
+import type { HandCardsPurpose } from '../../generated/HandCardsPurpose';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
+import { activatedAbilityWords, suspendAction, type CardAction } from './cardActions';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { HandCardDialog, type HandCardAction } from './HandCardDialog';
+import { OutsideCardActionDialog } from './OutsideCardActionDialog';
 import {
   groupIdOfKey,
   groupPickKey,
@@ -24,8 +28,36 @@ import { kindKey } from './zoneAnimation';
 
 const HAND_REST_MS = 700;
 
+const HAND_CARDS_PROMPTS: Record<HandCardsPurpose, string> = {
+  amplify: 'Amplify: reveal any number of cards that share a creature type',
+  splice: 'Splice: click cards in the order their text is added to the spell',
+  discard: 'Click a card to discard for the cost',
+  reveal: 'Click a card to reveal for the cost',
+  exile: 'Click a card to exile for the cost',
+  auraSwap: 'Aura swap: click an Aura card to exchange with the Aura on the battlefield',
+};
+
+const HAND_CARDS_VERBS: Record<HandCardsPurpose, string> = {
+  amplify: 'Reveal',
+  splice: 'Splice',
+  discard: 'Discard',
+  reveal: 'Reveal',
+  exile: 'Exile',
+  auraSwap: 'Swap',
+};
+
+const HAND_CARDS_NONE: Record<HandCardsPurpose, string> = {
+  amplify: 'Reveal none',
+  splice: 'Splice none',
+  discard: 'Discard none',
+  reveal: 'Reveal none',
+  exile: 'Exile none',
+  auraSwap: 'Swap none',
+};
+
 export interface HandPick {
   ready: boolean;
+  label: string;
   confirm: () => void;
 }
 
@@ -44,10 +76,14 @@ interface HandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: HandCardKey | null) => void;
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
   onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
+  onActivateAbility?: ((groupId: GroupId, abilityIndex: number) => void) | undefined;
+  abilityTexts?: readonly AbilityText[] | undefined;
   onMulliganExileAndDraw?: ((groupId: GroupId) => void) | undefined;
   onOpeningHandAction?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
+  onConfirmHandCards?: ((cardIds: GroupId[]) => void) | undefined;
+  onBehold?: ((groupId: GroupId) => void) | undefined;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
@@ -74,10 +110,14 @@ export function HandArea({
   onPlayLand,
   onCastSpell,
   onSpecialAction,
+  onActivateAbility,
+  abilityTexts = [],
   onMulliganExileAndDraw,
   onOpeningHandAction,
   onConfirmBottom,
   onConfirmDiscard,
+  onConfirmHandCards,
+  onBehold,
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
@@ -108,13 +148,22 @@ export function HandArea({
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
   const isOpeningHand = canAct && decisionRequest?.kind === 'openingHandActions';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
+  const isHandCards = canAct && decisionRequest?.kind === 'chooseHandCards';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  const beholdIds =
+    canAct && decisionRequest?.kind === 'chooseBehold' ? decisionRequest.options : [];
   const openingActionIds = isOpeningHand
     ? decisionRequest.cards
     : isMulligan
       ? (decisionRequest.exileAndDrawCards ?? [])
       : [];
-  const explainsBlocks = !isMulligan && !isLondon && !isDiscard && !isOpeningHand;
+  const explainsBlocks =
+    !isMulligan &&
+    !isLondon &&
+    !isDiscard &&
+    !isHandCards &&
+    !isOpeningHand &&
+    beholdIds.length === 0;
   const blockedReasons = new Map(
     decisionRequest?.kind === 'priority' && canAct
       ? decisionRequest.blocked.map((b) => [b.groupId, b.reason] as const)
@@ -124,13 +173,15 @@ export function HandArea({
     ? decisionRequest.actions.filter((a) => a.kind === 'castSpell').map((a) => a.groupId)
     : [];
 
-  const neededPickCount = isLondon ? decisionRequest.count : isDiscard ? decisionRequest.count : 0;
+  const minPickCount =
+    isLondon || isDiscard ? decisionRequest.count : isHandCards ? decisionRequest.min : 0;
+  const maxPickCount = isHandCards ? (decisionRequest.max ?? Infinity) : minPickCount;
   const totalSelectedCount = pickedKeys.length;
 
   const togglePick = (key: HandCardKey) => {
     if (pickedKeys.includes(key)) {
       setPickedKeys(pickedKeys.filter((k) => k !== key));
-    } else if (pickedKeys.length < neededPickCount) {
+    } else if (pickedKeys.length < maxPickCount) {
       setPickedKeys([...pickedKeys, key]);
     }
   };
@@ -140,7 +191,7 @@ export function HandArea({
 
   const pickFromGroup = (group: GroupView | Group) => {
     const picked = pickedFrom(group);
-    if (picked.length < Number(group.qty) && pickedKeys.length < neededPickCount) {
+    if (picked.length < Number(group.qty) && pickedKeys.length < maxPickCount) {
       setPickedKeys([...pickedKeys, groupPickKey(group.id, picked.length)]);
     } else {
       setPickedKeys(pickedKeys.filter((k) => !picked.includes(k)));
@@ -149,6 +200,11 @@ export function HandArea({
 
   const handleConfirmPicks = () => {
     const ids: GroupId[] = pickedKeys.map(groupIdOfKey);
+    if (isHandCards) {
+      onConfirmHandCards?.(ids);
+      setPickedKeys([]);
+      return;
+    }
     onCardsLeaving(pickedKeys.filter(isHandCardKey));
     if (isLondon) {
       onConfirmBottom(ids);
@@ -162,20 +218,28 @@ export function HandArea({
   useLayoutEffect(() => {
     confirmRef.current = handleConfirmPicks;
   });
-  const picking = isLondon || isDiscard;
-  const ready = picking && totalSelectedCount === neededPickCount;
+  const picking = isLondon || isDiscard || isHandCards;
+  const pickLabel = !isHandCards
+    ? 'Confirm'
+    : totalSelectedCount === 0
+      ? decisionRequest.min > 0
+        ? HAND_CARDS_VERBS[decisionRequest.purpose]
+        : HAND_CARDS_NONE[decisionRequest.purpose]
+      : `${HAND_CARDS_VERBS[decisionRequest.purpose]} ${totalSelectedCount.toString()}`;
+  const ready = picking && totalSelectedCount >= minPickCount && totalSelectedCount <= maxPickCount;
   useEffect(() => {
     onPickChange?.(
       picking
         ? {
             ready,
+            label: pickLabel,
             confirm: () => {
               confirmRef.current();
             },
           }
         : null,
     );
-  }, [picking, ready, onPickChange]);
+  }, [picking, ready, pickLabel, onPickChange]);
   useEffect(
     () => () => {
       onPickChange?.(null);
@@ -188,13 +252,28 @@ export function HandArea({
   const handSpecials = isPriority ? specialActions(decisionRequest) : [];
 
   const groupsById = new Map((hand ?? []).map((group) => [group.id, group]));
+  const handActivations = new Map<GroupId, number[]>();
+  if (isPriority) {
+    for (const action of decisionRequest.actions) {
+      if (action.kind === 'activateAbility' && groupsById.has(action.groupId)) {
+        handActivations.set(action.groupId, [
+          ...(handActivations.get(action.groupId) ?? []),
+          action.abilityIndex,
+        ]);
+      }
+    }
+  }
 
   const optionsOf = (group: GroupView | Group) => ({
     isPlayableLand: legalLands.includes(group.id),
     isCastableSpell: castableSpellIds.includes(group.id),
     hasSpecial: handSpecials.some((a) => a.groupId === group.id),
+    hasAbility: (handActivations.get(group.id)?.length ?? 0) > 0,
     isOpeningAction: openingActionIds.includes(group.id),
-    isPickable: (isLondon || isDiscard) && decisionRequest.cards.includes(group.id),
+    isPickable:
+      ((isLondon || isDiscard) && decisionRequest.cards.includes(group.id)) ||
+      (isHandCards && decisionRequest.options.includes(group.id)) ||
+      beholdIds.includes(group.id),
   });
 
   const triggerCardAction = (
@@ -202,9 +281,9 @@ export function HandArea({
     group: GroupView | Group,
     timeStamp: number,
   ) => {
-    const { isPlayableLand, isCastableSpell, hasSpecial, isOpeningAction, isPickable } =
+    const { isPlayableLand, isCastableSpell, hasSpecial, hasAbility, isOpeningAction, isPickable } =
       optionsOf(group);
-    if (hasSpecial) {
+    if (hasSpecial || hasAbility) {
       onLeaveCard?.();
       setMenuCard({ key, group });
     } else if (isPlayableLand && isCastableSpell && onCastSpell) {
@@ -235,6 +314,8 @@ export function HandArea({
         onOpeningHandAction?.(group.id);
       }
       rest(timeStamp);
+    } else if (isPickable && beholdIds.includes(group.id)) {
+      onBehold?.(group.id);
     } else if (isPickable) {
       if (key !== null) togglePick(key);
       else pickFromGroup(group);
@@ -264,8 +345,11 @@ export function HandArea({
     total: number,
   ) => {
     const info = getGroupCardInfo(group, cardCache);
-    const { isPlayableLand, isCastableSpell, hasSpecial, isOpeningAction, isPickable } =
+    const { isPlayableLand, isCastableSpell, hasSpecial, hasAbility, isOpeningAction, isPickable } =
       optionsOf(group);
+    const canSuspend = handSpecials.some(
+      (a) => a.groupId === group.id && a.action.kind === 'suspend',
+    );
     const pickCount = key !== null ? (pickedKeys.includes(key) ? 1 : 0) : pickedFrom(group).length;
     const isPicked = pickCount > 0;
 
@@ -306,9 +390,11 @@ export function HandArea({
       'hand-card',
       isPlayableLand ? 'playable' : '',
       isCastableSpell || hasSpecial ? 'castable' : '',
+      hasAbility ? 'activatable' : '',
       isOpeningAction ? 'opening-action' : '',
       isPicked ? 'selected-pick' : '',
       isPickable ? 'pickable' : '',
+      beholdIds.includes(group.id) || (isHandCards && isPickable) ? 'target-legal' : '',
       key !== null && key === draggingKey ? 'dragging' : '',
       key !== null && key === outKey ? 'dragged-out' : '',
     ]
@@ -322,17 +408,21 @@ export function HandArea({
 
     const actionLabel = hasSpecial
       ? ' (click to choose an action)'
-      : isPlayableLand && isCastableSpell
-        ? ' (click to play or cast)'
-        : isPlayableLand
-          ? ' (click to play land)'
-          : isCastableSpell
-            ? ' (click to cast spell)'
-            : isOpeningAction
-              ? isMulligan
-                ? ' (click to exile hand and draw)'
-                : ' (click for opening-hand action)'
-              : '';
+      : hasAbility
+        ? isPlayableLand || isCastableSpell
+          ? ' (click to choose an action)'
+          : ' (click to activate ability)'
+        : isPlayableLand && isCastableSpell
+          ? ' (click to play or cast)'
+          : isPlayableLand
+            ? ' (click to play land)'
+            : isCastableSpell
+              ? ' (click to cast spell)'
+              : isOpeningAction
+                ? isMulligan
+                  ? ' (click to exile hand and draw)'
+                  : ' (click for opening-hand action)'
+                : '';
 
     return (
       <div
@@ -352,12 +442,24 @@ export function HandArea({
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}
         role={
-          isPlayableLand || isCastableSpell || isOpeningAction || isPickable || explainsBlocks
+          isPlayableLand ||
+          isCastableSpell ||
+          hasSpecial ||
+          hasAbility ||
+          isOpeningAction ||
+          isPickable ||
+          explainsBlocks
             ? 'button'
             : 'listitem'
         }
         tabIndex={
-          key !== null || isPlayableLand || isCastableSpell || isOpeningAction || isPickable
+          key !== null ||
+          isPlayableLand ||
+          isCastableSpell ||
+          hasSpecial ||
+          hasAbility ||
+          isOpeningAction ||
+          isPickable
             ? 0
             : undefined
         }
@@ -370,6 +472,11 @@ export function HandArea({
             <div className="hand-card-fallback">{info.name}</div>
           )}
           {key === null && <span className="count">x{formatQty(group.qty)}</span>}
+          {(hasAbility || canSuspend) && (
+            <span className="hand-ability-badge" aria-hidden="true">
+              {hasAbility ? 'Ability' : 'Suspend'}
+            </span>
+          )}
           {isPicked && (
             <span className="pick-badge">{key === null ? `✓${pickCount.toString()}` : '✓'}</span>
           )}
@@ -381,7 +488,12 @@ export function HandArea({
   const menuId = menuCard?.group.id;
   const menuInfo = menuCard ? getGroupCardInfo(menuCard.group, cardCache) : null;
   const menuPicture = menuInfo?.printingId ? cardImageUrl(menuInfo.printingId, 0, 'grid') : null;
-  const menuSpecial = handSpecials.find((a) => a.groupId === menuId);
+  const menuSpecials = handSpecials.filter((a) => a.groupId === menuId);
+  const menuSuspends = menuSpecials.flatMap(({ action }) =>
+    action.kind === 'suspend' ? [action] : [],
+  );
+  const menuSpecial = menuSpecials.find(({ action }) => action.kind !== 'suspend');
+  const menuAbilityIndices = menuId === undefined ? [] : (handActivations.get(menuId) ?? []);
   const menuActions: HandCardAction[] =
     menuId === undefined || !menuSpecial
       ? []
@@ -392,6 +504,53 @@ export function HandArea({
             ? (['play'] as const)
             : []),
         ];
+  const menuCardActions: CardAction[] = (() => {
+    if (menuId === undefined) return [];
+    if (menuAbilityIndices.length === 0 && menuSuspends.length === 0) return [];
+    const name = menuInfo?.name ?? 'Card';
+    const legal = { costText: '', isLegal: true, disabledReason: null };
+    const list: CardAction[] = [];
+    if (castableSpellIds.includes(menuId)) {
+      list.push({
+        ...legal,
+        key: 'cast',
+        run: { kind: 'cast' },
+        kindLabel: 'Cast',
+        effectText: `Cast ${name}.`,
+      });
+    }
+    if (legalLands.includes(menuId)) {
+      list.push({
+        ...legal,
+        key: 'play',
+        run: { kind: 'play' },
+        kindLabel: 'Play',
+        effectText: `Play ${name}.`,
+      });
+    }
+    if (menuSpecial) {
+      list.push({
+        ...legal,
+        key: 'special',
+        run: { kind: 'special', action: menuSpecial.action },
+        kindLabel: 'Special',
+        effectText: `Discard ${name}.`,
+      });
+    }
+    list.push(...menuSuspends.map((action) => suspendAction(menuId, action, name, abilityTexts)));
+    for (const abilityIndex of menuAbilityIndices) {
+      const words = activatedAbilityWords(menuId, abilityIndex, null, name, abilityTexts);
+      list.push({
+        ...legal,
+        key: `ability-${abilityIndex.toString()}`,
+        run: { kind: 'ability', abilityIndex },
+        kindLabel: 'Activated',
+        costText: words.cost,
+        effectText: words.effect,
+      });
+    }
+    return list;
+  })();
   const handleMenuChoice = (action: HandCardAction, timeStamp: number) => {
     if (!menuCard || !menuSpecial) return;
     const { key, group } = menuCard;
@@ -400,6 +559,30 @@ export function HandArea({
     if (action === 'discard') onSpecialAction?.(group.id, menuSpecial.action);
     else if (action === 'cast') onCastSpell?.(group.id);
     else onPlayLand(group.id, key);
+    rest(timeStamp);
+  };
+  const handleCardActionChoice = (action: CardAction, timeStamp: number) => {
+    if (!menuCard) return;
+    const { key, group } = menuCard;
+    setMenuCard(null);
+    if (key !== null) onCardsLeaving([key]);
+    switch (action.run.kind) {
+      case 'cast':
+        onCastSpell?.(group.id);
+        break;
+      case 'play':
+        onPlayLand(group.id, key);
+        break;
+      case 'special':
+        onSpecialAction?.(group.id, action.run.action);
+        break;
+      case 'ability':
+        onActivateAbility?.(group.id, action.run.abilityIndex);
+        break;
+      case 'companion':
+      case 'convoke':
+        return;
+    }
     rest(timeStamp);
   };
 
@@ -415,7 +598,7 @@ export function HandArea({
         if (resting && e.timeStamp - restSince.current > HAND_REST_MS) setResting(false);
       }}
     >
-      {(isMulligan || isLondon || isOpeningHand || isDiscard) && (
+      {(isMulligan || isLondon || isOpeningHand || isDiscard || isHandCards) && (
         <div className="hand-controls" aria-label="Decision controls">
           {isMulligan && (
             <div className="mulligan-controls">
@@ -448,6 +631,15 @@ export function HandArea({
             </div>
           )}
 
+          {isHandCards && (
+            <div className="discard-controls">
+              <span className="pick-info">
+                {HAND_CARDS_PROMPTS[decisionRequest.purpose]} ({totalSelectedCount.toString()}{' '}
+                chosen)
+              </span>
+            </div>
+          )}
+
           {isDiscard && (
             <div className="discard-controls">
               <span className="pick-info">
@@ -460,16 +652,29 @@ export function HandArea({
         </div>
       )}
 
-      {menuCard !== null && menuActions.length > 0 && (
-        <HandCardDialog
+      {menuCard !== null && menuCardActions.length > 0 ? (
+        <OutsideCardActionDialog
           cardName={menuInfo?.name ?? 'Card'}
           imageUrl={menuPicture}
-          actions={menuActions}
-          onChoose={handleMenuChoice}
+          actions={menuCardActions}
+          onChoose={handleCardActionChoice}
           onClose={() => {
             setMenuCard(null);
           }}
         />
+      ) : (
+        menuCard !== null &&
+        menuActions.length > 0 && (
+          <HandCardDialog
+            cardName={menuInfo?.name ?? 'Card'}
+            imageUrl={menuPicture}
+            actions={menuActions}
+            onChoose={handleMenuChoice}
+            onClose={() => {
+              setMenuCard(null);
+            }}
+          />
+        )
       )}
 
       <div className="hand" role="list" aria-label="Your hand">

@@ -1,0 +1,67 @@
+rule 702.28b
+rule 702.28c
+title Shadow and creatures without shadow never block each other
+
+card "Test Plains" Land - Plains
+card "Test Shade" {1}{B} Creature - Spirit 2/2: Shadow
+card "Test Twice Shade" {1}{B} Creature - Spirit 2/2: Shadow\nShadow
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cloak" {W} Instant: Target creature gains shadow and haste until end of turn.
+card "Test Hunter" {1}{W} Creature - Human 1/1: ~ can block creatures with shadow as though they didn't have shadow.
+card "Test Walker" {1}{W} Creature - Human 1/1: ~ can block creatures with shadow as though it had shadow.
+
+test "only a creature with shadow blocks a creature with shadow"
+    given seat 1 battlefield: Test Shade x1
+    and seat 2 battlefield: Test Bear x1, Test Twice Shade x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Shade against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot block with Test Bear
+    and seat 2 is refused blocking Test Shade with Test Bear
+    when seat 2 blocks Test Shade with Test Twice Shade
+    and all pass
+    then seat 1 graveyard has Test Shade x1
+    and seat 2 life is 20
+
+test "a creature with shadow cannot block a creature without it"
+    given seat 1 battlefield: Test Bear x1, Test Shade x1
+    and seat 2 battlefield: Test Shade x2, Test Bear x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot block with Test Shade
+    and seat 2 is refused blocking Test Bear with Test Shade
+
+test "shadow that is given counts, and only for that creature of a pile"
+    given seat 1 battlefield: Test Bear x2, Test Plains x1
+    and seat 1 hand: Test Cloak x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cloak targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 2 piles of Test Bear
+
+test "a creature that blocks as though the others had no shadow blocks both kinds"
+    given seat 1 battlefield: Test Shade x1, Test Bear x1
+    and seat 2 battlefield: Test Hunter x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Shade against seat 2 and Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Shade with Test Hunter and Test Bear with Test Hunter
+    and all pass
+    then seat 2 life is 20
+
+test "a creature that blocks as though it had shadow blocks both kinds"
+    given seat 1 battlefield: Test Shade x1, Test Bear x1
+    and seat 2 battlefield: Test Walker x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Shade against seat 2 and Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Shade with Test Walker and Test Bear with Test Walker
+    and all pass
+    then seat 2 life is 20

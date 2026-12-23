@@ -10,6 +10,23 @@ const LETTER: Record<ManaColor, string> = {
   colorless: 'C',
 };
 
+export function addManaCosts(sum: ManaCost, more: ManaCost, times: number): ManaCost {
+  const repeat = <T>(symbols: T[]) => Array.from({ length: times }, () => symbols).flat();
+  return {
+    generic: sum.generic + more.generic * times,
+    white: sum.white + more.white * times,
+    blue: sum.blue + more.blue * times,
+    black: sum.black + more.black * times,
+    red: sum.red + more.red * times,
+    green: sum.green + more.green * times,
+    colorless: sum.colorless + more.colorless * times,
+    snow: sum.snow + more.snow * times,
+    x: sum.x + more.x * times,
+    hybrid: [...sum.hybrid, ...repeat(more.hybrid)],
+    phyrexian: [...sum.phyrexian, ...repeat(more.phyrexian)],
+  };
+}
+
 export function formatManaCost(cost: ManaCost): string {
   const parts: string[] = [];
   parts.push('{X}'.repeat(cost.x));

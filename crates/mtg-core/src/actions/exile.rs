@@ -73,7 +73,7 @@ impl Game {
             .filter(|g| {
                 g.state
                     .held_by
-                    .is_some_and(|holder| self.battlefield.find(holder).is_none())
+                    .is_some_and(|holder| !self.still_on_battlefield(holder))
             })
             .map(|g| (g.id, g.qty.clone()))
             .collect();
@@ -88,7 +88,7 @@ impl Game {
         }
     }
 
-    fn mark_exiled(
+    pub(crate) fn mark_exiled(
         &mut self,
         old: GroupId,
         qty: &Qty,
@@ -129,7 +129,9 @@ impl Game {
                 continue;
             }
             let visible = !g.state.face_down
-                || g.state.face_down_viewer == Some(crate::object::PlayerId(controller));
+                || g.state
+                    .face_down_viewers
+                    .contains(&crate::object::PlayerId(controller));
             if visible {
                 piles.push(vec![g.id]);
                 shown.push(vec![self.pile_card(&g.state)]);

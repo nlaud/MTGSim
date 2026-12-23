@@ -167,6 +167,7 @@ impl HeuristicBot {
         if legal_attackers.is_empty() || defenders.is_empty() {
             return Decision::DeclareAttackers {
                 attacks: Vec::new(),
+                bands: Vec::new(),
             };
         }
 
@@ -216,6 +217,7 @@ impl HeuristicBot {
                 .collect();
             let dec = Decision::DeclareAttackers {
                 attacks: all_attacks,
+                bands: Vec::new(),
             };
             if ctx.is_legal(&dec) {
                 return dec;
@@ -252,6 +254,7 @@ impl HeuristicBot {
         if !safe_attacks.is_empty() {
             let dec = Decision::DeclareAttackers {
                 attacks: safe_attacks,
+                bands: Vec::new(),
             };
             if ctx.is_legal(&dec) {
                 return dec;

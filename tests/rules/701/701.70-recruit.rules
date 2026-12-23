@@ -1,0 +1,36 @@
+rule 701.70a
+title Recruiting draws a card, discards a card, and creates a 1/1 white Human Soldier token if a nonland card was discarded
+
+card "Test Call" {0} Sorcery: Recruit.
+card "Test Spell" {0} Instant: You gain 1 life.
+card "Test Plains" Land - Plains
+
+test "recruiting creates a Human Soldier token when a nonland card is discarded"
+    given seat 1 library: Test Spell x1
+    and seat 1 hand: Test Call x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Call
+    and all pass
+    then seat 1 graveyard has Test Spell x1
+    and seat 1 battlefield has "Human Soldier" x1
+    and "Human Soldier" is 1/1
+
+test "recruiting creates no token when a land card is discarded"
+    given seat 1 library: Test Plains x1
+    and seat 1 hand: Test Call x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Call
+    and all pass
+    then seat 1 graveyard has Test Plains x1
+    and seat 1 battlefield has "Human Soldier" x0
+
+test "recruiting with a choice discards the chosen card and creates a token only for nonland"
+    given seat 1 library: Test Spell x1
+    and seat 1 hand: Test Call x1, Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Call
+    and all pass
+    then seat 1 is asked to discard
+    when seat 1 discards Test Plains
+    then seat 1 graveyard has Test Plains x1
+    and seat 1 battlefield has "Human Soldier" x0

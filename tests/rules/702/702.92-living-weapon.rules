@@ -1,0 +1,45 @@
+rule 702.92a
+title Living weapon brings a Germ that carries the Equipment
+
+card "Test Living Spear" {0} Artifact - Equipment: Living weapon\nEquipped creature gets +3/+2.\nEquip {0}
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Doubler" {0} Enchantment: If one or more creature tokens would be created under your control, twice that many of those tokens are created instead.
+card "Test Shatter" {0} Instant: Destroy target artifact.
+
+test "the Germ arrives with the Equipment attached"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Living Spear x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Living Spear
+    and all pass
+    then Test Living Spear is attached to Phyrexian Germ
+    and Phyrexian Germ is 3/2
+    and Phyrexian Germ is black
+    and Test Bear is 2/2
+    when seat 1 activates Test Living Spear targeting seat 1 "Test Bear"
+    and all pass
+    then Test Living Spear is attached to Test Bear
+    and seat 1 battlefield has Test Bear x1, Test Living Spear x1
+
+test "the Germ dies when the Equipment is gone before the ability resolves"
+    given seat 1 hand: Test Living Spear x1
+    and seat 2 hand: Test Shatter x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Living Spear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Shatter targeting seat 1 "Test Living Spear"
+    and all pass
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Living Spear x1
+
+test "with two Germs, one of them carries it and the other dies"
+    given seat 1 battlefield: Test Doubler x1
+    and seat 1 hand: Test Living Spear x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Living Spear
+    and all pass
+    then seat 1 battlefield has Test Doubler x1, Test Living Spear x1, Phyrexian Germ x1
+    and Test Living Spear is attached to Phyrexian Germ

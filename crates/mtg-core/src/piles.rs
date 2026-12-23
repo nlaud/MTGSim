@@ -214,12 +214,14 @@ impl Game {
             for (i, card) in state.cards.into_iter().enumerate() {
                 let gid = self.gen_group_id();
                 if i == pile {
-                    self.put_face_down(
-                        owner,
-                        Group::new(gid, Qty::ONE, card),
-                        false,
-                        ZoneId::Library(owner),
-                    );
+                    let group = Group::new(gid, Qty::ONE, card);
+                    if self.cant_manifest(owner, &group) {
+                        self.players[owner].library.push_top(group);
+                    } else {
+                        let manifested =
+                            self.put_face_down(owner, group, false, ZoneId::Library(owner));
+                        self.note_manifested(Some(manifested), &mut res.context);
+                    }
                 } else {
                     let mut card = card;
                     card.become_new_object();
@@ -237,6 +239,7 @@ impl Game {
                     });
                 }
             }
+            self.keyword_action_done(mtg_ir::KeywordAction::ManifestDread, owner, None);
             self.pending_resolution = Some(res);
             self.continue_resolution();
             self.release_pins();

@@ -33,7 +33,7 @@ impl Game {
             && self
                 .battlefield
                 .find(gid)
-                .is_some_and(|g| g.state.current_face != snapshot.state.current_face)
+                .is_some_and(|g| g.state.transform_count != snapshot.state.transform_count)
     }
 
     pub(crate) fn action_flip(

@@ -3,7 +3,6 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
-import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import type { ArtSource } from '../../generated/ArtSource';
@@ -12,7 +11,8 @@ import type { DungeonView } from '../../generated/DungeonView';
 import type { DungeonArt } from './dungeonArt';
 import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
-import { formatManaCost } from './manaCost';
+import { costAction, describeCost } from './describeCost';
+import { keywordLabel } from './keywordLabels';
 import { hasTypeNow } from './typesInPlay';
 
 export type PointOfView = number | 'sandbox';
@@ -45,10 +45,13 @@ export function zoomUrls(info: CardInfo): string[] {
 }
 
 function currentPowerToughness(
-  power: string,
-  toughness: string,
+  power: string | null | undefined,
+  toughness: string | null | undefined,
   state: GroupView['state'] | Group['state'],
-): string {
+  isCreature: boolean,
+): string | null {
+  const printed = Boolean(power) && Boolean(toughness);
+  if (!printed && !isCreature) return null;
   if (
     'effectivePower' in state &&
     state.effectivePower !== null &&
@@ -57,10 +60,11 @@ function currentPowerToughness(
   ) {
     return `${state.effectivePower.toString()}/${state.effectiveToughness.toString()}`;
   }
+  if (!printed) return null;
   const p = Number(power);
   const t = Number(toughness);
   if (!Number.isInteger(p) || !Number.isInteger(t)) {
-    return `${power}/${toughness}`;
+    return `${power ?? ''}/${toughness ?? ''}`;
   }
   const plus = Number(state.counters.p1P1 ?? '0');
   const minus = Number(state.counters.m1M1 ?? '0');
@@ -80,6 +84,14 @@ export interface PendingPart {
   key: string;
   qty: Qty;
   role: 'attack' | 'block' | 'blocked';
+  bandChip?: BandChip | undefined;
+}
+
+export interface BandChip {
+  text: string;
+  title: string;
+  isOpen: boolean;
+  onPress?: (() => void) | undefined;
 }
 
 export function tokenArtKey(token: TokenDef): string {
@@ -149,10 +161,12 @@ export function getGroupCardInfo(
     const token = kind.value;
     const isCreature = hasTypeNow(group, 'creature', token.cardTypes);
     const isLand = hasTypeNow(group, 'land', token.cardTypes);
-    const pt =
-      token.power !== null && token.toughness !== null
-        ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
-        : null;
+    const pt = currentPowerToughness(
+      token.power?.toString(),
+      token.toughness?.toString(),
+      group.state,
+      isCreature,
+    );
     return {
       name: currentName ?? token.name,
       isCreature,
@@ -222,7 +236,7 @@ export function getGroupCardInfo(
   const isLand = hasTypeNow(group, 'land', printed);
   const power = face ? face.power : detail.power;
   const toughness = face ? face.toughness : detail.toughness;
-  const pt = power && toughness ? currentPowerToughness(power, toughness, group.state) : null;
+  const pt = currentPowerToughness(power, toughness, group.state, isCreature);
 
   return {
     name,
@@ -270,29 +284,6 @@ export type CardPinHandler = (
   permanent?: GroupView | Group,
 ) => void;
 
-const KEYWORD_NAMES: Record<KeywordId, string> = {
-  deathtouch: 'Deathtouch',
-  defender: 'Defender',
-  doubleStrike: 'Double strike',
-  firstStrike: 'First strike',
-  flash: 'Flash',
-  fuse: 'Fuse',
-  flying: 'Flying',
-  haste: 'Haste',
-  hexproof: 'Hexproof',
-  indestructible: 'Indestructible',
-  lifelink: 'Lifelink',
-  menace: 'Menace',
-  reach: 'Reach',
-  shroud: 'Shroud',
-  trample: 'Trample',
-  vigilance: 'Vigilance',
-  startYourEngines: 'Start your engines!',
-  spaceSculptor: 'Space sculptor',
-  readAhead: 'Read ahead',
-  entersPrepared: 'Enters prepared',
-};
-
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
 
 export function durationPhrase(step: LayerTraceStep): string {
@@ -311,13 +302,18 @@ export function durationPhrase(step: LayerTraceStep): string {
   }
 }
 
+function capitalized(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
-  if (s.faceDown && 'turnUpCost' in s) {
-    notes.push(`Turns face up for ${formatManaCost(s.turnUpCost)}`);
+  if (s.faceDown && 'turnUpCosts' in s && s.turnUpCosts.length > 0) {
+    const costs = s.turnUpCosts.map((cost) => describeCost(cost) || costAction(cost));
+    notes.push(`Turns face up for ${costs.join(' or ')}`);
   }
   const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
   let before: [number, number] | null = null;
@@ -336,9 +332,18 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
     }
     if (isCopy) continue;
     for (const keyword of step.grantedKeywords) {
-      const name = KEYWORD_NAMES[keyword];
-      if (name) notes.push(`${name} ${durationPhrase(step)}`.trim());
+      notes.push(`${keywordLabel(keyword)} ${durationPhrase(step)}`.trim());
     }
+  }
+  if ('cardTypes' in s && trace.some((step) => step.layer === 'type' && step.duration !== null)) {
+    const creatureLast = [...s.cardTypes].sort(
+      (a, b) => Number(a === 'creature') - Number(b === 'creature'),
+    );
+    const types = [...s.supertypes, ...creatureLast].map(capitalized).join(' ');
+    notes.push(`Is now: ${types}${s.subtypes.length > 0 ? ` - ${s.subtypes.join(' ')}` : ''}`);
+  }
+  if ('suspected' in s && s.suspected) {
+    notes.push('Suspected: has menace and cannot block');
   }
   const plus = s.counters.p1P1;
   if (plus !== undefined && plus !== '0') {

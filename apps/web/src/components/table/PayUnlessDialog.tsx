@@ -1,20 +1,36 @@
 import type { Cost } from '../../generated/Cost';
-import { describeCost } from './describeCost';
+import { costAction } from './describeCost';
 import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
 export interface PayUnlessDialogProps {
   cost: Cost[];
+  ifPaid: boolean;
+  orSacrificeSource: boolean;
   sourceName?: string | undefined;
   ability?: AskerText | undefined;
   onAnswer: (pay: boolean) => void;
 }
 
-export function PayUnlessDialog({ cost, sourceName, ability, onAnswer }: PayUnlessDialogProps) {
+export function PayUnlessDialog({
+  cost,
+  ifPaid,
+  orSacrificeSource,
+  sourceName,
+  ability,
+  onAnswer,
+}: PayUnlessDialogProps) {
+  const action = costAction(cost);
+  const name = sourceName ?? 'it';
+  const question = ifPaid
+    ? `${action} for the effect?`
+    : orSacrificeSource
+      ? `${action}, or ${name} is sacrificed.`
+      : `${action} or the effect happens.`;
   return (
     <TableDialog
       title={sourceName ?? 'Pay or else'}
-      subtitle={`Pay ${describeCost(cost)} or the effect happens.`}
+      subtitle={question}
       ability={ability}
       className="pay-unless-dialog"
     >
@@ -29,7 +45,7 @@ export function PayUnlessDialog({ cost, sourceName, ability, onAnswer }: PayUnle
               onAnswer(false);
             }}
           >
-            Don&apos;t pay
+            {orSacrificeSource ? `Sacrifice ${name}` : "Don't pay"}
           </button>
           <button
             type="button"
@@ -41,7 +57,7 @@ export function PayUnlessDialog({ cost, sourceName, ability, onAnswer }: PayUnle
               onAnswer(true);
             }}
           >
-            Pay
+            {action}
             <kbd>Space</kbd>
           </button>
         </span>

@@ -105,7 +105,7 @@ static RE_SICK_CARD: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RE_ZONE_HAS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack|command|attractions)\s+has\s+(.+)$"#,
+        r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack|command|attractions|phased-out|suspended)\s+has\s+(.+)$"#,
     )
     .unwrap()
 });
@@ -119,7 +119,7 @@ static RE_FORMAT_DECK: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RE_ZONE_EMPTY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack|command|attractions)\s+is\s+empty$"#,
+        r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack|command|attractions|phased-out|suspended)\s+is\s+empty$"#,
     )
     .unwrap()
 });
@@ -133,6 +133,9 @@ static RE_TAPPED_CARD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+tapped$"#).unwrap());
 static RE_UNTAPPED_CARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+untapped$"#).unwrap()
+});
+static RE_ATTACHED_TO: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^("([^"]+)"|.+?)\s+is\s+attached\s+to\s+("([^"]+)"|.+)$"#).unwrap()
 });
 static RE_CARD_COLOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -372,6 +375,24 @@ fn parse_target_list(text: &str) -> Result<Vec<TargetArg>> {
     Ok(targets)
 }
 
+static RE_COPIES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(.+?) x(\d+)$").unwrap());
+
+fn named_copies(text: &str) -> Result<Vec<String>> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("nothing") {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for item in text.split(',').map(str::trim) {
+        let (name, copies) = match RE_COPIES.captures(item) {
+            Some(caps) => (bare_name(&caps[1]), caps[2].parse::<usize>()?),
+            None => (bare_name(item), 1),
+        };
+        names.extend(std::iter::repeat_n(name, copies));
+    }
+    Ok(names)
+}
+
 fn bare_name(text: &str) -> String {
     text.trim().trim_matches('"').to_string()
 }
@@ -383,8 +404,24 @@ fn as_seat(seat: usize, cmd: ScenarioCmd) -> ScenarioCmd {
     }
 }
 
+fn split_bands(body: &str) -> Result<(&str, Vec<Vec<usize>>)> {
+    let Some((attacks, bands)) = body.rsplit_once(" banding ") else {
+        return Ok((body, Vec::new()));
+    };
+    let bands = bands
+        .split(',')
+        .map(|band| {
+            band.split('+')
+                .map(crate::parser::parse_one_based)
+                .collect()
+        })
+        .collect::<Result<_>>()?;
+    Ok((attacks, bands))
+}
+
 fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<ScenarioCmd> {
     let default_def = if seat == 1 { 2 } else { 1 };
+    let (body, bands) = split_bands(body)?;
     if !body.contains(" and ")
         && let Some((attacker, battle)) = body.trim().split_once(" against battle ")
     {
@@ -434,7 +471,11 @@ fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<Scena
         }
         return Ok(as_seat(
             seat,
-            ScenarioCmd::AttackTargets { attacks, refused },
+            ScenarioCmd::AttackTargets {
+                attacks,
+                bands,
+                refused,
+            },
         ));
     }
     let mut attacks = Vec::new();
@@ -468,7 +509,14 @@ fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<Scena
             attacked_permanent: defender_object,
         });
     }
-    Ok(as_seat(seat, ScenarioCmd::Attack { attacks, refused }))
+    Ok(as_seat(
+        seat,
+        ScenarioCmd::Attack {
+            attacks,
+            bands,
+            refused,
+        },
+    ))
 }
 
 fn parse_block_sentence(seat: usize, body: &str, refused: bool) -> Result<ScenarioCmd> {
@@ -561,6 +609,15 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if rest == "all pass" || rest == "pass all" {
         return Ok(Some(ScenarioCmd::PassAll));
     }
+    if let Some((turn, step)) = rest
+        .strip_prefix("the game reaches turn ")
+        .and_then(|place| place.split_once(' '))
+    {
+        return Ok(Some(ScenarioCmd::AdvanceTo {
+            turn: turn.parse()?,
+            step: step.trim().to_string(),
+        }));
+    }
     if rest == "all players keep their hands" {
         return Ok(Some(ScenarioCmd::KeepHands));
     }
@@ -601,6 +658,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             seat,
             ScenarioCmd::Attack {
                 attacks: Vec::new(),
+                bands: Vec::new(),
                 refused: false,
             },
         )));
@@ -642,6 +700,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         "pays the cost" => Some(ScenarioCmd::ChoosePay(true)),
         "declines to pay the cost" => Some(ScenarioCmd::ChoosePay(false)),
         "declines to copy" => Some(ScenarioCmd::ChooseCopy(None)),
+        "declines to behold" => Some(ScenarioCmd::ChooseBehold(None)),
         "declines to enchant" => Some(ScenarioCmd::ChooseAttachment(None)),
         "puts the commander into the command zone" => Some(ScenarioCmd::ChooseCommandZone(true)),
         "leaves the commander where it is" => Some(ScenarioCmd::ChooseCommandZone(false)),
@@ -681,11 +740,17 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         )
     } else if let Some(side) = with_text("chooses the door ") {
         ScenarioCmd::ChooseDoorStep(crate::parser::parse_door(side)?)
-    } else if let Some(body) = with_text("turns ").filter(|b| b.ends_with(" face up")) {
+    } else if let Some(body) = with_text("turns ").filter(|b| b.contains(" face up")) {
+        let (name, cost) = body.split_once(" face up").unwrap_or((body, ""));
         ScenarioCmd::SpecialStep {
-            name: bare_name(body.trim_end_matches(" face up")),
+            name: bare_name(name),
             door: None,
+            cost: cost
+                .strip_prefix(" for ")
+                .map(|cost| cost.trim().to_string()),
         }
+    } else if let Some(name) = with_text("suspends ") {
+        ScenarioCmd::SuspendStep(bare_name(name))
     } else if let Some(body) = with_text("unlocks the ") {
         let (side, name) = body
             .split_once(" door of ")
@@ -693,11 +758,48 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         ScenarioCmd::SpecialStep {
             name: bare_name(name),
             door: Some(crate::parser::parse_door(side)?),
+            cost: None,
         }
     } else if let Some(name) = with_text("chooses the face ") {
         ScenarioCmd::ChooseFaceStep(bare_name(name))
     } else if let Some(n) = with_text("chooses pile ") {
         ScenarioCmd::ChoosePileStep(n.parse::<usize>()?)
+    } else if with_text("puts all on top").is_some() {
+        ScenarioCmd::ArrangeLibraryStep {
+            top: vec!["__ALL__".to_string()],
+            other: Vec::new(),
+        }
+    } else if with_text("puts all on bottom").is_some()
+        || with_text("puts all in graveyard").is_some()
+    {
+        ScenarioCmd::ArrangeLibraryStep {
+            top: Vec::new(),
+            other: vec!["__ALL__".to_string()],
+        }
+    } else if let Some(rest) = with_text("arranges top ") {
+        let (top_str, other_str) = match rest.split_once(" and other ") {
+            Some((t, o)) => (t.trim(), o.trim()),
+            None => (rest.trim(), ""),
+        };
+        let split_names = |s: &str| -> Vec<String> {
+            if s.is_empty() || s.eq_ignore_ascii_case("none") {
+                return Vec::new();
+            }
+            s.split(',').map(|p| bare_name(p.trim())).collect()
+        };
+        ScenarioCmd::ArrangeLibraryStep {
+            top: split_names(top_str),
+            other: split_names(other_str),
+        }
+    } else if with_text("fails to find").is_some() {
+        ScenarioCmd::ChooseLibraryCardsStep(Vec::new())
+    } else if let Some(list) = with_text("chooses library cards ") {
+        let names = if list.trim().is_empty() || list.trim().eq_ignore_ascii_case("none") {
+            Vec::new()
+        } else {
+            list.split(',').map(|p| bare_name(p.trim())).collect()
+        };
+        ScenarioCmd::ChooseLibraryCardsStep(names)
     } else if let Some(list) = with_text("chooses modes ") {
         let mut modes = Vec::new();
         for part in list.split(',') {
@@ -779,6 +881,78 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         ScenarioCmd::ChooseColor(bare_name(color))
     } else if let Some(text) = with_text("chooses the colors ") {
         ScenarioCmd::ChooseColors(parse_color_pairs(text)?)
+    } else if let Some(name) = with_text("beholds ") {
+        ScenarioCmd::ChooseBehold(Some(bare_name(name)))
+    } else if let Some(text) = with_text("proliferates ") {
+        let trimmed = text.trim();
+        if trimmed.eq_ignore_ascii_case("nothing") {
+            ScenarioCmd::ChooseProliferate(Vec::new())
+        } else {
+            let mut targets = Vec::new();
+            for part in trimmed.split(" and ") {
+                let (mut found, _) = parse_cast_args(&format!("target {}", part.trim()))?;
+                targets.append(&mut found);
+            }
+            ScenarioCmd::ChooseProliferate(targets)
+        }
+    } else if let Some(text) = with_text("chooses permanent ") {
+        let (targets, _) = parse_cast_args(&format!("target {text}"))?;
+        match targets.into_iter().next() {
+            Some(TargetArg::Object { seat, name }) => ScenarioCmd::ChoosePermanent(seat, name),
+            _ => return Err(anyhow!("Expected `chooses permanent seat N \"Name\"`")),
+        }
+    } else if let Some(text) = with_text("chooses option ") {
+        ScenarioCmd::ChooseEffectOption(
+            text.trim()
+                .parse::<usize>()
+                .map_err(|_| anyhow!("Expected `chooses option N`"))?,
+        )
+    } else if let Some(text) = with_text("time travels ") {
+        parse_time_travel(text)
+    } else if let Some(text) = with_text("pays optional costs ") {
+        let times = text
+            .split(',')
+            .map(|times| times.trim().parse::<u32>())
+            .collect::<Result<Vec<_>, _>>()?;
+        ScenarioCmd::ChooseOptionalCosts(times)
+    } else if let Some(text) = with_text("waterbends with ") {
+        let names = named_copies(text)?;
+        ScenarioCmd::ChooseWaterbend(names)
+    } else if let Some(text) = with_text("convokes with ") {
+        ScenarioCmd::ConvokeWith(named_copies(text)?)
+    } else if verb.trim() == "chooses no hand cards" {
+        ScenarioCmd::ChooseHandCards(Vec::new())
+    } else if let Some(text) = with_text("chooses hand cards ") {
+        ScenarioCmd::ChooseHandCards(named_copies(text)?)
+    } else if let Some(text) = with_text("exiles graveyard ") {
+        let names = named_copies(text)?;
+        ScenarioCmd::ChooseGraveyardCards(names)
+    } else if let Some(text) = with_text("votes ") {
+        let choice = match text.trim() {
+            "no more" => None,
+            index => Some(
+                index
+                    .parse::<usize>()
+                    .map_err(|_| anyhow!("Expected `votes N` or `votes no more`"))?,
+            ),
+        };
+        ScenarioCmd::ChooseVote(choice)
+    } else if let Some(text) = with_text("exerts ") {
+        let names = match text.trim() {
+            "nothing" => Vec::new(),
+            list => list
+                .split(" and ")
+                .map(|part| match part.rsplit_once(" x") {
+                    Some((name, count)) => count
+                        .parse()
+                        .map_or_else(|_| (bare_name(part), 1), |count| (bare_name(name), count)),
+                    None => (bare_name(part), 1),
+                })
+                .collect(),
+        };
+        ScenarioCmd::ChooseExert(names)
+    } else if let Some(text) = with_text("chooses the player seat ") {
+        ScenarioCmd::ChoosePlayer(text.trim().parse::<usize>()?)
     } else if let Some(text) = with_text("copies ") {
         let (targets, _) = parse_cast_args(&format!("target {text}"))?;
         match targets.into_iter().next() {
@@ -819,7 +993,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             names
                 .split(',')
                 .map(bare_name)
-                .filter(|n| !n.is_empty())
+                .filter(|n| !n.is_empty() && n != "nothing")
                 .collect(),
         )
     } else if let Some(names) = with_text("discards ") {
@@ -1001,6 +1175,12 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             name: bare_name(name),
         }));
     }
+    if let Some(name) = caps[2].trim().strip_prefix("cannot suspend ") {
+        return Ok(Some(ScenarioCmd::ExpectCannotSuspend {
+            seat,
+            name: bare_name(name),
+        }));
+    }
     if let Some(what) = caps[2].trim().strip_prefix("sees exile as ") {
         return Ok(Some(ScenarioCmd::ExpectSeenExile {
             viewer: seat,
@@ -1044,6 +1224,7 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             seat,
             ScenarioCmd::Attack {
                 attacks: Vec::new(),
+                bands: Vec::new(),
                 refused: true,
             },
         )));
@@ -1073,6 +1254,30 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         parse_cast_sentence(seat, &format!("casts {text}"))?
     } else if let Some(text) = verb.strip_prefix("activating ") {
         parse_activate_sentence(seat, &format!("activates {text}"))?
+    } else if let Some(list) = verb.strip_prefix("choosing library cards ") {
+        Some(as_seat(
+            seat,
+            ScenarioCmd::ChooseLibraryCardsStep(
+                list.split(',').map(|p| bare_name(p.trim())).collect(),
+            ),
+        ))
+    } else if let Some(cards) = verb.strip_prefix("choosing hand cards ") {
+        Some(as_seat(
+            seat,
+            ScenarioCmd::ChooseHandCards(named_copies(cards)?),
+        ))
+    } else if let Some(cards) = verb.strip_prefix("exiling graveyard ") {
+        Some(as_seat(
+            seat,
+            ScenarioCmd::ChooseGraveyardCards(named_copies(cards)?),
+        ))
+    } else if let Some(text) = verb.strip_prefix("time traveling ") {
+        Some(as_seat(seat, parse_time_travel(text)))
+    } else if let Some(name) = verb.strip_prefix("beholding ") {
+        Some(as_seat(
+            seat,
+            ScenarioCmd::ChooseBehold(Some(bare_name(name))),
+        ))
     } else {
         verb.strip_prefix("playing the land ").map(|name| {
             as_seat(
@@ -1130,6 +1335,19 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         )))));
     }
     Ok(None)
+}
+
+fn parse_time_travel(text: &str) -> ScenarioCmd {
+    let choices = text
+        .split(',')
+        .filter_map(|part| {
+            let part = part.trim();
+            part.strip_prefix('+')
+                .map(|name| (bare_name(name), true))
+                .or_else(|| part.strip_prefix('-').map(|name| (bare_name(name), false)))
+        })
+        .collect();
+    ScenarioCmd::ChooseTimeTravel(choices)
 }
 
 fn parse_step_kind_and_rest(
@@ -1320,6 +1538,41 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                     name: bare_name(name.trim()),
                 });
             }
+            if let Some(r) = rest.strip_prefix("the bottom card of seat ")
+                && let Some((seat, name)) = r.split_once(" library is ")
+            {
+                return Ok(ScenarioCmd::ExpectBottomLibrary {
+                    seat: seat.parse::<usize>()?,
+                    card_name: bare_name(name.trim()),
+                });
+            }
+            if let Some(r) = rest.strip_prefix("seat ")
+                && let Some((_, tail)) = r.split_once(' ')
+                && let Some(list) = tail.trim().strip_prefix("is shown library cards ")
+            {
+                return Ok(ScenarioCmd::ExpectShownLibraryCards(
+                    list.split(',').map(|p| bare_name(p.trim())).collect(),
+                ));
+            }
+            if let Some(r) = rest.strip_prefix("seat ")
+                && let Some((seat, tail)) = r.split_once(' ')
+            {
+                match tail.trim() {
+                    "shuffled" | "library was shuffled" => {
+                        return Ok(ScenarioCmd::ExpectLibraryShuffled(seat.parse::<usize>()?));
+                    }
+                    "scried" => {
+                        return Ok(ScenarioCmd::ExpectScryEvent(seat.parse::<usize>()?));
+                    }
+                    "surveiled" => {
+                        return Ok(ScenarioCmd::ExpectSurveilEvent(seat.parse::<usize>()?));
+                    }
+                    "searched" | "searched a library" => {
+                        return Ok(ScenarioCmd::ExpectSearchEvent(seat.parse::<usize>()?));
+                    }
+                    _ => {}
+                }
+            }
             if let Some(rest_card) = rest.strip_prefix("the stack has ") {
                 return Ok(ScenarioCmd::ExpectStackHas {
                     name: rest_card.trim().trim_matches('"').to_string(),
@@ -1484,6 +1737,25 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                     seat,
                     name,
                     tapped: true,
+                });
+            }
+            if let Some(item) = rest.strip_suffix(" is not attached") {
+                return Ok(ScenarioCmd::ExpectNotAttached(
+                    item.trim_matches('"').to_string(),
+                ));
+            }
+            if let Some((item, seat)) = rest.split_once(" is attached to seat ")
+                && let Ok(seat) = seat.trim().parse::<usize>()
+            {
+                return Ok(ScenarioCmd::ExpectAttachedToPlayer {
+                    item: item.trim_matches('"').to_string(),
+                    seat,
+                });
+            }
+            if let Some(caps) = RE_ATTACHED_TO.captures(rest) {
+                return Ok(ScenarioCmd::ExpectAttachedTo {
+                    item: caps[1].trim_matches('"').to_string(),
+                    host: caps[3].trim_matches('"').to_string(),
                 });
             }
             if let Some(caps) = RE_UNTAPPED_CARD.captures(rest) {

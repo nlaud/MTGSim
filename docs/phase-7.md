@@ -125,6 +125,8 @@ A style for a new component goes in `table.css` under its own comment heading.
 Certain rules and variants are out of scope for Phase 7.
 Rules 311-315 (planes, phenomena, vanguards, schemes, conspiracies) are marked `out-of-scope` with reason `casual-variant`.
 Rule 407 (ante) is marked `out-of-scope` with reason `no-legal-card`.
+Rules 701.31-701.33 (planar and scheme actions) and 701.34b (Two-Headed Giant) are marked `out-of-scope` with reason `casual-variant`.
+Rule 701.45 (assemble) is marked `out-of-scope` with reason `no-legal-card`: no format-legal card assembles a Contraption.
 Rule 730 (subgames) is marked `out-of-scope` with reason `no-legal-card`.
 Rules 803-805 and 807-811 (multiplayer variants) are marked `out-of-scope` with reason `casual-variant`.
 Rules 901, 902, 904, and 905 are marked `out-of-scope` with reason `casual-variant`.

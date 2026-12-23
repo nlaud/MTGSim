@@ -1,14 +1,17 @@
+import type { Cmp } from '../../generated/Cmp';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Filter } from '../../generated/Filter';
 import type { GroupId } from '../../generated/GroupId';
 import type { TargetChoice } from '../../generated/TargetChoice';
 import type { TargetFilter } from '../../generated/TargetFilter';
 import type { TargetSpec } from '../../generated/TargetSpec';
+import { formatValue } from './abilitySummary';
+import { KEYWORD_NAMES } from './keywordNames';
 
 const seatLabel = (seat: number, names: readonly string[]) =>
   names[seat] ?? `Seat ${(seat + 1).toString()}`;
 
-const withArticle = (text: string) => (/^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`);
+export const withArticle = (text: string) => (/^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`);
 
 const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
 
@@ -20,15 +23,24 @@ interface FilterParts {
 
 type WordFilter = Extract<Filter, string>;
 
+type PropertyComparison = Extract<Filter, { propertyCompare: unknown }>['propertyCompare'];
+
 const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   selfRef: ['suffixes', 'this permanent'],
   attachedToSelf: ['suffixes', 'attached to this'],
   tapped: ['adjectives', 'tapped'],
+  blocking: ['adjectives', 'blocking'],
+  bandedWithSource: ['suffixes', 'banded with this creature'],
+  pairedWithSource: ['suffixes', 'paired with this creature'],
+  convokedSource: ['suffixes', 'that convoked this spell'],
   attacking: ['adjectives', 'attacking'],
   chosenColor: ['suffixes', 'of the chosen color'],
   chosenName: ['suffixes', 'with the chosen name'],
   chosenType: ['suffixes', 'of the chosen type'],
   createdWithSource: ['suffixes', 'created with this'],
+  unblocked: ['adjectives', 'unblocked'],
+  hauntedBySource: ['suffixes', 'this card haunts'],
+  assimilatedWithSource: ['suffixes', 'assimilated with this'],
   dealtDamageThisTurn: ['suffixes', 'that was dealt damage this turn'],
   activatedThisTurn: ['suffixes', 'whose activated ability was activated this turn'],
   triggeredAbility: ['adjectives', 'triggered'],
@@ -38,6 +50,7 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   historic: ['adjectives', 'historic'],
   worthy: ['adjectives', 'worthy'],
   faceDown: ['adjectives', 'face-down'],
+  transformed: ['adjectives', 'transformed'],
   token: ['nouns', 'token'],
   commander: ['nouns', 'commander'],
   hasAdventure: ['suffixes', 'with an Adventure'],
@@ -45,7 +58,37 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   hasPrepareSpell: ['suffixes', 'with a prepare spell'],
   sameNameAsSelf: ['suffixes', 'with the same name as this'],
   differentNameThanSelf: ['suffixes', 'with a different name than this'],
+  ringBearer: ['adjectives', 'Ring-bearer'],
+  suspected: ['adjectives', 'suspected'],
+  harnessed: ['adjectives', 'harnessed'],
+  kicked: ['adjectives', 'kicked'],
 };
+
+const PROPERTY_WORDS: Partial<Record<string, string>> = {
+  power: 'power',
+  toughness: 'toughness',
+  manaValue: 'mana value',
+  basePower: 'base power',
+  baseToughness: 'base toughness',
+};
+
+const COMPARISON_WORDS: Record<Cmp, string> = {
+  equal: '',
+  lessOrEqual: ' or less',
+  greaterOrEqual: ' or greater',
+  less: 'less than ',
+  greater: 'greater than ',
+};
+
+function describeComparison({ prop, cmp, value }: PropertyComparison): string {
+  const property = typeof prop === 'string' ? PROPERTY_WORDS[prop] : undefined;
+  if (property === undefined) return 'with a matching value';
+  const amount = formatValue(value);
+  const words = COMPARISON_WORDS[cmp];
+  return cmp === 'less' || cmp === 'greater'
+    ? `with ${property} ${words}${amount}`
+    : `with ${property} ${amount}${words}`;
+}
 
 function collect(filter: Filter, names: readonly string[], parts: FilterParts): void {
   if (typeof filter === 'string') {
@@ -66,15 +109,27 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
   } else if ('controlledByPlayer' in filter) {
     parts.suffixes.push(`controlled by ${seatLabel(filter.controlledByPlayer, names)}`);
   } else if ('controlledBy' in filter) {
-    parts.suffixes.push('that player controls');
+    parts.suffixes.push(
+      filter.controlledBy === 'enchanted' ? 'enchanted player controls' : 'that player controls',
+    );
   } else if ('and' in filter) {
     for (const part of filter.and) collect(part, names, parts);
   } else if ('or' in filter) {
-    parts.nouns.push(filter.or.map((f) => describeFilter(f, names)).join(' or '));
+    const colors = filter.or.flatMap((f) =>
+      typeof f === 'object' && 'color' in f ? [f.color] : [],
+    );
+    if (colors.length === filter.or.length) parts.adjectives.push(colors.join(' or '));
+    else parts.nouns.push(filter.or.map((f) => describeFilter(f, names)).join(' or '));
+  } else if ('not' in filter && typeof filter.not !== 'string' && 'controller' in filter.not) {
+    parts.suffixes.push(
+      filter.not.controller === 'you' ? "you don't control" : "an opponent doesn't control",
+    );
   } else if ('not' in filter) {
     parts.adjectives.push(`non-${describeFilter(filter.not, names)}`);
   } else if ('propertyCompare' in filter) {
-    parts.suffixes.push('with a matching value');
+    parts.suffixes.push(describeComparison(filter.propertyCompare));
+  } else if ('hasKeyword' in filter) {
+    parts.suffixes.push(`with ${KEYWORD_NAMES[filter.hasKeyword].toLowerCase()}`);
   } else if ('subtypeBatch' in filter) {
     parts.nouns.push(filter.subtypeBatch);
   } else if ('ownedByPlayer' in filter) {

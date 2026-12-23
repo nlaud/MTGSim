@@ -1,0 +1,93 @@
+rule 702.39a
+rule 702.39b
+title Provoke untaps a creature and makes it block
+
+card "Test Taunter" {2}{G} Creature - Beast 3/3: Provoke
+card "Test Loud Taunter" {2}{G} Creature - Beast 3/3: Provoke\nProvoke
+card "Test Goat" {W} Creature - Goat 0/4
+card "Test Bird" {W} Creature - Bird 1/1: Flying
+card "Test Herald" {2}{G} Creature - Beast 3/3: {0}: Target creature blocks ~ this turn if able.
+card "Test Bully" {W} Creature - Ogre 3/3
+
+test "the tapped creature untaps and has to block the attacker"
+    given seat 1 battlefield: Test Taunter x1, Test Bully x1
+    and seat 2 battlefield: Test Goat tapped x1, Test Bird x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Taunter against seat 2 and Test Bully against seat 2
+    then seat 1 is asked to choose targets
+    and the legal targets for target 1 are seat 2 "Test Goat", seat 2 "Test Bird"
+    when seat 1 targets seat 2 "Test Goat"
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is asked to declare blockers
+    and seat 2 is refused declaring no blockers
+    and seat 2 is refused blocking Test Bully with Test Goat
+    when seat 2 blocks Test Taunter with Test Goat
+    and all pass
+    then seat 2 life is 17
+
+test "the attacker can leave the creature alone"
+    given seat 1 battlefield: Test Taunter x1
+    and seat 2 battlefield: Test Goat tapped x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Taunter against seat 2
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Goat"
+    and all pass
+    and seat 1 declines the optional effect
+    then Test Goat is tapped
+
+test "two instances of provoke call two creatures"
+    given seat 1 battlefield: Test Loud Taunter x1
+    and seat 2 battlefield: Test Goat x1, Test Bird x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Loud Taunter against seat 2
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Goat"
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Bird"
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is asked to declare blockers
+    and seat 2 is refused blocking Test Loud Taunter with Test Goat
+
+test "an effect that names no attacker of this combat asks for nothing"
+    given seat 1 battlefield: Test Herald x2, Test Bully x1
+    and seat 2 battlefield: Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Herald targeting seat 2 "Test Goat"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bully against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 17
+
+test "of a pile of attackers only the one that called has to be blocked, and one creature answers one of two calls"
+    given seat 1 battlefield: Test Taunter x2
+    and seat 2 battlefield: Test Goat x1, Test Bird x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Taunter x2 against seat 2
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Goat"
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Goat"
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 is asked to declare blockers
+    and seat 2 is refused declaring no blockers
+    when seat 2 blocks Test Taunter with Test Goat
+    and all pass
+    then seat 2 life is 17

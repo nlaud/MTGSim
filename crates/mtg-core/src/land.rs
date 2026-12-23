@@ -88,10 +88,13 @@ impl Game {
     ) -> Result<(), DecisionError> {
         let new_split_id = self.gen_group_id();
         let from_graveyard = self.players[seat].graveyard.find(group_id).is_some();
+        let from_exile = self.exile.find(group_id).is_some();
         let split_group = if from_graveyard {
             self.players[seat]
                 .graveyard
                 .split_off(group_id, &Qty::ONE, new_split_id)
+        } else if from_exile {
+            self.exile.split_off(group_id, &Qty::ONE, new_split_id)
         } else {
             self.players[seat]
                 .hand
@@ -100,6 +103,8 @@ impl Game {
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let from_zone = if from_graveyard {
             ZoneId::Graveyard(seat)
+        } else if from_exile {
+            ZoneId::Exile
         } else {
             ZoneId::Hand(seat)
         };
@@ -117,6 +122,10 @@ impl Game {
             .record(group_id, split_group.state.clone(), from_zone);
 
         let mut battlefield_state = split_group.state;
+        if from_exile {
+            battlefield_state.become_new_object();
+            battlefield_state.controller = crate::object::PlayerId(seat);
+        }
         battlefield_state.current_face = face_index;
 
         let enters_as_creature = self

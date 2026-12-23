@@ -35,6 +35,7 @@ function obj(id: number, name: string, qty = '1', token = false): Group {
 
 interface Zones {
   battlefield?: Group[];
+  phasedOut?: Group[];
   stack?: Group[];
   hand?: Group[];
   library?: Group[];
@@ -44,6 +45,7 @@ interface Zones {
 const view = (z: Zones) =>
   ({
     battlefield: z.battlefield ?? [],
+    phasedOut: z.phasedOut ?? [],
     stack: z.stack ?? [],
     exile: [],
     command: [],
@@ -53,6 +55,12 @@ const view = (z: Zones) =>
   }) as unknown as FullView;
 
 describe('findZoneMoves', () => {
+  it('does not move a permanent that phases out', () => {
+    const before = view({ battlefield: [obj(1, 'bear')] });
+    const after = view({ phasedOut: [obj(1, 'bear')] });
+    expect(findZoneMoves(before, after)).toEqual([]);
+  });
+
   it('flies a creature spell from the stack to the battlefield when it resolves', () => {
     const before = view({ stack: [obj(5, 'bear')] });
     const after = view({ battlefield: [obj(9, 'bear')] });

@@ -1,7 +1,10 @@
+use crate::continuous::{ContinuousEffectRecord, EffectId};
 use crate::game::Game;
 use crate::resolution::ResolutionContext;
 use crate::turn::{Phase, Step};
+use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::effect::Effect;
+use std::collections::HashSet;
 
 impl Game {
     pub fn deciding_seat(&self, seat: usize) -> usize {
@@ -17,6 +20,43 @@ impl Game {
             .as_ref()
             .and_then(|r| r.seat())
             .map(|s| self.deciding_seat(s))
+    }
+
+    pub(crate) fn end_effects_of_lost_sources(&mut self) {
+        let ended: Vec<ContinuousEffectRecord> = self
+            .continuous_effects
+            .iter()
+            .filter(|e| {
+                e.lasts_while_controlled()
+                    && self
+                        .battlefield
+                        .find(e.source)
+                        .is_none_or(|g| self.effective_controller(g) != e.controller)
+            })
+            .cloned()
+            .collect();
+        self.end_effects(&ended);
+    }
+
+    pub(crate) fn end_effects(&mut self, ended: &[ContinuousEffectRecord]) {
+        if ended.is_empty() {
+            return;
+        }
+        let ids: HashSet<EffectId> = ended.iter().map(|e| e.id).collect();
+        let control: HashSet<EffectId> = ended
+            .iter()
+            .filter(|e| matches!(e.modification, ContinuousModification::ChangeController(_)))
+            .map(|e| e.id)
+            .collect();
+        self.continuous_effects.retain(|e| !ids.contains(&e.id));
+        for group in self.permanents_even_phased_out() {
+            let effects = &mut group.state.applied_effects;
+            if effects.iter().any(|id| control.contains(id)) {
+                group.state.summoning_sick = true;
+            }
+            effects.retain(|id| !ids.contains(id));
+        }
+        self.bump_characteristics_generation();
     }
 
     pub(crate) fn action_control_player(
@@ -74,6 +114,8 @@ impl Game {
         self.pending_die_roll = None;
         for g in &mut self.battlefield.groups {
             g.state.attacking = None;
+            g.state.unblocked = false;
+            g.state.band = None;
             g.state.blocking = None;
         }
         self.attacks.clear();

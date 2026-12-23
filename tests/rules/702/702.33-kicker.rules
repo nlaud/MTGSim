@@ -1,0 +1,142 @@
+rule 702.33b
+rule 702.33c
+rule 702.33d
+rule 702.33e
+rule 702.33f
+rule 702.33g
+title Kicker costs are optional, add up, and decide the targets and the effects of the spell
+
+card "Test Mountain" Basic Land - Mountain
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ox" {0} Creature - Ox 5/5
+card "Test Ember" {R} Instant: Kicker {1}\nTest Ember deals 1 damage to any target. If this spell was kicked, destroy another target nonartifact land.
+card "Test Snip" {R} Instant: Kicker {2}\nDestroy target nonartifact creature with power 2 or less. If this spell was kicked, instead destroy target creature.
+card "Test Swap" {R} Instant: Kicker {1}\nDestroy target artifact. If this spell was kicked, instead destroy target creature.
+card "Test Envoy" {R} Creature - Bear 1/1: Kicker {1} and/or {2}\nWhen Test Envoy enters, if it was kicked with its {1} kicker, you gain 1 life.\nWhen Test Envoy enters, if it was kicked with its {2} kicker, you gain 10 life.
+card "Test Twice" {R} Creature - Bear 1/1: Kicker {1} and/or {2}\nWhen Test Twice enters, if it was kicked twice, you gain 5 life.
+card "Test Hydra" {R} Creature - Hydra 1/1: Multikicker {1}\nTest Hydra enters with a +1/+1 counter on it for each time it was kicked.
+card "Test Shower" {R} Sorcery: Multikicker {1}\nYou gain 2 life for each time Test Shower was kicked.
+card "Test Feast" {R} Sorcery: Kicker—Sacrifice a creature.\nYou gain 1 life. If this spell was kicked, you gain 5 life.
+card "Test Watcher" {0} Creature - Bear 1/1: Whenever you cast a kicked spell, you gain 100 life.
+card "Test Echo" {0} Instant: Copy target spell.
+
+test "a spell with two kicker costs can be kicked with either one or both"
+    given seat 1 battlefield: Test Mountain x9
+    and seat 1 hand: Test Envoy x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Envoy (Paying 1, 0)
+    and all pass
+    then seat 1 life is 21
+    when seat 1 casts Test Envoy (Paying 0, 1)
+    and all pass
+    then seat 1 life is 31
+
+test "both kicker costs together make the spell kicked twice"
+    given seat 1 battlefield: Test Mountain x8
+    and seat 1 hand: Test Twice x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twice (Paying 1, 1)
+    and all pass
+    then seat 1 life is 25
+    when seat 1 casts Test Twice (Paying 1, 0)
+    and all pass
+    then seat 1 life is 25
+    and the stack is empty
+
+test "multikicker is paid any number of times and the permanent counts them"
+    given seat 1 battlefield: Test Mountain x6
+    and seat 1 hand: Test Hydra x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hydra (Paying 3)
+    and all pass
+    then seat 1 "Test Hydra" is 4/4
+
+test "a permanent that was not kicked enters with no counter"
+    given seat 1 battlefield: Test Mountain x6
+    and seat 1 hand: Test Hydra x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hydra
+    and all pass
+    then seat 1 "Test Hydra" is 1/1
+
+test "multikicker cannot be paid more often than the mana allows"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Shower x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Shower (Paying 3)
+    when seat 1 casts Test Shower (Paying 2)
+    and all pass
+    then seat 1 life is 24
+
+test "the target of the kicked part is chosen only for a kicked spell"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 hand: Test Ember x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ember targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and seat 2 battlefield has Test Mountain x1
+    when seat 1 casts Test Ember (Kicked) targeting seat 2 and seat 2 "Test Mountain"
+    and all pass
+    then seat 2 life is 18
+    and seat 2 graveyard has Test Mountain x1
+
+test "a kicked spell chooses the target of its other text"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 2 battlefield: Test Ox x1
+    and seat 1 hand: Test Snip x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Snip (Paying 0)
+    when seat 1 casts Test Snip (Kicked) targeting seat 2 "Test Ox"
+    and all pass
+    then seat 2 graveyard has Test Ox x1
+
+test "without the mana to kick, a spell with no plain target cannot be cast"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 2 battlefield: Test Ox x1
+    and seat 1 hand: Test Snip x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Snip
+
+test "a kicker cost can be a sacrifice"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x2
+    and seat 1 hand: Test Feast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Feast (Kicked) sacrificing "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 life is 26
+
+test "a kicker cost that cannot be paid is not offered"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Feast x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Feast (Kicked)
+    when seat 1 casts Test Feast
+    and all pass
+    then seat 1 life is 21
+
+test "a kicked spell is seen as it is cast, and a copy of it is kicked too"
+    given seat 1 battlefield: Test Mountain x5, Test Watcher x1
+    and seat 1 hand: Test Shower x2, Test Echo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shower (Paying 2)
+    and seat 1 casts Test Echo targeting seat 1 "Test Shower"
+    and all pass
+    then seat 1 life is 128
+    when seat 1 casts Test Shower
+    and all pass
+    then seat 1 life is 128
+
+test "a player who must kick the spell to have a target is only given that choice"
+    given seat 1 hand: Test Swap x1
+    and seat 1 battlefield: Test Mountain x2
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap
+    and a bot answers
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Bear

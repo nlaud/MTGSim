@@ -1,0 +1,31 @@
+rule 702.31b
+rule 702.31c
+title Horsemanship is blocked only by horsemanship, and blocks anything
+
+card "Test Rider" {1}{W} Creature - Human 2/2: Horsemanship
+card "Test Double Rider" {1}{W} Creature - Human 2/2: Horsemanship\nHorsemanship
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a creature without horsemanship cannot block a rider"
+    given seat 1 battlefield: Test Double Rider x1
+    and seat 2 battlefield: Test Bear x1, Test Rider x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Double Rider against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot block with Test Bear
+    and seat 2 is refused blocking Test Double Rider with Test Bear
+    when seat 2 blocks Test Double Rider with Test Rider
+    and all pass
+    then seat 2 graveyard has Test Rider x1
+
+test "a rider blocks a creature without horsemanship"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Rider x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bear with Test Rider
+    and all pass
+    then seat 2 life is 20

@@ -1,0 +1,36 @@
+rule 701.47c
+title "The amassed Army" is the creature chosen for the amass
+
+card "Test March" {0} Sorcery: Amass Orcs 2, then target player mills X cards, where X is the amassed Army's power.
+card "Test Halt" {0} Sorcery: Amass Orcs 1, then tap the Army you amassed.
+card "Test Army" {0} Creature - Zombie Army 1/1
+card "Test OtherArmy" {0} Creature - Skeleton Army 3/3
+card "Test Junk" {0} Creature - Rat 1/4
+
+test "the power of the Army that was chosen counts, not of another Army"
+    given seat 1 battlefield: Test Army x1, Test OtherArmy x1
+    and seat 1 hand: Test March x1
+    and seat 2 library: Test Junk x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test March targeting seat 2
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test OtherArmy"
+    then seat 2 graveyard has Test Junk x5
+
+test "a new Army token is the amassed Army"
+    given seat 1 hand: Test March x1
+    and seat 2 library: Test Junk x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test March targeting seat 2
+    and all pass
+    then seat 2 graveyard has Test Junk x2
+
+test "an effect on the amassed Army leaves the other Army alone"
+    given seat 1 battlefield: Test Army x1, Test OtherArmy x1
+    and seat 1 hand: Test Halt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Halt
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Army"
+    then Test Army is tapped
+    and Test OtherArmy is untapped

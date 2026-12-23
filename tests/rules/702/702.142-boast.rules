@@ -1,0 +1,62 @@
+rule 702.142a
+rule 702.142b
+title Boast is an ability of a creature that attacked this turn
+
+card "Test Viking" {0} Creature - Human 2/2: Boast - {0}: You gain 3 life.
+card "Test Skald" {0} Creature - Human 1/1: Whenever you activate a boast ability, you gain 10 life.
+card "Test Healer" {0} Creature - Human 1/1: {0}: You gain 1 life.
+card "Test Blink" {0} Instant: Exile target creature you control, then return it to the battlefield under your control.
+
+test "only after an attack and once each turn"
+    given seat 1 battlefield: Test Viking x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Viking
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Viking against seat 2
+    and seat 1 activates Test Viking
+    then seat 1 cannot activate Test Viking
+    when all pass
+    then seat 1 life is 23
+
+test "it works later in the same turn and not in the next turn"
+    given seat 1 battlefield: Test Viking x1
+    and seat 1 library: Test Viking x9
+    and seat 2 library: Test Viking x9
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Viking against seat 2
+    and the game reaches turn 1 main2
+    then seat 1 can activate Test Viking
+    when the game reaches turn 2 main1
+    and seat 2 passes priority
+    then seat 1 cannot activate Test Viking
+
+test "each creature of a pile that attacked boasts once"
+    given seat 1 battlefield: Test Viking x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Viking x2 against seat 2
+    and seat 1 activates Test Viking x2
+    then seat 1 cannot activate Test Viking
+    when all pass
+    and all pass
+    then seat 1 life is 26
+
+test "a creature that left and came back did not attack"
+    given seat 1 battlefield: Test Viking x1
+    and seat 1 hand: Test Blink x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Viking against seat 2
+    and seat 1 casts Test Blink targeting seat 1 "Test Viking"
+    and all pass
+    then seat 1 battlefield has Test Viking x1
+    and seat 1 cannot activate Test Viking
+
+test "an ability can wait for a boast"
+    given seat 1 battlefield: Test Viking x1, Test Skald x1, Test Healer x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Viking against seat 2
+    and seat 1 activates Test Healer
+    and all pass
+    then seat 1 life is 21
+    when seat 1 activates Test Viking
+    and all pass
+    then seat 1 life is 34

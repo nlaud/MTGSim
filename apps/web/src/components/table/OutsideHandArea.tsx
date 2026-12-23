@@ -137,6 +137,7 @@ export function OutsideHandArea({
         onActivateAbility?.(groupId, action.run.abilityIndex);
         break;
       case 'special':
+      case 'convoke':
         return;
     }
     restSince.current = timeStamp;
@@ -151,6 +152,8 @@ export function OutsideHandArea({
     } else if (actions.length > 1) {
       onLeaveCard?.();
       setMenuId(card.group.id);
+    } else if (card.suspended) {
+      onNotice?.('Its owner casts it when the last time counter is removed');
     } else {
       onNotice?.(priority ? castBlockText(blocked.get(card.group.id) ?? null) : NO_PRIORITY_TEXT);
     }
@@ -184,6 +187,7 @@ export function OutsideHandArea({
     const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
 
     const hints = {
+      convoke: '',
       cast: ' (click to cast spell)',
       play: ' (click to play land)',
       companion: ' (click to pay 3 and put it into your hand)',
@@ -195,6 +199,11 @@ export function OutsideHandArea({
       actions.length > 1 ? ' (click to choose an action)' : first ? hints[first.run.kind] : '';
     const taxText = tax > 0 ? `, costs ${tax.toString()} more with commander tax` : '';
     const qty = formatQty(group.qty);
+    const timeCounters = card.suspended ? formatQty(group.state.counters.time ?? '0') : null;
+    const timeText =
+      timeCounters === null
+        ? ''
+        : `, suspended with ${timeCounters} time ${timeCounters === '1' ? 'counter' : 'counters'}`;
     return (
       <div
         key={key}
@@ -213,7 +222,7 @@ export function OutsideHandArea({
         data-zone={zone}
         role="button"
         tabIndex={0}
-        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, in ${ZONE_NAME[zone]}${taxText}${hint}`}
+        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, in ${ZONE_NAME[zone]}${timeText}${taxText}${hint}`}
         onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
           if (zoomSrcs.length > 0 && !draggingKey) {
             onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
@@ -243,7 +252,9 @@ export function OutsideHandArea({
             <div className="hand-card-fallback">{info.name}</div>
           )}
           {qty !== '1' && <span className="count">x{qty}</span>}
-          <span className="zone-tag">{ZONE_NAME[zone]}</span>
+          <span className="zone-tag">
+            {timeCounters === null ? ZONE_NAME[zone] : `Suspended: ${timeCounters}`}
+          </span>
           {tax > 0 && (
             <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
               +{tax}

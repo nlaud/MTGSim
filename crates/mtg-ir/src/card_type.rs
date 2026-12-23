@@ -63,6 +63,7 @@ pub fn basic_land_mana_ability(subtype: &str) -> Option<crate::Ability> {
         }],
         is_mana_ability: true,
         restrictions: Vec::new(),
+        keyword: None,
     })
 }
 const ARTIFACT_TYPES: &[&str] = &[

@@ -1,0 +1,37 @@
+rule 701.37c
+title Other abilities of the permanent refer to the X of the monstrosity ability
+
+card "Test Hydra" {0} Creature - Hydra 1/1: {X}{R}: Monstrosity X.\nWhen ~ becomes monstrous, you gain X life.\nAs long as ~ is monstrous, it gets +3/+0.
+card "Test Brute" {0} Creature - Giant 2/3: {0}: Monstrosity 1.\nAs long as ~ is monstrous, it gets +3/+0.
+card "Test Mountain" Land - Mountain
+
+test "the becomes monstrous ability uses the X that was paid"
+    given seat 1 battlefield: Test Hydra x1, Test Mountain x4
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hydra ability 0
+    and seat 1 chooses X 3
+    and seat 1 pays automatically
+    and all pass
+    then Test Hydra has 3 +1/+1 counters
+    and seat 1 life is 23
+
+test "X stays 0 when nothing is paid for it and the permanent still becomes monstrous"
+    given seat 1 battlefield: Test Hydra x1, Test Mountain x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hydra ability 0
+    and seat 1 chooses X 0
+    and seat 1 pays automatically
+    and all pass
+    then Test Hydra has 0 +1/+1 counters
+    and seat 1 life is 20
+    and Test Hydra is 4/1
+
+test "an ability that lasts while the permanent is monstrous starts with monstrosity"
+    given seat 1 battlefield: Test Brute x1
+    given turn 1 main1, seat 1
+    then Test Brute is 2/3
+    when seat 1 activates Test Brute ability 0
+    and all pass
+    then Test Brute is 6/4

@@ -1,0 +1,70 @@
+rule 702.73a
+rule 604.3
+title An object with changeling is every creature type in every zone
+
+card "Test Mimic" {0} Creature - Shapeshifter 2/2: Changeling
+card "Test Trick" {0} Kindred Instant - Shapeshifter: Changeling\nYou gain 1 life.
+card "Test Elf" {0} Creature - Elf 1/1
+card "Test Corpse" {0} Creature - Zombie 1/1
+card "Test Goblin King" {0} Creature - Goblin 1/1: Other Goblin creatures get +2/+2.
+card "Test Elf Friend" {0} Creature - Human 1/1: Whenever you cast an Elf spell, you gain 4 life.
+card "Test Raise Zombie" {0} Sorcery: Return target Zombie card from your graveyard to your hand.
+card "Test Seek Goblin" {0} Sorcery: Search your library for a Goblin card, reveal it, put it into your hand, then shuffle.
+card "Test Blank" {0} Enchantment: All creatures lose all abilities.
+card "Test Spawn" {0} Sorcery: Create a 2/1 colorless Shapeshifter creature token with changeling.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of any creature you control, except it has changeling.
+
+test "it has every type on the battlefield, also after it lost its abilities"
+    given seat 1 battlefield: Test Goblin King x1, Test Mimic x1, Test Bear x1
+    and seat 1 hand: Test Blank x1
+    given turn 1 main1, seat 1
+    then Test Mimic is 4/4
+    and Test Bear is 2/2
+    when seat 1 casts Test Blank
+    and all pass
+    then Test Mimic is 2/2
+
+test "it has every type on the stack, also as a spell that is no creature"
+    given seat 1 battlefield: Test Elf Friend x1
+    and seat 1 hand: Test Mimic x1, Test Trick x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mimic
+    and all pass
+    and all pass
+    then seat 1 life is 24
+    when seat 1 casts Test Trick
+    and all pass
+    and all pass
+    then seat 1 life is 29
+    when seat 1 casts Test Bear
+    and all pass
+    then seat 1 life is 29
+
+test "it has every type in the graveyard and in the library"
+    given seat 1 graveyard: Test Mimic x1, Test Bear x1
+    and seat 1 library: Test Mimic x1, Test Bear x1
+    and seat 1 hand: Test Raise Zombie x1, Test Seek Goblin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise Zombie
+    then seat 1 is refused targeting seat 1 "Test Bear"
+    when seat 1 targets seat 1 "Test Mimic"
+    and all pass
+    then seat 1 hand has Test Mimic x1, Test Seek Goblin x1
+    when seat 1 casts Test Seek Goblin
+    and all pass
+    then seat 1 is refused choosing library cards Test Bear
+    when seat 1 chooses library cards Test Mimic
+    then seat 1 hand has Test Mimic x2
+
+test "tokens and copies with changeling have every type"
+    given seat 1 battlefield: Test Goblin King x1, Test Bear x1
+    and seat 1 hand: Test Spawn x1, Test Clone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spawn
+    and all pass
+    then Shapeshifter is 4/3
+    when seat 1 casts Test Clone
+    and all pass
+    and seat 1 copies seat 1 "Test Bear"
+    then seat 1 has 2 piles of Test Bear

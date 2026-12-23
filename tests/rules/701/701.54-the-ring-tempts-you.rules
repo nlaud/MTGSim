@@ -1,0 +1,234 @@
+rule 701.54a
+rule 701.54b
+rule 701.54c
+rule 701.54d
+rule 701.54e
+title The Ring tempts you creates The Ring emblem, designates a Ring-bearer, unlocks its four abilities, triggers even without creatures, and stops when control changes
+
+card "Test Tempt" {0} Instant: The Ring tempts you.
+card "Test Watch" {0} Enchantment: Whenever the Ring tempts you, you gain 3 life.
+card "Test Bear" {0} Creature - Bear 2/2: Haste
+card "Test Elf" {0} Creature - Elf 1/1
+card "Test Giant" {0} Creature - Giant 4/4
+card "Test Wall" {0} Creature - Wall 0/4
+card "Test Heir" {0} Creature - Halfling 1/1: As long as ~ is your Ring-bearer, it gets +3/+3.
+card "Test Clone" {0} Sorcery: Create a token that's a copy of target Halfling.
+card "Test Kill" {0} Instant: Destroy target creature.
+card "Test Steal" {0} Instant: Gain control of target creature.
+card "Test Spell" {0} Instant: You gain 1 life.
+
+test "the Ring tempts you creates The Ring emblem and triggers even with no creatures"
+    given seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Tempt x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then seat 1 life is 23
+
+test "choosing a Ring-bearer unlocks level 1 preventing blocks by greater power"
+    given seat 1 battlefield: Test Bear x1, Test Elf x1
+    and seat 1 hand: Test Tempt x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 3 declare blockers, seat 2
+    then seat 2 is refused blocking Test Bear with Test Giant
+
+test "losing control of a Ring-bearer removes its Ring-bearer designation"
+    given seat 1 battlefield: Test Bear x1, Test Giant x1
+    and seat 1 hand: Test Tempt x1
+    and seat 2 hand: Test Steal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 casts Test Steal targeting seat 1 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    when seat 2 attacks with Test Bear against seat 1
+    given turn 2 declare blockers, seat 1
+    when seat 1 blocks Test Bear with Test Giant
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+
+test "tempting 2, 3, and 4 times unlocks draw-discard, sacrifice blocker, and life loss"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Spell x4
+    and seat 1 hand: Test Tempt x4
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 graveyard has Test Spell x1
+    and seat 2 life is 15
+
+test "tempting 3 times sacrifices a creature that blocks the Ring-bearer at end of combat"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Spell x3
+    and seat 1 hand: Test Tempt x3
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 3 declare blockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall
+    and all pass
+    and all pass
+    then seat 2 graveyard has Test Wall x1
+
+test "an ability that asks whether a creature is your Ring-bearer follows the designation"
+    given seat 1 battlefield: Test Heir x1, Test Bear x1
+    and seat 1 hand: Test Tempt x2
+    given turn 1 main1, seat 1
+    then Test Heir is 1/1
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Heir"
+    then Test Heir is 4/4
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Bear"
+    then Test Heir is 1/1
+
+test "a creature that another player controls is not the Ring-bearer of its owner anymore"
+    given seat 1 battlefield: Test Heir x1
+    and seat 1 hand: Test Tempt x1
+    and seat 2 hand: Test Steal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then Test Heir is 4/4
+    when seat 1 passes priority
+    and seat 2 casts Test Steal targeting seat 1 "Test Heir"
+    and all pass
+    then seat 2 battlefield has Test Heir x1
+    and Test Heir is 1/1
+
+test "a copy of a Ring-bearer is not a Ring-bearer"
+    given seat 1 battlefield: Test Heir x1
+    and seat 1 hand: Test Tempt x1, Test Clone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Clone targeting seat 1 "Test Heir"
+    and all pass
+    then seat 1 battlefield has Test Heir x2
+    and seat 1 has 2 piles of Test Heir
+
+test "the Ring of one player does not name the Ring-bearer of another"
+    given seat 1 battlefield: Test Heir x1
+    and seat 2 battlefield: Test Heir x1
+    and seat 1 hand: Test Tempt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then seat 1 "Test Heir" is 4/4
+    and seat 2 "Test Heir" is 1/1
+
+test "one creature of a pile becomes the Ring-bearer"
+    given seat 1 battlefield: Test Heir x3
+    and seat 1 hand: Test Tempt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then seat 1 has 2 piles of Test Heir
+
+test "a player whom the Ring tempts triggers their abilities when a creature becomes the Ring-bearer"
+    given seat 1 battlefield: Test Watch x1, Test Bear x1
+    and seat 1 hand: Test Tempt x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then seat 1 life is 23
+
+test "a player who gets their old Ring-bearer back does not have a Ring-bearer"
+    given seat 1 battlefield: Test Heir x1
+    and seat 1 hand: Test Tempt x1, Test Steal x1
+    and seat 2 hand: Test Steal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    then Test Heir is 4/4
+    when seat 1 passes priority
+    and seat 2 casts Test Steal targeting seat 1 "Test Heir"
+    and all pass
+    then seat 2 battlefield has Test Heir x1
+    when seat 1 casts Test Steal targeting seat 2 "Test Heir"
+    and all pass
+    then seat 1 battlefield has Test Heir x1
+    and Test Heir is 1/1
+
+test "one temptation does not draw when the Ring-bearer attacks"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Spell x4
+    and seat 1 hand: Test Tempt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 graveyard has Test Spell x0
+
+test "two temptations do not make the blocker of the Ring-bearer a sacrifice"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Spell x3
+    and seat 1 hand: Test Tempt x2
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    given turn 1 declare blockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Spell x1
+    and seat 2 battlefield has Test Wall x1
+
+test "three temptations do not make players lose life for the damage of the Ring-bearer"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Spell x4
+    and seat 1 hand: Test Tempt x3
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    and seat 1 casts Test Tempt
+    and all pass
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 18

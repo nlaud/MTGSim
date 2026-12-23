@@ -56,6 +56,11 @@ describe('tileBadges', () => {
     ]);
   });
 
+  it('names the pair of a creature that is paired', () => {
+    const paired = permanent(1, 'x', { paired: { with: 2, seat: 0, number: 1 } });
+    expect(tileBadges(paired).map((b) => [b.kind, b.text])).toEqual([['pair', 'Pair 2']]);
+  });
+
   it('shows the defense of a battle and its protector', () => {
     const battle = permanent(1, 'b', { counters: { defense: '4' }, protector: 1 });
     expect(tileBadges(battle).map((b) => [b.kind, b.text])).toEqual([
@@ -139,5 +144,86 @@ describe('Case, station and preparation badges', () => {
   it('shows the lit numbers of an Attraction', () => {
     const badges = tileBadges(permanent(1, 'attr', { attractionLights: [2, 6] }));
     expect(badges).toEqual([{ kind: 'lights', text: 'Lights 2, 6', title: 'Lit numbers: 2, 6' }]);
+  });
+});
+
+describe('tileBadges for keyword actions', () => {
+  it('shows who goaded a creature', () => {
+    const goaded = makeGroupView(1, { state: makeObjectViewState({ goadedBy: [0, 2] }) });
+    const badge = tileBadges(goaded).find((b) => b.kind === 'goaded');
+    expect(badge?.text).toBe('Goaded');
+    expect(badge?.title).toContain('Goaded by Seat 1 and Seat 3');
+  });
+
+  it('counts the regeneration shields of a permanent', () => {
+    const one = makeGroupView(1, { state: makeObjectViewState({ regenerationShields: 1 }) });
+    const two = makeGroupView(2, { state: makeObjectViewState({ regenerationShields: 2 }) });
+    expect(tileBadges(one).find((b) => b.kind === 'regen')?.text).toBe('Regen');
+    expect(tileBadges(two).find((b) => b.kind === 'regen')?.text).toBe('Regen 2');
+    expect(tileBadges(makeGroupView(3)).some((b) => b.kind === 'regen')).toBe(false);
+  });
+
+  it('shows detained, monstrous, and exerted badges', () => {
+    const perm = makeGroupView(1, {
+      state: makeObjectViewState({ detained: true, monstrous: true, exertedBy: [1] }),
+    });
+    const kinds = tileBadges(perm).map((b) => b.kind);
+    expect(kinds).toContain('detained');
+    expect(kinds).toContain('monstrous');
+    expect(kinds).toContain('exerted');
+    expect(tileBadges(perm).find((b) => b.kind === 'exerted')?.title).toBe(
+      "This permanent does not untap during Seat 2's next untap step.",
+    );
+  });
+
+  it('shows the cost to turn a face-down permanent face up only to a player who knows it', () => {
+    const known = makeGroupView(1, {
+      state: makeObjectViewState({
+        faceDown: true,
+        turnUpCosts: [
+          [
+            {
+              mana: {
+                generic: 1,
+                white: 0,
+                blue: 0,
+                black: 0,
+                red: 0,
+                green: 1,
+                colorless: 0,
+                hybrid: [],
+                phyrexian: [],
+                snow: 0,
+                x: 0,
+              },
+            },
+          ],
+        ],
+      }),
+    });
+    const hidden = makeGroupView(2, { state: makeObjectViewState({ faceDown: true }) });
+    expect(tileBadges(known).find((b) => b.kind === 'turn-up')?.text).toBe('Turn up {1}{G}');
+    expect(tileBadges(hidden).some((b) => b.kind === 'turn-up')).toBe(false);
+  });
+
+  it('names a cost to turn up that is not mana', () => {
+    const known = makeGroupView(1, {
+      state: makeObjectViewState({
+        faceDown: true,
+        turnUpCosts: [[{ handCard: { filter: { hasSubtype: 'Spirit' }, action: 'discard' } }]],
+      }),
+    });
+    expect(tileBadges(known).find((b) => b.kind === 'turn-up')?.text).toBe(
+      'Turn up: discard a Spirit card',
+    );
+  });
+
+  it('counts the cards that haunt a permanent', () => {
+    const texts = [[4], [4, 5]].map((hauntedBy) =>
+      tileBadges(makeGroupView(1, { state: makeObjectViewState({ hauntedBy }) }))
+        .filter((b) => b.kind === 'haunted')
+        .map((b) => b.text),
+    );
+    expect(texts).toEqual([['Haunted'], ['Haunted x2']]);
   });
 });

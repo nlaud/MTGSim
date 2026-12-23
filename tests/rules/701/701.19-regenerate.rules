@@ -1,0 +1,130 @@
+rule 701.19a
+rule 701.19b
+rule 701.19c
+rule 701.8c
+rule 614.8
+title Regenerating replaces destruction by removing damage, tapping, and removing from combat
+
+card "Test Troll" {0} Creature - Troll 2/3: {0}: Regenerate this creature.
+card "Test Hydra" {0} Creature - Hydra 2/3: If this permanent would be destroyed, regenerate it.
+card "Test Smash" {0} Instant: Destroy target creature.
+card "Test Final Smash" {0} Instant: Destroy target creature. It can't be regenerated.
+card "Test NoRegen" {0} Instant: Target permanent can't be regenerated this turn.
+card "Test Spark" {0} Instant: ~ deals 3 damage to target creature.
+card "Test Thorn" {0} Creature - Beast 2/3: Whenever ~ is dealt damage, you gain 2 life.\n{0}: Regenerate this creature.
+card "Test Wall" {0} Creature - Wall 3/3
+card "Test Sentry" {0} Creature - Troll 2/3: Vigilance\n{0}: Regenerate this creature.
+
+test "a regeneration shield replaces a destroy effect by tapping the creature"
+    given seat 1 battlefield: Test Troll x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Troll ability 0
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Troll"
+    and all pass
+    then seat 1 battlefield has Test Troll x1
+    and Test Troll is tapped
+    and seat 1 graveyard is empty
+
+test "a regeneration shield is consumed once and a second destroy kills the creature"
+    given seat 1 battlefield: Test Troll x1
+    and seat 2 hand: Test Smash x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Troll ability 0
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Troll"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Troll"
+    and all pass
+    then seat 1 graveyard has Test Troll x1
+    and seat 1 battlefield is empty
+
+test "lethal combat damage is replaced by regeneration, which clears damage and taps"
+    given seat 1 battlefield: Test Sentry x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Sentry against seat 2
+    then Test Sentry is untapped
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Sentry with Test Wall
+    and seat 1 activates Test Sentry
+    and all pass
+    then seat 1 battlefield has Test Sentry x1
+    and Test Sentry is tapped
+    and Test Sentry has 0 damage
+
+test "a regenerated attacker is removed from combat"
+    given seat 1 battlefield: Test Troll x1
+    and seat 2 hand: Test Smash x1
+    and seat 2 life: 20
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Troll against seat 2
+    and seat 1 activates Test Troll
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Troll"
+    and seat 2 passes priority
+    and seat 1 passes priority
+    then seat 1 battlefield has Test Troll x1
+    and Test Troll is not attacking
+    when all pass
+    then seat 2 life is 20
+
+test "damage triggers still fire when a creature regenerates from lethal damage"
+    given seat 1 battlefield: Test Thorn x1
+    and seat 1 hand: Test Spark x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Thorn ability 1
+    and all pass
+    and seat 1 casts Test Spark targeting seat 1 "Test Thorn"
+    and all pass
+    then seat 1 battlefield has Test Thorn x1
+    and Test Thorn is tapped
+    and Test Thorn has 0 damage
+    and seat 1 life is 22
+
+test "a static regenerate ability replaces destruction every time"
+    given seat 1 battlefield: Test Hydra x1
+    and seat 2 hand: Test Smash x2
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Hydra"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Hydra"
+    and all pass
+    then seat 1 battlefield has Test Hydra x1
+    and Test Hydra is tapped
+
+test "cant be regenerated allows activating the shield but stops it from saving the creature"
+    given seat 1 battlefield: Test Troll x1
+    and seat 2 hand: Test NoRegen x1, Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test NoRegen targeting seat 1 "Test Troll"
+    and all pass
+    and seat 1 activates Test Troll ability 0
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 1 "Test Troll"
+    and all pass
+    then seat 1 graveyard has Test Troll x1
+    and seat 1 battlefield is empty
+
+test "a destroy spell saying it cant be regenerated ignores a regeneration shield"
+    given seat 1 battlefield: Test Troll x1
+    and seat 2 hand: Test Final Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Troll ability 0
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Final Smash targeting seat 1 "Test Troll"
+    and all pass
+    then seat 1 graveyard has Test Troll x1
+    and seat 1 battlefield is empty

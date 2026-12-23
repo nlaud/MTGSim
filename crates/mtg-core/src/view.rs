@@ -10,7 +10,7 @@ use crate::turn::{Phase, Step};
 use crate::zone::ZoneId;
 use mtg_ir::Ability;
 use mtg_ir::card_type::{CardType, SuperType};
-use mtg_ir::keyword::KeywordId;
+use mtg_ir::keyword::{KeywordAbility, KeywordId};
 use mtg_ir::mana::{Color, ManaColor};
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
@@ -41,9 +41,13 @@ pub struct ObjectViewState {
     pub applied_effects: Vec<EffectId>,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<crate::combat::AttackTarget>,
+    #[serde(default)]
+    pub band: Option<u32>,
     pub blocking: Option<GroupId>,
     #[serde(default)]
     pub attached_to: Option<GroupId>,
+    #[serde(default)]
+    pub attached_to_player: Option<usize>,
     #[serde(default)]
     pub protector: Option<usize>,
     #[serde(default)]
@@ -81,9 +85,13 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub chosen_modes: Vec<usize>,
     #[serde(default)]
-    pub kicker_paid: bool,
+    pub optional_costs_paid: Vec<crate::optional_costs::PaidCost>,
     #[serde(default)]
-    pub cast_with_flashback: bool,
+    pub spliced: Vec<String>,
+    #[serde(default)]
+    pub is_copy: bool,
+    #[serde(default)]
+    pub cast_for: Option<mtg_ir::KeywordId>,
     #[serde(default)]
     pub commander: Option<CommanderId>,
     /// For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
@@ -99,9 +107,8 @@ pub struct ObjectViewState {
     pub prepared: bool,
     /// For a face-down permanent its controller sees: what turning it face up costs
     /// (rules 708.5 and 708.7).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub turn_up_cost: Option<mtg_ir::mana::ManaCost>,
+    #[serde(default)]
+    pub turn_up_costs: Vec<Vec<mtg_ir::cost::Cost>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub end_aura_effect_cost: Option<mtg_ir::mana::ManaCost>,
@@ -128,6 +135,27 @@ pub struct ObjectViewState {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<u32>>")]
     pub attraction_lights: Vec<u32>,
+    #[serde(default)]
+    pub goaded_by: Vec<usize>,
+    #[serde(default)]
+    pub detained: bool,
+    #[serde(default)]
+    pub monstrous: bool,
+    #[serde(default)]
+    pub paired: Option<crate::object::Paired>,
+    #[serde(default)]
+    pub exerted_by: Vec<usize>,
+    #[serde(default)]
+    pub ring_bearer: bool,
+    #[serde(default)]
+    pub suspected: bool,
+    pub unearthed: bool,
+    #[serde(default)]
+    pub harnessed: bool,
+    #[serde(default)]
+    pub haunted_by: Vec<GroupId>,
+    #[serde(default)]
+    pub regeneration_shields: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -190,8 +218,10 @@ impl GroupView {
                 applied_effects: g.state.applied_effects.clone(),
                 targets: g.state.targets.clone(),
                 attacking: g.state.attacking,
+                band: g.state.band,
                 blocking: g.state.blocking,
                 attached_to: g.state.attached_to,
+                attached_to_player: g.state.attached_to_player,
                 protector: g.state.protector,
                 sector: g.state.sector,
                 stored_die_rolls: g.state.stored_die_rolls.clone(),
@@ -208,8 +238,15 @@ impl GroupView {
                 current_face: g.state.current_face,
                 x_value: g.state.x_value.clone(),
                 chosen_modes: g.state.chosen_modes.clone(),
-                kicker_paid: g.state.kicker_paid,
-                cast_with_flashback: g.state.cast_with_flashback,
+                optional_costs_paid: g.state.optional_costs_paid.clone(),
+                is_copy: g.state.is_copy,
+                spliced: g
+                    .state
+                    .spliced
+                    .iter()
+                    .map(|card| card.name.clone())
+                    .collect(),
+                cast_for: g.state.cast_for,
                 commander: g.state.commander_id(),
                 unlocked: g.state.room.unlocked_bits(),
                 class_level: chars
@@ -217,7 +254,7 @@ impl GroupView {
                     .map_or(0, |_| g.state.class_level.max(1)),
                 solved: g.state.solved,
                 prepared: g.state.prepared,
-                turn_up_cost: None,
+                turn_up_costs: Vec::new(),
                 end_aura_effect_cost: None,
                 chosen_text: None,
                 chosen_colors: Vec::new(),
@@ -239,6 +276,17 @@ impl GroupView {
                 } else {
                     g.state.attraction_lights.clone()
                 },
+                goaded_by: chars.map(|c| c.goaded_by.clone()).unwrap_or_default(),
+                detained: chars.is_some_and(|c| c.detained),
+                monstrous: g.state.monstrous,
+                paired: g.state.paired,
+                exerted_by: g.state.exerted_by.clone(),
+                ring_bearer: g.state.ring_bearer_for.is_some(),
+                suspected: g.state.suspected,
+                unearthed: g.state.unearthed,
+                harnessed: g.state.harnessed,
+                haunted_by: g.state.haunted_by.clone(),
+                regeneration_shields: g.state.regeneration_shields,
             },
         }
     }
@@ -254,6 +302,8 @@ impl Game {
             .filter(|g| {
                 (opening && p.revealed_opening_cards.contains(&g.id))
                     || p.revealed_draw_cards.contains(&g.id)
+                    || self.stays_revealed_for_forecast(p.seat, g)
+                    || self.stays_revealed_for_miracle(g.id)
             })
             .map(GroupView::from_group)
             .collect();
@@ -282,7 +332,13 @@ pub struct PlayerSeatView {
     #[serde(default)]
     pub castable_outside_hand: Vec<GroupId>,
     #[serde(default)]
+    pub suspended: Vec<GroupId>,
+    #[serde(default)]
     pub has_left: bool,
+    #[serde(default)]
+    pub casts_no_more_spells: bool,
+    #[serde(default)]
+    pub citys_blessing: bool,
     #[serde(default)]
     pub controlled_by: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -305,14 +361,22 @@ pub struct SeatView {
     pub step: Step,
     pub players: Vec<PlayerSeatView>,
     pub battlefield: Vec<GroupView>,
+    #[serde(default)]
+    pub phased_out: Vec<GroupView>,
     pub stack: Vec<GroupView>,
     #[serde(default)]
     pub stack_texts: Vec<StackText>,
+    #[serde(default)]
+    pub split_second: Vec<GroupId>,
     /// What the activated abilities of the permanents and of the cards in graveyards say. Only
     /// a view for a person has it: the server fills it in with [`Game::ability_texts`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ability_texts: Option<Vec<AbilityText>>,
+    /// The keywords each player has, by seat. Only a view for a person has it, as the texts above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_keywords: Option<Vec<Vec<KeywordAbility>>>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
     #[serde(default)]
@@ -338,6 +402,8 @@ pub struct SeatView {
     /// The most recent coin flips and die rolls, newest last, for the table to show.
     #[serde(default)]
     pub random_results: Vec<RandomResult>,
+    #[serde(default)]
+    pub revealed_cards: Vec<crate::revealed_view::RevealedCard>,
     #[serde(default)]
     pub monarch: Option<usize>,
     #[serde(default)]
@@ -387,7 +453,13 @@ pub struct PlayerFullView {
     #[serde(default)]
     pub castable_outside_hand: Vec<GroupId>,
     #[serde(default)]
+    pub suspended: Vec<GroupId>,
+    #[serde(default)]
     pub has_left: bool,
+    #[serde(default)]
+    pub casts_no_more_spells: bool,
+    #[serde(default)]
+    pub citys_blessing: bool,
     #[serde(default)]
     pub controlled_by: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -460,14 +532,22 @@ pub struct FullView {
     pub players: Vec<PlayerFullView>,
     pub battlefield: Vec<Group>,
     pub battlefield_characteristics: Vec<BattlefieldCharacteristics>,
+    #[serde(default)]
+    pub phased_out: Vec<GroupView>,
     pub stack: Vec<Group>,
     #[serde(default)]
     pub stack_texts: Vec<StackText>,
+    #[serde(default)]
+    pub split_second: Vec<GroupId>,
     /// What the activated abilities of the permanents and of the cards in graveyards say. Only
     /// a view for a person has it: the server fills it in with [`Game::ability_texts`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ability_texts: Option<Vec<AbilityText>>,
+    /// The keywords each player has, by seat. Only a view for a person has it, as the texts above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_keywords: Option<Vec<Vec<KeywordAbility>>>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
     #[serde(default)]
@@ -493,6 +573,8 @@ pub struct FullView {
     /// The most recent coin flips and die rolls, newest last, for the table to show.
     #[serde(default)]
     pub random_results: Vec<RandomResult>,
+    #[serde(default)]
+    pub revealed_cards: Vec<crate::revealed_view::RevealedCard>,
     #[serde(default)]
     pub monarch: Option<usize>,
     #[serde(default)]
@@ -570,7 +652,10 @@ impl Game {
                     })
                     .collect(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                suspended: self.suspended_cards_of(p.seat),
                 has_left: p.lost,
+                casts_no_more_spells: p.casts_no_more_spells,
+                citys_blessing: p.citys_blessing,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
                 counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
                 revealed_hand_cards: self.revealed_hand_cards(p),
@@ -604,6 +689,7 @@ impl Game {
                     view
                 })
                 .collect(),
+            phased_out: self.phased_out_views(Some(viewer_seat)),
             stack: self
                 .stack
                 .iter_top_to_bottom()
@@ -620,16 +706,20 @@ impl Game {
                 })
                 .collect(),
             stack_texts: self.stack_texts(),
+            split_second: self.split_second_spells(),
             ability_texts: None,
+            player_keywords: None,
             exile: self
                 .exile
                 .groups
                 .iter()
                 .map(|g| {
                     let mut view = GroupView::from_group(g);
-                    if g.state.face_down_viewer.is_some_and(|p| {
-                        p.0 == viewer_seat || self.deciding_seat(p.0) == viewer_seat
-                    }) {
+                    if g.state
+                        .face_down_viewers
+                        .iter()
+                        .any(|p| p.0 == viewer_seat || self.deciding_seat(p.0) == viewer_seat)
+                    {
                         view.state.kind = Some(g.state.kind.clone());
                     }
                     self.show_sticker_name(g, &mut view);
@@ -656,6 +746,7 @@ impl Game {
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
             random_results: self.random_results(),
+            revealed_cards: self.revealed_cards(),
             monarch: self.monarch,
             initiative: self.initiative,
             day_night: self.day_night,
@@ -694,8 +785,30 @@ impl Game {
             && (controller == viewer_seat || self.deciding_seat(controller) == viewer_seat)
         {
             view.state.kind = Some(g.state.kind.clone());
-            view.state.turn_up_cost = self.turn_up_cost(g.id).map(|cost| cost.mana);
+            view.state.turn_up_costs = self
+                .turn_up_costs(g.id)
+                .into_iter()
+                .map(|way| way.costs)
+                .collect();
         }
+    }
+
+    fn phased_out_views(&self, viewer: Option<usize>) -> Vec<GroupView> {
+        self.phased_out
+            .iter()
+            .map(|phased| {
+                let mut group = phased.group.clone();
+                group.state.controller = PlayerId(phased.seat);
+                let chars = self.compute_characteristics(&group);
+                let mut view = GroupView::from_group_with_characteristics(&group, Some(&chars));
+                view.state.art_source = self.copied_art(&group);
+                match viewer {
+                    Some(seat) => self.show_face_down_to_controller(&group, seat, &mut view),
+                    None => view.state.kind = Some(group.state.kind.clone()),
+                }
+                view
+            })
+            .collect()
     }
 
     pub fn full_view(&self) -> FullView {
@@ -710,7 +823,10 @@ impl Game {
                 library: p.library.clone_top_to_bottom(),
                 graveyard: p.graveyard.clone_top_to_bottom(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                suspended: self.suspended_cards_of(p.seat),
                 has_left: p.lost,
+                casts_no_more_spells: p.casts_no_more_spells,
+                citys_blessing: p.citys_blessing,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
                 counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
                 revealed_hand_cards: self.revealed_hand_cards(p),
@@ -762,9 +878,12 @@ impl Game {
                     }
                 })
                 .collect(),
+            phased_out: self.phased_out_views(None),
             stack: self.stack.clone_top_to_bottom(),
             stack_texts: self.stack_texts(),
+            split_second: self.split_second_spells(),
             ability_texts: None,
+            player_keywords: None,
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
             commanders: self.commander_views(),
@@ -776,6 +895,7 @@ impl Game {
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
             random_results: self.random_results(),
+            revealed_cards: self.revealed_cards(),
             monarch: self.monarch,
             initiative: self.initiative,
             day_night: self.day_night,
@@ -842,6 +962,8 @@ impl Game {
     pub fn group_name(&self, gid: GroupId) -> String {
         self.battlefield
             .find(gid)
+            .or_else(|| self.phased_out(gid).map(|p| &p.group))
+            .or_else(|| self.exile.find(gid))
             .or_else(|| self.command.find(gid))
             .or_else(|| self.outside_game.find(gid))
             .map(|g| self.public_object_name(&g.state))

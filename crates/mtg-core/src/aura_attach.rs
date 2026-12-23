@@ -1,14 +1,38 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::keywords::keyword_abilities;
 use crate::object::{Group, GroupId};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
+use mtg_ir::keyword::{KeywordId, KeywordQuality};
 
 impl Game {
     pub(crate) fn enchant_filter_of(&self, group: &Group) -> Option<Filter> {
         self.with_characteristics(group, |c| c.enchant.as_deref().cloned())
+    }
+
+    pub(crate) fn enchants_players(&self, group: &Group) -> bool {
+        self.with_characteristics(group, |c| {
+            keyword_abilities(&c.abilities, KeywordId::Enchant)
+                .next()
+                .is_some()
+        })
+    }
+
+    pub(crate) fn can_enchant_player(&self, aura: &Group, seat: usize) -> bool {
+        let controller = self.effective_controller(aura);
+        let allowed = self.with_characteristics(aura, |c| {
+            let mut enchants = keyword_abilities(&c.abilities, KeywordId::Enchant).peekable();
+            enchants.peek().is_some()
+                && c.enchant.is_none()
+                && enchants
+                    .all(|ka| ka.quality != Some(KeywordQuality::Opponents) || seat != controller)
+        });
+        allowed
+            && self.players.get(seat).is_some_and(|p| !p.lost)
+            && !self.player_protected_from(seat, aura.id)
     }
 
     pub(crate) fn set_attachment(&mut self, attachment: GroupId, qty: &Qty, to: Option<GroupId>) {
@@ -23,7 +47,11 @@ impl Game {
         else {
             return;
         };
-        if from == to {
+        if from == to
+            || to
+                .and_then(|to| self.battlefield.find(to))
+                .is_some_and(|host| self.permanent_protected_from(host, attachment))
+        {
             return;
         }
         let Some(attachment) = self.modify_battlefield_state(attachment, qty, |state| {
@@ -49,10 +77,11 @@ impl Game {
     }
 
     pub(crate) fn note_entering_aura(&mut self, gid: GroupId) {
-        let unattached_aura = self
-            .battlefield
-            .find(gid)
-            .is_some_and(|g| g.state.attached_to.is_none() && self.enchant_filter_of(g).is_some());
+        let unattached_aura = self.battlefield.find(gid).is_some_and(|g| {
+            g.state.attached_to.is_none()
+                && g.state.attached_to_player.is_none()
+                && (self.enchant_filter_of(g).is_some() || self.enchants_players(g))
+        });
         if unattached_aura && let Some(group) = self.battlefield.find_mut(gid) {
             group.state.awaiting_attachment = true;
         }
@@ -68,8 +97,37 @@ impl Game {
             .iter()
             .filter(|g| g.id != aura)
             .filter(|g| self.matches_filter_static(g, filter, controller))
+            .filter(|g| !self.permanent_protected_from(g, aura))
             .map(|g| g.id)
             .collect()
+    }
+
+    pub(crate) fn attach_to_player(&mut self, aura: GroupId, seat: usize) {
+        self.modify_battlefield_state(aura, &Qty::ONE, |state| {
+            state.attached_to_player = Some(seat);
+            state.awaiting_attachment = false;
+        });
+    }
+
+    pub(crate) fn enchant_chosen_player(&mut self, seat: usize) -> bool {
+        let Some(aura) = self
+            .battlefield
+            .groups
+            .iter()
+            .find(|g| g.state.awaiting_attachment && self.enchants_players(g))
+            .map(|g| g.id)
+        else {
+            return false;
+        };
+        self.pending_request = None;
+        self.decision_log
+            .push(Decision::ChoosePlayer { choice: seat });
+        self.attach_to_player(aura, seat);
+        if self.pending_resolution.is_some() {
+            self.continue_resolution();
+            self.release_pins();
+        }
+        true
     }
 
     pub(crate) fn settle_unattached_aura(&mut self) -> bool {
@@ -84,6 +142,29 @@ impl Game {
                 break;
             };
             let seat = self.effective_controller(group);
+            if self.enchants_players(group) {
+                let options: Vec<usize> = (0..self.players.len())
+                    .filter(|player| self.can_enchant_player(group, *player))
+                    .collect();
+                match options[..] {
+                    [] => {
+                        if let Some(group) = self.battlefield.find_mut(aura) {
+                            group.state.awaiting_attachment = false;
+                        }
+                        continue;
+                    }
+                    [only] => self.attach_to_player(aura, only),
+                    _ => {
+                        self.pending_request = Some(DecisionRequest::ChoosePlayer {
+                            seat,
+                            options,
+                            source_name: self.permanent_name(&group.state),
+                            text: "Choose the player it enchants".to_string(),
+                        });
+                    }
+                }
+                return true;
+            }
             let options = match self.enchant_filter_of(group) {
                 Some(filter) if group.state.attached_to.is_none() => {
                     self.enchant_options(aura, &filter)
@@ -193,9 +274,10 @@ impl Game {
                     .card_types
                     .contains(&mtg_ir::card_type::CardType::Creature)
         } else if is_fortification {
-            target_chars
-                .card_types
-                .contains(&mtg_ir::card_type::CardType::Land)
+            !is_creature
+                && target_chars
+                    .card_types
+                    .contains(&mtg_ir::card_type::CardType::Land)
         } else {
             false
         };

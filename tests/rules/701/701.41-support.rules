@@ -1,0 +1,29 @@
+rule 701.41a
+title Support puts a +1/+1 counter on each of up to N creatures, excluding itself on a permanent
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Elk" {0} Creature - Elk 2/3
+card "Test Guide" {0} Creature - Elf 1/2: When this creature enters, support 2.
+card "Test Rally" {0} Instant: You gain 1 life. Support 2.
+
+test "support on a permanent cannot target itself"
+    given seat 1 battlefield: Test Bear x1, Test Elk x1
+    and seat 1 hand: Test Guide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Guide
+    and all pass
+    then the legal targets for target 1 are seat 1 "Test Bear", seat 1 "Test Elk"
+    when seat 1 targets seat 1 "Test Bear" and seat 1 "Test Elk"
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+    and Test Elk has 1 +1/+1 counters
+    and Test Guide has 0 +1/+1 counters
+
+test "support on an instant puts a counter on up to N target creatures"
+    given seat 1 battlefield: Test Bear x1, Test Elk x1
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rally targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+    and Test Elk has 0 +1/+1 counters

@@ -1,5 +1,6 @@
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
+mod activated_keywords;
 pub mod ast;
 pub mod audit;
 pub mod error;
@@ -7,6 +8,7 @@ pub mod grammar;
 pub mod lower;
 pub mod mana;
 pub mod normalize;
+mod overload;
 pub mod registry;
 pub mod tokenize;
 pub mod type_line;
@@ -27,6 +29,14 @@ use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardFace};
+
+fn turns_face_up_for_x(oracle_text: &str) -> bool {
+    oracle_text.lines().any(|line| {
+        ["Morph {X}", "Megamorph {X}", "Disguise {X}"]
+            .iter()
+            .any(|start| line.starts_with(start))
+    })
+}
 
 fn parse_mode_selection(words: &[&str]) -> Option<mtg_ir::mode::ModeSelection> {
     use mtg_ir::mode::ModeSelection;
@@ -310,7 +320,6 @@ struct MeldLine {
     prefix: MeldPrefix,
     partner: String,
     into: String,
-    checks_partner: bool,
 }
 
 fn parse_meld_line(line: &str) -> Option<MeldLine> {
@@ -329,14 +338,9 @@ fn parse_meld_line(line: &str) -> Option<MeldLine> {
             .find(|w| head_lower[at..].starts_with(**w))
             .map(|w| &head[at + w.len()..])
     };
-    let (at, partner, checks_partner) = if let Some(at) = head_lower.find(CHECK) {
-        let named = after_self(at + CHECK.len())?.strip_suffix(", exile them")?;
-        let (_, partner) = named.split_once(" named ")?;
-        (at, partner, true)
-    } else {
-        let at = head_lower.find("exile ")?;
-        (at, after_self(at + "exile ".len())?, false)
-    };
+    let at = head_lower.find(CHECK)?;
+    let named = after_self(at + CHECK.len())?.strip_suffix(", exile them")?;
+    let (_, partner) = named.split_once(" named ")?;
     let prefix = head[..at].trim();
     if prefix.is_empty() {
         return None;
@@ -350,7 +354,6 @@ fn parse_meld_line(line: &str) -> Option<MeldLine> {
         prefix,
         partner: partner.trim().to_string(),
         into: into.trim_end().trim_end_matches('.').trim().to_string(),
-        checks_partner,
     })
 }
 
@@ -895,6 +898,26 @@ pub fn parse_card_faces(
     Ok(faces)
 }
 
+fn keyword_line_modifications(
+    stream: &mut grammar::TokenStream,
+    scope: lower::LowerScope,
+) -> Result<Option<Vec<mtg_ir::ContinuousModification>>, ParseError> {
+    let Some((keywords, abilities)) = grammar::try_parse_keyword_line_full(stream) else {
+        return Ok(None);
+    };
+    let mut granted: Vec<_> = keywords
+        .into_iter()
+        .map(mtg_ir::ContinuousModification::AddKeyword)
+        .collect();
+    for ability in abilities {
+        let mut ctx = lower::LoweringContext::with_scope(scope);
+        granted.push(mtg_ir::ContinuousModification::AddAbility(Box::new(
+            Ability::KeywordWith(lower::lower_keyword_ability(&ability, &mut ctx)?),
+        )));
+    }
+    Ok(Some(granted))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn parse_single_face(
     name: &str,
@@ -1025,12 +1048,21 @@ pub fn parse_single_face(
                     }],
                     is_mana_ability: true,
                     restrictions: Vec::new(),
+                    keyword: None,
                 });
             }
         }
     }
 
-    let scope = lower::LowerScope::for_card(parsed_cost.as_ref().is_some_and(|c| c.x > 0));
+    let is_permanent = !parsed_types
+        .card_types
+        .iter()
+        .any(|ct| matches!(ct, CardType::Instant | CardType::Sorcery));
+    let scope = lower::LowerScope::for_card_kind(
+        parsed_cost.as_ref().is_some_and(|c| c.x > 0)
+            || oracle_text.is_some_and(turns_face_up_for_x),
+        is_permanent,
+    );
 
     if let Some(text) = oracle_text {
         let normalized = normalize_oracle_text(text, name);
@@ -1082,17 +1114,18 @@ pub fn parse_single_face(
                     effects: vec![Effect::StationCounters],
                     is_mana_ability: false,
                     restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
+                    keyword: None,
                 });
                 continue;
             }
             if let Some(min) = station_min {
                 let tokens = tokenize::tokenize(line);
                 let mut stream = grammar::TokenStream::new(&tokens, line);
-                if let Some(kws) = grammar::try_parse_keyword_line(&mut stream) {
-                    for kw in kws {
+                if let Some(granted) = keyword_line_modifications(&mut stream, scope)? {
+                    for modification in granted {
                         abilities.push(Ability::Static(mtg_ir::ability::StaticAbility {
                             filter: mtg_ir::Filter::SelfRef,
-                            modifications: vec![mtg_ir::ContinuousModification::AddKeyword(kw)],
+                            modifications: vec![modification],
                             condition: Some(LineGate::Charge(min).condition()),
                             replacement: None,
                         }));
@@ -1148,6 +1181,7 @@ pub fn parse_single_face(
                             effects: vec![modal],
                             is_mana_ability: false,
                             restrictions: Vec::new(),
+                            keyword: None,
                         });
                     }
                 }
@@ -1164,17 +1198,14 @@ pub fn parse_single_face(
                         effects,
                         is_mana_ability: false,
                         restrictions: Vec::new(),
+                        keyword: None,
                     },
                     MeldPrefix::Trigger(prefix) => {
-                        let (trigger, parsed_if, functions_in) =
+                        let (trigger, _, functions_in) =
                             parse_trigger_header(prefix, scope, &effects)?;
-                        let intervening_if = if line_parts.checks_partner {
-                            Some(Condition::CanMeldWith {
-                                partner: line_parts.partner,
-                            })
-                        } else {
-                            parsed_if
-                        };
+                        let intervening_if = Some(Condition::CanMeldWith {
+                            partner: line_parts.partner,
+                        });
                         Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
                             trigger,
                             effects,
@@ -1288,6 +1319,7 @@ pub fn parse_single_face(
                         mtg_ir::ability::ActivationRestriction::SorcerySpeed,
                         mtg_ir::ability::ActivationRestriction::ClassLevelIs(level - 1),
                     ],
+                    keyword: None,
                 });
                 continue;
             }
@@ -1309,12 +1341,10 @@ pub fn parse_single_face(
                     }
                     let tokens = tokenize::tokenize(next);
                     let mut stream = grammar::TokenStream::new(&tokens, next);
-                    let Some(kws) = grammar::try_parse_keyword_line(&mut stream) else {
+                    let Some(granted) = keyword_line_modifications(&mut stream, scope)? else {
                         return Err(ParseError::Unparsed(next.to_string()));
                     };
-                    for kw in kws {
-                        modifications.push(mtg_ir::ContinuousModification::AddKeyword(kw));
-                    }
+                    modifications.extend(granted);
                 }
                 abilities.push(Ability::Static(mtg_ir::ability::StaticAbility {
                     filter: mtg_ir::Filter::SelfRef,
@@ -1328,24 +1358,6 @@ pub fn parse_single_face(
                 }));
                 continue;
             }
-            if let Some(cost) = line
-                .get(..9)
-                .filter(|p| p.eq_ignore_ascii_case("level up "))
-                .map(|_| line[9..].trim())
-            {
-                abilities.push(Ability::Activated {
-                    costs: parse_cost_prefix(cost, scope)?,
-                    effects: vec![Effect::PutCounters {
-                        target: mtg_ir::effect::Affected::Ref(mtg_ir::obj_ref::ObjRef::Source),
-                        counter: mtg_ir::obj_ref::CounterKind::Level,
-                        count: mtg_ir::Value::Fixed(mtg_ir::Qty::ONE),
-                    }],
-                    is_mana_ability: false,
-                    restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
-                });
-                continue;
-            }
-
             let tokens = tokenize::tokenize(line);
             if tokens.is_empty() {
                 continue;
@@ -1353,12 +1365,18 @@ pub fn parse_single_face(
 
             let mut stream = grammar::TokenStream::new(&tokens, line);
 
-            if let Some(kws) = grammar::try_parse_keyword_line(&mut stream) {
+            if let Some((kws, extra)) = grammar::try_parse_keyword_line_full(&mut stream) {
                 for kw in kws {
                     if !keywords.contains(&kw) {
                         keywords.push(kw);
                     }
                     abilities.push(Ability::Keyword(kw));
+                }
+                for ability in extra {
+                    let mut ctx = lower::LoweringContext::with_scope(scope);
+                    abilities.push(Ability::KeywordWith(lower::lower_keyword_ability(
+                        &ability, &mut ctx,
+                    )?));
                 }
                 continue;
             }
@@ -1375,7 +1393,10 @@ pub fn parse_single_face(
                 for a in ast.flatten() {
                     if let ast::AbilityAst::Enchant(np) = a {
                         let filter = lower::lower_filter(&np)?;
-                        enchant_filter = Some(filter);
+                        enchant_filter = Some(match enchant_filter.take() {
+                            Some(first) => mtg_ir::Filter::And(vec![first, filter]),
+                            None => filter,
+                        });
                     } else {
                         let ab = lower::lower_ability(&a, scope, &mut additional_costs)?;
                         if let Ability::Keyword(kw) = ab
@@ -1440,7 +1461,6 @@ pub fn parse_single_face(
     let mut alternative_costs = Vec::new();
     for c in additional_costs {
         match c {
-            Cost::Flashback(mc) => alternative_costs.push(Cost::Flashback(mc)),
             Cost::Morph(mc) => alternative_costs.push(Cost::Morph(mc)),
             Cost::Megamorph(mc) => alternative_costs.push(Cost::Megamorph(mc)),
             Cost::Disguise(mc) => alternative_costs.push(Cost::Disguise(mc)),
@@ -1451,6 +1471,24 @@ pub fn parse_single_face(
     }
 
     lower::name_that_player(&mut abilities)?;
+
+    if overload::has_overload(&abilities)
+        && let Some(text) = oracle_text
+    {
+        let overloaded = parse_single_face(
+            name,
+            mana_cost,
+            type_line,
+            Some(&overload::overloaded_text(text)),
+            power,
+            toughness,
+            loyalty,
+            defense,
+        )?;
+        if !overload::join_overloaded(&mut abilities, overloaded.abilities) {
+            return Err(ParseError::Unparsed("Overload".to_string()));
+        }
+    }
 
     let ability_texts = (0..abilities.len())
         .map(|i| {

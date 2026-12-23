@@ -1,0 +1,92 @@
+rule 701.14a
+rule 701.14b
+rule 701.14c
+rule 701.14d
+title Fighting deals noncombat damage equal to each creature's power to the other
+
+card "Test Bear" {0} Creature - Bear 2/5
+card "Test Ogre" {0} Creature - Ogre 3/4
+card "Test Ambush" {0} Instant: Target creature you control fights target nonartifact creature you don't control.
+card "Test Brawler" {0} Creature - Human 3/3: When this creature enters, this creature fights up to one target creature you don't control.
+card "Test Ranger" {0} Creature - Human 2/5: {0}, {T}: This creature fights target creature.
+card "Test Smash" {0} Instant: Destroy target creature.
+card "Test Veil" {0} Instant: Target creature gains hexproof until end of turn.
+card "Test Scout" {0} Creature - Bear 2/5: Whenever ~ deals combat damage, you gain 3 life.
+
+test "two creatures fighting each deal damage equal to their power to the other"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Ambush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush targeting seat 1 "Test Bear" and seat 2 "Test Ogre"
+    and all pass
+    then Test Bear has 3 damage
+    and Test Ogre has 2 damage
+
+test "an entering creature fights up to one target creature"
+    given seat 1 hand: Test Brawler x1
+    and seat 2 battlefield: Test Ogre x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brawler
+    and all pass
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then Test Brawler has 2 damage
+    and Test Bear has 3 damage
+    and Test Ogre has 0 damage
+
+test "neither creature deals damage if one fighter has left the battlefield"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Ambush x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush targeting seat 1 "Test Bear" and seat 2 "Test Ogre"
+    and seat 1 passes priority
+    and seat 2 casts Test Smash targeting seat 2 "Test Ogre"
+    and all pass
+    then Test Bear has 0 damage
+    and seat 2 graveyard has Test Ogre x1
+
+test "neither creature deals damage if one fighter has become an illegal target"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Ambush x1
+    and seat 2 hand: Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush targeting seat 1 "Test Bear" and seat 2 "Test Ogre"
+    and seat 1 passes priority
+    and seat 2 casts Test Veil targeting seat 2 "Test Ogre"
+    and all pass
+    then Test Bear has 0 damage
+    and Test Ogre has 0 damage
+    and seat 2 battlefield has Test Ogre x1
+
+test "a creature fighting itself deals twice its power to itself"
+    given seat 1 battlefield: Test Ranger x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ranger targeting seat 1 "Test Ranger"
+    and all pass
+    then Test Ranger has 4 damage
+
+test "fight damage is not combat damage"
+    given seat 1 battlefield: Test Scout x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Ambush x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush targeting seat 1 "Test Scout" and seat 2 "Test Ogre"
+    and all pass
+    then Test Ogre has 2 damage
+    and seat 1 life is 20
+
+test "the same creature gains life from combat damage"
+    given seat 1 battlefield: Test Scout x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Scout against seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 23

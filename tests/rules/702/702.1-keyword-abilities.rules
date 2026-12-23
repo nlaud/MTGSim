@@ -1,0 +1,111 @@
+rule 702.1b
+rule 702.1d
+rule 702.16b
+title Keywords that a spell or a permanent gives, and effects that look for a keyword
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bird" {1}{U} Creature - Bird 1/1: Flying.
+card "Test Paragon" {1}{W} Creature - Human 2/2: Protection from red.
+card "Test Relic" {1} Artifact
+card "Test Veil" {W} Instant: Target Bear you control gains protection from the color of your choice until end of turn.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Zap" {R} Instant: ~ deals 2 damage to target creature.
+card "Test Warden" {2} Enchantment: Creatures you control have ward {X}, where X is the number of artifacts you control.
+card "Test Net" {R} Instant: Destroy target creature with flying.
+card "Test Hunt" {R} Instant: Destroy target creature without flying.
+card "Test Recall" {W} Instant: Return target creature card with flying from your graveyard to your hand.
+card "Test Dayhawk" {1}{W} Creature - Bird 2/2: During your turn, ~ has flying and protection from black.
+card "Test Nighthawk" {1}{W} Creature - Bird 2/2: As long as it's your turn, ~ has flying.
+card "Test Seek" {B} Instant: Destroy target creature with protection.
+
+test "a spell asks for the color of the protection it gives as it resolves"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1
+    and seat 1 hand: Test Veil x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Doom x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 chooses the option black
+    and seat 1 passes priority
+    then seat 2 cannot cast "Test Doom"
+    and seat 2 can cast Test Zap
+
+test "ward {X} that a permanent gives follows the number it counts"
+    given seat 1 battlefield: Test Warden x1, Test Bear x1, Test Relic x2
+    and seat 2 battlefield: Test Swamp x2
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Warden x1, Test Bear x1, Test Relic x2
+    and seat 2 graveyard has Test Doom x1
+
+test "a player can pay the ward {X} that a permanent gives"
+    given seat 1 battlefield: Test Warden x1, Test Bear x1, Test Relic x2
+    and seat 2 battlefield: Test Swamp x3
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 pays the cost
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and Test Swamp is tapped
+
+test "an effect that looks for a keyword finds the creatures that have it"
+    given seat 1 battlefield: Test Bear x1, Test Bird x1, Test Paragon x1
+    and seat 2 battlefield: Test Mountain x1, Test Swamp x1
+    and seat 2 hand: Test Net x1, Test Hunt x1, Test Seek x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Net
+    then the legal targets for target 1 are seat 1 "Test Bird"
+    when seat 2 cancels the cast
+    and seat 2 casts Test Hunt
+    then the legal targets for target 1 are seat 1 "Test Bear"
+    when seat 2 cancels the cast
+    and seat 2 casts Test Seek
+    then the legal targets for target 1 are seat 1 "Test Paragon"
+
+test "an effect that looks for a keyword finds the cards that have it outside the battlefield"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Recall"
+
+test "an effect returns the card with the keyword"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 graveyard: Test Bear x1, Test Bird x1
+    and seat 1 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Recall targeting seat 1 "Test Bird"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Bird x1
+    and seat 1 graveyard has Test Bear x1
+
+test "a permanent has the keywords of its controller's turn only during that turn"
+    given seat 1 battlefield: Test Dayhawk x1, Test Nighthawk x1, Test Swamp x1, Test Mountain x1
+    and seat 1 hand: Test Doom x1, Test Net x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom
+    then the legal targets for target 1 are seat 1 "Test Nighthawk"
+    when seat 1 cancels the cast
+    and seat 1 casts Test Net
+    then the legal targets for target 1 are seat 1 "Test Dayhawk", seat 1 "Test Nighthawk"
+
+test "a permanent has no keyword of its controller's turn during the turn of an opponent"
+    given seat 1 battlefield: Test Dayhawk x1, Test Nighthawk x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Doom x1, Test Net x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Net"
+    when seat 2 casts Test Doom
+    then the legal targets for target 1 are seat 1 "Test Dayhawk", seat 1 "Test Nighthawk"

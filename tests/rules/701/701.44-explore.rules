@@ -1,0 +1,106 @@
+rule 701.44a
+rule 701.44b
+rule 701.44c
+title Exploring reveals the top card, puts lands in hand, or adds a +1/+1 counter and offers the graveyard
+
+card "Test Scout" {0} Creature - Merfolk 1/2: When this creature enters, it explores.\nWhenever ~ explores, you gain 3 life.
+card "Test Guide" {0} Enchantment: Whenever a nontoken creature you control enters, it explores.
+card "Test Compass" {0} Sorcery: Target creature you control explores.
+card "Test Cairn" {0} Enchantment: Whenever a creature explores, you gain 1 life.
+card "Test Plains" Land - Plains
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Smash" {0} Instant: Destroy target creature.
+card "Test Mirror" {2} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+card "Test Void" {0} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+
+test "exploring a land puts it into the hand without a counter"
+    given seat 1 library: Test Plains x1
+    and seat 1 hand: Test Scout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    then seat 1 hand has Test Plains x1
+    and Test Scout has 0 +1/+1 counters
+    and seat 1 life is 23
+
+test "exploring a nonland card adds a counter and the card may go to the graveyard"
+    given seat 1 library: Test Bear x1
+    and seat 1 hand: Test Scout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    then Test Scout has 1 +1/+1 counters
+    and seat 1 life is 20
+    when seat 1 puts all in graveyard
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 life is 23
+
+test "the revealed nonland card may stay on top of the library"
+    given seat 1 library: Test Bear x1
+    and seat 1 hand: Test Scout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    and seat 1 puts all on top
+    then the top card of seat 1 library is Test Bear
+    and seat 1 graveyard is empty
+
+test "exploring with an empty library still counts as exploring"
+    given seat 1 hand: Test Scout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and all pass
+    then seat 1 life is 23
+    and Test Scout has 0 +1/+1 counters
+
+test "a creature that left the battlefield still explores for the player who last controlled it"
+    given seat 1 library: Test Bear x1
+    and seat 1 battlefield: Test Cairn x1
+    and seat 1 hand: Test Scout x1, Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Smash targeting seat 1 "Test Scout"
+    and all pass
+    and seat 1 puts all in graveyard
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 life is 21
+
+test "it is the creature that entered, not the enchantment that watches it"
+    given seat 1 battlefield: Test Guide x1
+    and seat 1 library: Test Smash x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 puts all on top
+    then Test Bear has 1 +1/+1 counters
+    and Test Guide has 0 +1/+1 counters
+
+test "a target explores, and nothing explores when the target is gone"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Plains x2
+    and seat 1 hand: Test Compass x2, Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Compass targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 hand has Test Plains x1
+    when seat 1 casts Test Compass targeting seat 1 "Test Bear"
+    and seat 1 casts Test Smash targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 hand has Test Plains x1
+    and the top card of seat 1 library is Test Plains
+
+test "effects that change counters and moves to the graveyard change what exploring does"
+    given seat 1 battlefield: Test Bear x1, Test Mirror x1, Test Void x1
+    and seat 1 library: Test Smash x1
+    and seat 1 hand: Test Compass x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Compass targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 puts all in graveyard
+    then Test Bear has 2 +1/+1 counters
+    and seat 1 exile has Test Smash x1

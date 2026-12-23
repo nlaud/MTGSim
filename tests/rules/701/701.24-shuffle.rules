@@ -1,0 +1,122 @@
+rule 701.24a
+rule 701.24b
+rule 701.24c
+rule 701.24d
+rule 701.24e
+rule 701.24f
+rule 701.24g
+title Shuffling a library
+
+card "Test Pebble" {0} Artifact
+card "Test Reed" {0} Artifact
+card "Test Plains" Basic Land - Plains
+card "Test Mix" {0} Sorcery: Shuffle your library.
+card "Test Double Mix" {0} Sorcery: Shuffle your library. Shuffle your library.
+card "Test Top Tutor" {0} Sorcery: Search your library for a basic land card, reveal it, shuffle, then put it on top of your library.
+card "Test Mix Watcher" {0} Creature - Spirit 1/1: Whenever you shuffle your library, you gain 1 life.
+card "Test Returning Beast" {0} Creature - Beast 2/2: When this creature is put into a graveyard from the battlefield, shuffle it into its owner's library.
+card "Test Exile Bolt" {0} Instant: Exile target creature.
+card "Test Grave Exile" {0} Instant: Exile target card from your graveyard.
+card "Test Grave Mix" {0} Sorcery: Shuffle up to three target cards from your graveyard into your library.
+card "Test Bolt" {0} Instant: Test Bolt deals 3 damage to any target.
+
+test "shuffling a library triggers shuffle abilities"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Mix x1
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mix
+    and all pass
+    then seat 1 life is 21
+    and seat 1 library has Test Pebble x1
+    and seat 1 library has Test Reed x1
+
+test "shuffling an empty library still triggers shuffle abilities"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Mix x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mix
+    and all pass
+    then seat 1 life is 21
+
+test "shuffling before placing a found card keeps the found card on top"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Top Tutor x1
+    and seat 1 library: Test Pebble x1, Test Plains x1, Test Reed x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Top Tutor
+    and all pass
+    when seat 1 chooses library cards Test Plains
+    and all pass
+    then the top card of seat 1 library is Test Plains
+    and seat 1 life is 21
+
+test "shuffling with a card placed on top leaves that card on top"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Top Tutor x1
+    and seat 1 library: Test Pebble x1, Test Reed x1, Test Plains x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Top Tutor
+    and all pass
+    when seat 1 chooses library cards Test Plains
+    and all pass
+    then the top card of seat 1 library is Test Plains
+    and seat 1 library has Test Pebble x1
+    and seat 1 library has Test Reed x1
+    and seat 1 life is 21
+
+test "shuffling twice triggers shuffle abilities twice"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Double Mix x1
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Mix
+    and all pass
+    then seat 1 life is 22
+
+test "shuffling a specific object into a library still shuffles after it leaves the graveyard"
+    given seat 1 battlefield: Test Mix Watcher x1, Test Returning Beast x1
+    and seat 1 hand: Test Bolt x1, Test Grave Exile x1
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Returning Beast"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 graveyard has Test Returning Beast x1
+    when seat 1 casts Test Grave Exile targeting seat 1 "Test Returning Beast"
+    and all pass
+    then seat 1 life is 21
+    and seat 1 exile has Test Returning Beast x1
+
+test "shuffling an empty set of cards into a library still shuffles the library"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Grave Mix x1
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grave Mix
+    and seat 1 targets no one
+    and all pass
+    then seat 1 life is 21
+    and seat 1 library has Test Pebble x1
+    and seat 1 library has Test Reed x1
+
+test "shuffling target cards from a graveyard puts them into the library and shuffles it once"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Grave Mix x1
+    and seat 1 graveyard: Test Returning Beast x1, Test Bolt x1
+    and seat 1 library: Test Pebble x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grave Mix targeting seat 1 "Test Returning Beast" and seat 1 "Test Bolt"
+    and all pass
+    then seat 1 life is 21
+    and seat 1 library has Test Returning Beast x1
+    and seat 1 library has Test Bolt x1
+    and seat 1 graveyard has Test Grave Mix x1

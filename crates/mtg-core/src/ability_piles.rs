@@ -6,7 +6,8 @@ use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::triggers::PendingTrigger;
 use crate::zone::{ObjectSnapshot, ZoneId};
-use mtg_ir::effect::{Effect, ExileUntil};
+use mtg_ir::ability::Ability;
+use mtg_ir::effect::{Effect, ExileUntil, LibraryCardDest};
 use mtg_ir::mentions::{Variant, mentions};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 use mtg_ir::trigger::{Condition, EventPattern, PlayerFilter, Trigger, TriggeredAbility};
@@ -20,11 +21,22 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         Variant::of(&Filter::SelfRef),
         Variant::of(&Filter::AttachedToSelf),
         Variant::of(&Filter::CreatedWithSource),
+        Variant::of(&Filter::AssimilatedWithSource),
+        Variant::of(&Filter::HauntedBySource),
+        Variant::of(&Effect::ExileHaunting {
+            target: mtg_ir::effect::Affected::Target(any.clone()),
+        }),
         Variant::of(&Effect::Attach { target: any }),
         Variant::of(&Effect::Unattach),
+        Variant::of(&Effect::AttachToCreatedToken),
+        Variant::of(&Effect::PlayExiled { suspended: true }),
+        Variant::of(&Effect::SwapWithAuraInHand),
+        Variant::of(&LibraryCardDest::ExileFaceDown),
         Variant::of(&Effect::ReturnSource {
             from: ZoneKind::Battlefield,
             to: ZoneKind::Battlefield,
+            with_counter: None,
+            under_owner: false,
         }),
         Variant::of(&ExileUntil::SourceLeaves),
         Variant::of(&EffectDuration::WhileSourceOnBattlefield),
@@ -97,6 +109,21 @@ fn names_triggering_object(effects: &[Effect]) -> bool {
 
 fn reads_event(ability: &TriggeredAbility) -> bool {
     mentions(&ability.effects, &*READS_EVENT) || mentions(&ability.intervening_if, &*READS_EVENT)
+}
+
+pub(crate) fn as_one_of_equal_triggers(state: &ObjectState) -> ObjectState {
+    let mut state = state.clone();
+    if let ObjectKind::Ability(ability) = &mut state.kind {
+        if let Some(snapshot) = &mut ability.source_snapshot {
+            snapshot.state.triggers_this_turn.clear();
+        }
+        if let Some(Ability::Triggered(triggered)) = &ability.ability
+            && !reads_event(triggered)
+        {
+            ability.trigger_context = None;
+        }
+    }
+    state
 }
 
 pub(crate) fn same_event_for(

@@ -1,0 +1,50 @@
+rule 702.83a
+rule 702.83b
+title Exalted strengthens a creature that attacks alone
+
+card "Test Squire" {0} Creature - Human Knight 2/2: Exalted
+card "Test Paragon" {0} Creature - Human Knight 2/2: Exalted, exalted
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Banner" {0} Artifact: Exalted
+
+test "each instance gives the lone attacker +1/+1"
+    given seat 1 battlefield: Test Squire x2, Test Paragon x1, Test Banner x1, Test Bear x1
+    and seat 2 battlefield: Test Squire x3
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 orders triggers 0, 1, 2, 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and Test Bear is 7/7
+
+test "the lone attacker may be the creature with exalted"
+    given seat 1 battlefield: Test Squire x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Squire is 3/3
+
+test "two attackers of one pile do not attack alone"
+    given seat 1 battlefield: Test Squire x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire x2 against seat 2
+    then seat 1 is asked to pass priority
+    and the stack is empty
+
+test "attackers against two players do not attack alone"
+    given seat 1 battlefield: Test Squire x1, Test Bear x1
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2 and Test Bear against seat 3
+    then seat 1 is asked to pass priority
+    and the stack is empty

@@ -195,7 +195,11 @@ pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
         };
         for ab in &def.active_face(&g.state).abilities {
             match ab {
-                Ability::Triggered(ta) if trigger_blocks(ta, &classes) => return false,
+                ab if crate::keywords::triggered_abilities(ab)
+                    .any(|ta| trigger_blocks(&ta, &classes)) =>
+                {
+                    return false;
+                }
                 Ability::Static(s) if s.replacement.is_some() => return false,
                 _ => {}
             }
@@ -234,6 +238,7 @@ mod tests {
                 )),
                 1,
             )),
+            cant_be_regenerated: false,
         };
         assert_eq!(classify_effect(&destroy, &[]), None);
         let gain = Effect::GainLife {

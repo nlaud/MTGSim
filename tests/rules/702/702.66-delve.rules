@@ -1,0 +1,91 @@
+rule 702.66a
+rule 702.66b
+rule 702.66c
+title Delve exiles graveyard cards for generic mana
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Swamp" Basic Land - Swamp
+card "Test Excavation" {4}{B} Sorcery: You gain 5 life.\nDelve
+card "Test Deep Dig" {3} Sorcery: You gain 5 life.\nDelve\nDelve
+card "Test Relic Song" {5} Sorcery: You gain 5 life.\nDelve\nFlashback {3}
+card "Test Quarry" {0} Enchantment: Spells you cast have delve.
+card "Test Idol" {2} Artifact
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Coin" {0} Artifact
+card "Test Toll" {0} Enchantment: Sorcery spells cost {1} more to cast.
+
+test "each exiled card pays for one generic mana, and colored mana has to be paid"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Bear x5, Test Coin x1
+    and seat 1 hand: Test Excavation x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Excavation
+    then seat 1 is refused exiling graveyard Test Bear x3
+    when seat 1 exiles graveyard Test Bear x3, Test Coin
+    and seat 1 pays automatically
+    then seat 1 exile has Test Bear x3, Test Coin x1
+    and seat 1 graveyard has Test Bear x2
+    when all pass
+    then seat 1 life is 25
+
+test "the player may pay mana instead"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 graveyard: Test Bear x3
+    and seat 1 hand: Test Deep Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep Dig
+    and seat 1 exiles graveyard Test Bear
+    and seat 1 pays automatically
+    then seat 1 battlefield has Test Wastes tapped x2
+    and seat 1 graveyard has Test Bear x2
+
+test "it cannot pay for more than the cost, and two instances work as one"
+    given seat 1 graveyard: Test Bear x9
+    and seat 1 hand: Test Deep Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep Dig
+    then seat 1 is refused exiling graveyard Test Bear x4
+    when seat 1 exiles graveyard Test Bear x3
+    and all pass
+    then seat 1 exile has Test Bear x3
+    and seat 1 life is 25
+
+test "a spell cast from the graveyard cannot exile itself"
+    given seat 1 graveyard: Test Relic Song x1, Test Bear x2
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Relic Song
+
+test "a spell cast from the graveyard can exile the other cards there"
+    given seat 1 graveyard: Test Relic Song x1, Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Relic Song
+    and seat 1 exiles graveyard Test Bear x3
+    and all pass
+    then seat 1 life is 25
+
+test "it applies to the total cost, with the taxes of other cards"
+    given seat 1 graveyard: Test Bear x4
+    and seat 2 battlefield: Test Toll x1
+    and seat 1 hand: Test Deep Dig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep Dig
+    and seat 1 exiles graveyard Test Bear x4
+    and all pass
+    then seat 1 exile has Test Bear x4
+
+test "without enough cards and mana the spell cannot be cast"
+    given seat 1 graveyard: Test Bear x9
+    and seat 2 graveyard: Test Bear x9
+    and seat 1 hand: Test Excavation x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Excavation
+
+test "a permanent can give delve to spells"
+    given seat 1 battlefield: Test Quarry x1
+    and seat 1 graveyard: Test Bear x2
+    and seat 1 hand: Test Idol x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Idol
+    and seat 1 exiles graveyard Test Bear x2
+    and all pass
+    then seat 1 battlefield has Test Idol x1

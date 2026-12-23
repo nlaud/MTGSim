@@ -1,0 +1,248 @@
+use crate::continuous::{ContinuousEffectRecord, EffectFilter, EffectId};
+use crate::game::Game;
+use crate::keyword_costs::mana_part;
+use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
+use crate::replacement::PendingEvent;
+use crate::resolution::ResolutionContext;
+use crate::zone::ZoneId;
+use mtg_ir::ability::Ability;
+use mtg_ir::card_face::CardFace;
+use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::Affected;
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::mana::ManaCost;
+use mtg_ir::obj_ref::ObjRef;
+use mtg_ir::zone::ZoneKind;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct KeywordCast {
+    pub keyword: KeywordId,
+    pub cost: Vec<Cost>,
+}
+
+impl KeywordCast {
+    pub(crate) fn mana(&self) -> ManaCost {
+        mana_part(&self.cost)
+    }
+}
+
+impl Game {
+    pub(crate) fn abilities_in_zone(&self, group: &Group, zone: ZoneId) -> Vec<Ability> {
+        let ObjectKind::Card(card_id) = &group.state.kind else {
+            return Vec::new();
+        };
+        let mut abilities = self
+            .catalog
+            .peek(card_id)
+            .map(|def| def.active_face(&group.state).abilities.clone())
+            .unwrap_or_default();
+        abilities.extend(self.abilities_granted_in_zone(group, zone));
+        for ability in &mut abilities {
+            if let Ability::Activated { costs, .. } = ability {
+                self.price_at_own_mana_cost(group, costs);
+            }
+        }
+        abilities
+    }
+
+    fn price_at_own_mana_cost(&self, group: &Group, costs: &mut [Cost]) {
+        for cost in costs {
+            if *cost == Cost::ManaCostOf(ObjRef::Source)
+                && let Some(mana) = self
+                    .get_card_def(&group.state.kind)
+                    .and_then(|def| def.face.mana_cost.clone())
+            {
+                *cost = Cost::Mana(mana);
+            }
+        }
+    }
+
+    fn abilities_granted_in_zone(&self, group: &Group, zone: ZoneId) -> Vec<Ability> {
+        let mut granted = Vec::new();
+        for record in &self.continuous_effects {
+            if group.state.applied_effects.contains(&record.id)
+                && let ContinuousModification::AddAbility(ability) = &record.modification
+            {
+                granted.push((**ability).clone());
+            }
+        }
+        for source in &self.battlefield.groups {
+            let controller = self.effective_controller(source);
+            for (index, ability) in self.abilities_in_play(source).iter().enumerate() {
+                let Ability::Static(grant) = ability else {
+                    continue;
+                };
+                let given: Vec<&Vec<Ability>> = grant
+                    .modifications
+                    .iter()
+                    .filter_map(|modification| match modification {
+                        ContinuousModification::CardsHave {
+                            zone: only,
+                            of_each_player,
+                            abilities,
+                        } if only.is_none_or(|only| only == zone.kind())
+                            && zone.kind() != ZoneKind::Battlefield
+                            && (*of_each_player || group.state.owner.0 == controller) =>
+                        {
+                            Some(abilities)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if given.is_empty()
+                    || grant
+                        .condition
+                        .as_ref()
+                        .is_some_and(|condition| !self.eval_condition(condition, controller))
+                    || !self.state_matches_filter(
+                        &group.state,
+                        &grant.filter,
+                        Some(source.id),
+                        controller,
+                    )
+                {
+                    continue;
+                }
+                self.record_static_rule_hit_by_group(source.id, index);
+                granted.extend(given.into_iter().flatten().cloned());
+            }
+        }
+        granted
+    }
+
+    pub(crate) fn keyword_casts(
+        &self,
+        group: &Group,
+        zone: ZoneId,
+        keyword: KeywordId,
+    ) -> Vec<KeywordCast> {
+        let own_mana_cost = self
+            .get_card_def(&group.state.kind)
+            .and_then(|def| def.face.mana_cost.clone());
+        let mut casts: Vec<KeywordCast> = Vec::new();
+        for ability in self.abilities_in_zone(group, zone) {
+            let Ability::KeywordWith(ability) = ability else {
+                continue;
+            };
+            if ability.kind != keyword {
+                continue;
+            }
+            let cost: Option<Vec<Cost>> = ability
+                .cost
+                .into_iter()
+                .map(|cost| match cost {
+                    Cost::ManaCostOf(ObjRef::Source) => own_mana_cost.clone().map(Cost::Mana),
+                    cost => Some(cost),
+                })
+                .collect();
+            if let Some(cost) = cost {
+                let cast = KeywordCast { keyword, cost };
+                if !casts.contains(&cast) {
+                    casts.push(cast);
+                }
+            }
+        }
+        casts
+    }
+
+    pub(crate) fn graveyard_keyword_casts(
+        &self,
+        seat: usize,
+        card: &Group,
+        face: &CardFace,
+    ) -> Vec<KeywordCast> {
+        let flashback = if face.is_instant() || face.is_sorcery() {
+            self.keyword_casts(card, ZoneId::Graveyard(seat), KeywordId::Flashback)
+        } else {
+            Vec::new()
+        };
+        flashback
+            .into_iter()
+            .chain(self.retrace_cast(seat, card, face))
+            .collect()
+    }
+
+    pub(crate) fn exile_flashback_spell(&self, event: &mut PendingEvent) {
+        if let PendingEvent::ZoneChange {
+            object,
+            from: ZoneId::Stack,
+            to,
+            ..
+        } = event
+            && self
+                .stack
+                .find(*object)
+                .is_some_and(|spell| spell.state.cast_for == Some(KeywordId::Flashback))
+        {
+            *to = ZoneId::Exile;
+        }
+    }
+
+    pub(crate) fn grant_to_cards(
+        &mut self,
+        cards: &Affected,
+        abilities: &[Ability],
+        controller: usize,
+        context: &ResolutionContext,
+    ) {
+        let (chosen, whole_pile): (Vec<GroupId>, bool) = match cards {
+            Affected::Filtered(filter) => (
+                self.players[controller]
+                    .graveyard
+                    .iter_top_to_bottom()
+                    .filter(|group| {
+                        self.state_matches_filter(&group.state, filter, None, controller)
+                    })
+                    .map(|group| group.id)
+                    .collect(),
+                true,
+            ),
+            _ => (
+                context
+                    .current_targets
+                    .iter()
+                    .filter_map(|target| match target {
+                        TargetChoice::Object(card) => Some(*card),
+                        TargetChoice::Player(_) => None,
+                    })
+                    .collect(),
+                false,
+            ),
+        };
+        let timestamp = self.gen_timestamp();
+        for ability in abilities {
+            let id = self.gen_effect_id();
+            self.continuous_effects.push(ContinuousEffectRecord {
+                id,
+                timestamp,
+                source: context.source,
+                controller,
+                duration: EffectDuration::UntilEndOfTurn,
+                modification: ContinuousModification::AddAbility(Box::new(ability.clone())),
+                filter: EffectFilter::AppliedObjects,
+                condition: None,
+            });
+            for card in &chosen {
+                self.grant_to_card(*card, whole_pile, id);
+            }
+        }
+    }
+
+    fn grant_to_card(&mut self, card: GroupId, whole_pile: bool, effect: EffectId) {
+        for seat in 0..self.players.len() {
+            let split = self.gen_group_id();
+            let graveyard = &mut self.players[seat].graveyard;
+            if !whole_pile {
+                graveyard.split_first_and_modify(card, split, |state| {
+                    state.applied_effects.push(effect);
+                });
+            } else if let Some(group) = graveyard.find_mut(card) {
+                group.state.applied_effects.push(effect);
+            }
+        }
+    }
+}

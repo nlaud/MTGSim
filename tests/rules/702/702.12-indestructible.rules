@@ -1,0 +1,20 @@
+rule 702.12c
+title Multiple instances of indestructible are redundant
+
+card "Test Swamp" Land - Swamp
+card "Test Twin Statue" {3} Artifact Creature - Golem 2/2: Indestructible. Indestructible.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Break" {B} Instant: Target creature loses indestructible until end of turn.
+
+test "multiple instances of indestructible are redundant"
+    given seat 1 battlefield: Test Twin Statue x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 2 hand: Test Break x1, Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Break targeting seat 1 "Test Twin Statue"
+    and seat 2 pays automatically
+    and all pass
+    when seat 2 casts Test Doom targeting seat 1 "Test Twin Statue"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Twin Statue x1

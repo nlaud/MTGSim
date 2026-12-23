@@ -70,8 +70,6 @@ test "naming the back face of a double-faced card names the card"
     and seat 1 pays automatically
     and all pass
     and seat 1 accepts the optional effect
-    then seat 1 is asked to choose a face
-    when seat 1 chooses the face Test Daywolf
     and all pass
     and all pass
     then Test Daywolf is 2/2

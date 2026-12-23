@@ -1,3 +1,4 @@
+use crate::ability::Ability;
 use crate::card_type::CardType;
 use crate::continuous::{ContinuousModification, EffectDuration};
 use crate::filter::Filter;
@@ -105,6 +106,49 @@ pub enum Effect {
     },
     Destroy {
         target: Affected,
+        #[serde(default)]
+        cant_be_regenerated: bool,
+    },
+    Regenerate {
+        target: Affected,
+    },
+    ScalePt {
+        target: Affected,
+        factor: i32,
+        power: bool,
+        toughness: bool,
+        duration: EffectDuration,
+    },
+    DoubleLife {
+        player: PlayerRef,
+    },
+    DoubleCounters {
+        target: Affected,
+        counter: Option<CounterKind>,
+    },
+    DoubleMana {
+        player: PlayerRef,
+    },
+    Fight {
+        first: Affected,
+        second: Affected,
+    },
+    ExchangeControl {
+        first: Affected,
+        second: Affected,
+    },
+    ExchangeLifeTotals {
+        first: PlayerRef,
+        second: PlayerRef,
+    },
+    ExchangeZones {
+        player: PlayerRef,
+        first: crate::ZoneKind,
+        second: crate::ZoneKind,
+    },
+    ExchangeLifeWithToughness {
+        player: PlayerRef,
+        target: Affected,
     },
     Exile {
         target: Affected,
@@ -144,6 +188,9 @@ pub enum Effect {
     /// the spell this effect is part of.
     CounterAllSpells {
         except_source: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        filter: Option<Filter>,
     },
     /// Counters the spell or ability this ability targets unless its controller pays the cost.
     /// It is what ward does (rule 702.21a).
@@ -154,10 +201,12 @@ pub enum Effect {
     /// pay 2 life", rule 118.12).
     UnlessPays {
         cost: Vec<crate::cost::Cost>,
-        effect: Box<Effect>,
+        effects: Vec<Effect>,
         /// The effect happens only if the controller pays ("You may pay 2 life. If you do,
         /// draw a card", rule 118.12).
         if_paid: bool,
+        #[serde(default)]
+        otherwise: Vec<Effect>,
     },
     /// The controller sacrifices permanents (rule 701.21). `Filtered(SelfRef)` sacrifices the
     /// source, such as "sacrifice this token".
@@ -236,6 +285,11 @@ pub enum Effect {
         target: Affected,
         choose_new_targets: bool,
     },
+    CopySpellTimes {
+        target: Affected,
+        count: Value,
+        choose_new_targets: bool,
+    },
     Attach {
         target: TargetSpec,
     },
@@ -254,6 +308,7 @@ pub enum Effect {
         target: TargetSpec,
     },
     Venture,
+    NextCardText,
     VentureInto {
         subtype: String,
     },
@@ -278,6 +333,16 @@ pub enum Effect {
     PutInLibrary {
         target: TargetSpec,
         position: LibraryPosition,
+    },
+    GrantToCards {
+        cards: Affected,
+        abilities: Vec<crate::ability::Ability>,
+    },
+    CastForMadness {
+        cost: Vec<crate::cost::Cost>,
+    },
+    CastForMiracle {
+        cost: Vec<crate::cost::Cost>,
     },
     TurnStructure {
         change: TurnChange,
@@ -327,6 +392,10 @@ pub enum Effect {
     /// once: it applies to the next spell the controller puts on the stack (rule 611.2f).
     NextSpellCostReduction {
         reduction: crate::mana::ManaCost,
+    },
+    NextSpellGains {
+        filter: Filter,
+        gains: Vec<Ability>,
     },
     /// "Change the text of <object> by replacing all instances of one <kind> word with
     /// another." Its controller names the word to replace, then the new word, as the effect
@@ -560,6 +629,7 @@ pub enum Effect {
     Manifest {
         player: PlayerRef,
         kind: ManifestKind,
+        count: Value,
     },
     TurnFaceDown {
         target: Affected,
@@ -610,12 +680,18 @@ pub enum Effect {
     AttachCreatedToken {
         target: TargetSpec,
     },
+    AttachToCreatedToken,
+    UnearthSource,
     /// Returns the source card itself from the zone it is in ("return this card from your
     /// graveyard to your hand"). An ability with this effect works only in that zone
     /// (rule 113.6m).
     ReturnSource {
         from: crate::zone::ZoneKind,
         to: crate::zone::ZoneKind,
+        #[serde(default)]
+        with_counter: Option<CounterKind>,
+        #[serde(default)]
+        under_owner: bool,
     },
     /// Creates a token that is a copy of the object the step before chose as its target
     /// ("exile target creature, then create a token that's a copy of it"). Nothing is created
@@ -711,6 +787,259 @@ pub enum Effect {
         target: Affected,
         amount: Value,
     },
+    Scry {
+        count: Value,
+        player: PlayerRef,
+    },
+    Surveil {
+        count: Value,
+        player: PlayerRef,
+    },
+    Fateseal {
+        count: Value,
+        player: PlayerRef,
+    },
+    Shuffle {
+        player: PlayerRef,
+    },
+    ShuffleIntoLibrary {
+        objects: Affected,
+        library: PlayerRef,
+    },
+    RevealCards {
+        count: Value,
+        player: PlayerRef,
+        zone: RevealZone,
+    },
+    RevealUntil {
+        player: PlayerRef,
+        filter: Filter,
+        count: Value,
+        found_to: LibraryCardDest,
+        rest_to: LibraryRestDest,
+        #[serde(default)]
+        put_all_revealed: bool,
+    },
+    SearchLibrary {
+        searcher: PlayerRef,
+        library_owner: PlayerRef,
+        filter: Option<Filter>,
+        count: Value,
+        #[serde(default)]
+        up_to: bool,
+        #[serde(default)]
+        reveal: bool,
+        dest: LibraryCardDest,
+        #[serde(default)]
+        tapped: bool,
+        #[serde(default)]
+        shuffle: bool,
+        #[serde(default)]
+        shuffle_before_put: bool,
+        #[serde(default)]
+        also_graveyard: bool,
+        #[serde(default)]
+        may: bool,
+        #[serde(default)]
+        undefined_quality: bool,
+        #[serde(default)]
+        outside_game: bool,
+    },
+    LookAtTop {
+        player: PlayerRef,
+        count: Value,
+        pick_count: Value,
+        #[serde(default)]
+        up_to: bool,
+        filter: Option<Filter>,
+        #[serde(default)]
+        reveal: bool,
+        #[serde(default)]
+        reveal_all: bool,
+        chosen_to: LibraryCardDest,
+        rest_to: LibraryRestDest,
+        #[serde(default)]
+        tapped: bool,
+        #[serde(default)]
+        plus_counters: u32,
+        #[serde(default)]
+        hexproof_until_next_turn: bool,
+        #[serde(default)]
+        shuffle: bool,
+        #[serde(default)]
+        may_shuffle: bool,
+    },
+    DrawAndReveal {
+        count: Value,
+        player: PlayerRef,
+        #[serde(default)]
+        may_cast_one_free: bool,
+    },
+    Goad {
+        target: Affected,
+    },
+    ExileHaunting {
+        target: Affected,
+    },
+    Clash {
+        with: PlayerRef,
+    },
+    Vote {
+        options: Vec<String>,
+    },
+    Explore {
+        target: Affected,
+    },
+    Learn,
+    Detain {
+        target: Affected,
+    },
+    Monstrosity {
+        count: Value,
+    },
+    Proliferate,
+    Populate,
+    Bolster {
+        count: Value,
+    },
+    Support {
+        target: TargetSpec,
+    },
+    Adapt {
+        count: Value,
+    },
+    Amass {
+        subtype: String,
+        count: Value,
+    },
+    EachPlayerLosesLifeUnless {
+        life: Value,
+        discard: bool,
+        sacrifice_filter: Option<Filter>,
+    },
+    Connive {
+        target: Affected,
+        count: Value,
+    },
+    Incubate {
+        count: Value,
+        player: PlayerRef,
+    },
+    HealDamage {
+        target: Affected,
+    },
+    Recruit {
+        player: PlayerRef,
+    },
+    RingTempts {
+        player: PlayerRef,
+    },
+    Fabricate {
+        count: Value,
+    },
+    Mentor {
+        target: TargetSpec,
+    },
+    Demonstrate,
+    EndSuspected {
+        target: Affected,
+    },
+    BecomeBlocked {
+        target: Affected,
+    },
+    PhaseOut {
+        target: Affected,
+        #[serde(default)]
+        until: Option<ExileUntil>,
+    },
+    Suspect {
+        target: Affected,
+    },
+    Harness {
+        target: Affected,
+    },
+    VillainousChoice {
+        player: PlayerRef,
+        option_a: String,
+        option_b: String,
+        effects_a: Vec<Effect>,
+        effects_b: Vec<Effect>,
+    },
+    Endure {
+        target: Affected,
+        count: Value,
+    },
+    GainSuspend {
+        target: Affected,
+    },
+    PlayExiled {
+        suspended: bool,
+    },
+    Ripple {
+        count: Value,
+    },
+    Cascade,
+    Pair(crate::keyword::SoulbondPartner),
+    SwapWithAuraInHand,
+    TimeTravel {
+        player: PlayerRef,
+    },
+    Discover {
+        player: PlayerRef,
+        value: Value,
+    },
+    Blight {
+        player: PlayerRef,
+        count: Value,
+    },
+    Airbend {
+        target: Affected,
+    },
+    Earthbend {
+        target: TargetSpec,
+        count: Value,
+    },
+    EmpowerJace {
+        player: PlayerRef,
+        count: Value,
+    },
+    Assimilate {
+        target: Affected,
+    },
+    ReturnEarthbent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum LibraryRestDest {
+    TopAnyOrder,
+    BottomAnyOrder,
+    BottomRandomOrder,
+    Graveyard,
+    Exile,
+    ShuffleIntoLibrary,
+    Hand,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum LibraryCardDest {
+    Hand,
+    Battlefield,
+    TopOfLibrary,
+    Graveyard,
+    Exile,
+    ExileFaceDown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum RevealZone {
+    Hand,
+    TopOfLibrary,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -734,12 +1063,14 @@ pub enum DefenderSpec {
     /// Its controller chooses a defending player, planeswalker or battle.
     Choose,
     Player(PlayerRef),
+    AsReturned,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum TurnPart {
+    Untap,
     Upkeep,
     Draw,
     PrecombatMain,
@@ -881,10 +1212,15 @@ impl Effect {
             | Self::DealDamageFrom { target, .. }
             | Self::DealDamageExcessToController { target, .. }
             | Self::PutCounters { target, .. }
-            | Self::Destroy { target }
+            | Self::Destroy { target, .. }
+            | Self::Regenerate { target }
+            | Self::ScalePt { target, .. }
+            | Self::DoubleCounters { target, .. }
+            | Self::ExchangeLifeWithToughness { target, .. }
             | Self::Exile { target, .. }
             | Self::ExileFaceDown { target }
             | Self::Sacrifice { target }
+            | Self::GrantToCards { cards: target, .. }
             | Self::Tap { target }
             | Self::Untap { target }
             | Self::Transform { target }
@@ -897,6 +1233,9 @@ impl Effect {
             | Self::RevealFaceDown { target, .. }
             | Self::ReturnToHand { target }
             | Self::PutOnTopOfLibrary { target }
+            | Self::ShuffleIntoLibrary {
+                objects: target, ..
+            }
             | Self::SetPrepared { target, .. }
             | Self::ContinuousMod {
                 affected: target, ..
@@ -912,14 +1251,36 @@ impl Effect {
             | Self::ReselectAttack { target }
             | Self::NoteCardName { card: target }
             | Self::CastCopy { cards: target, .. }
+            | Self::Goad { target }
+            | Self::ExileHaunting { target }
+            | Self::Detain { target }
+            | Self::Explore { target }
+            | Self::Connive { target, .. }
+            | Self::HealDamage { target }
+            | Self::PhaseOut { target, .. }
+            | Self::BecomeBlocked { target }
+            | Self::Suspect { target }
+            | Self::EndSuspected { target }
+            | Self::Harness { target }
+            | Self::Endure { target, .. }
+            | Self::Airbend { target }
+            | Self::Assimilate { target }
             | Self::GrantTrigger { target, .. } => target.target_spec(),
+            Self::Support { target } | Self::Mentor { target } | Self::Earthbend { target, .. } => {
+                Some(target)
+            }
             Self::SelfReplacement { replaced, .. } => replaced.target_spec(),
             Self::RemoveCounters { target, .. } => target.target_spec(),
             Self::MoveAllCounters { to, .. } => to.target_spec(),
             Self::MoveCounters { from, to, .. } => from.target_spec().or_else(|| to.target_spec()),
-            Self::UnlessPays { effect, .. } => effect.target_spec(),
+            Self::UnlessPays { effects, .. } => effects.iter().find_map(Self::target_spec),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
+            | Self::DoubleLife { player }
+            | Self::DoubleMana { player }
+            | Self::VillainousChoice { player, .. }
+            | Self::ExchangeLifeTotals { second: player, .. }
+            | Self::ExchangeZones { player, .. }
             | Self::SetLife { player, .. }
             | Self::Mill { player, .. }
             | Self::PutTopIntoHand { player, .. }
@@ -934,9 +1295,28 @@ impl Effect {
             | Self::SacrificeChoice { player, .. }
             | Self::ExileTopOfLibrary { player, .. }
             | Self::CreateToken { player, .. }
+            | Self::Scry { player, .. }
+            | Self::Surveil { player, .. }
+            | Self::Fateseal { player, .. }
+            | Self::Shuffle { player }
+            | Self::RevealCards { player, .. }
+            | Self::RevealUntil { player, .. }
+            | Self::LookAtTop { player, .. }
+            | Self::DrawAndReveal { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
+            },
+            Self::SearchLibrary {
+                searcher,
+                library_owner,
+                ..
+            } => match searcher {
+                PlayerRef::Target(spec) => Some(spec),
+                _ => match library_owner {
+                    PlayerRef::Target(spec) => Some(spec),
+                    _ => None,
+                },
             },
             _ => None,
         }
@@ -969,10 +1349,15 @@ impl Effect {
             | Self::DealDamageFrom { target, .. }
             | Self::DealDamageExcessToController { target, .. }
             | Self::PutCounters { target, .. }
-            | Self::Destroy { target }
+            | Self::Destroy { target, .. }
+            | Self::Regenerate { target }
+            | Self::ScalePt { target, .. }
+            | Self::DoubleCounters { target, .. }
+            | Self::ExchangeLifeWithToughness { target, .. }
             | Self::Exile { target, .. }
             | Self::ExileFaceDown { target }
             | Self::Sacrifice { target }
+            | Self::GrantToCards { cards: target, .. }
             | Self::Tap { target }
             | Self::Untap { target }
             | Self::Transform { target }
@@ -985,6 +1370,9 @@ impl Effect {
             | Self::RevealFaceDown { target, .. }
             | Self::ReturnToHand { target }
             | Self::PutOnTopOfLibrary { target }
+            | Self::ShuffleIntoLibrary {
+                objects: target, ..
+            }
             | Self::SetPrepared { target, .. }
             | Self::ContinuousMod {
                 affected: target, ..
@@ -1000,7 +1388,24 @@ impl Effect {
             | Self::ReselectAttack { target }
             | Self::NoteCardName { card: target }
             | Self::CastCopy { cards: target, .. }
+            | Self::Goad { target }
+            | Self::ExileHaunting { target }
+            | Self::Detain { target }
+            | Self::Explore { target }
+            | Self::Connive { target, .. }
+            | Self::HealDamage { target }
+            | Self::PhaseOut { target, .. }
+            | Self::BecomeBlocked { target }
+            | Self::Suspect { target }
+            | Self::EndSuspected { target }
+            | Self::Harness { target }
+            | Self::Endure { target, .. }
+            | Self::Airbend { target }
+            | Self::Assimilate { target }
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
+            Self::Support { target } | Self::Mentor { target } | Self::Earthbend { target, .. } => {
+                Some(target)
+            }
             Self::SelfReplacement { replaced, .. } => replaced.target_spec_mut(),
             Self::RemoveCounters { target, .. } => target.target_spec_mut(),
             Self::MoveAllCounters { to, .. } => to.target_spec_mut(),
@@ -1011,9 +1416,14 @@ impl Effect {
                     to.target_spec_mut()
                 }
             }
-            Self::UnlessPays { effect, .. } => effect.target_spec_mut(),
+            Self::UnlessPays { effects, .. } => effects.iter_mut().find_map(Self::target_spec_mut),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
+            | Self::DoubleLife { player }
+            | Self::DoubleMana { player }
+            | Self::VillainousChoice { player, .. }
+            | Self::ExchangeLifeTotals { second: player, .. }
+            | Self::ExchangeZones { player, .. }
             | Self::SetLife { player, .. }
             | Self::Mill { player, .. }
             | Self::PutTopIntoHand { player, .. }
@@ -1028,10 +1438,35 @@ impl Effect {
             | Self::SacrificeChoice { player, .. }
             | Self::ExileTopOfLibrary { player, .. }
             | Self::CreateToken { player, .. }
+            | Self::Scry { player, .. }
+            | Self::Surveil { player, .. }
+            | Self::Fateseal { player, .. }
+            | Self::Shuffle { player }
+            | Self::RevealCards { player, .. }
+            | Self::RevealUntil { player, .. }
+            | Self::LookAtTop { player, .. }
+            | Self::DrawAndReveal { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
             },
+            Self::SearchLibrary {
+                searcher,
+                library_owner,
+                ..
+            } => {
+                if matches!(searcher, PlayerRef::Target(_)) {
+                    match searcher {
+                        PlayerRef::Target(spec) => Some(spec),
+                        _ => None,
+                    }
+                } else {
+                    match library_owner {
+                        PlayerRef::Target(spec) => Some(spec),
+                        _ => None,
+                    }
+                }
+            }
             _ => None,
         }
     }
@@ -1039,6 +1474,15 @@ impl Effect {
     pub fn targets_for_modes<'a>(&'a self, chosen_modes: &[usize]) -> Vec<&'a TargetSpec> {
         match self {
             Self::Modal(modes) => modes.targets_of_chosen(chosen_modes).collect(),
+            Self::UnlessPays { effects, .. } | Self::Conditional { effects, .. } => effects
+                .iter()
+                .flat_map(|effect| effect.targets_for_modes(chosen_modes))
+                .collect(),
+            Self::Fight { first, second } | Self::ExchangeControl { first, second } => first
+                .target_spec()
+                .into_iter()
+                .chain(second.target_spec())
+                .collect(),
             other => other.target_spec().into_iter().collect(),
         }
     }
@@ -1061,6 +1505,19 @@ impl Effect {
             | Self::RemoveCounters { count: amount, .. }
             | Self::MoveCounters { count: amount, .. }
             | Self::SacrificeChoice { count: amount, .. }
+            | Self::Scry { count: amount, .. }
+            | Self::Surveil { count: amount, .. }
+            | Self::Fateseal { count: amount, .. }
+            | Self::RevealCards { count: amount, .. }
+            | Self::RevealUntil { count: amount, .. }
+            | Self::SearchLibrary { count: amount, .. }
+            | Self::LookAtTop { count: amount, .. }
+            | Self::DrawAndReveal { count: amount, .. }
+            | Self::EachPlayerLosesLifeUnless { life: amount, .. }
+            | Self::Bolster { count: amount }
+            | Self::Monstrosity { count: amount }
+            | Self::Adapt { count: amount }
+            | Self::Amass { count: amount, .. }
             | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),
             Self::Modal(modes) => modes
                 .modes
@@ -1088,7 +1545,7 @@ impl Effect {
                 .chain(on_doubles)
                 .chain(results_table.iter().flat_map(|r| r.effects.iter()))
                 .any(|e| e.references_x()),
-            Self::UnlessPays { effect, .. } => effect.references_x(),
+            Self::UnlessPays { effects, .. } => effects.iter().any(Self::references_x),
             _ => false,
         }
     }

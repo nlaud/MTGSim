@@ -2,9 +2,10 @@
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
 import type { ComputedAbility } from "./ComputedAbility";
+import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
-export type ComputedCharacteristics = { name: string, interchangeableKey?: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, controller: number, keywords: Array<KeywordId>, abilities: Array<ComputedAbility>, power: number | null, toughness: number | null, basePower: number | null, baseToughness: number | null, manaValue: number, manaCost: ManaCost | null, cantAttack: boolean, cantAttackAlone: boolean, cantAttackPlayers: Array<number>, cantBlock: boolean, cantBeBlocked: boolean, cantBeBlockedByMoreThanOne: boolean, doesntUntap: boolean, extraLandPlays: number, attackTaxPlayers: number, attackTaxWalkers: number, blockTax: number, blocksEachCombatIfAble: boolean, cantHave: Array<KeywordId>, attacksEachCombatIfAble: boolean, allCreatureNames: boolean, trace: Array<LayerTraceStep>, };
+export type ComputedCharacteristics = { name: string, interchangeableKey?: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, controller: number, keywords: Array<KeywordId>, abilities: Array<ComputedAbility>, power: number | null, toughness: number | null, basePower: number | null, baseToughness: number | null, manaValue: number, manaCost: ManaCost | null, cantAttack: boolean, cantAttackAlone: boolean, cantAttackPlayers: Array<number>, cantBlock: boolean, cantBeBlocked: boolean, mayBlockCreaturesWith: Array<KeywordId>, cantBeBlockedByMoreThanOne: boolean, doesntUntap: boolean, extraLandPlays: number, attackTaxPlayers: number, attackTaxWalkers: number, blockTax: number, blocksEachCombatIfAble: boolean, mustBlock: Array<GroupId>, cantHave: Array<KeywordId>, attacksEachCombatIfAble: boolean, goadedBy: Array<number>, detained: boolean, cantBeRegenerated: boolean, cantTransform: boolean, isTransformed: boolean, staticRegenerate: boolean, allCreatureNames: boolean, trace: Array<LayerTraceStep>, };

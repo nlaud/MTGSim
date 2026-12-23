@@ -10,6 +10,8 @@ use mtg_ir::ManaProduction;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, Effect, TurnChange};
 use mtg_ir::obj_ref::PlayerRef;
+use mtg_ir::replacement::{DamageModification, ReplacementEffect, ReplacementKind};
+use mtg_ir::trigger::DamageTargetFilter;
 
 #[derive(Clone, Debug)]
 pub struct StateSnapshot {
@@ -81,7 +83,7 @@ impl StateSnapshot {
                         .compute_characteristics(game.battlefield.find(source)?)
                         .card_types
                         .contains(&CardType::Creature);
-                    if source_is_creature && !fortification {
+                    if source_is_creature {
                         return None;
                     }
                     let wanted = if fortification {
@@ -196,7 +198,9 @@ pub(super) fn verify(check: &EffectCheck, eff: &Effect) -> Result<(), String> {
             check.snap.state.granted_triggers + check.snap.state.affected.len(),
             check.game.granted_triggers.len(),
         ),
-        Effect::CreateReplacement { .. } => verify_create_replacement(check),
+        Effect::CreateReplacement { replacement, .. } => {
+            verify_create_replacement(check, replacement)
+        }
         Effect::BecomeAura { .. } => verify_become_aura(check),
         Effect::Attach { .. } | Effect::AttachCreatedToken { .. } => verify_attached(check, eff),
         Effect::Unattach => verify_unattach(check),
@@ -216,6 +220,11 @@ pub(super) fn verify(check: &EffectCheck, eff: &Effect) -> Result<(), String> {
         } => verify_growth(
             "ChangeText",
             check.snap.continuous_effects_len + 1,
+            check.game.continuous_effects.len(),
+        ),
+        Effect::NextSpellGains { gains, .. } => verify_growth(
+            "NextSpellGains",
+            check.snap.continuous_effects_len + usize::from(!gains.is_empty()),
             check.game.continuous_effects.len(),
         ),
         Effect::ExchangeText { .. } => verify_exchange_text(check),
@@ -507,7 +516,29 @@ fn verify_venture(check: &EffectCheck, subtype: Option<&String>) -> Result<(), S
     Ok(())
 }
 
-fn verify_create_replacement(check: &EffectCheck) -> Result<(), String> {
+fn verify_create_replacement(
+    check: &EffectCheck,
+    effect: &ReplacementEffect,
+) -> Result<(), String> {
+    if let ReplacementKind::Damage {
+        target_filter: Some(DamageTargetFilter::Creature(Some(filter))),
+        modification: DamageModification::PreventNext(_),
+        ..
+    } = &effect.kind
+    {
+        let source = check
+            .context
+            .source_snapshot
+            .as_ref()
+            .map_or(check.context.source, |snapshot| snapshot.old_group_id);
+        if check
+            .game
+            .creatures_to_shield(filter, source, check.controller)
+            .is_empty()
+        {
+            return Ok(());
+        }
+    }
     if check.game.replacement_effects.len() <= check.snap.replacement_effects_len {
         return Err("CreateReplacement: no replacement effect was registered".into());
     }
@@ -608,8 +639,22 @@ fn whole_group<'a>(
     })
 }
 
-fn can_turn_over(game: &Game, before: &PermanentEffectState) -> bool {
+fn can_turn_over(game: &Game, gid: GroupId, before: &PermanentEffectState) -> bool {
     if before.face_down || before.merged {
+        return false;
+    }
+    if game
+        .battlefield
+        .find(gid)
+        .is_some_and(|g| game.with_characteristics(g, |c| c.cant_transform))
+    {
+        return false;
+    }
+    if crate::multiface::destination_is_instant_or_sorcery(
+        game.catalog.as_ref(),
+        &before.kind,
+        before.current_face,
+    ) {
         return false;
     }
     match &before.kind {
@@ -632,13 +677,16 @@ fn verify_transform(check: &EffectCheck) -> Result<(), String> {
         ..
     } = *check;
     for (gid, before) in whole_group(check) {
-        if !can_turn_over(game, before) {
+        if !can_turn_over(game, gid, before) {
             continue;
         }
-        let transformed_since_stack = context
-            .source_snapshot
-            .as_ref()
-            .is_some_and(|s| s.old_group_id == gid && s.state.current_face != before.current_face);
+        let transformed_since_stack = context.source_snapshot.as_ref().is_some_and(|s| {
+            s.old_group_id == gid
+                && game
+                    .battlefield
+                    .find(gid)
+                    .is_some_and(|g| g.state.transform_count != s.state.transform_count)
+        });
         let after = game.battlefield.find(gid).map(|g| g.state.current_face);
         if after == Some(before.current_face)
             && !transformed_since_stack

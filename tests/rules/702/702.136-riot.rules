@@ -1,0 +1,127 @@
+rule 702.136a
+rule 702.136b
+title Riot gives a counter or haste as the permanent enters
+
+card "Test Brute" {0} Creature - Ogre 2/2: Riot
+card "Test Twin Brute" {0} Creature - Ogre 2/2: Riot, riot
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Drum" {0} Enchantment: Other creatures you control have riot.
+card "Test Token Drum" {0} Enchantment: Nontoken creatures you control have riot.
+card "Test Caller" {0} Sorcery: Create two tokens that are copies of target creature.
+card "Test Cubs" {0} Sorcery: Create two 1/1 green Bear creature tokens.
+card "Test Doubler" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+card "Test Watch" {0} Enchantment: Whenever a creature you control enters, you gain 3 life.
+card "Test Theft" {0} Sorcery: Gain control of target creature.
+
+test "it enters with a counter"
+    given seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and all pass
+    then seat 1 is asked to choose option
+    and seat 1 life is 20
+    when seat 1 chooses option 0
+    then Test Brute is 3/3
+    and seat 1 is refused attacking with Test Brute against seat 2
+    when all pass
+    then seat 1 life is 23
+
+test "or it gains haste and can attack at once"
+    given seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and all pass
+    and seat 1 chooses option 1
+    then Test Brute is 2/2
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Brute against seat 2
+    and the game reaches turn 1 main2
+    then seat 2 life is 18
+
+test "two instances ask on their own"
+    given seat 1 hand: Test Twin Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Brute
+    and all pass
+    and seat 1 chooses option 0
+    and seat 1 chooses option 1
+    then Test Twin Brute is 3/3
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Twin Brute against seat 2
+    and the game reaches turn 1 main2
+    then seat 2 life is 17
+
+test "a creature that is given riot is asked as it enters"
+    given seat 1 battlefield: Test Drum x1
+    and seat 1 hand: Test Bear x1, Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 chooses option 0
+    then Test Bear is 3/3
+    when seat 1 casts Test Brute
+    and all pass
+    and seat 1 chooses option 0
+    and seat 1 chooses option 0
+    then Test Brute is 4/4
+
+test "each of two tokens asks on its own"
+    given seat 1 battlefield: Test Brute x1
+    and seat 1 hand: Test Caller x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Caller targeting seat 1 "Test Brute"
+    and all pass
+    and seat 1 chooses option 0
+    and seat 1 chooses option 1
+    then seat 1 battlefield has Test Brute x3
+    and seat 1 has 3 piles of Test Brute
+
+test "each of two tokens that are given riot asks on its own"
+    given seat 1 battlefield: Test Drum x1, Test Watch x1
+    and seat 1 hand: Test Cubs x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cubs
+    and all pass
+    and seat 1 chooses option 0
+    and seat 1 chooses option 1
+    then seat 1 battlefield has Bear x2
+    and seat 1 has 2 piles of Bear
+    when all pass
+    and all pass
+    then seat 1 life is 26
+
+test "an effect for cards leaves tokens out"
+    given seat 1 battlefield: Test Token Drum x1
+    and seat 1 hand: Test Cubs x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cubs
+    and all pass
+    then seat 1 battlefield has Bear x2
+    and seat 1 has 1 pile of Bear
+
+test "the counter counts for effects that change the number of counters"
+    given seat 1 battlefield: Test Doubler x1
+    and seat 1 hand: Test Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and all pass
+    and seat 1 chooses option 0
+    then Test Brute has 2 +1/+1 counters
+
+test "the haste stays and goes along to another player"
+    given seat 1 hand: Test Brute x1
+    and seat 2 hand: Test Theft x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and all pass
+    and seat 1 chooses option 1
+    and the game reaches turn 2 main1
+    and seat 2 casts Test Theft targeting seat 1 "Test Brute"
+    and all pass
+    and the game reaches turn 2 declareattackers
+    and seat 2 attacks with Test Brute against seat 1
+    and the game reaches turn 2 main2
+    then seat 1 life is 18

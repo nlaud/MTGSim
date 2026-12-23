@@ -33,6 +33,10 @@ pub(crate) enum DecisionOutcome {
     Clear,
 }
 
+fn handled(result: Result<(), DecisionError>) -> Result<DecisionOutcome, DecisionError> {
+    result.map(|()| DecisionOutcome::Handled)
+}
+
 fn clear_answered_if_unchanged(
     result: Result<(), DecisionError>,
 ) -> Result<DecisionOutcome, DecisionError> {
@@ -57,6 +61,7 @@ pub struct PendingActivation {
     pub x_value: Option<Qty>,
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
+    pub joins_attack: Option<crate::combat::AttackTarget>,
 }
 
 #[derive(Clone, Debug)]
@@ -72,14 +77,22 @@ pub struct PendingCast {
     pub chosen_targets: Vec<TargetChoice>,
     pub chosen_modes: Vec<usize>,
     pub x_value: Option<Qty>,
-    pub is_flashback: bool,
-    pub kicker_paid: bool,
+    pub from_graveyard: bool,
+    pub keyword_cast: Option<crate::card_abilities::KeywordCast>,
+    pub optional: Option<Vec<crate::optional_costs::PaidCost>>,
     pub sacrifice_done: bool,
     pub exile_cost: Option<Vec<GroupId>>,
+    pub delved: Option<Vec<GroupId>>,
+    pub behold: Option<Option<GroupId>>,
+    pub keyword_cost: crate::keyword_costs::KeywordCostAnswers,
     pub modes_chosen: bool,
     pub targets_chosen: bool,
     pub alternative_cost: Option<ManaCost>,
     pub cost: ManaCost,
+    pub colors_spent: std::collections::BTreeSet<mtg_ir::mana::Color>,
+    pub convoke_mark: Option<GroupId>,
+    pub offered: Option<GroupId>,
+    pub spliced: Option<Vec<crate::keywords::splice::SplicedCard>>,
     pub activation: Option<PendingActivation>,
     pub action: Option<Box<PaidAction>>,
     pub face_index: Option<usize>,
@@ -88,6 +101,8 @@ pub struct PendingCast {
     pub division: Vec<u32>,
     pub face_down: bool,
     pub mutate: bool,
+    pub free: bool,
+    pub max_mana_value: Option<u32>,
 }
 
 impl PendingCast {
@@ -98,14 +113,22 @@ impl PendingCast {
             chosen_targets: Vec::new(),
             chosen_modes: Vec::new(),
             x_value: None,
-            is_flashback: false,
-            kicker_paid: false,
+            from_graveyard: false,
+            keyword_cast: None,
+            optional: None,
             sacrifice_done: false,
             exile_cost: None,
+            delved: None,
+            behold: None,
+            keyword_cost: Default::default(),
             modes_chosen: false,
             targets_chosen: false,
             alternative_cost: None,
             cost: ManaCost::default(),
+            colors_spent: std::collections::BTreeSet::new(),
+            convoke_mark: None,
+            offered: None,
+            spliced: None,
             activation: None,
             action: None,
             face_index: None,
@@ -114,6 +137,8 @@ impl PendingCast {
             division: Vec::new(),
             face_down: false,
             mutate: false,
+            free: false,
+            max_mana_value: None,
         }
     }
 }
@@ -205,6 +230,8 @@ pub struct PlayerState {
     pub graveyard: OrderedZone,
     pub lost: bool,
     pub drew_from_empty: bool,
+    pub casts_no_more_spells: bool,
+    pub citys_blessing: bool,
     pub declared_keep: bool,
     pub mulligan_count: u32,
     pub mulligan_pending: bool,
@@ -219,6 +246,7 @@ pub struct PlayerState {
     /// outside the game again (rule 309.3).
     pub dungeons_outside: Vec<String>,
     pub dungeons_completed: u32,
+    pub ring_tempted_count: u32,
     pub tally: crate::player_stats::TurnTally,
     pub speed: Option<u32>,
     pub speed_triggered_turn: Option<u32>,
@@ -240,6 +268,8 @@ impl PlayerState {
             graveyard: OrderedZone::new(),
             lost: false,
             drew_from_empty: false,
+            casts_no_more_spells: false,
+            citys_blessing: false,
             declared_keep: false,
             mulligan_count: 0,
             mulligan_pending: false,
@@ -251,6 +281,7 @@ impl PlayerState {
             cards_drawn_this_turn: 0,
             dungeons_outside: Vec::new(),
             dungeons_completed: 0,
+            ring_tempted_count: 0,
             tally: crate::player_stats::TurnTally::default(),
             speed: None,
             speed_triggered_turn: None,
@@ -279,10 +310,13 @@ pub struct CharacteristicsCache {
     pub battlefield_len: usize,
     pub effects_len: usize,
     pub life: Vec<i64>,
+    pub active_player: usize,
     /// The hand size of each seat, kept only when a condition on the battlefield read one.
     pub hands: Option<Vec<i64>>,
     pub zone_statics: Vec<GroupId>,
     pub zone_fingerprint: u64,
+    /// Whether an ability on the battlefield read the cards of another zone.
+    pub zones_read: bool,
     pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
 }
 
@@ -312,6 +346,7 @@ pub struct Game {
 
     pub players: Vec<PlayerState>,
     pub battlefield: UnorderedZone,
+    pub phased_out: Vec<crate::phasing::PhasedOut>,
     pub stack: OrderedZone,
     pub exile: UnorderedZone,
     pub command: UnorderedZone,
@@ -346,6 +381,8 @@ pub struct Game {
     pub turn_events: (u32, Vec<GameEvent>),
     pub controllers_seen: std::collections::HashMap<GroupId, usize>,
     pub exile_hold: Option<GroupId>,
+    pub enters_with_counter: Option<mtg_ir::CounterKind>,
+    pub umbra_armor_choices: Vec<GroupId>,
     pub next_spell_effects: Vec<(usize, crate::continuous::EffectId)>,
     pub ability_resolutions_this_turn: (u32, std::collections::HashMap<(GroupId, usize), u32>),
     pub declared_attackers_this_step: bool,
@@ -354,9 +391,11 @@ pub struct Game {
     pub first_strike_damage_done: bool,
     pub regular_damage_done: bool,
     pub damage_assignments: Option<Vec<DamageAssignment>>,
+    pub damage_divided_by: Vec<usize>,
     pub pending_resolution: Option<PendingResolution>,
     pub(crate) pending_die_roll: Option<crate::die::PendingDieRoll>,
     pub delayed_triggers: Vec<crate::triggers::DelayedTrigger>,
+    pub earthbend_watches: Vec<crate::actions::earthbend::EarthbendWatch>,
     pub granted_triggers: Vec<crate::triggers::GrantedTrigger>,
     pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
     pub pending_trigger: Option<crate::triggers::PendingTrigger>,
@@ -383,16 +422,18 @@ pub struct Game {
     pub companion_used: Vec<bool>,
     pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
     pub queued_command_zone: Vec<crate::commander::PendingCommandZone>,
+    pub waiting_draws: Vec<crate::keywords::dredge::WaitingDraw>,
     pub pending_reveals: Vec<crate::reveal_draw::PendingReveal>,
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
     pub turn_up_choices: Vec<(GroupId, bool)>,
     pub pending_protector: Option<GroupId>,
     pub replacement_exiles: Vec<(GroupId, crate::object::ExileLink)>,
-    pub enter_queue: Vec<(GroupId, usize)>,
+    pub enter_queue: Vec<(GroupId, usize, Option<mtg_ir::CounterKind>)>,
     /// While true, entering permanents wait in `enter_queue`, so that every permanent of an
     /// effect that moves several at once has left its old zone before any choice is asked
     /// (rule 614.13a).
     pub enter_hold: bool,
+    pub entering_together: Vec<GroupId>,
     pub shield_sources: Vec<(
         crate::replacement::ReplacementId,
         crate::replacement::ShieldSource,
@@ -415,6 +456,7 @@ pub struct Game {
     pub pending_sticker: Option<crate::stickers::PendingSticker>,
     pub copy_art: Vec<(EffectId, crate::copy::ArtSource)>,
     pub pending_retarget: Option<GroupId>,
+    pub queued_retargets: Vec<(GroupId, usize)>,
     pub target_stage: Option<crate::target_choice::TargetStage>,
     pub pending_retarget_one: bool,
     pub ignored_statics: Vec<(GroupId, usize, usize)>,
@@ -428,6 +470,7 @@ pub struct Game {
     pub pending_request: Option<DecisionRequest>,
     pub pending_cast: Option<PendingCast>,
     pub(crate) cost_prepaid: bool,
+    pub(crate) paid_x: Option<Qty>,
     /// The creatures being declared as attackers that the attack taps. They can't be tapped for
     /// the mana that attacking costs (rules 508.1f and 508.1i).
     pub(crate) declaring_attackers: Vec<GroupId>,
@@ -435,10 +478,15 @@ pub struct Game {
     pub pending_activation: Option<(Decision, DecisionRequest)>,
     pub activation_sacrifice: Option<Vec<(GroupId, Qty)>>,
     pub activation_crew: Option<Vec<(GroupId, Qty)>>,
+    pub activation_keyword_cost: crate::keyword_costs::KeywordCostAnswers,
+    pub activation_answers: Vec<Decision>,
     pub player_control: Vec<Option<usize>>,
     pub pending_player_control: Vec<Option<usize>>,
     pub activation_discard: Option<Vec<GroupId>>,
     pub last_created_token: Option<GroupId>,
+    pub last_clash_winner: Option<usize>,
+    pub upkeeps_begun: u64,
+    pub last_votes: Vec<(usize, String)>,
     pub pending_optional: Option<GroupId>,
     pub(crate) legend_moves_left: Vec<(GroupId, Qty)>,
     pub pending_apnap_discard: Option<crate::resolution::PendingApnapDiscard>,
@@ -477,6 +525,7 @@ impl Clone for Game {
             next_group_id: self.next_group_id,
             players: self.players.clone(),
             battlefield: self.battlefield.clone(),
+            phased_out: self.phased_out.clone(),
             stack: self.stack.clone(),
             exile: self.exile.clone(),
             command: self.command.clone(),
@@ -506,6 +555,8 @@ impl Clone for Game {
             turn_events: self.turn_events.clone(),
             controllers_seen: self.controllers_seen.clone(),
             exile_hold: self.exile_hold,
+            enters_with_counter: self.enters_with_counter,
+            umbra_armor_choices: self.umbra_armor_choices.clone(),
             next_spell_effects: self.next_spell_effects.clone(),
             ability_resolutions_this_turn: self.ability_resolutions_this_turn.clone(),
             declared_attackers_this_step: self.declared_attackers_this_step,
@@ -514,9 +565,11 @@ impl Clone for Game {
             first_strike_damage_done: self.first_strike_damage_done,
             regular_damage_done: self.regular_damage_done,
             damage_assignments: self.damage_assignments.clone(),
+            damage_divided_by: self.damage_divided_by.clone(),
             pending_resolution: self.pending_resolution.clone(),
             pending_die_roll: self.pending_die_roll.clone(),
             delayed_triggers: self.delayed_triggers.clone(),
+            earthbend_watches: self.earthbend_watches.clone(),
             granted_triggers: self.granted_triggers.clone(),
             pending_triggers: self.pending_triggers.clone(),
             pending_trigger: self.pending_trigger.clone(),
@@ -543,6 +596,7 @@ impl Clone for Game {
             companion_used: self.companion_used.clone(),
             pending_command_zone: self.pending_command_zone.clone(),
             queued_command_zone: self.queued_command_zone.clone(),
+            waiting_draws: self.waiting_draws.clone(),
             pending_reveals: self.pending_reveals.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             turn_up_choices: self.turn_up_choices.clone(),
@@ -550,6 +604,7 @@ impl Clone for Game {
             replacement_exiles: self.replacement_exiles.clone(),
             enter_queue: self.enter_queue.clone(),
             enter_hold: self.enter_hold,
+            entering_together: self.entering_together.clone(),
             shield_sources: self.shield_sources.clone(),
             shield_targets: self.shield_targets.clone(),
             day_night: self.day_night,
@@ -569,6 +624,7 @@ impl Clone for Game {
             pending_sticker: self.pending_sticker.clone(),
             copy_art: self.copy_art.clone(),
             pending_retarget: self.pending_retarget,
+            queued_retargets: self.queued_retargets.clone(),
             target_stage: self.target_stage.clone(),
             pending_retarget_one: self.pending_retarget_one,
             ignored_statics: self.ignored_statics.clone(),
@@ -580,15 +636,21 @@ impl Clone for Game {
             pending_request: self.pending_request.clone(),
             pending_cast: self.pending_cast.clone(),
             cost_prepaid: self.cost_prepaid,
+            paid_x: self.paid_x.clone(),
             declaring_attackers: self.declaring_attackers.clone(),
             cast_checkpoint: self.cast_checkpoint.clone(),
             pending_activation: self.pending_activation.clone(),
             activation_sacrifice: self.activation_sacrifice.clone(),
             activation_crew: self.activation_crew.clone(),
+            activation_keyword_cost: self.activation_keyword_cost.clone(),
+            activation_answers: self.activation_answers.clone(),
             player_control: self.player_control.clone(),
             pending_player_control: self.pending_player_control.clone(),
             activation_discard: self.activation_discard.clone(),
             last_created_token: self.last_created_token,
+            last_clash_winner: self.last_clash_winner,
+            upkeeps_begun: self.upkeeps_begun,
+            last_votes: self.last_votes.clone(),
             pending_optional: self.pending_optional,
             legend_moves_left: self.legend_moves_left.clone(),
             pending_apnap_discard: self.pending_apnap_discard.clone(),
@@ -727,6 +789,7 @@ impl Game {
             next_group_id,
             players,
             battlefield: UnorderedZone::new(),
+            phased_out: Vec::new(),
             stack: OrderedZone::new(),
             exile: UnorderedZone::new(),
             command: UnorderedZone::new(),
@@ -756,6 +819,8 @@ impl Game {
             turn_events: (0, Vec::new()),
             controllers_seen: std::collections::HashMap::new(),
             exile_hold: None,
+            enters_with_counter: None,
+            umbra_armor_choices: Vec::new(),
             next_spell_effects: Vec::new(),
             ability_resolutions_this_turn: (0, std::collections::HashMap::new()),
             declared_attackers_this_step: false,
@@ -764,9 +829,11 @@ impl Game {
             first_strike_damage_done: false,
             regular_damage_done: false,
             damage_assignments: None,
+            damage_divided_by: Vec::new(),
             pending_resolution: None,
             pending_die_roll: None,
             delayed_triggers: Vec::new(),
+            earthbend_watches: Vec::new(),
             granted_triggers: Vec::new(),
             pending_triggers: Vec::new(),
             pending_trigger: None,
@@ -793,6 +860,7 @@ impl Game {
             companion_used: vec![false; player_count],
             pending_command_zone: None,
             queued_command_zone: Vec::new(),
+            waiting_draws: Vec::new(),
             pending_reveals: Vec::new(),
             pending_enter_copy: None,
             turn_up_choices: Vec::new(),
@@ -800,6 +868,7 @@ impl Game {
             replacement_exiles: Vec::new(),
             enter_queue: Vec::new(),
             enter_hold: false,
+            entering_together: Vec::new(),
             shield_sources: Vec::new(),
             shield_targets: Vec::new(),
             day_night: None,
@@ -819,6 +888,7 @@ impl Game {
             pending_sticker: None,
             copy_art: Vec::new(),
             pending_retarget: None,
+            queued_retargets: Vec::new(),
             target_stage: None,
             pending_retarget_one: false,
             ignored_statics: Vec::new(),
@@ -830,15 +900,21 @@ impl Game {
             pending_request: None,
             pending_cast: None,
             cost_prepaid: false,
+            paid_x: None,
             declaring_attackers: Vec::new(),
             cast_checkpoint: None,
             pending_activation: None,
             activation_sacrifice: None,
             activation_crew: None,
+            activation_keyword_cost: Default::default(),
+            activation_answers: Vec::new(),
             player_control: Vec::new(),
             pending_player_control: Vec::new(),
             activation_discard: None,
             last_created_token: None,
+            last_clash_winner: None,
+            upkeeps_begun: 0,
+            last_votes: Vec::new(),
             pending_optional: None,
             legend_moves_left: Vec::new(),
             pending_apnap_discard: None,
@@ -1027,6 +1103,7 @@ impl Game {
         cache.generation == self.characteristics_generation
             && cache.battlefield_len == self.battlefield.groups.len()
             && cache.effects_len == self.continuous_effects.len()
+            && cache.active_player == self.active_player
             && self.life_matches(&cache.life)
             && cache
                 .hands
@@ -1042,7 +1119,7 @@ impl Game {
         if cache.zone_fingerprint == fingerprint {
             return true;
         }
-        let same = cache.zone_statics == self.zone_static_sources();
+        let same = !cache.zones_read && cache.zone_statics == self.zone_static_sources();
         drop(cache);
         if same && let Ok(mut cache) = self.characteristics_cache.try_borrow_mut() {
             cache.zone_fingerprint = fingerprint;
@@ -1054,6 +1131,7 @@ impl Game {
         self.players
             .iter()
             .flat_map(|p| p.hand.groups.iter().chain(p.graveyard.iter_top_to_bottom()))
+            .chain(&self.exile.groups)
             .fold(0xcbf2_9ce4_8422_2325, |hash, group| {
                 (hash ^ group.id.0).wrapping_mul(0x0100_0000_01b3)
             })
@@ -1123,9 +1201,11 @@ impl Game {
                 cache_mut.battlefield_len = self.battlefield.groups.len();
                 cache_mut.effects_len = self.continuous_effects.len();
                 cache_mut.life = self.life_totals();
+                cache_mut.active_player = self.active_player;
                 cache_mut.hands = facts.reads.hands.get().then(|| facts.hands.clone());
                 cache_mut.zone_statics = self.zone_static_sources();
                 cache_mut.zone_fingerprint = self.zone_fingerprint();
+                cache_mut.zones_read = facts.reads.zones.get();
                 cache_mut.entries = all;
             }
 
@@ -1156,6 +1236,10 @@ impl Game {
             hands: self.hand_sizes(),
             stats: Box::new(|stat, seat| self.plain_player_stat(stat, seat)),
             attacked_this_turn: &self.attacked_this_turn,
+            active_player: self.active_player,
+            keywords_among: Box::new(|among, seat, source| {
+                self.keywords_among(among, seat, source)
+            }),
             reads: crate::layers::FactReads::default(),
         }
     }
@@ -1229,7 +1313,7 @@ impl Game {
         }
         let chars = self.compute_characteristics(group);
         let is_creature = chars.card_types.contains(&CardType::Creature);
-        !(is_creature && group.state.summoning_sick)
+        !(is_creature && group.state.summoning_sick && !chars.keywords.contains(&KeywordId::Haste))
     }
 
     pub fn can_pay_tap_cost(&self, group: &Group) -> bool {
@@ -1397,6 +1481,13 @@ impl Game {
             actions,
             blocked,
             blocked_abilities,
+        }
+    }
+
+    /// Offers the player with priority the actions that a change made from outside the rules allows.
+    pub fn refresh_priority_request(&mut self) {
+        if let Some(DecisionRequest::Priority { seat, .. }) = self.pending_request {
+            self.pending_request = Some(self.priority_request(seat));
         }
     }
 
@@ -1612,6 +1703,7 @@ impl Game {
             Decision::CastSpell { group_id } => self.apply_cast_spell(group_id),
             Decision::ChooseTargets { targets } => self.apply_choose_targets(targets),
             Decision::PayMana { auto } => self.apply_pay_mana(auto),
+            Decision::ConvokeWith { group_id } => self.apply_convoke_with(group_id),
             Decision::ChooseColorChoice { choices } => self.apply_choose_color_choice(choices),
             Decision::ActivateAbility {
                 group_id,
@@ -1619,14 +1711,17 @@ impl Game {
                 qty,
                 color_choices,
             } => self.apply_activate_ability(group_id, ability_index, qty, color_choices),
-            Decision::DeclareAttackers { attacks } => {
-                clear_answered_if_unchanged(self.apply_declare_attackers(attacks))
+            Decision::DeclareAttackers { attacks, bands } => {
+                clear_answered_if_unchanged(self.apply_declare_attackers(attacks, bands))
             }
             Decision::DeclareBlockers { blocks } => {
                 clear_answered_if_unchanged(self.apply_declare_blockers(blocks))
             }
             Decision::AssignCombatDamage { assignments } => {
                 clear_answered_if_unchanged(self.apply_assign_combat_damage(assignments))
+            }
+            decision if self.answers_keyword_cost(&decision) => {
+                self.apply_keyword_cost_answer(decision)
             }
             Decision::Discard { card_ids } => {
                 if self.pending_apnap_discard.is_some() {
@@ -1683,6 +1778,31 @@ impl Game {
             Decision::OrderLibraryCards { order } => {
                 clear_answered_if_unchanged(self.apply_order_library_cards(order))
             }
+            Decision::ArrangeLibraryTop { top, other } => {
+                handled(self.apply_arrange_library_top(top, other))
+            }
+            Decision::ChooseLibraryCards { chosen } => {
+                handled(self.apply_choose_library_cards(chosen))
+            }
+            Decision::ChooseBehold { choice } => self.apply_choose_behold(choice),
+            Decision::ChooseHandCards { choices } => self.apply_choose_hand_cards(choices),
+            Decision::ChooseProliferate {
+                permanents,
+                players,
+            } => handled(self.apply_choose_proliferate(permanents, players)),
+            Decision::ChoosePermanent { choice } if self.is_choosing_offering() => {
+                self.apply_offering(choice)
+            }
+            Decision::ChoosePermanent { choice } => handled(self.apply_choose_permanent(choice)),
+            Decision::ChooseExert { chosen } => handled(self.apply_choose_exert(chosen)),
+            Decision::ChoosePlayer { choice } => handled(self.apply_choose_player(choice)),
+            Decision::ChooseVote { choice } => handled(self.apply_choose_vote(choice)),
+            Decision::ChooseEffectOption { choice } => self.apply_choose_effect_option(choice),
+            Decision::ChooseTimeTravel { choices } => self.apply_choose_time_travel(choices),
+            Decision::ChooseOptionalCosts { times } => self.apply_choose_optional_costs(times),
+            Decision::ChooseWaterbend { .. } => Err(DecisionError::InvalidDecision(
+                "Not expecting ChooseWaterbend".into(),
+            )),
             Decision::ChooseDungeon { card_id } => {
                 clear_answered_if_unchanged(self.apply_choose_dungeon(card_id))
             }
@@ -1699,7 +1819,10 @@ impl Game {
                 clear_answered_if_unchanged(self.apply_choose_named(choice, name))
             }
             Decision::ChooseGraveyardCards { choices } => {
-                if self.pending_enter_copy.is_none() && self.pending_cast.is_some() {
+                if self.is_asked_to_dredge() {
+                    self.apply_dredge(choices)
+                        .map(|()| DecisionOutcome::Handled)
+                } else if self.pending_enter_copy.is_none() && self.pending_cast.is_some() {
                     self.apply_exile_cost(choices)
                 } else {
                     clear_answered_if_unchanged(self.apply_choose_graveyard_cards(choices))

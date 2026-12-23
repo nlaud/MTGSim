@@ -34,7 +34,7 @@ card "Test Knight" {2}{W} Creature - Human Knight 2/2: {T}: You gain 1 life.
 card "Test Charge" {W} Instant - Adventure: You gain 1 life.
 card "Test Hero Alpha" {0} Legendary Creature - Knight 2/2: {T}: You gain 1 life.
 card "Test Hero Beta" {0} Legendary Creature - Knight 2/2: {T}: You gain 1 life.
-card "Test Part A" {1} Creature - Soldier 2/1: {1}: Exile this creature and Test Part B, then meld them into Test Combined Titan.
+card "Test Part A" {1} Creature - Soldier 2/1: {1}: If you both own and control this creature and a creature named Test Part B, exile them, then meld them into Test Combined Titan.
 card "Test Part B" {2} Creature - Soldier 2/2
 card "Test Combined Titan" Creature - Horror 5/5: {T}: You gain 3 life.
 

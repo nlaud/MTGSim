@@ -1,0 +1,109 @@
+rule 701.68a
+rule 701.68b
+rule 701.68c
+rule 701.68d
+title Blighting puts -1/-1 counters on a creature you control and triggers even when you control no creatures
+
+card "Test Blight" {0} Sorcery: Blight 2.
+card "Test Blight All" {0} Sorcery: Each player blights 1. The blighted creature loses reach until end of turn.
+card "Test Pact" {0} Sorcery: You may blight 1. If you do, you gain 5 life.
+card "Test Relic" {0} Artifact: {0}, Blight 1: You gain 4 life.
+card "Test Bird" {0} Creature - Bird 2/2: Reach
+card "Test Hawk" {0} Creature - Bird 2/2: Reach
+card "Test Watch" {0} Enchantment: Whenever you blight, you gain 3 life.
+card "Test Bear" {0} Creature - Bear 3/3
+card "Test Elf" {0} Creature - Elf 2/2
+card "Test Barren" {0} Creature - Bear 2/2: ~ can't have counters put on it.
+card "Test Rotten" {0} Enchantment: If you would put one or more -1/-1 counters on a permanent, put twice that many instead.
+
+test "blight lets the controller choose which creature gets -1/-1 counters and triggers"
+    given seat 1 battlefield: Test Bear x1, Test Elf x1, Test Watch x1
+    and seat 1 hand: Test Blight x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blight
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 2 -1/-1 counters
+    and Test Bear is 1/1
+    and Test Elf has 0 -1/-1 counters
+    and seat 1 life is 23
+
+test "blight still triggers when the player controls no creatures"
+    given seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Blight x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blight
+    and all pass
+    then seat 1 life is 23
+
+test "the blighted creature is the one that each blighting player chose"
+    given seat 1 battlefield: Test Bird x1, Test Hawk x1
+    and seat 2 battlefield: Test Bird x1
+    and seat 1 hand: Test Blight All x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blight All
+    and all pass
+    when seat 1 chooses permanent seat 1 "Test Hawk"
+    and all pass
+    then seat 1 Test Hawk has 1 -1/-1 counters
+    and seat 1 "Test Hawk" does not have the keyword reach
+    and seat 1 "Test Bird" has the keyword reach
+    and seat 2 Test Bird has 1 -1/-1 counters
+    and seat 2 "Test Bird" does not have the keyword reach
+
+test "a player who controls no creature cannot choose to blight"
+    given seat 1 battlefield: Test Relic x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Pact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Relic ability 0
+    when seat 1 casts Test Pact
+    and all pass
+    then the stack is empty
+    and seat 1 life is 20
+    and Test Bear has 0 -1/-1 counters
+
+test "a player who controls a creature may blight for a benefit"
+    given seat 1 battlefield: Test Relic x1, Test Bear x1
+    and seat 1 hand: Test Pact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pact
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 life is 25
+    when seat 1 activates Test Relic
+    and all pass
+    then seat 1 life is 29
+    and Test Bear has 2 -1/-1 counters
+
+test "a creature that cannot get counters cannot be blighted"
+    given seat 1 battlefield: Test Barren x1, Test Bear x1
+    and seat 1 hand: Test Blight x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blight
+    and all pass
+    then Test Bear has 2 -1/-1 counters
+
+test "a player who puts twice as many counters blights with twice as many"
+    given seat 1 battlefield: Test Rotten x1, Test Bear x1
+    and seat 1 hand: Test Pact x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pact
+    and all pass
+    and seat 1 pays the cost
+    then Test Bear has 2 -1/-1 counters
+
+test "the active player blights first"
+    given seat 1 battlefield: Test Bird x1, Test Hawk x1
+    and seat 2 battlefield: Test Bird x1, Test Hawk x1
+    and seat 2 hand: Test Blight All x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Blight All
+    and all pass
+    then seat 2 is asked to choose permanent

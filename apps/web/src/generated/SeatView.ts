@@ -4,21 +4,28 @@ import type { CombatDamageEvent } from "./CombatDamageEvent";
 import type { CommanderView } from "./CommanderView";
 import type { DayNight } from "./DayNight";
 import type { DungeonView } from "./DungeonView";
+import type { GroupId } from "./GroupId";
 import type { GroupView } from "./GroupView";
+import type { KeywordAbility } from "./KeywordAbility";
 import type { LifeChangeEvent } from "./LifeChangeEvent";
 import type { Phase } from "./Phase";
 import type { PlayerSeatView } from "./PlayerSeatView";
 import type { Qty } from "./Qty";
 import type { RandomResult } from "./RandomResult";
+import type { RevealedCard } from "./RevealedCard";
 import type { StackText } from "./StackText";
 import type { Step } from "./Step";
 
-export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerSeatView>, battlefield: Array<GroupView>, stack: Array<GroupView>, stackTexts: Array<StackText>, 
+export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerSeatView>, battlefield: Array<GroupView>, phasedOut: Array<GroupView>, stack: Array<GroupView>, stackTexts: Array<StackText>, splitSecond: Array<GroupId>, 
 /**
  * What the activated abilities of the permanents and of the cards in graveyards say. Only
  * a view for a person has it: the server fills it in with [`Game::ability_texts`].
  */
-abilityTexts?: Array<AbilityText>, exile: Array<GroupView>, command: Array<GroupView>, commanders: Array<CommanderView>, 
+abilityTexts?: Array<AbilityText>, 
+/**
+ * The keywords each player has, by seat. Only a view for a person has it, as the texts above.
+ */
+playerKeywords?: Array<Array<KeywordAbility>>, exile: Array<GroupView>, command: Array<GroupView>, commanders: Array<CommanderView>, 
 /**
  * The combat damage from one commander that makes a player lose (rule 903.10a), when the
  * format has that rule.
@@ -41,4 +48,4 @@ stackJustResolved: boolean, log: Array<string>,
 /**
  * The most recent coin flips and die rolls, newest last, for the table to show.
  */
-randomResults: Array<RandomResult>, monarch: number | null, initiative: number | null, dayNight: DayNight | null, decisionIndex: number, };
+randomResults: Array<RandomResult>, revealedCards: Array<RevealedCard>, monarch: number | null, initiative: number | null, dayNight: DayNight | null, decisionIndex: number, };

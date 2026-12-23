@@ -1,0 +1,90 @@
+rule 702.69a
+rule 702.69b
+title Gravestorm copies the spell for each permanent that went to a graveyard this turn
+
+card "Test Dirge" {0} Sorcery: Each opponent loses 1 life.\nGravestorm
+card "Test Twin Dirge" {0} Sorcery: Each opponent loses 1 life.\nGravestorm\nGravestorm
+card "Test Lament" {0} Sorcery: ~ deals 1 damage to any target.\nGravestorm
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Relic" {0} Artifact: Sacrifice this artifact: You gain 1 life.
+card "Test Purge" {0} Sorcery: Destroy all creatures.
+card "Test Litter" {0} Sorcery: Create two 1/1 green Insect creature tokens.
+card "Test Banish" {0} Sorcery: Exile target artifact.
+
+test "permanents of every player and tokens count, exiled ones and spells do not"
+    given seat 1 battlefield: Test Bear x2, Test Relic x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Litter x1, Test Purge x1, Test Banish x1, Test Dirge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Litter
+    and all pass
+    and seat 1 casts Test Purge
+    and all pass
+    and seat 1 casts Test Banish targeting seat 1 "Test Relic"
+    and all pass
+    and seat 1 casts Test Dirge
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 2 life is 14
+
+test "a permanent that goes before the ability resolves counts too"
+    given seat 1 battlefield: Test Relic x1
+    and seat 1 hand: Test Dirge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dirge
+    and seat 1 activates Test Relic
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 life is 18
+
+test "the turn before does not count"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Purge x1, Test Dirge x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and all pass
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Dirge
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 2 life is 19
+
+test "copies can get new targets"
+    given seat 1 battlefield: Test Relic x1
+    and seat 1 hand: Test Lament x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Relic
+    and all pass
+    and seat 1 casts Test Lament targeting seat 2
+    and all pass
+    and seat 1 targets seat 1
+    and all pass
+    and all pass
+    then seat 2 life is 19
+    and seat 1 life is 20
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Relic x1
+    and seat 1 hand: Test Twin Dirge x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Relic
+    and all pass
+    and seat 1 casts Test Twin Dirge
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 2 life is 17

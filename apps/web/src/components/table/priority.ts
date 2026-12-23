@@ -22,6 +22,7 @@ export function actionsOfKind<K extends PriorityAction['kind']>(
 }
 
 export function activatableAbilityIds(request: DecisionRequest | null): GroupId[] {
+  if (request?.kind === 'payMana') return request.convoke;
   if (request?.kind !== 'priority') {
     return [];
   }

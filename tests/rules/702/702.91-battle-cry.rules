@@ -1,0 +1,38 @@
+rule 702.91a
+rule 702.91b
+title Battle cry strengthens each other attacking creature
+
+card "Test Crier" {0} Creature - Goblin 2/2: Battle cry
+card "Test Loud Crier" {0} Creature - Goblin 2/2: Battle cry, battle cry
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ox" {0} Creature - Ox 2/2
+
+test "only the other attackers get +1/+0"
+    given seat 1 battlefield: Test Crier x1, Test Bear x1, Test Ox x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Crier and Test Bear against seat 2
+    and all pass
+    then Test Crier is 2/2
+    and Test Bear is 3/2
+    and Test Ox is 2/2
+
+test "each of two criers strengthens the other"
+    given seat 1 battlefield: Test Crier x2, Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Crier x2 and Test Bear against seat 2
+    and all pass
+    and all pass
+    then Test Crier is 3/2
+    and Test Bear is 4/2
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Loud Crier x1, Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Loud Crier and Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Bear is 3/2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then Test Bear is 4/2
+    and Test Loud Crier is 2/2

@@ -156,6 +156,7 @@ fn rule_606_loyalty_ability_that_adds_mana_is_activatable() {
                 }],
                 is_mana_ability: false,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -283,6 +284,7 @@ fn modal_catalog() -> SimpleCatalog {
                         description: "Destroy target creature.".into(),
                         effects: vec![Effect::Destroy {
                             target: Affected::Target(creature_spec),
+                            cant_be_regenerated: false,
                         }],
                         costs: Vec::new(),
                         pawprints: 0,
@@ -321,14 +323,21 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             name: "Test Inscription".into(),
             card_types: vec![CardType::Instant],
             mana_cost: Some(ManaCost::default()),
-            additional_costs: vec![Cost::Kicker(ManaCost::default())],
-            abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
-                selection: ModeSelection::Exact(1),
-                kicked_selection: Some(ModeSelection::AnyNumber),
-                allow_repeat: false,
-                chooser: mtg_ir::mode::ModeChooser::Controller,
-                modes: vec![mode("You gain 1 life.", 1), mode("You gain 2 life.", 2)],
-            })])],
+            abilities: vec![
+                Ability::KeywordWith(mtg_ir::keyword::KeywordAbility {
+                    kind: mtg_ir::KeywordId::Kicker,
+                    quality: None,
+                    value: None,
+                    cost: vec![Cost::Mana(ManaCost::default())],
+                }),
+                Ability::Spell(vec![Effect::Modal(Modes {
+                    selection: ModeSelection::Exact(1),
+                    kicked_selection: Some(ModeSelection::AnyNumber),
+                    allow_repeat: false,
+                    chooser: mtg_ir::mode::ModeChooser::Controller,
+                    modes: vec![mode("You gain 1 life.", 1), mode("You gain 2 life.", 2)],
+                })]),
+            ],
             ..Default::default()
         },
     ));
@@ -337,17 +346,16 @@ fn kicker_modal_catalog() -> SimpleCatalog {
 
 #[test]
 fn rule_702_33_kicked_spell_uses_its_own_mode_count() {
-    for (choice, min, max, accepts_none, accepts_both) in [
-        (0usize, 1usize, 1usize, false, false),
-        (1, 0, 2, true, true),
-    ] {
+    for (choice, min, max, accepts_none, accepts_both) in
+        [(0u32, 1usize, 1usize, false, false), (1, 0, 2, true, true)]
+    {
         let mut game = new_game(kicker_modal_catalog(), 7);
         let card = put_in_hand(&mut game, "test-inscription", 0);
         game.submit_priority_cast(card);
         let mut req = game.advance();
-        if let DecisionRequest::ChooseFace { .. } = req {
-            game.submit(Decision::ChooseFace {
-                choice_index: choice,
+        if let DecisionRequest::ChooseOptionalCosts { .. } = req {
+            game.submit(Decision::ChooseOptionalCosts {
+                times: vec![choice],
             })
             .expect("choose kicker");
             req = game.advance();
@@ -434,6 +442,7 @@ fn rule_701_21_sacrifice_effect_sacrifices_the_source() {
                 }],
                 is_mana_ability: false,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -540,6 +549,7 @@ fn rule_122_1c_shield_counter_replaces_destroy() {
             card_types: vec![CardType::Sorcery],
             abilities: vec![Ability::Spell(vec![Effect::Destroy {
                 target: Affected::Filtered(Filter::HasType(CardType::Creature)),
+                cant_be_regenerated: false,
             }])],
             ..Default::default()
         },
@@ -894,6 +904,7 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
             trigger_context: None,
             granter: None,
             copy_link: None,
+            joins_attack: None,
         };
         game.stack.push_top(Group::new(
             id,
@@ -907,6 +918,7 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
     let choices = game.get_legal_target_choices(
         0,
         &TargetFilter::Ability(Filter::And(vec![Filter::TriggeredAbility])),
+        None,
     );
     assert_eq!(choices, vec![TargetChoice::Object(triggered)]);
     assert!(!choices.contains(&TargetChoice::Object(activated)));
@@ -929,6 +941,7 @@ fn rule_733_repeat_follows_objects_that_swap_roles() {
                 }],
                 is_mana_ability: false,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -972,10 +985,13 @@ fn ward_game() -> (Game, GroupId, GroupId) {
             card_types: vec![CardType::Creature],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::Ward(vec![Cost::Mana(ManaCost {
-                generic: 1,
-                ..ManaCost::default()
-            })])],
+            abilities: vec![Ability::KeywordWith(mtg_ir::KeywordAbility::with_cost(
+                mtg_ir::KeywordId::Ward,
+                vec![Cost::Mana(ManaCost {
+                    generic: 1,
+                    ..ManaCost::default()
+                })],
+            ))],
             ..Default::default()
         },
     ));
@@ -1314,9 +1330,14 @@ fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast
         "test-flashback",
         CardFace {
             name: "Test Flashback".to_string(),
-            alternative_costs: vec![Cost::Flashback(ManaCost {
-                green: 2,
-                ..Default::default()
+            abilities: vec![Ability::KeywordWith(mtg_ir::keyword::KeywordAbility {
+                kind: mtg_ir::KeywordId::Flashback,
+                quality: None,
+                value: None,
+                cost: vec![Cost::Mana(ManaCost {
+                    green: 2,
+                    ..Default::default()
+                })],
             })],
             ..base
         },

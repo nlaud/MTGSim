@@ -94,11 +94,14 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             mtg_core::decision::SpecialActionKind::UnlockDoor { .. } => {
                 format!("Unlock a door of {}", game.group_name(*group_id))
             }
-            mtg_core::decision::SpecialActionKind::TurnFaceUp => {
+            mtg_core::decision::SpecialActionKind::TurnFaceUp { .. } => {
                 format!("Turn {} face up", game.group_name(*group_id))
             }
             mtg_core::decision::SpecialActionKind::UseAbility { .. } => {
                 format!("Special action of {}", game.group_name(*group_id))
+            }
+            mtg_core::decision::SpecialActionKind::Suspend { .. } => {
+                format!("Suspend {}", game.group_name(*group_id))
             }
             mtg_core::decision::SpecialActionKind::EndEffect => {
                 format!("End the effect of {}", game.group_name(*group_id))
@@ -110,6 +113,9 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             format!("Activate {}", game.group_name(*group_id))
         }
         Decision::ChooseTargets { .. } => "Choose targets".to_string(),
+        Decision::ConvokeWith { group_id } => {
+            format!("Convoke with {}", game.group_name(*group_id))
+        }
         Decision::PayMana { auto } => {
             if *auto {
                 "Auto pay mana".to_string()
@@ -119,7 +125,7 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         }
         Decision::ChooseColorChoice { .. } => "Choose color".to_string(),
         Decision::ChooseFace { .. } => "Choose face".to_string(),
-        Decision::DeclareAttackers { attacks } => {
+        Decision::DeclareAttackers { attacks, .. } => {
             if attacks.is_empty() {
                 "No attacks".to_string()
             } else {
@@ -209,6 +215,49 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::ChooseDamageSource { .. } => "Choose a source of damage".to_string(),
         Decision::ChooseNamed { .. } => "Choose an option".to_string(),
         Decision::ChooseGraveyardCards { .. } => "Choose cards from the graveyard".to_string(),
+        Decision::ArrangeLibraryTop { top, other } => {
+            format!("Arrange library ({} top, {} other)", top.len(), other.len())
+        }
+        Decision::ChooseLibraryCards { chosen } => {
+            format!("Choose {} library card(s)", chosen.len())
+        }
+        Decision::ChooseBehold { choice } => match choice {
+            Some(_) => "Behold a card or permanent".to_string(),
+            None => "Skip behold".to_string(),
+        },
+        Decision::ChooseHandCards { choices } => {
+            format!("Choose {} card(s) in hand", choices.len())
+        }
+        Decision::ChooseProliferate {
+            permanents,
+            players,
+        } => format!(
+            "Proliferate ({} permanent(s), {} player(s))",
+            permanents.len(),
+            players.len()
+        ),
+        Decision::ChoosePermanent { choice } => {
+            format!("Choose {}", game.group_name(*choice))
+        }
+        Decision::ChooseExert { chosen } if chosen.is_empty() => "Exert no attacker".to_string(),
+        Decision::ChooseExert { chosen } => format!("Exert {} attackers", chosen.len()),
+        Decision::ChoosePlayer { choice } => format!("Choose seat {}", choice + 1),
+        Decision::ChooseVote { choice: None } => "Decline the additional vote".to_string(),
+        Decision::ChooseVote {
+            choice: Some(choice),
+        } => format!("Vote option {}", choice + 1),
+        Decision::ChooseEffectOption { choice } => format!("Choose option {}", choice + 1),
+        Decision::ChooseTimeTravel { choices } => {
+            format!("Time travel on {} object(s)", choices.len())
+        }
+        Decision::ChooseOptionalCosts { times } => match times.iter().sum::<u32>() {
+            0 => "Pay no optional cost".to_string(),
+            1 => "Pay an optional cost".to_string(),
+            count => format!("Pay optional costs {count} times"),
+        },
+        Decision::ChooseWaterbend { choices } => {
+            format!("Waterbend tap {} permanent(s)", choices.len())
+        }
         Decision::StartRecording => "Start recording".to_string(),
         Decision::StopRecording => "Stop recording".to_string(),
         Decision::RepeatRecorded { times } => format!("Repeat {times} times"),

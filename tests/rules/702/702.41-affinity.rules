@@ -1,0 +1,82 @@
+rule 702.41a
+rule 702.41b
+title Affinity lowers the cost by the number of permanents of the named kind
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Mountain" Basic Land - Mountain
+card "Test Scrap" {1} Artifact
+card "Test Hulk" {5} Artifact Creature - Golem 4/4: Affinity for artifacts
+card "Test Red Hulk" {3}{R} Artifact Creature - Golem 4/4: Affinity for artifacts
+card "Test Twin Hulk" {5} Artifact Creature - Golem 4/4: Affinity for artifacts\nAffinity for artifacts
+card "Test Climber" {4} Creature - Goat 3/3: Affinity for Mountains
+card "Test Tutor" {1} Enchantment: Sorcery spells you cast have affinity for artifacts.
+card "Test Lesson" {3} Sorcery: You gain 1 life.
+card "Test Workshop" {0} Sorcery: Create three 0/1 colorless Servo artifact creature tokens.
+card "Test Prologue" {0} Sorcery: The next spell you cast this turn has affinity for artifacts.
+
+test "each artifact you control counts, also a pile, and those of another player do not"
+    given seat 1 battlefield: Test Wastes x2, Test Scrap x3
+    and seat 2 battlefield: Test Scrap x4
+    and seat 1 hand: Test Hulk x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Hulk
+    when seat 1 casts Test Hulk
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Hulk x1
+    and Test Wastes is tapped
+
+test "one land less is not enough"
+    given seat 1 battlefield: Test Wastes x1, Test Scrap x3
+    and seat 2 battlefield: Test Scrap x4
+    and seat 1 hand: Test Hulk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Hulk
+
+test "only the generic part of the cost goes down"
+    given seat 1 battlefield: Test Wastes x1, Test Scrap x9
+    and seat 1 hand: Test Red Hulk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Red Hulk
+
+test "tokens count"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Hulk x1, Test Workshop x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Workshop
+    and all pass
+    then seat 1 can cast Test Hulk
+
+test "two affinity abilities count separately"
+    given seat 1 battlefield: Test Wastes x1, Test Scrap x2
+    and seat 1 hand: Test Twin Hulk x1, Test Hulk x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Twin Hulk
+    and seat 1 cannot cast Test Hulk
+
+test "affinity can count a land type"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Climber x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Climber
+
+test "a permanent can give affinity to the spells its controller casts"
+    given seat 1 battlefield: Test Tutor x1, Test Scrap x3
+    and seat 2 battlefield: Test Scrap x3
+    and seat 1 hand: Test Lesson x1
+    and seat 2 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Lesson
+    and seat 2 cannot cast Test Lesson
+
+test "an effect can give affinity to the next spell only"
+    given seat 1 battlefield: Test Scrap x3
+    and seat 1 hand: Test Lesson x2, Test Prologue x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Lesson
+    when seat 1 casts Test Prologue
+    and all pass
+    and seat 1 casts Test Lesson
+    and all pass
+    then seat 1 life is 21
+    and seat 1 cannot cast Test Lesson

@@ -1,0 +1,66 @@
+rule 702.25a
+rule 702.25b
+title Flanking shrinks each blocker that has no flanking
+
+card "Test Lancer" {1}{W} Creature - Human Knight 2/2: Flanking
+card "Test Double Lancer" {1}{W} Creature - Human Knight 2/2: Flanking\nFlanking
+card "Test Giant" {4} Creature - Giant 2/5
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Captain" {2}{W} Creature - Human Knight 2/2: Other creatures you control have flanking.
+
+test "each blocker without flanking gets -1/-1, and a blocker with flanking does not"
+    given seat 1 battlefield: Test Lancer x1
+    and seat 2 battlefield: Test Giant x1, Test Lancer x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Lancer against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Lancer with Test Giant and Test Lancer with Test Lancer
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Giant is 1/4
+    and the stack is empty
+
+test "two instances of flanking each trigger"
+    given seat 1 battlefield: Test Double Lancer x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Double Lancer against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Double Lancer with Test Giant
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Giant is 0/3
+
+test "flanking given by each of two captains triggers once for each"
+    given seat 1 battlefield: Test Bear x1, Test Captain x2
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bear with Test Giant
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Giant is 0/3
+
+test "a pile of blockers shrinks one for each"
+    given seat 1 battlefield: Test Lancer x1
+    and seat 2 battlefield: Test Giant x3
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Lancer against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Lancer with Test Giant x3 each 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Giant is 1/4

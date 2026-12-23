@@ -1,0 +1,115 @@
+rule 701.55a
+rule 701.55b
+rule 701.55c
+rule 701.55d
+title Facing a villainous choice asks players in APNAP order, allows impossible options, and repeats when replaced
+
+card "Test Scheme" {0} Sorcery: Target opponent faces a villainous choice - that player discards a card, or you draw a card.
+card "Test Mass" {0} Sorcery: Each opponent faces a villainous choice - that player loses 3 life, or you gain 3 life.
+card "Test Emperor" {0} Enchantment: If an opponent would face a villainous choice, that player faces that choice an additional time.
+card "Test Cruel" {0} Sorcery: Each opponent faces a villainous choice - they lose 4 life, or that player sacrifices an untapped creature of their choice.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Elf" {0} Creature - Elf 1/1
+card "Test Spell" {0} Instant: You gain 1 life.
+
+test "facing a villainous choice performs the chosen option"
+    given seat 1 library: Test Spell x2
+    and seat 1 hand: Test Scheme x1
+    and seat 2 hand: Test Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scheme targeting seat 2
+    and all pass
+    then seat 1 life is 20
+    and seat 2 is asked to villainous choice
+    when seat 2 chooses option 1
+    then seat 1 hand has Test Spell x1
+    and seat 2 hand has Test Spell x1
+
+test "a player may choose an impossible villainous option and does what is possible"
+    given seat 1 library: Test Spell x2
+    and seat 1 hand: Test Scheme x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scheme targeting seat 2
+    and all pass
+    then seat 2 is asked to villainous choice
+    when seat 2 chooses option 0
+    then seat 1 hand is empty
+    and seat 2 hand is empty
+
+test "multiple opponents face a villainous choice one at a time in APNAP order"
+    given seat 1 hand: Test Mass x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mass
+    and all pass
+    then seat 2 is asked to villainous choice
+    when seat 2 chooses option 0
+    then seat 2 life is 17
+    and seat 3 is asked to villainous choice
+    when seat 3 chooses option 1
+    then seat 3 life is 20
+    and seat 1 life is 23
+
+test "a player who faces the choice an additional time chooses and acts once for each time"
+    given seat 1 battlefield: Test Emperor x1
+    and seat 1 hand: Test Mass x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mass
+    and all pass
+    then seat 2 is asked to villainous choice
+    when seat 2 chooses option 0
+    then seat 2 life is 17
+    and seat 2 is asked to villainous choice
+    when seat 2 chooses option 1
+    then seat 2 life is 17
+    and seat 1 life is 23
+    and the stack is empty
+
+test "each effect that adds a villainous choice adds one, and only for opponents of its controller"
+    given seat 1 battlefield: Test Emperor x2
+    and seat 2 battlefield: Test Emperor x1
+    and seat 1 hand: Test Mass x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mass
+    and all pass
+    and seat 2 chooses option 0
+    and seat 2 chooses option 0
+    then seat 2 is asked to villainous choice
+    when seat 2 chooses option 0
+    then seat 2 life is 11
+    and the stack is empty
+
+test "the player who faces the choice picks what they sacrifice before the next player chooses"
+    given seat 2 battlefield: Test Bear x1, Test Elf x1
+    and seat 3 battlefield: Test Bear x1
+    and seat 1 hand: Test Cruel x1
+    and seat 3 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cruel
+    and all pass
+    and seat 2 chooses option 1
+    and seat 2 sacrifices Test Elf
+    then seat 2 graveyard has Test Elf x1
+    and seat 2 battlefield has Test Bear x1
+    and seat 3 is asked to villainous choice
+    when seat 3 chooses option 0
+    then seat 3 life is 16
+    and seat 3 battlefield has Test Bear x1
+
+test "the first opponent after the active player faces the choice first"
+    given seat 2 hand: Test Mass x1
+    and seat 1 life: 20
+    and seat 3 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Mass
+    and all pass
+    then seat 3 is asked to villainous choice
+    when seat 3 chooses option 0
+    then seat 1 is asked to villainous choice
+    and seat 1 life is 20
+    and seat 3 life is 17

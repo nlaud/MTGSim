@@ -1,0 +1,117 @@
+rule 702.65a
+title Aura swap exchanges an Aura on the battlefield with an Aura card in the hand
+
+card "Test Isle" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Veil" {1}{U} Enchantment - Aura: Enchant creature\nEnchanted creature has flying.\nAura swap {U}
+card "Test Mantle" {6}{G} Enchantment - Aura: Enchant creature\nEnchanted creature gets +4/+4.
+card "Test Moss" {6}{G} Enchantment - Aura: Enchant land\nEnchanted land has hexproof.
+card "Test Banner" {0} Artifact
+card "Test Snatch" {0} Sorcery: Gain control of target enchantment.
+card "Test Shove" {0} Instant: Destroy target enchantment.
+
+test "the Aura in the hand takes the place of the Aura with aura swap"
+    given seat 1 battlefield: Test Isle x3, Test Bear x1
+    and seat 1 hand: Test Veil x1, Test Mantle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" has the keyword flying
+    when seat 1 activates Test Veil
+    and all pass
+    and seat 1 chooses hand cards Test Mantle
+    then seat 1 hand has Test Veil x1
+    and seat 1 battlefield has Test Mantle x1
+    and Test Bear is 6/6
+    and seat 1 "Test Bear" does not have the keyword flying
+    and the stack is empty
+
+test "the player may choose no card"
+    given seat 1 battlefield: Test Isle x3, Test Bear x1
+    and seat 1 hand: Test Veil x1, Test Mantle x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Veil
+    and all pass
+    and seat 1 chooses no hand cards
+    then seat 1 hand has Test Mantle x1
+    and seat 1 "Test Bear" has the keyword flying
+
+rule 702.65b
+
+test "only an Aura that can enchant the same object is offered"
+    given seat 1 battlefield: Test Isle x3, Test Bear x1
+    and seat 1 hand: Test Veil x1, Test Moss x1, Test Mantle x1, Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Veil
+    and all pass
+    then seat 1 is refused choosing hand cards Test Moss
+    and seat 1 is refused choosing hand cards Test Banner
+
+test "nothing happens without an Aura card that fits"
+    given seat 1 battlefield: Test Isle x3, Test Bear x1
+    and seat 1 hand: Test Veil x1, Test Moss x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Veil
+    and all pass
+    then the stack is empty
+    and seat 1 "Test Bear" has the keyword flying
+    and seat 1 hand has Test Moss x1
+
+test "nothing happens when the Aura left the battlefield first"
+    given seat 1 battlefield: Test Isle x3, Test Bear x1
+    and seat 1 hand: Test Veil x1, Test Mantle x1, Test Shove x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 activates Test Veil
+    and seat 1 casts Test Shove targeting seat 1 "Test Veil"
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 graveyard has Test Veil x1
+    and seat 1 hand has Test Mantle x1
+
+rule 701.12d
+
+test "an Aura that another player owns cannot be exchanged"
+    given seat 1 battlefield: Test Isle x2, Test Bear x1
+    and seat 2 battlefield: Test Isle x2
+    and seat 1 hand: Test Veil x1
+    and seat 2 hand: Test Snatch x1, Test Mantle x1
+    and seat 1 library: Test Banner x3
+    and seat 2 library: Test Banner x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 2 main1
+    and seat 2 casts Test Snatch targeting seat 1 "Test Veil"
+    and all pass
+    and seat 2 activates Test Veil
+    and all pass
+    then the stack is empty
+    and seat 2 battlefield has Test Veil x1
+    and seat 2 hand has Test Mantle x1
+    when seat 2 passes priority
+    then seat 2 hand has Test Mantle x1
+
+rule 701.12e
+
+test "the new Aura is attached to the object that the old one enchanted"
+    given seat 1 battlefield: Test Isle x3
+    and seat 1 hand: Test Veil x1, Test Mantle x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Veil targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 activates Test Veil
+    and all pass
+    and seat 1 chooses hand cards Test Mantle
+    then seat 2 battlefield has Test Bear x1
+    and Test Bear is 6/6
+    and seat 1 battlefield has Test Mantle x1

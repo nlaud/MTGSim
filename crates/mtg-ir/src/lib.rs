@@ -9,6 +9,7 @@ pub mod effect;
 pub mod filter;
 pub mod interchangeable;
 pub mod keyword;
+pub mod keyword_action;
 pub mod layout;
 pub mod mana;
 pub mod mana_production;
@@ -34,9 +35,15 @@ pub use card_type::{
 pub use continuous::{ContinuousModification, EffectDuration, Layer};
 pub use copiable::CopiableValues;
 pub use cost::Cost;
-pub use effect::{Affected, CoinSide, DieResultRow, DieRollModifier, Effect};
+pub use effect::{
+    Affected, CoinSide, DieResultRow, DieRollModifier, Effect, LibraryCardDest, LibraryRestDest,
+    RevealZone,
+};
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
-pub use keyword::{KeywordId, is_deckbuilding_keyword};
+pub use keyword::{
+    KeywordAbility, KeywordForm, KeywordId, KeywordQuality, is_deckbuilding_keyword,
+};
+pub use keyword_action::KeywordAction;
 pub use layout::CardLayout;
 pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;

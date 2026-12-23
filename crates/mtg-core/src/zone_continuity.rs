@@ -54,6 +54,23 @@ impl Game {
         modification: mtg_ir::continuous::ContinuousModification,
     ) {
         const LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT: EffectDuration = EffectDuration::Indefinite;
+        self.lock_in_effect(
+            spell,
+            source,
+            controller,
+            modification,
+            LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT,
+        );
+    }
+
+    pub(crate) fn lock_in_effect(
+        &mut self,
+        spell: GroupId,
+        source: GroupId,
+        controller: usize,
+        modification: mtg_ir::continuous::ContinuousModification,
+        duration: EffectDuration,
+    ) {
         let ts = self.gen_timestamp();
         let eff_id = self.gen_effect_id();
         self.continuous_effects.push(ContinuousEffectRecord {
@@ -61,7 +78,7 @@ impl Game {
             timestamp: ts,
             source,
             controller,
-            duration: LASTS_AFTER_RESOLUTION_AND_SOURCE_EXIT,
+            duration,
             modification,
             filter: EffectFilter::AppliedObjects,
             condition: None,
@@ -172,21 +189,80 @@ impl Game {
         }
     }
 
-    pub(crate) fn source_was_kicked(&self, source: Option<GroupId>) -> bool {
-        source.is_some_and(|id| {
+    fn cast_state(&self, source: Option<GroupId>) -> Option<&ObjectState> {
+        source.and_then(|id| {
             self.battlefield
                 .find(id)
                 .or_else(|| self.stack.find(id))
-                .map(|g| g.state.kicker_paid)
-                .or_else(|| self.lki.get(id).map(|s| s.state.kicker_paid))
-                .unwrap_or(false)
+                .map(|g| &g.state)
+                .or_else(|| self.lki.get(id).map(|s| &s.state))
         })
     }
 
-    pub(crate) fn static_was_kicked(source: GroupId, battlefield: &[crate::object::Group]) -> bool {
-        battlefield
-            .iter()
-            .find(|g| g.id == source)
-            .is_some_and(|g| g.state.kicker_paid)
+    pub(crate) fn source_times_kicked(
+        &self,
+        source: Option<GroupId>,
+        with: Option<&[mtg_ir::cost::Cost]>,
+    ) -> u32 {
+        self.cast_state(source).map_or(0, |state| {
+            crate::optional_costs::times_kicked(&state.optional_costs_paid, with)
+        })
+    }
+
+    pub(crate) fn colors_spent_to_cast(&self, source: Option<GroupId>) -> Qty {
+        self.cast_state(source).map_or(
+            Qty::ZERO,
+            |state| Qty::from(state.colors_spent.len() as i64),
+        )
+    }
+
+    pub(crate) fn spells_cast_this_turn(&self) -> u32 {
+        let cast: usize = self.players.iter().map(|p| p.spells_cast_this_turn).sum();
+        u32::try_from(cast).unwrap_or(u32::MAX)
+    }
+
+    pub(crate) fn spells_cast_before(&self, source: Option<GroupId>) -> Qty {
+        self.cast_state(source).map_or(Qty::ZERO, |state| {
+            Qty::from(u64::from(state.spells_cast_before))
+        })
+    }
+
+    pub(crate) fn cast_mark_of(&self, source: Option<GroupId>) -> Option<GroupId> {
+        self.cast_state(source).and_then(|state| state.convoke_mark)
+    }
+
+    pub(crate) fn source_was_cast_for(
+        &self,
+        source: Option<GroupId>,
+        keyword: mtg_ir::KeywordId,
+    ) -> bool {
+        self.cast_state(source).is_some_and(|state| {
+            state.cast_for == Some(keyword)
+                || state
+                    .optional_costs_paid
+                    .iter()
+                    .any(|paid| paid.keyword == keyword)
+        })
+    }
+
+    pub(crate) fn source_additional_cost_paid(
+        &self,
+        source: Option<GroupId>,
+        action: Option<mtg_ir::KeywordAction>,
+    ) -> bool {
+        let paid = self
+            .cast_state(source)
+            .and_then(|state| state.additional_cost_paid);
+        paid.is_some_and(|paid| action.is_none_or(|action| action == paid))
+    }
+
+    pub(crate) fn static_times_kicked(
+        source: GroupId,
+        with: Option<&[mtg_ir::cost::Cost]>,
+        battlefield: &[crate::object::Group],
+    ) -> u32 {
+        battlefield.iter().find(|g| g.id == source).map_or(0, |g| {
+            crate::optional_costs::times_kicked(&g.state.optional_costs_paid, with)
+        })
     }
 }

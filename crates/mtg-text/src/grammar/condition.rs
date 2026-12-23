@@ -2,7 +2,11 @@ use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
+use crate::grammar::trigger::match_words;
 use crate::tokenize::Token;
+use mtg_ir::PlayerStat;
+use mtg_ir::filter::{Filter, TargetController};
+use mtg_ir::obj_ref::{Cmp, PlayerRef};
 
 pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseError> {
     let cp = stream.checkpoint();
@@ -67,6 +71,51 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
             if !zones.is_empty() {
                 return Ok(ConditionAst::SourceNotInZones(zones));
             }
+        }
+    }
+    stream.restore(cp);
+
+    if stream.match_word("you") && stream.match_word("win") {
+        return Ok(ConditionAst::WonClash);
+    }
+    stream.restore(cp);
+
+    if let Some(choice) = stream.peek_word().map(str::to_string) {
+        stream.next();
+        if match_words(stream, &["gets", "more", "votes"]) {
+            let or_tied = match_words(stream, &["or", "the", "vote", "is", "tied"]);
+            return Ok(ConditionAst::WonVote { choice, or_tied });
+        }
+        stream.restore(cp);
+    }
+
+    if stream.match_exact_token(&Token::SelfRef)
+        && match_words(stream, &["is", "paired", "with", "another", "creature"])
+    {
+        return Ok(ConditionAst::Paired);
+    }
+    stream.restore(cp);
+
+    if (stream.match_exact_token(&Token::SelfRef) || stream.match_word("it"))
+        && stream.match_word("is")
+        && stream.match_word("monstrous")
+    {
+        return Ok(ConditionAst::Monstrous);
+    }
+    stream.restore(cp);
+
+    if stream.match_exact_token(&Token::SelfRef) && stream.match_word("is") {
+        let designation = if match_words(stream, &["your", "ring-bearer"]) {
+            Some(AdjectiveAst::RingBearer)
+        } else {
+            stream
+                .match_word("suspected")
+                .then_some(AdjectiveAst::Suspected)
+        };
+        if let Some(designation) = designation {
+            let mut designated = NounPhraseAst::self_ref();
+            designated.adjectives.push(designation);
+            return Ok(ConditionAst::YouControl(designated));
         }
     }
     stream.restore(cp);
@@ -187,7 +236,42 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         && stream.match_word("was")
         && stream.match_word("kicked")
     {
-        return Ok(ConditionAst::WasKicked);
+        let with = crate::grammar::kicker::parse_kicked_with(stream);
+        let times = u32::from(stream.match_word("twice")) + 1;
+        return Ok(ConditionAst::WasKicked { with, times });
+    }
+    stream.restore(cp);
+
+    if let Some(devoured) = crate::grammar::counted::parse_devoured_one(stream) {
+        return Ok(devoured);
+    }
+
+    if let Some(keyword) = crate::grammar::kicker::parse_cost_paid(stream) {
+        return Ok(ConditionAst::WasCastFor(keyword));
+    }
+
+    if (stream.match_word("a") || stream.match_word("an"))
+        && parse_noun_phrase(stream).is_ok()
+        && stream.match_word("was")
+        && stream.match_word("beheld")
+    {
+        return Ok(ConditionAst::AdditionalCostPaid(Some(
+            mtg_ir::KeywordAction::Behold,
+        )));
+    }
+    stream.restore(cp);
+
+    if match_words(stream, &["evidence", "was", "collected"]) {
+        return Ok(ConditionAst::AdditionalCostPaid(Some(
+            mtg_ir::KeywordAction::CollectEvidence,
+        )));
+    }
+
+    if (stream.match_exact_token(&Token::SelfRef) && stream.match_word("'s")
+        || match_words(stream, &["this", "spell's"]))
+        && match_words(stream, &["additional", "cost", "was", "paid"])
+    {
+        return Ok(ConditionAst::AdditionalCostPaid(None));
     }
     stream.restore(cp);
 
@@ -279,9 +363,32 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     Err(ParseError::Unparsed(stream.remaining_span()))
 }
 
+fn parse_life_lost(stream: &mut TokenStream) -> Option<ConditionAst> {
+    let start = stream.checkpoint();
+    let players = if match_words(stream, &["an", "opponent"]) {
+        PlayerRef::Each(Filter::Controller(TargetController::Opponent))
+    } else if match_words(stream, &["a", "player"]) {
+        PlayerRef::Each(Filter::And(Vec::new()))
+    } else if stream.match_word("you've") || match_words(stream, &["you", "have"]) {
+        PlayerRef::You
+    } else {
+        return None;
+    };
+    if match_words(stream, &["lost", "life", "this", "turn"]) {
+        return Some(ConditionAst::Compare {
+            lhs: ValueAst::StatOf(PlayerStat::LifeLostThisTurn, players),
+            cmp: Cmp::GreaterOrEqual,
+            rhs: ValueAst::Fixed(1),
+        });
+    }
+    stream.restore(start);
+    None
+}
+
 fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst> {
-    use mtg_ir::PlayerStat;
-    use mtg_ir::obj_ref::Cmp;
+    if let Some(condition) = parse_life_lost(stream) {
+        return Some(condition);
+    }
     let cp = stream.checkpoint();
     let at_least_one = |stat| ConditionAst::Compare {
         lhs: ValueAst::PlayerStat(stat),
@@ -296,6 +403,9 @@ fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst>
         return Some(at_least_one(PlayerStat::Initiative));
     }
     stream.restore(cp);
+    if match_words(stream, &["you", "have", "the", "city's", "blessing"]) {
+        return Some(at_least_one(PlayerStat::CitysBlessing));
+    }
     if stream.match_word("you're") || (stream.match_word("you") && stream.match_word("are")) {
         if stream.match_word("the") && stream.match_word("monarch") {
             return Some(at_least_one(PlayerStat::Monarch));

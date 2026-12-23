@@ -122,6 +122,7 @@ impl Game {
     }
 
     fn track_control_changes(&mut self) {
+        self.show_hidden_cards_to_new_controllers();
         let shifts: Vec<(crate::object::GroupId, bool)> = self
             .battlefield
             .groups
@@ -138,6 +139,13 @@ impl Game {
             if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == gid) {
                 g.state.control_shifted = shifted;
                 g.state.summoning_sick = true;
+                g.state.applied_effects.retain(|id| {
+                    !self.continuous_effects.iter().any(|record| {
+                        record.id == *id
+                            && record.duration
+                                == mtg_ir::continuous::EffectDuration::UntilControlLost
+                    })
+                });
             }
         }
         self.bump_characteristics_generation();
@@ -162,6 +170,7 @@ impl Game {
         if self.copy_choice_holds_entering_permanent() {
             return None;
         }
+        self.check_citys_blessing();
         self.collect_triggers();
         self.release_pins();
         loop {
@@ -185,6 +194,7 @@ impl Game {
     fn state_based_actions_pass(&mut self) -> SbaOutcome {
         let mut changed = false;
         self.track_control_changes();
+        changed |= self.check_ring_bearer_control();
         changed |= !self.lose_poisoned_and_beaten_players().is_empty();
         changed |= self.settle_new_land_creatures();
         changed |= self.sync_static_copy_effects();
@@ -193,7 +203,16 @@ impl Game {
         self.remove_tokens_outside_the_battlefield();
         changed |= self.cancel_plus_and_minus_counters();
         changed |= self.trim_counters_over_their_limit();
-        let mut dying = self.creatures_with_lethal_damage();
+        let (mut dying, regenerated, umbra_wearers) = self.creatures_with_lethal_damage();
+        for creature in umbra_wearers {
+            changed |= self.save_with_umbra_armor(creature);
+        }
+        if self.ask_which_umbra() {
+            return SbaOutcome::Asked;
+        }
+        for (gid, qty) in regenerated {
+            changed |= self.regenerate_group(gid, &qty);
+        }
         changed |= self.remove_non_creatures_from_combat();
         dying.extend(self.planeswalkers_without_loyalty());
         changed |= self.remove_finished_dungeons();
@@ -408,26 +427,38 @@ impl Game {
 
     /// A creature with toughness 0 or less, or with lethal or deathtouch damage that is not
     /// indestructible, dies (rules 704.5f, 704.5g and 704.5h).
-    fn creatures_with_lethal_damage(&self) -> Vec<Doomed> {
+    fn creatures_with_lethal_damage(&self) -> (Vec<Doomed>, Vec<(GroupId, Qty)>, Vec<GroupId>) {
         let mut dying = Vec::new();
+        let mut regen = Vec::new();
+        let mut umbra_wearers = Vec::new();
         for group in &self.battlefield.groups {
             let creature = self.with_characteristics(group, |chars| {
                 chars.card_types.contains(&CardType::Creature).then(|| {
                     (
                         chars.toughness.unwrap_or(0),
                         is_indestructible(&chars.keywords),
+                        !chars.cant_be_regenerated
+                            && (group.state.regeneration_shields > 0 || chars.static_regenerate),
                     )
                 })
             });
-            if let Some((toughness, indestructible)) = creature {
+            if let Some((toughness, indestructible, can_regen)) = creature {
                 let lethal = !indestructible
                     && (group.state.marked_damage >= toughness || group.state.deathtouch_damage);
-                if toughness <= 0 || lethal {
+                if toughness <= 0 {
                     dying.push(Doomed::of(group));
+                } else if lethal {
+                    if can_regen {
+                        regen.push((group.id, group.qty.clone()));
+                    } else if self.has_umbra_armor(group.id) {
+                        umbra_wearers.push(group.id);
+                    } else {
+                        dying.push(Doomed::of(group));
+                    }
                 }
             }
         }
-        dying
+        (dying, regen, umbra_wearers)
     }
 
     /// A planeswalker with no loyalty goes to the graveyard (rule 704.5i).
@@ -533,23 +564,34 @@ impl Game {
         let mut dying = Vec::new();
         for group in &self.battlefield.groups {
             let enchant_filter = self.enchant_filter_of(group);
+            let enchants_players = self.enchants_players(group);
             let is_aura = enchant_filter.is_some()
+                || enchants_players
                 || self.with_characteristics(group, |c| has_subtype(c, "Aura"));
             if !is_aura {
                 continue;
             }
-            let dies = match group.state.attached_to {
-                None => true,
-                Some(target_gid) => match self.battlefield.find(target_gid) {
+            let dies = if let Some(seat) = group.state.attached_to_player {
+                !self.can_enchant_player(group, seat)
+            } else {
+                match group
+                    .state
+                    .attached_to
+                    .and_then(|id| self.battlefield.find(id))
+                {
                     None => true,
-                    Some(target_group) => enchant_filter.as_ref().is_some_and(|filter| {
-                        !self.matches_filter_static(
-                            target_group,
-                            filter,
-                            self.effective_controller(group),
-                        )
-                    }),
-                },
+                    Some(host) => {
+                        enchants_players
+                            || enchant_filter.as_ref().is_some_and(|filter| {
+                                !self.matches_filter_static(
+                                    host,
+                                    filter,
+                                    self.effective_controller(group),
+                                )
+                            })
+                            || self.protection_detaches(host, group)
+                    }
+                }
             };
             if dies {
                 dying.push(Doomed::of(group));
@@ -588,6 +630,7 @@ impl Game {
                         CardType::Creature
                     };
                     !self.with_characteristics(target_group, |c| c.card_types.contains(&wanted))
+                        || self.protection_detaches(target_group, group)
                 }
             };
             if illegal {
@@ -927,51 +970,39 @@ impl Game {
             return false;
         }
         for gid in &leaving {
-            self.attacks.retain(|a| a.attacker_group != *gid);
-            self.blocks.retain(|b| b.blocker_group != *gid);
-            self.blocked_attackers.remove(gid);
-            if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == *gid) {
-                g.state.attacking = None;
-                g.state.blocking = None;
-            }
+            self.remove_group_from_combat(*gid);
         }
         self.bump_characteristics_generation();
         true
     }
 
+    pub(crate) fn remove_group_from_combat(&mut self, gid: GroupId) {
+        self.attacks.retain(|a| a.attacker_group != gid);
+        self.blocks.retain(|b| b.blocker_group != gid);
+        self.blocked_attackers.remove(&gid);
+        if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == gid) {
+            g.state.attacking = None;
+            g.state.unblocked = false;
+            g.state.band = None;
+            g.state.blocking = None;
+        }
+    }
+
     pub(crate) fn end_combat(&mut self) {
-        use mtg_ir::continuous::{ContinuousModification, EffectDuration};
-        let expired: Vec<(crate::continuous::EffectId, bool)> = self
+        use mtg_ir::continuous::EffectDuration;
+        let expired: Vec<_> = self
             .continuous_effects
             .iter()
             .filter(|e| e.duration == EffectDuration::UntilEndOfCombat)
-            .map(|e| {
-                (
-                    e.id,
-                    matches!(e.modification, ContinuousModification::ChangeController(_)),
-                )
-            })
+            .cloned()
             .collect();
-        self.continuous_effects
-            .retain(|e| e.duration != EffectDuration::UntilEndOfCombat);
+        self.end_effects(&expired);
         self.replacement_effects
             .retain(|e| e.duration != EffectDuration::UntilEndOfCombat);
-        if !expired.is_empty() {
-            for g in &mut self.battlefield.groups {
-                if g.state
-                    .applied_effects
-                    .iter()
-                    .any(|id| expired.iter().any(|(e, control)| e == id && *control))
-                {
-                    g.state.summoning_sick = true;
-                }
-                g.state
-                    .applied_effects
-                    .retain(|id| !expired.iter().any(|(e, _)| e == id));
-            }
-        }
         for g in &mut self.battlefield.groups {
             g.state.attacking = None;
+            g.state.unblocked = false;
+            g.state.band = None;
             g.state.last_defender = None;
             g.state.had_to_attack = false;
             g.state.blocking = None;
@@ -1138,6 +1169,8 @@ impl Game {
             self.blocked_attackers.remove(gid);
             if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == *gid) {
                 g.state.attacking = None;
+                g.state.unblocked = false;
+                g.state.band = None;
             }
         }
 
@@ -1161,11 +1194,15 @@ impl Game {
                 match target {
                     crate::combat::AttackTarget::Player(s) if s == seat => {
                         g.state.attacking = None;
+                        g.state.unblocked = false;
+                        g.state.band = None;
                     }
                     crate::combat::AttackTarget::Planeswalker(pw)
                     | crate::combat::AttackTarget::Battle(pw) => {
                         if !alive_pw_or_battle.contains(&pw) {
                             g.state.attacking = None;
+                            g.state.unblocked = false;
+                            g.state.band = None;
                         }
                     }
                     _ => {}
@@ -1218,15 +1255,12 @@ impl Game {
                     if let Some(mut res) = self.pending_resolution.take() {
                         if matches!(
                             res.context.pending,
-                            Some(crate::resolution::PendingResolutionChoice::Unless { .. })
-                        ) && let Some(crate::resolution::PendingResolutionChoice::Unless {
-                            effect,
-                            if_paid,
-                            ..
-                        }) = res.context.pending.take()
-                            && !if_paid
+                            Some(crate::resolution::PendingResolutionChoice::Unless(_))
+                        ) && let Some(crate::resolution::PendingResolutionChoice::Unless(unless)) =
+                            res.context.pending.take()
+                            && !unless.if_paid
                         {
-                            self.execute_effect(&effect, res.controller, &mut res.context);
+                            self.run_effects(&unless.effects, res.controller, &mut res.context);
                         }
                         self.pending_resolution = Some(res);
                         self.continue_resolution();
@@ -1265,6 +1299,7 @@ impl Game {
                 self.pending_trigger = None;
             }
         }
+        self.drop_waiting_draws(seat);
         self.drop_command_zone_questions(seat);
         self.pending_arrangements.retain(|a| a.chooser != seat);
         self.pending_sticker_keepers.retain(|k| k.owner != seat);
@@ -1272,9 +1307,7 @@ impl Game {
         if let Some((_, ref req)) = self.pending_activation {
             if req.seat() == Some(seat) {
                 self.pending_activation = None;
-                self.activation_sacrifice = None;
-                self.activation_crew = None;
-                self.activation_discard = None;
+                self.clear_activation_answers();
             }
         }
         if let Some(ref pec) = self.pending_enter_copy {
@@ -1301,6 +1334,7 @@ impl Game {
             legal_attackers,
             mut defenders,
             mut attack_costs,
+            band_rules,
         }) = self.pending_request.clone()
         {
             defenders.retain(|d| match d {
@@ -1321,6 +1355,7 @@ impl Game {
                 legal_attackers,
                 defenders,
                 attack_costs,
+                band_rules,
             });
         }
     }
@@ -1346,6 +1381,7 @@ impl Game {
         player.graveyard.clear();
         let owner = PlayerId(seat);
         self.battlefield.groups.retain(|g| g.state.owner != owner);
+        self.phased_out.retain(|p| p.group.state.owner != owner);
         self.exile.groups.retain(|g| g.state.owner != owner);
         self.command.groups.retain(|g| g.state.owner != owner);
         self.stack.retain(|g| g.state.owner != owner);

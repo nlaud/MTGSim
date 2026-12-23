@@ -1,19 +1,64 @@
+mod adapt;
+mod airbend;
+mod amass;
+mod applied_effect;
+mod assimilate;
 mod attach;
 mod become_copy;
+mod behold;
+mod blight;
+mod bolster;
+mod clash;
+pub(crate) mod connive;
 mod copy_effects;
 mod counter;
 mod create;
 mod destroy;
+mod detain;
 mod discard;
+pub(crate) mod discover;
+mod dungeon_rooms;
+pub(crate) mod earthbend;
+mod empower_jace;
+mod endure;
+mod exchange;
+mod exert;
 mod exile;
 mod exile_linked;
+pub(crate) mod explore;
+mod fateseal;
+mod fight;
 mod flicker;
+mod goad;
+mod harness;
+mod heal;
+mod incubate;
+mod learn;
+mod look_top;
 mod mill;
+mod monstrosity;
+mod populate;
+mod proliferate;
 mod put_top;
+mod recruit;
+mod regenerate;
 mod return_to_owner;
+mod reveal;
+mod ring;
 mod sacrifice;
+mod scale;
+mod scry;
+mod search;
+mod shuffle;
+mod support;
+mod surveil;
+mod suspect;
 mod tap;
+mod time_travel;
 mod transform;
+pub(crate) mod villainous;
+pub(crate) mod vote;
+mod waterbend;
 
 use crate::game::Game;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -29,6 +74,39 @@ impl Game {
     ) -> bool {
         match eff {
             Effect::Destroy { .. } => self.action_destroy(eff, controller, context, step_res),
+            Effect::Regenerate { .. } => self.action_regenerate(eff, controller, context, step_res),
+            Effect::ScalePt { .. } => self.action_scale_pt(eff, controller, context, step_res),
+            Effect::DoubleLife { .. } => {
+                self.action_double_life(eff, controller, context, step_res)
+            }
+            Effect::DoubleCounters { .. } => {
+                self.action_double_counters(eff, controller, context, step_res)
+            }
+            Effect::DoubleMana { .. } => {
+                self.action_double_mana(eff, controller, context, step_res)
+            }
+            Effect::Fight { .. } => self.action_fight(eff, controller, context, step_res),
+            Effect::ExchangeControl { .. } => {
+                self.action_exchange_control(eff, controller, context, step_res)
+            }
+            Effect::ExchangeLifeTotals { .. } => {
+                self.action_exchange_life_totals(eff, controller, context, step_res)
+            }
+            Effect::ExchangeZones { .. } => {
+                self.action_exchange_zones(eff, controller, context, step_res)
+            }
+            Effect::ExchangeLifeWithToughness { .. } => {
+                self.action_exchange_life_with_toughness(eff, controller, context, step_res)
+            }
+            Effect::GrantToCards { cards, abilities } => {
+                self.grant_to_cards(cards, abilities, controller, context);
+            }
+            Effect::CastForMadness { cost } => {
+                self.offer_madness_cast(cost, controller, context);
+            }
+            Effect::CastForMiracle { cost } => {
+                self.offer_miracle_cast(cost, controller, context);
+            }
             Effect::MayCastExiled { .. } => {
                 self.action_may_cast_exiled(eff, controller, context, step_res)
             }
@@ -70,6 +148,8 @@ impl Game {
             }
             Effect::Attach { .. } => self.action_attach(eff, controller, context, step_res),
             Effect::Unattach => self.action_unattach(eff, controller, context, step_res),
+            Effect::UnearthSource => self.unearth(controller, context),
+            Effect::AttachToCreatedToken => self.attach_to_created_token(context),
             Effect::AttachCreatedToken { .. } => {
                 self.action_attach_created_token(eff, controller, context, step_res)
             }
@@ -120,6 +200,9 @@ impl Game {
             Effect::CopyForEachCouldTarget { .. } => {
                 self.action_copy_for_each_could_target(eff, controller, context, step_res)
             }
+            Effect::CopySpellTimes { .. } => {
+                self.action_copy_spell_times(eff, controller, context, step_res)
+            }
             Effect::CopyWithTarget { .. } => {
                 self.action_copy_with_target(eff, controller, context, step_res)
             }
@@ -130,6 +213,88 @@ impl Game {
             | Effect::CastExiled { .. } => {
                 self.action_cast_copy(eff, controller, context, step_res)
             }
+            Effect::Scry { .. } => self.action_scry(eff, controller, context, step_res),
+            Effect::Surveil { .. } => self.action_surveil(eff, controller, context, step_res),
+            Effect::Fateseal { .. } => self.action_fateseal(eff, controller, context, step_res),
+            Effect::Shuffle { .. } => self.action_shuffle(eff, controller, context, step_res),
+            Effect::ShuffleIntoLibrary { .. } => {
+                self.action_shuffle_into_library(eff, controller, context, step_res)
+            }
+            Effect::RevealCards { .. } => {
+                self.action_reveal_cards(eff, controller, context, step_res)
+            }
+            Effect::RevealUntil { .. } => {
+                self.action_reveal_until(eff, controller, context, step_res)
+            }
+            Effect::SearchLibrary { .. } => {
+                self.action_search_library(eff, controller, context, step_res)
+            }
+            Effect::LookAtTop { .. } => self.action_look_at_top(eff, controller, context, step_res),
+            Effect::DrawAndReveal { .. } => {
+                self.action_draw_and_reveal(eff, controller, context, step_res)
+            }
+            Effect::Clash { .. } => self.action_clash(eff, controller, context, step_res),
+            Effect::Vote { .. } => self.action_vote(eff, controller, context, step_res),
+            Effect::Explore { .. } => self.action_explore(eff, controller, context, step_res),
+            Effect::Learn => self.action_learn(eff, controller, context, step_res),
+            Effect::Detain { .. } => self.action_detain(eff, controller, context, step_res),
+            Effect::Monstrosity { .. } => {
+                self.action_monstrosity(eff, controller, context, step_res)
+            }
+            Effect::Proliferate => self.action_proliferate(eff, controller, context, step_res),
+            Effect::Populate => self.action_populate(eff, controller, context, step_res),
+            Effect::Bolster { .. } => self.action_bolster(eff, controller, context, step_res),
+            Effect::Support { .. } => self.action_support(eff, controller, context, step_res),
+            Effect::Adapt { .. } => self.action_adapt(eff, controller, context, step_res),
+            Effect::Amass { .. } => self.action_amass(eff, controller, context, step_res),
+            Effect::ExileHaunting { target } => self.exile_haunting(target, controller, context),
+            Effect::Goad { .. } => self.action_goad(eff, controller, context, step_res),
+            Effect::EachPlayerLosesLifeUnless { .. } => {
+                self.action_each_player_loses_life_unless(eff, controller, context, step_res)
+            }
+            Effect::Connive { .. } => self.action_connive(eff, controller, context, step_res),
+            Effect::Incubate { .. } => self.action_incubate(eff, controller, context, step_res),
+            Effect::HealDamage { .. } => {
+                self.action_heal_damage(eff, controller, context, step_res)
+            }
+            Effect::Recruit { .. } => self.action_recruit(eff, controller, context, step_res),
+            Effect::RingTempts { .. } => {
+                self.action_ring_tempts(eff, controller, context, step_res)
+            }
+            Effect::EndSuspected { .. } => self.action_end_suspected(eff, controller, context),
+            Effect::BecomeBlocked { target } => {
+                self.action_become_blocked(target, controller, context)
+            }
+            Effect::PhaseOut { .. } => self.action_phase_out(eff, controller, context, step_res),
+            Effect::Suspect { .. } => self.action_suspect(eff, controller, context, step_res),
+            Effect::Harness { .. } => self.action_harness(eff, controller, context, step_res),
+            Effect::VillainousChoice { .. } => {
+                self.action_villainous_choice(eff, controller, context, step_res)
+            }
+            Effect::Endure { .. } => self.action_endure(eff, controller, context, step_res),
+            Effect::GainSuspend { target } => self.gain_suspend(target, context),
+            Effect::PlayExiled { suspended } => {
+                self.offer_exiled_cards(*suspended, controller, context);
+            }
+            Effect::Cascade => self.cascade(controller, context),
+            Effect::Demonstrate => self.demonstrate(controller, context),
+            Effect::Fabricate { count } => self.fabricate(count, controller, context),
+            Effect::Mentor { .. } => self.mentor(controller, context),
+            Effect::Pair(partner) => self.pair_by_soulbond(*partner, controller, context),
+            Effect::Ripple { count } => self.ripple(count, controller, context),
+            Effect::SwapWithAuraInHand => self.ask_aura_swap(controller, context),
+            Effect::TimeTravel { .. } => {
+                self.action_time_travel(eff, controller, context, step_res)
+            }
+            Effect::Discover { .. } => self.action_discover(eff, controller, context, step_res),
+            Effect::Blight { .. } => self.action_blight(eff, controller, context, step_res),
+            Effect::Airbend { .. } => self.action_airbend(eff, controller, context, step_res),
+            Effect::Earthbend { .. } => self.action_earthbend(eff, controller, context, step_res),
+            Effect::EmpowerJace { .. } => {
+                self.action_empower_jace(eff, controller, context, step_res)
+            }
+            Effect::Assimilate { .. } => self.action_assimilate(eff, controller, context, step_res),
+            Effect::ReturnEarthbent => self.action_return_earthbent(controller, context),
             _ => return false,
         }
         true

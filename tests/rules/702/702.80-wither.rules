@@ -1,0 +1,134 @@
+rule 702.80a
+rule 702.80b
+rule 702.80c
+rule 702.80d
+rule 120.3d
+title Damage from a source with wither puts -1/-1 counters on creatures
+
+card "Test Blighter" {0} Creature - Elemental 2/2: Wither
+card "Test Twin Blighter" {0} Creature - Elemental 2/2: Wither, wither
+card "Test Wall" {0} Creature - Wall 0/9
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ox" {0} Creature - Ox 3/6
+card "Test Blight Spark" {0} Instant: Wither\nTest Blight Spark deals 2 damage to any target.
+card "Test Blight Pinger" {0} Creature - Elemental 1/1: Wither\n{0}, Sacrifice Test Blight Pinger: Test Blight Pinger deals 2 damage to any target.
+card "Test Sage" {0} Legendary Planeswalker - Sage 5: {0}: Draw a card.
+card "Test Blight Lifelinker" {0} Creature - Elemental 2/2: Wither, lifelink
+card "Test Scales" {0} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Blight Asp" {0} Creature - Snake 1/1: Wither, deathtouch
+card "Test Festering" {0} Enchantment: If you would put one or more -1/-1 counters on a permanent, put twice that many instead.
+
+test "combat damage to a blocker becomes -1/-1 counters and is not marked"
+    given seat 1 battlefield: Test Blighter x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Blighter against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Blighter with Test Wall
+    and all pass
+    then Test Wall has 2 -1/-1 counters
+    and Test Wall has 0 damage
+    and Test Wall is -2/7
+
+test "a blocker with wither puts counters on the attacker, next to the marked damage of another"
+    given seat 1 battlefield: Test Ox x1
+    and seat 2 battlefield: Test Blighter x1, Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Ox against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ox with Test Blighter and Test Ox with Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 divides damage "Test Ox": "Test Blighter" 1*3, "Test Bear" 1*0
+    and all pass
+    then Test Ox has 2 -1/-1 counters
+    and Test Ox has 2 damage
+    and Test Ox is 1/4
+
+test "a player and a planeswalker take the damage as usual"
+    given seat 1 battlefield: Test Blighter x2
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 5
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Blighter against seat 2 and Test Blighter against seat 2 "Test Sage"
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and seat 2 has 0 poison counters
+    and Test Sage has 3 loyalty counters
+
+test "a spell with wither puts counters on its target"
+    given seat 2 battlefield: Test Wall x2
+    and seat 1 hand: Test Blight Spark x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Blight Spark targeting seat 2 "Test Wall"
+    and all pass
+    then seat 2 has 2 piles of Test Wall
+    and seat 1 battlefield is empty
+
+test "a source that left the battlefield still has the wither it had"
+    given seat 1 battlefield: Test Blight Pinger x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 precombat main, seat 1
+    when seat 1 activates Test Blight Pinger targeting seat 2 "Test Wall"
+    then seat 1 graveyard has Test Blight Pinger
+    when all pass
+    then Test Wall has 2 -1/-1 counters
+    and Test Wall has 0 damage
+
+test "a second instance adds nothing"
+    given seat 1 battlefield: Test Twin Blighter x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Blighter against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Twin Blighter with Test Wall
+    and all pass
+    then Test Wall has 2 -1/-1 counters
+
+test "the damage still counts for lifelink"
+    given seat 1 battlefield: Test Blight Lifelinker x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Blight Lifelinker against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Blight Lifelinker with Test Wall
+    and all pass
+    then seat 1 life is 22
+    and Test Wall has 2 -1/-1 counters
+
+test "effects that change the number of counters change these ones"
+    given seat 2 battlefield: Test Wall x1, Test Scales x1
+    and seat 1 hand: Test Blight Spark x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Blight Spark targeting seat 2 "Test Wall"
+    and all pass
+    then Test Wall has 4 -1/-1 counters
+
+test "with deathtouch the counters still destroy the creature"
+    given seat 1 battlefield: Test Blight Asp x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Blight Asp against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Blight Asp with Test Wall
+    and all pass
+    then seat 2 graveyard has Test Wall x1
+
+test "the controller of the source is the player who puts the counters"
+    given seat 1 battlefield: Test Festering x1
+    and seat 1 hand: Test Blight Spark x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 hand: Test Blight Spark x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Blight Spark targeting seat 2 "Test Wall"
+    and all pass
+    then Test Wall has 4 -1/-1 counters
+    when seat 1 passes priority
+    and seat 2 casts Test Blight Spark targeting seat 2 "Test Wall"
+    and all pass
+    then Test Wall has 6 -1/-1 counters

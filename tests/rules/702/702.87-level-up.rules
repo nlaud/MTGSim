@@ -1,0 +1,49 @@
+rule 702.87a
+rule 702.87c
+title Level up puts level counters on a leveler at sorcery speed
+
+card "Test Cadet" {W} Creature - Human Knight 1/1: Level up {1}\nLEVEL 2-3\n3/3\nFirst strike\nLEVEL 4+\n5/5\nFlying
+card "Test Mentor" {0} Sorcery: Put two level counters on each creature you control with level up.
+card "Test Guild" {W} Enchantment - Class: Creatures you control get +1/+0.\n{1}{W}: Level 2\nCreatures you control get +0/+1.
+card "Test Tutor" {0} Sorcery: Put two level counters on target permanent.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "each activation adds one level counter"
+    given seat 1 battlefield: Test Cadet x1
+    given turn 3 precombat main, seat 1
+    and seat 1 mana C: 2
+    when seat 1 activates Test Cadet
+    and seat 1 pays automatically
+    and all pass
+    then Test Cadet has 1 level counters
+    and Test Cadet is 1/1
+    when seat 1 activates Test Cadet
+    and seat 1 pays automatically
+    and all pass
+    then Test Cadet has 2 level counters
+    and Test Cadet is 3/3
+
+test "it can be activated only as a sorcery"
+    given seat 1 battlefield: Test Cadet x1
+    given turn 4 precombat main, seat 2
+    and seat 1 mana C: 1
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Cadet
+
+test "an effect finds the creatures with level up"
+    given seat 1 battlefield: Test Cadet x2, Test Bear x1
+    and seat 1 hand: Test Mentor x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Mentor
+    and all pass
+    then Test Cadet has 2 level counters
+    and Test Bear has 0 level counters
+
+test "level counters do not raise the level of a Class"
+    given seat 1 battlefield: Test Guild x1, Test Bear x1
+    and seat 1 hand: Test Tutor x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Tutor targeting seat 1 "Test Guild"
+    and all pass
+    then Test Guild has 2 level counters
+    and Test Bear is 3/2

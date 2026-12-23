@@ -1,0 +1,26 @@
+rule 702.7b
+rule 702.7d
+title First strike combat damage timing and redundancy
+
+card "Test Lancer" {1}{W} Creature - Human 2/1: First strike.
+card "Test Twin Lancer" {1}{W} Creature - Human 2/1: First strike. First strike.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "first strike destroys a blocker before the blocker deals regular combat damage"
+    given seat 1 battlefield: Test Lancer x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Lancer against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Lancer with Test Bear
+    and all pass
+    then seat 1 battlefield has Test Lancer x1
+    and seat 2 graveyard has Test Bear x1
+
+test "multiple instances of first strike are redundant"
+    given seat 1 battlefield: Test Twin Lancer x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Lancer against seat 2
+    and all pass
+    then seat 2 life is 18

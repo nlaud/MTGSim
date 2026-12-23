@@ -1,13 +1,61 @@
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::stream::TokenStream;
+use crate::grammar::trigger::match_words;
 use crate::registry::*;
 use crate::tokenize::Token;
+use mtg_ir::KeywordId;
 use mtg_ir::card_type::CardType;
 use mtg_ir::obj_ref::{Cmp, ObjProperty};
 
+fn match_amassed_army(stream: &mut TokenStream, noun: &str) -> bool {
+    let cp = stream.checkpoint();
+    if match_words(stream, &["the", "amassed", noun]) {
+        return true;
+    }
+    stream.restore(cp);
+    if match_words(stream, &["the", noun, "you", "amassed"]) {
+        return true;
+    }
+    stream.restore(cp);
+    false
+}
+
+fn match_acted_on(stream: &mut TokenStream, possessive: bool) -> Option<HeadNounAst> {
+    let nouns = if possessive {
+        ["card's", "creature's"]
+    } else {
+        ["card", "creature"]
+    };
+    if match_words(stream, &["the", "discovered", nouns[0]]) {
+        Some(HeadNounAst::ActedOn(mtg_ir::KeywordAction::Discover))
+    } else if match_words(stream, &["the", "blighted", nouns[1]]) {
+        Some(HeadNounAst::ActedOn(mtg_ir::KeywordAction::Blight))
+    } else {
+        None
+    }
+}
+
 pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, ParseError> {
     let start_pos = stream.checkpoint();
+
+    if let Some(head) = match_acted_on(stream, false) {
+        return Ok(NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head,
+            qualifiers: Vec::new(),
+        });
+    }
+
+    if match_amassed_army(stream, "army") {
+        return Ok(NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head: HeadNounAst::AmassedArmy,
+            qualifiers: Vec::new(),
+        });
+    }
 
     let determiner = parse_determiner(stream);
 
@@ -144,16 +192,12 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
         }
 
         if let Some(h) = try_parse_head_noun(stream) {
-            let cp_next = stream.checkpoint();
-            if stream.match_word("and") || stream.match_word("or") {
-                if let Some(next_h) = try_parse_head_noun(stream) {
-                    head = Some(HeadNounAst::CompoundOr(vec![h, next_h]));
-                    break;
-                } else {
-                    stream.restore(cp_next);
-                }
-            }
-            head = Some(h);
+            let others = other_head_nouns(stream);
+            head = Some(if others.is_empty() {
+                h
+            } else {
+                HeadNounAst::CompoundOr(std::iter::once(h).chain(others).collect())
+            });
             break;
         }
 
@@ -189,9 +233,21 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                     CardType::Kindred => Some(HeadNounAst::Spell),
                     CardType::Dungeon => None,
                 },
-                AdjectiveAst::Subtype(st) => Some(HeadNounAst::Subtype(st)),
+                AdjectiveAst::Subtype(st) => {
+                    let first = HeadNounAst::Subtype(st);
+                    let others = other_head_nouns(stream);
+                    Some(if others.is_empty() {
+                        first
+                    } else {
+                        HeadNounAst::CompoundOr(std::iter::once(first).chain(others).collect())
+                    })
+                }
                 AdjectiveAst::Token if stream.peek_word() == Some("created") => {
                     Some(HeadNounAst::Permanent)
+                }
+                AdjectiveAst::RingBearer => {
+                    adjectives.push(AdjectiveAst::RingBearer);
+                    Some(HeadNounAst::Creature)
                 }
                 other => {
                     adjectives.push(other);
@@ -216,6 +272,40 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
     })
 }
 
+fn other_head_nouns(stream: &mut TokenStream) -> Vec<HeadNounAst> {
+    let start = stream.checkpoint();
+    let mut nouns = Vec::new();
+    loop {
+        let comma = stream.match_exact_token(&Token::Comma);
+        let last = stream.match_word("and") || stream.match_word("or");
+        if !comma && !last {
+            break;
+        }
+        let Some(noun) = try_parse_head_noun(stream).or_else(|| subtype_noun(stream)) else {
+            break;
+        };
+        nouns.push(noun);
+        if last {
+            return nouns;
+        }
+    }
+    stream.restore(start);
+    Vec::new()
+}
+
+fn subtype_noun(stream: &mut TokenStream) -> Option<HeadNounAst> {
+    let start = stream.checkpoint();
+    if let Some(AdjectiveAst::Subtype(subtype)) = try_parse_adjective(stream) {
+        let end = stream.checkpoint();
+        if try_parse_head_noun(stream).is_none() {
+            stream.restore(end);
+            return Some(HeadNounAst::Subtype(subtype));
+        }
+    }
+    stream.restore(start);
+    None
+}
+
 fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
     let cp_up = stream.checkpoint();
     if stream.match_word("up") {
@@ -225,6 +315,9 @@ fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
                     stream.next();
                     if stream.match_word("target") {
                         return Some(DeterminerAst::UpToTarget(n));
+                    }
+                    if stream.match_word("other") && stream.match_word("target") {
+                        return Some(DeterminerAst::UpToOtherTarget(n));
                     }
                 }
             }
@@ -353,13 +446,19 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "nontoken" => return Some(AdjectiveAst::Nontoken),
         "attacking" => return Some(AdjectiveAst::Attacking),
         "blocking" => return Some(AdjectiveAst::Blocking),
+        "unblocked" => return Some(AdjectiveAst::Unblocked),
         "enchanted" => return Some(AdjectiveAst::Enchanted),
-        "equipped" => return Some(AdjectiveAst::Equipped),
+        "equipped" | "fortified" => return Some(AdjectiveAst::Equipped),
         "activated" => return Some(AdjectiveAst::Activated),
         "triggered" => return Some(AdjectiveAst::Triggered),
         "modified" => return Some(AdjectiveAst::Modified),
         "historic" => return Some(AdjectiveAst::Historic),
+        "kicked" => return Some(AdjectiveAst::Kicked),
         "face-down" => return Some(AdjectiveAst::FaceDown),
+        "transformed" => return Some(AdjectiveAst::Transformed),
+        "suspected" => return Some(AdjectiveAst::Suspected),
+        "ring-bearer" | "ring-bearers" => return Some(AdjectiveAst::RingBearer),
+        "harnessed" => return Some(AdjectiveAst::Harnessed),
         "worthy" => return Some(AdjectiveAst::Worthy),
         "commander" => return Some(AdjectiveAst::Commander),
         _ => {}
@@ -419,7 +518,7 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
     lookup_subtype(word).map(AdjectiveAst::Subtype)
 }
 
-fn try_parse_adjective(stream: &mut TokenStream) -> Option<AdjectiveAst> {
+pub(crate) fn try_parse_adjective(stream: &mut TokenStream) -> Option<AdjectiveAst> {
     let word = stream.peek_word()?.to_lowercase();
     if word == "time" {
         let cp = stream.checkpoint();
@@ -618,6 +717,27 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
             continue;
         }
         stream.restore(cp_dealt);
+        if stream.match_word("banded")
+            && stream.match_word("with")
+            && (stream.match_exact_token(&Token::SelfRef)
+                || stream.match_word("it")
+                || (stream.match_word("this") && stream.match_word("creature")))
+        {
+            qualifiers.push(QualifierAst::BandedWithSource);
+            continue;
+        }
+        stream.restore(cp_dealt);
+        if stream.match_word("that")
+            && stream.match_word("convoked")
+            && (stream.match_exact_token(&Token::SelfRef)
+                || stream.match_word("it")
+                || (stream.match_word("this")
+                    && (stream.match_word("spell") || stream.match_word("creature"))))
+        {
+            qualifiers.push(QualifierAst::ConvokedSource);
+            continue;
+        }
+        stream.restore(cp_dealt);
         let cp_chosen = stream.checkpoint();
         if stream.match_word("of") && stream.match_word("the") && stream.match_word("chosen") {
             if stream.match_word("color") {
@@ -642,6 +762,15 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
             continue;
         }
         stream.restore(cp_chosen_name);
+        let cp_assimilated = stream.checkpoint();
+        if match_words(stream, &["assimilated", "with"])
+            && (stream.match_exact_token(&Token::SelfRef)
+                || (stream.match_word("this") && stream.next().is_some()))
+        {
+            qualifiers.push(QualifierAst::AssimilatedWithSource);
+            continue;
+        }
+        stream.restore(cp_assimilated);
         let cp_created = stream.checkpoint();
         if stream.match_word("created") && stream.match_word("with") {
             if stream.match_exact_token(&Token::SelfRef) {
@@ -689,6 +818,15 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
             && stream.match_word("omen")
         {
             qualifiers.push(QualifierAst::HasOmen);
+            continue;
+        }
+        stream.restore(cp_dealt);
+
+        if stream.match_word("enchanted")
+            && (stream.match_word("player") || stream.match_word("opponent"))
+            && stream.match_word("controls")
+        {
+            qualifiers.push(QualifierAst::EnchantedPlayerControls);
             continue;
         }
         stream.restore(cp_dealt);
@@ -781,22 +919,22 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
                 });
                 continue;
             }
-            if let Some(word) = stream.peek_word() {
-                if let Some(kw) = parse_keyword(word) {
-                    stream.next();
-                    qualifiers.push(QualifierAst::WithKeyword(kw));
-                    continue;
-                }
+            if let Some(kinds) = crate::grammar::keyword_ability::keyword_names(stream) {
+                qualifiers.push(QualifierAst::WithKeyword(kinds));
+                continue;
             }
         }
 
+        if match_words(stream, &["with", "a", "morph", "ability"])
+            || match_words(stream, &["with", "morph", "abilities"])
+        {
+            qualifiers.push(QualifierAst::WithKeyword(vec![KeywordId::Morph]));
+            continue;
+        }
         if stream.match_word("without") {
-            if let Some(word) = stream.peek_word() {
-                if let Some(kw) = parse_keyword(word) {
-                    stream.next();
-                    qualifiers.push(QualifierAst::WithoutKeyword(kw));
-                    continue;
-                }
+            if let Some(kinds) = crate::grammar::keyword_ability::keyword_names(stream) {
+                qualifiers.push(QualifierAst::WithoutKeyword(kinds));
+                continue;
             }
         }
 
@@ -884,6 +1022,9 @@ pub fn parse_counter_kind(stream: &mut TokenStream) -> Option<mtg_ir::obj_ref::C
         ("level", CounterKind::Level),
         ("charge", CounterKind::Charge),
         ("lore", CounterKind::Lore),
+        ("time", CounterKind::Time),
+        ("age", CounterKind::Age),
+        ("fade", CounterKind::Fade),
         ("finality", CounterKind::Finality),
         ("hone", CounterKind::Hone),
     ] {
@@ -1049,6 +1190,9 @@ fn parse_sticker_stat(stream: &mut TokenStream) -> Option<mtg_ir::sticker::Stick
 }
 
 fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    if let Some(value) = crate::grammar::counted::parse_number_of_counters(stream) {
+        return Ok(value);
+    }
     let cp = stream.checkpoint();
 
     if stream.match_word("the")
@@ -1171,6 +1315,9 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
         }
         stream.restore(cp_pair);
         let np = parse_noun_phrase(stream)?;
+        if crate::grammar::counted::skip_devoured(stream) {
+            return Ok(ValueAst::Devoured(Box::new(np)));
+        }
         return Ok(ValueAst::Count(Box::new(np)));
     }
     stream.restore(cp);
@@ -1225,7 +1372,13 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     }
     stream.restore(cp);
 
-    let reference = if stream.match_word("its") {
+    let reference = if match_amassed_army(stream, "army's") {
+        Some(HeadNounAst::AmassedArmy)
+    } else if let Some(head) = match_acted_on(stream, true) {
+        Some(head)
+    } else if stream.match_exact_token(&Token::SelfRef) {
+        stream.match_word("'s").then_some(HeadNounAst::SelfToken)
+    } else if stream.match_word("its") {
         Some(HeadNounAst::Its)
     } else if stream.match_word("that") {
         if stream.match_word("creature's") {

@@ -1,0 +1,96 @@
+rule 701.60a
+rule 701.60b
+rule 701.60c
+rule 701.60d
+title Suspecting a creature gives it menace and stops it from blocking until it leaves, and cannot be applied twice
+
+card "Test Suspect" {0} Instant: Suspect target creature.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Guard" {0} Creature - Human 2/2
+card "Test Elf" {0} Creature - Elf 1/1
+card "Test Clear" {0} Instant: Target creature is no longer suspected.
+card "Test Clone" {0} Sorcery: Create a token that's a copy of target Bear.
+card "Test Blink" {0} Instant: Exile target creature, then return it to the battlefield under its owner's control.
+card "Test Kill" {0} Instant: Destroy target suspected creature.
+
+test "a suspected creature has menace"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Suspect x1
+    and seat 2 battlefield: Test Guard x1, Test Elf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 3 declare blockers, seat 2
+    then seat 2 is refused blocking Test Bear with Test Guard
+
+test "a suspected creature cannot block"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Suspect x1
+    and seat 2 battlefield: Test Guard x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    when seat 2 attacks with Test Guard against seat 1
+    given turn 2 declare blockers, seat 1
+    then seat 1 is refused blocking Test Guard with Test Bear
+
+test "a suspected creature can be matched by suspected filters and cannot be suspected again"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Suspect x2, Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Kill targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+
+test "one effect ends the suspicion of a creature that was suspected two times"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Suspect x2, Test Clear x1, Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Clear targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 cannot cast Test Kill
+    and seat 1 "Test Bear" does not have the keyword menace
+
+test "a creature that leaves the battlefield is not suspected when it comes back"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Suspect x1, Test Blink x1, Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 can cast Test Kill
+    when seat 1 casts Test Blink targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 cannot cast Test Kill
+
+test "a copy of a suspected creature is not suspected"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Suspect x1, Test Clone x1, Test Kill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Clone targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Kill targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 "Test Bear" does not have the keyword menace
+
+test "only one creature of a pile becomes suspected"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 hand: Test Suspect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 has 2 piles of Test Bear

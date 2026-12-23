@@ -1,0 +1,36 @@
+rule 701.13a
+title Exiling moves an object to the exile zone from wherever it is
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Banish" {0} Instant: Exile target creature.
+card "Test Banish Top" {0} Instant: Exile the top card of your library.
+card "Test Banish Spell" {0} Instant: Exile target spell.
+
+test "exiling a permanent moves it from the battlefield to exile"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banish targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 exile has Test Bear x1
+    and seat 2 battlefield is empty
+
+test "exiling a card from a library moves it to exile"
+    given seat 1 library: Test Bear x1
+    and seat 1 hand: Test Banish Top x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banish Top
+    and all pass
+    then seat 1 exile has Test Bear x1
+    and seat 1 library is empty
+
+test "exiling a spell moves it from the stack to exile"
+    given seat 1 hand: Test Bear x1
+    and seat 2 hand: Test Banish Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear without paying
+    and seat 1 passes priority
+    and seat 2 casts Test Banish Spell targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Bear x1
+    and seat 1 battlefield is empty

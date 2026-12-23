@@ -1,127 +1,270 @@
+use crate::cost::Cost;
+use crate::filter::Filter;
+use crate::obj_ref::{PlayerRef, Value};
 use serde::{Deserialize, Serialize};
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeywordForm {
+    Plain,
+    Stacking,
+    PlainOrFrom,
+    From,
+    Cost,
+    Value,
+    OptionalValue,
+    ValueCost,
+    ForQuality,
+    OntoQualityCost,
+    Quality,
+    QualityCost,
+    QualityValue,
+    Own,
+}
+
+macro_rules! keywords {
+    ($($id:ident $rule:literal $name:literal $form:ident;)*) => {
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+            ts_rs::TS,
+        )]
+        #[serde(rename_all = "camelCase")]
+        #[ts(export, rename_all = "camelCase")]
+        pub enum KeywordId {
+            $($id,)*
+        }
+
+        impl KeywordId {
+            pub fn is_a(self, kind: Self) -> bool {
+                self == kind
+                    || kind == Self::Ninjutsu && self == Self::CommanderNinjutsu
+                    || kind == Self::Morph && self == Self::Megamorph
+            }
+
+            pub const ALL: &'static [Self] = &[$(Self::$id,)*];
+
+            pub const fn rule_number(self) -> &'static str {
+                match self {
+                    $(Self::$id => $rule,)*
+                }
+            }
+
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$id => $name,)*
+                }
+            }
+
+            pub const fn form(self) -> KeywordForm {
+                match self {
+                    $(Self::$id => KeywordForm::$form,)*
+                }
+            }
+
+            pub const fn variant_name(self) -> &'static str {
+                match self {
+                    $(Self::$id => concat!("KeywordId::", stringify!($id)),)*
+                }
+            }
+        }
+    };
+}
+
+keywords! {
+    Deathtouch "702.2" "deathtouch" Plain;
+    Defender "702.3" "defender" Plain;
+    DoubleStrike "702.4" "double strike" Plain;
+    Enchant "702.5" "enchant" Own;
+    Equip "702.6" "equip" Own;
+    FirstStrike "702.7" "first strike" Plain;
+    Flash "702.8" "flash" Plain;
+    Flying "702.9" "flying" Plain;
+    Haste "702.10" "haste" Plain;
+    Hexproof "702.11" "hexproof" PlainOrFrom;
+    Indestructible "702.12" "indestructible" Plain;
+    Intimidate "702.13" "intimidate" Plain;
+    Landwalk "702.14" "landwalk" Own;
+    Lifelink "702.15" "lifelink" Plain;
+    Protection "702.16" "protection" From;
+    Reach "702.17" "reach" Plain;
+    Shroud "702.18" "shroud" Plain;
+    Trample "702.19" "trample" Plain;
+    TrampleOverPlaneswalkers "702.19" "trample over planeswalkers" Plain;
+    Vigilance "702.20" "vigilance" Plain;
+    Ward "702.21" "ward" Cost;
+    Banding "702.22" "banding" Plain;
+    BandsWithOther "702.22" "bands with other" Quality;
+    Rampage "702.23" "rampage" Value;
+    CumulativeUpkeep "702.24" "cumulative upkeep" Cost;
+    Flanking "702.25" "flanking" Stacking;
+    Phasing "702.26" "phasing" Plain;
+    Buyback "702.27" "buyback" Cost;
+    Shadow "702.28" "shadow" Plain;
+    Cycling "702.29" "cycling" Own;
+    Echo "702.30" "echo" Cost;
+    Horsemanship "702.31" "horsemanship" Plain;
+    Fading "702.32" "fading" Value;
+    Kicker "702.33" "kicker" Cost;
+    Multikicker "702.33" "multikicker" Cost;
+    Flashback "702.34" "flashback" Cost;
+    Madness "702.35" "madness" Cost;
+    Fear "702.36" "fear" Plain;
+    Morph "702.37" "morph" Own;
+    Megamorph "702.37" "megamorph" Own;
+    Amplify "702.38" "amplify" Value;
+    Provoke "702.39" "provoke" Stacking;
+    Storm "702.40" "storm" Stacking;
+    Affinity "702.41" "affinity" ForQuality;
+    Entwine "702.42" "entwine" Cost;
+    Modular "702.43" "modular" Value;
+    Sunburst "702.44" "sunburst" Stacking;
+    Bushido "702.45" "bushido" Value;
+    Soulshift "702.46" "soulshift" Value;
+    Splice "702.47" "splice" OntoQualityCost;
+    Offering "702.48" "offering" Own;
+    Ninjutsu "702.49" "ninjutsu" Own;
+    CommanderNinjutsu "702.49" "commander ninjutsu" Own;
+    Epic "702.50" "epic" Plain;
+    Convoke "702.51" "convoke" Plain;
+    Dredge "702.52" "dredge" Value;
+    Transmute "702.53" "transmute" Own;
+    Bloodthirst "702.54" "bloodthirst" Value;
+    Haunt "702.55" "haunt" Stacking;
+    Replicate "702.56" "replicate" Cost;
+    Forecast "702.57" "forecast" Own;
+    Graft "702.58" "graft" Value;
+    Recover "702.59" "recover" Cost;
+    Ripple "702.60" "ripple" Value;
+    SplitSecond "702.61" "split second" Plain;
+    Suspend "702.62" "suspend" ValueCost;
+    Vanishing "702.63" "vanishing" OptionalValue;
+    Absorb "702.64" "absorb" Value;
+    AuraSwap "702.65" "aura swap" Own;
+    Delve "702.66" "delve" Plain;
+    Fortify "702.67" "fortify" Own;
+    Frenzy "702.68" "frenzy" Value;
+    Gravestorm "702.69" "gravestorm" Stacking;
+    Poisonous "702.70" "poisonous" Value;
+    Transfigure "702.71" "transfigure" Own;
+    Champion "702.72" "champion" Quality;
+    Changeling "702.73" "changeling" Plain;
+    Evoke "702.74" "evoke" Cost;
+    Hideaway "702.75" "hideaway" Value;
+    Prowl "702.76" "prowl" Cost;
+    Reinforce "702.77" "reinforce" Own;
+    Conspire "702.78" "conspire" Stacking;
+    Persist "702.79" "persist" Stacking;
+    Wither "702.80" "wither" Plain;
+    Retrace "702.81" "retrace" Plain;
+    Devour "702.82" "devour" QualityValue;
+    Exalted "702.83" "exalted" Stacking;
+    Unearth "702.84" "unearth" Own;
+    Cascade "702.85" "cascade" Stacking;
+    Annihilator "702.86" "annihilator" Value;
+    LevelUp "702.87" "level up" Own;
+    Rebound "702.88" "rebound" Plain;
+    UmbraArmor "702.89" "umbra armor" Plain;
+    Infect "702.90" "infect" Plain;
+    BattleCry "702.91" "battle cry" Stacking;
+    LivingWeapon "702.92" "living weapon" Stacking;
+    Undying "702.93" "undying" Stacking;
+    Miracle "702.94" "miracle" Cost;
+    Soulbond "702.95" "soulbond" Stacking;
+    Overload "702.96" "overload" Cost;
+    Scavenge "702.97" "scavenge" Own;
+    Unleash "702.98" "unleash" Plain;
+    Fuse "702.102" "fuse" Plain;
+    Menace "702.111" "menace" Plain;
+    Fabricate "702.123" "fabricate" Value;
+    Undaunted "702.125" "undaunted" Stacking;
+    Improvise "702.126" "improvise" Plain;
+    Afflict "702.130" "afflict" Value;
+    Ascend "702.131" "ascend" Plain;
+    Mentor "702.134" "mentor" Stacking;
+    Afterlife "702.135" "afterlife" Value;
+    Riot "702.136" "riot" Stacking;
+    Spectacle "702.137" "spectacle" Cost;
+    Boast "702.142" "boast" Own;
+    Demonstrate "702.144" "demonstrate" Stacking;
+    ReadAhead "702.155" "read ahead" Own;
+    SpaceSculptor "702.158" "space sculptor" Own;
+    StartYourEngines "702.179" "start your engines" Own;
+    EntersPrepared "723.3a" "enters prepared" Own;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
-pub enum KeywordId {
-    Deathtouch,
-    Defender,
-    DoubleStrike,
-    FirstStrike,
-    Flash,
-    Flying,
-    Haste,
-    Hexproof,
-    Indestructible,
-    Lifelink,
-    Menace,
-    Reach,
-    Shroud,
-    Trample,
-    Vigilance,
-    Fuse,
-    StartYourEngines,
-    SpaceSculptor,
-    ReadAhead,
-    EntersPrepared,
+pub enum KeywordQuality {
+    Filter(Filter),
+    Everything,
+    Player(PlayerRef),
+    AnyPlayer,
+    Opponents,
+    EachColor,
+    EachOfItsColors,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum SoulbondPartner {
+    Chosen,
+    Entering,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ProtectionKeep {
+    SelfAura,
+    AllAuras,
+    AlreadyAttachedControlled,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct KeywordAbility {
+    pub kind: KeywordId,
+    #[serde(default)]
+    pub quality: Option<KeywordQuality>,
+    #[serde(default)]
+    pub value: Option<Value>,
+    #[serde(default)]
+    pub cost: Vec<Cost>,
+}
+
+impl KeywordAbility {
+    pub fn with_quality(kind: KeywordId, quality: KeywordQuality) -> Self {
+        Self {
+            kind,
+            quality: Some(quality),
+            value: None,
+            cost: Vec::new(),
+        }
+    }
+
+    pub fn with_cost(kind: KeywordId, cost: Vec<Cost>) -> Self {
+        Self {
+            kind,
+            quality: None,
+            value: None,
+            cost,
+        }
+    }
 }
 
 impl KeywordId {
-    pub const fn rule_number(self) -> &'static str {
-        match self {
-            Self::Deathtouch => "702.2",
-            Self::Defender => "702.3",
-            Self::DoubleStrike => "702.4",
-            Self::FirstStrike => "702.7",
-            Self::Flash => "702.8",
-            Self::Flying => "702.9",
-            Self::Haste => "702.10",
-            Self::Hexproof => "702.11",
-            Self::Indestructible => "702.12",
-            Self::Lifelink => "702.15",
-            Self::Menace => "702.111",
-            Self::Reach => "702.17",
-            Self::Shroud => "702.18",
-            Self::Trample => "702.19",
-            Self::Vigilance => "702.20",
-            Self::Fuse => "702.102",
-            Self::StartYourEngines => "702.179",
-            Self::SpaceSculptor => "702.158",
-            Self::ReadAhead => "702.155",
-            Self::EntersPrepared => "723.3a",
-        }
+    pub fn from_name(name: &str) -> Option<Self> {
+        let trimmed = name.trim();
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|kw| kw.name().eq_ignore_ascii_case(trimmed))
     }
 
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Deathtouch => "deathtouch",
-            Self::Defender => "defender",
-            Self::DoubleStrike => "double strike",
-            Self::FirstStrike => "first strike",
-            Self::Flash => "flash",
-            Self::Flying => "flying",
-            Self::Haste => "haste",
-            Self::Hexproof => "hexproof",
-            Self::Indestructible => "indestructible",
-            Self::Lifelink => "lifelink",
-            Self::Menace => "menace",
-            Self::Reach => "reach",
-            Self::Shroud => "shroud",
-            Self::Trample => "trample",
-            Self::Vigilance => "vigilance",
-            Self::Fuse => "fuse",
-            Self::StartYourEngines => "start your engines",
-            Self::SpaceSculptor => "space sculptor",
-            Self::ReadAhead => "read ahead",
-            Self::EntersPrepared => "enters prepared",
-        }
-    }
-
-    pub fn from_name(s: &str) -> Option<Self> {
-        let trimmed = s.trim();
-        if trimmed.eq_ignore_ascii_case("deathtouch") {
-            Some(Self::Deathtouch)
-        } else if trimmed.eq_ignore_ascii_case("defender") {
-            Some(Self::Defender)
-        } else if trimmed.eq_ignore_ascii_case("double strike") {
-            Some(Self::DoubleStrike)
-        } else if trimmed.eq_ignore_ascii_case("first strike") {
-            Some(Self::FirstStrike)
-        } else if trimmed.eq_ignore_ascii_case("flash") {
-            Some(Self::Flash)
-        } else if trimmed.eq_ignore_ascii_case("flying") {
-            Some(Self::Flying)
-        } else if trimmed.eq_ignore_ascii_case("haste") {
-            Some(Self::Haste)
-        } else if trimmed.eq_ignore_ascii_case("hexproof") {
-            Some(Self::Hexproof)
-        } else if trimmed.eq_ignore_ascii_case("indestructible") {
-            Some(Self::Indestructible)
-        } else if trimmed.eq_ignore_ascii_case("lifelink") {
-            Some(Self::Lifelink)
-        } else if trimmed.eq_ignore_ascii_case("menace") {
-            Some(Self::Menace)
-        } else if trimmed.eq_ignore_ascii_case("reach") {
-            Some(Self::Reach)
-        } else if trimmed.eq_ignore_ascii_case("shroud") {
-            Some(Self::Shroud)
-        } else if trimmed.eq_ignore_ascii_case("trample") {
-            Some(Self::Trample)
-        } else if trimmed.eq_ignore_ascii_case("vigilance") {
-            Some(Self::Vigilance)
-        } else if trimmed.eq_ignore_ascii_case("fuse") {
-            Some(Self::Fuse)
-        } else if trimmed.eq_ignore_ascii_case("start your engines") {
-            Some(Self::StartYourEngines)
-        } else if trimmed.eq_ignore_ascii_case("space sculptor") {
-            Some(Self::SpaceSculptor)
-        } else if trimmed.eq_ignore_ascii_case("read ahead") {
-            Some(Self::ReadAhead)
-        } else {
-            None
-        }
+    pub const fn is_word(self) -> bool {
+        matches!(self.form(), KeywordForm::Plain | KeywordForm::PlainOrFrom)
     }
 }
 

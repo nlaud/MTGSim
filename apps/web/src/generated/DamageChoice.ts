@@ -4,4 +4,4 @@ import type { DamageAssignment } from "./DamageAssignment";
 import type { GroupId } from "./GroupId";
 import type { Qty } from "./Qty";
 
-export type DamageChoice = { attacker: GroupId, attackers: Qty, power: number, trample: boolean, deathtouch: boolean, defenderSeat: number, blockers: Array<BlockerShare>, suggested: DamageAssignment, };
+export type DamageChoice = { attacker: GroupId, attackers: Qty, power: number, trample: boolean, deathtouch: boolean, defenderSeat: number, blocking: boolean, blockers: Array<BlockerShare>, suggested: DamageAssignment, };

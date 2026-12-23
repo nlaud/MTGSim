@@ -1,5 +1,6 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
+use crate::keywords::Source;
 use crate::object::GroupId;
 use crate::triggers::PendingTrigger;
 use mtg_ir::effect::Effect;
@@ -83,6 +84,7 @@ impl Game {
         modes: &Modes,
         kicked: bool,
         cancellable: bool,
+        source: Option<Source>,
     ) -> DecisionRequest {
         let (min_modes, max_modes) = modes.min_max_for(kicked);
         let selection = match (kicked, modes.kicked_selection) {
@@ -121,7 +123,7 @@ impl Game {
             min_modes,
             max_modes,
             modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
-            legal_modes: self.legal_mode_indices(seat, modes),
+            legal_modes: self.legal_mode_indices(seat, modes, source),
             cancellable,
             allow_repeat: modes.allow_repeat,
             pawprint_budget,
@@ -169,12 +171,13 @@ impl Game {
         }) else {
             return self.process_pending_triggers_apnap();
         };
-        let legal = self.legal_mode_indices(pt.controller, &modes);
+        let source = Some(Source::ability_of(pt.source_group_id));
+        let legal = self.legal_mode_indices(pt.controller, &modes, source);
         if legal.is_empty() {
             return self.process_pending_triggers_apnap();
         }
         let chooser = self.mode_chooser_seat(pt.controller, modes.chooser);
-        let mut req = self.mode_request(chooser, pt.source_group_id, &modes, false, false);
+        let mut req = self.mode_request(chooser, pt.source_group_id, &modes, false, false, source);
         if let DecisionRequest::ChooseModes { legal_modes, .. } = &mut req {
             *legal_modes = legal;
         }
@@ -211,9 +214,7 @@ impl Game {
             pt.ordered = true;
             self.pending_triggers.push(pt);
         }
-        if let Some(req) = self.process_pending_triggers_apnap() {
-            self.pending_request = Some(req);
-        }
+        self.pending_request = self.process_pending_triggers_apnap();
         Ok(())
     }
 }

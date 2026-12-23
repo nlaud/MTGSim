@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import type { FaceOption } from '../../generated/FaceOption';
 import { formatCardText } from './abilitySummary';
+import { costAction, isMoreThanMana } from './describeCost';
 import { isChapterChoice } from './faceChoice';
+import { KEYWORD_NAMES } from './keywordNames';
 import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
 
@@ -34,6 +36,10 @@ export function FaceChoiceDialog({
   const arrangement = options.length > 1 && options.every((opt) => opt.isArrangement);
   const timestamps = arrangement && options.every((opt) => opt.isTimestampOrder);
   const keeper = options.length > 0 && options.every((opt) => opt.isStickerKeeper);
+  const ways =
+    options.length > 1 &&
+    options.some((opt) => opt.keywordCast) &&
+    options.every((opt) => opt.name === options[0]?.name);
   const noun = chapters ? 'chapter' : 'face';
   const plainTitle = mergeSide
     ? sourceName
@@ -43,9 +49,11 @@ export function FaceChoiceDialog({
       ? timestamps
         ? 'Order the exiled cards'
         : 'Arrange the cards'
-      : sourceName
-        ? `Choose ${noun}: ${sourceName}`
-        : `Choose ${noun}`;
+      : ways && sourceName
+        ? `Cast ${sourceName}`
+        : sourceName
+          ? `Choose ${noun}: ${sourceName}`
+          : `Choose ${noun}`;
   const title = keeper ? 'Keep the stickers' : plainTitle;
   const plainSubtitle = mergeSide
     ? 'Put the spell over or under the creature. The top card gives the permanent its characteristics.'
@@ -55,7 +63,9 @@ export function FaceChoiceDialog({
         : 'Choose the card that goes next, from the top down.'
       : chapters
         ? 'This Saga starts on the chapter you choose.'
-        : 'Choose which face or characteristics to cast or play.';
+        : ways
+          ? 'Choose the cost to pay for it.'
+          : 'Choose which face or characteristics to cast or play.';
   const subtitle = keeper
     ? 'The permanent became several cards. Choose the one that keeps its stickers.'
     : plainSubtitle;
@@ -63,9 +73,11 @@ export function FaceChoiceDialog({
     ? 'Chapters'
     : mergeSide
       ? 'Sides'
-      : arrangement || keeper
-        ? 'Cards'
-        : 'Faces';
+      : ways
+        ? 'Costs'
+        : arrangement || keeper
+          ? 'Cards'
+          : 'Faces';
   const label = (name: string) =>
     mergeSide ? (name === 'Over' ? 'Put it over the creature' : 'Put it under the creature') : name;
   return (
@@ -81,6 +93,10 @@ export function FaceChoiceDialog({
             const isSelected = selected === index;
             const cost = opt.costNow ?? opt.manaCost;
             const costStr = cost ? formatManaCost(cost) : opt.isLand ? 'Land' : null;
+            const deeds =
+              opt.keywordCast && isMoreThanMana(opt.keywordCast.cost)
+                ? costAction(opt.keywordCast.cost)
+                : null;
             const printed = opt.manaCost ? formatManaCost(opt.manaCost) : null;
             const printedStr = printed !== null && printed !== costStr ? printed : null;
             return (
@@ -90,6 +106,7 @@ export function FaceChoiceDialog({
                 className={isSelected ? 'choice-card selected' : 'choice-card'}
                 role="radio"
                 aria-checked={isSelected}
+                disabled={opt.unaffordable}
                 onClick={() => {
                   setSelected(index);
                 }}
@@ -103,16 +120,24 @@ export function FaceChoiceDialog({
                 <span className="choice-text">
                   <span className="face-option-name">
                     {formatCardText(label(opt.name), sourceName)}
+                    {opt.keywordCast ? ` - ${KEYWORD_NAMES[opt.keywordCast.keyword]}` : ''}
                   </span>
-                  {costStr && (
-                    <span className="face-option-cost">
-                      {printedStr && (
-                        <s className="face-option-printed" aria-label={`printed ${printedStr}`}>
-                          {printedStr}
-                        </s>
-                      )}
-                      {costStr}
-                    </span>
+                  {deeds ? (
+                    <span className="face-option-cost">{deeds}</span>
+                  ) : (
+                    costStr && (
+                      <span className="face-option-cost">
+                        {printedStr && (
+                          <s className="face-option-printed" aria-label={`printed ${printedStr}`}>
+                            {printedStr}
+                          </s>
+                        )}
+                        {costStr}
+                      </span>
+                    )
+                  )}
+                  {opt.unaffordable && (
+                    <span className="face-option-cost">You cannot pay this now.</span>
                   )}
                 </span>
               </button>

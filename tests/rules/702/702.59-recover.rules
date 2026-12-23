@@ -1,0 +1,98 @@
+rule 702.59a
+title Recover returns a card from the graveyard for a cost, or exiles it
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Salvage" {0} Sorcery: You gain 1 life.\nRecover {2}
+card "Test Ghoul" {0} Creature - Zombie 1/1: Recover—Pay 3 life.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Blast" {0} Sorcery: Destroy target creature.
+card "Test Purge" {0} Sorcery: Destroy all creatures.
+card "Test Litter" {0} Sorcery: Create a 1/1 green Insect creature token.
+card "Test Theft" {0} Sorcery: Gain control of target creature.
+
+test "the owner pays and gets the card back"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 graveyard: Test Salvage x1
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blast targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 hand has Test Salvage x1
+    and seat 1 exile is empty
+
+test "a cost that is not paid exiles the card"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 graveyard: Test Salvage x1
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blast targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    and seat 1 declines to pay the cost
+    then seat 1 exile has Test Salvage x1
+    and seat 1 graveyard has Test Bear x1, Test Blast x1
+
+test "a cost that cannot be paid exiles the card"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 graveyard: Test Salvage x1
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blast targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    then seat 1 exile has Test Salvage x1
+
+test "a token counts, and a creature that goes to another graveyard does not"
+    given seat 1 graveyard: Test Ghoul x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Blast x2, Test Theft x1, Test Litter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Theft targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Blast targeting seat 1 "Test Bear"
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and the stack is empty
+    when seat 1 casts Test Litter
+    and all pass
+    and seat 1 casts Test Blast targeting seat 1 "Insect"
+    and all pass
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 life is 17
+    and seat 1 hand has Test Ghoul x1
+
+test "a card that goes to the graveyard together with the creature was not there in time"
+    given seat 1 battlefield: Test Ghoul x1, Test Bear x1
+    and seat 1 hand: Test Purge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and all pass
+    then the stack is empty
+    and seat 1 graveyard has Test Ghoul x1
+
+test "it does not work from the battlefield"
+    given seat 1 battlefield: Test Ghoul x1, Test Bear x1
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blast targeting seat 1 "Test Bear"
+    and all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Ghoul x1
+
+test "each copy in the graveyard asks for its own cost"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 graveyard: Test Ghoul x2
+    and seat 1 hand: Test Blast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blast targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    and seat 1 pays the cost
+    and all pass
+    and seat 1 declines to pay the cost
+    then seat 1 life is 17
+    and seat 1 hand has Test Ghoul x1
+    and seat 1 exile has Test Ghoul x1

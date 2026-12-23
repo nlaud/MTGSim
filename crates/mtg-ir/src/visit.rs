@@ -182,8 +182,14 @@ pub fn visit_ability_mut<V: VisitMut>(v: &mut V, node: &mut Ability) {
             costs,
             effects,
             is_mana_ability: _,
-            restrictions: _,
+            restrictions,
+            keyword: _,
         } => {
+            for r in restrictions {
+                if let crate::ability::ActivationRestriction::OnlyIf(condition) = r {
+                    v.visit_condition(condition);
+                }
+            }
             for c in costs {
                 v.visit_cost(c);
             }
@@ -192,11 +198,6 @@ pub fn visit_ability_mut<V: VisitMut>(v: &mut V, node: &mut Ability) {
             }
         }
         Ability::Triggered(ta) => v.visit_triggered_ability(ta),
-        Ability::Ward(costs) => {
-            for c in costs {
-                v.visit_cost(c);
-            }
-        }
         Ability::Static(sa) => v.visit_static_ability(sa),
         Ability::OpeningHand(oh) => v.visit_opening_hand_ability(oh),
         Ability::ColorIndicator(colors) => {
@@ -205,9 +206,22 @@ pub fn visit_ability_mut<V: VisitMut>(v: &mut V, node: &mut Ability) {
             }
         }
         Ability::SpecialAction(sa) => v.visit_special_action(sa),
+        Ability::KeywordWith(ka) => visit_keyword_ability_mut(v, ka),
         Ability::Keyword(_)
         | Ability::CastOnlyAfterUpkeep { .. }
         | Ability::CastOnlyAtCombatTiming(_) => {}
+    }
+}
+
+fn visit_keyword_ability_mut<V: VisitMut>(v: &mut V, node: &mut crate::keyword::KeywordAbility) {
+    if let Some(crate::keyword::KeywordQuality::Filter(filter)) = &mut node.quality {
+        v.visit_filter(filter);
+    }
+    if let Some(value) = &mut node.value {
+        v.visit_value(value);
+    }
+    for cost in &mut node.cost {
+        v.visit_cost(cost);
     }
 }
 
@@ -258,6 +272,17 @@ pub fn visit_special_action_mut<V: VisitMut>(v: &mut V, node: &mut SpecialAction
 
 pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
     match node {
+        Effect::GrantToCards { cards, abilities } => {
+            v.visit_affected(cards);
+            for ability in abilities {
+                v.visit_ability(ability);
+            }
+        }
+        Effect::CastForMadness { cost } | Effect::CastForMiracle { cost } => {
+            for part in cost {
+                v.visit_cost(part);
+            }
+        }
         Effect::DealDamage { target, amount }
         | Effect::DealDamageExcessToController { target, amount } => {
             v.visit_affected(target);
@@ -305,7 +330,6 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::TakeInitiative { player }
         | Effect::RadiationCheck { player }
         | Effect::IncreaseSpeed { player }
-        | Effect::Manifest { player, .. }
         | Effect::GameResult { player, .. }
         | Effect::CreateNamedToken { player, .. } => {
             v.visit_player_ref(player);
@@ -330,8 +354,39 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         Effect::MayCastExiled { object } | Effect::CastExiled { object, .. } => {
             v.visit_obj_ref(object);
         }
-        Effect::Destroy { target }
-        | Effect::Exile { target, .. }
+        Effect::Destroy { target, .. }
+        | Effect::Regenerate { target }
+        | Effect::ScalePt { target, .. }
+        | Effect::DoubleCounters { target, .. } => v.visit_affected(target),
+        Effect::DoubleLife { player } | Effect::DoubleMana { player } => {
+            v.visit_player_ref(player);
+        }
+        Effect::Fight { first, second } | Effect::ExchangeControl { first, second } => {
+            v.visit_affected(first);
+            v.visit_affected(second);
+        }
+        Effect::ExchangeLifeTotals { first, second } => {
+            v.visit_player_ref(first);
+            v.visit_player_ref(second);
+        }
+        Effect::ExchangeZones { player, .. } => {
+            v.visit_player_ref(player);
+        }
+        Effect::ExchangeLifeWithToughness { player, target, .. } => {
+            v.visit_player_ref(player);
+            v.visit_affected(target);
+        }
+        Effect::CopySpellTimes { target, count, .. } => {
+            v.visit_affected(target);
+            v.visit_value(count);
+        }
+        Effect::NextSpellGains { filter, gains } => {
+            v.visit_filter(filter);
+            for ability in gains {
+                v.visit_ability(ability);
+            }
+        }
+        Effect::Exile { target, .. }
         | Effect::Sacrifice { target }
         | Effect::Tap { target }
         | Effect::Untap { target }
@@ -403,13 +458,19 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         }
         Effect::UnlessPays {
             cost,
-            effect,
+            effects,
             if_paid: _,
+            otherwise,
         } => {
             for c in cost {
                 v.visit_cost(c);
             }
-            v.visit_effect(effect);
+            for effect in effects {
+                v.visit_effect(effect);
+            }
+            for effect in otherwise {
+                v.visit_effect(effect);
+            }
         }
         Effect::Continuous {
             affected,
@@ -599,15 +660,174 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             v.visit_filter(filter);
             v.visit_player_ref(player);
         }
+        Effect::Scry { count, player }
+        | Effect::Surveil { count, player }
+        | Effect::Fateseal { count, player }
+        | Effect::RevealCards { count, player, .. }
+        | Effect::DrawAndReveal { count, player, .. } => {
+            v.visit_value(count);
+            v.visit_player_ref(player);
+        }
+        Effect::Shuffle { player } => {
+            v.visit_player_ref(player);
+        }
+        Effect::ShuffleIntoLibrary { objects, library } => {
+            v.visit_affected(objects);
+            v.visit_player_ref(library);
+        }
+        Effect::RevealUntil {
+            player,
+            filter,
+            count,
+            ..
+        } => {
+            v.visit_player_ref(player);
+            v.visit_filter(filter);
+            v.visit_value(count);
+        }
+        Effect::SearchLibrary {
+            searcher,
+            library_owner,
+            filter,
+            count,
+            ..
+        } => {
+            v.visit_player_ref(searcher);
+            v.visit_player_ref(library_owner);
+            if let Some(f) = filter {
+                v.visit_filter(f);
+            }
+            v.visit_value(count);
+        }
+        Effect::LookAtTop {
+            player,
+            count,
+            pick_count,
+            filter,
+            ..
+        } => {
+            v.visit_player_ref(player);
+            v.visit_value(count);
+            v.visit_value(pick_count);
+            if let Some(f) = filter {
+                v.visit_filter(f);
+            }
+        }
+        Effect::Detain { target }
+        | Effect::Explore { target }
+        | Effect::HealDamage { target }
+        | Effect::PhaseOut { target, .. }
+        | Effect::BecomeBlocked { target }
+        | Effect::Suspect { target }
+        | Effect::EndSuspected { target }
+        | Effect::Harness { target } => {
+            v.visit_affected(target);
+        }
+        Effect::Connive { target, count } => {
+            v.visit_affected(target);
+            v.visit_value(count);
+        }
+        Effect::Incubate { count, player } => {
+            v.visit_value(count);
+            v.visit_player_ref(player);
+        }
+        Effect::Recruit { player } | Effect::RingTempts { player } => {
+            v.visit_player_ref(player);
+        }
+        Effect::VillainousChoice {
+            player,
+            effects_a,
+            effects_b,
+            ..
+        } => {
+            v.visit_player_ref(player);
+            for e in effects_a {
+                v.visit_effect(e);
+            }
+            for e in effects_b {
+                v.visit_effect(e);
+            }
+        }
+        Effect::Endure { target, count } => {
+            v.visit_affected(target);
+            v.visit_value(count);
+        }
+        Effect::GainSuspend { target } => v.visit_affected(target),
+        Effect::PlayExiled { .. }
+        | Effect::Cascade
+        | Effect::Demonstrate
+        | Effect::Pair(_)
+        | Effect::SwapWithAuraInHand => {}
+        Effect::Ripple { count } | Effect::Fabricate { count } => v.visit_value(count),
+        Effect::Mentor { target } => v.visit_target_spec(target),
+        Effect::TimeTravel { player } => {
+            v.visit_player_ref(player);
+        }
+        Effect::Discover { player, value } => {
+            v.visit_player_ref(player);
+            v.visit_value(value);
+        }
+        Effect::Blight { player, count } => {
+            v.visit_player_ref(player);
+            v.visit_value(count);
+        }
+        Effect::Airbend { target } | Effect::Assimilate { target } => {
+            v.visit_affected(target);
+        }
+        Effect::Earthbend { target, count } => {
+            v.visit_target_spec(target);
+            v.visit_value(count);
+        }
+        Effect::EmpowerJace { player, count } => {
+            v.visit_player_ref(player);
+            v.visit_value(count);
+        }
+        Effect::ReturnEarthbent => {}
+        Effect::Clash { with } => v.visit_player_ref(with),
+        Effect::Vote { .. } | Effect::Learn => {}
+        Effect::Monstrosity { count } => {
+            v.visit_value(count);
+        }
+        Effect::Proliferate | Effect::Populate => {}
+        Effect::Bolster { count } | Effect::Adapt { count } | Effect::Amass { count, .. } => {
+            v.visit_value(count);
+        }
+        Effect::Support { target } => {
+            v.visit_target_spec(target);
+        }
+        Effect::Goad { target } | Effect::ExileHaunting { target } => {
+            v.visit_affected(target);
+        }
+        Effect::EachPlayerLosesLifeUnless {
+            life,
+            sacrifice_filter,
+            ..
+        } => {
+            v.visit_value(life);
+            if let Some(f) = sacrifice_filter {
+                v.visit_filter(f);
+            }
+        }
+        Effect::Manifest { player, count, .. } => {
+            v.visit_player_ref(player);
+            v.visit_value(count);
+        }
         Effect::CreateEmblem { player, abilities } => {
             v.visit_player_ref(player);
             for ab in abilities {
                 v.visit_ability(ab);
             }
         }
-        Effect::CounterAllSpells { .. }
-        | Effect::Unattach
+        Effect::CounterAllSpells { filter, .. } => {
+            if let Some(filter) = filter {
+                v.visit_filter(filter);
+            }
+        }
+        Effect::Unattach
+        | Effect::AttachToCreatedToken
+        | Effect::UnearthSource
         | Effect::Venture
+        | Effect::NextCardText
         | Effect::VentureInto { .. }
         | Effect::ReturnExiledWith { .. }
         | Effect::TurnStructure { .. }
@@ -667,14 +887,27 @@ pub fn visit_filter_mut<V: VisitMut>(v: &mut V, node: &mut Filter) {
         | Filter::ControlledByPlayer(_)
         | Filter::Tapped
         | Filter::Attacking
+        | Filter::Unblocked
+        | Filter::Blocking
+        | Filter::BandedWithSource
+        | Filter::PairedWithSource
+        | Filter::ConvokedSource
         | Filter::DealtDamageThisTurn
         | Filter::ChosenColor
         | Filter::ChosenName
         | Filter::ChosenType
         | Filter::CreatedWithSource
+        | Filter::AssimilatedWithSource
+        | Filter::HauntedBySource
         | Filter::Modified
         | Filter::Historic
+        | Filter::Kicked
         | Filter::FaceDown
+        | Filter::Transformed
+        | Filter::RingBearer
+        | Filter::Suspected
+        | Filter::Harnessed
+        | Filter::HasKeyword(_)
         | Filter::HasAdventure
         | Filter::HasOmen
         | Filter::HasPrepareSpell
@@ -722,7 +955,9 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
                 v.visit_continuous_modification(m);
             }
         }
-        ContinuousModification::AddSubtype(st) | ContinuousModification::SetSubtype(st) => {
+        ContinuousModification::AddSubtype(st)
+        | ContinuousModification::SetSubtype(st)
+        | ContinuousModification::SetCreatureType(st) => {
             v.visit_subtype(st);
         }
         ContinuousModification::AddColor(c) => v.visit_color(c),
@@ -738,6 +973,7 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
             v.visit_value(power);
             v.visit_value(toughness);
         }
+        ContinuousModification::SetToughness(toughness) => v.visit_value(toughness),
         ContinuousModification::CantAttackPlayer(player) => v.visit_player_ref(player),
         ContinuousModification::CostReductionGeneric(val)
         | ContinuousModification::EntersWithCounters { count: val, .. } => v.visit_value(val),
@@ -745,6 +981,8 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::LinkedTrigger { ability: ta } => v.visit_triggered_ability(ta),
         ContinuousModification::TriggersAdditionalTime { cause } => v.visit_trigger_cause(cause),
         ContinuousModification::ReplaceRulesText(abs)
+        | ContinuousModification::CardsHave { abilities: abs, .. }
+        | ContinuousModification::SpellsCastGain(abs)
         | ContinuousModification::CastFromGraveyard { gains: abs } => {
             for ab in abs {
                 v.visit_ability(ab);
@@ -754,6 +992,7 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::ChangeController(_)
         | ContinuousModification::TextChange { .. }
         | ContinuousModification::AddType(_)
+        | ContinuousModification::RemoveType(_)
         | ContinuousModification::SetType(_)
         | ContinuousModification::AddAllCreatureTypes
         | ContinuousModification::ChooseColorBeforeGame
@@ -769,13 +1008,18 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::CantBeBlocked
         | ContinuousModification::AttacksEachCombatIfAble
         | ContinuousModification::CostReduction(_)
+        | ContinuousModification::KeywordCostChange { .. }
         | ContinuousModification::CostIncrease(_)
         | ContinuousModification::CantBeBlockedByMoreThanOne
         | ContinuousModification::DoesntUntap
         | ContinuousModification::AdditionalLandPlays(_)
+        | ContinuousModification::SurveilBonus(_)
+        | ContinuousModification::ExtraVotes { .. }
+        | ContinuousModification::MayExertAsItAttacks
         | ContinuousModification::AttackTax { .. }
         | ContinuousModification::BlockTax { .. }
         | ContinuousModification::BlocksEachCombatIfAble
+        | ContinuousModification::BlocksSourceIfAble
         | ContinuousModification::RevealTopOfLibrary
         | ContinuousModification::MayCastFromLibraryTop
         | ContinuousModification::CantCastSpells(_)
@@ -791,7 +1035,6 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::AddNameWord { .. }
         | ContinuousModification::AddAllCreatureNames
         | ContinuousModification::FullTextOfTopGraveyardCreature
-        | ContinuousModification::SpellsCastGainKeyword(_)
         | ContinuousModification::CounterLimit { .. }
         | ContinuousModification::CantHaveKeyword(_)
         | ContinuousModification::PlayerKeyword(_)
@@ -804,9 +1047,24 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::CantDraw(_)
         | ContinuousModification::CantDrawMoreThanOne(_)
         | ContinuousModification::SpendManaAsAnyColor
+        | ContinuousModification::PutLandAsYouCascade
         | ContinuousModification::RevealFirstDraw
         | ContinuousModification::LoseTapActivatedAbilities
-        | ContinuousModification::DoubleCountersYouPut(_) => {}
+        | ContinuousModification::DoubleCountersYouPut(_)
+        | ContinuousModification::MayBlockCreaturesWith(_)
+        | ContinuousModification::GoadedBy(_)
+        | ContinuousModification::Detained
+        | ContinuousModification::CantBeRegenerated
+        | ContinuousModification::CantTransform
+        | ContinuousModification::CantPhaseIn
+        | ContinuousModification::StaticRegenerate
+        | ContinuousModification::ExtraVillainousChoice(_)
+        | ContinuousModification::KeywordsAmong { .. }
+        | ContinuousModification::ProtectionKeep(_) => {}
+        ContinuousModification::PlayerKeywordWith(ka)
+        | ContinuousModification::AsThoughWithout { keyword: ka, .. } => {
+            visit_keyword_ability_mut(v, ka);
+        }
     }
 }
 
@@ -832,24 +1090,42 @@ pub fn visit_cost_mut<V: VisitMut>(v: &mut V, node: &mut Cost) {
             v.visit_value(count);
         }
         Cost::PayLife(val)
+        | Cost::GenericMana(val)
         | Cost::DiscardCard(val)
-        | Cost::PayPlayerCounters { count: val, .. } => v.visit_value(val),
-        Cost::MayExileFromGraveyard { filter, .. } => v.visit_filter(filter),
+        | Cost::PayPlayerCounters { count: val, .. }
+        | Cost::RemoveCounters { count: val, .. } => v.visit_value(val),
+        Cost::MayExileFromGraveyard { filter, .. }
+        | Cost::Behold { filter, .. }
+        | Cost::HandCard { filter, .. } => v.visit_filter(filter),
         Cost::ManaCostOf(obj) => v.visit_obj_ref(obj),
+        Cost::Morph(costs) | Cost::Megamorph(costs) | Cost::Disguise(costs) => {
+            for cost in costs {
+                v.visit_cost(cost);
+            }
+        }
+        Cost::ReturnToHand { filter, count } | Cost::TapUntapped { filter, count } => {
+            v.visit_filter(filter);
+            v.visit_value(count);
+        }
+        Cost::Champion { filter } => v.visit_filter(filter),
+        Cost::Optional { cost, .. } | Cost::PerCounter { cost, .. } => v.visit_cost(cost),
         Cost::Mana(_)
         | Cost::Tap
         | Cost::SacrificeSelf
         | Cost::Loyalty(_)
         | Cost::Crew(_)
-        | Cost::Kicker(_)
-        | Cost::Flashback(_)
-        | Cost::Morph(_)
-        | Cost::Megamorph(_)
-        | Cost::Disguise(_)
+        | Cost::Waterbend(_)
+        | Cost::CollectEvidence(_)
+        | Cost::Forage
+        | Cost::Blight(_)
         | Cost::Station
         | Cost::Mutate(_)
         | Cost::Untap
+        | Cost::ExertSelf
         | Cost::ExileSelfFromGraveyard
+        | Cost::DiscardSelf
+        | Cost::RevealSelfFromHand
+        | Cost::Mill(_)
         | Cost::SacrificeGranter => {}
     }
 }
@@ -876,8 +1152,14 @@ pub fn visit_condition_mut<V: VisitMut>(v: &mut V, node: &mut Condition) {
             }
         }
         Condition::HasCounter { target, .. } => v.visit_obj_ref(target),
+        Condition::WasKicked { with, .. } => {
+            for cost in with.iter_mut().flatten() {
+                v.visit_cost(cost);
+            }
+        }
         Condition::YourTurn
-        | Condition::WasKicked
+        | Condition::WasCastFor(_)
+        | Condition::AdditionalCostPaid { .. }
         | Condition::AttackedThisTurn
         | Condition::HadToAttack
         | Condition::AllTriggerConditionsThisTurn
@@ -888,6 +1170,12 @@ pub fn visit_condition_mut<V: VisitMut>(v: &mut V, node: &mut Condition) {
         | Condition::ClassLevel { .. }
         | Condition::Solved
         | Condition::CanMeldWith { .. }
+        | Condition::WonClash
+        | Condition::WonVote { .. }
+        | Condition::Monstrous
+        | Condition::Paired
+        | Condition::CanPair(_)
+        | Condition::EchoDue
         | Condition::SourceInZone(_)
         | Condition::SourceNotInZones(_) => {}
     }
@@ -904,6 +1192,13 @@ pub fn visit_trigger_mut<V: VisitMut>(v: &mut V, node: &mut Trigger) {
 
 pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) {
     match node {
+        EventPattern::KeywordActivated { player, .. } => v.visit_player_filter(player),
+        EventPattern::Transforms { filter, into } => {
+            v.visit_filter(filter);
+            if let Some(into) = into {
+                v.visit_filter(into);
+            }
+        }
         EventPattern::ZoneChange { filter, .. }
         | EventPattern::Dies { filter }
         | EventPattern::SpellCopied { filter }
@@ -912,17 +1207,23 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
         | EventPattern::DealtDamage { target: filter, .. }
         | EventPattern::BecomesTapped { filter }
         | EventPattern::BecomesUntapped { filter }
+        | EventPattern::PhasesOut { filter }
+        | EventPattern::PhasesIn { filter }
         | EventPattern::CounterAdded { filter, .. }
         | EventPattern::CounterRemoved { filter, .. }
+        | EventPattern::Championed { filter }
         | EventPattern::Sacrificed { filter }
         | EventPattern::Unblocked { attacker: filter }
         | EventPattern::CounterSpell { target: filter }
-        | EventPattern::Transforms { filter }
         | EventPattern::TurnedFaceUp { filter }
         | EventPattern::Unattached { attachment: filter }
         | EventPattern::SagaChapter { saga: filter, .. }
         | EventPattern::BattleDefeated { filter }
         | EventPattern::Explore { filter }
+        | EventPattern::Mentors { filter }
+        | EventPattern::Connive { filter }
+        | EventPattern::BecomesMonstrous { filter }
+        | EventPattern::Exert { filter, .. }
         | EventPattern::Crew { vehicle: filter }
         | EventPattern::Equip { equipment: filter }
         | EventPattern::Fight { filter }
@@ -958,7 +1259,10 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
         EventPattern::LifeGained { player }
         | EventPattern::LifeLost { player }
         | EventPattern::DrawCard { player, .. }
-        | EventPattern::Discards { player }
+        | EventPattern::Discards {
+            player,
+            filter: None,
+        }
         | EventPattern::LandPlayed { player }
         | EventPattern::SearchesLibrary { player }
         | EventPattern::Shuffles { player }
@@ -966,6 +1270,7 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
         | EventPattern::Scry { player }
         | EventPattern::Surveil { player }
         | EventPattern::Proliferate { player }
+        | EventPattern::KeywordAction { player, .. }
         | EventPattern::CommitsCrime { player }
         | EventPattern::Expends { player, .. }
         | EventPattern::FacesDilemma { player }
@@ -978,6 +1283,10 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
         EventPattern::TokenCreated { filter, player }
         | EventPattern::TappedForMana { filter, player }
         | EventPattern::CardRevealed { filter, player }
+        | EventPattern::Discards {
+            player,
+            filter: Some(filter),
+        }
         | EventPattern::Cycle { player, filter } => {
             v.visit_filter(filter);
             v.visit_player_filter(player);
@@ -1018,7 +1327,8 @@ pub fn visit_player_filter_mut<V: VisitMut>(v: &mut V, node: &mut PlayerFilter) 
         | PlayerFilter::Opponent
         | PlayerFilter::Any
         | PlayerFilter::Defending
-        | PlayerFilter::Triggering => {}
+        | PlayerFilter::Triggering
+        | PlayerFilter::Enchanted => {}
     }
 }
 
@@ -1029,13 +1339,17 @@ pub fn visit_player_ref_mut<V: VisitMut>(v: &mut V, node: &mut PlayerRef) {
         PlayerRef::Controller(obj) | PlayerRef::Owner(obj) | PlayerRef::DefendingPlayer(obj) => {
             v.visit_obj_ref(obj)
         }
-        PlayerRef::You | PlayerRef::TriggeringPlayer | PlayerRef::Chosen => {}
+        PlayerRef::You | PlayerRef::TriggeringPlayer | PlayerRef::Chosen | PlayerRef::Enchanted => {
+        }
     }
 }
 
 pub fn visit_value_mut<V: VisitMut>(v: &mut V, node: &mut Value) {
     match node {
-        Value::CountMatching(f) | Value::GreatestPower(f) | Value::ColorPairs(f) => {
+        Value::CountMatching(f)
+        | Value::GreatestPower(f)
+        | Value::ColorPairs(f)
+        | Value::Devoured(f) => {
             v.visit_filter(f);
         }
         Value::Sum(a, b) | Value::Product(a, b) | Value::Difference(a, b) => {
@@ -1054,7 +1368,11 @@ pub fn visit_value_mut<V: VisitMut>(v: &mut V, node: &mut Value) {
         | Value::X
         | Value::EventAmount
         | Value::OtherSpellsCastThisTurn
+        | Value::ColorsSpentToCast
+        | Value::SpellsCastBefore
+        | Value::PermanentsBuriedThisTurn
         | Value::CreaturesAttackedThisTurn
+        | Value::VotesFor(_)
         | Value::ChosenAmount
         | Value::LinkedExiled(_)
         | Value::DieResult
@@ -1062,6 +1380,12 @@ pub fn visit_value_mut<V: VisitMut>(v: &mut V, node: &mut Value) {
         | Value::ExcessDamage
         | Value::CardsInHand
         | Value::StickerStat(_) => {}
+        Value::CreaturesBlocking { of, .. } => v.visit_obj_ref(of),
+        Value::TimesKicked { with } => {
+            for cost in with.iter_mut().flatten() {
+                v.visit_cost(cost);
+            }
+        }
     }
 }
 
@@ -1077,9 +1401,12 @@ pub fn visit_player_stat_mut<V: VisitMut>(v: &mut V, node: &mut PlayerStat) {
         | PlayerStat::DilemmasFacedThisTurn
         | PlayerStat::CrimesCommittedThisTurn
         | PlayerStat::ManaSpentOnSpellsThisTurn
+        | PlayerStat::DamageToOpponentsThisTurn
         | PlayerStat::Speed
         | PlayerStat::Monarch
         | PlayerStat::Initiative
+        | PlayerStat::CitysBlessing
+        | PlayerStat::LifeLostThisTurn
         | PlayerStat::RadCounters => {}
     }
 }
@@ -1164,7 +1491,19 @@ pub fn visit_replacement_kind_mut<V: VisitMut>(v: &mut V, node: &mut Replacement
             }
             v.visit_value(count);
         }
-        ReplacementKind::AsTurnedFaceUp { count, .. } => v.visit_value(count),
+        ReplacementKind::AsTurnedFaceUp { count, .. } | ReplacementKind::Amplify { count } => {
+            v.visit_value(count);
+        }
+        ReplacementKind::Devour { filter, count } => {
+            v.visit_filter(filter);
+            v.visit_value(count);
+        }
+        ReplacementKind::Sunburst => {}
+        ReplacementKind::AsTransformsGetEmblem { abilities } => {
+            for ability in abilities {
+                v.visit_ability(ability);
+            }
+        }
         ReplacementKind::AsEntersChoose { choice } => v.visit_as_enters_choice(choice),
         ReplacementKind::EntersAsCopy { filter, exceptions } => {
             if let Some(f) = filter {
@@ -1186,6 +1525,7 @@ pub fn visit_replacement_kind_mut<V: VisitMut>(v: &mut V, node: &mut Replacement
         }
         ReplacementKind::Draw { player, .. }
         | ReplacementKind::TokenCreation { player, .. }
+        | ReplacementKind::Mill { player, .. }
         | ReplacementKind::Counters { player, .. }
         | ReplacementKind::CantHappen { player, .. }
         | ReplacementKind::PayLifeExileTop { player }
@@ -1229,6 +1569,9 @@ pub fn visit_replacement_kind_mut<V: VisitMut>(v: &mut V, node: &mut Replacement
                 v.visit_filter(f);
             }
         }
+        ReplacementKind::SearchLibraryTop { player, .. } => {
+            v.visit_player_filter(player);
+        }
         ReplacementKind::DamageCantBePrevented | ReplacementKind::RadiationGain => {}
     }
 }
@@ -1249,6 +1592,7 @@ pub fn visit_as_enters_choice_mut<V: VisitMut>(v: &mut V, node: &mut AsEntersCho
             v.visit_filter(filter)
         }
         AsEntersChoice::Color
+        | AsEntersChoice::Player
         | AsEntersChoice::Opponent
         | AsEntersChoice::CardType
         | AsEntersChoice::CreatureType
@@ -1306,7 +1650,7 @@ pub fn visit_combat_entry_mut<V: VisitMut>(v: &mut V, node: &mut CombatEntry) {
 pub fn visit_defender_spec_mut<V: VisitMut>(v: &mut V, node: &mut DefenderSpec) {
     match node {
         DefenderSpec::Player(p) => v.visit_player_ref(p),
-        DefenderSpec::Choose => {}
+        DefenderSpec::Choose | DefenderSpec::AsReturned => {}
     }
 }
 

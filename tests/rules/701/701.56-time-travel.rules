@@ -1,0 +1,118 @@
+rule 701.56a
+title Time travel lets a player add or remove a time counter on any number of permanents they control with time counters
+
+card "Test Clock" {0} Artifact: ~ enters with two time counters on it.
+card "Test Hour" {0} Artifact: ~ enters with two time counters on it.
+card "Test Travel" {0} Sorcery: Time travel.
+card "Test Twice" {0} Sorcery: Time travel, then time travel.
+card "Test Wait" {7} Artifact: Suspend 2 - {R}
+card "Test Plains" Land - Plains
+
+test "time travel adds or removes a time counter on each chosen permanent"
+    given seat 1 hand: Test Clock x1, Test Hour x1, Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Hour
+    and all pass
+    then Test Clock has 2 time counters
+    and Test Hour has 2 time counters
+    when seat 1 casts Test Travel
+    and all pass
+    then seat 1 is asked to time travel
+    when seat 1 time travels +Test Clock, -Test Hour
+    then Test Clock has 3 time counters
+    and Test Hour has 1 time counters
+
+test "time travel does nothing when no permanent has time counters"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then seat 1 graveyard has Test Travel x1
+
+test "time travel treats each permanent of a pile on its own and leaves the others alone"
+    given seat 1 hand: Test Clock x3, Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Travel
+    and all pass
+    and seat 1 time travels +Test Clock, -Test Clock
+    then seat 1 has 3 piles of Test Clock
+
+test "time travel changes nothing when no object is chosen"
+    given seat 1 hand: Test Clock x1, Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Travel
+    and all pass
+    and seat 1 time travels nothing
+    then Test Clock has 2 time counters
+
+test "time travel offers no permanent of another player"
+    given seat 1 hand: Test Travel x1
+    and seat 2 hand: Test Clock x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Clock
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then the stack is empty
+    and Test Clock has 2 time counters
+
+test "time travel, then time travel, asks two times"
+    given seat 1 hand: Test Clock x1, Test Twice x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Twice
+    and all pass
+    and seat 1 time travels +Test Clock
+    then seat 1 is asked to time travel
+    when seat 1 time travels +Test Clock
+    then Test Clock has 4 time counters
+
+test "time travel offers the exiled cards that the player owns"
+    given seat 1 exile: Test Wait x1 counters time: 2
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then seat 1 is asked to time travel
+    when seat 1 time travels -Test Wait
+    then Test Wait has 1 time counters
+
+test "time travel offers no exiled card without suspend"
+    given seat 1 exile: Test Clock x1 counters time: 2
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then the stack is empty
+
+test "time travel offers no exiled card of another player"
+    given seat 2 exile: Test Wait x1 counters time: 2
+    and seat 1 hand: Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Travel
+    and all pass
+    then the stack is empty
+
+test "a permanent gets at most one change each time"
+    given seat 1 hand: Test Clock x1, Test Travel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clock
+    and all pass
+    and seat 1 casts Test Travel
+    and all pass
+    then seat 1 is refused time traveling +Test Clock, +Test Clock
+    when seat 1 time travels +Test Clock
+    then Test Clock has 3 time counters

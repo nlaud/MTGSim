@@ -54,3 +54,6 @@ Each feature file has an H1 with the feature name and a short paragraph, then th
 - [Rooms](rooms.md): the two doors of a Room on the battlefield, and unlocking them.
 - [Table dialogs](table-dialogs.md): the windows over the table for choices (coin, die, card targets, library order, trigger order, the Why inspector), and their focus.
 - [Stack and triggers](stack-and-triggers.md): the stack panel, triggers, their targets, and the log.
+- [Keyword actions](keyword-actions.md): beholding on the table and in the hand, the Goaded and Regen badges, Clue tokens, fight and exchange targets, doubling, the picks of proliferate, bolster, support, populate and amass, exerting an attacker, revealed cards, and the choices of vote, explore, clash, learn and manifest.
+- [Keyword abilities](keyword-abilities.md): the keyword icons of a tile, protection, ward costs, and the keywords and Auras of a player.
+- [Keywords that change how a card is cast](keyword-casting.md): cycling, kicker, multikicker, buyback and madness.

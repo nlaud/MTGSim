@@ -53,6 +53,7 @@ static NEEDS_GRANTER: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         Variant::of(&Effect::ReturnExiledWith {
             to: ZoneKind::Battlefield,
         }),
+        Variant::of(&Effect::PlayExiled { suspended: false }),
         Variant::of(&Effect::MayCastExiled {
             object: ObjRef::Source,
         }),
@@ -192,6 +193,9 @@ impl Game {
         use mtg_ir::ContinuousModification as Mod;
         let mut ids = HashSet::new();
         for rec in &self.continuous_effects {
+            if rec.lasts_while_controlled() {
+                ids.insert(rec.source);
+            }
             match &rec.modification {
                 Mod::AddAbility(ability) if needs_granter(ability) => {
                     ids.insert(rec.source);

@@ -289,9 +289,10 @@ fn stock_libraries(game: &mut Game) {
 
 fn answer_by_passing(game: &Game) -> Decision {
     match &game.pending_request {
-        Some(DecisionRequest::DeclareAttackers { .. }) => {
-            Decision::DeclareAttackers { attacks: vec![] }
-        }
+        Some(DecisionRequest::DeclareAttackers { .. }) => Decision::DeclareAttackers {
+            attacks: vec![],
+            bands: Vec::new(),
+        },
         Some(DecisionRequest::DeclareBlockers { .. }) => {
             Decision::DeclareBlockers { blocks: vec![] }
         }
@@ -344,4 +345,161 @@ fn a_token_keeps_naming_its_creator_when_the_creator_joins_a_pile() {
         .expect("the token is still there");
     let creator = token.state.put_with.expect("the token names its creator");
     assert!(game.battlefield.find(creator).is_some());
+}
+
+#[test]
+fn bands_of_piles_fight_like_bands_of_single_creatures() {
+    let mut catalog = SimpleCatalog::new();
+    for (id, name, text, pt) in [
+        ("test-bander", "Test Bander", Some("Banding"), ("1", "1")),
+        ("test-bear", "Test Bear", None, ("2", "2")),
+        ("test-ogre", "Test Ogre", None, ("3", "3")),
+    ] {
+        card(
+            &mut catalog,
+            id,
+            name,
+            Some("{0}"),
+            "Creature - Bear",
+            text,
+            Some(pt),
+        );
+    }
+    let mut banded = 0;
+    let mut results = Vec::new();
+    for seed in 0..60 {
+        let mut game = table(catalog.clone());
+        for seat in 0..2 {
+            put(&mut game, "test-bander", seat, 3, false);
+            put(&mut game, "test-bear", seat, 2, false);
+            put(&mut game, "test-ogre", seat, 1, false);
+        }
+        for group in &mut game.battlefield.groups {
+            group.state.summoning_sick = false;
+        }
+        game.phase = Phase::Combat;
+        game.step = Step::DeclareAttackers;
+        let mut rng = mtg_core::rng::Rng::seed_from_u64(seed);
+        game.advance();
+        for _ in 0..40 {
+            if game.step == Step::PostCombatMain {
+                break;
+            }
+            let decision = match &game.pending_request {
+                Some(DecisionRequest::DeclareAttackers { defenders, .. }) => {
+                    banded += 1;
+                    let of = |id: &str| {
+                        let kind = ObjectKind::Card(id.to_string());
+                        let mine = |g: &&mtg_core::Group| {
+                            g.state.kind == kind && g.state.controller == PlayerId(0)
+                        };
+                        game.battlefield.groups.iter().find(mine).expect("mine").id
+                    };
+                    let banders = Qty::from(1 + rng.next_bounded(3) as i64);
+                    Decision::DeclareAttackers {
+                        attacks: vec![
+                            (of("test-bander"), banders, defenders[0]),
+                            (of("test-bear"), Qty::ONE, defenders[0]),
+                        ],
+                        bands: vec![vec![0, 1]],
+                    }
+                }
+                _ => mtg_core::invariants::generate_legal_decision(&game, &mut rng)
+                    .expect("a decision"),
+            };
+            results.push(checked(&mut game, decision));
+        }
+    }
+    assert_eq!(banded, 60);
+    let compared = results
+        .iter()
+        .filter(|r| matches!(r, PileCheck::Matched))
+        .count();
+    assert!(compared > 300, "only {compared} decisions compared");
+    let wrong = mismatches(&results);
+    assert!(wrong.is_empty(), "{:?}", wrong[0]);
+}
+
+#[test]
+fn equal_triggers_that_resolve_together_match_the_ones_that_resolve_alone() {
+    let mut catalog = counter_catalog();
+    card(
+        &mut catalog,
+        "test-grower",
+        "Test Grower",
+        Some("{2}{G}"),
+        "Creature - Treefolk",
+        Some("Whenever a creature dies, put two +1/+1 counters on this creature."),
+        Some(("1", "1")),
+    );
+    card(
+        &mut catalog,
+        "test-sweep",
+        "Test Sweep",
+        Some("{R}"),
+        "Sorcery",
+        Some("Test Sweep deals 1 damage to each creature your opponents control."),
+        None,
+    );
+    card(
+        &mut catalog,
+        "test-moth",
+        "Test Moth",
+        Some("{G}"),
+        "Creature - Insect",
+        None,
+        Some(("1", "1")),
+    );
+    let mut game = table(catalog);
+    put(&mut game, "test-grower", 0, 1, false);
+    put(&mut game, "test-mountain", 0, 1, false);
+    put(&mut game, "test-sweep", 0, 1, true);
+    put(&mut game, "test-moth", 1, 2, false);
+    game.advance();
+    let sweep = find_in_hand(&game, 0, "test-sweep");
+    let mut results = vec![
+        checked(&mut game, Decision::CastSpell { group_id: sweep }),
+        checked(&mut game, Decision::PayMana { auto: true }),
+    ];
+    for _ in 0..4 {
+        results.push(checked(&mut game, Decision::PassPriority));
+    }
+    assert!(
+        results.iter().all(|r| *r == PileCheck::Matched),
+        "{results:#?}"
+    );
+    let grower = &game.battlefield.groups[0];
+    assert_eq!(
+        grower.state.counters.get(&mtg_ir::CounterKind::P1P1),
+        Some(&Qty::from(4_u32))
+    );
+}
+
+#[test]
+fn a_cost_that_discards_from_a_pile_matches_the_split_game() {
+    let mut catalog = counter_catalog();
+    card(
+        &mut catalog,
+        "test-den",
+        "Test Den",
+        Some("{G}"),
+        "Enchantment",
+        Some("Discard a land card: You gain 1 life."),
+        None,
+    );
+    let mut game = table(catalog);
+    put(&mut game, "test-den", 0, 1, false);
+    put(&mut game, "test-island", 0, 2, true);
+    game.advance();
+    let den = game.battlefield.groups[0].id;
+    let result = checked(
+        &mut game,
+        Decision::ActivateAbility {
+            group_id: den,
+            ability_index: 0,
+            qty: Qty::ONE,
+            color_choices: None,
+        },
+    );
+    assert_eq!(result, PileCheck::Matched, "{result:?}");
 }

@@ -55,6 +55,7 @@ impl Game {
         };
         let card_id = self.players[seat].sideboard.remove(index);
         let state = ObjectState::new_card(card_id, PlayerId(seat));
+        self.reveal_object_state(seat, &state);
         let gid = self.gen_group_id();
         self.players[seat]
             .hand

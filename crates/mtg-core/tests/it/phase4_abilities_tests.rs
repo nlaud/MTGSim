@@ -28,6 +28,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 }],
                 is_mana_ability: false,
                 restrictions: vec![ActivationRestriction::SorcerySpeed],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -48,6 +49,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 }],
                 is_mana_ability: false,
                 restrictions: vec![ActivationRestriction::OncePerTurn],
+                keyword: None,
             }],
             ..Default::default()
         },
@@ -68,6 +70,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     }],
                     is_mana_ability: false,
                     restrictions: vec![],
+                    keyword: None,
                 },
                 Ability::Activated {
                     costs: vec![Cost::Loyalty(-2)],
@@ -82,6 +85,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     }],
                     is_mana_ability: false,
                     restrictions: vec![],
+                    keyword: None,
                 },
             ],
             ..Default::default()

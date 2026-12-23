@@ -1,0 +1,172 @@
+rule 702.82a
+rule 702.82b
+rule 702.82c
+title Devour
+
+card "Test Mountain" Basic Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Imp" {R} Creature - Goblin 1/1
+card "Test Shifter" {R} Creature - Shapeshifter 1/1: Changeling
+card "Test Relic" {1} Artifact
+card "Test Glutton" {R} Creature - Beast 1/1: Devour 2
+card "Test Feaster" {R} Creature - Beast 1/1: Devour 1\nDevour 1
+card "Test Smelter" {R} Creature - Beast 1/1: Devour artifact 2
+card "Test Digger" {R} Creature - Beast 1/1: Devour land 1
+card "Test Maw" {R} Creature - Beast 1/1: Devour 1\nWhen this creature enters, you gain 3 life for each Goblin it devoured.
+card "Test Drake" {R} Creature - Drake 1/1: Devour 1\nThis creature has flying and haste if it devoured a creature.
+card "Test Swarm" {R} Creature - Beast 0/1: Devour X, where X is 1 plus the number of creatures devoured this way
+card "Test Mourner" {R} Creature - Beast 1/1: Devour 1\nWhenever another creature dies, you gain 1 life.
+card "Test Nest" {R} Sorcery: Create two 1/1 red Beast creature tokens with trample and devour 1.
+card "Test Burn" {R} Instant: ~ deals 9 damage to target creature.
+
+test "each creature devoured puts N +1/+1 counters on the creature"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x3, Test Relic x1
+    and seat 2 battlefield: Test Imp x1
+    and seat 1 hand: Test Glutton x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Glutton"
+    and all pass
+    then seat 1 is asked to choose sacrifice
+    when seat 1 sacrifices "Test Bear", "Test Bear"
+    then seat 1 "Test Glutton" is 5/5
+    and seat 1 "Test Glutton" has 4 +1/+1 counters
+    and seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Bear x2
+
+test "the player may devour nothing"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1
+    and seat 1 hand: Test Glutton x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Glutton"
+    and all pass
+    and seat 1 sacrifices nothing
+    then seat 1 "Test Glutton" is 1/1
+    and seat 1 battlefield has Test Bear x1
+
+test "with nothing to devour there is no question"
+    given seat 1 battlefield: Test Mountain x1, Test Relic x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Glutton x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Glutton"
+    and all pass
+    then seat 1 "Test Glutton" is 1/1
+    and seat 1 is asked to pass priority
+
+test "each instance of devour asks for itself"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1, Test Imp x1
+    and seat 1 hand: Test Feaster x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Feaster"
+    and all pass
+    and seat 1 sacrifices "Test Bear"
+    then seat 1 is asked to choose sacrifice
+    when seat 1 sacrifices "Test Imp"
+    then seat 1 "Test Feaster" is 3/3
+
+test "tokens that enter together do not devour each other"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1
+    and seat 1 hand: Test Nest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Nest"
+    and all pass
+    then seat 1 is asked to choose sacrifice
+    when seat 1 sacrifices "Test Bear"
+    then seat 1 battlefield has Beast x2
+    and seat 1 is asked to pass priority
+
+test "each of two tokens devours as it enters"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x2
+    and seat 1 hand: Test Nest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Nest"
+    and all pass
+    and seat 1 sacrifices "Test Bear"
+    and seat 1 sacrifices "Test Bear"
+    then seat 1 battlefield has Beast x2
+    and seat 1 "Beast" is 2/2
+    and seat 1 graveyard has Test Bear x2
+
+test "the creature does not see the creatures it devours die"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x1, Test Mourner x1
+    and seat 1 hand: Test Mourner x1, Test Burn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Mourner"
+    and all pass
+    and seat 1 sacrifices "Test Bear"
+    and all pass
+    then seat 1 life is 21
+    when seat 1 casts "Test Burn" targeting seat 1 "Test Mourner"
+    and all pass
+    and all pass
+    then seat 1 life is 22
+
+test "it devoured counts the creatures as they were, also with a changeling"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1, Test Imp x1, Test Shifter x1
+    and seat 1 hand: Test Maw x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Maw"
+    and all pass
+    and seat 1 sacrifices "Test Bear", "Test Imp", "Test Shifter"
+    and all pass
+    then seat 1 life is 26
+    and seat 1 "Test Maw" is 4/4
+
+test "it devoured still counts when the creature is gone"
+    given seat 1 battlefield: Test Mountain x2, Test Imp x2
+    and seat 1 hand: Test Maw x1, Test Burn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Maw"
+    and all pass
+    and seat 1 sacrifices "Test Imp", "Test Imp"
+    and seat 1 casts "Test Burn" targeting seat 1 "Test Maw"
+    and all pass
+    then seat 1 graveyard has Test Maw x1
+    and seat 1 life is 26
+
+test "a creature has an ability if it devoured a creature"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x1
+    and seat 1 hand: Test Drake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drake"
+    and all pass
+    and seat 1 sacrifices "Test Bear"
+    then seat 1 "Test Drake" has the keyword flying
+    and seat 1 "Test Drake" has the keyword haste
+
+test "a creature that devoured nothing does not have the ability"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x1
+    and seat 1 hand: Test Drake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drake"
+    and all pass
+    and seat 1 sacrifices nothing
+    then seat 1 "Test Drake" does not have the keyword flying
+
+test "the count of creatures devoured this way can be N"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x3
+    and seat 1 hand: Test Swarm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Swarm"
+    and all pass
+    and seat 1 sacrifices "Test Bear", "Test Bear", "Test Bear"
+    then seat 1 "Test Swarm" is 12/13
+
+test "devour with a quality takes only permanents of that quality"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1, Test Relic x2
+    and seat 1 hand: Test Smelter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Smelter"
+    and all pass
+    and seat 1 sacrifices "Test Relic"
+    then seat 1 "Test Smelter" is 3/3
+    and seat 1 battlefield has Test Bear x1
+
+test "a creature can devour lands"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Digger x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Digger"
+    and all pass
+    and seat 1 sacrifices "Test Mountain", "Test Mountain"
+    then seat 1 "Test Digger" is 3/3

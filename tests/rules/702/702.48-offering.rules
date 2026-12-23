@@ -1,0 +1,127 @@
+rule 702.48a
+rule 702.48b
+rule 702.48c
+title Offering sacrifices a permanent to pay part of the cost, at instant speed
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Mountain" Basic Land - Mountain
+card "Test Patron" {6}{R} Creature - Spirit 7/7: Goblin offering
+card "Test Goblin" {2}{R} Creature - Goblin 1/1
+card "Test Green Goblin" {G}{G} Creature - Goblin 1/1
+card "Test Free Goblin" {0} Creature - Goblin 1/1
+card "Test Bear" {5} Creature - Bear 2/2
+card "Test Tower" {4} Artifact - Tower
+card "Test Tower Patron" {5} Creature - Spirit 5/5: Artifact offering
+card "Test Horde" {0} Sorcery: Create two 1/1 red Goblin creature tokens.
+card "Test Denial" {0} Instant: Counter target spell.
+
+test "the mana cost of the sacrificed permanent comes off the cost, colored mana first"
+    given seat 1 battlefield: Test Wastes x4, Test Goblin x1
+    and seat 1 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Patron
+    when seat 1 casts Test Patron
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Goblin"
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Goblin x1
+    and the stack has Test Patron
+    and Test Wastes is tapped
+    when all pass
+    then seat 1 battlefield has Test Patron x1
+
+test "mana of a color that the cost does not have lowers the generic part"
+    given seat 1 battlefield: Test Wastes x3, Test Mountain x1, Test Green Goblin x1
+    and seat 1 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Patron
+
+test "one more land is enough for the excess colors"
+    given seat 1 battlefield: Test Wastes x4, Test Mountain x1, Test Green Goblin x1
+    and seat 1 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Patron
+
+test "a creature of another type or of another player cannot be offered"
+    given seat 1 battlefield: Test Wastes x4, Test Bear x1
+    and seat 2 battlefield: Test Goblin x1
+    and seat 1 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Patron
+
+test "with an offering the spell can be cast on another player's turn"
+    given seat 2 battlefield: Test Wastes x4, Test Goblin x1
+    and seat 2 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    when seat 1 passes
+    and seat 2 casts Test Patron
+    and seat 2 chooses permanent seat 2 "Test Goblin"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Patron x1
+
+test "without an offering it keeps the timing of a creature spell"
+    given seat 2 battlefield: Test Mountain x7
+    and seat 2 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    when seat 1 passes
+    then seat 2 cannot cast Test Patron
+
+test "a player who can pay the whole cost may keep the permanent"
+    given seat 1 battlefield: Test Mountain x7, Test Goblin x1
+    and seat 1 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Patron
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Patron x1
+    and seat 1 battlefield has Test Goblin x1
+
+test "a token without a mana cost can be offered for the timing alone"
+    given seat 1 battlefield: Test Mountain x7
+    and seat 1 hand: Test Patron x1, Test Horde x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Horde
+    and all pass
+    and seat 1 casts Test Patron (Offering)
+    and seat 1 chooses permanent seat 1 "Goblin"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Patron x1
+    and seat 1 battlefield has Goblin x1
+
+test "one permanent of a pile is sacrificed, and it stays gone when the spell is countered"
+    given seat 1 battlefield: Test Wastes x4, Test Goblin x3
+    and seat 1 hand: Test Patron x1
+    and seat 2 hand: Test Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Patron
+    and seat 1 chooses permanent seat 1 "Test Goblin"
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 casts Test Denial targeting seat 1 "Test Patron"
+    and all pass
+    then seat 1 battlefield has Test Goblin x2
+    and seat 1 graveyard has Test Goblin x1
+    and seat 1 graveyard has Test Patron x1
+
+test "a cancelled cast sacrifices nothing"
+    given seat 1 battlefield: Test Wastes x4, Test Goblin x1
+    and seat 1 hand: Test Patron x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Patron
+    and seat 1 chooses permanent seat 1 "Test Goblin"
+    and seat 1 cancels the cast
+    then seat 1 battlefield has Test Goblin x1
+    and seat 1 hand has Test Patron x1
+
+test "the offering can be an artifact"
+    given seat 1 battlefield: Test Wastes x1, Test Tower x1
+    and seat 1 hand: Test Tower Patron x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tower Patron
+    and seat 1 chooses permanent seat 1 "Test Tower"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Tower Patron x1
+    and seat 1 graveyard has Test Tower x1

@@ -1,0 +1,29 @@
+rule 701.3a
+title Attaching moves an Equipment to a creature or a Fortification to a land and rejects invalid targets
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Plain" Land - Plains
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {0}
+card "Test Garrison" {2} Artifact - Fortification: Fortify {0}
+
+test "equipping attaches an Equipment to a creature"
+    given seat 1 battlefield: Test Bear x1, Test Blade x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    then Test Blade is attached to Test Bear
+    and Test Bear is 4/2
+
+test "an Equipment cannot be attached to a land"
+    given seat 1 battlefield: Test Plain x1, Test Blade x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Blade ability 1
+
+test "a Fortification attaches to a land and not a creature"
+    given seat 1 battlefield: Test Bear x1, Test Plain x1, Test Garrison x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Garrison ability 0
+    then seat 1 is refused targeting seat 1 "Test Bear"
+    when seat 1 targets seat 1 "Test Plain"
+    and all pass
+    then Test Garrison is attached to Test Plain

@@ -1,0 +1,42 @@
+rule 701.40e
+rule 701.40f
+title Several cards are manifested one at a time, and a card that cannot enter stays where it is
+
+card "Test Ambush" {0} Instant: You gain 1 life. Manifest the top two cards of your library.
+card "Test Bear" {1}{G} Creature - Bear 2/3
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Junk" {0} Creature - Rat 1/1
+card "Test Ward" {0} Enchantment: Creatures can't enter the battlefield.
+card "Test Count" {0} Enchantment: Whenever a creature you control enters, if you control two or more creatures, you gain 5 life.
+
+test "the top two cards enter face down and the third stays in the library"
+    given seat 1 library: Test Junk x1, Test Bear x1, Test Bolt x1
+    and seat 1 hand: Test Ambush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush
+    and all pass
+    then Test Bolt is face down
+    and Test Bear is face down
+    and Test Bear is 2/2
+    and seat 1 library has Test Junk x1
+
+test "a short library manifests what it has"
+    given seat 1 library: Test Bear x1
+    and seat 1 hand: Test Ambush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush
+    and all pass
+    then Test Bear is face down
+    and seat 1 life is 21
+
+test "a card whose face-down object cannot enter stays on top of the library"
+    given seat 1 library: Test Junk x1, Test Bolt x1
+    and seat 1 battlefield: Test Ward x1
+    and seat 1 hand: Test Ambush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush
+    and all pass
+    then seat 1 battlefield has Test Bolt x0
+    and the top card of seat 1 library is Test Bolt
+    and seat 1 library has Test Junk x1
+    and seat 1 life is 21

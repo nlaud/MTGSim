@@ -385,6 +385,7 @@ fn test_for_each_opponent_separate_targets_multiplayer() {
                 target: Affected::Target(TargetSpec::single(TargetFilter::PerOpponent(Box::new(
                     TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
                 )))),
+                cant_be_regenerated: false,
             }])],
             ..Default::default()
         },

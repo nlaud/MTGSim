@@ -88,18 +88,20 @@ interface PassPriorityControlProps {
   onToggleFullControl?: (() => void) | undefined;
   perspectiveSwitch?: PerspectiveSwitch | undefined;
   isPayMana?: boolean | undefined;
+  canConvoke?: boolean | undefined;
   payCost?: ManaCost | undefined;
   payPool?: ManaPool | undefined;
   canAutoPay?: boolean | undefined;
   onAutoPay?: (() => void) | undefined;
   onCancelCast?: (() => void) | undefined;
-  confirmPick?: { ready: boolean; confirm: () => void } | undefined;
+  confirmPick?: { ready: boolean; label: string; confirm: () => void } | undefined;
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
   openingHand?: { count: number; onDone: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
   attackCost?: number | undefined;
   attackCount?: string | undefined;
   onConfirmAttackers?: (() => void) | undefined;
+  onDoneBanding?: (() => void) | undefined;
   isDeclareBlockers?: boolean | undefined;
   blockCount?: string | undefined;
   blockCost?: number | undefined;
@@ -135,6 +137,7 @@ export function PassPriorityControl({
   onToggleFullControl,
   perspectiveSwitch,
   isPayMana = false,
+  canConvoke = false,
   payCost,
   canAutoPay = false,
   onAutoPay,
@@ -146,6 +149,7 @@ export function PassPriorityControl({
   attackCost = 0,
   attackCount = '0',
   onConfirmAttackers,
+  onDoneBanding,
   isDeclareBlockers = false,
   blockCount = '0',
   blockCost = 0,
@@ -172,7 +176,13 @@ export function PassPriorityControl({
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
   } else if (isPayMana) {
-    status = canAutoPay ? 'Pay mana cost' : 'Click mana sources to pay';
+    status = canConvoke
+      ? 'Click mana sources, or permanents to tap'
+      : canAutoPay
+        ? 'Pay mana cost'
+        : 'Click mana sources to pay';
+  } else if (onDoneBanding) {
+    status = 'Click creatures to add to the band';
   } else if (isDeclareAttackers) {
     status =
       attackCost > 0 ? `Declare attackers (pay ${attackCost.toString()})` : 'Declare attackers';
@@ -283,7 +293,20 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {isDeclareAttackers && (
+      {onDoneBanding && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn combat-btn"
+          data-sound="confirm"
+          onClick={onDoneBanding}
+        >
+          Done
+          <kbd>Space</kbd>
+        </button>
+      )}
+
+      {isDeclareAttackers && !onDoneBanding && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
@@ -364,9 +387,9 @@ export function PassPriorityControl({
           data-sound="confirm"
           disabled={!confirmPick.ready}
           onClick={confirmPick.confirm}
-          aria-label="Confirm"
+          aria-label={confirmPick.label}
         >
-          Confirm
+          {confirmPick.label}
           <kbd>Space</kbd>
         </button>
       )}

@@ -116,6 +116,7 @@ impl CardFace {
                         }],
                         is_mana_ability: true,
                         restrictions: Vec::new(),
+                        keyword: None,
                     });
                 }
             }
@@ -240,14 +241,7 @@ impl CardFace {
                 }
                 Ability::Activated { costs, effects, .. } => {
                     for c in costs {
-                        if let Cost::Mana(mc)
-                        | Cost::Kicker(mc)
-                        | Cost::Flashback(mc)
-                        | Cost::Morph(mc)
-                        | Cost::Megamorph(mc)
-                        | Cost::Disguise(mc)
-                        | Cost::Mutate(mc) = c
-                        {
+                        if let Cost::Mana(mc) = c {
                             add_from_mana(&mut add, mc);
                         }
                     }
@@ -260,6 +254,27 @@ impl CardFace {
                             {
                                 add_from_mana(&mut add, mc);
                             }
+                        }
+                    }
+                }
+                Ability::KeywordWith(keyword) => {
+                    for c in &keyword.cost {
+                        if let Cost::Mana(mc) = c {
+                            add_from_mana(&mut add, mc);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        for c in &self.alternative_costs {
+            match c {
+                Cost::Mana(mc) | Cost::Mutate(mc) => add_from_mana(&mut add, mc),
+                Cost::Morph(costs) | Cost::Megamorph(costs) | Cost::Disguise(costs) => {
+                    for c in costs {
+                        if let Cost::Mana(mc) = c {
+                            add_from_mana(&mut add, mc);
                         }
                     }
                 }
@@ -326,12 +341,29 @@ impl CardFace {
 
     pub fn spell_targets_owned(&self) -> Vec<TargetSpec> {
         let mut targets: Vec<TargetSpec> = self.spell_targets().into_iter().cloned().collect();
-        if let Some(filter) = &self.enchant_filter {
-            targets.push(TargetSpec::single(crate::target::TargetFilter::Permanent(
-                filter.clone(),
-            )));
+        if let Some(spec) = self.enchant_target_spec() {
+            targets.push(spec);
         }
         targets
+    }
+
+    pub fn enchant_target_spec(&self) -> Option<TargetSpec> {
+        let player = self.abilities.iter().find_map(|ability| match ability {
+            Ability::KeywordWith(ka) if ka.kind == KeywordId::Enchant => match ka.quality {
+                Some(crate::keyword::KeywordQuality::Opponents) => {
+                    Some(crate::target::TargetFilter::Opponent)
+                }
+                _ => Some(crate::target::TargetFilter::Player),
+            },
+            _ => None,
+        });
+        player
+            .or_else(|| {
+                self.enchant_filter
+                    .clone()
+                    .map(crate::target::TargetFilter::Permanent)
+            })
+            .map(TargetSpec::single)
     }
 
     pub fn modal_modes(&self) -> Option<&crate::mode::Modes> {
@@ -350,10 +382,8 @@ impl CardFace {
             .flat_map(|eff| eff.targets_for_modes(chosen_modes))
             .cloned()
             .collect();
-        if let Some(filter) = &self.enchant_filter {
-            targets.push(TargetSpec::single(crate::target::TargetFilter::Permanent(
-                filter.clone(),
-            )));
+        if let Some(spec) = self.enchant_target_spec() {
+            targets.push(spec);
         }
         targets
     }

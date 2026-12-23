@@ -1,0 +1,120 @@
+rule 702.89a
+title Umbra armor destroys the Aura instead of the permanent it enchants
+
+card "Test Bear Umbra" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.\nUmbra armor
+card "Test Ox Umbra" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +2/+2.\nUmbra armor
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Brute" {0} Creature - Giant 5/5
+card "Test Bolt" {0} Instant: Test Bolt deals 3 damage to any target.
+card "Test Venom" {0} Creature - Snake 1/1: Deathtouch
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Final Doom" {0} Instant: Destroy target creature. It can't be regenerated.
+card "Test Sweep" {0} Sorcery: Destroy all creatures and enchantments.
+card "Test Shrink" {0} Instant: Target creature gets -9/-9 until end of turn.
+card "Test Edict" {0} Instant: Target player sacrifices a creature.
+card "Test Ward of Ages" {0} Enchantment: Auras you control have indestructible.
+
+test "an effect that destroys the creature destroys the Aura instead"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Bear Umbra x1
+    and seat 2 hand: Test Final Doom x2
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Final Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 2/2
+    and seat 1 graveyard has Test Bear Umbra x1
+    when seat 1 passes priority
+    and seat 2 casts Test Final Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield is empty
+
+test "lethal damage is removed and the Aura is destroyed"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Bear Umbra x1, Test Bolt x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 0 damage
+    and seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Bear Umbra x1
+
+test "damage from a source with deathtouch is removed too"
+    given seat 1 battlefield: Test Brute x1
+    and seat 1 hand: Test Ox Umbra x1
+    and seat 2 battlefield: Test Venom x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Ox Umbra targeting seat 1 "Test Brute"
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Brute against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Brute with Test Venom
+    and all pass
+    then seat 1 battlefield has Test Brute x1
+    and Test Brute has 0 damage
+    and seat 1 graveyard has Test Ox Umbra x1
+
+test "with two umbras the controller chooses which one is destroyed"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Bear Umbra x1, Test Ox Umbra x1
+    and seat 2 hand: Test Doom x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Ox Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Ox Umbra"
+    then seat 1 battlefield has Test Bear x1, Test Bear Umbra x1
+    and seat 1 graveyard has Test Ox Umbra x1
+    and Test Bear is 3/3
+
+test "when everything is destroyed the creature still survives"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Bear Umbra x1, Test Sweep x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Sweep
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Bear Umbra x1, Test Sweep x1
+    and seat 2 battlefield is empty
+
+test "it does not stop a toughness of 0 or a sacrifice"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Bear Umbra x2, Test Shrink x1, Test Edict x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Bear Umbra targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Shrink targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x1, Test Bear Umbra x1, Test Shrink x1
+    when seat 1 casts Test Edict targeting seat 2
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+
+test "an indestructible Aura still saves the creature and stays"
+    given seat 1 battlefield: Test Bear x1, Test Ward of Ages x1
+    and seat 1 hand: Test Bear Umbra x1, Test Doom x1
+    given turn 3 precombat main, seat 1
+    when seat 1 casts Test Bear Umbra targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear Umbra is attached to Test Bear
+    and seat 1 graveyard has Test Doom x1

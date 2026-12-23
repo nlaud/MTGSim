@@ -116,8 +116,11 @@ impl Game {
                 options.push(ChosenValue::Paid { paid: false });
                 options
             }
-            AsEntersChoice::Opponent => (0..self.players.len())
-                .filter(|&seat| seat != controller && !self.players[seat].lost)
+            AsEntersChoice::Player | AsEntersChoice::Opponent => (0..self.players.len())
+                .filter(|&seat| {
+                    (seat != controller || *choice == AsEntersChoice::Player)
+                        && !self.players[seat].lost
+                })
                 .map(|seat| ChosenValue::Player { seat })
                 .collect(),
         }

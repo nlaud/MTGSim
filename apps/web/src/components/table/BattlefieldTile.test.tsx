@@ -153,8 +153,8 @@ describe('castNotes', () => {
     const spell = permanent(1, 'host', {
       xValue: '12000000000000',
       chosenModes: [0, 2],
-      kickerPaid: true,
-      castWithFlashback: true,
+      optionalCostsPaid: [{ keyword: 'kicker', cost: [], times: 1 }],
+      castFor: 'flashback',
     });
     expect(castNotes(spell)).toEqual([
       'X = 12,000,000,000,000',

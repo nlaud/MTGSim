@@ -1,12 +1,11 @@
 use crate::decision::DecisionError;
 use crate::decision::{Decision, DecisionRequest};
-use crate::events::{GameEvent, GameEventKind};
+
 use crate::game::*;
 use crate::keywords::can_attack;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState};
+use crate::object::{GroupId, ObjectState};
 use crate::qty::Qty;
 use crate::turn::{Phase, Step};
-use crate::zone::ZoneId;
 use mtg_ir::CardType;
 
 impl Game {
@@ -25,11 +24,10 @@ impl Game {
                 let cards = cards.clone();
                 self.validate_hand_picks(seat, &card_ids, &cards, count)?;
 
-                match self.pending_activation.take() {
-                    Some((activation, prior_request)) => {
-                        self.discard_for_activation_cost(activation, prior_request, card_ids)
-                    }
-                    None => self.discard_chosen_cards(seat, card_ids),
+                if self.pending_activation.is_some() {
+                    self.discard_for_activation_cost(card_ids)
+                } else {
+                    self.discard_chosen_cards(seat, card_ids)
                 }
             }
             _ => Err(DecisionError::InvalidDecision(
@@ -40,21 +38,10 @@ impl Game {
 
     /// The discard pays the cost of an ability being activated: the activation goes on with
     /// the chosen cards.
-    fn discard_for_activation_cost(
-        &mut self,
-        activation: Decision,
-        prior_request: DecisionRequest,
-        card_ids: Vec<GroupId>,
-    ) -> Result<(), DecisionError> {
+    fn discard_for_activation_cost(&mut self, card_ids: Vec<GroupId>) -> Result<(), DecisionError> {
         self.activation_discard = Some(card_ids.clone());
-        self.pending_request = Some(prior_request);
-        let result = self.submit(activation);
-        if result.is_err() {
-            self.activation_discard = None;
-            return result;
-        }
-        self.decision_log.push(Decision::Discard { card_ids });
-        Ok(())
+        self.resume_activation(Decision::Discard { card_ids })
+            .map(|_| ())
     }
 
     /// The discard is part of a resolving effect, or the active player's discard to hand size
@@ -64,9 +51,25 @@ impl Game {
         seat: usize,
         card_ids: Vec<GroupId>,
     ) -> Result<(), DecisionError> {
-        self.discard_hand_cards(seat, &card_ids)?;
+        let nonlands = card_ids
+            .iter()
+            .filter(|gid| {
+                self.players[seat]
+                    .hand
+                    .find(**gid)
+                    .and_then(|g| self.get_card_def(&g.state.kind))
+                    .is_some_and(|d| {
+                        !d.face
+                            .card_types
+                            .contains(&mtg_ir::card_type::CardType::Land)
+                    })
+            })
+            .count() as u32;
+        self.discard_hand_cards(seat, &card_ids);
         self.decision_log.push(Decision::Discard { card_ids });
-        if self.pending_resolution.is_some() {
+        if let Some(res) = self.pending_resolution.as_mut() {
+            res.context.last_nonland_discarded = nonlands;
+            self.finish_learn_discard();
             self.pending_request = None;
             self.continue_resolution();
             self.release_pins();
@@ -79,7 +82,21 @@ impl Game {
 
 impl Game {
     pub(crate) fn step_untap(&mut self) -> Option<DecisionRequest> {
+        if !self.skips_part(mtg_ir::effect::TurnPart::Untap) {
+            self.untap_step_actions();
+        }
+        let next = self.next_step_after(Step::Untap).unwrap_or(Step::Upkeep);
+        self.step = next;
+        self.phase = next.phase();
+        self.check_step_triggers(next);
+        self.priority_player = next.receives_priority().then_some(self.active_player);
+        self.consecutive_passes = 0;
+        None
+    }
+
+    fn untap_step_actions(&mut self) {
         let active = self.active_player;
+        self.phase_for_untap_step();
         self.check_day_night_change();
         let matching_ids: Vec<GroupId> = self
             .battlefield
@@ -99,14 +116,18 @@ impl Game {
             .collect();
         let mut untapped: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
         for group in &mut self.battlefield.groups {
+            let was_exerted = group.state.exerted_by.contains(&active);
+            group.state.exerted_by.retain(|seat| *seat != active);
             if matching_ids.contains(&group.id) {
                 let mut was_tapped = false;
+                let stays_tapped = was_exerted || doesnt_untap.contains(&group.id);
                 let stun = group
                     .state
                     .counters
                     .get(&mtg_ir::obj_ref::CounterKind::Stun)
                     .cloned();
                 match stun {
+                    _ if stays_tapped => {}
                     Some(n) if n > Qty::ZERO && group.state.tapped => {
                         let next = &n - &Qty::ONE;
                         if next.is_zero() {
@@ -121,7 +142,6 @@ impl Game {
                                 .insert(mtg_ir::obj_ref::CounterKind::Stun, next);
                         }
                     }
-                    _ if doesnt_untap.contains(&group.id) => {}
                     _ => {
                         was_tapped = group.state.tapped;
                         group.state.tapped = false;
@@ -150,13 +170,6 @@ impl Game {
                 self.emit_becomes_untapped(now, qty);
             }
         }
-        let next = self.next_step_after(Step::Untap).unwrap_or(Step::Upkeep);
-        self.step = next;
-        self.phase = next.phase();
-        self.check_step_triggers(next);
-        self.priority_player = next.receives_priority().then_some(self.active_player);
-        self.consecutive_passes = 0;
-        None
     }
 
     pub(crate) fn step_upkeep(&mut self) -> Option<DecisionRequest> {
@@ -199,6 +212,7 @@ impl Game {
         self.first_strike_damage_done = false;
         self.regular_damage_done = false;
         self.damage_assignments = None;
+        self.damage_divided_by.clear();
         for group in &mut self.battlefield.groups {
             group.state.struck_first = false;
         }
@@ -224,7 +238,7 @@ impl Game {
                         .card_types
                         .contains(&mtg_ir::card_type::CardType::Creature)
                         && !chars.cant_attack
-                        && can_attack(g.state.summoning_sick, &chars.keywords)
+                        && can_attack(g.state.summoning_sick, &chars.keywords_against(active))
                     {
                         legal_attackers.push(g.id);
                     }
@@ -284,8 +298,10 @@ impl Game {
                 return None;
             }
 
+            let band_rules = self.band_rules(&legal_attackers);
             return Some(DecisionRequest::DeclareAttackers {
                 seat: self.active_player,
+                band_rules,
                 legal_attackers,
                 defenders,
                 attack_costs,
@@ -447,9 +463,12 @@ impl Game {
 
         self.exile_permanents_of_players_who_left();
 
-        for g in &mut self.battlefield.groups {
+        for g in self.permanents_even_phased_out() {
             g.state.marked_damage = 0;
+            g.state.convoked.clear();
+            g.state.convoke_mark = None;
             g.state.deathtouch_damage = false;
+            g.state.regeneration_shields = 0;
             if g.state
                 .applied_effects
                 .iter()
@@ -461,6 +480,8 @@ impl Game {
                 .applied_effects
                 .retain(|id| !expired_ids.contains(id));
             g.state.attacking = None;
+            g.state.unblocked = false;
+            g.state.band = None;
             g.state.last_defender = None;
             g.state.had_to_attack = false;
             g.state.blocking = None;
@@ -527,6 +548,7 @@ impl Game {
             }
             curr = (curr + 1) % player_count;
         }
+        self.hand_over_phased_out(&expired_seats, new_active);
         expired_seats.push(new_active);
 
         let expired_turn_ids: std::collections::HashSet<crate::continuous::EffectId> = self
@@ -561,9 +583,13 @@ impl Game {
         self.has_discarded_in_cleanup = false;
         self.consecutive_passes = 0;
         self.priority_player = None;
-        for g in &mut self.battlefield.groups {
+        for card in self.players.iter_mut().flat_map(|p| &mut p.hand.groups) {
+            card.state.activations_this_turn.clear();
+        }
+        for g in self.permanents_even_phased_out() {
             g.state.activations_this_turn.clear();
             g.state.loyalty_activated_this_turn = false;
+            g.state.attacked_this_turn = false;
             g.state.triggers_this_turn.clear();
         }
         self.log_events.push(LogEvent::TurnStart {
@@ -573,57 +599,4 @@ impl Game {
     }
 }
 
-impl Game {
-    pub(crate) fn discard_hand_cards(
-        &mut self,
-        seat: usize,
-        card_ids: &[crate::object::GroupId],
-    ) -> Result<(), DecisionError> {
-        let mut card_identifiers = Vec::new();
-        for &gid in card_ids {
-            let g = self.players[seat]
-                .hand
-                .find(gid)
-                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-            let cid = match &g.state.kind {
-                ObjectKind::Card(id) => id.clone(),
-                ObjectKind::Token(t) => t.name.clone(),
-                ObjectKind::Ability(ab) => ab
-                    .source_card_id
-                    .clone()
-                    .unwrap_or_else(|| "Ability".to_string()),
-            };
-            card_identifiers.push(cid);
-        }
-
-        for &gid in card_ids {
-            let new_split_id = self.gen_group_id();
-            let split_group = self.players[seat]
-                .hand
-                .split_off(gid, &Qty::ONE, new_split_id)
-                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-
-            self.lki
-                .record(gid, split_group.state.clone(), ZoneId::Hand(seat));
-            let new_gid = self.gen_group_id();
-            self.players[seat]
-                .graveyard
-                .push_top(Group::new(new_gid, Qty::ONE, split_group.state));
-        }
-
-        for &gid in card_ids {
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::Discard {
-                    player: seat,
-                    card: Some(gid),
-                },
-                qty: Qty::ONE,
-            });
-        }
-        self.log_events.push(LogEvent::Discard {
-            seat,
-            card_ids: card_identifiers,
-        });
-        Ok(())
-    }
-}
+impl Game {}

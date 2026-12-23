@@ -1,0 +1,36 @@
+rule 701.69a
+title Healing removes all marked damage already dealt to a permanent
+
+card "Test Bear" {0} Creature - Bear 2/3
+card "Test Spark" {0} Instant: ~ deals 2 damage to target creature.
+card "Test Rest" {0} Sorcery: All damage already dealt to target creature is healed.
+card "Test Mend" {0} Instant: All damage already dealt to target creature is healed.
+
+test "healing removes marked damage so further nonlethal damage does not destroy the creature"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Spark x2, Test Mend x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 2 damage
+    when seat 1 casts Test Mend targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 0 damage
+    when seat 1 casts Test Spark targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear has 2 damage
+
+test "healing leaves the damage of other permanents alone"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Spark x2, Test Rest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Spark targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Rest targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" has 2 damage
+    and seat 2 "Test Bear" has 0 damage

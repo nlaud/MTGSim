@@ -3,7 +3,7 @@ title When a stickered melded or merged permanent leaves, its owner chooses the 
 
 card "Test Plains" Land - Plains
 card "Test Forest" Land - Forest
-card "Test Hound" {2} Creature - Dog 2/2: {1}: Exile this creature and Test Hunter, then meld them into Test Chimera.
+card "Test Hound" {2} Creature - Dog 2/2: {1}: If you both own and control this creature and a creature named Test Hunter, exile them, then meld them into Test Chimera.
 card "Test Hunter" {3} Creature - Human 3/3
 card "Test Chimera" Creature - Dog Human 6/6: Trample
 card "Test Bear" {1}{G} Creature - Bear 2/2

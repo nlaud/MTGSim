@@ -1,0 +1,60 @@
+rule 702.125a
+rule 702.125b
+rule 702.125c
+title Undaunted makes a spell cheaper for each opponent
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Rally" {4} Sorcery: Undaunted\nYou gain 4 life.
+card "Test Bold Rally" {4} Sorcery: Undaunted, undaunted\nYou gain 4 life.
+card "Test Green Rally" {1}{G}{G} Sorcery: Undaunted\nYou gain 4 life.
+card "Test Banner" {0} Enchantment: Sorcery spells you cast have undaunted.
+card "Test Plain Rally" {4} Sorcery: You gain 4 life.
+
+test "one opponent makes it cost one less"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rally
+    and all pass
+    then seat 1 life is 24
+
+test "one opponent does not make it cost two less"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Rally x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Rally
+
+test "three opponents make it cost three less"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Rally x1
+    and seat 4 battlefield: Test Wastes x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Rally
+
+test "a player who left does not count"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Rally x1
+    and seat 4 battlefield: Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 4 concedes
+    then seat 1 cannot cast Test Rally
+
+test "each instance counts every opponent"
+    given seat 1 hand: Test Bold Rally x1, Test Rally x1
+    and seat 3 battlefield: Test Wastes x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Bold Rally
+    and seat 1 cannot cast Test Rally
+
+test "it lowers only the generic mana"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Green Rally x1
+    and seat 4 battlefield: Test Wastes x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Green Rally
+
+test "a spell can be given undaunted"
+    given seat 1 battlefield: Test Banner x1, Test Wastes x3
+    and seat 1 hand: Test Plain Rally x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Plain Rally

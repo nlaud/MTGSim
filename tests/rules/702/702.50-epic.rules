@@ -1,0 +1,102 @@
+rule 702.50a
+rule 702.50b
+title Epic ends the casting of spells and copies the spell each upkeep
+
+card "Test Island" Basic Land - Island
+card "Test Saga" {1} Sorcery: You gain 2 life.\nEpic
+card "Test Doom" {1} Sorcery: ~ deals 1 damage to target creature.\nEpic
+card "Test Tidbit" {1} Artifact
+card "Test Bear" {2} Creature - Bear 2/4
+card "Test Goat" {2} Creature - Goat 1/1
+card "Test Refusal" {1} Instant: Counter target spell.
+card "Test Mirror" {1} Instant: Copy target sorcery spell. You may choose new targets for the copy.
+
+test "its controller casts no more spells, but still plays lands"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Saga x1, Test Tidbit x1, Test Island x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Saga
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    and seat 1 is refused casting Test Tidbit
+    when seat 1 plays the land Test Island
+    then seat 1 battlefield has Test Island x4
+
+test "every upkeep of its controller makes one copy without epic"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Saga x1
+    and seat 1 library: Test Tidbit x9
+    and seat 2 library: Test Tidbit x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Saga
+    and seat 1 pays automatically
+    and all pass
+    and the game reaches turn 2 upkeep
+    then the stack is empty
+    when the game reaches turn 3 upkeep
+    then the stack has Test Saga
+    when all pass
+    and all pass
+    then seat 1 life is 24
+    when the game reaches turn 5 upkeep
+    then the stack has Test Saga
+    when all pass
+    and all pass
+    then seat 1 life is 26
+    and the stack is empty
+
+test "the copy may have a new target"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Doom x1
+    and seat 1 library: Test Tidbit x9
+    and seat 2 library: Test Tidbit x9
+    and seat 2 battlefield: Test Bear x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and the game reaches turn 3 upkeep
+    and all pass
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Goat"
+    and all pass
+    then seat 2 graveyard has Test Goat x1
+    and seat 2 battlefield has Test Bear x1
+
+test "a countered spell with epic changes nothing"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Saga x1, Test Tidbit x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Refusal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Saga
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Refusal targeting seat 1 "Test Saga"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 casts Test Tidbit
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Tidbit x1
+    and seat 1 life is 20
+
+test "a copy made by another player binds that player too"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Saga x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Mirror x1, Test Refusal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Saga
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Mirror targeting seat 1 "Test Saga"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 2 life is 22
+    when seat 1 passes priority
+    then seat 2 is refused casting Test Refusal
+    when seat 2 passes priority
+    then seat 1 life is 22

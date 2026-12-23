@@ -1,0 +1,21 @@
+rule 111.10n
+title A Sorcerer Role token buffs the enchanted creature and scries when it attacks
+
+card "Test Squire" {0} Creature - Human 1/1
+card "Test Alpha" {0} Artifact
+card "Test Charm" {0} Sorcery: Create a Sorcerer Role token attached to target creature.
+
+test "attacking with a creature enchanted by a Sorcerer Role asks its controller to scry 1"
+    given seat 1 battlefield: Test Squire x1
+    and seat 1 hand: Test Charm x1
+    and seat 1 library: Test Alpha x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Charm targeting seat 1 "Test Squire"
+    and all pass
+    then Test Squire is 2/2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire against seat 2
+    and all pass
+    then seat 1 is asked to scry
+    when seat 1 puts all on top
+    then the top card of seat 1 library is Test Alpha

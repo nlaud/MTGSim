@@ -1,0 +1,191 @@
+rule 107.3d
+rule 702.37a
+rule 702.37b
+rule 702.37c
+rule 702.37d
+rule 702.37e
+rule 702.37f
+title A card with morph is cast face down for three mana and turned face up for its morph cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Goat" {1} Creature - Goat 1/1
+card "Test Zombie" {1} Creature - Zombie 1/1
+card "Test Lurker" {6} Creature - Beast 5/5: Morph {4}\nWhen ~ enters, you gain 7 life.
+card "Test Grower" {6} Creature - Beast 3/3: Megamorph {2}
+card "Test Ghoul" {6} Creature - Zombie 4/4: Morph - Discard a Zombie card.
+card "Test Raider" {6} Creature - Orc 5/5: Morph - Sacrifice another creature.
+card "Test Monk" {6} Creature - Monk 4/3: Morph - Pay 5 life.
+card "Test Herald" {6} Creature - Bird 3/4: Morph - Reveal a red card in your hand.
+card "Test Flyer" {6} Creature - Bird 4/4: Morph - Return two Goats you control to their owner's hand.
+card "Test Trumpeter" {6} Creature - Goblin 1/1: Morph {X}{1}\nWhen ~ is turned face up, create X 1/1 red Goblin creature tokens.
+card "Test Ember" {1}{R} Instant: You gain 1 life.
+card "Test Spark" {R} Instant: You gain 2 life.
+card "Test Tax" {2} Creature - Cleric 1/1: All morph costs cost {1} more.
+card "Test Slide" {0} Instant: Turn target creature you control with a morph ability face down.
+card "Test Ban" {0} Enchantment: Players can't cast spells with mana value 0.
+
+test "it is cast face down for three and turned face up any time its player has priority"
+    given seat 1 battlefield: Test Wastes x7
+    and seat 1 hand: Test Lurker x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lurker (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Lurker is 2/2
+    and Test Lurker is face down
+    and seat 1 life is 20
+    when seat 1 turns Test Lurker face up
+    then Test Lurker is 5/5
+    and the stack is empty
+    and seat 1 life is 20
+
+test "a card without morph cannot be cast face down"
+    given seat 1 battlefield: Test Wastes x7
+    and seat 1 hand: Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Goat (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Goat is face up
+
+test "a prohibition looks at the face-down card"
+    given seat 1 battlefield: Test Wastes x3, Test Ban x1
+    and seat 1 hand: Test Lurker x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Lurker (Face down)
+
+test "a second copy stays face down"
+    given seat 1 battlefield: Test Wastes x8
+    and seat 1 hand: Test Grower x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grower (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Grower (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Grower face up
+    then seat 1 has 2 piles of Test Grower
+
+test "a megamorph cost puts a counter on the creature"
+    given seat 1 battlefield: Test Wastes x5
+    and seat 1 hand: Test Grower x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grower (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Grower face up
+    then Test Grower is 4/4
+
+test "the cost can be a card to discard and only a fitting card pays it"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Ghoul x1, Test Goat x1, Test Zombie x1, Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghoul (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Ghoul face up
+    then Test Ghoul is 4/4
+    and seat 1 graveyard has Test Zombie x1
+    and seat 1 hand has Test Goat x1
+
+test "without a fitting card it stays face down"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Ghoul x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghoul (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot turn Test Ghoul face up
+
+test "a sacrifice pays for it but not of the creature itself"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raider (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot turn Test Raider face up
+
+test "another creature is the sacrifice"
+    given seat 1 battlefield: Test Wastes x3, Test Goat x1
+    and seat 1 hand: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raider (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Raider face up
+    then Test Raider is 5/5
+    and seat 1 graveyard has Test Goat x1
+
+test "life pays for it"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Monk x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Monk (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Monk face up
+    then Test Monk is 4/3
+    and seat 1 life is 15
+
+test "a revealed card stays in the hand"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Herald x1, Test Ember x1, Test Spark x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Herald face up
+    then seat 1 is asked to hand cards
+    and seat 1 is refused choosing hand cards Test Goat
+    when seat 1 chooses hand cards Test Spark
+    then Test Herald is 3/4
+    and seat 1 hand has Test Spark x1
+    and seat 2 log says: Test Spark
+
+test "two permanents of a pile go back to the hand"
+    given seat 1 battlefield: Test Wastes x3, Test Goat x3
+    and seat 1 hand: Test Flyer x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flyer (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Flyer face up
+    then Test Flyer is 4/4
+    and seat 1 hand has Test Goat x2
+    and seat 1 battlefield has Test Goat x1
+
+test "the value of X in the morph cost is the X of the other abilities"
+    given seat 1 battlefield: Test Wastes x6
+    and seat 1 hand: Test Trumpeter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trumpeter (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Trumpeter face up
+    then seat 1 is asked to choose x
+    when seat 1 chooses X 2
+    and all pass
+    then seat 1 battlefield has Goblin x2
+
+test "a tax on morph costs counts for the special action and not for the cast"
+    given seat 1 battlefield: Test Wastes x7, Test Tax x1
+    and seat 1 hand: Test Lurker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lurker (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot turn Test Lurker face up
+
+test "only a creature with a morph ability can be turned face down"
+    given seat 1 battlefield: Test Lurker x1, Test Grower x1, Test Goat x1
+    and seat 1 hand: Test Slide x2
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Slide targeting seat 1 "Test Goat"
+    when seat 1 casts Test Slide targeting seat 1 "Test Grower"
+    and all pass
+    then Test Grower is 2/2
+    and Test Grower is face down

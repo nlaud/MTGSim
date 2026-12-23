@@ -1,0 +1,173 @@
+rule 702.75a
+title Hideaway exiles one of the top cards of the library face down for later
+
+card "Test Mote" {0} Artifact
+card "Test Pebble" {0} Artifact
+card "Test Titan" {9} Creature - Giant 7/7
+card "Test Glade" Land - Forest
+card "Test Cave" Land: Hideaway 3\n{T}: Add {C}.\n{C}, {T}: You may play the exiled card without paying its mana cost.
+card "Test Den" {0} Artifact: Hideaway 2\n{T}: You may play the exiled card without paying its mana cost if you control three or more artifacts.
+card "Test Nest" {0} Creature - Bird 1/1: Hideaway 2\nWhen this creature dies, you may play the exiled card without paying its mana cost.
+card "Test Grab" {0} Sorcery: Gain control of target creature.
+card "Test Shove" {0} Instant: Destroy target creature.
+card "Test Shift" {0} Sorcery: Gain control of target artifact.
+card "Test Key" {0} Artifact: {T}: Add {C}.
+
+test "one of the top cards is exiled face down and the rest go to the bottom"
+    given seat 1 hand: Test Den x1
+    and seat 1 library: Test Pebble x1, Test Mote x1, Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Titan
+    then seat 1 library starts with Test Pebble, Test Mote
+    and seat 1 sees exile as Test Titan
+    and seat 2 sees exile as a face-down card
+
+test "the card is known to the player also when the permanent left first"
+    given seat 1 hand: Test Nest x1, Test Shove x1
+    and seat 1 library: Test Pebble x1, Test Mote x1, Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nest
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Shove targeting seat 1 "Test Nest"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses library cards Test Titan
+    then seat 1 sees exile as Test Titan
+    and seat 2 sees exile as a face-down card
+
+test "the exiled card can be cast for free later"
+    given seat 1 battlefield: Test Key x1
+    and seat 1 hand: Test Cave x1
+    and seat 1 library: Test Pebble x1, Test Mote x1, Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Cave
+    and all pass
+    and seat 1 chooses library cards Test Titan
+    and seat 1 activates Test Cave ability 2
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Titan x1
+    and seat 1 exile is empty
+
+test "a land card counts as the land play of the turn"
+    given seat 1 battlefield: Test Mote x2
+    and seat 1 hand: Test Den x1, Test Glade x1
+    and seat 1 library: Test Mote x1, Test Glade x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Glade
+    and seat 1 activates Test Den
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 battlefield has Test Glade x1
+    and seat 1 is refused playing the land Test Glade
+
+test "a land card cannot be played after the land play of the turn"
+    given seat 1 battlefield: Test Mote x2
+    and seat 1 hand: Test Den x1, Test Glade x1
+    and seat 1 library: Test Mote x1, Test Glade x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Glade
+    and seat 1 plays the land Test Glade
+    and seat 1 activates Test Den
+    and all pass
+    then the stack is empty
+    and seat 1 has 1 cards in exile
+
+test "the condition of the ability is checked when it resolves"
+    given seat 1 battlefield: Test Mote x1
+    and seat 1 hand: Test Den x1
+    and seat 1 library: Test Mote x1, Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Titan
+    and seat 1 activates Test Den
+    and all pass
+    then the stack is empty
+    and seat 1 has 1 cards in exile
+
+test "an ability that triggers when the permanent leaves still finds the card"
+    given seat 1 hand: Test Nest x1, Test Shove x1
+    and seat 1 library: Test Mote x1, Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nest
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Titan
+    and seat 1 casts Test Shove targeting seat 1 "Test Nest"
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Titan x1
+
+test "the player who gains control of the permanent may look at the card"
+    given seat 1 hand: Test Nest x1
+    and seat 2 hand: Test Grab x1
+    and seat 1 library: Test Mote x4, Test Titan x1
+    and seat 2 library: Test Pebble x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nest
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Titan
+    and the game reaches turn 2 main1
+    and seat 2 casts Test Grab targeting seat 1 "Test Nest"
+    and all pass
+    then seat 2 sees exile as Test Titan
+
+test "each of two permanents finds only its own card"
+    given seat 1 battlefield: Test Mote x3
+    and seat 1 hand: Test Den x2
+    and seat 1 library: Test Pebble x2, Test Mote x1, Test Titan x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Titan
+    and seat 1 casts Test Den
+    and all pass
+    and all pass
+    and seat 1 chooses library cards Test Pebble
+    and seat 1 activates Test Den
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 has 1 cards in exile
+    and the stack is empty
+
+test "an empty library leaves nothing to exile"
+    given seat 1 hand: Test Den x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 exile is empty
+
+rule 702.75b
+
+test "an older card also enters tapped"
+    given seat 1 hand: Test Burrow x1
+    and seat 1 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Burrow
+    then seat 1 battlefield has Test Burrow tapped x1
+
+card "Test Burrow" Land: Hideaway 4\n~ enters tapped.\n{T}: Add {G}.

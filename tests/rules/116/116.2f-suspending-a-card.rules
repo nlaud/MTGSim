@@ -1,0 +1,21 @@
+rule 116.2f
+title Suspending a card is a special action that a player takes when they could begin to cast it from their hand
+
+card "Test Peak" Land - Mountain
+card "Test Slow" {4}{R} Sorcery: You gain 3 life.\nSuspend 2 - {R}
+card "Test Swift" {4}{R} Instant: You gain 3 life.\nSuspend 2 - {R}
+card "Test Wait" {0} Instant: You gain 1 life.
+
+test "a card is suspended without the stack, and only when it could be cast"
+    given seat 1 battlefield: Test Peak x2
+    and seat 1 hand: Test Slow x1, Test Swift x1, Test Wait x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wait
+    then seat 1 cannot suspend Test Slow
+    when seat 1 suspends Test Swift
+    then the stack has Test Wait
+    and seat 1 exile has Test Swift x1
+    when all pass
+    and seat 1 suspends Test Slow
+    then the stack is empty
+    and seat 1 exile has Test Slow x1

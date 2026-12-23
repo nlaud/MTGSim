@@ -22,6 +22,9 @@ describe('describeFilter', () => {
     expect(describeFilter({ and: [{ controller: 'you' }, { hasType: 'creature' }] })).toBe(
       'creature you control',
     );
+    expect(describeFilter({ and: [{ hasType: 'creature' }, { not: { controller: 'you' } }] })).toBe(
+      "creature you don't control",
+    );
   });
 
   it('names the player instead of saying an opponent as well', () => {

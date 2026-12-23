@@ -84,6 +84,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       remaining: noCost,
       canAutoPay: true,
       manaAbilities: [],
+      convoke: [],
       cancellable: true,
     },
     true,
@@ -145,6 +146,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       seat: 0,
       filter: 'selfRef',
       count: '1',
+      upTo: false,
       options: [],
       cancellable: true,
       ...NO_TEXT,
@@ -176,7 +178,14 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'attackers',
-    { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [], attackCosts: [] },
+    {
+      kind: 'declareAttackers',
+      seat: 0,
+      legalAttackers: [],
+      defenders: [],
+      attackCosts: [],
+      bandRules: [],
+    },
     false,
   ],
   [
@@ -212,7 +221,15 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'an "unless you pay" effect',
-    { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
+    {
+      kind: 'payUnless',
+      seat: 0,
+      source: 1,
+      cost: [],
+      ifPaid: false,
+      orSacrificeSource: false,
+      ...NO_TEXT,
+    },
     false,
   ],
   [

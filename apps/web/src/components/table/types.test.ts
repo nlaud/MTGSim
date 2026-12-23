@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardImageUrl } from '../../api';
+import type { CardType } from '../../generated/CardType';
 import type { GroupView } from '../../generated/GroupView';
 import { makeCardDetail, makeGroupView, makeObjectViewState, tokenGroup } from './testGroups';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
@@ -13,6 +14,28 @@ describe('getGroupCardInfo power and toughness', () => {
   it('adds until end of turn changes and counters', () => {
     const group = tokenGroup({ effectivePower: 8, effectiveToughness: 8, counters: { p1P1: '2' } });
     expect(getGroupCardInfo(group, {}).powerToughness).toBe('8/8');
+  });
+});
+
+describe('getGroupCardInfo of a land that is a creature', () => {
+  const detail = makeCardDetail('Test Land', { typeLine: 'Land' });
+  const shown = (cardTypes: CardType[]) =>
+    getGroupCardInfo(
+      makeGroupView(1, {
+        state: makeObjectViewState({
+          kind: { kind: 'card', value: detail.oracleId },
+          cardTypes,
+          typesInPlay: true,
+          effectivePower: 3,
+          effectiveToughness: 3,
+        }),
+      }),
+      { [detail.oracleId]: detail },
+    ).powerToughness;
+
+  it('shows its power and toughness only while it is a creature', () => {
+    expect(shown(['land', 'creature'])).toBe('3/3');
+    expect(shown(['land'])).toBeNull();
   });
 });
 
@@ -124,6 +147,21 @@ describe('activeEffects', () => {
     expect(activeEffects(group, info(group))).toEqual(['+2/+2 from Synthetic Aura']);
   });
 
+  it('says what types an effect gives, and that a creature is suspected', () => {
+    const types = step({ layer: 'type', characteristic: 'Types', duration: 'indefinite' });
+    const group = tokenGroup({
+      cardTypes: ['creature', 'artifact'],
+      supertypes: [],
+      subtypes: ['Borg'],
+      suspected: true,
+      trace: [base, types],
+    });
+    expect(activeEffects(group, info(group))).toEqual([
+      'Is now: Artifact Creature - Borg',
+      'Suspected: has menace and cannot block',
+    ]);
+  });
+
   it('keeps until end of turn for effects that end then', () => {
     const pump = step({ valueAfter: '4/4', duration: 'untilEndOfTurn', sourceName: 'Spell' });
     const group = tokenGroup({ effectivePower: 4, effectiveToughness: 4, trace: [base, pump] });
@@ -155,7 +193,7 @@ describe('activeEffects', () => {
     const grant = step({
       layer: 'ability',
       valueAfter: '[lifelink]',
-      grantedKeywords: ['lifelink'],
+      grantedKeywords: [{ kind: 'lifelink', quality: null, value: null, cost: [] }],
     });
     const group = tokenGroup({ effectiveKeywords: ['lifelink'], trace: [base, grant] });
     expect(activeEffects(group, info(group))).toEqual(['Lifelink from Synthetic Aura']);

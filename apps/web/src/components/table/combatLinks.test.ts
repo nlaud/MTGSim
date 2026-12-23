@@ -23,6 +23,15 @@ const block = (
 ) => ({ id: nextId++, blocker, blockers, attacker, attackers, joins });
 
 describe('combatLinks', () => {
+  it('drops the arrow to the player of every creature in a blocked band', () => {
+    const banded = (id: number, band: number) =>
+      permanent(id, 'creature', { attacking: { kind: 'player', value: 1 }, band });
+    const links = combatLinks([banded(1, 0), banded(2, 0), banded(3, 1)], new Map(), [
+      block(4, '1', 1, '1'),
+    ]);
+    expect(links.filter((link) => link.role === 'attack').map((link) => link.from)).toEqual([3]);
+  });
+
   it('links attackers to players and blockers to attackers, declared and picked', () => {
     const battlefield = [
       creature(1, 1, null),

@@ -12,6 +12,8 @@ The second hand holds the cards the player can use from other zones: a flashback
 - A land played: it flies from the hand to its lane. A card drawn flies from the library.
 - The library pile, and a library with its top card revealed.
 - The graveyard pile with its top card, its zoom on hover, and the list of its cards on a click.
+- Each player's exile pile next to their graveyard at 2, 3 and 4 seats and in Commander, opening like the graveyard. Face-down exiled cards show as card backs and `Face-down card` to players who may not see them, and face up with `(face down)` to a viewer allowed to look.
+- A hand card with an activated ability from the hand glows with an `Ability` badge and opens the card action dialog on click.
 - The second hand, folded and open, with the zone of each card on it: Graveyard, Exile, Command.
 - A card in the second hand that can be cast glows. One that cannot says why.
 - A spell cast from the second hand: its stack entry has a note (Flashback, Adventure).

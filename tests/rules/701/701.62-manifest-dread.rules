@@ -1,0 +1,75 @@
+rule 701.62a
+rule 701.62b
+title Manifest dread looks at the top two cards, manifests one, and puts the rest into the graveyard
+
+card "Test Dread" {0} Instant: Manifest dread.
+card "Test Bear" {1}{G} Creature - Bear 2/3
+card "Test Junk" {0} Creature - Rat 1/1
+card "Test Forest" Land - Forest
+card "Test Watch" {0} Enchantment: Whenever you manifest dread, you gain 3 life.
+card "Test Grow" {0} Instant: Manifest dread, then put two +1/+1 counters on that creature.
+card "Test Ward" {0} Enchantment: Creatures can't enter the battlefield.
+
+test "manifest dread manifests the chosen card and puts the other into the graveyard"
+    given seat 1 library: Test Bear x1, Test Junk x1
+    and seat 1 battlefield: Test Forest x2, Test Watch x1
+    and seat 1 hand: Test Dread x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dread
+    and all pass
+    then seat 1 is asked to choose pile
+    when seat 1 chooses pile 1
+    and all pass
+    then Test Bear is face down
+    and seat 1 graveyard has Test Junk x1
+    and seat 1 life is 23
+    when seat 1 turns Test Bear face up
+    then Test Bear is face up
+    and Test Bear is 2/3
+
+test "manifest dread triggers even when the library is empty"
+    given seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Dread x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dread
+    and all pass
+    then seat 1 life is 23
+
+test "manifest dread with one card manifests it and still triggers"
+    given seat 1 library: Test Bear x1
+    and seat 1 battlefield: Test Watch x1
+    and seat 1 hand: Test Dread x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dread
+    and all pass
+    then Test Bear is face down
+    and seat 1 life is 23
+
+test "manifest dread respects cant_manifest for the chosen card"
+    given seat 1 library: Test Bear x1, Test Junk x1
+    and seat 1 battlefield: Test Ward x1, Test Watch x1
+    and seat 1 hand: Test Dread x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dread
+    and all pass
+    when seat 1 chooses pile 0
+    and all pass
+    then seat 1 battlefield has Test Junk x0
+    and the top card of seat 1 library is Test Junk
+    and seat 1 graveyard has Test Bear x1
+    and seat 1 life is 23
+
+test "that creature is the card that manifest dread put onto the battlefield"
+    given seat 1 library: Test Bear x1, Test Junk x1
+    and seat 1 hand: Test Grow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grow
+    and all pass
+    and seat 1 chooses pile 1
+    then Test Bear is face down
+    and Test Bear has 2 +1/+1 counters
+    and Test Bear is 4/4

@@ -1,3 +1,4 @@
+use crate::continuous::ComputedAbility;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::qty::Qty;
@@ -144,6 +145,9 @@ impl Game {
     }
 
     pub(crate) fn record_life_change(&mut self, player: usize, delta: Qty) {
+        if delta < Qty::ZERO {
+            self.tally_mut(player).life_lost += &-delta.clone();
+        }
         if self.life_changes.len() == MOST_LIFE_CHANGES_KEPT {
             self.life_changes.remove(0);
         }
@@ -220,8 +224,59 @@ impl Game {
         found
     }
 
-    pub(crate) fn player_untargetable_by(&self, player: usize, source_seat: usize) -> bool {
-        crate::keywords::is_untargetable_by(&self.player_keywords(player), player != source_seat)
+    pub fn shown_player_keywords(&self) -> Vec<Vec<mtg_ir::keyword::KeywordAbility>> {
+        (0..self.players.len())
+            .map(|seat| {
+                let plain = self
+                    .player_keywords(seat)
+                    .into_iter()
+                    .map(|kind| mtg_ir::keyword::KeywordAbility::with_cost(kind, Vec::new()));
+                let with = self
+                    .player_keyword_abilities(seat)
+                    .into_iter()
+                    .filter_map(|entry| match entry.ability {
+                        Ability::KeywordWith(keyword) => Some(keyword),
+                        _ => None,
+                    });
+                plain.chain(with).collect()
+            })
+            .collect()
+    }
+
+    pub fn player_keyword_abilities(&self, seat: usize) -> Vec<ComputedAbility> {
+        let mut abilities = Vec::new();
+        for group in &self.battlefield.groups {
+            self.with_characteristics(group, |chars| {
+                if chars.controller != seat {
+                    return;
+                }
+                for ability in chars.iter_abilities() {
+                    let Ability::Static(sa) = ability else {
+                        continue;
+                    };
+                    let granted: Vec<_> = sa
+                        .modifications
+                        .iter()
+                        .filter_map(|m| match m {
+                            ContinuousModification::PlayerKeywordWith(ka) => Some(ka),
+                            _ => None,
+                        })
+                        .collect();
+                    if granted.is_empty()
+                        || sa
+                            .condition
+                            .as_ref()
+                            .is_some_and(|cond| !self.eval_condition(cond, seat))
+                    {
+                        continue;
+                    }
+                    abilities.extend(granted.into_iter().map(|ka| {
+                        ComputedAbility::new(Ability::KeywordWith(ka.clone()), Some(group.id))
+                    }));
+                }
+            });
+        }
+        abilities
     }
 
     pub(crate) fn stack_object_cant_be_countered(&self, state: &ObjectState) -> bool {

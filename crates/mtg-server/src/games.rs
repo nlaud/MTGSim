@@ -469,12 +469,14 @@ fn request_for(
 pub(crate) fn shown_seat_view(game: &Game, seat: usize) -> SeatView {
     let mut view = game.seat_view(seat);
     view.ability_texts = Some(game.ability_texts());
+    view.player_keywords = Some(game.shown_player_keywords());
     view
 }
 
 pub(crate) fn shown_full_view(game: &Game) -> FullView {
     let mut view = game.full_view();
     view.ability_texts = Some(game.ability_texts());
+    view.player_keywords = Some(game.shown_player_keywords());
     view
 }
 

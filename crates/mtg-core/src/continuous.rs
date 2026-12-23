@@ -37,6 +37,13 @@ pub struct ContinuousEffectRecord {
     pub condition: Option<Condition>,
 }
 
+impl ContinuousEffectRecord {
+    pub(crate) fn lasts_while_controlled(&self) -> bool {
+        self.duration == EffectDuration::WhileSourceOnBattlefield
+            && self.filter == EffectFilter::AppliedObjects
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -49,7 +56,7 @@ pub struct LayerTraceStep {
     pub characteristic: String,
     pub value_after: String,
     pub duration: Option<mtg_ir::continuous::EffectDuration>,
-    pub granted_keywords: Vec<KeywordId>,
+    pub granted_keywords: Vec<mtg_ir::keyword::KeywordAbility>,
 }
 
 fn default_ability_copies() -> i32 {
@@ -60,7 +67,7 @@ fn is_single_copy(copies: &i32) -> bool {
     *copies == 1
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ComputedAbility {
@@ -79,6 +86,9 @@ pub struct ComputedAbility {
     )]
     #[ts(skip)]
     pub copies: i32,
+    #[serde(skip)]
+    #[ts(skip)]
+    pub keeps_attachment: Option<mtg_ir::keyword::ProtectionKeep>,
 }
 
 impl ComputedAbility {
@@ -89,6 +99,7 @@ impl ComputedAbility {
             copy_link: None,
             stamp: 0,
             copies: 1,
+            keeps_attachment: None,
         }
     }
 }
@@ -128,6 +139,10 @@ pub struct ComputedCharacteristics {
     pub cant_block: bool,
     pub cant_be_blocked: bool,
     #[serde(default)]
+    #[ts(skip)]
+    pub as_though_without: Vec<(mtg_ir::KeywordAbility, Option<usize>)>,
+    pub may_block_creatures_with: Vec<mtg_ir::KeywordId>,
+    #[serde(default)]
     pub cant_be_blocked_by_more_than_one: bool,
     #[serde(default)]
     pub doesnt_untap: bool,
@@ -142,8 +157,22 @@ pub struct ComputedCharacteristics {
     #[serde(default)]
     pub blocks_each_combat_if_able: bool,
     #[serde(default)]
+    pub must_block: Vec<GroupId>,
+    #[serde(default)]
     pub cant_have: Vec<KeywordId>,
     pub attacks_each_combat_if_able: bool,
+    #[serde(default)]
+    pub goaded_by: Vec<usize>,
+    #[serde(default)]
+    pub detained: bool,
+    #[serde(default)]
+    pub cant_be_regenerated: bool,
+    #[serde(default)]
+    pub cant_transform: bool,
+    #[serde(default)]
+    pub is_transformed: bool,
+    #[serde(default)]
+    pub static_regenerate: bool,
     #[serde(default)]
     pub all_creature_names: bool,
     #[serde(skip)]
@@ -209,6 +238,7 @@ impl ComputedCharacteristics {
                 copy_link,
                 stamp: 0,
                 copies: 1,
+                keeps_attachment: None,
             })
             .collect();
     }
@@ -219,6 +249,14 @@ impl ComputedCharacteristics {
 
     pub fn clear_abilities(&mut self) {
         self.abilities.clear();
+    }
+
+    pub fn has_keyword(&self, kind: KeywordId) -> bool {
+        self.keywords.contains(&kind)
+            || self
+                .abilities
+                .iter()
+                .any(|entry| crate::keywords::is_keyword(&entry.ability, kind))
     }
 
     pub fn from_base(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
@@ -256,10 +294,13 @@ impl ComputedCharacteristics {
                 keywords: Vec::new(),
                 abilities: if state.face_down_ward {
                     vec![ComputedAbility::new(
-                        Ability::Ward(vec![mtg_ir::cost::Cost::Mana(mtg_ir::mana::ManaCost {
-                            generic: 2,
-                            ..Default::default()
-                        })]),
+                        Ability::KeywordWith(mtg_ir::KeywordAbility::with_cost(
+                            mtg_ir::KeywordId::Ward,
+                            vec![mtg_ir::cost::Cost::Mana(mtg_ir::mana::ManaCost {
+                                generic: 2,
+                                ..Default::default()
+                            })],
+                        )),
                         None,
                     )]
                 } else {
@@ -276,6 +317,8 @@ impl ComputedCharacteristics {
                 cant_attack_players: Vec::new(),
                 cant_block: false,
                 cant_be_blocked: false,
+                as_though_without: Vec::new(),
+                may_block_creatures_with: Vec::new(),
                 cant_be_blocked_by_more_than_one: false,
                 doesnt_untap: false,
                 extra_land_plays: 0,
@@ -283,8 +326,15 @@ impl ComputedCharacteristics {
                 attack_tax_walkers: 0,
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
+                must_block: Vec::new(),
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
+                goaded_by: Vec::new(),
+                detained: false,
+                cant_be_regenerated: false,
+                cant_transform: false,
+                is_transformed: false,
+                static_regenerate: false,
                 all_creature_names: false,
                 modified_by_attachment: false,
                 trace: Vec::new(),
@@ -305,6 +355,7 @@ impl ComputedCharacteristics {
                     .unwrap_or(0)
             };
             chars.mana_value = front_value(front) + front_value(&meld.other);
+            chars.is_transformed = false;
             return chars;
         }
 
@@ -422,6 +473,8 @@ impl ComputedCharacteristics {
                         cant_attack_players: Vec::new(),
                         cant_block: false,
                         cant_be_blocked: false,
+                        as_though_without: Vec::new(),
+                        may_block_creatures_with: Vec::new(),
                         cant_be_blocked_by_more_than_one: false,
                         doesnt_untap: false,
                         extra_land_plays: 0,
@@ -429,8 +482,15 @@ impl ComputedCharacteristics {
                         attack_tax_walkers: 0,
                         block_tax: 0,
                         blocks_each_combat_if_able: false,
+                        must_block: Vec::new(),
                         cant_have: Vec::new(),
                         attacks_each_combat_if_able: false,
+                        goaded_by: Vec::new(),
+                        detained: false,
+                        cant_be_regenerated: false,
+                        cant_transform: false,
+                        is_transformed: crate::multiface::is_transformed_permanent(catalog, state),
+                        static_regenerate: false,
                         all_creature_names: false,
                         modified_by_attachment: false,
                         trace: Vec::new(),
@@ -484,6 +544,8 @@ impl ComputedCharacteristics {
                     cant_attack_players: Vec::new(),
                     cant_block: false,
                     cant_be_blocked: false,
+                    as_though_without: Vec::new(),
+                    may_block_creatures_with: Vec::new(),
                     cant_be_blocked_by_more_than_one: false,
                     doesnt_untap: false,
                     extra_land_plays: 0,
@@ -491,8 +553,15 @@ impl ComputedCharacteristics {
                     attack_tax_walkers: 0,
                     block_tax: 0,
                     blocks_each_combat_if_able: false,
+                    must_block: Vec::new(),
                     cant_have: Vec::new(),
                     attacks_each_combat_if_able: false,
+                    goaded_by: Vec::new(),
+                    detained: false,
+                    cant_be_regenerated: false,
+                    cant_transform: false,
+                    is_transformed: crate::multiface::is_transformed_permanent(catalog, state),
+                    static_regenerate: false,
                     all_creature_names: false,
                     modified_by_attachment: false,
                     trace: Vec::new(),
@@ -520,6 +589,8 @@ impl ComputedCharacteristics {
                 cant_attack_players: Vec::new(),
                 cant_block: false,
                 cant_be_blocked: false,
+                as_though_without: Vec::new(),
+                may_block_creatures_with: Vec::new(),
                 cant_be_blocked_by_more_than_one: false,
                 doesnt_untap: false,
                 extra_land_plays: 0,
@@ -527,8 +598,15 @@ impl ComputedCharacteristics {
                 attack_tax_walkers: 0,
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
+                must_block: Vec::new(),
                 cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
+                goaded_by: Vec::new(),
+                detained: false,
+                cant_be_regenerated: false,
+                cant_transform: false,
+                is_transformed: false,
+                static_regenerate: false,
                 all_creature_names: false,
                 modified_by_attachment: false,
                 trace: Vec::new(),
@@ -559,6 +637,8 @@ impl ComputedCharacteristics {
             cant_attack_players: Vec::new(),
             cant_block: false,
             cant_be_blocked: false,
+            as_though_without: Vec::new(),
+            may_block_creatures_with: Vec::new(),
             cant_be_blocked_by_more_than_one: false,
             doesnt_untap: false,
             extra_land_plays: 0,
@@ -566,8 +646,15 @@ impl ComputedCharacteristics {
             attack_tax_walkers: 0,
             block_tax: 0,
             blocks_each_combat_if_able: false,
+            must_block: Vec::new(),
             cant_have: Vec::new(),
             attacks_each_combat_if_able: false,
+            goaded_by: Vec::new(),
+            detained: false,
+            cant_be_regenerated: false,
+            cant_transform: false,
+            is_transformed: false,
+            static_regenerate: false,
             all_creature_names: false,
             modified_by_attachment: false,
             trace: Vec::new(),

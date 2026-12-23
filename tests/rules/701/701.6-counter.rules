@@ -1,0 +1,25 @@
+rule 701.6b
+title Countering a spell or ability does not refund costs that were paid
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Spark" {R} Instant: ~ deals 3 damage to any target.
+card "Test Nope" {U} Instant: Counter target spell.
+
+test "a countered spell does not refund mana spent to cast it"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Nope x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Nope targeting seat 1 "Test Spark"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 has 0 red mana
+    and Test Mountain is tapped
+    and seat 2 life is 20
+    and seat 1 graveyard has Test Spark x1

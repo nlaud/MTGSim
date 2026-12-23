@@ -1,0 +1,346 @@
+rule 702.16a
+rule 702.16b
+rule 702.16c
+rule 702.16d
+rule 702.16e
+rule 702.16f
+rule 702.16g
+rule 702.16h
+rule 702.16i
+rule 702.16j
+rule 702.16k
+rule 702.16m
+rule 702.16n
+rule 702.16p
+title Protection prevents targeting, enchanting, equipping, damage, and blocking across all variants
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Shielder" {1}{W} Creature - Human 2/2: Protection from black.
+card "Test Dual Shielder" {1}{W} Creature - Human 2/2: Protection from white and from black.
+card "Test Rainbow Shield" {2}{W} Creature - Human 2/2: Protection from each color.
+card "Test Opp Shield" {2}{W} Creature - Human 2/2: Protection from each of your opponents.
+card "Test Everything" {3}{W} Creature - Avatar 2/2: Protection from everything.
+card "Test Twin Shield" {1}{W} Creature - Human 2/2: Protection from black. Protection from black.
+card "Test Red Sweep" {2}{R} Sorcery: ~ deals 1 damage to each creature. ~ deals 1 damage to each player.
+card "Test Goblin Wall" {R} Creature - Goblin Wall 0/3
+card "Test Goblin Bond" {W} Tribal Instant - Goblin: Tap target creature.
+card "Test Goblin Foe" {1}{W} Creature - Human 2/2: Protection from Goblins.
+card "Test Steel Foe" {1}{W} Creature - Human 2/2: Protection from artifacts.
+card "Test Tin Man" {2} Artifact Creature - Golem 1/1
+card "Test Red Curse" {R} Enchantment - Aura: Enchant player.\nAt the beginning of enchanted player's upkeep, that player loses 1 life.
+card "Test All Auras" {W} Enchantment - Aura: Enchant creature.\nEnchanted creature gets +0/+1 and has protection from white. This effect doesn't remove Auras.
+card "Test White Cloak" {W} Enchantment - Aura: Enchant creature.\nEnchanted creature gets +0/+2.
+card "Test Grant Pro White" {G} Instant: Target creature you control gains protection from white until end of turn.
+card "Test You Shield" {2}{W} Enchantment: You have protection from red.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Exile" {W} Instant: Exile target creature.
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Colorless Zap" {1} Instant: ~ deals 3 damage to target creature.
+card "Test Imp" {1}{B} Creature - Imp 2/2
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Black Aura" {B} Enchantment - Aura: Enchant creature.\nEnchanted creature gets -1/-1.
+card "Test Red Aura" {R} Enchantment - Aura: Enchant creature.\nEnchanted creature gets +1/+0.
+card "Test Grant Pro Black" {W} Instant: Target creature you control gains protection from black and gets +0/+1 until end of turn.
+card "Test Black Sword" {B} Artifact - Equipment: Equipped creature gets +1/+0.\nEquip {1}
+card "Test White Ward Aura" {W} Enchantment - Aura: Enchant creature.\nEnchanted creature gets +0/+1 and has protection from white. This effect doesn't remove this Aura.
+card "Test Keep Aura" {W} Enchantment - Aura: Enchant creature.\nEnchanted creature gets +0/+1 and has protection from white. This effect doesn't remove Auras and Equipment you control that are already attached to that creature.
+card "Test White Blade" {W} Artifact - Equipment: Equipped creature gets +1/+1.\nEquip {1}
+card "Test Pro Player" {2}{W} Creature - Human 2/2: Haste.\nAs ~ enters, choose a player.\nProtection from the chosen player.
+
+test "protection prevents targeting even by the controller's own matching spells"
+    given seat 1 battlefield: Test Shielder x1, Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Doom"
+
+test "protection puts an attached matching Aura into its owner's graveyard as a state-based action"
+    given seat 1 battlefield: Test Bear x1, Test Plains x1
+    and seat 1 hand: Test Grant Pro Black x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Black Aura x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Black Aura targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then Test Black Aura is attached to Test Bear
+    when seat 2 passes priority
+    and seat 1 casts Test Grant Pro Black targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Black Aura x1
+
+test "protection unattaches a matching Equipment as a state-based action"
+    given seat 1 battlefield: Test Bear x1, Test Black Sword x1, Test Plains x2
+    and seat 1 hand: Test Grant Pro Black x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Black Sword ability 1 targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Black Sword is attached to Test Bear
+    when seat 1 casts Test Grant Pro Black targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Black Sword x1
+    and Test Black Sword is not attached
+
+test "a player with protection cannot be the target of a matching spell"
+    given seat 1 battlefield: Test You Shield x1, Test Bear x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap
+    then the legal targets for target 1 are seat 1 "Test Bear", seat 2
+
+test "damage without a target from a matching source is prevented for the permanent and the player with protection"
+    given seat 1 battlefield: Test You Shield x1, Test Rainbow Shield x1, Test Bear x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    and seat 2 battlefield: Test Mountain x3
+    and seat 2 hand: Test Red Sweep x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Sweep
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and seat 2 life is 19
+    and Test Rainbow Shield has 0 damage
+    and Test Bear has 1 damage
+
+test "protection from a subtype applies to matching permanents and to matching spells"
+    given seat 1 battlefield: Test Goblin Foe x1
+    and seat 2 battlefield: Test Goblin Wall x1, Test Bear x1, Test Plains x1
+    and seat 2 hand: Test Goblin Bond x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Goblin Bond
+    then the legal targets for target 1 are seat 2 "Test Goblin Wall", seat 2 "Test Bear"
+    when seat 2 cancels the cast
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Goblin Foe against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Goblin Foe with Test Goblin Wall
+    when seat 2 blocks Test Goblin Foe with Test Bear
+
+test "protection from artifacts stops the Equipment and the artifact creatures"
+    given seat 1 battlefield: Test Steel Foe x1, Test Bear x1, Test White Blade x1, Test Plains x1
+    and seat 2 battlefield: Test Tin Man x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test White Blade ability 1
+    then the legal targets for target 1 are seat 1 "Test Bear"
+    when seat 1 cancels the cast
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Steel Foe against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Steel Foe with Test Tin Man
+
+test "a player who gains protection loses the matching Aura attached to them"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test You Shield x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Red Curse x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Curse targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then Test Red Curse is attached to seat 1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test You Shield
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Red Curse x1
+
+test "protection prevents the combat damage of a matching creature it blocks"
+    given seat 1 battlefield: Test Imp x1
+    and seat 2 battlefield: Test Shielder x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Imp against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Imp with Test Shielder
+    and all pass
+    then seat 2 battlefield has Test Shielder x1
+    and seat 1 graveyard has Test Imp x1
+
+test "protection prevents blocking by creatures with the stated quality"
+    given seat 1 battlefield: Test Shielder x1
+    and seat 2 battlefield: Test Imp x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Shielder against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Shielder with Test Imp
+    when seat 2 blocks Test Shielder with Test Bear
+    and all pass
+    then seat 1 graveyard has Test Shielder x1
+
+test "protection from white and from black acts as two separate protection abilities"
+    given seat 1 battlefield: Test Dual Shielder x1
+    and seat 2 battlefield: Test Plains x1, Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Exile x1, Test Doom x1, Test Zap x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Exile"
+    and seat 2 cannot cast "Test Doom"
+    when seat 2 casts Test Zap targeting seat 1 "Test Dual Shielder"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Dual Shielder x1
+
+test "protection from each color blocks colored spells and allows colorless spells"
+    given seat 1 battlefield: Test Rainbow Shield x1
+    and seat 2 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 2 hand: Test Doom x1, Test Colorless Zap x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Doom"
+    when seat 2 casts Test Colorless Zap targeting seat 1 "Test Rainbow Shield"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Rainbow Shield x1
+
+test "protection from each opponent stops opponent spells and blockers"
+    given seat 1 battlefield: Test Opp Shield x1
+    and seat 2 battlefield: Test Mountain x1, Test Bear x1
+    and seat 2 hand: Test Zap x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap
+    then the legal targets for target 1 are seat 1, seat 2, seat 2 "Test Bear"
+    when seat 2 cancels the cast
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Opp Shield against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Opp Shield with Test Bear
+
+test "protection from everything stops targeting, damage, and blocking from all sources"
+    given seat 1 battlefield: Test Everything x1, Test Mountain x1
+    and seat 1 hand: Test Colorless Zap x1
+    and seat 2 battlefield: Test Bear x1, Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colorless Zap
+    then the legal targets for target 1 are seat 2 "Test Bear"
+    when seat 1 cancels the cast
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Everything against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Everything with Test Bear
+
+test "protection from a specific player stops that player's spells and blockers"
+    given seat 1 battlefield: Test Plains x3, Test Mountain x1
+    and seat 1 hand: Test Pro Player x1, Test Zap x1
+    and seat 2 battlefield: Test Mountain x1, Test Bear x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pro Player
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 chooses the option seat 2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap
+    then the legal targets for target 1 are seat 1, seat 2, seat 2 "Test Bear"
+    when seat 2 cancels the cast
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Pro Player against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Pro Player with Test Bear
+
+test "multiple instances of the same protection are redundant"
+    given seat 1 battlefield: Test Twin Shield x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    then seat 2 cannot cast "Test Doom"
+
+test "protection with doesn't remove this Aura keeps its own Aura attached"
+    given seat 1 battlefield: Test Bear x1, Test Plains x1
+    and seat 1 hand: Test White Ward Aura x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test White Ward Aura targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test White Ward Aura is attached to Test Bear
+    and seat 1 battlefield has Test White Ward Aura x1
+
+test "protection that doesn't remove already attached permanents keeps an earlier Equipment attached"
+    given seat 1 battlefield: Test Bear x1, Test White Blade x1, Test Plains x2
+    and seat 1 hand: Test Keep Aura x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test White Blade ability 1 targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test White Blade is attached to Test Bear
+    when seat 1 casts Test Keep Aura targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test White Blade is attached to Test Bear
+    and Test Keep Aura is attached to Test Bear
+
+test "protection that keeps already attached permanents stops a new matching Equipment"
+    given seat 1 battlefield: Test Bear x1, Test Imp x1, Test White Blade x1, Test Plains x2
+    and seat 1 hand: Test Keep Aura x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Keep Aura targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test Keep Aura is attached to Test Bear
+    when seat 1 activates Test White Blade ability 1
+    then the legal targets for target 1 are seat 1 "Test Imp"
+
+test "protection that keeps already attached permanents does not keep the Auras of another player"
+    given seat 1 battlefield: Test Bear x1, Test Plains x1
+    and seat 1 hand: Test Keep Aura x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test White Cloak x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test White Cloak targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then Test White Cloak is attached to Test Bear
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Keep Aura targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test White Cloak x1
+    and Test Keep Aura is attached to Test Bear
+
+test "another protection from the same quality removes the Aura that keeps itself"
+    given seat 1 battlefield: Test Bear x1, Test Plains x1, Test Forest x1
+    and seat 1 hand: Test White Ward Aura x1, Test Grant Pro White x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test White Ward Aura targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test White Ward Aura is attached to Test Bear
+    when seat 1 casts Test Grant Pro White targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test White Ward Aura x1
+
+test "protection that keeps only its own Aura removes another matching Aura"
+    given seat 1 battlefield: Test Bear x1, Test Plains x2
+    and seat 1 hand: Test White Ward Aura x1, Test White Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test White Cloak targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test White Ward Aura targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test White Cloak x1
+    and Test White Ward Aura is attached to Test Bear
+
+test "protection that removes no Auras keeps every Aura but unattaches a matching Equipment"
+    given seat 1 battlefield: Test Bear x1, Test White Blade x1, Test Plains x3
+    and seat 1 hand: Test All Auras x1, Test White Cloak x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test White Blade ability 1 targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test White Cloak targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test All Auras targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then Test White Cloak is attached to Test Bear
+    and Test All Auras is attached to Test Bear
+    and Test White Blade is not attached

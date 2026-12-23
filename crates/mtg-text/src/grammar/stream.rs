@@ -5,6 +5,8 @@ pub struct TokenStream<'a> {
     tokens: &'a [SpannedToken],
     pos: usize,
     source: &'a str,
+    open_sentences: usize,
+    color_choice: Option<usize>,
 }
 
 impl<'a> TokenStream<'a> {
@@ -13,7 +15,38 @@ impl<'a> TokenStream<'a> {
             tokens,
             pos: 0,
             source,
+            open_sentences: 0,
+            color_choice: None,
         }
+    }
+
+    /// Reads "the color of your choice", which only a sentence can say: the sentence then
+    /// asks for the color before its own effects.
+    pub(crate) fn match_color_choice(&mut self) -> bool {
+        let start = self.pos;
+        if self.open_sentences > 0
+            && ["the", "color", "of", "your", "choice"]
+                .iter()
+                .all(|word| self.match_word(word))
+        {
+            self.color_choice = Some(start);
+            return true;
+        }
+        self.pos = start;
+        false
+    }
+
+    pub(crate) fn open_sentence(&mut self) -> usize {
+        self.open_sentences += 1;
+        self.pos
+    }
+
+    /// Whether the sentence that began at `start` still has to ask for a color.
+    pub(crate) fn close_sentence(&mut self, start: usize) -> bool {
+        self.open_sentences -= 1;
+        self.color_choice
+            .take_if(|at| (start..self.pos).contains(at))
+            .is_some()
     }
 
     pub fn pos(&self) -> usize {

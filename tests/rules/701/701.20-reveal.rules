@@ -1,0 +1,57 @@
+rule 701.20a
+rule 701.20b
+rule 701.20c
+rule 701.20d
+rule 701.20e
+title Revealing and looking at cards
+
+card "Test Pebble" {0} Artifact
+card "Test Reed" {0} Artifact
+card "Test Lantern" {0} Sorcery: Target opponent reveals their hand.
+card "Test Scope" {0} Sorcery: Reveal the top two cards of your library.
+card "Test Mix" {0} Sorcery: Shuffle your library.
+card "Test Peek" {0} Sorcery: Look at the top two cards of your library.
+card "Test Mix Watcher" {0} Creature - Spirit 1/1: Whenever you shuffle your library, you gain 1 life.
+
+test "revealing an opponent's hand logs the revealed card without moving it"
+    given seat 1 hand: Test Lantern x1
+    and seat 2 hand: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lantern targeting seat 2
+    and all pass
+    then seat 2 hand has Test Pebble x1
+    and seat 1 log says: Test Pebble
+
+test "revealing the top cards of a library keeps them in the library and can be repeated"
+    given seat 1 hand: Test Scope x2
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scope
+    and all pass
+    then seat 1 library has Test Pebble x1
+    and seat 1 library has Test Reed x1
+    and seat 2 log says: Test Pebble
+    when seat 1 casts Test Scope
+    and all pass
+    then seat 1 library has Test Pebble x1
+
+test "shuffling reorders revealed library cards as new objects"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Scope x1, Test Mix x1
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scope
+    and all pass
+    and seat 1 casts Test Mix
+    and all pass
+    then seat 1 life is 21
+
+test "looking at the top cards of a library keeps them private from opponents"
+    given seat 1 hand: Test Peek x1
+    and seat 1 library: Test Pebble x1, Test Reed x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Peek
+    and all pass
+    then seat 1 library has Test Pebble x1
+    and seat 2 log never says: Test Pebble

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 
@@ -139,9 +140,7 @@ export async function clip(
       `iw*${f(x, view.width)}:ih*${f(y, view.height)},`;
   }
   const dir = featureDir(feature);
-  const framesDir = path.join(dir, `${name}-frames`);
-  fs.rmSync(framesDir, { recursive: true, force: true });
-  fs.mkdirSync(framesDir, { recursive: true });
+  const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-frames-`));
 
   const cdp = await page.context().newCDPSession(page);
   const frames: { file: string; time: number }[] = [];
@@ -195,6 +194,6 @@ export async function clip(
     ],
     { cwd: framesDir },
   );
-  fs.rmSync(framesDir, { recursive: true, force: true });
+  fs.rmSync(framesDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   record(feature, { file, caption, kind: 'clip' });
 }

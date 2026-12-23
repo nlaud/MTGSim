@@ -1,15 +1,18 @@
 use crate::continuous::{ContinuousEffectRecord, EffectFilter};
 use crate::game::Game;
+use crate::keywords::replicate::copies_when_paid;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::Condition;
+use mtg_ir::KeywordId;
 use mtg_ir::ability::Ability;
 use mtg_ir::trigger::{TriggerZones, TriggeredAbility};
 use mtg_ir::zone::ZoneKind;
 
 pub(crate) struct IndexedTriggeredAbility {
     pub face_ability_index: usize,
+    pub paid_for: Option<KeywordId>,
     pub ability: TriggeredAbility,
 }
 
@@ -29,6 +32,10 @@ pub(crate) fn triggered_functions_in_zone(ta: &TriggeredAbility, zone: ZoneKind)
         Some(TriggerZones::Except(excluded)) => !excluded.contains(&zone),
         None => false,
     }
+}
+
+pub(crate) fn functions_on_battlefield(ta: &TriggeredAbility) -> bool {
+    ta.functions_in.is_none() || triggered_functions_in_zone(ta, ZoneKind::Battlefield)
 }
 
 impl Game {
@@ -61,40 +68,53 @@ impl Game {
 
     pub(crate) fn off_battlefield_trigger_sources(&self) -> Vec<OffBattlefieldSource> {
         let mut sources = Vec::new();
-        let add_card =
-            |run: &Group, zone: ZoneId, controller: usize| -> Option<OffBattlefieldSource> {
-                let state = &run.state;
-                let ObjectKind::Card(card_id) = &state.kind else {
-                    return None;
-                };
-                let def = self.catalog.peek(card_id)?;
-                let face_abilities = &def.active_face(state).abilities;
-                if face_abilities.is_empty() {
-                    return None;
-                }
-                let abilities: Vec<IndexedTriggeredAbility> = face_abilities
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(face_ability_index, ab)| match ab {
-                        Ability::Triggered(ta) if triggered_functions_in_zone(ta, zone.kind()) => {
-                            Some(IndexedTriggeredAbility {
-                                face_ability_index,
-                                ability: ta.clone(),
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                (!abilities.is_empty()).then(|| OffBattlefieldSource {
-                    gid: run.id,
-                    zone,
-                    controller,
-                    card_id: Some(card_id.clone()),
-                    state: state.clone(),
-                    qty: run.qty.clone(),
-                    abilities,
-                })
+        let add_card = |run: &Group,
+                        zone: ZoneId,
+                        controller: usize|
+         -> Option<OffBattlefieldSource> {
+            let state = &run.state;
+            let ObjectKind::Card(card_id) = &state.kind else {
+                return None;
             };
+            let def = self.catalog.peek(card_id)?;
+            let gained;
+            let face_abilities = if state.applied_effects.is_empty() {
+                &def.active_face(state).abilities
+            } else {
+                gained = self.compute_characteristics(run).into_abilities();
+                &gained
+            };
+            if face_abilities.is_empty() {
+                return None;
+            }
+            let abilities: Vec<IndexedTriggeredAbility> = face_abilities
+                .iter()
+                .enumerate()
+                .flat_map(|(face_ability_index, ab)| {
+                    crate::keywords::triggered_abilities(ab)
+                        .filter(|ta| triggered_functions_in_zone(ta, zone.kind()))
+                        .map(move |ta| IndexedTriggeredAbility {
+                            face_ability_index,
+                            paid_for: match ab {
+                                Ability::KeywordWith(keyword) if copies_when_paid(keyword.kind) => {
+                                    Some(keyword.kind)
+                                }
+                                _ => None,
+                            },
+                            ability: ta.into_owned(),
+                        })
+                })
+                .collect();
+            (!abilities.is_empty()).then(|| OffBattlefieldSource {
+                gid: run.id,
+                zone,
+                controller,
+                card_id: Some(card_id.clone()),
+                state: state.clone(),
+                qty: run.qty.clone(),
+                abilities,
+            })
+        };
         for run in self.stack.iter_top_to_bottom() {
             sources.extend(add_card(run, ZoneId::Stack, run.state.controller.0));
         }
@@ -129,6 +149,7 @@ impl Game {
                         .filter_map(|(face_ability_index, ab)| match ab {
                             Ability::Triggered(ta) => Some(IndexedTriggeredAbility {
                                 face_ability_index,
+                                paid_for: None,
                                 ability: ta.clone(),
                             }),
                             _ => None,

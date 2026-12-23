@@ -1,0 +1,23 @@
+rule 702.36b
+rule 702.36c
+title Fear is blocked only by artifact creatures and black creatures
+
+card "Test Dread" {1}{R} Creature - Horror 2/2: Fear
+card "Test Double Dread" {1}{R} Creature - Horror 2/2: Fear\nFear
+card "Test Golem" {2} Artifact Creature - Golem 2/2
+card "Test Zombie" {1}{B} Creature - Zombie 2/2
+card "Test Goblin" {1}{R} Creature - Goblin 2/2
+card "Test Ink" {W} Enchantment: Creatures you control are black.
+
+test "a creature that is neither black nor an artifact cannot block"
+    given seat 1 battlefield: Test Double Dread x1
+    and seat 2 battlefield: Test Goblin x1, Test Golem x1, Test Zombie x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Double Dread against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 cannot block with Test Goblin
+    and seat 2 is refused blocking Test Double Dread with Test Goblin
+    when seat 2 blocks Test Double Dread with Test Golem and Test Double Dread with Test Zombie
+    and all pass
+    then seat 1 graveyard has Test Double Dread x1

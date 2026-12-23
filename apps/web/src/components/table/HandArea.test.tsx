@@ -192,6 +192,30 @@ describe('HandArea', () => {
     expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5]);
   });
 
+  it('beholds a matching card with a click, and lights only the matching cards', () => {
+    const props = renderHand({
+      hand: [forestGroup(5, '1'), forestGroup(6, '1')],
+      order: ['5:0', '6:0'],
+      decisionRequest: {
+        kind: 'chooseBehold',
+        seat: 0,
+        quality: 'Forest',
+        options: [6],
+        orPay: null,
+        cancellable: true,
+        sourceName: '',
+        text: '',
+      },
+      onBehold: vi.fn(),
+    });
+    const other = screen.getByLabelText(/card 1 of 2/);
+    const match = screen.getByLabelText(/card 2 of 2/);
+    expect(other).not.toHaveClass('target-legal');
+    expect(match).toHaveClass('target-legal');
+    fireEvent.click(match);
+    expect(props.onBehold).toHaveBeenCalledWith(6);
+  });
+
   it('picks cards from a hand too big to show card by card', () => {
     let pick: HandPick | null = null;
     const props = renderHand({
@@ -333,6 +357,46 @@ describe('HandArea', () => {
 
     fireEvent.keyDown(card, { key: ' ' });
     expect(onCastSpell).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows an activatable ability badge on a hand card and opens its actions dialog', () => {
+    const onActivateAbility = vi.fn();
+    const props = renderHand({
+      hand: [forestGroup(301, '1')],
+      order: ['301:0'],
+      onActivateAbility,
+      abilityTexts: [
+        {
+          groupId: 301,
+          abilityIndex: 0,
+          text: '{2}, Discard this card: Draw a card.',
+        },
+      ],
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [
+          {
+            kind: 'activateAbility',
+            groupId: 301,
+            abilityIndex: 0,
+            qty: '1',
+            isManaAbility: false,
+          },
+        ],
+        blocked: [],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest.*activate ability/ });
+    expect(card).toHaveClass('activatable');
+    expect(card).toHaveTextContent('Ability');
+    fireEvent.click(card);
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(screen.getByText(/Draw a card/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Draw a card/ }));
+    expect(props.onCardsLeaving).toHaveBeenCalledWith(['301:0']);
+    expect(onActivateAbility).toHaveBeenCalledWith(301, 0);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('takes the zoom away when the card under the pointer leaves the hand', () => {

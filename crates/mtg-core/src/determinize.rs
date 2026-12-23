@@ -20,7 +20,8 @@ impl Game {
                 }
             };
 
-            for g in &det.battlefield.groups {
+            let phased_out = det.phased_out.iter().map(|p| &p.group);
+            for g in det.battlefield.groups.iter().chain(phased_out) {
                 if g.state.owner == PlayerId(p_idx) {
                     if let ObjectKind::Card(cid) = &g.state.kind {
                         let count = g.qty.to_usize().unwrap_or(1);

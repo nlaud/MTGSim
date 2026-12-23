@@ -9,6 +9,7 @@ use crate::grammar::effect::subject::try_parse_subject;
 use crate::grammar::effect::token::parse_create_token;
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
+use crate::grammar::trigger::match_words;
 use crate::tokenize::Token;
 
 fn parse_card_kind(stream: &mut TokenStream) -> Option<mtg_ir::Filter> {
@@ -90,6 +91,9 @@ fn parse_verb_clause_with_may(
     inherited: Option<SubjectAst>,
     allow_may: bool,
 ) -> Result<VerbAst, ParseError> {
+    if let Some(verb) = crate::grammar::cards_have::parse_verb(stream) {
+        return Ok(verb);
+    }
     let cp = stream.checkpoint();
 
     if stream.match_word("restart") && stream.match_word("the") && stream.match_word("game") {
@@ -218,6 +222,21 @@ fn parse_verb_clause_with_may(
     }
     stream.restore(cp);
 
+    if let Some(verb) = crate::grammar::effect::scale_fight::parse_fight_clause(stream)? {
+        return Ok(verb);
+    }
+
+    if crate::grammar::effect::suspended::parse_gains_suspend(stream) {
+        return Ok(VerbAst::GainSuspend);
+    }
+    if let Some(verb) = crate::grammar::effect::keyword_actions::parse_explore_clause(stream) {
+        return Ok(verb);
+    }
+
+    if let Some(verb) = crate::grammar::effect::modern_actions::parse_modern_subject_verb(stream) {
+        return Ok(verb);
+    }
+
     let (mut subject, has_explicit_subject) = try_parse_subject(stream);
     if !has_explicit_subject && let Some(inherited) = inherited {
         subject = inherited;
@@ -333,6 +352,18 @@ fn parse_verb_clause_with_may(
     let cp_next = stream.checkpoint();
     if stream.match_word("the")
         && stream.match_word("next")
+        && let Ok(spells) = parse_noun_phrase(stream)
+        && spells.head == HeadNounAst::Spell
+        && stream.match_word("this")
+        && stream.match_word("turn")
+        && (stream.match_word("has") || stream.match_word("have"))
+        && let Some(gains) = crate::grammar::keyword_ability::spell_gains(stream)
+    {
+        return Ok(VerbAst::NextSpellGains { spells, gains });
+    }
+    stream.restore(cp_next);
+    if stream.match_word("the")
+        && stream.match_word("next")
         && stream.match_word("spell")
         && stream.match_word("you")
         && stream.match_word("cast")
@@ -355,6 +386,29 @@ fn parse_verb_clause_with_may(
     if let Some(verb) = crate::grammar::effect::game_state::parse_game_state_verb(stream, &subject)?
     {
         return Ok(verb);
+    }
+    if let Some(verb) = crate::grammar::effect::scale_fight::parse_scale_verb(stream, &subject)? {
+        return Ok(verb);
+    }
+    if let Some(verb) = crate::grammar::effect::keyword_actions::parse_keyword_action_verb(stream)?
+    {
+        return Ok(verb);
+    }
+
+    if let Some(verb) =
+        crate::grammar::effect::modern_actions::parse_modern_action_verb(stream, &subject)?
+    {
+        return Ok(verb);
+    }
+
+    if let Some(verb) =
+        crate::grammar::effect::behold_exchange::parse_exchange_verb(stream, &subject)?
+    {
+        return Ok(verb);
+    }
+    if stream.match_word("regenerate") {
+        let target = parse_noun_phrase(stream)?;
+        return Ok(VerbAst::Regenerate { target });
     }
     if stream.match_word("destroy") {
         let target = parse_noun_phrase(stream)?;
@@ -446,22 +500,17 @@ fn parse_verb_clause_with_may(
         if crate::grammar::effect::exile_link::match_face_down(stream) {
             return Ok(VerbAst::ExileFaceDown { target });
         }
-        let cp_until = stream.checkpoint();
-        let until = if stream.match_word("until")
-            && stream.match_exact_token(&crate::tokenize::Token::SelfRef)
-            && stream.match_word("leaves")
-            && stream.match_word("the")
-            && stream.match_word("battlefield")
-        {
-            Some(mtg_ir::effect::ExileUntil::SourceLeaves)
-        } else {
-            stream.restore(cp_until);
-            None
-        };
+        let until = match_until_source_leaves(stream);
         return Ok(VerbAst::Exile { target, until });
     }
 
     if let Some(verb) = crate::grammar::effect::combat_entry::parse_reselect(stream)? {
+        return Ok(verb);
+    }
+
+    if let Some(verb) =
+        crate::grammar::effect::library::parse_library_verb(stream, &subject, allow_may)
+    {
         return Ok(verb);
     }
 
@@ -612,7 +661,27 @@ fn parse_verb_clause_with_may(
         stream.restore(cp_prepared);
     }
 
-    if stream.match_word("transform") {
+    if matches!(subject, SubjectAst::SelfToken)
+        && matches!(stream.peek_word(), Some("gets" | "gains"))
+    {
+        let start = stream.checkpoint();
+        if let Ok(pump) = parse_pump_and_keywords(stream, NounPhraseAst::self_ref(), start) {
+            return Ok(pump);
+        }
+        stream.restore(start);
+    }
+
+    if matches!(subject, SubjectAst::SelfToken)
+        && let Some((modifications, duration)) = parse_turn_restriction(stream)
+    {
+        return Ok(VerbAst::Restrict {
+            target: NounPhraseAst::self_ref(),
+            modifications,
+            duration,
+        });
+    }
+
+    if stream.match_word("transform") || stream.match_word("convert") {
         let target = if !stream.has_more() || stream.peek_token() == Some(&Token::Period) {
             NounPhraseAst::self_ref()
         } else {
@@ -655,15 +724,21 @@ fn parse_verb_clause_with_may(
         if !cloak && stream.match_word("dread") {
             return Ok(VerbAst::Manifest {
                 kind: mtg_ir::effect::ManifestKind::ManifestDread,
+                count: ValueAst::Fixed(1),
             });
         }
-        let top = stream.match_word("the")
-            && stream.match_word("top")
-            && stream.match_word("card")
-            && stream.match_word("of")
-            && stream.match_word("your")
-            && stream.match_word("library");
-        if !top {
+        if !match_words(stream, &["the", "top"]) {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        let count = match stream.peek_token().cloned() {
+            Some(Token::Number(count)) => {
+                stream.next();
+                count
+            }
+            _ => 1,
+        };
+        let noun = if count == 1 { "card" } else { "cards" };
+        if !match_words(stream, &[noun, "of", "your", "library"]) {
             return Err(ParseError::Unparsed(stream.remaining_span()));
         }
         return Ok(VerbAst::Manifest {
@@ -672,6 +747,7 @@ fn parse_verb_clause_with_may(
             } else {
                 mtg_ir::effect::ManifestKind::Manifest
             },
+            count: ValueAst::Fixed(count),
         });
     }
 
@@ -1013,6 +1089,11 @@ fn parse_verb_clause_with_may(
             return Ok(VerbAst::DrawRevealDiscardUnlessLand { player: subject });
         }
         stream.restore(cp_reveal);
+        if let Some(verb) =
+            crate::grammar::effect::library::parse_draw_reveal_may_cast(stream, &subject, &count)
+        {
+            return Ok(verb);
+        }
         return Ok(VerbAst::Draw {
             player: subject,
             count,
@@ -1132,6 +1213,30 @@ fn parse_verb_clause_with_may(
     }
     stream.restore(cp_put_top);
 
+    if stream.match_word("investigate") || stream.match_word("investigates") {
+        let count = if stream.match_word("twice") {
+            ValueAst::Fixed(2)
+        } else {
+            let cp_times = stream.checkpoint();
+            if let Ok(v) = parse_value(stream)
+                && stream.match_word("times")
+            {
+                v
+            } else {
+                stream.restore(cp_times);
+                ValueAst::Fixed(1)
+            }
+        };
+        if let Some(verb) = crate::grammar::effect::token::predefined_token_verb(
+            "clue",
+            count,
+            subject.clone(),
+            None,
+        )? {
+            return Ok(verb);
+        }
+    }
+
     if stream.match_word("mill") || stream.match_word("mills") {
         let count = parse_value(stream)?;
         if !(stream.match_word("cards") || stream.match_word("card")) {
@@ -1234,6 +1339,65 @@ fn parse_verb_clause_with_may(
         let _ = stream.match_word("life");
         let amount = parse_value(stream)?;
         let _ = stream.match_word("life");
+        let cp_unless = stream.checkpoint();
+        if matches!(subject, SubjectAst::EachPlayer)
+            && stream.match_word("unless")
+            && stream.match_word("they")
+        {
+            if stream.match_word("discard") && stream.match_word("a") && stream.match_word("card") {
+                return Ok(VerbAst::EachPlayerLosesLifeUnless {
+                    life: amount,
+                    discard: true,
+                    sacrifice_filter: None,
+                });
+            }
+            if stream.match_word("sacrifice") {
+                let _ = stream.match_word("a") || stream.match_word("an");
+                let mut types = Vec::new();
+                loop {
+                    if stream.match_word("creature") {
+                        types.push(mtg_ir::Filter::HasType(mtg_ir::CardType::Creature));
+                    } else if stream.match_word("artifact") {
+                        types.push(mtg_ir::Filter::HasType(mtg_ir::CardType::Artifact));
+                    } else if stream.match_word("land") {
+                        types.push(mtg_ir::Filter::HasType(mtg_ir::CardType::Land));
+                    } else if stream.match_word("enchantment") {
+                        types.push(mtg_ir::Filter::HasType(mtg_ir::CardType::Enchantment));
+                    } else {
+                        break;
+                    }
+                    let _ = stream.match_exact_token(&Token::Comma);
+                    if stream.match_word("or") {
+                        continue;
+                    }
+                    if stream.peek_word().is_some_and(|w| {
+                        matches!(
+                            w.to_ascii_lowercase().as_str(),
+                            "creature" | "artifact" | "land" | "enchantment"
+                        )
+                    }) {
+                        continue;
+                    }
+                    break;
+                }
+                let _ = stream.match_word("of")
+                    && stream.match_word("their")
+                    && stream.match_word("choice");
+                if !types.is_empty() {
+                    let filter = if types.len() == 1 {
+                        types.into_iter().next().unwrap()
+                    } else {
+                        mtg_ir::Filter::Or(types)
+                    };
+                    return Ok(VerbAst::EachPlayerLosesLifeUnless {
+                        life: amount,
+                        discard: false,
+                        sacrifice_filter: Some(filter),
+                    });
+                }
+            }
+            stream.restore(cp_unless);
+        }
         return Ok(VerbAst::LoseLife {
             player: subject,
             amount,
@@ -1402,6 +1566,12 @@ fn parse_verb_clause_with_may(
 
     if stream.match_word("sacrifice") || stream.match_word("sacrifices") {
         let target = parse_noun_phrase(stream)?;
+        if subject != SubjectAst::You {
+            let cp_choice = stream.checkpoint();
+            if !crate::grammar::trigger::match_words(stream, &["of", "their", "choice"]) {
+                stream.restore(cp_choice);
+            }
+        }
         return Ok(VerbAst::Sacrifice {
             player: subject,
             target,
@@ -1480,6 +1650,7 @@ fn parse_verb_clause_with_may(
                             DeterminerAst::Target
                                 | DeterminerAst::AnotherTarget
                                 | DeterminerAst::UpToTarget(_)
+                                | DeterminerAst::UpToOtherTarget(_)
                                 | DeterminerAst::NTarget(_)
                         )
                     ) || tgt.head == HeadNounAst::AnyTarget
@@ -1586,15 +1757,7 @@ fn parse_verb_clause_with_may(
             }
             let cp_lose = stream.checkpoint();
             if stream.match_word("loses") || stream.match_word("lose") {
-                let cp_what = stream.checkpoint();
-                let lost = if stream.match_word("all") && stream.match_word("abilities") {
-                    Some(ContinuousModificationAst::LoseAllAbilities)
-                } else {
-                    stream.restore(cp_what);
-                    crate::grammar::effect::pump::try_parse_next_keyword(stream)
-                        .map(ContinuousModificationAst::RemoveKeyword)
-                };
-                if let Some(modification) = lost
+                if let Some(modification) = lost_abilities(stream)
                     && stream.match_word("until")
                     && stream.match_word("end")
                     && stream.match_word("of")
@@ -1698,9 +1861,48 @@ pub(crate) fn parse_turn_restriction(
     stream: &mut TokenStream,
 ) -> Option<(Vec<ContinuousModificationAst>, DurationAst)> {
     let cp = stream.checkpoint();
+    if let Some(as_though) = crate::grammar::as_though::parse_as_though(stream) {
+        let until_end_of_turn = as_though.this_turn
+            || (stream.match_word("until")
+                && stream.match_word("end")
+                && stream.match_word("of")
+                && stream.match_word("turn"));
+        if until_end_of_turn {
+            return Some((as_though.modifications, DurationAst::UntilEndOfTurn));
+        }
+        stream.restore(cp);
+    }
+    if (stream.match_word("blocks") || stream.match_word("block"))
+        && stream.match_exact_token(&Token::SelfRef)
+        && stream.match_word("this")
+    {
+        let duration = if stream.match_word("turn") {
+            Some(DurationAst::UntilEndOfTurn)
+        } else {
+            stream
+                .match_word("combat")
+                .then_some(DurationAst::UntilEndOfCombat)
+        };
+        if let Some(duration) = duration
+            && stream.match_word("if")
+            && stream.match_word("able")
+        {
+            return Some((
+                vec![ContinuousModificationAst::BlocksSourceIfAble],
+                duration,
+            ));
+        }
+    }
+    stream.restore(cp);
     if stream.match_word("can't") || stream.match_word("cannot") {
-        let modification = if stream.match_word("be") && stream.match_word("blocked") {
-            Some(ContinuousModificationAst::CantBeBlocked)
+        let modification = if stream.match_word("be") {
+            if stream.match_word("blocked") {
+                Some(ContinuousModificationAst::CantBeBlocked)
+            } else if stream.match_word("regenerated") {
+                Some(ContinuousModificationAst::CantBeRegenerated)
+            } else {
+                None
+            }
         } else if stream.match_word("block") {
             Some(ContinuousModificationAst::CantBlock)
         } else if stream.match_word("attack") {
@@ -1994,4 +2196,54 @@ fn parse_color_change(stream: &mut TokenStream) -> Option<Vec<ContinuousModifica
         );
     }
     Some(vec![ContinuousModificationAst::SetColors(colors)])
+}
+
+pub(super) fn match_until_source_leaves(
+    stream: &mut TokenStream,
+) -> Option<mtg_ir::effect::ExileUntil> {
+    let cp = stream.checkpoint();
+    if stream.match_word("until")
+        && stream.match_exact_token(&crate::tokenize::Token::SelfRef)
+        && match_words(stream, &["leaves", "the", "battlefield"])
+    {
+        return Some(mtg_ir::effect::ExileUntil::SourceLeaves);
+    }
+    stream.restore(cp);
+    None
+}
+
+fn all_bands_with_other(stream: &mut TokenStream) -> bool {
+    let start = stream.checkpoint();
+    if stream.match_word("all")
+        && stream.take_quoted().is_some_and(|name| {
+            name.eq_ignore_ascii_case(mtg_ir::keyword::KeywordId::BandsWithOther.name())
+        })
+        && stream.match_word("abilities")
+    {
+        return true;
+    }
+    stream.restore(start);
+    false
+}
+
+fn lost_abilities(stream: &mut TokenStream) -> Option<ContinuousModificationAst> {
+    let start = stream.checkpoint();
+    if stream.match_word("all") && stream.match_word("abilities") {
+        return Some(ContinuousModificationAst::LoseAllAbilities);
+    }
+    stream.restore(start);
+    if all_bands_with_other(stream) {
+        return Some(ContinuousModificationAst::RemoveKeyword(
+            mtg_ir::keyword::KeywordId::BandsWithOther,
+        ));
+    }
+    let keyword = crate::grammar::effect::pump::try_parse_next_keyword(stream)?;
+    let after = stream.checkpoint();
+    if keyword != mtg_ir::keyword::KeywordId::Banding
+        || !stream.match_word("and")
+        || !all_bands_with_other(stream)
+    {
+        stream.restore(after);
+    }
+    Some(ContinuousModificationAst::RemoveKeyword(keyword))
 }

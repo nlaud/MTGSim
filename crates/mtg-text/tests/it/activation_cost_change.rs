@@ -33,6 +33,7 @@ fn a_reduction_with_a_floor_of_one_mana() {
             increase: false,
             floor_one: true,
             except_mana: false,
+            keyword: None,
         }]
     );
 }
@@ -54,6 +55,7 @@ fn an_increase_that_leaves_mana_abilities_alone() {
             increase: true,
             floor_one: false,
             except_mana: true,
+            keyword: None,
         }]
     );
 }

@@ -239,6 +239,7 @@ impl Game {
             .battlefield
             .groups
             .iter()
+            .chain(self.phased_out.iter().map(|p| &p.group))
             .chain(self.command.groups.iter())
             .chain(self.exile.groups.iter())
             .chain(self.stack.iter_top_to_bottom())
@@ -808,6 +809,14 @@ impl Game {
             .chain(off_battlefield)
             .max()
             .map_or(Qty::ZERO, Qty::from)
+    }
+
+    pub(crate) fn stat_off_battlefield(
+        &self,
+        group: &crate::object::Group,
+        prop: mtg_ir::obj_ref::ObjProperty,
+    ) -> Option<i32> {
+        i32::try_from(self.commander_property_off_battlefield(group, prop)).ok()
     }
 
     fn commander_property_off_battlefield(

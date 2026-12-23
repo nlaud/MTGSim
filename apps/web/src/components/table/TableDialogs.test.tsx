@@ -223,6 +223,7 @@ describe('DamageAssignDialog', () => {
     trample: true,
     deathtouch: false,
     defenderSeat: 1,
+    blocking: false,
     blockers: [
       { blocker: 2, copies: '2', lethal: 1 },
       { blocker: 3, copies: '1', lethal: 3 },
@@ -248,6 +249,24 @@ describe('DamageAssignDialog', () => {
     );
     return onConfirm;
   };
+
+  it('says what a blocking creature divides its damage among', () => {
+    render(
+      <DamageAssignDialog
+        choices={[{ ...choice, trample: false, blocking: true }]}
+        nameOf={(id) => names[id] ?? ''}
+        playerName={() => 'Seat 2'}
+        onConfirm={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("Divide each blocker's damage among the creatures it blocks."),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText('How many Sapling'), { target: { value: '1' } });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The groups of each attacker must add up to the creatures each Rhino blocks.',
+    );
+  });
 
   it('starts from the suggestion and keeps the rules of trample', () => {
     const onConfirm = renderDialog();

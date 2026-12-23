@@ -47,6 +47,7 @@ pub enum NamedChoiceKind {
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum AsEntersChoice {
     Color,
+    Player,
     Opponent,
     CardType,
     CreatureType,
@@ -259,6 +260,14 @@ pub enum ReplacementKind {
         counter: CounterKind,
         count: Value,
     },
+    Amplify {
+        count: Value,
+    },
+    Devour {
+        filter: Filter,
+        count: Value,
+    },
+    Sunburst,
     /// "As ~ is turned face up, put N counters on it": applied while it is turned face up,
     /// not afterward (rule 708.11).
     AsTurnedFaceUp {
@@ -270,6 +279,9 @@ pub enum ReplacementKind {
         filter: Option<Filter>,
         #[serde(default)]
         optional: bool,
+    },
+    AsTransformsGetEmblem {
+        abilities: Vec<crate::ability::Ability>,
     },
     AsEntersChoose {
         choice: AsEntersChoice,
@@ -313,6 +325,12 @@ pub enum ReplacementKind {
         from: PlayerFilter,
     },
     TokenCreation {
+        player: PlayerFilter,
+        multiplier: u32,
+        #[serde(default)]
+        card_type: Option<crate::CardType>,
+    },
+    Mill {
         player: PlayerFilter,
         multiplier: u32,
     },
@@ -361,6 +379,10 @@ pub enum ReplacementKind {
         player: PlayerFilter,
         filter: Option<Filter>,
         multiplier: u32,
+    },
+    SearchLibraryTop {
+        player: PlayerFilter,
+        count: u32,
     },
 }
 

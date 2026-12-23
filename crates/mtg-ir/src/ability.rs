@@ -39,14 +39,17 @@ pub struct CombatTiming {
 }
 
 /// Restrictions on when an activated ability can be activated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ActivationRestriction {
     /// "Activate only as a sorcery."
     SorcerySpeed,
+    YourUpkeep,
     /// "Activate only once each turn."
     OncePerTurn,
+    AttackedThisTurn,
+    OnlyIf(Box<crate::trigger::Condition>),
     /// "Activate only during combat before blockers are declared" and the like (rule 506.8g).
     CombatTiming(CombatTiming),
     /// "Activate only as an instant": the timing of an instant spell (rule 602.5e), which is any
@@ -94,14 +97,17 @@ pub enum Ability {
         is_mana_ability: bool,
         #[serde(default)]
         restrictions: Vec<ActivationRestriction>,
+        /// The keyword that this ability is written as ("Equip {2}"), for effects that refer to
+        /// abilities or costs of that keyword (rule 702.1a).
+        #[serde(default)]
+        keyword: Option<KeywordId>,
     },
     /// Triggered ability that triggers on an event or phase (rule 113.3c, 603).
     Triggered(TriggeredAbility),
     /// Keyword ability (rule 113.3c).
     Keyword(KeywordId),
-    /// Ward (rule 702.21): whenever this becomes the target of a spell or ability an opponent
-    /// controls, counter it unless that player pays the cost.
-    Ward(Vec<Cost>),
+    /// Keyword ability with a quality, a number or a cost, such as "ward {2}" (rule 702).
+    KeywordWith(crate::keyword::KeywordAbility),
     /// Static ability that generates continuous effects (rule 113.3d, 604).
     Static(StaticAbility),
     /// "Cast this spell only after your upkeep step" and its opponent's-turn form (rule 503.2).

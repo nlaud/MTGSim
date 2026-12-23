@@ -6,6 +6,7 @@
   --t-muted: #8b96a3;
   --t-accent: #5aa8e3;
   --t-danger: #e56b5d;
+  --t-warn: #e0a53a;
   --t-playable: #10b981;
   --t-playable-glow: rgb(16 185 129 / 0.5);
 
@@ -14,5 +15,6 @@
   --layer-moving-card: 60;
   --layer-seat-menu: 62;
   --layer-modal: 65;
+  --layer-revealed-cards: 66;
   --layer-game-over: 70;
 }

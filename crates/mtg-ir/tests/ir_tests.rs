@@ -127,6 +127,7 @@ fn test_beast_within_shape_ir() {
             target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
                 vec![],
             )))),
+            cant_be_regenerated: false,
         },
         Effect::CreateToken {
             count: Value::Fixed(Qty::ONE),
@@ -153,6 +154,7 @@ fn test_bane_of_progress_shape_ir() {
                 Filter::HasType(CardType::Artifact),
                 Filter::HasType(CardType::Enchantment),
             ])),
+            cant_be_regenerated: false,
         },
         Effect::PutCounters {
             target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::Permanent(
@@ -204,6 +206,7 @@ fn test_mana_production_and_cost_ir() {
         }],
         is_mana_ability: true,
         restrictions: vec![],
+        keyword: None,
     };
 
     let face = CardFace {

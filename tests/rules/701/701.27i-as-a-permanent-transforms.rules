@@ -1,0 +1,31 @@
+rule 701.27i
+title An "as this transforms" ability applies while the permanent transforms and does not use the stack
+
+card "Test Squire" {0} Creature - Human 2/2: {0}: Transform ~.
+card "Test Ascendant" Creature - Angel 4/4: {0}: Transform ~.\nAs this creature transforms into Test Ascendant, you get an emblem with "Creatures you control get +2/+2."
+card "Test Watcher" {0} Enchantment: Whenever a permanent you control transforms, you gain 1 life.
+multiface transform "Test Squire // Test Ascendant" = "Test Squire" + "Test Ascendant"
+
+test "the emblem is there before a triggered ability of the same transform resolves"
+    given seat 1 battlefield: Test Squire // Test Ascendant x1, Test Watcher x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Squire ability 0
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Ascendant is 6/6
+    and seat 1 life is 20
+    when all pass
+    then seat 1 life is 21
+
+test "transforming to the front face applies nothing, and each transform to the back gives one more emblem"
+    given seat 1 battlefield: Test Squire // Test Ascendant x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Squire ability 0
+    and all pass
+    and seat 1 activates Test Ascendant ability 0
+    and all pass
+    then Test Squire is 4/4
+    when seat 1 activates Test Squire ability 0
+    and all pass
+    then Test Ascendant is 8/8

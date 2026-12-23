@@ -68,6 +68,7 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
                     }],
                     is_mana_ability: false,
                     restrictions: vec![],
+                    keyword: None,
                 },
                 Ability::Static(StaticAbility {
                     filter: Filter::AttachedToSelf,
@@ -100,6 +101,7 @@ fn make_m7_test_game() -> (Game, Arc<SimpleCatalog>) {
                 }],
                 is_mana_ability: false,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },

@@ -74,6 +74,12 @@ pub struct SnapshotTypes {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(skip)]
     pub attachments: Vec<GroupId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub keywords: Vec<mtg_ir::keyword::KeywordId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub triggers: Vec<(usize, crate::continuous::ComputedAbility)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -569,6 +575,18 @@ impl OrderedZone {
         self.runs.insert(at, group);
     }
 
+    pub fn split_first_and_modify(
+        &mut self,
+        id: GroupId,
+        new_id: GroupId,
+        mutate: impl FnOnce(&mut ObjectState),
+    ) {
+        let Some(at) = self.iter_top_to_bottom().position(|run| run.id == id) else {
+            return;
+        };
+        self.split_and_modify_at(at, new_id, mutate);
+    }
+
     pub fn split_and_modify_first(
         &mut self,
         pred: impl Fn(&ObjectState) -> bool,
@@ -578,6 +596,15 @@ impl OrderedZone {
         let Some(at) = self.iter_top_to_bottom().position(|run| pred(&run.state)) else {
             return;
         };
+        self.split_and_modify_at(at, new_id, mutate);
+    }
+
+    fn split_and_modify_at(
+        &mut self,
+        at: usize,
+        new_id: GroupId,
+        mutate: impl FnOnce(&mut ObjectState),
+    ) {
         if self.runs[at].qty > Qty::ONE {
             self.runs[at].qty -= &Qty::ONE;
             let one = self.runs[at].split(new_id, Qty::ONE, self.runs[at].state.clone());

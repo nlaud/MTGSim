@@ -57,7 +57,7 @@ impl Game {
                     is_land: false,
                     is_fused: false,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: false,
                     is_face_down: false,
                     is_mutate: false,
@@ -65,6 +65,7 @@ impl Game {
                     is_timestamp_order: false,
                     is_sticker_keeper: true,
                     cost_now: None,
+                    unaffordable: false,
                 });
             }
         }

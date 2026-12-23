@@ -1,0 +1,126 @@
+rule 702.56a
+rule 702.56b
+title Replicate copies the spell for each time its cost was paid
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Spark" {1} Instant: ~ deals 1 damage to any target.\nReplicate {1}
+card "Test Twin Spark" {0} Instant: You gain 1 life.\nReplicate {1}\nReplicate {2}
+card "Test Surge" {0} Sorcery: You gain 1 life.\nReplicate - Pay {E}{E}
+card "Test Chorus" {0} Sorcery: You gain 1 life.\nReplicate - Tap an untapped Goblin you control.
+card "Test Goblin" {0} Creature - Goblin 1/1
+card "Test Hymn" {1} Sorcery: You gain 1 life.\nReplicate - Tap an untapped Goblin you control.
+card "Test Miner" {0} Creature - Goblin 1/1: {T}: Add {R}.
+card "Test Echo Hall" {0} Enchantment: Each sorcery spell you cast has replicate. Its replicate cost is equal to its mana cost.
+card "Test Lesson" {1} Sorcery: You gain 1 life.
+card "Test Pebble" {1} Instant: You gain 1 life.
+
+test "each payment makes a copy, and copies can get new targets"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Spark (Paying 2)" targeting seat 2
+    then the stack has Test Spark
+    when all pass
+    and seat 1 targets seat 1
+    and seat 1 targets seat 2
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 19
+    and seat 2 life is 18
+
+test "a spell that was not replicated does not trigger"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Spark (Paying 0)" targeting seat 2
+    and all pass
+    then the stack is empty
+    and seat 2 life is 19
+
+test "each instance is paid and triggers on its own"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Twin Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Twin Spark (Paying 2, 1)"
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 24
+
+test "only the instance that was paid triggers"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Twin Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Twin Spark (Paying 0, 1)"
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 22
+
+test "a replicate cost can take energy, once for each payment"
+    given seat 1 hand: Test Surge x1
+    and seat 1 energy counters: 5
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting "Test Surge (Paying 3)"
+    when seat 1 casts "Test Surge (Paying 2)"
+    then seat 1 has 1 energy counters
+    when all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "a replicate cost can tap permanents"
+    given seat 1 battlefield: Test Goblin x3
+    and seat 1 hand: Test Chorus x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting "Test Chorus (Paying 4)"
+    when seat 1 casts "Test Chorus (Paying 2)"
+    then seat 1 battlefield has Test Goblin tapped x2
+    when all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "a creature cannot make mana and be tapped for the cost"
+    given seat 1 battlefield: Test Miner x2
+    and seat 1 hand: Test Hymn x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting "Test Hymn (Paying 2)"
+    when seat 1 casts "Test Hymn (Paying 1)"
+    then seat 1 battlefield has Test Miner tapped x2
+
+test "a permanent can give replicate, and the cost is the mana cost of the spell"
+    given seat 1 battlefield: Test Wastes x3, Test Echo Hall x1
+    and seat 1 hand: Test Lesson x1, Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Paying 1)"
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 22
+    when seat 1 casts Test Pebble
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23
+
+test "two permanents that give replicate make two instances"
+    given seat 1 battlefield: Test Wastes x3, Test Echo Hall x2
+    and seat 1 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Lesson (Paying 1, 1)"
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23

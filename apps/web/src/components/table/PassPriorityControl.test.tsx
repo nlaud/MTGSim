@@ -246,7 +246,7 @@ describe('PassPriorityControl', () => {
         priorityPlayerName={null}
         canPass={false}
         onPass={vi.fn()}
-        confirmPick={{ ready: false, confirm }}
+        confirmPick={{ ready: false, label: 'Confirm', confirm }}
       />,
     );
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
@@ -255,7 +255,7 @@ describe('PassPriorityControl', () => {
         priorityPlayerName={null}
         canPass={false}
         onPass={vi.fn()}
-        confirmPick={{ ready: true, confirm }}
+        confirmPick={{ ready: true, label: 'Confirm', confirm }}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));

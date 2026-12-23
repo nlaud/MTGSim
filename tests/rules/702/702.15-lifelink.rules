@@ -1,0 +1,49 @@
+rule 702.15c
+rule 702.15d
+rule 702.15f
+title Lifelink last known information, off-battlefield sources, and redundancy
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Drain" {R} Instant: Lifelink.\n~ deals 3 damage to target player.
+card "Test Twin Cleric" {1}{W} Creature - Human 2/2: Lifelink. Lifelink.
+card "Test Martyr" {1}{W} Creature - Human 1/1: {W}, Sacrifice this creature: This creature deals 3 damage to target player.
+card "Test Gift" {W} Instant: Target creature gains lifelink until end of turn.
+
+test "lifelink uses last known information when the source is sacrificed"
+    given seat 1 battlefield: Test Martyr x1, Test Plains x2
+    and seat 1 hand: Test Gift x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 1 "Test Martyr"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Martyr targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 2 life is 17
+    and seat 1 graveyard has Test Martyr x1
+
+test "lifelink on a spell on the stack gains life for its controller"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Drain x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 2 life is 17
+
+test "multiple instances of lifelink are redundant"
+    given seat 1 battlefield: Test Twin Cleric x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Cleric against seat 2
+    and all pass
+    then seat 1 life is 22
+    and seat 2 life is 18

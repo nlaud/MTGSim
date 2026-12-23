@@ -73,6 +73,9 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
             split.advance();
         }
         answer_choices_between_equal_objects(&mut split, after)?;
+        if matches!(decision, Decision::PassPriority) {
+            resolve_rest_of_pile(before, after, &mut split)?;
+        }
         Ok::<(), crate::DecisionError>(())
     }));
     match outcome {
@@ -111,6 +114,35 @@ pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck
     PileCheck::Matched
 }
 
+fn resolve_rest_of_pile(
+    before: &Game,
+    after: &Game,
+    split: &mut Game,
+) -> Result<(), crate::DecisionError> {
+    let Some(pile) = before.stack.top() else {
+        return Ok(());
+    };
+    if after.stack.find(pile.id).is_some() {
+        return Ok(());
+    }
+    let members: Vec<GroupId> = (0..pile.qty.to_usize().unwrap_or(1))
+        .map(|index| member_id(pile.id, index))
+        .collect();
+    while split
+        .stack
+        .top()
+        .is_some_and(|top| members.contains(&top.id))
+        && matches!(
+            split.pending_request,
+            Some(DecisionRequest::Priority { .. })
+        )
+    {
+        split.submit(Decision::PassPriority)?;
+        split.advance();
+    }
+    Ok(())
+}
+
 fn answer_choices_between_equal_objects(
     split: &mut Game,
     after: &Game,
@@ -132,6 +164,13 @@ fn answer_choices_between_equal_objects(
             ) => return Ok(()),
             (Some(DecisionRequest::OrderTriggers { groups, .. }), _) => Decision::OrderTriggers {
                 order: (0..groups.len()).collect(),
+            },
+            (
+                Some(DecisionRequest::ChooseHandCards { .. }),
+                Some(DecisionRequest::ChooseHandCards { .. }),
+            ) => return Ok(()),
+            (Some(DecisionRequest::ChooseHandCards { .. }), _) => Decision::ChooseHandCards {
+                choices: split.default_hand_cards(false),
             },
             _ => return Ok(()),
         };
@@ -274,8 +313,16 @@ fn expand_request(
         | DecisionRequest::DiscardToHandSize { cards, .. }
         | DecisionRequest::OrderLibraryCards { cards, .. } => expand_ids(cards, piles),
         DecisionRequest::DeclareAttackers {
-            legal_attackers, ..
-        } => expand_ids(legal_attackers, piles),
+            legal_attackers,
+            band_rules,
+            ..
+        } => {
+            expand_ids(legal_attackers, piles);
+            for rule in band_rules {
+                expand_ids(&mut rule.starters, piles);
+                expand_ids(&mut rule.others, piles);
+            }
+        }
         DecisionRequest::DeclareBlockers {
             legal_blockers,
             attackers,
@@ -288,6 +335,7 @@ fn expand_request(
         | DecisionRequest::ChooseAttachment { options, .. }
         | DecisionRequest::ChooseDamageSource { options, .. }
         | DecisionRequest::ChooseGraveyardCards { options, .. }
+        | DecisionRequest::ChooseHandCards { options, .. }
         | DecisionRequest::ChooseParty { options, .. } => expand_ids(options, piles),
         DecisionRequest::ChooseStickerTarget { candidates, .. }
         | DecisionRequest::ChooseCopy { candidates, .. } => expand_ids(candidates, piles),
@@ -320,7 +368,14 @@ fn expand_request(
                 .collect::<Result<_, _>>()?;
         }
         DecisionRequest::Priority { actions, .. } => expand_actions(actions, piles),
-        DecisionRequest::PayMana { mana_abilities, .. } => expand_actions(mana_abilities, piles),
+        DecisionRequest::PayMana {
+            mana_abilities,
+            convoke,
+            ..
+        } => {
+            expand_actions(mana_abilities, piles);
+            expand_ids(convoke, piles);
+        }
         other => {
             let text = format!("{other:?}");
             if piles
@@ -392,6 +447,7 @@ fn pile_sizes(game: &Game) -> HashMap<GroupId, usize> {
         .battlefield
         .groups
         .iter()
+        .chain(game.phased_out.iter().map(|p| &p.group))
         .chain(&game.exile.groups)
         .chain(&game.command.groups)
         .chain(&game.outside_game.groups)
@@ -428,6 +484,7 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
             .activation_sacrifice
             .iter()
             .chain(&game.activation_crew)
+            .chain(&game.activation_keyword_cost.taps)
             .flatten()
             .any(|(_, qty)| *qty != Qty::ONE)
         || game
@@ -588,14 +645,23 @@ fn translate(
                 })
                 .collect::<Result<_, &'static str>>()?,
         }),
-        Decision::DeclareAttackers { attacks } => {
+        Decision::DeclareAttackers { attacks, bands } => {
             let mut singles = Vec::new();
+            let mut places: Vec<Vec<usize>> = Vec::new();
             for (group, qty, target) in attacks {
+                let start = singles.len();
                 for id in members.counted(*group, qty)? {
                     singles.push((id, Qty::ONE, *target));
                 }
+                places.push((start..singles.len()).collect());
             }
-            single(Decision::DeclareAttackers { attacks: singles })
+            single(Decision::DeclareAttackers {
+                attacks: singles,
+                bands: bands
+                    .iter()
+                    .map(|band| band.iter().flat_map(|i| places[*i].clone()).collect())
+                    .collect(),
+            })
         }
         Decision::DeclareBlockers { blocks } => {
             let mut singles = Vec::new();
@@ -633,6 +699,12 @@ fn translate(
             source: members.one(*source)?,
         }),
         Decision::ChooseGraveyardCards { choices } => single(Decision::ChooseGraveyardCards {
+            choices: choices
+                .iter()
+                .map(|id| members.one(*id))
+                .collect::<Result<_, _>>()?,
+        }),
+        Decision::ChooseHandCards { choices } => single(Decision::ChooseHandCards {
             choices: choices
                 .iter()
                 .map(|id| members.one(*id))
@@ -886,6 +958,15 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
         .filter(|o| o.zone == "battlefield" || o.zone == "stack")
         .map(|o| o.group.id)
         .collect();
+    let states: Vec<String> = objects
+        .iter()
+        .map(|object| {
+            format!(
+                "{:?}",
+                crate::ability_piles::as_one_of_equal_triggers(&object.group.state)
+            )
+        })
+        .collect();
     let mut signatures = vec![String::new(); objects.len()];
     let exile_piles: BTreeMap<u64, usize> = objects
         .iter()
@@ -898,10 +979,7 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
     for _ in 0..3 {
         let mut next = HashMap::new();
         for (index, object) in objects.iter().enumerate() {
-            let state = erase_ids(
-                &rank_exile_piles(&format!("{:?}", object.group.state), &exile_piles),
-                &references,
-            );
+            let state = erase_ids(&rank_exile_piles(&states[index], &exile_piles), &references);
             signatures[index] = digest(&format!("{}|{state}", object.zone), &mut texts);
             next.insert(object.group.id, signatures[index].clone());
         }

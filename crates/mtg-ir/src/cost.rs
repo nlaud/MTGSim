@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 #[ts(export, rename_all = "camelCase")]
 pub enum Cost {
     Mana(ManaCost),
+    /// "{X}, where X is ...": generic mana equal to a value that is worked out as the cost is asked
+    /// for (rule 702.21b).
+    GenericMana(Value),
     Tap,
     SacrificeSelf,
     Sacrifice {
@@ -20,17 +23,30 @@ pub enum Cost {
     /// Crew N: Tap any number of untapped creatures you control with total power N or more (rule 702.122).
     Crew(u32),
     DiscardCard(Value),
-    Kicker(ManaCost),
-    Flashback(ManaCost),
+    ReturnToHand {
+        filter: Filter,
+        count: Value,
+    },
+    Champion {
+        filter: Filter,
+    },
+    TapUntapped {
+        filter: Filter,
+        count: Value,
+    },
+    HandCard {
+        filter: Filter,
+        action: HandCardAction,
+    },
     /// Morph: a creature card may be cast face down for {3} and turned face up for this cost
     /// (rule 702.37).
-    Morph(ManaCost),
+    Morph(Vec<Cost>),
     /// Megamorph: as morph, and the creature gets a +1/+1 counter when turned face up with it
     /// (rule 702.37b).
-    Megamorph(ManaCost),
+    Megamorph(Vec<Cost>),
     /// Disguise: a card may be cast face down for {3} with ward {2}, and turned face up for
     /// this cost (rule 702.168).
-    Disguise(ManaCost),
+    Disguise(Vec<Cost>),
     /// Station: tap another untapped creature you control; the ability puts charge counters
     /// equal to its power on this permanent (rule 702.184).
     Station,
@@ -43,11 +59,15 @@ pub enum Cost {
         count: Value,
     },
     Untap,
+    ExertSelf,
     /// The mana cost of a referenced object (rule 107.3h: X is 0 unless on the stack).
     ManaCostOf(crate::obj_ref::ObjRef),
     /// Exile the source card from the graveyard it is in. An ability with this cost works from
     /// the graveyard (rule 113.6j).
     ExileSelfFromGraveyard,
+    DiscardSelf,
+    RevealSelfFromHand,
+    Mill(u32),
     /// Sacrifice the permanent that granted this ability, which the ability names (rule 201.5a).
     SacrificeGranter,
     /// "As an additional cost to cast this spell, you may exile cards from your graveyard":
@@ -57,4 +77,35 @@ pub enum Cost {
         filter: Filter,
         max: Option<u32>,
     },
+    Behold {
+        filter: Filter,
+        quality: String,
+        or_pay: Option<ManaCost>,
+    },
+    Waterbend(ManaCost),
+    RemoveCounters {
+        counter: CounterKind,
+        count: Value,
+    },
+    PerCounter {
+        counter: CounterKind,
+        cost: Box<Cost>,
+    },
+    CollectEvidence(u32),
+    Forage,
+    Blight(u32),
+    /// An additional cost the player may choose not to pay, or may replace with mana.
+    Optional {
+        cost: Box<Cost>,
+        or_pay: Option<ManaCost>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum HandCardAction {
+    Discard,
+    Reveal,
+    Exile,
 }

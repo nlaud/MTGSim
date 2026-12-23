@@ -261,6 +261,7 @@ fn test_sacrifice_additional_cost() {
                 target: mtg_ir::effect::Affected::Target(TargetSpec::single(
                     TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
                 )),
+                cant_be_regenerated: false,
             }])],
             ability_texts: Vec::new(),
             rooms: Vec::new(),
@@ -446,11 +447,7 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
                 ..Default::default()
             }),
             additional_costs: Vec::new(),
-            alternative_costs: vec![Cost::Flashback(ManaCost {
-                generic: 2,
-                blue: 1,
-                ..Default::default()
-            })],
+            alternative_costs: Vec::new(),
             card_types: vec![CardType::Instant],
             supertypes: Vec::new(),
             subtypes: Vec::new(),
@@ -460,10 +457,22 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
             defense: None,
             enchant_filter: None,
             keywords: Vec::new(),
-            abilities: vec![Ability::Spell(vec![Effect::Draw {
-                count: Value::Fixed(Qty::ONE),
-                player: PlayerRef::You,
-            }])],
+            abilities: vec![
+                Ability::KeywordWith(mtg_ir::keyword::KeywordAbility {
+                    kind: mtg_ir::KeywordId::Flashback,
+                    quality: None,
+                    value: None,
+                    cost: vec![Cost::Mana(ManaCost {
+                        generic: 2,
+                        blue: 1,
+                        ..Default::default()
+                    })],
+                }),
+                Ability::Spell(vec![Effect::Draw {
+                    count: Value::Fixed(Qty::ONE),
+                    player: PlayerRef::You,
+                }]),
+            ],
             ability_texts: Vec::new(),
             rooms: Vec::new(),
         },
@@ -501,7 +510,10 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
         .expect("cast with flashback");
 
     assert_eq!(game.stack.len(), 1);
-    assert!(game.stack.top().unwrap().state.cast_with_flashback);
+    assert_eq!(
+        game.stack.top().unwrap().state.cast_for,
+        Some(mtg_ir::KeywordId::Flashback)
+    );
 
     pass_all_priority(&mut game);
 
@@ -520,10 +532,7 @@ fn test_kicker_cast_choice_and_cost() {
                 red: 1,
                 ..Default::default()
             }),
-            additional_costs: vec![Cost::Kicker(ManaCost {
-                generic: 2,
-                ..Default::default()
-            })],
+            additional_costs: Vec::new(),
             alternative_costs: Vec::new(),
             card_types: vec![CardType::Instant],
             supertypes: Vec::new(),
@@ -534,10 +543,21 @@ fn test_kicker_cast_choice_and_cost() {
             defense: None,
             enchant_filter: None,
             keywords: Vec::new(),
-            abilities: vec![Ability::Spell(vec![Effect::GainLife {
-                amount: Value::Fixed(Qty::from(2)),
-                player: PlayerRef::You,
-            }])],
+            abilities: vec![
+                Ability::KeywordWith(mtg_ir::keyword::KeywordAbility {
+                    kind: mtg_ir::KeywordId::Kicker,
+                    quality: None,
+                    value: None,
+                    cost: vec![Cost::Mana(ManaCost {
+                        generic: 2,
+                        ..Default::default()
+                    })],
+                }),
+                Ability::Spell(vec![Effect::GainLife {
+                    amount: Value::Fixed(Qty::from(2)),
+                    player: PlayerRef::You,
+                }]),
+            ],
             ability_texts: Vec::new(),
             rooms: Vec::new(),
         },
@@ -564,29 +584,18 @@ fn test_kicker_cast_choice_and_cost() {
 
     let req = game.advance();
     match req {
-        DecisionRequest::ChooseFace { options, .. } => {
-            assert_eq!(options.len(), 2);
-            assert_eq!(options[0].name, "Test Burst");
-            assert!(!options[0].is_kicked);
-            assert_eq!(options[1].name, "Test Burst (Kicked)");
-            assert!(options[1].is_kicked);
-            assert_eq!(
-                options[1].mana_cost,
-                Some(ManaCost {
-                    generic: 2,
-                    red: 1,
-                    ..Default::default()
-                })
-            );
-
-            game.submit(Decision::ChooseFace { choice_index: 1 })
-                .expect("choose kicked");
+        DecisionRequest::ChooseOptionalCosts { options, .. } => {
+            assert_eq!(options.len(), 1);
+            assert_eq!(options[0].keyword, mtg_ir::KeywordId::Kicker);
+            assert_eq!(options[0].max, 1);
+            game.submit(Decision::ChooseOptionalCosts { times: vec![1] })
+                .expect("choose to kick");
         }
-        other => panic!("expected ChooseFace request, got {other:?}"),
+        other => panic!("expected ChooseOptionalCosts request, got {other:?}"),
     }
 
     assert_eq!(game.stack.len(), 1);
-    assert!(game.stack.top().unwrap().state.kicker_paid);
+    assert_eq!(game.stack.top().unwrap().state.times_kicked(), 1);
     assert_eq!(game.players[0].mana_pool.colorless, Qty::ZERO);
     assert_eq!(game.players[0].mana_pool.red, Qty::ZERO);
 }
@@ -666,11 +675,7 @@ fn aura_with_flashback() -> CardDef {
                 ..Default::default()
             }),
             additional_costs: Vec::new(),
-            alternative_costs: vec![Cost::Flashback(ManaCost {
-                generic: 2,
-                white: 1,
-                ..Default::default()
-            })],
+            alternative_costs: Vec::new(),
             card_types: vec![CardType::Enchantment],
             supertypes: Vec::new(),
             subtypes: vec!["Aura".to_string()],
@@ -680,7 +685,16 @@ fn aura_with_flashback() -> CardDef {
             defense: None,
             enchant_filter: None,
             keywords: Vec::new(),
-            abilities: Vec::new(),
+            abilities: vec![Ability::KeywordWith(mtg_ir::keyword::KeywordAbility {
+                kind: mtg_ir::KeywordId::Flashback,
+                quality: None,
+                value: None,
+                cost: vec![Cost::Mana(ManaCost {
+                    generic: 2,
+                    white: 1,
+                    ..Default::default()
+                })],
+            })],
             ability_texts: Vec::new(),
             rooms: Vec::new(),
         },
@@ -701,7 +715,9 @@ fn resolve_aura_whose_target_is_gone(prepare: impl Fn(&mut ObjectState)) -> Game
 
 #[test]
 fn a_flashback_aura_whose_target_is_gone_is_exiled() {
-    let game = resolve_aura_whose_target_is_gone(|state| state.cast_with_flashback = true);
+    let game = resolve_aura_whose_target_is_gone(|state| {
+        state.cast_for = Some(mtg_ir::KeywordId::Flashback)
+    });
     assert!(game.stack.is_empty());
     assert!(game.players[0].graveyard.is_empty());
     assert_eq!(game.exile.groups.len(), 1);

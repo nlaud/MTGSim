@@ -1,0 +1,72 @@
+rule 702.130a
+rule 702.130b
+title Afflict costs the defending player life when the creature is blocked
+
+card "Test Tormentor" {0} Creature - Zombie 2/2: Afflict 2
+card "Test Twin Tormentor" {0} Creature - Zombie 2/2: Afflict 1\nAfflict 3
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wall" {0} Creature - Wall 0/9
+card "Test Blade" {0} Artifact - Equipment: Equipped creature has afflict 3.\nEquip {0}
+
+test "the defending player loses life when it is blocked"
+    given seat 1 battlefield: Test Tormentor x1
+    and seat 3 battlefield: Test Wall x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Tormentor against seat 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 3 blocks Test Tormentor with Test Wall x2
+    and all pass
+    then seat 3 life is 18
+    and seat 2 life is 20
+
+test "it does nothing when it is not blocked"
+    given seat 1 battlefield: Test Tormentor x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Tormentor against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 declares no blockers
+    then seat 2 life is 20
+    and the stack is empty
+
+test "two instances trigger on their own"
+    given seat 1 battlefield: Test Twin Tormentor x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Tormentor against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Twin Tormentor with Test Wall
+    and seat 1 orders triggers 0, 1
+    and all pass
+    and all pass
+    then seat 2 life is 16
+
+test "each blocked creature of a pile counts"
+    given seat 1 battlefield: Test Tormentor x3
+    and seat 2 battlefield: Test Wall x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Tormentor x3 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Tormentor with Test Wall x2 each 1
+    and all pass
+    and all pass
+    then seat 2 life is 14
+
+test "a creature can be given afflict"
+    given seat 1 battlefield: Test Bear x1, Test Blade x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Bear with Test Wall
+    and all pass
+    then seat 2 life is 17

@@ -481,6 +481,7 @@ fn rule_903_10a_combat_damage_from_attacking_commander_records_and_loses() {
     };
     game.submit(Decision::DeclareAttackers {
         attacks: vec![(source, Qty::ONE, AttackTarget::Player(1))],
+        bands: Vec::new(),
     })
     .expect("declare attack on Seat 2");
 

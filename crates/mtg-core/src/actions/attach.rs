@@ -4,6 +4,17 @@ use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::Effect;
+use mtg_ir::filter::Filter;
+use mtg_ir::target::TargetFilter;
+
+fn equips_planeswalker(filter: &TargetFilter) -> bool {
+    let asked = Filter::HasType(CardType::Planeswalker);
+    match filter {
+        TargetFilter::Permanent(Filter::And(parts)) => parts.contains(&asked),
+        TargetFilter::Permanent(filter) => *filter == asked,
+        _ => false,
+    }
+}
 
 impl Game {
     pub(crate) fn action_attach(
@@ -13,7 +24,7 @@ impl Game {
         context: &mut ResolutionContext,
         _step_res: &mut StepResult,
     ) {
-        let Effect::Attach { target: _ } = eff else {
+        let Effect::Attach { target } = eff else {
             return;
         };
         if let Some(TargetChoice::Object(target_gid)) = context.current_targets.first().cloned() {
@@ -30,17 +41,18 @@ impl Game {
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Fortification"))
                 });
-                let creature_equipment = !fortification
-                    && self.battlefield.find(source_gid).is_some_and(|g| {
-                        self.compute_characteristics(g)
-                            .card_types
-                            .contains(&CardType::Creature)
-                    });
-                if creature_equipment {
+                let is_creature = self.battlefield.find(source_gid).is_some_and(|g| {
+                    self.compute_characteristics(g)
+                        .card_types
+                        .contains(&CardType::Creature)
+                });
+                if is_creature {
                     return;
                 }
                 let wanted = if fortification {
                     CardType::Land
+                } else if equips_planeswalker(&target.filter) {
+                    CardType::Planeswalker
                 } else {
                     CardType::Creature
                 };
@@ -69,6 +81,22 @@ impl Game {
         };
         if self.battlefield.find(target_gid).is_some() {
             self.set_attachment(token, &Qty::ONE, Some(target_gid));
+        }
+    }
+
+    pub(crate) fn attach_to_created_token(&mut self, context: &ResolutionContext) {
+        let Some(token) = self.last_created_token.take() else {
+            return;
+        };
+        let source = context.source_permanent();
+        let source_is_a_creature = self.battlefield.find(source).is_some_and(|group| {
+            self.with_characteristics(group, |c| c.card_types.contains(&CardType::Creature))
+        });
+        let token_is_a_creature = self.battlefield.find(token).is_some_and(|group| {
+            self.with_characteristics(group, |c| c.card_types.contains(&CardType::Creature))
+        });
+        if token_is_a_creature && !source_is_a_creature {
+            self.set_attachment(source, &Qty::ONE, Some(token));
         }
     }
 

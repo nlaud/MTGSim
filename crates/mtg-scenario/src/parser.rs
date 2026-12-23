@@ -187,43 +187,79 @@ pub struct ScenarioBlock {
     pub with: Option<usize>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastMode {
     Fuse,
     Prototype,
     Kicked,
+    Buyback,
+    Entwined,
+    Offering,
+    Paying(Vec<u32>),
+    Flashback,
+    Evoke,
+    Overload,
+    Prowl,
+    Spectacle,
     Alternative,
     FaceDown,
     Mutate,
 }
 
 impl CastMode {
-    const ALL: [Self; 6] = [
+    const NAMED: [Self; 14] = [
         Self::Fuse,
         Self::Prototype,
         Self::Kicked,
+        Self::Buyback,
+        Self::Entwined,
+        Self::Offering,
+        Self::Flashback,
+        Self::Evoke,
+        Self::Overload,
+        Self::Prowl,
+        Self::Spectacle,
         Self::Alternative,
         Self::FaceDown,
         Self::Mutate,
     ];
 
-    fn label(self) -> &'static str {
+    fn label(&self) -> &'static str {
         match self {
             Self::Fuse => "Fuse",
             Self::Prototype => "Prototype",
             Self::Kicked => "Kicked",
+            Self::Buyback => "Buyback",
+            Self::Entwined => "Entwined",
+            Self::Offering => "Offering",
+            Self::Paying(_) => "Paying",
+            Self::Flashback => "Flashback",
+            Self::Evoke => "Evoke",
+            Self::Overload => "Overload",
+            Self::Prowl => "Prowl",
+            Self::Spectacle => "Spectacle",
             Self::Alternative => "Alternative",
             Self::FaceDown => "Face down",
             Self::Mutate => "Mutate",
         }
     }
 
-    pub fn face_option_name(self, card: &str) -> String {
+    pub fn face_option_name(&self, card: &str) -> String {
         format!("{card} ({})", self.label())
     }
 
     pub fn split_from(spell: &str) -> (String, Option<Self>) {
-        Self::ALL
+        if let Some((card, times)) = spell
+            .strip_suffix(')')
+            .and_then(|spell| spell.split_once(" (Paying "))
+            && let Ok(times) = times
+                .split(',')
+                .map(|times| times.trim().parse())
+                .collect::<Result<Vec<u32>, _>>()
+        {
+            return (card.to_string(), Some(Self::Paying(times)));
+        }
+        Self::NAMED
             .into_iter()
             .find_map(|mode| {
                 spell
@@ -307,10 +343,12 @@ pub enum ScenarioCmd {
     },
     Attack {
         attacks: Vec<ScenarioAttack>,
+        bands: Vec<Vec<usize>>,
         refused: bool,
     },
     AttackTargets {
         attacks: Vec<(String, i64, ScenarioAttackTarget)>,
+        bands: Vec<Vec<usize>>,
         refused: bool,
     },
     Damage {
@@ -330,6 +368,10 @@ pub enum ScenarioCmd {
     CancelCast,
     Pass,
     PassAll,
+    AdvanceTo {
+        turn: u32,
+        step: String,
+    },
     ChooseTargets(Vec<TargetArg>),
     ExpectRefusedTargets(Vec<TargetArg>),
     ExpectRefusedColor(String),
@@ -375,9 +417,21 @@ pub enum ScenarioCmd {
         count: i64,
     },
     ChooseCopy(Option<(usize, String)>),
+    ChooseBehold(Option<String>),
+    ChooseProliferate(Vec<TargetArg>),
+    ChoosePermanent(usize, String),
+    ChooseVote(Option<usize>),
+    ChooseEffectOption(usize),
+    ChooseTimeTravel(Vec<(String, bool)>),
+    ChooseWaterbend(Vec<String>),
+    ChooseOptionalCosts(Vec<u32>),
+    ChooseExert(Vec<(String, u32)>),
+    ChoosePlayer(usize),
     ChooseNamed(String),
     ChooseNamedText(String),
     ChooseGraveyardCards(Vec<String>),
+    ChooseHandCards(Vec<String>),
+    ConvokeWith(Vec<String>),
     ChooseReplacement(String),
     ChooseDamageSource(usize, String),
     KeepLegend {
@@ -497,10 +551,30 @@ pub enum ScenarioCmd {
     ExpectDraw,
     SeparatePilesStep(Vec<usize>),
     ChoosePileStep(usize),
+    ArrangeLibraryStep {
+        top: Vec<String>,
+        other: Vec<String>,
+    },
+    ChooseLibraryCardsStep(Vec<String>),
+    ExpectShownLibraryCards(Vec<String>),
+    ExpectLibraryShuffled(usize),
+    ExpectScryEvent(usize),
+    ExpectSurveilEvent(usize),
+    ExpectSearchEvent(usize),
+    ExpectBottomLibrary {
+        seat: usize,
+        card_name: String,
+    },
     ChooseFaceStep(String),
+    SuspendStep(String),
+    ExpectCannotSuspend {
+        seat: usize,
+        name: String,
+    },
     SpecialStep {
         name: String,
         door: Option<Door>,
+        cost: Option<String>,
     },
     ChooseDoorStep(Door),
     ExpectFaceDown {
@@ -588,6 +662,15 @@ pub enum ScenarioCmd {
         name: String,
         tapped: bool,
     },
+    ExpectAttachedTo {
+        item: String,
+        host: String,
+    },
+    ExpectAttachedToPlayer {
+        item: String,
+        seat: usize,
+    },
+    ExpectNotAttached(String),
     ExpectCounters {
         seat: Option<usize>,
         name: String,
@@ -861,7 +944,11 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                     attacked_permanent: None,
                 });
             }
-            cmds.push(ScenarioCmd::Attack { attacks, refused });
+            cmds.push(ScenarioCmd::Attack {
+                attacks,
+                bands: Vec::new(),
+                refused,
+            });
             continue;
         }
 

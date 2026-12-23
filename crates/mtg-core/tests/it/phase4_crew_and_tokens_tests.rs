@@ -64,6 +64,7 @@ fn crew_ability(power: u32) -> Ability {
         }],
         is_mana_ability: false,
         restrictions: Vec::new(),
+        keyword: None,
     }
 }
 

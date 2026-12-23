@@ -1,0 +1,92 @@
+rule 702.78a
+rule 702.78b
+title Conspire copies a spell for two creatures that share a color with it
+
+card "Test Whisper" {R} Sorcery: ~ deals 2 damage to target player.\nConspire
+card "Test Double Whisper" {R} Sorcery: ~ deals 1 damage to target player.\nConspire, conspire
+card "Test Quiet Word" {R} Instant: You gain 1 life.
+card "Test Pale Word" {0} Instant: You gain 1 life.
+card "Test Plotter" {0} Enchantment: Each instant spell you cast has conspire.
+card "Test Mountain" Land - Mountain
+card "Test Goblin" {R} Creature - Goblin 1/1
+card "Test Imp" {B}{R} Creature - Imp 1/1
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "two creatures that share a color are tapped for a copy with a new target"
+    given seat 1 battlefield: Test Mountain x1, Test Goblin x1, Test Imp x1, Test Bear x2
+    and seat 1 hand: Test Whisper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Whisper (Paying 1)" targeting seat 2
+    then Test Goblin is tapped
+    and Test Imp is tapped
+    and seat 1 battlefield has Test Bear tapped x0
+    when all pass
+    and seat 1 targets seat 1
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 18
+    and seat 2 life is 18
+
+test "the player may leave the cost unpaid"
+    given seat 1 battlefield: Test Mountain x1, Test Goblin x2
+    and seat 1 hand: Test Whisper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Whisper (Paying 0)" targeting seat 2
+    and all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Goblin tapped x0
+    and seat 2 life is 18
+
+test "one creature of the right color is not enough"
+    given seat 1 battlefield: Test Mountain x1, Test Goblin x1, Test Bear x3
+    and seat 2 battlefield: Test Goblin x2
+    and seat 1 hand: Test Whisper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Whisper targeting seat 2
+    then the stack has Test Whisper
+
+test "each instance is paid for and copies the spell on its own"
+    given seat 1 battlefield: Test Mountain x2, Test Goblin x4
+    and seat 1 hand: Test Double Whisper x2
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Double Whisper (Paying 0, 1)" targeting seat 2
+    then seat 1 battlefield has Test Goblin tapped x2
+    then seat 1 is refused casting "Test Double Whisper (Paying 1, 1)" targeting seat 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 targets seat 2
+    and all pass
+    then the stack is empty
+    and seat 2 life is 18
+
+test "both instances can be paid with four creatures"
+    given seat 1 battlefield: Test Mountain x1, Test Goblin x4
+    and seat 1 hand: Test Double Whisper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Double Whisper (Paying 1, 1)" targeting seat 2
+    then seat 1 battlefield has Test Goblin tapped x4
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 targets seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 targets seat 2
+    and all pass
+    then the stack is empty
+    and seat 2 life is 17
+
+test "a permanent gives conspire, which a colorless spell cannot use"
+    given seat 1 battlefield: Test Mountain x1, Test Goblin x4, Test Plotter x1
+    and seat 1 hand: Test Quiet Word x1, Test Pale Word x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pale Word
+    then the stack has Test Pale Word
+    when all pass
+    and seat 1 casts "Test Quiet Word (Paying 1)"
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23

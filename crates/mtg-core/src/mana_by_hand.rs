@@ -358,7 +358,9 @@ impl Game {
     }
 
     pub fn next_mana_decision(&self) -> Option<Decision> {
-        let step = self.next_mana_step()?;
+        let Some(step) = self.next_mana_step() else {
+            return self.next_convoke_decision();
+        };
         Some(Decision::ActivateAbility {
             group_id: step.group,
             ability_index: step.ability_index,
@@ -573,13 +575,17 @@ impl Game {
                 let Ability::Activated {
                     costs,
                     effects,
+                    restrictions,
                     is_mana_ability: true,
                     ..
                 } = ability
                 else {
                     continue;
                 };
-                let costs = self.activation_costs(group, costs, true);
+                if !self.activation_conditions_hold(seat, group.id, restrictions) {
+                    continue;
+                }
+                let costs = self.activation_costs(group, costs, true, None);
                 let Some((input, life, wants)) = self.cost_by_hand(seat, group, &costs) else {
                     continue;
                 };
@@ -819,7 +825,7 @@ impl Game {
         &mut self,
         paid: PaidAction,
     ) -> Result<crate::game::DecisionOutcome, DecisionError> {
-        self.pending_cast = None;
+        self.paid_x = self.pending_cast.take().and_then(|cast| cast.x_value);
         self.pending_request.clone_from(&paid.request);
         self.cost_prepaid = true;
         let logged = self.decision_log.len();

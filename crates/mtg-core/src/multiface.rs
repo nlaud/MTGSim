@@ -5,6 +5,7 @@ use crate::game::Game;
 use crate::object::{GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use mtg_ir::CardFace;
+use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::layout::CardLayout;
@@ -20,11 +21,64 @@ pub fn can_transform(def: &CardDef, state: &ObjectState) -> bool {
     matches!(def.layout, CardLayout::Transform | CardLayout::ModalDfc) && def.faces.len() >= 2
 }
 
+pub fn is_transformed_permanent(
+    catalog: &dyn crate::catalog::CardCatalog,
+    state: &ObjectState,
+) -> bool {
+    if state.current_face != 1
+        || state.face_down
+        || state.melded.is_some()
+        || !state.merged.is_empty()
+    {
+        return false;
+    }
+    match &state.kind {
+        ObjectKind::Token(t) => t.back.is_some(),
+        ObjectKind::Card(id) => catalog.peek(id).is_some_and(|d| can_transform(d, state)),
+        _ => false,
+    }
+}
+
+fn face_is_instant_or_sorcery(face: &CardFace) -> bool {
+    face.card_types
+        .iter()
+        .any(|ct| matches!(ct, CardType::Instant | CardType::Sorcery))
+}
+
+pub(crate) fn destination_is_instant_or_sorcery(
+    catalog: &dyn crate::catalog::CardCatalog,
+    kind: &ObjectKind,
+    current_face: usize,
+) -> bool {
+    let next = usize::from(current_face == 0);
+    match kind {
+        ObjectKind::Token(t) => {
+            if next == 1 {
+                t.back.as_ref().is_some_and(|b| {
+                    b.card_types
+                        .iter()
+                        .any(|ct| matches!(ct, CardType::Instant | CardType::Sorcery))
+                })
+            } else {
+                false
+            }
+        }
+        ObjectKind::Card(id) => catalog
+            .peek(id)
+            .and_then(|d| d.faces.get(next))
+            .is_some_and(face_is_instant_or_sorcery),
+        _ => false,
+    }
+}
+
 pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
     let group = game
         .battlefield
-        .find_mut(group_id)
+        .find(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+    if game.with_characteristics(group, |c| c.cant_transform) {
+        return Ok(());
+    }
 
     if !group.state.merged.is_empty() {
         return transform_merged(game, group_id);
@@ -49,15 +103,24 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
             return Ok(());
         }
     }
+    if destination_is_instant_or_sorcery(
+        game.catalog.as_ref(),
+        &group.state.kind,
+        group.state.current_face,
+    ) {
+        return Ok(());
+    }
 
     let group = game
         .battlefield
         .find_mut(group_id)
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
     group.state.current_face = if group.state.current_face == 0 { 1 } else { 0 };
+    group.state.transform_count = group.state.transform_count.saturating_add(1);
     group.timestamps.await_new();
     game.bump_characteristics_generation();
 
+    game.apply_as_transforms(group_id);
     game.game_events.push(GameEvent {
         kind: GameEventKind::Transforms { object: group_id },
         qty: Qty::ONE,
@@ -67,7 +130,10 @@ pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Dec
 }
 
 fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
-    let can = |game: &Game, kind: &ObjectKind, state: &ObjectState| matches!(kind, ObjectKind::Card(id) if game.catalog.peek(id).is_some_and(|d| can_transform(d, state)));
+    let can = |game: &Game, kind: &ObjectKind, state: &ObjectState, face: usize| {
+        matches!(kind, ObjectKind::Card(id) if game.catalog.peek(id).is_some_and(|d| can_transform(d, state)))
+            && !destination_is_instant_or_sorcery(game.catalog.as_ref(), kind, face)
+    };
     let Some(group) = game.battlefield.find(group_id) else {
         return Ok(());
     };
@@ -75,9 +141,16 @@ fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionEr
         return Ok(());
     }
     let state = group.state.clone();
-    let top_turns = can(game, &state.kind, &state);
+    let top_turns = can(game, &state.kind, &state, state.current_face);
     let turning: Vec<usize> = (0..state.merged.len())
-        .filter(|i| can(game, &state.merged[*i].kind, &state))
+        .filter(|i| {
+            can(
+                game,
+                &state.merged[*i].kind,
+                &state,
+                state.merged[*i].current_face,
+            )
+        })
         .collect();
     if !top_turns && turning.is_empty() {
         return Ok(());
@@ -90,7 +163,9 @@ fn transform_merged(game: &mut Game, group_id: GroupId) -> Result<(), DecisionEr
             let part = &mut s.merged[*i];
             part.current_face = usize::from(part.current_face == 0);
         }
+        s.transform_count = s.transform_count.saturating_add(1);
     });
+    game.apply_as_transforms(group_id);
     game.game_events.push(GameEvent {
         kind: GameEventKind::Transforms { object: group_id },
         qty: Qty::ONE,
@@ -154,7 +229,7 @@ pub fn flip_permanent(game: &mut Game, group_id: GroupId) -> Result<(), Decision
 pub fn available_face_options(
     def: &CardDef,
     _seat: usize,
-    _is_flashback: bool,
+    _from_graveyard: bool,
     on_an_adventure: bool,
 ) -> Vec<FaceOption> {
     if on_an_adventure {
@@ -166,7 +241,7 @@ pub fn available_face_options(
             is_land: face.is_land(),
             is_fused: false,
             is_prototyped: false,
-            is_kicked: false,
+            keyword_cast: None,
             is_alternative: false,
             is_face_down: false,
             is_mutate: false,
@@ -174,6 +249,7 @@ pub fn available_face_options(
             is_timestamp_order: false,
             is_sticker_keeper: false,
             cost_now: None,
+            unaffordable: false,
         }];
     }
 
@@ -187,7 +263,7 @@ pub fn available_face_options(
                     is_land: def.faces[0].is_land(),
                     is_fused: false,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: false,
                     is_face_down: false,
                     is_mutate: false,
@@ -195,6 +271,7 @@ pub fn available_face_options(
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
                     cost_now: None,
+                    unaffordable: false,
                 },
                 FaceOption {
                     face_index: 1,
@@ -203,7 +280,7 @@ pub fn available_face_options(
                     is_land: def.faces[1].is_land(),
                     is_fused: false,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: false,
                     is_face_down: false,
                     is_mutate: false,
@@ -211,6 +288,7 @@ pub fn available_face_options(
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
                     cost_now: None,
+                    unaffordable: false,
                 },
             ];
 
@@ -232,7 +310,7 @@ pub fn available_face_options(
                     is_land: false,
                     is_fused: true,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: false,
                     is_face_down: false,
                     is_mutate: false,
@@ -240,6 +318,7 @@ pub fn available_face_options(
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
                     cost_now: None,
+                    unaffordable: false,
                 });
             }
 
@@ -256,7 +335,7 @@ pub fn available_face_options(
                 is_land: f.is_land(),
                 is_fused: false,
                 is_prototyped: false,
-                is_kicked: false,
+                keyword_cast: None,
                 is_alternative: false,
                 is_face_down: false,
                 is_mutate: false,
@@ -264,6 +343,7 @@ pub fn available_face_options(
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
                 cost_now: None,
+                unaffordable: false,
             })
             .collect(),
         CardLayout::Adventure if def.faces.len() >= 2 => vec![
@@ -274,7 +354,7 @@ pub fn available_face_options(
                 is_land: def.faces[0].is_land(),
                 is_fused: false,
                 is_prototyped: false,
-                is_kicked: false,
+                keyword_cast: None,
                 is_alternative: false,
                 is_face_down: false,
                 is_mutate: false,
@@ -282,6 +362,7 @@ pub fn available_face_options(
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
                 cost_now: None,
+                unaffordable: false,
             },
             FaceOption {
                 face_index: 1,
@@ -290,7 +371,7 @@ pub fn available_face_options(
                 is_land: def.faces[1].is_land(),
                 is_fused: false,
                 is_prototyped: false,
-                is_kicked: false,
+                keyword_cast: None,
                 is_alternative: false,
                 is_face_down: false,
                 is_mutate: false,
@@ -298,6 +379,7 @@ pub fn available_face_options(
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
                 cost_now: None,
+                unaffordable: false,
             },
         ],
         CardLayout::Prototype if def.faces.len() >= 2 => vec![
@@ -308,7 +390,7 @@ pub fn available_face_options(
                 is_land: def.faces[0].is_land(),
                 is_fused: false,
                 is_prototyped: false,
-                is_kicked: false,
+                keyword_cast: None,
                 is_alternative: false,
                 is_face_down: false,
                 is_mutate: false,
@@ -316,6 +398,7 @@ pub fn available_face_options(
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
                 cost_now: None,
+                unaffordable: false,
             },
             FaceOption {
                 face_index: 1,
@@ -324,7 +407,7 @@ pub fn available_face_options(
                 is_land: def.faces[1].is_land(),
                 is_fused: false,
                 is_prototyped: true,
-                is_kicked: false,
+                keyword_cast: None,
                 is_alternative: false,
                 is_face_down: false,
                 is_mutate: false,
@@ -332,6 +415,7 @@ pub fn available_face_options(
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
                 cost_now: None,
+                unaffordable: false,
             },
         ],
         _ => {
@@ -343,7 +427,7 @@ pub fn available_face_options(
                 is_land: face.is_land(),
                 is_fused: false,
                 is_prototyped: false,
-                is_kicked: false,
+                keyword_cast: None,
                 is_alternative: false,
                 is_face_down: false,
                 is_mutate: false,
@@ -351,32 +435,8 @@ pub fn available_face_options(
                 is_timestamp_order: false,
                 is_sticker_keeper: false,
                 cost_now: None,
+                unaffordable: false,
             }];
-
-            for cost in &face.additional_costs {
-                if let Cost::Kicker(kc) = cost {
-                    let kicked_cost = match &face.mana_cost {
-                        Some(base) => Some(base.add(kc)),
-                        None => Some(kc.clone()),
-                    };
-                    opts.push(FaceOption {
-                        face_index: 0,
-                        name: format!("{} (Kicked)", face.name),
-                        mana_cost: kicked_cost,
-                        is_land: face.is_land(),
-                        is_fused: false,
-                        is_prototyped: false,
-                        is_kicked: true,
-                        is_alternative: false,
-                        is_face_down: false,
-                        is_mutate: false,
-                        is_arrangement: false,
-                        is_timestamp_order: false,
-                        is_sticker_keeper: false,
-                        cost_now: None,
-                    });
-                }
-            }
 
             if face
                 .alternative_costs
@@ -390,7 +450,7 @@ pub fn available_face_options(
                     is_land: false,
                     is_fused: false,
                     is_prototyped: false,
-                    is_kicked: false,
+                    keyword_cast: None,
                     is_alternative: true,
                     is_face_down: true,
                     is_mutate: false,
@@ -398,6 +458,7 @@ pub fn available_face_options(
                     is_timestamp_order: false,
                     is_sticker_keeper: false,
                     cost_now: None,
+                    unaffordable: false,
                 });
             }
 
@@ -410,7 +471,7 @@ pub fn available_face_options(
                         is_land: false,
                         is_fused: false,
                         is_prototyped: false,
-                        is_kicked: false,
+                        keyword_cast: None,
                         is_alternative: true,
                         is_face_down: false,
                         is_mutate: true,
@@ -418,6 +479,7 @@ pub fn available_face_options(
                         is_timestamp_order: false,
                         is_sticker_keeper: false,
                         cost_now: None,
+                        unaffordable: false,
                     });
                 }
             }
@@ -431,7 +493,7 @@ pub fn available_face_options(
                         is_land: face.is_land(),
                         is_fused: false,
                         is_prototyped: false,
-                        is_kicked: false,
+                        keyword_cast: None,
                         is_alternative: true,
                         is_face_down: false,
                         is_mutate: false,
@@ -439,6 +501,7 @@ pub fn available_face_options(
                         is_timestamp_order: false,
                         is_sticker_keeper: false,
                         cost_now: None,
+                        unaffordable: false,
                     });
                 }
             }

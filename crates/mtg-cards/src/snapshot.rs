@@ -4,7 +4,15 @@ use crate::support::SupportStatus;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
-const NAME_KEYS: [&str; 5] = ["name", "description", "partner", "into", "text"];
+const NAME_KEYS: [&str; 7] = [
+    "name",
+    "description",
+    "partner",
+    "into",
+    "text",
+    "option_a",
+    "option_b",
+];
 
 fn strip_names(value: &mut serde_json::Value) {
     match value {

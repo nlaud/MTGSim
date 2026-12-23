@@ -1,0 +1,50 @@
+rule 701.44d
+title Several permanents explore one at a time, in turn order, and each player chooses the order of their own
+
+card "Test Expedition" {0} Sorcery: Each creature you control explores.
+card "Test Great Expedition" {0} Sorcery: Each creature explores.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Elk" {0} Creature - Elk 3/3
+card "Test Plains" Land - Plains
+card "Test Zap" {0} Instant: Destroy target creature.
+
+test "the controller chooses which of their creatures explores first"
+    given seat 1 battlefield: Test Bear x1, Test Elk x1
+    and seat 1 library: Test Plains x1, Test Zap x1
+    and seat 1 hand: Test Expedition x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Expedition
+    and all pass
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Elk"
+    and a bot answers
+    and a bot answers
+    then the stack is empty
+    and Test Elk has 1 +1/+1 counters
+
+test "each creature of a pile explores"
+    given seat 1 battlefield: Test Bear x3
+    and seat 1 library: Test Plains x5
+    and seat 1 hand: Test Expedition x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Expedition
+    and all pass
+    and a bot answers
+    and a bot answers
+    then seat 1 hand has Test Plains x3
+
+test "the active player's creatures explore before those of the other player"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Elk x1
+    and seat 1 library: Test Zap x1
+    and seat 2 library: Test Zap x1
+    and seat 1 hand: Test Great Expedition x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Great Expedition
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+    and Test Elk has 0 +1/+1 counters
+    when seat 1 puts all on top
+    and seat 2 puts all in graveyard
+    then Test Elk has 1 +1/+1 counters
+    and seat 2 graveyard has Test Zap x1

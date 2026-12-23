@@ -1,0 +1,38 @@
+rule 701.11a
+rule 701.11b
+rule 701.11c
+title Tripling power and toughness adds twice each value and handles negative values
+
+card "Test Bear" {0} Creature - Bear 2/3
+card "Test Shrink" {0} Instant: Target creature gets -9/-0 until end of turn.
+card "Test Heaven" {0} Instant: Triple target creature's power and toughness until end of turn.
+card "Test Rite" {0} Instant: Target creature has base power and toughness 1/2 until end of turn.
+
+test "tripling power and toughness adds twice each value"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Heaven x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Heaven targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 6/9
+
+test "tripling does not set power and toughness, so a later base setting keeps the bonus"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Heaven x1, Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Heaven targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Rite targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 5/8
+
+test "tripling negative power and positive toughness gives -X/+Y"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Shrink x1, Test Heaven x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrink targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is -7/3
+    when seat 1 casts Test Heaven targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is -21/9

@@ -1,6 +1,7 @@
 use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
+use mtg_ir::keyword_action::KeywordAction;
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 
@@ -108,6 +109,8 @@ pub enum GameEventKind {
     AbilityActivated {
         source: GroupId,
         is_mana: bool,
+        player: usize,
+        keyword: Option<mtg_ir::KeywordId>,
     },
     Attacks {
         attacker: GroupId,
@@ -116,6 +119,7 @@ pub enum GameEventKind {
     Blocks {
         blocker: GroupId,
         attacker: GroupId,
+        first: bool,
     },
     BecomesTapped {
         object: GroupId,
@@ -125,6 +129,12 @@ pub enum GameEventKind {
         player: usize,
     },
     BecomesUntapped {
+        object: GroupId,
+    },
+    PhasesOut {
+        object: GroupId,
+    },
+    PhasesIn {
         object: GroupId,
     },
     DrawCard {
@@ -158,8 +168,7 @@ pub enum GameEventKind {
     /// attacker, so an ability that does not name the blocker triggers once (rule 509.3c).
     BecomesBlocked {
         attacker: GroupId,
-        blocker: GroupId,
-        first: bool,
+        blocker: Option<GroupId>,
         blockers: u32,
     },
     CounterSpell {
@@ -224,9 +233,27 @@ pub enum GameEventKind {
     Explore {
         object: GroupId,
     },
+    Mentored {
+        mentor: GroupId,
+        student: GroupId,
+    },
+    Connive {
+        object: GroupId,
+        player: usize,
+    },
+    BecomesMonstrous {
+        object: GroupId,
+        amount: Qty,
+    },
+    Exert {
+        object: GroupId,
+        player: usize,
+        attacking: bool,
+    },
     Cycle {
         player: usize,
         card: GroupId,
+        x: Qty,
     },
     Crew {
         vehicle: GroupId,
@@ -239,6 +266,15 @@ pub enum GameEventKind {
     },
     Proliferate {
         player: usize,
+    },
+    KeywordAction {
+        action: KeywordAction,
+        player: usize,
+        object: Option<GroupId>,
+    },
+    Championed {
+        champion: GroupId,
+        object: GroupId,
     },
     SpellResolved {
         spell: GroupId,

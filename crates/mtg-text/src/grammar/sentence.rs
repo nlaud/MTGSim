@@ -1,6 +1,9 @@
 use crate::ast::*;
 use crate::error::ParseError;
+use crate::grammar::activated_keywords::parse_activated_keyword_line;
 use crate::grammar::cost::parse_costs;
+use crate::grammar::cycling::parse_cycling_line;
+use crate::grammar::effect::pump::try_parse_next_keyword;
 use crate::grammar::effect::{
     parse_restrictions, parse_sentence, parse_sentences, skip_unmodeled_regeneration_rider,
 };
@@ -8,12 +11,26 @@ use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::static_ability::parse_static_line;
 use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::parse_triggered_line;
-use crate::registry::{is_deckbuilding_keyword, parse_keyword};
+use crate::registry::is_deckbuilding_keyword;
 use crate::tokenize::Token;
+use mtg_ir::KeywordId;
 
 pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::keyword::KeywordId>> {
     let cp = stream.checkpoint();
+    let (keywords, extra) = try_parse_keyword_line_full(stream)?;
+    if !extra.is_empty() {
+        stream.restore(cp);
+        return None;
+    }
+    Some(keywords)
+}
+
+pub fn try_parse_keyword_line_full(
+    stream: &mut TokenStream,
+) -> Option<(Vec<mtg_ir::keyword::KeywordId>, Vec<KeywordAbilityAst>)> {
+    let cp = stream.checkpoint();
     let mut keywords = Vec::new();
+    let mut extra = Vec::new();
     let mut matched_any = false;
 
     while stream.has_more() {
@@ -27,39 +44,35 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
         {
             break;
         }
-        if stream.peek_token() == Some(&Token::Comma) {
+        if matches!(stream.peek_token(), Some(Token::Comma | Token::Semicolon)) {
             stream.next();
             continue;
         }
 
         let mut matched = false;
-        if let Some(w1) = stream.peek_word() {
-            let w1_lower = w1.to_lowercase();
-            if let Some(w2_tok) = stream.peek_at(1) {
-                if let Token::Word(w2) = &w2_tok.token {
-                    let combined = format!("{} {}", w1_lower, w2.to_lowercase());
-                    if let Some(kw) = parse_keyword(&combined) {
-                        keywords.push(kw);
-                        stream.next();
-                        stream.next();
-                        matched = true;
-                    } else if is_deckbuilding_keyword(&combined) {
-                        stream.next();
-                        stream.next();
-                        matched = true;
-                    }
-                }
+        if let Some(abs) = crate::grammar::keyword_ability::parse_keyword_abilities(stream) {
+            extra.extend(abs);
+            matched = true;
+        }
+        if !matched && let Some(keyword) = try_parse_next_keyword(stream) {
+            keywords.push(keyword);
+            matched = true;
+        }
+        if !matched && let Some(first) = stream.peek_word() {
+            let one = first.to_lowercase();
+            let two = match stream.peek_at(1).map(|t| &t.token) {
+                Some(Token::Word(second)) => format!("{one} {}", second.to_lowercase()),
+                _ => String::new(),
+            };
+            let words = if is_deckbuilding_keyword(&two) {
+                2
+            } else {
+                usize::from(is_deckbuilding_keyword(&one))
+            };
+            for _ in 0..words {
+                stream.next();
             }
-            if !matched {
-                if let Some(kw) = parse_keyword(&w1_lower) {
-                    keywords.push(kw);
-                    stream.next();
-                    matched = true;
-                } else if is_deckbuilding_keyword(&w1_lower) {
-                    stream.next();
-                    matched = true;
-                }
-            }
+            matched = words > 0;
         }
 
         if !matched {
@@ -69,11 +82,11 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
         matched_any = true;
     }
 
-    if keywords.is_empty() && !matched_any {
+    if keywords.is_empty() && extra.is_empty() && !matched_any {
         stream.restore(cp);
         None
     } else {
-        Some(keywords)
+        Some((keywords, extra))
     }
 }
 
@@ -87,6 +100,7 @@ pub fn crew_ability(n: u32) -> AbilityAst {
         }],
         is_mana_ability: false,
         restrictions: Vec::new(),
+        keyword: None,
     }
 }
 
@@ -95,6 +109,15 @@ pub fn parse_embedded_ability(text: &str) -> Result<AbilityAst, ParseError> {
     let tokens = crate::tokenize::tokenize(text);
     let mut stream = TokenStream::new(&tokens, text);
     let mut additional = Vec::new();
+    if let Some(mut keywords) =
+        crate::grammar::keyword_ability::parse_keyword_abilities(&mut stream)
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        if !stream.has_more() && keywords.len() == 1 {
+            return Ok(AbilityAst::Keyword(keywords.remove(0)));
+        }
+    }
+    stream = TokenStream::new(&tokens, text);
     if try_parse_keyword_line(&mut stream).is_some() {
         return Err(ParseError::Unparsed(text.to_string()));
     }
@@ -145,6 +168,7 @@ fn skip_ability_or_flavor_word(stream: &mut TokenStream) {
                     | "this"
                     | "target"
                     | "other"
+                    | "starting"
             ) || (matches!(w.as_str(), "sacrifice" | "discard" | "pay") && has_colon(stream))
         }
         Some(Token::SelfRef) => true,
@@ -171,6 +195,71 @@ fn dash_words_have_meaning(words: &[String]) -> bool {
     }
 }
 
+fn parse_boast(
+    stream: &mut TokenStream,
+    additional_costs: &mut Vec<CostAst>,
+) -> Result<Option<AbilityAst>, ParseError> {
+    use mtg_ir::ability::ActivationRestriction;
+    let start = stream.checkpoint();
+    if stream.match_word("boast")
+        && stream.match_exact_token(&Token::Minus)
+        && let Some(AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            mut restrictions,
+            ..
+        }) = parse_line(stream, additional_costs)?
+    {
+        restrictions.extend([
+            ActivationRestriction::AttackedThisTurn,
+            ActivationRestriction::OncePerTurn,
+        ]);
+        return Ok(Some(AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            restrictions,
+            keyword: Some(KeywordId::Boast),
+        }));
+    }
+    stream.restore(start);
+    Ok(None)
+}
+
+fn parse_forecast(
+    stream: &mut TokenStream,
+    additional_costs: &mut Vec<CostAst>,
+) -> Result<Option<AbilityAst>, ParseError> {
+    use mtg_ir::ability::ActivationRestriction;
+    let start = stream.checkpoint();
+    if stream.match_word("forecast")
+        && stream.match_exact_token(&Token::Minus)
+        && let Some(AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            mut restrictions,
+            ..
+        }) = parse_line(stream, additional_costs)?
+        && costs.contains(&CostAst::RevealSelfFromHand)
+    {
+        restrictions.extend([
+            ActivationRestriction::YourUpkeep,
+            ActivationRestriction::OncePerTurn,
+        ]);
+        return Ok(Some(AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            restrictions,
+            keyword: Some(KeywordId::Forecast),
+        }));
+    }
+    stream.restore(start);
+    Ok(None)
+}
+
 fn has_colon(stream: &TokenStream) -> bool {
     std::iter::successors(Some(0), |i| Some(i + 1))
         .map_while(|i| stream.peek_at(i))
@@ -185,6 +274,13 @@ pub fn parse_line(
         return Ok(None);
     }
 
+    if let Some(forecast) = parse_forecast(stream, additional_costs)? {
+        return Ok(Some(forecast));
+    }
+    if let Some(boast) = parse_boast(stream, additional_costs)? {
+        return Ok(Some(boast));
+    }
+
     skip_ability_or_flavor_word(stream);
 
     let cp_add_cost = stream.checkpoint();
@@ -197,7 +293,10 @@ pub fn parse_line(
         && stream.match_exact_token(&Token::SelfRef)
     {
         let _ = stream.match_exact_token(&Token::Comma);
-        let costs = match crate::grammar::effect::exile_link::parse_may_exile_cost(stream) {
+        let costs = match crate::grammar::effect::exile_link::parse_may_exile_cost(stream)
+            .or_else(|| crate::grammar::effect::behold_exchange::parse_behold_cost(stream))
+            .or_else(|| crate::grammar::keyword_cost::parse_optional_keyword_cost(stream))
+        {
             Some(cost) => vec![cost],
             None => parse_costs(stream)?,
         };
@@ -215,61 +314,28 @@ pub fn parse_line(
         if let Ok(np) = parse_noun_phrase(stream) {
             let _ = stream.match_exact_token(&Token::Period);
             if !stream.has_more() {
-                return Ok(Some(AbilityAst::Enchant(np)));
+                let players = match np.head {
+                    HeadNounAst::Player => Some(mtg_ir::KeywordQuality::AnyPlayer),
+                    HeadNounAst::Opponent => Some(mtg_ir::KeywordQuality::Opponents),
+                    _ => None,
+                };
+                return Ok(Some(match players {
+                    Some(quality) => AbilityAst::Keyword(KeywordAbilityAst::with_quality(
+                        mtg_ir::KeywordId::Enchant,
+                        KeywordQualityAst::Known(quality),
+                    )),
+                    None => AbilityAst::Enchant(np),
+                }));
             }
         }
         stream.restore(cp_enchant);
     }
 
-    let cp_equip = stream.checkpoint();
-    let is_equip = stream.match_word("equip");
-    let is_fortify = !is_equip && stream.match_word("fortify");
-    if is_equip || is_fortify {
-        let cp_cost_first = stream.checkpoint();
-        if let Ok(costs) = parse_costs(stream) {
-            if !costs.is_empty() {
-                let _ = stream.match_exact_token(&Token::Period);
-                if !stream.has_more() {
-                    let mut target = NounPhraseAst::target_creature_you_control();
-                    if is_fortify {
-                        target.head = HeadNounAst::Land;
-                    }
-                    return Ok(Some(AbilityAst::Activated {
-                        costs,
-                        effects: vec![SentenceAst {
-                            verbs: vec![VerbAst::Attach { target }],
-                            for_each: None,
-                            where_x: None,
-                        }],
-                        is_mana_ability: false,
-                        restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
-                    }));
-                }
-            }
-        }
-        stream.restore(cp_cost_first);
-        if let Ok(np) = parse_noun_phrase(stream) {
-            if let Ok(costs) = parse_costs(stream) {
-                if !costs.is_empty() {
-                    let _ = stream.match_exact_token(&Token::Period);
-                    if !stream.has_more() {
-                        return Ok(Some(AbilityAst::Activated {
-                            costs,
-                            effects: vec![SentenceAst {
-                                verbs: vec![VerbAst::Attach { target: np }],
-                                for_each: None,
-                                where_x: None,
-                            }],
-                            is_mana_ability: false,
-                            restrictions: vec![
-                                mtg_ir::ability::ActivationRestriction::SorcerySpeed,
-                            ],
-                        }));
-                    }
-                }
-            }
-        }
-        stream.restore(cp_equip);
+    if let Some(ability) = parse_equip(stream)
+        .or_else(|| parse_cycling_line(stream))
+        .or_else(|| parse_activated_keyword_line(stream))
+    {
+        return Ok(Some(ability));
     }
 
     let cp_crew = stream.checkpoint();
@@ -321,54 +387,41 @@ pub fn parse_line(
     }
     stream.restore(cp_after);
 
-    let cp_ward = stream.checkpoint();
-    if stream.match_word("ward") {
-        let _ = stream.match_exact_token(&Token::Minus);
-        if let Ok(costs) = parse_costs(stream) {
-            let _ = stream.match_exact_token(&Token::Period);
-            if !stream.has_more() {
-                return Ok(Some(AbilityAst::Ward(costs)));
-            }
-        }
-        stream.restore(cp_ward);
-    }
-
-    let cp_kicker = stream.checkpoint();
-    if stream.match_word("kicker") {
-        if let Some(Token::Mana(mc)) = stream.peek_token() {
-            let cost = mc.clone();
-            stream.next();
-            let _ = stream.match_exact_token(&Token::Period);
-            additional_costs.push(CostAst::Kicker(cost));
-            if !stream.has_more() {
-                return Ok(None);
-            }
-        } else {
-            stream.restore(cp_kicker);
-        }
-    }
-
-    let cp_flashback = stream.checkpoint();
-    if stream.match_word("flashback") {
-        if let Some(Token::Mana(mc)) = stream.peek_token() {
-            let cost = mc.clone();
-            stream.next();
-            let _ = stream.match_exact_token(&Token::Period);
-            additional_costs.push(CostAst::Flashback(cost));
-            if !stream.has_more() {
-                return Ok(None);
-            }
-        } else {
-            stream.restore(cp_flashback);
-        }
-    }
-
-    for (word, make) in [
-        ("morph", CostAst::Morph as fn(_) -> CostAst),
-        ("megamorph", CostAst::Megamorph as fn(_) -> CostAst),
-        ("disguise", CostAst::Disguise as fn(_) -> CostAst),
-        ("mutate", CostAst::Mutate as fn(_) -> CostAst),
+    for (word, make, kind) in [
+        (
+            "morph",
+            CostAst::Morph as fn(_) -> CostAst,
+            Some(KeywordId::Morph),
+        ),
+        (
+            "megamorph",
+            CostAst::Megamorph as fn(_) -> CostAst,
+            Some(KeywordId::Megamorph),
+        ),
+        ("disguise", CostAst::Disguise as fn(_) -> CostAst, None),
     ] {
+        let cp_face_down = stream.checkpoint();
+        if stream.match_word(word) {
+            let dashed = stream.match_exact_token(&Token::Minus);
+            let priced = dashed || matches!(stream.peek_token(), Some(Token::Mana(_)));
+            let costs = priced.then(|| parse_costs(stream).ok()).flatten();
+            let _ = stream.match_exact_token(&Token::Period);
+            if let Some(costs) = costs
+                && !stream.has_more()
+            {
+                additional_costs.push(make(costs.clone()));
+                return Ok(kind.map(|kind| {
+                    AbilityAst::Keyword(KeywordAbilityAst {
+                        cost: costs,
+                        ..KeywordAbilityAst::plain(kind)
+                    })
+                }));
+            }
+            stream.restore(cp_face_down);
+        }
+    }
+    {
+        let (word, make) = ("mutate", CostAst::Mutate);
         let cp_face_down = stream.checkpoint();
         if stream.match_word(word) {
             if let Some(Token::Mana(mc)) = stream.peek_token() {
@@ -512,11 +565,21 @@ pub fn parse_line(
             effects: sentences,
             is_mana_ability,
             restrictions,
+            keyword: None,
         }));
     }
 
     if let Some(special) = try_parse_special_action(stream)? {
         return Ok(Some(special));
+    }
+    if let Some(exert) = crate::grammar::exert::parse_exert_as_it_attacks(stream)? {
+        return Ok(Some(exert));
+    }
+    if let Some(emblem) = crate::grammar::transform::parse_emblem_as_it_transforms(stream)? {
+        return Ok(Some(emblem));
+    }
+    if let Some(votes) = crate::grammar::vote::parse_additional_votes(stream) {
+        return Ok(Some(votes));
     }
 
     if let Some(opening) = try_parse_opening_hand(stream)? {
@@ -665,6 +728,67 @@ fn try_parse_special_action(stream: &mut TokenStream) -> Result<Option<AbilityAs
     }
     stream.restore(cp);
     Ok(None)
+}
+
+fn parse_equip(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    let equip = stream.match_word("equip");
+    if !equip && !stream.match_word("fortify") {
+        return None;
+    }
+    let after_keyword = stream.checkpoint();
+    for quality in [false, true] {
+        stream.restore(after_keyword);
+        let mut target = NounPhraseAst::target_creature_you_control();
+        if !equip {
+            target.head = HeadNounAst::Land;
+        }
+        if quality {
+            let Ok(asked) = parse_noun_phrase(stream) else {
+                continue;
+            };
+            if asked.determiner.is_some() {
+                continue;
+            }
+            let of_players = target.qualifiers;
+            target = asked;
+            target.determiner = Some(DeterminerAst::Target);
+            if matches!(
+                target.head,
+                HeadNounAst::Subtype(_) | HeadNounAst::Commander | HeadNounAst::CompoundOr(_)
+            ) {
+                target.adjectives.push(AdjectiveAst::CardType(
+                    mtg_ir::card_type::CardType::Creature,
+                ));
+            }
+            target.qualifiers.extend(of_players);
+        }
+        let _ = stream.match_exact_token(&Token::Minus);
+        let Ok(costs) = parse_costs(stream) else {
+            continue;
+        };
+        let _ = stream.match_exact_token(&Token::Period);
+        if costs.is_empty() || stream.has_more() {
+            continue;
+        }
+        return Some(AbilityAst::Activated {
+            costs,
+            effects: vec![SentenceAst {
+                verbs: vec![VerbAst::Attach { target }],
+                for_each: None,
+                where_x: None,
+            }],
+            is_mana_ability: false,
+            restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
+            keyword: Some(if equip {
+                mtg_ir::KeywordId::Equip
+            } else {
+                mtg_ir::KeywordId::Fortify
+            }),
+        });
+    }
+    stream.restore(start);
+    None
 }
 
 fn parse_costs_prefix(stream: &mut TokenStream) -> Vec<CostAst> {

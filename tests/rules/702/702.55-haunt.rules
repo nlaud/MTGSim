@@ -1,0 +1,107 @@
+rule 702.55a
+rule 702.55b
+rule 702.55c
+title Haunt exiles the card and ties it to a creature until that creature dies
+
+card "Test Waste" Land: {T}: Add {C}.
+card "Test Shade" {1} Creature - Spirit 1/1: Haunt\nWhen this creature enters or the creature it haunts dies, you gain 3 life.
+card "Test Dirge" {1} Sorcery: You gain 1 life.\nHaunt\nWhen the creature this card haunts dies, you gain 5 life.
+card "Test Bear" {2} Creature - Bear 2/2
+card "Test Goat" {2} Creature - Goat 1/1
+card "Test Doom" {1} Instant: Destroy target creature.
+card "Test Mold" {0} Sorcery: Target creature becomes an artifact until end of turn.
+card "Test Break" {1} Instant: Destroy target artifact.
+card "Test Send" {1} Instant: Exile target creature.
+card "Test Refusal" {1} Instant: Counter target spell.
+
+test "a creature that dies haunts another, and its ability triggers from exile"
+    given seat 1 battlefield: Test Waste x3
+    and seat 1 hand: Test Shade x1, Test Doom x2
+    and seat 2 battlefield: Test Bear x3, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shade
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    when seat 1 casts Test Doom targeting seat 1 "Test Shade"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose targets
+    when seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Shade x1
+    and seat 2 has 2 piles of Test Bear
+    when seat 1 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "a sorcery haunts after it resolves"
+    given seat 1 battlefield: Test Waste x2
+    and seat 1 hand: Test Dirge x1, Test Doom x1
+    and seat 2 battlefield: Test Bear x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dirge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    when seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Dirge x1
+    when seat 1 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 26
+
+test "a countered sorcery haunts nothing"
+    given seat 1 battlefield: Test Waste x1
+    and seat 1 hand: Test Dirge x1
+    and seat 2 battlefield: Test Bear x1, Test Goat x1, Test Waste x1
+    and seat 2 hand: Test Refusal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dirge
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Refusal targeting seat 1 "Test Dirge"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Dirge x1
+    and the stack is empty
+
+test "the haunted permanent need not be a creature any more"
+    given seat 1 battlefield: Test Waste x2
+    and seat 1 hand: Test Dirge x1, Test Mold x1, Test Break x1
+    and seat 2 battlefield: Test Bear x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dirge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Mold targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Break targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 26
+
+test "a haunted creature that is exiled triggers nothing"
+    given seat 1 battlefield: Test Waste x2
+    and seat 1 hand: Test Dirge x1, Test Send x1
+    and seat 2 battlefield: Test Bear x1, Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dirge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Send targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 life is 21

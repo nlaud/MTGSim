@@ -2,6 +2,7 @@ import type { FullView } from '../../generated/FullView';
 import { copyTileFace, flyTileLayer } from './tileLayer';
 import type { TileLayer } from './tileLayer';
 import type { Group } from '../../generated/Group';
+import type { GroupView } from '../../generated/GroupView';
 import type { ObjectKind } from '../../generated/ObjectKind';
 
 export const ZONE_FLIGHT_MS = 420;
@@ -36,7 +37,7 @@ const zoneKey = (ref: ZoneRef) => `${ref.zone}:${ref.seat.toString()}`;
 
 function census(view: FullView): Map<string, Map<string, { ref: ZoneRef; qty: bigint }>> {
   const byKind = new Map<string, Map<string, { ref: ZoneRef; qty: bigint }>>();
-  const add = (groups: readonly Group[], ref: (g: Group) => ZoneRef) => {
+  const add = (groups: readonly (Group | GroupView)[], ref: (g: Group | GroupView) => ZoneRef) => {
     for (const g of groups) {
       const kind = kindKey(g.state.kind);
       if (!kind) continue;
@@ -49,6 +50,7 @@ function census(view: FullView): Map<string, Map<string, { ref: ZoneRef; qty: bi
     }
   };
   add(view.battlefield, (g) => ({ zone: 'battlefield', seat: g.state.controller }));
+  add(view.phasedOut, (g) => ({ zone: 'battlefield', seat: g.state.controller }));
   add(view.stack, (g) => ({ zone: 'stack', seat: g.state.controller }));
   add(view.exile, (g) => ({ zone: 'exile', seat: g.state.owner }));
   add(view.command, (g) => ({ zone: 'command', seat: g.state.owner }));
@@ -202,9 +204,12 @@ function groupIdOf(el: HTMLElement): string | undefined {
 
 export function planZoneFlights(moves: ZoneMove[], after: FullView): ZoneFlightPlan {
   const stays = new Set<string>(
-    [...after.battlefield, ...after.stack, ...after.players.flatMap((p) => p.hand)].map((g) =>
-      g.id.toString(),
-    ),
+    [
+      ...after.battlefield,
+      ...after.phasedOut,
+      ...after.stack,
+      ...after.players.flatMap((p) => p.hand),
+    ].map((g) => g.id.toString()),
   );
   const groupsBefore = new Set<string>();
   for (const el of document.querySelectorAll<HTMLElement>(

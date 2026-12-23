@@ -1,0 +1,12 @@
+rule 603.2
+title An ability that triggers at the beginning of a step reads its own permanent as "it"
+
+card "Test Hoarder" {3}{R} Creature - Beast 3/3: At the beginning of your upkeep, this creature deals damage equal to the number of charge counters on it to each opponent.
+
+test "the damage counts the counters on the permanent that has the ability"
+    given seat 1 battlefield: Test Hoarder x1 counters charge: 3
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    and all pass
+    then seat 2 life is 17
+    and seat 1 life is 20

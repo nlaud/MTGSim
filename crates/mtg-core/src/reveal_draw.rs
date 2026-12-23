@@ -5,11 +5,13 @@ use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::continuous::{ContinuousModification, PlayerScope};
+use mtg_ir::cost::Cost;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingReveal {
     pub seat: usize,
     pub group: GroupId,
+    pub miracle: Vec<Cost>,
 }
 
 impl Game {
@@ -21,8 +23,13 @@ impl Game {
     }
 
     pub(crate) fn note_first_draw(&mut self, seat: usize, group: GroupId) {
-        if self.may_reveal_first_draw(seat) {
-            self.pending_reveals.push(PendingReveal { seat, group });
+        let miracle = self.miracle_cost(seat, group);
+        if !miracle.is_empty() || self.may_reveal_first_draw(seat) {
+            self.pending_reveals.push(PendingReveal {
+                seat,
+                group,
+                miracle,
+            });
         }
     }
 
@@ -39,6 +46,7 @@ impl Game {
                 self.pending_request = Some(DecisionRequest::RevealDrawnCard {
                     seat: next.seat,
                     group: next.group,
+                    miracle: next.miracle,
                 });
                 return;
             }
@@ -46,7 +54,11 @@ impl Game {
     }
 
     pub(crate) fn apply_reveal_drawn_card(&mut self, reveal: bool) -> Result<(), DecisionError> {
-        let Some(DecisionRequest::RevealDrawnCard { seat, group }) = self.pending_request.clone()
+        let Some(DecisionRequest::RevealDrawnCard {
+            seat,
+            group,
+            miracle,
+        }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
                 "Not expecting RevealDrawnCard".to_string(),
@@ -55,7 +67,10 @@ impl Game {
         self.pending_request = None;
         self.decision_log.push(Decision::RevealDrawnCard { reveal });
         if reveal {
-            self.reveal_hand_card(seat, group);
+            let group = self.reveal_hand_card(seat, group);
+            if !miracle.is_empty() {
+                self.trigger_miracle(seat, group, miracle);
+            }
         }
         self.offer_pending_reveal();
         if self.pending_request.is_none() {
@@ -64,11 +79,13 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn reveal_hand_card(&mut self, seat: usize, group: GroupId) {
+    pub(crate) fn reveal_hand_card(&mut self, seat: usize, group: GroupId) -> GroupId {
         let group = self
             .split_and_pin_one(ZoneId::Hand(seat), group)
             .unwrap_or(group);
-        self.players[seat].revealed_draw_cards.push(group);
+        if self.may_reveal_first_draw(seat) {
+            self.players[seat].revealed_draw_cards.push(group);
+        }
         if let Some(state) = self.players[seat].hand.find(group).map(|g| g.state.clone())
             && let crate::object::ObjectKind::Card(card_id) = &state.kind
         {
@@ -84,5 +101,6 @@ impl Game {
             },
             qty: Qty::ONE,
         });
+        group
     }
 }

@@ -252,6 +252,7 @@ fn a_player_with_no_life_loses_and_the_rest_play_on() {
             DecisionRequest::DeclareAttackers { .. } => {
                 game.submit(Decision::DeclareAttackers {
                     attacks: Vec::new(),
+                    bands: Vec::new(),
                 })
                 .unwrap();
             }
@@ -293,6 +294,7 @@ fn drawing_from_an_empty_library_loses() {
             DecisionRequest::DeclareAttackers { .. } => game
                 .submit(Decision::DeclareAttackers {
                     attacks: Vec::new(),
+                    bands: Vec::new(),
                 })
                 .unwrap(),
             DecisionRequest::DeclareBlockers { .. } => game
@@ -328,6 +330,7 @@ fn priority_lists_only_legal_actions() {
             if let DecisionRequest::DeclareAttackers { .. } = request {
                 game.submit(Decision::DeclareAttackers {
                     attacks: Vec::new(),
+                    bands: Vec::new(),
                 })
                 .unwrap();
                 request = game.advance();

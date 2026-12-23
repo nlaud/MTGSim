@@ -1,0 +1,64 @@
+rule 702.61a
+rule 702.61b
+rule 702.61c
+rule 116.2b
+title Nobody casts spells or activates abilities while a spell with split second is on the stack
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Snap" {0} Instant: Each opponent loses 1 life.\nSplit second
+card "Test Twin Snap" {0} Instant: Each opponent loses 1 life.\nSplit second\nSplit second
+card "Test Pebble" {0} Instant: You gain 1 life.
+card "Test Rod" {0} Artifact: {1}: You gain 1 life.
+card "Test Discarder" {0} Instant: Cycling {0}
+card "Test Watcher" {0} Creature - Wizard 1/1: Whenever you cast an instant spell, you gain 5 life.
+card "Test Morpher" {3} Creature - Shapeshifter 3/3: Morph {0}
+card "Test Hurry" {0} Enchantment: Instant spells you cast have split second.
+
+test "no spell can be cast and no ability activated until it resolves"
+    given seat 1 battlefield: Test Wastes x1, Test Rod x1
+    and seat 2 battlefield: Test Wastes x1, Test Rod x1
+    and seat 1 hand: Test Snap x1, Test Pebble x1
+    and seat 2 hand: Test Pebble x1, Test Discarder x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Snap
+    then seat 1 cannot cast Test Pebble
+    and seat 1 cannot activate Test Rod
+    when seat 1 passes priority
+    then seat 2 cannot cast Test Pebble
+    and seat 2 cannot activate Test Rod
+    and seat 2 cannot activate Test Discarder
+    when seat 2 passes priority
+    then seat 2 life is 19
+    and seat 1 can cast Test Pebble
+
+test "mana abilities and special actions still work"
+    given seat 1 battlefield: Test Morpher facedown x1
+    and seat 2 battlefield: Test Wastes x1
+    and seat 1 hand: Test Twin Snap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Snap
+    and seat 1 turns Test Morpher face up
+    then Test Morpher is 3/3
+    when seat 1 passes priority
+    and seat 2 activates Test Wastes
+    then seat 2 has 1 colorless mana
+
+test "triggered abilities still go on the stack, and resolve first"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 1 hand: Test Snap x1, Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Snap
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 25
+    and the stack has Test Snap
+    and seat 1 cannot cast Test Pebble
+
+test "a spell can be given split second"
+    given seat 1 battlefield: Test Hurry x1
+    and seat 1 hand: Test Pebble x1
+    and seat 2 hand: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Pebble

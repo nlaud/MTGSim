@@ -1,7 +1,8 @@
 use crate::game::Game;
 use crate::object::{ObjectKind, TargetChoice};
-use crate::resolution::predefined_artifact_token;
 use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{predefined_token_ability, predefined_token_type};
+use mtg_ir::KeywordId;
 use mtg_ir::ZoneKind;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::Effect;
@@ -69,7 +70,7 @@ impl Game {
         };
         let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
-        let predefined = predefined_artifact_token(subtypes);
+        let predefined = predefined_token_ability(subtypes);
         let creator = self.granter_of_source(context.source_permanent());
         let granter = self
             .pin_granter_if_needed(Some(creator), abilities)
@@ -84,7 +85,7 @@ impl Game {
                     subtypes.join(" ")
                 },
                 card_types: if predefined.is_some() {
-                    vec![CardType::Artifact]
+                    vec![predefined_token_type(subtypes)]
                 } else if card_types.is_empty() {
                     vec![CardType::Creature]
                 } else {
@@ -92,7 +93,13 @@ impl Game {
                 },
                 enchant: None,
                 supertypes: supertypes.clone(),
-                subtypes: subtypes.clone(),
+                subtypes: {
+                    let mut subtypes = subtypes.clone();
+                    if keywords.contains(&KeywordId::Changeling) {
+                        crate::keywords::add_every_creature_type(&mut subtypes);
+                    }
+                    subtypes
+                },
                 colors: if predefined.is_some() {
                     Vec::new()
                 } else {
@@ -245,19 +252,6 @@ impl Game {
         });
         if let Some(tgid) = target_gid {
             if let Some(copiable) = self.copiable_values_of(tgid) {
-                let copied_art = self.art_source_of_object(tgid);
-                let room_card = self
-                    .battlefield
-                    .find(tgid)
-                    .and_then(|g| match &g.state.kind {
-                        ObjectKind::Card(id)
-                            if self.catalog.peek(id).is_some_and(|d| d.is_room()) =>
-                        {
-                            Some(id.clone())
-                        }
-                        ObjectKind::Token(t) => t.room.clone(),
-                        _ => None,
-                    });
                 let mut final_copiable = copiable;
                 for ex in exceptions {
                     match ex {
@@ -306,66 +300,136 @@ impl Game {
                     }
                 }
                 for p in recipients {
-                    let token_def = crate::catalog::TokenDef {
-                        name: final_copiable.name.clone(),
-                        card_types: final_copiable.card_types.clone(),
-                        supertypes: final_copiable.supertypes.clone(),
-                        subtypes: final_copiable.subtypes.clone(),
-                        colors: final_copiable.colors.clone(),
-                        power: final_copiable.power,
-                        toughness: final_copiable.toughness,
-                        keywords: final_copiable.keywords.clone(),
-                        abilities: final_copiable.abilities.clone(),
-                        mana_cost: final_copiable.mana_cost.clone(),
-                        enchant: final_copiable.enchant.clone(),
-                        source: context.source_snapshot.as_ref().and_then(|snap| {
-                            match &snap.state.kind {
-                                ObjectKind::Card(card_id) => Some(card_id.clone()),
-                                ObjectKind::Token(_) => None,
-                                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-                            }
-                        }),
-                        copy_art: copied_art.clone().map(Box::new),
-                        back: None,
-                        room: room_card.clone(),
-                        interchangeable_key: final_copiable.interchangeable_key.clone(),
-                        granter: final_copiable.granter.map(crate::object::GroupId),
-                        is_emblem: false,
-                    };
-                    let ev_start = self.game_events.len();
-                    let before = self.battlefield_group_ids();
-                    if self.token_cant_enter(&token_def, p) {
-                        continue;
-                    }
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
-                        seat: p,
-                        definition: token_def,
-                        qty: total_cnt.clone(),
-                    });
-                    for ev in &self.game_events[ev_start..] {
-                        if let crate::events::GameEventKind::TokenCreated { object, .. } = ev.kind
-                            && let Some(g) = self.battlefield.find(object)
-                        {
-                            step_res.objects.push(crate::resolution::StepResultItem {
-                                group_id: object,
-                                qty: ev.qty.clone(),
-                                snapshot: crate::zone::ObjectSnapshot {
-                                    old_group_id: object,
-                                    state: g.state.clone(),
-                                    zone: crate::zone::ZoneId::Battlefield,
-                                    types: None,
-                                },
-                            });
-                        }
-                    }
-                    self.mark_created_with(&before, context.source_permanent());
+                    self.create_tokens_from_copiable(
+                        p,
+                        tgid,
+                        final_copiable.clone(),
+                        total_cnt.clone(),
+                        context,
+                        step_res,
+                    );
                 }
             }
         }
     }
+
+    pub(crate) fn create_tokens_for(
+        &mut self,
+        seat: usize,
+        definition: crate::catalog::TokenDef,
+        qty: crate::qty::Qty,
+    ) -> Vec<(crate::object::GroupId, crate::qty::Qty)> {
+        if self.token_cant_enter(&definition, seat) {
+            return Vec::new();
+        }
+        let start = self.game_events.len();
+        self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
+            seat,
+            definition,
+            qty,
+        });
+        self.game_events[start..]
+            .iter()
+            .filter_map(|ev| match ev.kind {
+                crate::events::GameEventKind::TokenCreated { object, .. } => {
+                    Some((object, ev.qty.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(crate) fn create_token_copy_of(
+        &mut self,
+        controller: usize,
+        target: crate::object::GroupId,
+        context: &ResolutionContext,
+        step_res: &mut StepResult,
+    ) {
+        if let Some(copiable) = self.copiable_values_of(target) {
+            let qty = context.batch_qty.clone();
+            self.create_tokens_from_copiable(controller, target, copiable, qty, context, step_res);
+        }
+    }
+
+    fn create_tokens_from_copiable(
+        &mut self,
+        seat: usize,
+        copied: crate::object::GroupId,
+        copiable: mtg_ir::CopiableValues,
+        qty: crate::qty::Qty,
+        context: &ResolutionContext,
+        step_res: &mut StepResult,
+    ) {
+        let room = self
+            .battlefield
+            .find(copied)
+            .and_then(|g| match &g.state.kind {
+                ObjectKind::Card(id) if self.catalog.peek(id).is_some_and(|d| d.is_room()) => {
+                    Some(id.clone())
+                }
+                ObjectKind::Token(t) => t.room.clone(),
+                _ => None,
+            });
+        let source = context
+            .source_snapshot
+            .as_ref()
+            .and_then(|snap| match &snap.state.kind {
+                ObjectKind::Card(card_id) => Some(card_id.clone()),
+                ObjectKind::Token(_) => None,
+                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
+            });
+        let token_def = crate::catalog::TokenDef {
+            name: copiable.name,
+            card_types: copiable.card_types,
+            supertypes: copiable.supertypes,
+            subtypes: copiable.subtypes,
+            colors: copiable.colors,
+            power: copiable.power,
+            toughness: copiable.toughness,
+            keywords: copiable.keywords,
+            abilities: copiable.abilities,
+            mana_cost: copiable.mana_cost,
+            enchant: copiable.enchant,
+            source,
+            copy_art: self.art_source_of_object(copied).map(Box::new),
+            back: None,
+            room,
+            interchangeable_key: copiable.interchangeable_key,
+            granter: copiable.granter.map(crate::object::GroupId),
+            is_emblem: false,
+        };
+        if self.token_cant_enter(&token_def, seat) {
+            return;
+        }
+        let ev_start = self.game_events.len();
+        let before = self.battlefield_group_ids();
+        self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
+            seat,
+            definition: token_def,
+            qty,
+        });
+        for ev in &self.game_events[ev_start..] {
+            if let crate::events::GameEventKind::TokenCreated { object, .. } = ev.kind
+                && let Some(g) = self.battlefield.find(object)
+            {
+                step_res.objects.push(crate::resolution::StepResultItem {
+                    group_id: object,
+                    qty: ev.qty.clone(),
+                    snapshot: crate::zone::ObjectSnapshot {
+                        old_group_id: object,
+                        state: g.state.clone(),
+                        zone: crate::zone::ZoneId::Battlefield,
+                        types: None,
+                    },
+                });
+            }
+        }
+        self.mark_created_with(&before, context.source_permanent());
+    }
 }
 
-fn make_incubator(token: &mut crate::catalog::TokenDef) {
+pub(crate) fn make_incubator(token: &mut crate::catalog::TokenDef) {
     token.power = None;
     token.toughness = None;
     let mut back = token.clone();

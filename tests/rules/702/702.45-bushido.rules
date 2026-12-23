@@ -1,0 +1,48 @@
+rule 702.45a
+rule 702.45b
+title Bushido grows the creature when it blocks or becomes blocked
+
+card "Test Duelist" {2}{W} Creature - Human Samurai 2/2: Bushido 1
+card "Test Master" {2}{W} Creature - Human Samurai 2/2: Bushido 2\nBushido 1
+card "Test Wall" {1} Creature - Wall 0/8
+card "Test Ox" {1} Creature - Ox 1/8
+
+test "a blocked attacker gets the bonus once, no matter how many creatures block it"
+    given seat 1 battlefield: Test Duelist x1
+    and seat 2 battlefield: Test Wall x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Duelist x1 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Duelist with Test Wall x2 each 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 2 life is 20
+    and Test Duelist is 3/3
+
+test "each blocker of a pile gets the bonus, and the attacker that has no bushido does not"
+    given seat 1 battlefield: Test Ox x2
+    and seat 2 battlefield: Test Duelist x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Ox x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Ox with Test Duelist x2 each 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Duelist is 3/3
+    and Test Ox is 1/8
+
+test "each instance of bushido triggers on its own"
+    given seat 1 battlefield: Test Master x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Master against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Master with Test Wall
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then Test Master is 5/5

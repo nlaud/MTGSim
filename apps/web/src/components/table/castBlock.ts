@@ -7,6 +7,7 @@ const BLOCK_TEXT: Record<CastBlock, string> = {
   noLegalModes: 'Not enough modes have a legal target',
   noLegalTargets: 'No legal target',
   cannotPayCost: 'An additional cost cannot be paid',
+  splitSecond: 'A spell with split second is on the stack',
   prohibited: 'An effect prevents you from casting this spell',
   needsLegend: 'Needs a legendary creature or planeswalker you control',
 };

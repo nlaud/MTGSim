@@ -1,0 +1,136 @@
+rule 303.4f
+rule 702.5a
+rule 702.5c
+rule 702.5d
+title Enchant restricts Aura targets and attachments, combines multiple instances, and supports players
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Golem" {2} Artifact Creature - Golem 2/2
+card "Test Dual Aura" {W} Enchantment - Aura: Enchant creature.\nEnchant artifact.\nEnchanted permanent gets +1/+1.
+card "Test Curse" {B} Enchantment - Aura: Enchant player.\nAt the beginning of enchanted player's upkeep, that player loses 1 life.
+card "Test Single Aura" {W} Enchantment - Aura: Enchant artifact.\nEnchanted permanent gets +1/+1.
+card "Test Hex" {B} Enchantment - Aura: Enchant opponent.\nCreatures enchanted player controls get -1/-0.
+card "Test Cart" {2} Artifact - Vehicle 3/3: Crew 2
+card "Test Rock" {2} Artifact
+card "Test Banner" {W} Enchantment - Aura: Enchant creature or Vehicle.\nEnchanted permanent has hexproof.
+card "Test Small Aura" {W} Enchantment - Aura: Enchant creature with power 2 or less.\nEnchanted creature has flying.
+card "Test Grow" {W} Instant: Target creature gets +4/+7 until end of turn.
+card "Test Revive" {1}{W} Sorcery: Return target Aura card from your graveyard to the battlefield.
+card "Test Veto" {W} Enchantment: You have hexproof.
+card "Test Aegis" {W} Enchantment: You have protection from everything.
+
+test "enchant restricts what an Aura spell can target"
+    given seat 1 battlefield: Test Bear x1, Test Plains x1
+    and seat 1 hand: Test Single Aura x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Single Aura"
+
+test "multiple instances of enchant all apply"
+    given seat 1 battlefield: Test Bear x1, Test Golem x1, Test Plains x1
+    and seat 1 hand: Test Dual Aura x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dual Aura
+    then the legal targets for target 1 are seat 1 "Test Golem"
+    when seat 1 targets seat 1 "Test Golem"
+    and seat 1 pays automatically
+    and all pass
+    then Test Dual Aura is attached to Test Golem
+
+test "an Aura that enchants a player targets only players and stays attached to the player"
+    given seat 1 battlefield: Test Bear x1, Test Swamp x1
+    and seat 1 hand: Test Curse x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Curse
+    then the legal targets for target 1 are seat 1, seat 2
+    when seat 1 targets seat 2
+    and seat 1 pays automatically
+    and all pass
+    then Test Curse is attached to seat 2
+    given turn 2 upkeep, seat 2
+    when all pass
+    then seat 2 life is 19
+
+test "the upkeep trigger of an Aura on a player ignores the upkeep of the other players"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Curse x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Curse targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 upkeep, seat 1
+    then the stack is empty
+
+test "an Aura that enchants an opponent cannot target its controller"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Hex x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hex
+    then the legal targets for target 1 are seat 2
+
+test "an Aura on a player changes the creatures of that player only"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Hex x1
+    and seat 2 battlefield: Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hex targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 1/2
+    and Test Bear is 2/2
+
+test "an Aura that enchants a Vehicle or a creature accepts both"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1, Test Cart x1, Test Rock x1
+    and seat 1 hand: Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    then the legal targets for target 1 are seat 1 "Test Bear", seat 1 "Test Cart"
+
+test "an Aura falls off when its creature stops matching one of its enchant abilities"
+    given seat 1 battlefield: Test Plains x1, Test Golem x1
+    and seat 1 hand: Test Small Aura x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Grow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Small Aura targeting seat 1 "Test Golem"
+    and seat 1 pays automatically
+    and all pass
+    then Test Small Aura is attached to Test Golem
+    when seat 1 passes priority
+    and seat 2 casts Test Grow targeting seat 1 "Test Golem"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Small Aura x1
+
+test "the player who puts an Aura with enchant player onto the battlefield chooses the player"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 graveyard: Test Hex x1
+    and seat 1 hand: Test Revive x1
+    and seat 2 battlefield: Test Golem x1, Test Veto x1
+    and seat 3 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Hex"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose a player
+    when seat 1 chooses the player seat 2
+    then seat 1 battlefield has Test Hex x1
+    and Test Golem is 1/2
+    and Test Bear is 2/2
+
+test "an Aura with only one player to enchant attaches without a question"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 graveyard: Test Hex x1
+    and seat 1 hand: Test Revive x1
+    and seat 2 battlefield: Test Golem x1
+    and seat 3 battlefield: Test Aegis x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Hex"
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 1/2
+    and seat 1 battlefield has Test Hex x1

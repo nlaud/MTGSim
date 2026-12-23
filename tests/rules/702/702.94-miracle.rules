@@ -1,0 +1,120 @@
+rule 702.94a
+rule 702.94b
+title A miracle is revealed as the first card drawn in a turn and may be cast for its miracle cost
+
+card "Test Wonder" {6} Sorcery: You gain 5 life.\nMiracle {1}
+card "Test Awe" {0} Enchantment: Each instant card in your hand has miracle {0}.
+card "Test Chant" {5} Instant: You gain 2 life.
+card "Test Study" {0} Instant: Draw a card.
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Filler" {9} Artifact
+card "Test Purge" {0} Instant: Target player discards a card.
+card "Test Vision" {6} Instant: You gain 4 life.\nMiracle {5}
+
+test "the card drawn first is revealed and cast for the miracle cost"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 library: Test Filler x1, Test Wonder x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 is asked to reveal the drawn card
+    when seat 1 reveals the drawn card
+    then seat 1 has Test Wonder revealed on the table
+    and the stack entry from "Test Wonder" says: When you reveal ~ as drawn, cast it for {1}.
+    when seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Wonder x1
+    and seat 1 life is 25
+    and Test Wastes is tapped
+
+test "a card that is kept hidden does nothing"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 library: Test Filler x1, Test Wonder x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 keeps the drawn card hidden
+    then the stack is empty
+    and seat 1 has no revealed opening hand cards
+    and seat 1 hand has Test Wonder x1
+    and seat 1 cannot cast Test Wonder
+
+test "the second card of a turn has no miracle"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Study x2
+    and seat 1 library: Test Filler x1, Test Wonder x1, Test Filler x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Study
+    and all pass
+    and seat 1 casts Test Study
+    and all pass
+    then the stack is empty
+    and seat 1 hand has Test Wonder x1
+
+test "it works for the first card in the turn of another player"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Filler x1, Test Wonder x1
+    given turn 4 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Study
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 reveals the drawn card
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 25
+
+test "the card is hidden again when its ability has resolved"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 library: Test Filler x1, Test Wonder x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 reveals the drawn card
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 declines the optional effect
+    then seat 1 hand has Test Wonder x1
+    and seat 1 has no revealed opening hand cards
+
+test "a card that left the hand cannot be cast"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 library: Test Filler x1, Test Wonder x1
+    and seat 2 hand: Test Purge x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 reveals the drawn card
+    and seat 1 passes priority
+    and seat 2 casts Test Purge targeting seat 1
+    and all pass
+    then the stack is empty
+    and seat 1 graveyard has Test Wonder x1
+    and seat 1 life is 20
+
+test "a permanent gives miracle to the cards in the hand"
+    given seat 1 battlefield: Test Awe x1
+    and seat 1 library: Test Filler x1, Test Chant x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 reveals the drawn card
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 22
+
+test "the lower of two miracle costs is offered"
+    given seat 1 battlefield: Test Awe x1
+    and seat 1 library: Test Filler x1, Test Vision x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 reveals the drawn card
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 24

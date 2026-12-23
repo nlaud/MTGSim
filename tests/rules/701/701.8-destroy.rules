@@ -1,0 +1,33 @@
+rule 701.8b
+title Only destroy effects and lethal or deathtouch damage destroy a permanent
+
+card "Test Wall" {0} Creature - Wall 2/2: Indestructible
+card "Test Wither" {0} Instant: Target creature gets -2/-5 until end of turn.
+card "Test Smash" {0} Instant: Destroy target creature.
+card "Test Edict" {0} Sorcery: Target player sacrifices a creature.
+
+test "indestructible stops destroy effects"
+    given seat 1 battlefield: Test Wall x1
+    and seat 1 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smash targeting seat 1 "Test Wall"
+    and all pass
+    then seat 1 battlefield has Test Wall x1
+
+test "zero toughness puts an indestructible creature in the graveyard without destroying it"
+    given seat 1 battlefield: Test Wall x1
+    and seat 1 hand: Test Wither x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wither targeting seat 1 "Test Wall"
+    and all pass
+    then seat 1 graveyard has Test Wall x1
+    and seat 1 battlefield is empty
+
+test "sacrificing puts an indestructible creature in the graveyard without destroying it"
+    given seat 2 battlefield: Test Wall x1
+    and seat 1 hand: Test Edict x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict targeting seat 2
+    and all pass
+    then seat 2 graveyard has Test Wall x1
+    and seat 2 battlefield is empty

@@ -15,7 +15,15 @@ pub struct InterruptedDraw {
 impl Game {
     pub(crate) fn finish_interrupted_draw(&mut self, seat: usize, draw: InterruptedDraw) {
         self.note_drawn(seat, vec![draw.commander_card]);
-        self.raw_draw_cards(seat, draw.cards_left);
+        if self.waiting_draws.is_empty() {
+            self.raw_draw_cards(seat, draw.cards_left);
+        } else if draw.cards_left > 0 {
+            let rest = crate::keywords::dredge::WaitingDraw {
+                seat,
+                count: draw.cards_left,
+            };
+            self.waiting_draws.insert(0, rest);
+        }
     }
 
     pub fn draw_cards(&mut self, seat: usize, count: usize) {
@@ -36,9 +44,13 @@ impl Game {
     }
 
     pub fn raw_draw_cards(&mut self, seat: usize, count: usize) {
-        if count == 0 || self.players[seat].lost {
+        if count == 0 || self.players[seat].lost || self.dredge_takes_over(seat, count) {
             return;
         }
+        self.draw_without_dredge(seat, count);
+    }
+
+    pub(crate) fn draw_without_dredge(&mut self, seat: usize, count: usize) {
         let mut remaining = count;
         while remaining > 0 {
             let Some(found) = self.commander_in_top_of_library(seat, remaining) else {

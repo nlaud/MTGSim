@@ -1,3 +1,4 @@
+pub mod behold_exchange;
 pub mod clause;
 pub mod combat_entry;
 pub mod combat_timing;
@@ -5,10 +6,14 @@ pub mod counters;
 pub mod exile_link;
 pub mod game_state;
 pub mod grant;
+pub mod keyword_actions;
 pub mod library;
 pub mod mana;
+pub mod modern_actions;
 pub mod pump;
+pub mod scale_fight;
 pub mod subject;
+pub mod suspended;
 pub mod token;
 pub mod turn_structure;
 
@@ -47,7 +52,7 @@ fn match_next_step(
 }
 
 pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, ParseError> {
-    let mut sentences = Vec::new();
+    let mut sentences: Vec<SentenceAst> = Vec::new();
 
     while stream.has_more() {
         if stream.peek_token() == Some(&Token::Period) {
@@ -62,6 +67,14 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
         }
 
         if skip_unmodeled_regeneration_rider(stream) {
+            if let Some(last) = sentences.last_mut()
+                && let Some(VerbAst::Destroy {
+                    cant_be_regenerated,
+                    ..
+                }) = last.verbs.last_mut()
+            {
+                *cant_be_regenerated = true;
+            }
             continue;
         }
 
@@ -196,6 +209,50 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             }
         }
 
+        if let Some(VerbAst::ExileTopOfLibrary { .. }) = sentence.verbs.last() {
+            let cp_play = stream.checkpoint();
+            while stream.peek_token() == Some(&Token::Period) {
+                stream.next();
+            }
+            if stream.match_word("you")
+                && stream.match_word("may")
+                && stream.match_word("play")
+                && (stream.match_word("them") || stream.match_word("it"))
+            {
+                sentence.verbs.push(VerbAst::MayCastResult {
+                    without_paying: false,
+                });
+            } else {
+                stream.restore(cp_play);
+            }
+        }
+
+        if let Some(VerbAst::DrawAndReveal {
+            may_cast_one_free, ..
+        }) = sentence.verbs.last_mut()
+        {
+            let cp_cast = stream.checkpoint();
+            while stream.peek_token() == Some(&Token::Period) {
+                stream.next();
+            }
+            if stream.match_word("you")
+                && stream.match_word("may")
+                && stream.match_word("cast")
+                && (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
+                && stream.match_word("of")
+                && stream.match_word("them")
+                && stream.match_word("without")
+                && stream.match_word("paying")
+                && stream.match_word("its")
+                && stream.match_word("mana")
+                && stream.match_word("cost")
+            {
+                *may_cast_one_free = true;
+            } else {
+                stream.restore(cp_cast);
+            }
+        }
+
         sentences.push(sentence);
     }
 
@@ -244,6 +301,13 @@ pub(crate) fn parse_restrictions(
                 {
                     restrictions.push(mtg_ir::ability::ActivationRestriction::OncePerTurn);
                     matched_any = true;
+                } else if stream.match_word("if")
+                    && let Some(condition) = activation_condition(stream)
+                {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::OnlyIf(Box::new(
+                        condition,
+                    )));
+                    matched_any = true;
                 } else {
                     break;
                 }
@@ -261,6 +325,25 @@ pub(crate) fn parse_restrictions(
     }
     stream.restore(cp);
     restrictions
+}
+
+fn activation_condition(stream: &mut TokenStream) -> Option<mtg_ir::trigger::Condition> {
+    let condition = crate::grammar::condition::parse_condition(stream).ok()?;
+    let ends = match stream.peek_token() {
+        None | Some(Token::Period) => true,
+        Some(Token::Word(word)) => {
+            word == "and"
+                && matches!(
+                    stream.peek_at(1).map(|next| &next.token),
+                    Some(Token::Word(next)) if next == "only"
+                )
+        }
+        _ => false,
+    };
+    ends.then(|| {
+        crate::lower::lower_condition(&condition, &mut crate::lower::LoweringContext::new()).ok()
+    })
+    .flatten()
 }
 
 pub(crate) fn skip_unmodeled_regeneration_rider(stream: &mut TokenStream) -> bool {
@@ -291,9 +374,32 @@ fn parse_sentence_with_may(
     stream: &mut TokenStream,
     allow_may: bool,
 ) -> Result<SentenceAst, ParseError> {
+    let start = stream.open_sentence();
+    let parsed = parse_open_sentence(stream, allow_may);
+    let asks_color = stream.close_sentence(start);
+    parsed.map(|mut sentence| {
+        if asks_color {
+            sentence.verbs.insert(0, VerbAst::ChooseColor);
+        }
+        sentence
+    })
+}
+
+fn parse_open_sentence(
+    stream: &mut TokenStream,
+    allow_may: bool,
+) -> Result<SentenceAst, ParseError> {
     let mut for_each: Option<ForEachAst> = None;
     let mut where_x: Option<ValueAst> = None;
     let mut verbs = Vec::new();
+
+    if let Some(verb) = crate::grammar::keywords_among::parse_gain(stream) {
+        return Ok(SentenceAst {
+            verbs: vec![verb],
+            for_each: None,
+            where_x: None,
+        });
+    }
 
     let cp_delayed = stream.checkpoint();
     if let Some((step, whose)) = match_next_step(stream) {
@@ -505,39 +611,14 @@ fn parse_sentence_with_may(
     }
     stream.restore(cp_excess);
 
-    let cp_may_pay = stream.checkpoint();
-    if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
-        let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
-            stream.next();
-            Some(vec![CostAst::Mana(mc)])
-        } else if let Ok(amount) = crate::grammar::object_phrase::parse_value(stream)
-            && stream.match_word("life")
-        {
-            Some(vec![CostAst::PayLife(amount)])
-        } else {
-            None
-        };
-        if let Some(cost) = cost {
-            let _ = stream.match_exact_token(&Token::Period);
-            if stream.match_word("if") && stream.match_word("you") && stream.match_word("do") {
-                let _ = stream.match_exact_token(&Token::Comma);
-                let inner = parse_sentence(stream)?;
-                if let Some(verb) = inner.verbs.into_iter().next() {
-                    verbs.push(VerbAst::UnlessPays {
-                        cost,
-                        verb: Box::new(verb),
-                        if_paid: true,
-                    });
-                    return Ok(SentenceAst {
-                        verbs,
-                        for_each: None,
-                        where_x: None,
-                    });
-                }
-            }
-        }
+    if let Some(paid) = crate::grammar::keyword_cost::parse_may_pay_sentence(stream)? {
+        verbs.extend(paid.verbs);
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
     }
-    stream.restore(cp_may_pay);
 
     let cp_any = stream.checkpoint();
     if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
@@ -596,14 +677,30 @@ fn parse_sentence_with_may(
     }
     stream.restore(cp_ref);
 
+    if let Some(verb) = suspended::parse_may_play_exiled(stream) {
+        return Ok(SentenceAst {
+            verbs: vec![verb],
+            for_each: None,
+            where_x: None,
+        });
+    }
+    if suspended::parse_gains_suspend(stream) {
+        return Ok(SentenceAst {
+            verbs: vec![VerbAst::GainSuspend],
+            for_each: None,
+            where_x: None,
+        });
+    }
+
     let cp_cond = stream.checkpoint();
     let _ = stream.match_word("then");
     if stream.match_word("if") {
         if let Ok(cond) = crate::grammar::condition::parse_condition(stream)
             && stream.match_exact_token(&Token::Comma)
         {
+            let leading = stream.match_word("instead");
             let inner = parse_sentence(stream)?;
-            let instead = stream.match_word("instead");
+            let instead = leading || stream.match_word("instead");
             verbs.push(VerbAst::Conditional {
                 condition: cond,
                 sentence: Box::new(inner),
@@ -631,17 +728,32 @@ fn parse_sentence_with_may(
         }
     }
 
-    let verb = if allow_may {
-        parse_verb_clause_allowing_may(stream)?
+    if let Some(exile) = suspended::parse_exile_with_counters(stream) {
+        verbs.extend(exile);
     } else {
-        parse_verb_clause(stream)?
-    };
-    verbs.push(verb);
+        let verb = if allow_may {
+            parse_verb_clause_allowing_may(stream)?
+        } else {
+            parse_verb_clause(stream)?
+        };
+        let repeats = modern_actions::parse_repeats(stream, &verb);
+        verbs.extend(std::iter::repeat_n(verb, repeats));
+    }
 
     if verbs.len() == 1 {
         let cp_unless = stream.checkpoint();
-        if stream.match_word("unless") && stream.match_word("you") && stream.match_word("pay") {
-            let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+        let returned = crate::grammar::trigger::match_words(stream, &["unless", "you"])
+            .then(|| crate::grammar::cost::parse_return_cost(stream))
+            .flatten();
+        if returned.is_none() {
+            stream.restore(cp_unless);
+        }
+        if returned.is_some()
+            || crate::grammar::trigger::match_words(stream, &["unless", "you", "pay"])
+        {
+            let cost = if let Some(returned) = returned {
+                vec![returned]
+            } else if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
                 stream.next();
                 vec![CostAst::Mana(mc)]
             } else if let Some(mana_ref) = parse_mana_cost_of_ref(stream) {
@@ -656,7 +768,11 @@ fn parse_sentence_with_may(
             let verb = verbs.remove(0);
             verbs.push(VerbAst::UnlessPays {
                 cost,
-                verb: Box::new(verb),
+                sentence: Box::new(SentenceAst {
+                    verbs: vec![verb],
+                    for_each: None,
+                    where_x: None,
+                }),
                 if_paid: false,
             });
         } else {
@@ -665,6 +781,20 @@ fn parse_sentence_with_may(
     }
 
     loop {
+        let cp_extra = stream.checkpoint();
+        if matches!(verbs.last(), Some(VerbAst::Sacrifice { .. }))
+            && stream.match_exact_token(&Token::Comma)
+        {
+            let _ = stream.match_word("and");
+            if let Some(VerbAst::Sacrifice { player, .. }) = verbs.last().cloned()
+                && let Ok(target) = parse_noun_phrase(stream)
+            {
+                verbs.push(VerbAst::Sacrifice { player, target });
+                continue;
+            }
+        }
+        stream.restore(cp_extra);
+
         let cp_and = stream.checkpoint();
         if !stream.match_word("and") {
             break;
@@ -695,6 +825,14 @@ fn parse_sentence_with_may(
         let cp = stream.checkpoint();
         let _ = stream.match_exact_token(&Token::Comma);
 
+        if verbs
+            .last()
+            .is_some_and(keyword_actions::is_followed_by_then)
+            && stream.match_word("then")
+        {
+            break;
+        }
+
         if stream.match_word("for") && stream.match_word("each") {
             let cp_spells = stream.checkpoint();
             if stream.match_word("other")
@@ -718,6 +856,14 @@ fn parse_sentence_with_may(
                 continue;
             }
             stream.restore(cp_spells);
+            if let Some(choice) = crate::grammar::vote::parse_vote_count(stream) {
+                for_each = Some(ForEachAst::VotesFor(choice));
+                continue;
+            }
+            if let Some(value) = crate::grammar::counted::parse_counted(stream) {
+                for_each = Some(ForEachAst::Value(value));
+                continue;
+            }
             let np = parse_noun_phrase(stream)?;
             for_each = Some(ForEachAst::Trailing(np));
             continue;
@@ -772,6 +918,12 @@ pub fn parse_for_each_value(stream: &mut TokenStream) -> Result<ValueAst, ParseE
         return Ok(ValueAst::CreaturesAttackedThisTurn);
     }
     stream.restore(cp);
+    if let Some(choice) = crate::grammar::vote::parse_vote_count(stream) {
+        return Ok(ValueAst::VotesFor(choice));
+    }
+    if let Some(value) = crate::grammar::counted::parse_counted(stream) {
+        return Ok(value);
+    }
     Ok(ValueAst::Count(Box::new(parse_noun_phrase(stream)?)))
 }
 

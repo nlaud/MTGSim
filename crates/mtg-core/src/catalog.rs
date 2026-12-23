@@ -1,3 +1,4 @@
+use crate::keywords::with_every_creature_type;
 pub use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::keyword::KeywordId;
 pub use mtg_ir::layout::CardLayout;
@@ -51,6 +52,7 @@ impl CardDef {
     }
 
     pub fn from_face(card_id: impl Into<String>, face: CardFace) -> Self {
+        let face = with_every_creature_type(face);
         Self {
             card_id: card_id.into(),
             name: face.name.clone(),
@@ -68,6 +70,7 @@ impl CardDef {
         layout: CardLayout,
         faces: Vec<CardFace>,
     ) -> Self {
+        let faces: Vec<CardFace> = faces.into_iter().map(with_every_creature_type).collect();
         let primary_face = if layout == CardLayout::Split && faces.len() >= 2 {
             CardFace::combine_split(&faces[0], &faces[1])
         } else {
@@ -390,6 +393,24 @@ impl TokenDef {
             interchangeable_key: None,
             granter: None,
             is_emblem: false,
+        }
+    }
+
+    pub fn creature(
+        subtypes: &[&str],
+        color: mtg_ir::mana::Color,
+        power: i32,
+        toughness: i32,
+    ) -> Self {
+        Self {
+            subtypes: subtypes.iter().map(ToString::to_string).collect(),
+            colors: vec![color],
+            ..Self::new(
+                subtypes.join(" "),
+                vec![CardType::Creature],
+                Some(power),
+                Some(toughness),
+            )
         }
     }
 

@@ -1,0 +1,107 @@
+rule 701.30a
+rule 701.30b
+rule 701.30c
+rule 701.30d
+title Clashing reveals the top cards, compares mana values, and lets each player put theirs on the bottom
+
+card "Test Clash" {0} Instant: Clash with an opponent. If you win, you gain 5 life.
+card "Test Duelist" {0} Creature - Human 2/2: Whenever this creature attacks, clash with defending player. If you win, you gain 5 life.
+card "Test Big" {5} Creature - Giant 5/5
+card "Test Small" {1} Creature - Scout 1/1
+card "Test Mid" {2} Creature - Bear 2/2
+multiface split "Test Hall // Test Cellar" = "Test Hall" + "Test Cellar"
+card "Test Hall" {2} Sorcery: You gain 1 life.
+card "Test Cellar" {2} Sorcery: You gain 1 life.
+
+test "the higher mana value wins and each player decides in turn order before the cards move"
+    given seat 1 library: Test Mid x1, Test Big x1
+    and seat 2 library: Test Mid x1, Test Small x1
+    and seat 1 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clash
+    and all pass
+    then seat 1 log says: Seat 1 reveals Test Big
+    and seat 1 log says: Seat 2 reveals Test Small
+    and seat 1 is asked to clash
+    when seat 1 puts all on bottom
+    then the top card of seat 1 library is Test Big
+    and seat 2 is asked to clash
+    when seat 2 puts all on top
+    then the top card of seat 1 library is Test Mid
+    and the top card of seat 2 library is Test Small
+    and seat 1 life is 25
+
+test "the active player decides first even when another player clashes"
+    given seat 1 library: Test Mid x1
+    and seat 2 library: Test Big x1
+    and seat 2 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Clash
+    and all pass
+    then seat 1 is asked to clash
+    when seat 1 puts all on top
+    then seat 2 is asked to clash
+    when seat 2 puts all on top
+    then seat 2 life is 25
+
+test "nobody wins a tie"
+    given seat 1 library: Test Mid x2
+    and seat 2 library: Test Mid x2
+    and seat 1 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clash
+    and all pass
+    and seat 1 puts all on top
+    and seat 2 puts all on top
+    then seat 1 life is 20
+
+test "the lower mana value loses"
+    given seat 1 library: Test Small x1
+    and seat 2 library: Test Mid x1
+    and seat 1 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clash
+    and all pass
+    and seat 1 puts all on top
+    and seat 2 puts all on top
+    then seat 1 life is 20
+
+test "a split card has the mana value of both halves"
+    given seat 1 library: Test Hall // Test Cellar x1
+    and seat 2 library: Test Mid x1
+    and seat 1 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clash
+    and all pass
+    and seat 1 puts all on top
+    and seat 2 puts all on top
+    then seat 1 life is 25
+
+test "the player chooses which opponent to clash with"
+    given seat 1 library: Test Mid x1
+    and seat 2 library: Test Big x1
+    and seat 3 library: Test Small x1
+    and seat 1 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Clash
+    and all pass
+    then seat 1 is asked to choose a player
+    when seat 1 chooses the player seat 3
+    and seat 1 puts all on top
+    then seat 3 is asked to clash
+    when seat 3 puts all on top
+    then seat 1 life is 25
+
+test "clashing with the defending player asks for no opponent"
+    given seat 1 battlefield: Test Duelist x1
+    and seat 1 library: Test Mid x1
+    and seat 2 library: Test Big x1
+    and seat 3 library: Test Small x1
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Duelist against seat 3
+    and all pass
+    and seat 1 puts all on top
+    then seat 3 is asked to clash
+    when seat 3 puts all on top
+    then seat 1 life is 25

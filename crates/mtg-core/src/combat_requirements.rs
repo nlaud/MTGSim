@@ -1,7 +1,10 @@
 use crate::combat::AttackTarget;
 use crate::decision::{BlockAssignment, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::keywords::{can_block, min_blockers};
+use crate::keywords::{
+    can_block, can_block_fear, can_block_horsemanship, can_block_intimidate, can_block_shadow,
+    landwalk_stops_blocks, min_blockers,
+};
 use crate::object::{Group, GroupId};
 use crate::qty::Qty;
 
@@ -65,17 +68,48 @@ impl Game {
     }
 
     pub(crate) fn can_block_attacker(&self, blocker: &Group, attacker: &Group) -> bool {
-        !self.compute_characteristics(attacker).cant_be_blocked
-            && can_block(
-                &self.keywords_of(&attacker.state),
-                &self.keywords_of(&blocker.state),
-            )
+        let att_chars = self.compute_characteristics(attacker);
+        if att_chars.cant_be_blocked {
+            return false;
+        }
+        let blk_chars = self.compute_characteristics(blocker);
+        if attacker.state.ring_bearer_for == Some(att_chars.controller) {
+            if let (Some(bp), Some(ap)) = (blk_chars.power, att_chars.power)
+                && bp > ap
+            {
+                return false;
+            }
+        }
+        if !can_block(&att_chars.keywords, &blk_chars.keywords)
+            || !can_block_fear(&att_chars, &blk_chars)
+            || !can_block_horsemanship(&att_chars, &blk_chars)
+            || !can_block_shadow(&att_chars, &blk_chars)
+        {
+            return false;
+        }
+        if !can_block_intimidate(
+            &att_chars.keywords,
+            &att_chars.colors,
+            &blk_chars.card_types,
+            &blk_chars.colors,
+        ) {
+            return false;
+        }
+        !landwalk_stops_blocks(self, &att_chars, blk_chars.controller)
+            && !self.permanent_protected_from(attacker, blocker.id)
     }
 
     fn must_block(&self, id: GroupId) -> bool {
         self.battlefield
             .find(id)
             .is_some_and(|g| self.compute_characteristics(g).blocks_each_combat_if_able)
+    }
+
+    fn is_required(&self, block: &BlockAssignment) -> bool {
+        self.must_block(block.blocker)
+            || self
+                .named_attackers(block.blocker)
+                .contains(&block.attacker)
     }
 
     fn idle_blockers(&self, id: GroupId, blocks: &[BlockAssignment]) -> Qty {
@@ -111,7 +145,7 @@ impl Game {
         }
         let index = blocks.iter().enumerate().position(|(i, b)| {
             fits(b.blocker)
-                && !self.must_block(b.blocker)
+                && !self.is_required(b)
                 && b.with_block.is_none()
                 && !blocks.iter().any(|o| o.with_block == Some(i as u32))
                 && self
@@ -172,7 +206,7 @@ impl Game {
                 return Some(better);
             }
             let index = blocks.iter().position(|b| {
-                b.attacker == attacker.id && b.with_block.is_none() && !self.must_block(b.blocker)
+                b.attacker == attacker.id && b.with_block.is_none() && !self.is_required(b)
             })?;
             let old = better.remove(index);
             let count = idle.min(old.blockers.clone());
@@ -209,12 +243,85 @@ impl Game {
         Some(better)
     }
 
+    fn named_attackers(&self, blocker: GroupId) -> Vec<GroupId> {
+        self.battlefield
+            .find(blocker)
+            .map(|g| self.compute_characteristics(g).must_block)
+            .unwrap_or_default()
+    }
+
+    fn without_blocks_elsewhere(
+        &self,
+        id: GroupId,
+        named: &[GroupId],
+        blocks: &[BlockAssignment],
+    ) -> Vec<BlockAssignment> {
+        let root = |index: usize| blocks[index].with_block.map_or(index, |k| k as usize);
+        let left: Vec<usize> = blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.blocker == id && !named.contains(&b.attacker))
+            .map(|(index, _)| root(index))
+            .collect();
+        let needs_company = |b: &BlockAssignment| {
+            self.battlefield
+                .find(b.attacker)
+                .is_some_and(|a| min_blockers(&self.keywords_of(&a.state)) > 1)
+        };
+        let mut kept: Vec<BlockAssignment> = Vec::new();
+        let mut new_roots: Vec<(usize, u32)> = Vec::new();
+        for (index, block) in blocks.iter().enumerate() {
+            let old_root = root(index);
+            let gang_changed = left.contains(&old_root);
+            if gang_changed && (block.blocker == id || needs_company(block)) {
+                continue;
+            }
+            let with_block = new_roots
+                .iter()
+                .find(|(old, _)| *old == old_root)
+                .map(|(_, new)| *new);
+            if with_block.is_none() {
+                new_roots.push((old_root, kept.len() as u32));
+            }
+            kept.push(BlockAssignment {
+                with_block,
+                ..block.clone()
+            });
+        }
+        kept
+    }
+
+    fn block_of_named_attacker(
+        &self,
+        id: GroupId,
+        blocks: &[BlockAssignment],
+        legal_blockers: &[GroupId],
+        attackers: &[GroupId],
+    ) -> Option<Vec<BlockAssignment>> {
+        let named = self.named_attackers(id);
+        if named.is_empty() {
+            return None;
+        }
+        let kept = self.without_blocks_elsewhere(id, &named, blocks);
+        named
+            .iter()
+            .filter(|a| attackers.contains(a))
+            .filter_map(|a| self.battlefield.find(*a))
+            .find_map(|a| self.with_more_blocks(id, a, &kept, legal_blockers))
+    }
+
     fn better_blocks(
         &self,
         blocks: &[BlockAssignment],
         legal_blockers: &[GroupId],
         attackers: &[GroupId],
     ) -> Option<Vec<BlockAssignment>> {
+        let named = legal_blockers
+            .iter()
+            .find_map(|&id| self.block_of_named_attacker(id, blocks, legal_blockers, attackers));
+        if named.is_some() {
+            return named;
+        }
         legal_blockers
             .iter()
             .filter(|&&id| self.must_block(id))
@@ -233,7 +340,7 @@ impl Game {
     ) -> Vec<BlockAssignment> {
         let must_block_units: usize = legal_blockers
             .iter()
-            .filter(|&&id| self.must_block(id))
+            .filter(|&&id| self.must_block(id) || !self.named_attackers(id).is_empty())
             .filter_map(|&id| self.battlefield.find(id))
             .map(|g| g.qty.to_usize().unwrap_or(usize::MAX))
             .fold(0, usize::saturating_add);
@@ -272,6 +379,7 @@ impl Game {
                 ..
             } => Some(crate::decision::Decision::DeclareAttackers {
                 attacks: self.required_attacks(legal_attackers, defenders),
+                bands: Vec::new(),
             }),
             DecisionRequest::DeclareBlockers {
                 legal_blockers,

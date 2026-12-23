@@ -52,6 +52,7 @@ pub struct TurnPlan {
 
 fn first_step(part: TurnPart) -> Step {
     match part {
+        TurnPart::Untap => Step::Untap,
         TurnPart::Upkeep => Step::Upkeep,
         TurnPart::Draw => Step::Draw,
         TurnPart::PrecombatMain => Step::PreCombatMain,
@@ -63,6 +64,7 @@ fn first_step(part: TurnPart) -> Step {
 
 fn part_starting_at(step: Step) -> Option<TurnPart> {
     match step {
+        Step::Untap => Some(TurnPart::Untap),
         Step::Upkeep => Some(TurnPart::Upkeep),
         Step::Draw => Some(TurnPart::Draw),
         Step::PreCombatMain => Some(TurnPart::PrecombatMain),
@@ -78,6 +80,10 @@ fn is_last_of_phase(step: Step) -> bool {
 }
 
 impl Game {
+    pub(crate) fn is_upkeep_of(&self, seat: usize) -> bool {
+        self.step == Step::Upkeep && self.active_player == seat
+    }
+
     pub(crate) fn is_after_upkeep(&self) -> bool {
         self.turn_plan.upkeep_ended || !matches!(self.step, Step::Untap | Step::Upkeep)
     }
@@ -172,17 +178,8 @@ impl Game {
             let Some(part) = part_starting_at(step) else {
                 break;
             };
-            let active = self.active_player;
-            if self.static_skip(part, false).is_none() {
-                let Some(i) = self
-                    .turn_plan
-                    .skips
-                    .iter()
-                    .position(|(seat, kind)| *seat == active && *kind == SkipKind::Part(part))
-                else {
-                    break;
-                };
-                self.turn_plan.skips.remove(i);
+            if !self.skips_part(part) {
+                break;
             }
             candidate = match part {
                 TurnPart::Combat => Some(Step::PostCombatMain),
@@ -190,6 +187,19 @@ impl Game {
             };
         }
         candidate
+    }
+
+    pub(crate) fn skips_part(&mut self, part: TurnPart) -> bool {
+        if self.static_skip(part, false).is_some() {
+            return true;
+        }
+        let active = self.active_player;
+        let next = self
+            .turn_plan
+            .skips
+            .iter()
+            .position(|(seat, kind)| *seat == active && *kind == SkipKind::Part(part));
+        next.map(|i| self.turn_plan.skips.remove(i)).is_some()
     }
 
     fn static_skip(&self, part: TurnPart, optional: bool) -> Option<(GroupId, Vec<Effect>)> {

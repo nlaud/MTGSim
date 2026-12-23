@@ -45,6 +45,11 @@ pub enum Filter {
     Color(Color),
     Tapped,
     Attacking,
+    Unblocked,
+    Blocking,
+    BandedWithSource,
+    PairedWithSource,
+    ConvokedSource,
     DealtDamageThisTurn,
     /// Has the color the source of this ability chose as it entered (rule 607.2d). It matches
     /// nothing when no color was chosen (rule 607.5a).
@@ -57,6 +62,8 @@ pub enum Filter {
     /// The object is a token the source of this ability created, as in "all tokens created
     /// with this enchantment" (rule 607.2c).
     CreatedWithSource,
+    AssimilatedWithSource,
+    HauntedBySource,
     PropertyCompare {
         prop: ObjProperty,
         cmp: Cmp,
@@ -71,7 +78,13 @@ pub enum Filter {
     Modified,
     /// A historic permanent: legendary, an artifact, or a Saga (rule 700.6).
     Historic,
+    Kicked,
     FaceDown,
+    Transformed,
+    RingBearer,
+    Suspected,
+    Harnessed,
+    HasKeyword(crate::keyword::KeywordId),
     HasAdventure,
     HasOmen,
     HasPrepareSpell,
@@ -101,6 +114,33 @@ pub enum Filter {
 }
 
 impl Filter {
+    pub fn colorless() -> Self {
+        Self::Not(Box::new(Self::Or(
+            Color::ALL.into_iter().map(Self::Color).collect(),
+        )))
+    }
+
+    pub fn multicolored() -> Self {
+        Self::Or(
+            Color::ALL
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &first)| {
+                    Color::ALL[i + 1..].iter().map(move |&second| {
+                        Self::And(vec![Self::Color(first), Self::Color(second)])
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    pub fn monocolored() -> Self {
+        Self::And(vec![
+            Self::Or(Color::ALL.into_iter().map(Self::Color).collect()),
+            Self::Not(Box::new(Self::multicolored())),
+        ])
+    }
+
     pub fn with_chosen(&self, chosen: Option<&ChosenValue>) -> Self {
         let all = |filters: &[Filter]| filters.iter().map(|f| f.with_chosen(chosen)).collect();
         match (self, chosen) {
@@ -143,10 +183,17 @@ impl Filter {
             | Self::TriggeredAbility
             | Self::ActivatedAbility
             | Self::Attacking
+            | Self::Unblocked
+            | Self::Blocking
+            | Self::BandedWithSource
+            | Self::PairedWithSource
+            | Self::ConvokedSource
             | Self::ChosenColor
             | Self::ChosenName
             | Self::ChosenType
             | Self::CreatedWithSource
+            | Self::AssimilatedWithSource
+            | Self::HauntedBySource
             | Self::DealtDamageThisTurn
             | Self::Targets(_)
             | Self::TargetsOnly(_)
@@ -163,6 +210,11 @@ impl Filter {
             | Self::PropertyCompare { .. }
             | Self::Modified
             | Self::FaceDown
+            | Self::Transformed
+            | Self::RingBearer
+            | Self::Suspected
+            | Self::Harnessed
+            | Self::HasKeyword(_)
             | Self::HasAdventure
             | Self::HasOmen
             | Self::HasPrepareSpell
@@ -185,6 +237,7 @@ impl Filter {
                     && !subtypes.iter().any(|s| s.eq_ignore_ascii_case("Villain"))
                     && (colors.contains(&Color::Red) || colors.contains(&Color::White)),
             ),
+            Self::Kicked => None,
             Self::Historic => Some(
                 supertypes.contains(&SuperType::Legendary)
                     || card_types.contains(&CardType::Artifact)

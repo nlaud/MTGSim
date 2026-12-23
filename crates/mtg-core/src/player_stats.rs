@@ -13,6 +13,9 @@ pub struct TurnTally {
     pub dilemmas: u64,
     pub crimes: u64,
     pub spell_mana: u64,
+    pub damage_taken: Qty,
+    pub life_lost: Qty,
+    pub types_that_damaged_a_player: std::collections::BTreeSet<String>,
 }
 
 pub fn stat_is_plain(stat: &PlayerStat) -> bool {
@@ -22,9 +25,12 @@ pub fn stat_is_plain(stat: &PlayerStat) -> bool {
         | PlayerStat::DilemmasFacedThisTurn
         | PlayerStat::CrimesCommittedThisTurn
         | PlayerStat::ManaSpentOnSpellsThisTurn
+        | PlayerStat::DamageToOpponentsThisTurn
         | PlayerStat::Speed
         | PlayerStat::Monarch
         | PlayerStat::Initiative
+        | PlayerStat::CitysBlessing
+        | PlayerStat::LifeLostThisTurn
         | PlayerStat::RadCounters => true,
     }
 }
@@ -121,7 +127,8 @@ impl Game {
             | PlayerRef::Owner(_)
             | PlayerRef::TriggeringPlayer
             | PlayerRef::DefendingPlayer(_)
-            | PlayerRef::Chosen => Vec::new(),
+            | PlayerRef::Chosen
+            | PlayerRef::Enchanted => Vec::new(),
         }
     }
 
@@ -147,8 +154,15 @@ impl Game {
             PlayerStat::DilemmasFacedThisTurn => Qty::from(tally.dilemmas as i64),
             PlayerStat::CrimesCommittedThisTurn => Qty::from(tally.crimes as i64),
             PlayerStat::ManaSpentOnSpellsThisTurn => Qty::from(tally.spell_mana as i64),
+            PlayerStat::DamageToOpponentsThisTurn => (0..self.players.len())
+                .filter(|other| *other != seat)
+                .fold(Qty::ZERO, |sum, other| {
+                    &sum + &self.players[other].tally.damage_taken
+                }),
             PlayerStat::Monarch => Qty::from(i64::from(self.monarch == Some(seat))),
             PlayerStat::Initiative => Qty::from(i64::from(self.initiative == Some(seat))),
+            PlayerStat::CitysBlessing => Qty::from(i64::from(self.players[seat].citys_blessing)),
+            PlayerStat::LifeLostThisTurn => tally.life_lost.clone(),
             PlayerStat::RadCounters => Qty::from(i64::from(self.rad_counters(seat))),
             PlayerStat::Speed => Qty::from(i64::from(self.players[seat].speed.unwrap_or(0))),
         }
@@ -194,7 +208,7 @@ impl Game {
         }
     }
 
-    fn tally_mut(&mut self, seat: usize) -> &mut TurnTally {
+    pub(crate) fn tally_mut(&mut self, seat: usize) -> &mut TurnTally {
         self.bump_characteristics_generation();
         &mut self.players[seat].tally
     }
@@ -240,6 +254,10 @@ impl Game {
             },
             qty: Qty::ONE,
         });
+    }
+
+    pub(crate) fn note_damage_taken(&mut self, seat: usize, amount: &Qty) {
+        self.tally_mut(seat).damage_taken += amount;
     }
 
     pub(crate) fn note_dilemma(&mut self, seat: usize) {

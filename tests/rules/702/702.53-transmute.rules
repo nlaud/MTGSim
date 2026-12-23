@@ -1,0 +1,35 @@
+rule 702.53a
+rule 702.53b
+title Transmute discards the card to find a card with the same mana value
+
+card "Test Swamp" Basic Land - Swamp
+card "Test Shade" {1}{B}{B} Creature - Shade 2/2: Transmute {1}{B}
+card "Test Idol" {3} Artifact
+card "Test Coin" {1} Artifact
+card "Test Vial" {1} Instant: You gain 1 life.
+card "Test Needle" {0} Artifact: Activated abilities of creatures cost {5} more to activate.
+
+test "it finds a card with the mana value of the discarded card"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Shade x1
+    and seat 1 library: Test Coin x1, Test Idol x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shade
+    and seat 1 pays automatically
+    then seat 1 graveyard has Test Shade x1
+    when all pass
+    then seat 1 is refused choosing library cards Test Coin
+    when seat 1 chooses library cards Test Idol
+    then seat 1 hand has Test Idol x1
+    and seat 2 log says: Test Idol
+
+test "it does not work on the battlefield"
+    given seat 1 battlefield: Test Swamp x4, Test Shade x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused activating Test Shade
+
+test "it works only as a sorcery"
+    given seat 1 battlefield: Test Swamp x4
+    and seat 1 hand: Test Shade x1
+    given turn 1 upkeep, seat 1
+    then seat 1 is refused activating Test Shade

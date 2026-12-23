@@ -98,7 +98,10 @@ fn greedy_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                     attacks.push((att, Qty::ONE, defenders[0]));
                 }
             }
-            Some(Decision::DeclareAttackers { attacks })
+            Some(Decision::DeclareAttackers {
+                attacks,
+                bands: Vec::new(),
+            })
         }
         DecisionRequest::DeclareBlockers { .. } => {
             Some(Decision::DeclareBlockers { blocks: Vec::new() })

@@ -1,0 +1,62 @@
+rule 702.74a
+title Evoke is a cheaper way to cast a creature that is sacrificed when it enters
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Spirit" {4} Creature - Elemental 3/3: When this creature enters, you gain 3 life.\nEvoke {1}
+card "Test Fury" {5} Creature - Elemental 3/3 color red: When this creature enters, you gain 3 life.\nEvoke - Exile a red card from your hand.
+card "Test Ember" {R} Instant: You gain 1 life.
+card "Test Pearl" {W} Instant: You gain 1 life.
+card "Test Blood" {5} Creature - Elemental 3/3: Evoke - {1}, Pay 3 life.
+card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of any creature on the battlefield, except it has haste.
+
+test "a creature cast for its evoke cost is sacrificed after it enters"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Spirit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Spirit (Evoke)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 battlefield has Test Spirit x1
+    when seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 life is 23
+    and seat 1 graveyard has Test Spirit x1
+
+test "a creature cast for its mana cost stays"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Spirit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spirit
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23
+    and seat 1 battlefield has Test Spirit x1
+
+test "evoke does not change when the card can be cast"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Spirit x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast Test Spirit
+
+test "an evoke cost can exile a card from the hand"
+    given seat 1 hand: Test Fury x1, Test Ember x1, Test Pearl x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Fury (Evoke)"
+    then seat 1 exile has Test Ember x1
+    and seat 1 hand has Test Pearl x1
+
+test "the spell cannot be exiled for its own cost"
+    given seat 1 hand: Test Fury x1, Test Pearl x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Fury
+
+test "an evoke cost can take life"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Blood x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Blood (Evoke)"
+    then seat 1 life is 17
+    when all pass
+    and all pass
+    then seat 1 graveyard has Test Blood x1

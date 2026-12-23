@@ -1,0 +1,47 @@
+rule 701.38d
+title A player with several votes casts all of them when it is their turn to vote
+
+card "Test Council" {0} Instant: Starting with you, each player votes for grace or wrath. If grace gets more votes, you gain 5 life. If wrath gets more votes or the vote is tied, you lose 3 life.
+card "Test Envoy" {0} Creature - Human 1/1: While voting, you get an additional vote.
+card "Test Broker" {0} Creature - Human 1/1: While voting, you may vote two additional times.
+
+test "the additional vote comes before the next player votes"
+    given seat 1 battlefield: Test Envoy x1
+    and seat 1 hand: Test Council x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Council
+    and all pass
+    and seat 1 votes 0
+    then seat 1 is asked to vote
+    when seat 1 votes 0
+    then seat 2 is asked to vote
+    when seat 2 votes 1
+    then seat 1 life is 25
+
+test "optional additional votes can be declined one by one"
+    given seat 1 battlefield: Test Broker x1
+    and seat 1 hand: Test Council x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Council
+    and all pass
+    and seat 1 votes 0
+    and seat 1 votes 0
+    then seat 1 is asked to vote
+    when seat 1 votes no more
+    then seat 2 is asked to vote
+    when seat 2 votes 1
+    then seat 1 life is 25
+
+test "without the additional votes the same ballots tie"
+    given seat 1 battlefield: Test Broker x1
+    and seat 1 hand: Test Council x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Council
+    and all pass
+    and seat 1 votes 0
+    and seat 1 votes no more
+    then seat 1 is asked to vote
+    when seat 1 votes no more
+    then seat 2 is asked to vote
+    when seat 2 votes 1
+    then seat 1 life is 17

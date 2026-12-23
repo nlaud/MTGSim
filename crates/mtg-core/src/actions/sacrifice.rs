@@ -41,8 +41,8 @@ impl Game {
                 self.get_affected_groups(target, controller, context)
             }
         };
+        self.record_leaving_together(&affected);
         for (gid, qty, state) in affected {
-            self.record_battlefield_lki(gid, state.clone());
             let owner = state.owner.0;
             self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                 under: None,

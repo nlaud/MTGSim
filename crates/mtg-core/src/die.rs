@@ -339,7 +339,7 @@ impl Game {
         let mut options = Vec::new();
         for &idx in indices {
             let m = &state.modifiers[idx];
-            let can_pay = m.cost.is_empty() || self.can_pay_ward_cost(state.roller, &m.cost);
+            let can_pay = m.cost.is_empty() || self.can_pay_without_choices(state.roller, &m.cost);
             options.push(DieModifierOption {
                 description: PendingDieRoll::describe_modifier(m.modifier),
                 source_name: m.source_name.clone(),
@@ -435,7 +435,7 @@ impl Game {
             }
             let cost = state.modifiers[mod_idx].cost.clone();
             if !cost.is_empty()
-                && let Err(e) = self.pay_ward_cost(state.roller, &cost)
+                && let Err(e) = self.pay_ward_cost(state.roller, &cost, crate::object::GroupId(0))
             {
                 restore(self, res, state);
                 return Err(e);

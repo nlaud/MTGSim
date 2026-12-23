@@ -1,0 +1,99 @@
+rule 702.134a
+rule 702.134b
+rule 702.134c
+title Mentor gives a counter to a weaker attacker
+
+card "Test Captain" {0} Creature - Human 3/3: Mentor
+card "Test Twin Captain" {0} Creature - Human 3/3: Mentor, mentor
+card "Test Recruit" {0} Creature - Human 1/1
+card "Test Idle" {0} Creature - Human 1/1
+card "Test Cub" {0} Creature - Bear 1/1
+card "Test Equal" {0} Creature - Human 3/3
+card "Test Teacher" {0} Creature - Human 3/3: Mentor\nWhenever this creature mentors a creature, put a shield counter on that creature.
+card "Test Growth" {0} Instant: Target creature gets +9/+8 until end of turn.
+card "Test Bolt" {0} Instant: Destroy target creature.
+card "Test Badge" {0} Artifact - Equipment: Equipped creature has mentor.\nWhenever equipped creature mentors a creature, you gain 2 life.\nEquip {0}
+
+test "a weaker attacker gets a counter"
+    given seat 1 battlefield: Test Captain x1, Test Recruit x1, Test Idle x1, Test Equal x1, Test Cub x2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2 and Test Recruit against seat 2 and Test Equal against seat 2 and Test Cub x2 against seat 2
+    then seat 1 is asked to choose targets
+    and the legal targets for target 1 are seat 1 "Test Recruit", seat 1 "Test Cub"
+    when seat 1 targets seat 1 "Test Recruit"
+    and all pass
+    then Test Recruit has 1 +1/+1 counters
+    and Test Equal has 0 +1/+1 counters
+
+test "without a weaker attacker nothing happens"
+    given seat 1 battlefield: Test Captain x1, Test Equal x1, Test Recruit x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2 and Test Equal against seat 2
+    then the stack is empty
+
+test "the power counts again as the ability resolves"
+    given seat 1 battlefield: Test Captain x1, Test Recruit x1
+    and seat 2 hand: Test Growth x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2 and Test Recruit against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Growth targeting seat 1 "Test Recruit"
+    and all pass
+    and all pass
+    then Test Recruit has 0 +1/+1 counters
+
+test "a mentor that left counts with the power it had"
+    given seat 1 battlefield: Test Captain x1, Test Recruit x1
+    and seat 2 hand: Test Bolt x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2 and Test Recruit against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Bolt targeting seat 1 "Test Captain"
+    and all pass
+    and all pass
+    then Test Recruit has 1 +1/+1 counters
+
+test "two instances trigger on their own"
+    given seat 1 battlefield: Test Twin Captain x1, Test Recruit x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Captain against seat 2 and Test Recruit against seat 2
+    and all pass
+    and all pass
+    then Test Recruit has 2 +1/+1 counters
+
+test "one of a pile of equal attackers gets the counter"
+    given seat 1 battlefield: Test Captain x1, Test Recruit x4
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2 and Test Recruit x4 against seat 2
+    and all pass
+    then seat 1 battlefield has Test Recruit x4
+    and seat 1 has 2 piles of Test Recruit
+
+test "an ability can wait for the mentor and names the other creature"
+    given seat 1 battlefield: Test Teacher x1, Test Captain x1, Test Recruit x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Teacher against seat 2 and Test Recruit against seat 2
+    and all pass
+    and all pass
+    then Test Recruit has 1 +1/+1 counters
+    and Test Recruit has 1 shield counters
+    and Test Teacher has 0 shield counters
+
+test "the mentoring of another creature does not count"
+    given seat 1 battlefield: Test Teacher x1, Test Captain x1, Test Recruit x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2 and Test Recruit against seat 2
+    and all pass
+    then Test Recruit has 1 +1/+1 counters
+    and the stack is empty
+
+test "equipment can give mentor and see it"
+    given seat 1 battlefield: Test Equal x1, Test Badge x1, Test Recruit x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Badge targeting seat 1 "Test Equal"
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Equal against seat 2 and Test Recruit against seat 2
+    and all pass
+    and all pass
+    then seat 1 life is 22

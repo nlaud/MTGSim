@@ -1,7 +1,8 @@
 use crate::game::*;
 use crate::mana_pool::ManaPool;
 use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
-use mtg_ir::mana::ManaCost;
+use crate::qty::Qty;
+use mtg_ir::mana::{Color, ManaCost};
 use mtg_ir::mana_production::ManaRestriction;
 
 impl Game {
@@ -99,8 +100,23 @@ impl Game {
         spell: Option<&ObjectState>,
     ) -> Option<u32> {
         let accepted = self.accepted_restrictions(seat, spell);
-        self.players[seat]
+        let before: Vec<Qty> = Color::ALL.map(|c| self.colored_mana(seat, c)).to_vec();
+        let life = self.players[seat]
             .mana_pool
-            .pay_with_life_for(cost, &|r| accepted.contains(r))
+            .pay_with_life_for(cost, &|r| accepted.contains(r))?;
+        let spent: Vec<Color> = Color::ALL
+            .into_iter()
+            .zip(before)
+            .filter(|(color, had)| self.colored_mana(seat, *color) < *had)
+            .map(|(color, _)| color)
+            .collect();
+        if let Some(pending) = self.pending_cast.as_mut() {
+            pending.colors_spent.extend(spent);
+        }
+        Some(life)
+    }
+
+    fn colored_mana(&self, seat: usize, color: Color) -> Qty {
+        self.players[seat].mana_pool.get(color.into()).clone()
     }
 }

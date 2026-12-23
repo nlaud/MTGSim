@@ -5,7 +5,6 @@ use crate::view::AbilityText;
 use crate::zone::ObjectSnapshot;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
-use mtg_ir::cost::Cost;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asker {
@@ -46,7 +45,7 @@ impl Game {
                         continue;
                     }
                     let named = |line: &str| line.replace("~granter", &face.name);
-                    if ability == wanted {
+                    if stands_for(ability, wanted) {
                         return Some(named(text));
                     }
                     let holds_it = !nested.is_empty()
@@ -103,8 +102,29 @@ impl Game {
             for (ability_index, (ability, text)) in
                 face.abilities.iter().zip(&face.ability_texts).enumerate()
             {
-                if matches!(ability, Ability::Activated { costs, .. }
-                    if costs.contains(&Cost::ExileSelfFromGraveyard))
+                if Self::ability_functions_in_zone(ability, mtg_ir::zone::ZoneKind::Graveyard)
+                    && !text.is_empty()
+                {
+                    texts.push(AbilityText {
+                        group_id: group.id,
+                        ability_index,
+                        text: text.clone(),
+                    });
+                }
+            }
+        }
+        for group in self.players.iter().flat_map(|p| p.hand.groups.iter()) {
+            let Some(def) = self.get_card_def(&group.state.kind) else {
+                continue;
+            };
+            let face = def.active_face(&group.state);
+            for (ability_index, (ability, text)) in
+                face.abilities.iter().zip(&face.ability_texts).enumerate()
+            {
+                let suspends = matches!(ability, Ability::KeywordWith(k)
+                    if k.kind == mtg_ir::keyword::KeywordId::Suspend);
+                if (suspends
+                    || Self::ability_functions_in_zone(ability, mtg_ir::zone::ZoneKind::Hand))
                     && !text.is_empty()
                 {
                     texts.push(AbilityText {
@@ -338,18 +358,32 @@ pub(crate) fn describe_ability(ability: &Ability) -> String {
 }
 
 fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|first| first.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
+    let sentences: Vec<String> = text
+        .split(". ")
+        .map(|sentence| {
+            let mut chars = sentence.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
+        })
+        .collect();
+    sentences.join(". ")
+}
+
+fn stands_for(printed: &Ability, wanted: &Ability) -> bool {
+    printed == wanted
+        || matches!(wanted, Ability::Triggered(wanted)
+            if matches!(printed, Ability::KeywordWith(_))
+                && crate::keywords::triggered_abilities(printed)
+                    .any(|trigger| *trigger == *wanted))
 }
 
 fn printed_text(def: &CardDef, wanted: &Ability) -> Option<String> {
     def.faces
         .iter()
         .flat_map(|face| face.abilities.iter().zip(&face.ability_texts))
-        .find(|(ability, text)| *ability == wanted && !text.is_empty())
+        .find(|(ability, text)| !text.is_empty() && stands_for(ability, wanted))
         .map(|(_, text)| text.clone())
 }
 

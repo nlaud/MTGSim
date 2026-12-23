@@ -1,0 +1,98 @@
+rule 702.123a
+rule 702.123b
+title Fabricate gives counters or Servo tokens
+
+card "Test Smith" {0} Creature - Human 2/2: Fabricate 2
+card "Test Twin Smith" {0} Creature - Human 1/1: Fabricate 1\nFabricate 2
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Foundry" {0} Enchantment: Creatures you control have fabricate 1.
+card "Test Caller" {0} Sorcery: Create two tokens that are copies of target creature.
+card "Test Bolt" {0} Instant: Destroy target creature.
+card "Test Doubler" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+
+test "its controller may take the counters"
+    given seat 1 hand: Test Smith x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and all pass
+    and all pass
+    then seat 1 is asked to choose option
+    when seat 1 chooses option 0
+    then Test Smith is 4/4
+    and Test Smith has 2 +1/+1 counters
+    and seat 1 battlefield has Servo x0
+
+test "without the counters it makes artifact creature tokens"
+    given seat 1 hand: Test Smith x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and all pass
+    and all pass
+    and seat 1 chooses option 1
+    then Test Smith is 2/2
+    and seat 1 battlefield has Servo x2
+    and Servo is 1/1
+
+test "when the creature is gone only the tokens are left"
+    given seat 1 hand: Test Smith x1
+    and seat 2 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Bolt targeting seat 1 "Test Smith"
+    and all pass
+    then seat 1 graveyard has Test Smith
+    when all pass
+    then seat 1 battlefield has Servo x2
+    and the stack is empty
+
+test "two instances trigger on their own"
+    given seat 1 hand: Test Twin Smith x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Smith
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 orders triggers 0, 1
+    and all pass
+    and seat 1 chooses option 1
+    then seat 1 battlefield has Servo x2
+    when all pass
+    and seat 1 chooses option 0
+    then Test Twin Smith is 2/2
+
+test "a creature that is given fabricate has it as it enters"
+    given seat 1 battlefield: Test Foundry x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and all pass
+    and seat 1 chooses option 0
+    then Test Bear is 3/3
+
+test "each of two tokens decides on its own"
+    given seat 1 battlefield: Test Smith x1
+    and seat 1 hand: Test Caller x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Caller targeting seat 1 "Test Smith"
+    and all pass
+    and all pass
+    and seat 1 chooses option 0
+    then seat 1 battlefield has Servo x0
+    when all pass
+    and seat 1 chooses option 1
+    then seat 1 battlefield has Servo x2
+    and seat 1 battlefield has Test Smith x3
+    and seat 1 has 3 piles of Test Smith
+
+test "the counters count for effects that change their number"
+    given seat 1 battlefield: Test Doubler x1
+    and seat 1 hand: Test Smith x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smith
+    and all pass
+    and all pass
+    and seat 1 chooses option 0
+    then Test Smith has 4 +1/+1 counters

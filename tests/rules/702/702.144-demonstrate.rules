@@ -1,0 +1,80 @@
+rule 702.144a
+title Demonstrate copies the spell for its caster and for an opponent
+
+card "Test Lesson" {0} Sorcery: Demonstrate\nTarget player loses 2 life.
+card "Test Speech" {0} Sorcery: Demonstrate\nYou gain 3 life.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Podium" {0} Enchantment: Creature spells you cast have demonstrate.
+card "Test Deny" {0} Instant: Counter target spell.
+
+test "both copies get new targets from the player who makes them"
+    given seat 1 hand: Test Lesson x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    then seat 2 is asked to choose targets
+    when seat 2 targets seat 1
+    and all pass
+    then seat 1 life is 18
+    when all pass
+    and all pass
+    then the stack is empty
+    and seat 2 life is 16
+
+test "the player may leave it"
+    given seat 1 hand: Test Speech x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Speech
+    and all pass
+    and seat 1 declines the optional effect
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23
+    and seat 2 life is 20
+
+test "with several opponents the player chooses one"
+    given seat 1 hand: Test Speech x1
+    and seat 3 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Speech
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 is asked to choose a player
+    when seat 1 chooses the player seat 3
+    and all pass
+    then seat 3 life is 23
+    and seat 2 life is 20
+    when all pass
+    and all pass
+    then seat 1 life is 26
+
+test "it copies a spell that was countered"
+    given seat 1 hand: Test Speech x1
+    and seat 2 hand: Test Deny x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Speech
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Speech"
+    and all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 23
+    and seat 2 life is 23
+
+test "a creature spell can be given demonstrate"
+    given seat 1 battlefield: Test Podium x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    and seat 2 battlefield has Test Bear x1

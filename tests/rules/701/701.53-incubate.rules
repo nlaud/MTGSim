@@ -1,0 +1,79 @@
+rule 701.53a
+rule 701.53b
+title Incubating creates a double-faced Incubator token that enters with +1/+1 counters and transforms into a Phyrexian creature
+
+card "Test Egg" {0} Sorcery: Incubate 3.
+card "Test Zero Egg" {0} Sorcery: Incubate 0.
+card "Test Melt" {0} Instant: Destroy target artifact creature.
+card "Test Two Eggs" {0} Sorcery: Incubate 2 twice.
+card "Test Double" {0} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Plains" Land - Plains
+card "Test Mirror" {0} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+
+test "incubate creates an Incubator token with +1/+1 counters that transforms for 2 mana"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Egg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Egg
+    and all pass
+    then seat 1 battlefield has Incubator x1
+    and Incubator has 3 +1/+1 counters
+    when seat 1 activates Incubator
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has "Phyrexian Token" x1
+    and "Phyrexian Token" is 3/3
+
+test "an Incubator token is a colorless noncreature artifact until it transforms into an artifact creature"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Egg x1, Test Melt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Egg
+    and all pass
+    then Incubator is colorless
+    and seat 1 cannot cast Test Melt
+    when seat 1 activates Incubator
+    and seat 1 pays automatically
+    and all pass
+    then "Phyrexian Token" is colorless
+    and seat 1 can cast Test Melt
+
+test "incubate respects counter doubling effects"
+    given seat 1 battlefield: Test Double x1
+    and seat 1 hand: Test Egg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Egg
+    and all pass
+    then Incubator has 6 +1/+1 counters
+
+test "incubate 0 creates an Incubator token with no counters"
+    given seat 1 hand: Test Zero Egg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zero Egg
+    and all pass
+    then seat 1 battlefield has Incubator x1
+    and Incubator has 0 +1/+1 counters
+
+test "incubating twice creates two Incubator tokens"
+    given seat 1 hand: Test Two Eggs x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Two Eggs
+    and all pass
+    then seat 1 battlefield has Incubator x2
+    and Incubator has 2 +1/+1 counters
+
+test "a player who puts twice as many counters incubates with twice as many"
+    given seat 1 battlefield: Test Mirror x1
+    and seat 1 hand: Test Egg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Egg
+    and all pass
+    then Incubator has 6 +1/+1 counters
+
+test "one mana is not enough to transform an Incubator token"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Egg x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Egg
+    and all pass
+    then seat 1 cannot activate Incubator ability 0

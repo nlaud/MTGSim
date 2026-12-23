@@ -676,6 +676,7 @@ fn test_combat_damage_its_controller_draws() {
     };
     game.submit(Decision::DeclareAttackers {
         attacks: vec![(attacker_gid, Qty::ONE, mtg_core::AttackTarget::Player(1))],
+        bands: Vec::new(),
     })
     .expect("Seat 3 attacks Seat 2");
 

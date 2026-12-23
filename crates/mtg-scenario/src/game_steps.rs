@@ -114,7 +114,7 @@ static RE_COUNTERS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^seat (\d+) has (\d+) (poison|energy|experience|ticket) counters?$").unwrap()
 });
 static RE_SIZE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^seat (\d+) has (\d+) cards? in (hand|library|graveyard)$").unwrap()
+    Regex::new(r"^seat (\d+) has (\d+) cards? in (hand|library|graveyard|exile)$").unwrap()
 });
 static RE_TURN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^it is turn (\d+) and seat (\d+) is the active player$").unwrap()
@@ -405,6 +405,12 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
             let actual = match zone.as_str() {
                 "hand" => p.hand.total_count(),
                 "library" => p.library.total_count(),
+                "exile" => game
+                    .exile
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.owner.0 == seat - 1)
+                    .fold(mtg_core::Qty::ZERO, |sum, g| sum + &g.qty),
                 _ => p.graveyard.total_count(),
             };
             if actual != mtg_core::Qty::from(*n) {

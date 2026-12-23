@@ -6,6 +6,8 @@ use crate::resolution::{CastCopyState, PendingResolutionChoice, ResolutionContex
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
+const MOST_COPIES_AIMED: usize = 32;
+
 impl Game {
     pub(crate) fn copied_stack_object(
         &self,
@@ -25,25 +27,17 @@ impl Game {
         }
     }
 
-    fn push_copy_of_stack_object(
+    pub(crate) fn push_copy_of_stack_object(
         &mut self,
         original: GroupId,
         controller: usize,
         targets: Option<Vec<TargetChoice>>,
     ) -> Option<GroupId> {
-        let run = self.stack.find(original).cloned()?;
-        let new_gid = self.gen_group_id();
-        let mut state = run.state.clone();
-        state.controller = PlayerId(controller);
-        state.is_copy = true;
-        state.commander = None;
+        let mut state = self.stack.find(original)?.state.clone();
         if let Some(targets) = targets {
             state.targets = targets;
         }
-        let copy = self.stack.push_top(Group::new(new_gid, Qty::ONE, state));
-        self.bump_characteristics_generation();
-        self.emit_becomes_target(copy, &[]);
-        Some(copy)
+        Some(self.push_copies_of_state(&state, controller, Qty::ONE))
     }
 
     pub(crate) fn legal_for_every_target(
@@ -60,8 +54,12 @@ impl Game {
             return false;
         }
         slots.iter().all(|spec| {
-            self.get_legal_target_choices(controller, &spec.filter)
-                .contains(choice)
+            self.get_legal_target_choices(
+                controller,
+                &spec.filter,
+                Some(Self::targeting_source(run)),
+            )
+            .contains(choice)
         })
     }
 
@@ -84,7 +82,7 @@ impl Game {
         let slot_count = run.state.targets.len();
         let current = run.state.targets.clone();
         let choices: Vec<TargetChoice> = self
-            .get_legal_target_choices(controller, candidates)
+            .get_legal_target_choices(controller, candidates, Some(Self::targeting_source(run)))
             .into_iter()
             .filter(|c| !current.contains(c))
             .filter(|c| self.legal_for_every_target(original, controller, c))
@@ -101,6 +99,114 @@ impl Game {
                     Some(vec![choice; slot_count]),
                 );
             }
+        }
+    }
+
+    pub(crate) fn action_copy_spell_times(
+        &mut self,
+        eff: &Effect,
+        controller: usize,
+        context: &mut ResolutionContext,
+        _step_res: &mut StepResult,
+    ) {
+        let Effect::CopySpellTimes {
+            target,
+            count,
+            choose_new_targets,
+        } = eff
+        else {
+            return;
+        };
+        let Some(state) = self.copied_spell_state(target, context) else {
+            return;
+        };
+        let times = self.eval_context_value(count, context);
+        if !times.is_positive() || self.stack_object_cant_be_copied(&state) {
+            return;
+        }
+        if state.targets.is_empty() || !choose_new_targets {
+            self.push_copies_of_state(&state, controller, times);
+            return;
+        }
+        let apart = times
+            .to_usize()
+            .unwrap_or(usize::MAX)
+            .min(MOST_COPIES_AIMED);
+        let rest = &times - &Qty::from(apart as u64);
+        if rest.is_positive() {
+            self.push_copies_of_state(&state, controller, rest);
+        }
+        for _ in 0..apart {
+            let copy = self.push_copy_apart(&state, controller);
+            self.queued_retargets.push((copy, controller));
+        }
+        self.offer_next_new_targets();
+    }
+
+    pub(crate) fn copied_spell_state(
+        &self,
+        target: &Affected,
+        context: &ResolutionContext,
+    ) -> Option<ObjectState> {
+        let spell = match target {
+            Affected::Ref(ObjRef::Source) => context.source_permanent(),
+            _ => self.copied_stack_object(target, context)?,
+        };
+        let kept = context
+            .trigger_context
+            .as_ref()
+            .and_then(|trigger| trigger.triggering_object.as_ref())
+            .filter(|kept| kept.old_group_id == spell && kept.state.without_epic);
+        if let Some(kept) = kept {
+            return Some(kept.state.clone());
+        }
+        self.stack
+            .find(spell)
+            .map(|run| run.state.clone())
+            .or_else(|| {
+                self.lki
+                    .get(spell)
+                    .filter(|last| last.zone == crate::zone::ZoneId::Stack)
+                    .map(|last| last.state.clone())
+            })
+    }
+
+    fn push_copies_of_state(
+        &mut self,
+        spell: &ObjectState,
+        controller: usize,
+        times: Qty,
+    ) -> GroupId {
+        let copies = self.copies_of_state(spell, controller, times);
+        let copy = self.stack.push_top(copies);
+        self.bump_characteristics_generation();
+        self.emit_becomes_target(copy, &[]);
+        copy
+    }
+
+    fn push_copy_apart(&mut self, spell: &ObjectState, controller: usize) -> GroupId {
+        let copy = self.copies_of_state(spell, controller, Qty::ONE);
+        let id = copy.id;
+        self.stack.push_top_unmerged(copy);
+        self.bump_characteristics_generation();
+        self.emit_becomes_target(id, &[]);
+        id
+    }
+
+    fn copies_of_state(&mut self, spell: &ObjectState, controller: usize, times: Qty) -> Group {
+        let mut state = spell.clone();
+        state.controller = PlayerId(controller);
+        state.is_copy = true;
+        state.commander = None;
+        state.colors_spent.clear();
+        state.convoke_mark = None;
+        Group::new(self.gen_group_id(), times, state)
+    }
+
+    pub(crate) fn offer_next_new_targets(&mut self) {
+        while self.pending_retarget.is_none() && !self.queued_retargets.is_empty() {
+            let (copy, controller) = self.queued_retargets.remove(0);
+            self.offer_new_targets(copy, controller);
         }
     }
 
@@ -259,10 +365,9 @@ impl Game {
                 }
                 context.pending = Some(PendingResolutionChoice::CastCopy(CastCopyState {
                     queue,
-                    asked: None,
-                    in_progress: None,
                     free: *without_paying,
                     transformed: *transformed,
+                    ..CastCopyState::default()
                 }));
                 self.ask_next_cast_copy(context, controller);
                 return;
@@ -276,8 +381,6 @@ impl Game {
         }
         context.pending = Some(PendingResolutionChoice::CastCopy(CastCopyState {
             queue,
-            asked: None,
-            in_progress: None,
             free: without_paying,
             transformed: matches!(
                 eff,
@@ -289,6 +392,7 @@ impl Game {
                     ..
                 }
             ),
+            ..CastCopyState::default()
         }));
         self.ask_next_cast_copy(context, controller);
     }
@@ -305,7 +409,14 @@ impl Game {
         let transformed = state.transformed;
         while !state.queue.is_empty() {
             let gid = state.queue.remove(0);
-            let Some(group) = self.exile.find(gid) else {
+            let is_land = self.is_land_card(controller, gid);
+            if state.only_playable
+                && !(is_land && self.may_play_a_land_now(controller)
+                    || self.can_cast_free(controller, gid, state.max_mana_value))
+            {
+                continue;
+            }
+            let Some(group) = self.find_pending_spell_group(controller, gid, false) else {
                 continue;
             };
             let name = self
@@ -322,9 +433,16 @@ impl Game {
                 })
                 .unwrap_or_default();
             let text = if group.state.is_copy {
-                format!("Cast a copy of {name}")
+                format!("Cast a copy of {name}?")
+            } else if let Some(cast) = &state.keyword_cast {
+                format!(
+                    "Cast {name} for its {} cost?",
+                    cast.keyword.name().to_lowercase()
+                )
+            } else if is_land {
+                format!("Play {name}?")
             } else {
-                format!("Cast {name}")
+                format!("Cast {name}?")
             };
             state.asked = Some(gid);
             self.pending_request = Some(DecisionRequest::ChooseOptional {
@@ -375,43 +493,88 @@ impl Game {
             }
             return;
         }
-        let transformed =
-            if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
-                state.in_progress = Some(state.free);
-                state.transformed
-            } else {
-                false
-            };
-        let transformed_face = (transformed
-            && self.exile.find(asked).is_some_and(|g| {
+        if self.is_land_card(controller, asked) {
+            let _ = self.execute_play_land(controller, asked, 0);
+            self.ask_next_cast_copy(&mut res.context, controller);
+            let asking = self.pending_request.is_some();
+            self.pending_resolution = Some(res);
+            if !asking {
+                self.continue_resolution();
+                self.release_pins();
+            }
+            return;
+        }
+        self.pending_resolution = Some(res);
+        self.start_resolution_cast(controller, asked);
+    }
+
+    fn is_land_card(&self, seat: usize, card: GroupId) -> bool {
+        self.find_pending_spell_group(seat, card, false)
+            .and_then(|group| self.get_card_def(&group.state.kind))
+            .is_some_and(|def| def.face.is_land())
+    }
+
+    fn may_play_a_land_now(&self, seat: usize) -> bool {
+        seat == self.active_player && self.lands_played_this_turn < self.land_plays_allowed(seat)
+    }
+
+    pub(crate) fn start_resolution_cast(&mut self, seat: usize, card: GroupId) {
+        let Some(PendingResolutionChoice::CastCopy(state)) = self
+            .pending_resolution
+            .as_mut()
+            .and_then(|r| r.context.pending.as_mut())
+        else {
+            return;
+        };
+        state.in_progress = true;
+        let (free, max_mana_value) = (state.free, state.max_mana_value);
+        let keyword_cast = state.keyword_cast.clone();
+        let back_face = state.transformed
+            && self.exile.find(card).is_some_and(|g| {
                 self.get_card_def(&g.state.kind)
                     .is_some_and(|d| d.layout == mtg_ir::CardLayout::Transform)
-            }))
-        .then_some(1);
-        self.pending_resolution = Some(res);
+            });
         self.pending_cast = Some(PendingCast {
-            face_index: transformed_face,
-            ..PendingCast::new(controller, asked)
+            face_index: back_face.then_some(1),
+            free,
+            max_mana_value,
+            keyword_cast,
+            ..PendingCast::new(seat, card)
         });
         self.cast_checkpoint = None;
-        match self.advance_cast(controller) {
+        match self.advance_cast(seat) {
             Ok(outcome) => self.store_decision_outcome(outcome),
-            Err(_e) => {
+            Err(_) => {
                 self.pending_cast = None;
-                self.drop_card_copy(asked);
-                self.after_copy_cast(controller);
+                self.drop_card_copy(card);
+                self.after_copy_cast(seat);
             }
         }
     }
 
-    pub(crate) fn copy_cast_is_free(&self) -> bool {
-        self.pending_resolution
-            .as_ref()
-            .and_then(|r| match &r.context.pending {
-                Some(PendingResolutionChoice::CastCopy(state)) => state.in_progress,
-                _ => None,
-            })
-            .unwrap_or(false)
+    pub(crate) fn can_cast_free(
+        &mut self,
+        seat: usize,
+        card: GroupId,
+        max_mana_value: Option<u32>,
+    ) -> bool {
+        let before = self.pending_cast.replace(PendingCast {
+            free: true,
+            max_mana_value,
+            ..PendingCast::new(seat, card)
+        });
+        let castable = self.has_legal_cast_face(seat, card) && !self.cast_prohibited_with_x(0);
+        self.pending_cast = before;
+        castable
+    }
+
+    pub(crate) fn casts_during_resolution(&self) -> bool {
+        self.pending_resolution.as_ref().is_some_and(|res| {
+            matches!(
+                &res.context.pending,
+                Some(PendingResolutionChoice::CastCopy(state)) if state.in_progress
+            )
+        })
     }
 
     pub(crate) fn after_copy_cast(&mut self, controller: usize) {
@@ -420,10 +583,10 @@ impl Game {
         };
         let took_in_progress = matches!(
             &mut res.context.pending,
-            Some(PendingResolutionChoice::CastCopy(state)) if state.in_progress.is_some()
+            Some(PendingResolutionChoice::CastCopy(state)) if state.in_progress
         );
         if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
-            state.in_progress = None;
+            state.in_progress = false;
         }
         if !took_in_progress {
             self.pending_resolution = Some(res);

@@ -35,7 +35,7 @@ test('a card exiled to pay for a creature comes back with its ability', async ({
   await expect(dialog).toBeVisible({ timeout: 10000 });
   await expect(dialog).toContainText('Up to 1 card.');
   await expect(
-    page.getByText(`Seat ${(me + 1).toString()} chooses cards to exile to cast Synthetic Ghast`),
+    page.getByText(`Seat ${(me + 1).toString()} chooses cards to exile for Synthetic Ghast`),
   ).toBeVisible();
 
   await dialog.getByRole('button', { name: /Cancel/ }).click();

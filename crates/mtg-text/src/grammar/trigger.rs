@@ -1,9 +1,11 @@
 use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::condition::parse_condition;
+use crate::grammar::cycling::parse_hand_event;
 use crate::grammar::effect::{parse_sentence, parse_sentence_allowing_may};
 use crate::grammar::object_phrase::parse_noun_phrase;
 use crate::grammar::stream::TokenStream;
+use crate::grammar::transform::parse_transforms_event;
 use crate::tokenize::Token;
 
 pub(crate) fn parse_damage_target_filter(
@@ -43,7 +45,7 @@ pub(crate) fn parse_damage_target_filter(
     DamageTargetFilter::Any
 }
 
-fn match_words(stream: &mut TokenStream, words: &[&str]) -> bool {
+pub(crate) fn match_words(stream: &mut TokenStream, words: &[&str]) -> bool {
     let cp = stream.checkpoint();
     for w in words {
         if !stream.match_word(w) {
@@ -54,7 +56,45 @@ fn match_words(stream: &mut TokenStream, words: &[&str]) -> bool {
     true
 }
 
-pub(crate) fn match_leaves_the_battlefield(stream: &mut TokenStream) -> bool {
+fn haunted_creature_dies(stream: &mut TokenStream) -> Option<EventPatternAst> {
+    let start = stream.checkpoint();
+    if match_words(stream, &["the", "creature"])
+        && (stream.match_exact_token(&Token::SelfRef)
+            || stream.match_word("it")
+            || match_words(stream, &["this", "card"]))
+        && match_words(stream, &["haunts", "dies"])
+    {
+        return Some(EventPatternAst::Dies {
+            filter: NounPhraseAst {
+                determiner: None,
+                adjectives: Vec::new(),
+                head: HeadNounAst::Permanent,
+                qualifiers: vec![QualifierAst::HauntedBySource],
+            },
+        });
+    }
+    stream.restore(start);
+    None
+}
+
+pub(crate) fn parse_phasing_event(
+    stream: &mut TokenStream,
+    filter: NounPhraseAst,
+) -> Option<EventPatternAst> {
+    let cp = stream.checkpoint();
+    if stream.match_word("phases") || stream.match_word("phase") {
+        if stream.match_word("in") {
+            return Some(EventPatternAst::PhasesIn { filter });
+        }
+        if stream.match_word("out") {
+            return Some(EventPatternAst::PhasesOut { filter });
+        }
+    }
+    stream.restore(cp);
+    None
+}
+
+fn match_leaves_the_battlefield(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if (stream.match_word("leaves") || stream.match_word("leave"))
         && stream.match_word("the")
@@ -91,6 +131,41 @@ fn skip_unattached_from(stream: &mut TokenStream) {
         return;
     }
     stream.restore(cp);
+}
+
+fn step_of_a_player(
+    stream: &mut TokenStream,
+) -> Option<(mtg_ir::trigger::StepPattern, mtg_ir::trigger::PlayerFilter)> {
+    use mtg_ir::trigger::{PlayerFilter, StepPattern};
+    let start = stream.checkpoint();
+    let whose = if stream.match_word("each") {
+        if stream.match_word("opponent's") {
+            PlayerFilter::Opponent
+        } else {
+            let _ = stream.match_word("player's");
+            PlayerFilter::Any
+        }
+    } else if stream.match_word("enchanted")
+        && (stream.match_word("player's") || stream.match_word("opponent's"))
+    {
+        PlayerFilter::Enchanted
+    } else {
+        stream.restore(start);
+        return None;
+    };
+    let step = if stream.match_word("upkeep") {
+        Some(StepPattern::BeginningOfUpkeep)
+    } else if stream.match_word("draw") && stream.match_word("step") {
+        Some(StepPattern::BeginningOfDraw)
+    } else if stream.match_word("end") && stream.match_word("step") {
+        Some(StepPattern::BeginningOfEndStep)
+    } else {
+        None
+    };
+    if step.is_none() {
+        stream.restore(start);
+    }
+    Some((step?, whose))
 }
 
 fn parse_loses_game_head(stream: &mut TokenStream) -> Option<TriggerAst> {
@@ -156,8 +231,41 @@ pub(crate) fn match_put_into_graveyard_from_battlefield(stream: &mut TokenStream
     false
 }
 
+fn parse_counter_removed_in_exile(stream: &mut TokenStream) -> Option<EventPatternAst> {
+    let last = match_words(stream, &["the", "last"]);
+    if !(last || stream.match_word("a")) {
+        return None;
+    }
+    let counter = crate::grammar::object_phrase::parse_counter_kind(stream);
+    let removed = match_words(stream, &["counter", "is", "removed", "from"])
+        && stream.match_exact_token(&Token::SelfRef);
+    let in_exile = match_words(stream, &["while", "it's", "exiled"]);
+    (counter.is_some() && removed && in_exile).then(|| EventPatternAst::CounterRemoved {
+        last,
+        filter: NounPhraseAst::self_ref(),
+        counter,
+        in_exile,
+    })
+}
+
+fn championed_with_source(stream: &mut TokenStream) -> Option<EventPatternAst> {
+    let start = stream.checkpoint();
+    if let Ok(filter) = parse_noun_phrase(stream)
+        && match_words(stream, &["is", "championed", "with"])
+        && stream.match_exact_token(&Token::SelfRef)
+    {
+        return Some(EventPatternAst::Championed { filter });
+    }
+    stream.restore(start);
+    None
+}
+
 fn parse_counter_put_event(stream: &mut TokenStream) -> Option<EventPatternAst> {
     let cp = stream.checkpoint();
+    if let Some(event) = parse_counter_removed_in_exile(stream) {
+        return Some(event);
+    }
+    stream.restore(cp);
     let mut nth = None;
     let plural = if (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
         && stream.match_word("or")
@@ -249,6 +357,22 @@ pub(crate) fn parse_trigger_head(
             let cp_control = stream.checkpoint();
             if let Some(trigger) = unlock_trigger {
                 trigger
+            } else if let Some((event, _)) = parse_hand_event(stream)? {
+                let dies = attempt(stream, |s| {
+                    match_words(s, &["and", "when"])
+                        && s.match_exact_token(&Token::SelfRef)
+                        && s.match_word("dies")
+                });
+                TriggerAst::When(if dies {
+                    EventPatternAst::AnyOf(vec![
+                        event,
+                        EventPatternAst::Dies {
+                            filter: NounPhraseAst::self_ref(),
+                        },
+                    ])
+                } else {
+                    event
+                })
             } else if cast_self {
                 TriggerAst::When(EventPatternAst::SpellCast {
                     filter: NounPhraseAst::self_ref(),
@@ -267,17 +391,30 @@ pub(crate) fn parse_trigger_head(
                 TriggerAst::When(EventPatternAst::ControlLost { filter: np })
             } else {
                 stream.restore(cp_control);
-                if stream.match_exact_token(&Token::SelfRef) {
+                if let Some(dies) = haunted_creature_dies(stream) {
+                    TriggerAst::When(dies)
+                } else if let Some(championed) = championed_with_source(stream) {
+                    TriggerAst::When(championed)
+                } else if stream.match_exact_token(&Token::SelfRef) {
                     if let Some(level) = class_level_trigger(stream) {
                         TriggerAst::When(EventPatternAst::ClassLevelUp { level: Some(level) })
                     } else if stream.match_word("enters") {
                         let _ = stream.match_word("the");
                         let _ = stream.match_word("battlefield");
-                        TriggerAst::When(EventPatternAst::ZoneChange {
+                        let enters = EventPatternAst::ZoneChange {
                             filter: NounPhraseAst::self_ref(),
                             from: None,
                             to: Some(mtg_ir::zone::ZoneKind::Battlefield),
-                        })
+                        };
+                        TriggerAst::When(
+                            match attempt(stream, |s| s.match_word("or"))
+                                .then(|| haunted_creature_dies(stream))
+                                .flatten()
+                            {
+                                Some(dies) => EventPatternAst::AnyOf(vec![enters, dies]),
+                                None => enters,
+                            },
+                        )
                     } else if stream.match_word("attacks") {
                         let alone = stream.match_word("alone");
                         TriggerAst::When(EventPatternAst::Attacks {
@@ -308,6 +445,10 @@ pub(crate) fn parse_trigger_head(
                         })
                     } else if stream.match_word("mutates") {
                         TriggerAst::When(EventPatternAst::Mutates {
+                            filter: NounPhraseAst::self_ref(),
+                        })
+                    } else if stream.match_word("becomes") && stream.match_word("monstrous") {
+                        TriggerAst::When(EventPatternAst::BecomesMonstrous {
                             filter: NounPhraseAst::self_ref(),
                         })
                     } else if stream.match_word("turned")
@@ -382,7 +523,9 @@ pub(crate) fn parse_trigger_head(
                 stream.restore(cp_at);
             }
             if at_beginning {
-                if stream.match_word("your") {
+                if let Some((step, whose)) = step_of_a_player(stream) {
+                    TriggerAst::At { step, whose }
+                } else if stream.match_word("your") {
                     if stream.match_word("upkeep") {
                         TriggerAst::At {
                             step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
@@ -547,7 +690,10 @@ pub(crate) fn parse_triggered_body(
                     && stream.match_word("times")
             };
         stream.restore(cp_pay);
-        if is_repeat_pay {
+        if is_repeat_pay
+            || crate::grammar::effect::suspended::plays_the_exiled_card(stream)
+            || crate::grammar::keyword_cost::is_payment(stream)
+        {
             stream.restore(cp_opt);
             TriggerOptionality::Mandatory
         } else {
@@ -666,7 +812,34 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
     let Some((trigger, intervening_if)) = parse_trigger_head(stream, true)? else {
         return Ok(None);
     };
-    parse_triggered_body(stream, trigger, intervening_if).map(Some)
+    let ability = parse_triggered_body(stream, trigger, intervening_if)?;
+    Ok(Some(split_cycle_and_dies(ability)))
+}
+
+fn split_cycle_and_dies(ability: AbilityAst) -> AbilityAst {
+    let AbilityAst::Triggered(triggered) = &ability else {
+        return ability;
+    };
+    let TriggerAst::When(EventPatternAst::AnyOf(events)) = &triggered.trigger else {
+        return ability;
+    };
+    if !matches!(
+        events.as_slice(),
+        [EventPatternAst::Cycle { .. }, EventPatternAst::Dies { .. }]
+    ) {
+        return ability;
+    }
+    AbilityAst::Multiple(
+        events
+            .iter()
+            .map(|event| {
+                AbilityAst::Triggered(TriggeredAbilityAst {
+                    trigger: TriggerAst::When(event.clone()),
+                    ..triggered.clone()
+                })
+            })
+            .collect(),
+    )
 }
 
 fn parse_whenever_body(
@@ -674,6 +847,9 @@ fn parse_whenever_body(
 ) -> Result<Option<(EventPatternAst, bool)>, ParseError> {
     if let Some(pattern) = parse_counter_put_event(stream) {
         return Ok(Some((pattern, false)));
+    }
+    if let Some(event) = parse_hand_event(stream)? {
+        return Ok(Some(event));
     }
     let one_or_more = {
         let cp_oom = stream.checkpoint();
@@ -716,6 +892,8 @@ fn parse_whenever_body(
                     alone,
                 }
             }
+        } else if let Some(event) = parse_phasing_event(stream, NounPhraseAst::self_ref()) {
+            event
         } else if stream.match_word("mutates") {
             EventPatternAst::Mutates {
                 filter: NounPhraseAst::self_ref(),
@@ -812,6 +990,10 @@ fn parse_whenever_body(
                 EventPatternAst::Unattached {
                     attachment: NounPhraseAst::self_ref(),
                 }
+            } else if stream.match_word("monstrous") {
+                EventPatternAst::BecomesMonstrous {
+                    filter: NounPhraseAst::self_ref(),
+                }
             } else {
                 return Ok(None);
             }
@@ -856,7 +1038,17 @@ fn parse_whenever_body(
                 return Ok(None);
             }
         } else if stream.match_word("transforms") {
-            EventPatternAst::Transforms {
+            parse_transforms_event(stream, NounPhraseAst::self_ref())?
+        } else if stream.match_word("explores") {
+            EventPatternAst::Explore {
+                filter: NounPhraseAst::self_ref(),
+            }
+        } else if attempt(stream, |s| match_words(s, &["mentors", "a", "creature"])) {
+            EventPatternAst::Mentors {
+                filter: NounPhraseAst::self_ref(),
+            }
+        } else if stream.match_word("connives") {
+            EventPatternAst::Connive {
                 filter: NounPhraseAst::self_ref(),
             }
         } else if stream.match_word("enters") {
@@ -975,11 +1167,10 @@ fn parse_whenever_body(
                 player: mtg_ir::trigger::PlayerFilter::You,
                 order,
             }
-        } else if stream.match_word("discard") {
-            let _ = stream.match_word("a");
-            let _ = stream.match_word("card");
-            EventPatternAst::Discards {
-                player: mtg_ir::trigger::PlayerFilter::You,
+        } else if stream.match_word("exert") {
+            EventPatternAst::Exert {
+                filter: parse_noun_phrase(stream)?,
+                as_it_attacks: false,
             }
         } else if attempt(stream, |s| {
             (s.match_word("flip") || s.match_word("flips"))
@@ -1113,8 +1304,29 @@ fn parse_whenever_body(
             EventPatternAst::Surveil {
                 player: mtg_ir::trigger::PlayerFilter::You,
             }
+        } else if stream.match_word("shuffle") || stream.match_word("shuffles") {
+            let _ =
+                (stream.match_word("your") || stream.match_word("their") || stream.match_word("a"))
+                    && stream.match_word("library");
+            EventPatternAst::Shuffles {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if (stream.match_word("search") || stream.match_word("searches"))
+            && (stream.match_word("your") || stream.match_word("their") || stream.match_word("a"))
+            && stream.match_word("library")
+        {
+            EventPatternAst::SearchesLibrary {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
         } else if stream.match_word("proliferate") || stream.match_word("proliferates") {
             EventPatternAst::Proliferate {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if let Some(action) =
+            crate::grammar::keyword_cost::parse_keyword_action_event(stream)
+        {
+            EventPatternAst::KeywordAction {
+                action,
                 player: mtg_ir::trigger::PlayerFilter::You,
             }
         } else if stream.match_word("commit")
@@ -1149,12 +1361,6 @@ fn parse_whenever_body(
                 return Err(ParseError::Unparsed(stream.remaining_span()));
             }
             EventPatternAst::CardRevealed { filter: np }
-        } else if stream.match_word("cycle") || stream.match_word("cycles") {
-            let np = parse_noun_phrase(stream)?;
-            EventPatternAst::Cycle {
-                player: mtg_ir::trigger::PlayerFilter::You,
-                filter: np,
-            }
         } else {
             return Ok(None);
         }
@@ -1209,10 +1415,19 @@ fn parse_whenever_body(
         } else {
             return Ok(None);
         }
+    } else if attempt(stream, |s| {
+        match_words(s, &["the", "ring", "tempts", "you"])
+    }) {
+        EventPatternAst::KeywordAction {
+            action: mtg_ir::KeywordAction::RingTempts,
+            player: mtg_ir::trigger::PlayerFilter::You,
+        }
     } else {
         let np = parse_noun_phrase(stream)?;
         if stream.match_word("dies") || stream.match_word("die") {
             EventPatternAst::Dies { filter: np }
+        } else if let Some(event) = parse_phasing_event(stream, np.clone()) {
+            event
         } else if stream.match_word("mutates") {
             EventPatternAst::Mutates { filter: np }
         } else if match_leaves_the_battlefield(stream) {
@@ -1267,6 +1482,8 @@ fn parse_whenever_body(
             } else if stream.match_word("unattached") {
                 skip_unattached_from(stream);
                 EventPatternAst::Unattached { attachment: np }
+            } else if stream.match_word("monstrous") {
+                EventPatternAst::BecomesMonstrous { filter: np }
             } else {
                 return Ok(None);
             }
@@ -1317,10 +1534,14 @@ fn parse_whenever_body(
             }
         } else if stream.match_word("explores") {
             EventPatternAst::Explore { filter: np }
+        } else if attempt(stream, |s| match_words(s, &["mentors", "a", "creature"])) {
+            EventPatternAst::Mentors { filter: np }
+        } else if stream.match_word("connives") {
+            EventPatternAst::Connive { filter: np }
         } else if stream.match_word("fights") {
             EventPatternAst::Fight { filter: np }
         } else if stream.match_word("transforms") {
-            EventPatternAst::Transforms { filter: np }
+            parse_transforms_event(stream, np)?
         } else if stream.match_word("resolves") {
             EventPatternAst::SpellResolved
         } else {

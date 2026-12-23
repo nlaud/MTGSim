@@ -55,7 +55,15 @@ impl Game {
                 .find(|a| a.attacker == attacker.info.group_id)
                 .cloned();
         }
-        let damage = assign_combat_damage(&attackers, is_first_strike);
+        let mut blockers = self.combat_blockers(&attackers);
+        for blocker in &mut blockers {
+            blocker.assignment = chosen
+                .iter()
+                .find(|a| a.attacker == blocker.info.group_id)
+                .cloned();
+        }
+        self.damage_divided_by.clear();
+        let damage = assign_combat_damage(&attackers, &blockers, is_first_strike);
         let shielded = self.spend_shields_in_combat(&damage);
 
         let mut events: Vec<(CombatDamageEvent, Dealt)> = Vec::new();
@@ -89,7 +97,9 @@ impl Game {
             self.log_combat_damage(event);
             match event.target {
                 CombatDamageTarget::Player(seat) => {
-                    if !self.player_cant_lose_life(seat) {
+                    if self.infects_for(event.source).is_some() {
+                        self.give_player_counters(seat, CounterKind::Poison, &event.amount);
+                    } else if !self.player_cant_lose_life(seat) {
                         self.players[seat].life -= &event.amount;
                         self.record_life_change(seat, -&event.amount);
                         match lost_life.iter_mut().find(|(s, _)| *s == seat) {
@@ -97,7 +107,9 @@ impl Game {
                             None => lost_life.push((seat, event.amount.clone())),
                         }
                     }
+                    self.note_damage_taken(seat, &event.amount);
                     self.record_commander_damage(event.source, seat, &event.amount);
+                    self.note_types_that_damaged_a_player(event.source);
                 }
                 CombatDamageTarget::Group(id) => {
                     let Some(kind) = self.counters_damage_removes(id) else {
@@ -159,7 +171,15 @@ impl Game {
                 .iter()
                 .filter(|m| m.target == id)
                 .fold(Qty::ZERO, |sum, m| &sum + &m.count);
-            let hit = if marked.is_zero() { Qty::ONE } else { marked };
+            let copies = self
+                .battlefield
+                .find(id)
+                .map_or(Qty::ONE, |g| g.qty.clone());
+            let hit = if marked.is_zero() {
+                Qty::ONE
+            } else {
+                marked.min(copies)
+            };
             if self.consume_shield_counter(id, &hit) {
                 shielded.push(id);
             }
@@ -216,6 +236,11 @@ impl Game {
         events: &[(CombatDamageEvent, Dealt)],
     ) -> Vec<Taken> {
         let mut taken: Vec<Taken> = Vec::new();
+        for (i, mark) in damage.marks.iter().enumerate() {
+            if damage.marks[..i].iter().any(|m| m.target == mark.target) {
+                self.pin_in_place(mark.target);
+            }
+        }
         for mark in &damage.marks {
             let target = CombatDamageTarget::Group(mark.target);
             let assigned = damage
@@ -243,9 +268,14 @@ impl Game {
             let excess =
                 self.excess_over_lethal(&TargetChoice::Object(mark.target), &amount, deathtouch);
             let count = group.qty.clone().min(mark.count.clone());
-            let marked = self.modify_battlefield_state(mark.target, &count, |state| {
-                state.marked_damage = state.marked_damage.saturating_add(each);
-                state.deathtouch_damage |= deathtouch;
+            let withered = mark
+                .withering
+                .and_then(|by| self.wither_creature(mark.target, &count, &amount, by, deathtouch));
+            let marked = withered.or_else(|| {
+                self.modify_battlefield_state(mark.target, &count, |state| {
+                    state.marked_damage = state.marked_damage.saturating_add(each);
+                    state.deathtouch_damage |= deathtouch;
+                })
             });
             let Some(object) = marked else {
                 continue;
@@ -264,6 +294,12 @@ impl Game {
             }
         }
         taken
+    }
+
+    pub(crate) fn pin_in_place(&mut self, permanent: GroupId) {
+        if let Some(group) = self.battlefield.find_mut(permanent) {
+            group.pinned = true;
+        }
     }
 
     fn log_combat_damage(&mut self, event: &CombatDamageEvent) {
@@ -312,18 +348,27 @@ impl Game {
         });
     }
 
-    fn controller_of_source_with(&self, source: GroupId, keyword: KeywordId) -> Option<usize> {
+    pub(crate) fn controller_of_source_with(
+        &self,
+        source: GroupId,
+        keyword: KeywordId,
+    ) -> Option<usize> {
         if let Some(group) = self.battlefield.find(source) {
             return self.with_characteristics(group, |c| {
                 c.keywords.contains(&keyword).then_some(c.controller)
             });
         }
-        let state = match self.stack.find(source) {
-            Some(spell) => &spell.state,
-            None => &self.lki.get(source)?.state,
+        if let Some(spell) = self.stack.find(source) {
+            return self
+                .has_keyword(&spell.state, keyword)
+                .then_some(spell.state.controller.0);
+        }
+        let snap = self.lki.get(source)?;
+        let has = match &snap.types {
+            Some(types) => types.keywords.contains(&keyword),
+            None => self.has_keyword(&snap.state, keyword),
         };
-        self.has_keyword(state, keyword)
-            .then_some(state.controller.0)
+        has.then_some(snap.state.controller.0)
     }
 
     pub(crate) fn source_has_deathtouch(&self, source: GroupId) -> bool {

@@ -1,0 +1,63 @@
+rule 702.86a
+rule 702.86b
+title Annihilator makes the defending player sacrifice permanents
+
+card "Test Devourer of Worlds" {0} Creature - Eldrazi 7/7: Annihilator 2
+card "Test Twin Devourer" {0} Creature - Eldrazi 7/7: Annihilator 1\nAnnihilator 2
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Forest" Basic Land - Forest
+card "Test Rock" {0} Artifact
+
+test "the defending player chooses the permanents"
+    given seat 1 battlefield: Test Devourer of Worlds x1
+    and seat 2 battlefield: Test Bear x1, Test Forest x1, Test Rock x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Devourer of Worlds against seat 2
+    and all pass
+    then seat 2 is asked to choose sacrifice
+    when seat 2 sacrifices Test Forest, Test Rock
+    then seat 2 battlefield has Test Bear x1
+    and seat 2 graveyard has Test Forest x1, Test Rock x1
+    and seat 1 battlefield has Test Devourer of Worlds x1
+
+test "a player with fewer permanents sacrifices them all"
+    given seat 1 battlefield: Test Devourer of Worlds x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Devourer of Worlds against seat 2
+    and all pass
+    then seat 2 battlefield is empty
+
+test "each instance and each copy triggers on its own"
+    given seat 1 battlefield: Test Twin Devourer x2
+    and seat 2 battlefield: Test Bear x7
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Devourer x2 against seat 2
+    and seat 1 orders triggers 0, 1
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 sacrifices Test Bear, Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 sacrifices Test Bear, Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 sacrifices Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 sacrifices Test Bear
+    then seat 2 battlefield has Test Bear x1
+
+test "each attacked player sacrifices for the creature that attacks them"
+    given seat 1 battlefield: Test Devourer of Worlds x2
+    and seat 2 battlefield: Test Bear x3
+    and seat 3 battlefield: Test Bear x4
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Devourer of Worlds against seat 2 and Test Devourer of Worlds against seat 3
+    and all pass
+    then seat 3 is asked to choose sacrifice
+    when seat 3 sacrifices Test Bear, Test Bear
+    and all pass
+    and seat 2 sacrifices Test Bear, Test Bear
+    then seat 2 battlefield has Test Bear x1
+    and seat 3 battlefield has Test Bear x2

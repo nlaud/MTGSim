@@ -78,10 +78,9 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Inscription');
-    const face = page.getByRole('dialog', { name: /Choose face/i });
-    await expect(face).toBeVisible();
-    await face.getByRole('radio', { name: 'Synthetic Inscription (Kicked)' }).click();
-    await face.getByRole('button', { name: 'Confirm' }).click();
+    const costs = page.getByRole('dialog', { name: /Additional costs/ });
+    await costs.getByRole('checkbox', { name: /Kicker/ }).click();
+    await costs.getByRole('button', { name: 'Cast and pay' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Modes: Synthetic Inscription' });
     await expect(dialog.getByText('Choose any number', { exact: true })).toBeVisible();

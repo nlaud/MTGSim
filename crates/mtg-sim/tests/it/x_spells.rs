@@ -30,6 +30,7 @@ fn catalog() -> Arc<SimpleCatalog> {
                 }],
                 is_mana_ability: true,
                 restrictions: vec![],
+                keyword: None,
             }],
             ..Default::default()
         },

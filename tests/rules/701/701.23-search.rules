@@ -1,0 +1,157 @@
+rule 701.23a
+rule 701.23b
+rule 701.23c
+rule 701.23d
+rule 701.23e
+rule 701.23f
+rule 701.23g
+rule 701.23h
+rule 701.23i
+rule 701.23j
+title Searching a library for cards
+
+card "Test Plains" Basic Land - Plains
+card "Test Artifact" {0} Artifact
+card "Test Map" {0} Sorcery: Search your library for up to four basic land cards, reveal them, put them into your hand, then shuffle.
+card "Test Secret Tutor" {0} Sorcery: Search your library for a card, put it into your hand, then shuffle your library.
+card "Test Shared Map" {0} Sorcery: Each player searches their library for a basic land card, put it onto the battlefield tapped, then shuffle.
+card "Test Wish" {0} Sorcery: Search outside the game for a basic land card, reveal it, put it into your hand.
+card "Test Twin Map" {0} Sorcery: Search your library for a basic land card, reveal it, put it into your hand. Search your library for up to four creature cards, reveal them, put them into your hand, then shuffle.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Search Watcher" {0} Creature - Spirit 1/1: Whenever you search your library, you gain 1 life.
+card "Test Mix Watcher" {0} Creature - Spirit 1/1: Whenever you shuffle your library, you gain 2 life.
+card "Test Name Hunter" {0} Sorcery: Search your library for a card with the chosen name, put it into your hand, then shuffle.
+card "Test Search Limit" {0} Creature - Bird 2/1: If an opponent would search a library, that player searches the top two cards of that library instead.
+
+test "searching for a quality lets the player find a matching card and shuffle"
+    given seat 1 battlefield: Test Search Watcher x1, Test Mix Watcher x1
+    and seat 1 hand: Test Map x1
+    and seat 1 library: Test Plains x1, Test Artifact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Map
+    and all pass
+    then seat 1 is asked to search library
+    when seat 1 chooses library cards Test Plains
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 hand has Test Plains x1
+    and seat 1 life is 23
+    and seat 2 log says: Test Plains
+
+test "searching a hidden zone for a stated quality allows failing to find"
+    given seat 1 battlefield: Test Search Watcher x1, Test Mix Watcher x1
+    and seat 1 hand: Test Map x1
+    and seat 1 library: Test Plains x1, Test Artifact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Map
+    and all pass
+    when seat 1 fails to find
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 library has Test Plains x1
+    and seat 1 life is 23
+
+test "searching without a reveal instruction does not reveal the found card"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Secret Tutor x1
+    and seat 1 library: Test Plains x1, Test Artifact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Secret Tutor
+    and all pass
+    when seat 1 chooses library cards Test Artifact
+    and all pass
+    then seat 1 hand has Test Artifact x1
+    and seat 2 log never says: Test Artifact
+    and seat 1 life is 22
+
+test "simultaneous searches ask players in APNAP order"
+    given seat 1 hand: Test Shared Map x1
+    and seat 1 library: Test Plains x1
+    and seat 2 library: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shared Map
+    and all pass
+    then seat 1 is asked to search library
+    when seat 1 chooses library cards Test Plains
+    then seat 2 is asked to search library
+    when seat 2 chooses library cards Test Plains
+    then seat 1 battlefield has Test Plains x1
+    and seat 2 battlefield has Test Plains x1
+
+test "searching outside the game puts a matching sideboard card into hand"
+    given seat 1 sideboard: Test Plains x1
+    and seat 1 hand: Test Wish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wish
+    and all pass
+    then seat 1 is asked to search library
+    when seat 1 chooses library cards Test Plains
+    then seat 1 hand has Test Plains x1
+    and seat 2 log says: Test Plains
+
+test "searching with no matching cards still triggers search abilities"
+    given seat 1 battlefield: Test Search Watcher x1
+    and seat 1 hand: Test Map x1
+    and seat 1 library: Test Artifact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Map
+    and all pass
+    when seat 1 fails to find
+    and all pass
+    then seat 1 life is 21
+
+test "searching twice before one shuffle finds both cards and shuffles once"
+    given seat 1 battlefield: Test Mix Watcher x1
+    and seat 1 hand: Test Twin Map x1
+    and seat 1 library: Test Plains x1, Test Bear x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Map
+    and all pass
+    when seat 1 chooses library cards Test Plains
+    then seat 1 is asked to search library
+    when seat 1 chooses library cards Test Bear
+    and all pass
+    then seat 1 hand has Test Plains x1
+    and seat 1 hand has Test Bear x1
+    and seat 1 life is 22
+
+test "searching for a card with a name that was never chosen searches and shuffles but finds nothing"
+    given seat 1 battlefield: Test Search Watcher x1, Test Mix Watcher x1
+    and seat 1 hand: Test Name Hunter x1
+    and seat 1 library: Test Plains x1, Test Artifact x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Hunter
+    and all pass
+    then seat 1 is asked to search library
+    and seat 1 is refused choosing library cards Test Plains
+    when seat 1 fails to find
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 library has Test Plains x1
+    and seat 1 library has Test Artifact x1
+    and seat 1 hand is empty
+    and seat 1 life is 23
+
+test "replacing a search with the top cards still triggers search and shuffles the whole library"
+    given seat 1 battlefield: Test Search Limit x1
+    and seat 2 battlefield: Test Search Watcher x1, Test Mix Watcher x1
+    and seat 2 hand: Test Map x1
+    and seat 2 library: Test Plains x1, Test Artifact x2
+    and seat 2 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Map
+    and all pass
+    then seat 2 is asked to search library
+    and seat 2 is shown library cards Test Artifact, Test Artifact
+    when seat 2 fails to find
+    and seat 2 orders triggers 0, 1
+    and all pass
+    then seat 2 library has Test Plains x1
+    and seat 2 library has Test Artifact x2
+    and seat 2 life is 23

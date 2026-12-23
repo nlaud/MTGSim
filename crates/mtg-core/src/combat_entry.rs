@@ -104,16 +104,31 @@ impl Game {
                     .or_else(|| self.lki.get(*gid).and_then(|s| of_state(&s.state))),
                 _ => None,
             },
-            ObjRef::Result(i) => context
-                .steps
-                .get(*i)
-                .and_then(|r| r.objects.first())
-                .and_then(|o| {
+            ObjRef::Result(_) | ObjRef::ActedOn(_) => {
+                context.result_objects(obj).first().and_then(|o| {
                     self.battlefield
                         .find(o.group_id)
                         .and_then(|g| of_state(&g.state))
-                }),
+                })
+            }
         }
+    }
+
+    fn can_be_attacked(&self, target: AttackTarget) -> bool {
+        let is = |gid, card_type| {
+            self.battlefield.find(gid).is_some_and(|group| {
+                self.with_characteristics(group, |c| c.card_types.contains(&card_type))
+            })
+        };
+        let still_there = match target {
+            AttackTarget::Player(_) => true,
+            AttackTarget::Planeswalker(gid) => is(gid, CardType::Planeswalker),
+            AttackTarget::Battle(gid) => is(gid, CardType::Battle),
+        };
+        still_there
+            && self
+                .defender_seat_of(target)
+                .is_some_and(|seat| seat != self.active_player && !self.players[seat].lost)
     }
 
     fn combat_entry_groups(
@@ -185,6 +200,10 @@ impl Game {
                     }
                     let fixed = match defender {
                         DefenderSpec::Choose => None,
+                        DefenderSpec::AsReturned => match context.joins_attack {
+                            Some(target) if self.can_be_attacked(target) => Some(target),
+                            _ => continue,
+                        },
                         DefenderSpec::Player(player) => {
                             let seats = self.eval_context_player(player, controller, context);
                             match seats.first() {
@@ -226,7 +245,13 @@ impl Game {
                     }) else {
                         continue;
                     };
-                    self.add_block(new_gid, qty, attacker_gid);
+                    let was_blocked = self.blocked_attackers.contains(&attacker_gid);
+                    self.add_block(new_gid, qty.clone(), attacker_gid);
+                    if self.is_banded(attacker_gid) {
+                        self.block_whole_bands(&[new_gid], false, was_blocked);
+                    } else {
+                        self.note_becomes_blocked(attacker_gid, new_gid, &qty, !was_blocked);
+                    }
                 }
             }
         }
@@ -340,8 +365,11 @@ impl Game {
         let Some(defender_seat) = self.defender_seat_of(target) else {
             return;
         };
+        let enters = matches!(entry.kind, PendingCombat::Attack { .. });
+        let enters_unblocked = enters && self.blocks_are_declared();
         let Some(new_gid) = self.modify_battlefield_state(entry.group, &entry.qty, |s| {
             s.attacking = Some(target);
+            s.unblocked |= enters_unblocked;
             s.last_defender = Some(defender_seat);
         }) else {
             return;
@@ -436,6 +464,7 @@ impl Game {
     pub(crate) fn pay_attack_costs(
         &mut self,
         attacks: &[(GroupId, Qty, AttackTarget)],
+        bands: &[Vec<usize>],
     ) -> Result<Payment, DecisionError> {
         let mut total = 0u32;
         for (_, qty, target) in attacks {
@@ -466,6 +495,7 @@ impl Game {
             .collect();
         let action = Decision::DeclareAttackers {
             attacks: attacks.to_vec(),
+            bands: bands.to_vec(),
         };
         let paid = self.pay_for_action(seat, &cost, action);
         if paid != Ok(Payment::ByHand) {

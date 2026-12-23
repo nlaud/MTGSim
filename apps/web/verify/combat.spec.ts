@@ -1,9 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../e2e/fixtures';
-import type { KeywordId } from '../src/generated/KeywordId';
-import type { TokenDef } from '../src/generated/TokenDef';
 import {
   CARD,
+  creature,
   countCard,
   currentView,
   life,
@@ -24,22 +23,6 @@ const FEATURE = 'combat';
 const DECK = 'Verify Combat Deck';
 const SCRAPPER_DECK = 'Verify Scrapper Deck';
 const ARTIFACT_DECK = 'Verify Artifact Deck';
-
-function creature(name: string, power: number, keywords: KeywordId[] = ['haste']): TokenDef {
-  return {
-    name,
-    cardTypes: ['creature'],
-    supertypes: [],
-    subtypes: [],
-    colors: [],
-    power,
-    toughness: 3,
-    keywords,
-    abilities: [],
-    manaCost: null,
-    source: null,
-  };
-}
 
 test.beforeAll(async ({ request }) => {
   await syncCards(request);
