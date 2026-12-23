@@ -277,8 +277,8 @@ film(
       if (await auto.isVisible()) await t.pay();
     });
     await t.step('It waits in exile with three time counters', () => t.pointToOutside());
-    await t.step('Each upkeep of Seat 1 removes one counter', () => t.nextTurn('draw'));
-    await t.step('One counter is left after the next one', () => t.nextTurn('draw'));
+    await t.step('Each upkeep of Seat 1 removes one counter', () => t.nextUpkeep());
+    await t.step('One counter is left after the next one', () => t.nextUpkeep());
     await t.step('The last counter is removed: cast the card for free', async () => {
       await t.nextTurn('upkeep');
       await t.until('chooseOptional');
@@ -301,9 +301,9 @@ film(
       await t.pay();
     });
     await t.step('It enters with three time counters', () => t.resolve());
-    await t.step('Upkeep: two counters are left', () => t.nextTurn('draw'));
-    await t.step('Upkeep: one counter is left', () => t.nextTurn('draw'));
-    await t.step('Upkeep: the last counter goes, and it is sacrificed', () => t.nextTurn('draw'));
+    await t.step('Upkeep: two counters are left', () => t.nextUpkeep());
+    await t.step('Upkeep: one counter is left', () => t.nextUpkeep());
+    await t.step('Upkeep: the last counter goes, and it is sacrificed', () => t.nextUpkeep());
   },
 );
 
@@ -432,10 +432,7 @@ film(
     caption: 'Exile another creature, which returns when this one leaves.',
     me: {
       hand: ['elder', 'quell'],
-      battlefield: ['forest', 'forest', 'forest', 'elder'],
-    },
-    before: async (t) => {
-      await t.asked('priority');
+      battlefield: ['forest', 'forest', 'forest', 'squire'],
     },
   },
   async (t) => {
@@ -444,7 +441,7 @@ film(
       await t.pay();
     });
     await t.step('Its trigger asks for a creature to exile', () => t.until('payUnless'));
-    await t.step('Exile the other Elder', async () => {
+    await t.step('Exile the Squire', async () => {
       await t.choose(/exile/i);
     });
     await t.step('Destroy the champion', async () => {
@@ -452,7 +449,8 @@ film(
       await t.cast('Quell');
       await t.my('Elder').click();
     });
-    await t.step('The exiled card returns', () => t.settleTriggers());
+    await t.step('The Squire returns', () => t.settleTriggers());
+    await t.shows(t.my('Squire'), '2/2');
   },
 );
 
@@ -474,7 +472,6 @@ film(
         .first()
         .fill('Goblin');
       await t.dialog().getByText('Goblin', { exact: true }).first().click();
-      if (await t.dialog().isVisible()) await t.confirm();
     });
     await t.step('Cast a 1/1 with changeling', async () => {
       await t.cast('Mimic');

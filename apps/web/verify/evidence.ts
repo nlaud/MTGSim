@@ -115,14 +115,18 @@ function ffmpeg(): string | null {
 
 export interface Recording {
   dir: string;
-  start: number;
   seconds: number;
+  /** The place in the recording, in seconds, of a moment of `Date.now()`. */
+  at: (moment: number) => number;
 }
+
+/** Runs an action that the recording leaves out. */
+export type Skip = (action: () => Promise<unknown>) => Promise<void>;
 
 export async function recordFrames(
   page: Page,
   name: string,
-  action: () => Promise<void>,
+  action: (skip: Skip) => Promise<void>,
   tailMs: number,
 ): Promise<Recording> {
   if (!ffmpeg()) {
@@ -139,9 +143,17 @@ export async function recordFrames(
     void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => undefined);
   });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 });
+  const skipped: { from: number; to: number }[] = [];
+  const skip: Skip = async (hidden) => {
+    const from = Date.now() / 1000;
+    await hidden();
+    skipped.push({ from, to: Date.now() / 1000 });
+  };
+  const played = (time: number) =>
+    skipped.reduce((left, { from, to }) => left - Math.max(0, Math.min(time, to) - from), time);
   let end = 0;
   try {
-    await action();
+    await action(skip);
     await page.waitForTimeout(tailMs);
     end = Date.now() / 1000;
   } finally {
@@ -154,13 +166,16 @@ export async function recordFrames(
     fs.rmSync(dir, REMOVE);
     throw new Error(`${name}: the page painted no frames to record`);
   }
-  const list = frames.map(({ file, time }, i) => {
+  const list = frames.flatMap(({ file, time }, i) => {
     const next = frames[i + 1]?.time ?? end;
-    return `file '${file}'\nduration ${Math.max(0.01, next - time).toFixed(3)}`;
+    const hidden = skipped.some(({ from, to }) => time > from && next < to);
+    const seconds = Math.max(0.01, played(next) - played(time));
+    return hidden ? [] : [`file '${file}'\nduration ${seconds.toFixed(3)}`];
   });
   const last = frames[frames.length - 1]?.file ?? '';
   fs.writeFileSync(path.join(dir, FRAME_LIST), `${list.join('\n')}\nfile '${last}'\n`);
-  return { dir, start: first.time, seconds: end - first.time };
+  const at = (moment: number) => played(moment / 1000) - played(first.time);
+  return { dir, seconds: at(end * 1000), at };
 }
 
 export function encode({ dir, seconds }: Recording, args: string[]): void {

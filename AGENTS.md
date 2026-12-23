@@ -18,6 +18,7 @@ The pull request description shows the evidence, published with `node verify/pub
 - A screenshot of every UI state that the change adds or changes.
 - The hover state of every control in those states.
 - A GIF of everything that moves: animations, such as the attack charge, and transitions.
+- A video of each new game mechanic, used from start to finish.
 - The states at the window sizes and seat counts where they look different.
 
 A change with no UI change says so in the Verification section, with the journeys or tests that prove it.

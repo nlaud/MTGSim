@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { encode, featureDir, record, recordFrames, settle, type Recording } from './evidence';
+import {
+  encode,
+  featureDir,
+  record,
+  recordFrames,
+  settle,
+  type Recording,
+  type Skip,
+} from './evidence';
 
 const FRAME = { width: 1280, height: 720 };
 const STRIP = 44;
@@ -19,7 +27,7 @@ export type Step = (text: string, action?: () => Promise<unknown>) => Promise<vo
 
 interface Caption {
   text: string;
-  at: number;
+  moment: number;
 }
 
 async function showPointer(page: Page): Promise<void> {
@@ -75,7 +83,7 @@ function assTime(seconds: number): string {
   return `0:${minutes.padStart(2, '0')}:${(whole % 60).toFixed(2).padStart(5, '0')}`;
 }
 
-function subtitles(subject: VideoSubject, captions: Caption[], { start, seconds }: Recording) {
+function subtitles(subject: VideoSubject, captions: Caption[], { at, seconds }: Recording) {
   const { width, height } = FRAME;
   const middle = (height + STRIP / 2).toString();
   const line = (from: number, to: number, style: string, text: string) =>
@@ -88,12 +96,12 @@ function subtitles(subject: VideoSubject, captions: Caption[], { start, seconds 
       'Bar',
       `{\\pos(0,${height.toString()})\\fscx0\\t(\\fscx100)\\p1}m 0 0 l ${width.toString()} 0 ${width.toString()} 4 0 4`,
     ),
-    ...captions.map(({ text, at }, i) =>
+    ...captions.map(({ text, moment }, i) =>
       line(
-        at - start,
-        (captions[i + 1]?.at ?? start + seconds) - start,
+        at(moment),
+        captions[i + 1] ? at(captions[i + 1]?.moment ?? 0) : seconds,
         'Step',
-        `{\\pos(${(width - 16).toString()},${middle})}${text}`,
+        `{\\pos(${(width - 16).toString()},${middle})}${text.replace(/[{}]/g, '\\$&')}`,
       ),
     ),
   ];
@@ -118,14 +126,14 @@ ${lines.join('\n')}
 export async function video(
   page: Page,
   subject: VideoSubject,
-  play: (step: Step) => Promise<void>,
+  play: (step: Step, skip: Skip) => Promise<void>,
 ): Promise<void> {
   const { rule, title, caption } = subject;
   const feature = `rule-${rule.split('.')[0] ?? rule}`;
   const name = `${rule}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const captions: Caption[] = [];
   const step: Step = async (text, action) => {
-    captions.push({ text, at: Date.now() / 1000 });
+    captions.push({ text, moment: Date.now() });
     await page.waitForTimeout(READ_MS);
     await action?.();
     await settle(page);
@@ -136,7 +144,7 @@ export async function video(
   const restore = aimBeforeClicks(page);
   let recording: Recording;
   try {
-    recording = await recordFrames(page, name, () => play(step), TAIL_MS);
+    recording = await recordFrames(page, name, (skip) => play(step, skip), TAIL_MS);
   } finally {
     restore();
   }

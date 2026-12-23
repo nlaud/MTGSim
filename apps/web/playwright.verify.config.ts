@@ -9,7 +9,6 @@ import {
 import { sweepOldRecordings } from './verify/files';
 
 const REAL_CARDS = process.env.VERIFY_REAL_CARDS === '1';
-const VIDEOS = process.env.VERIFY_VIDEOS === '1';
 const SERVER_PORT = Number(process.env.VERIFY_SERVER_PORT ?? (REAL_CARDS ? '7840' : '7800'));
 const FAKE_SCRYFALL_PORT = Number(process.env.VERIFY_FAKE_SCRYFALL_PORT ?? '7889');
 
@@ -36,9 +35,7 @@ const serverOptions: ServerOptions = {
 
 export default defineConfig<{ serverOptions: ServerOptions }>({
   testDir: REAL_CARDS ? './verify/real' : './verify',
-  testMatch: VIDEOS ? '**/*.video.ts' : '**/*.spec.ts',
   testIgnore: REAL_CARDS ? [] : ['real/**'],
-  fullyParallel: VIDEOS,
   workers: defaultWorkers(),
   retries: 0,
   reporter: 'list',
@@ -52,5 +49,14 @@ export default defineConfig<{ serverOptions: ServerOptions }>({
     launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
     trace: 'off',
   },
+  projects: [
+    { name: 'journeys', testMatch: '**/*.spec.ts' },
+    {
+      name: 'videos',
+      testMatch: '**/*.video.ts',
+      fullyParallel: true,
+      use: { actionTimeout: 15_000 },
+    },
+  ],
   webServer: REAL_CARDS ? [] : [fakeScryfallServer(FAKE_SCRYFALL_PORT)],
 });

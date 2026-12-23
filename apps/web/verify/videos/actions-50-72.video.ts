@@ -458,7 +458,8 @@ film(
     rule: '701.72',
     title: 'Assimilate',
     caption: 'The creature comes to your side as a Borg.',
-    me: { hand: ['absorb'] },
+    // A free creature in the first hand keeps the game in the main phase until the board is ready.
+    me: { hand: ['absorb'], deck: '20 Synthetic Pie' },
     opp: { battlefield: ['squire'] },
   },
   async (t) => {

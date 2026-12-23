@@ -28,6 +28,7 @@ import type { KeywordAbility } from '../../src/generated/KeywordAbility';
 import type { KeywordId } from '../../src/generated/KeywordId';
 import type { Step as GameStep } from '../../src/generated/Step';
 import type { TokenDef } from '../../src/generated/TokenDef';
+import type { Skip } from '../evidence';
 import { video, type Step, type VideoSubject } from '../video';
 
 export type CardKey = keyof typeof CARD;
@@ -83,6 +84,10 @@ export class Table {
   readonly me: number;
   readonly opp: number;
   step: Step = () => Promise.reject(new Error('The video has not started'));
+  /** Runs an action that the video leaves out, such as the turn of the other player. */
+  skip: Skip = async (action) => {
+    await action();
+  };
 
   constructor(page: Page, me: number, opp: number) {
     this.page = page;
@@ -161,8 +166,13 @@ export class Table {
     await this.page.getByRole('button', { name }).first().click();
   }
 
+  /** Pays with Auto pay. The game asks nothing when only one way to pay is left. */
   async pay(): Promise<void> {
-    await this.press('Auto pay');
+    const button = this.page.getByRole('button', { name: 'Auto pay' });
+    await this.page.waitForTimeout(600);
+    const paid = passButton(this.page).and(this.page.locator(':enabled'));
+    await button.or(paid).first().waitFor();
+    if (await button.isVisible()) await button.click();
   }
 
   async clickOpponent(): Promise<void> {
@@ -213,24 +223,36 @@ export class Table {
   async untilStep(step: GameStep, activePlayer = this.me): Promise<void> {
     const turn = (await currentView(this.page))?.turnNumber ?? 0;
     const active = (await currentView(this.page))?.activePlayer;
-    await passUntil(
-      this.page,
-      (view) =>
-        view.step === step &&
-        view.activePlayer === activePlayer &&
-        (active === activePlayer || view.turnNumber > turn),
-    );
-    await this.see(this.me);
+    const go = async () => {
+      await passUntil(
+        this.page,
+        (view) =>
+          view.step === step &&
+          view.activePlayer === activePlayer &&
+          (active === activePlayer || view.turnNumber > turn),
+      );
+      await this.see(this.me);
+    };
+    await (active === activePlayer ? go() : this.skip(go));
   }
 
   /** Passes until the next turn of this player reaches `step`. */
   async nextTurn(step: GameStep, activePlayer = this.me): Promise<void> {
     const turn = (await currentView(this.page))?.turnNumber ?? 0;
-    await passUntil(
-      this.page,
-      (view) => view.turnNumber > turn && view.activePlayer === activePlayer && view.step === step,
-    );
-    await this.see(this.me);
+    await this.skip(async () => {
+      await passUntil(
+        this.page,
+        (view) =>
+          view.turnNumber > turn && view.activePlayer === activePlayer && view.step === step,
+      );
+      await this.see(this.me);
+    });
+  }
+
+  /** Goes to the next upkeep of seat 1 and resolves what triggers in it. */
+  async nextUpkeep(): Promise<void> {
+    await this.nextTurn('upkeep');
+    await this.resolve();
   }
 
   async attack(...names: string[]): Promise<void> {
@@ -271,18 +293,23 @@ export class Table {
 
   /** Clicks the main button of the open dialog. */
   async confirm(): Promise<void> {
-    await this.dialog().locator('.btn2.pri').click();
+    await this.dialog().locator('.btn2.pri:not(.library-dest-btn)').click();
   }
 
   /** Resolves everything on the stack, and takes the offered order of the triggers. */
   async settleTriggers(): Promise<void> {
-    await this.pass();
     const order = this.dialog().filter({ hasText: 'Order Simultaneous Triggers' });
-    await expect(
-      order.or(passButton(this.page).and(this.page.locator(':enabled'))).first(),
-    ).toBeVisible();
-    if ((await order.count()) > 0) await this.confirm();
-    await this.resolve();
+    const ready = passButton(this.page).and(this.page.locator(':enabled'));
+    for (let passed = false; ; passed = true) {
+      await order.or(ready).first().waitFor();
+      if (await order.isVisible()) {
+        await this.confirm();
+        break;
+      }
+      if (passed) break;
+      await this.pass();
+    }
+    if ((await currentView(this.page))?.stack.length) await this.resolve();
   }
 
   async openPile(zone: 'exile' | 'graveyard'): Promise<void> {
@@ -336,7 +363,7 @@ const ORACLE: Partial<Record<CardKey, number>> = { dawn: 37 };
 async function cardName(page: Page, key: CardKey): Promise<string> {
   const oracleId = `00000000-0000-0000-0000-${cardNumber(ORACLE[key] ?? CARD[key])}`;
   const response = await page.request.get(`/api/cards/${oracleId}`);
-  return ((await response.json()) as { name: string }).name;
+  return ((await response.json()) as { name: string }).name.split(' // ')[0] ?? '';
 }
 
 /** Saves a small deck in which the needed cards are likely to be in the opening hand. */
@@ -350,7 +377,7 @@ async function saveDeck(page: Page, name: string, side: Side): Promise<void> {
     lines.push(`${(count * copies).toString()} ${await cardName(page, key)}`);
   }
   for (const key of side.rest ?? []) lines.push(`2 ${await cardName(page, key)}`);
-  await seedDeck(page.request, name, lines.join('\n'));
+  await seedDeck(page.request, name, [...lines, side.deck ?? ''].join('\n'));
 }
 
 async function setSide(page: Page, seat: number, side: Side): Promise<void> {
@@ -390,13 +417,17 @@ export async function mechanic(
 ): Promise<void> {
   const { me: mySide = {}, opp: oppSide = {} } = setup;
   const { me, opp } = await startGame(page, `Video ${setup.rule} ${setup.title}`, mySide, oppSide);
+  // Full control first, or the game passes the main phase while the seat has nothing to do.
+  await takeSeat(page, me);
+  await switchPov(page, 'sandbox');
   await setSide(page, me, mySide);
   await setSide(page, opp, oppSide);
   await takeSeat(page, me);
   const table = new Table(page, me, opp);
   await setup.before?.(table);
-  await video(page, setup, async (step) => {
+  await video(page, setup, async (step, skip) => {
     table.step = step;
+    table.skip = skip;
     await play(table);
   });
 }

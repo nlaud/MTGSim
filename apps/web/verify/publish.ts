@@ -284,7 +284,7 @@ if (recorded.length > 0) {
   if (dryRun) {
     console.log(section);
   } else {
-    await deletePublishedVideos(runDir, features, (feature, file) => link(repoPath(feature, file)));
     if (args.describeVideos) describeVideos(repoSlug(), args.pr, section);
+    await deletePublishedVideos(runDir, features, (feature, file) => link(repoPath(feature, file)));
   }
 }

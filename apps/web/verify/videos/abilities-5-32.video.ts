@@ -191,7 +191,7 @@ film(
   async (t) => {
     await t.step('The Haggler of Seat 2 has "Ward: discard a card"', () => t.cast('Zap'));
     await t.step('Target the Haggler', () => t.their('Haggler').click());
-    await t.step('Ward triggers and asks for its cost', () => t.until('payUnless'));
+    await t.step('Ward triggers and asks for its cost', () => t.until('payWard'));
     await t.step('Discard a card to pay it', () => t.choose(/discard/i));
     await t.step('The spell resolves', () => t.resolve());
   },
@@ -338,8 +338,8 @@ film(
   async (t) => {
     await t.step('Cast a creature with fading 2', () => t.cast('Candle'));
     await t.step('It enters with two fade counters', () => t.resolve());
-    await t.step('Upkeep: one counter is removed', () => t.nextTurn('draw'));
-    await t.step('Upkeep: the last counter is removed', () => t.nextTurn('draw'));
-    await t.step('Upkeep: there is no counter, so it is sacrificed', () => t.nextTurn('draw'));
+    await t.step('Upkeep: one counter is removed', () => t.nextUpkeep());
+    await t.step('Upkeep: the last counter is removed', () => t.nextUpkeep());
+    await t.step('Upkeep: there is no counter, so it is sacrificed', () => t.nextUpkeep());
   },
 );

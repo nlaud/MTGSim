@@ -72,7 +72,7 @@ film(
     rule: '702.35',
     title: 'Madness',
     caption: 'A discarded card is cast for its madness cost.',
-    me: { hand: ['fling', 'frenzy'], battlefield: ['forest'] },
+    me: { hand: ['fling', 'frenzy', 'squire'], battlefield: ['forest'] },
   },
   async (t) => {
     await t.step('Cast a spell that makes you discard a card', () => t.cast('Fling'));
@@ -280,7 +280,7 @@ film(
     });
     await t.step('Soulshift triggers and asks for a Spirit card', () => t.until('chooseTargets'));
     await t.step('Pick the Revenant', async () => {
-      await t.dialog().locator('.card-choice').first().click();
+      await t.choose(/Revenant/);
       await t.confirm();
     });
     await t.step('Return it to the hand', async () => {
@@ -374,7 +374,7 @@ film(
       await t.pay();
     });
     await t.step('It resolves: Seat 1 casts no more spells', () => t.resolve());
-    await t.step('The next upkeep copies the spell', () => t.nextTurn('draw'));
+    await t.step('The next upkeep copies the spell', () => t.nextUpkeep());
     await t.step('Seat 1 gained 6 life again');
   },
 );

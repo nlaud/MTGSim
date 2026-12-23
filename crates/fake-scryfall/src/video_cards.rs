@@ -147,7 +147,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             "Synthetic Emberling",
             "{0}",
             "Creature - Synthetic Elemental",
-            "{0}: Emberling gains flying until end of turn.",
+            "{0}: ~ gains flying until end of turn.",
             serde_json::json!({ "power": "2", "toughness": "2" }),
         ),
     ]

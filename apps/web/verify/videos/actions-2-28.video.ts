@@ -3,6 +3,9 @@ import { film, token } from './play';
 
 test.describe.configure({ timeout: 180_000 });
 
+// A free creature in the first hand keeps the game in the main phase until the board is ready.
+const FREE = '20 Synthetic Squire';
+
 const elf = token('Plain Elf', 1, 1);
 const ogre = token('Plain Ogre', 3, 3);
 
@@ -184,7 +187,7 @@ film(
     rule: '701.12',
     title: 'Exchange',
     caption: 'Two creatures swap their controllers.',
-    me: { hand: ['swap'], tokens: [elf] },
+    me: { hand: ['swap'], tokens: [elf], deck: FREE },
     opp: { tokens: [ogre] },
   },
   async (t) => {
@@ -202,7 +205,7 @@ film(
     rule: '701.13',
     title: 'Exile',
     caption: 'The exiled card lies in the exile pile, which opens with a click.',
-    me: { hand: ['banish'] },
+    me: { hand: ['banish'], deck: FREE },
     opp: { battlefield: ['squire'] },
   },
   async (t) => {
@@ -352,7 +355,7 @@ film(
   async (t) => {
     await t.step('Cast a spell that costs a creature', () => t.cast('Altar'));
     await t.step('Pick the Elf', () => t.my('Plain Elf').click());
-    await t.step('Sacrifice it', () => t.press('Confirm'));
+    await t.step('Sacrifice it', () => t.press('Sacrifice'));
     await t.step('The spell resolves: two cards', async () => {
       await t.resolve();
       await t.pointToHand();
@@ -407,7 +410,7 @@ film(
   },
   async (t) => {
     await t.step('Cast a spell that shuffles your library', () => t.cast('Shuffler'));
-    await t.step('The library is shuffled: see the log', () => t.resolve());
+    await t.step('The library is in a new random order. The spell also gives 1 life', () => t.resolve());
     await t.lives(21, 20);
   },
 );

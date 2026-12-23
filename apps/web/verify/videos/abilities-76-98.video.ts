@@ -117,7 +117,6 @@ film(
     );
     await t.step('Discard a land from the hand', async () => {
       await t.pickInHand('Forest');
-      await t.press(/^(Discard|Confirm)/);
       await t.pay();
     });
     await t.step('It resolves: 2 life. It can be cast again later', () => t.resolve());
@@ -206,7 +205,7 @@ film(
     caption: 'The defending player sacrifices permanents when it attacks.',
     me: { tokens: [token('Old Horror', 6, 6, [{ kind: 'annihilator', value: { fixed: '2' } }])] },
     opp: {
-      battlefield: ['forest', 'forest'],
+      battlefield: ['forest'],
       tokens: [token('Plain Goat', 1, 1), token('Plain Ogre', 3, 3)],
     },
     before: (t) => t.untilStep('declareAttackers'),
@@ -340,7 +339,7 @@ film(
     title: 'Miracle',
     caption: 'Reveal it as the first card of the turn, and cast it for less.',
     me: { battlefield: ['forest'], library: ['windfall'] },
-    before: (t) => t.untilStep('endStep', t.opp),
+    before: (t) => t.nextTurn('upkeep'),
   },
   async (t) => {
     await t.step('Seat 1 draws a {5}{G} card with miracle {G}', async () => {

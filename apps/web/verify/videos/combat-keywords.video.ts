@@ -343,7 +343,7 @@ async function record(page: Page, fight: Fight) {
       await t.step(fight.attack, () =>
         t.attack(...(fight.attacking ?? attackers.map(({ name }) => name))),
       );
-      if (fight.onAttack) await t.step(fight.onAttack, () => t.resolve());
+      if (fight.onAttack) await t.step(fight.onAttack, () => t.settleTriggers());
       if (fight.block) await t.block(fight.block, ...(fight.blocks ?? []));
       else await t.untilStep('declareBlockers');
       if (fight.onBlock) await t.step(fight.onBlock, () => t.resolve());
