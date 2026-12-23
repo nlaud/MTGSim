@@ -994,5 +994,137 @@
     "title": "Unleash",
     "caption": "It enters bigger, but then it cannot block.",
     "path": "pr-50/videos/rule-702/702.98-unleash.avif"
+  },
+  {
+    "rule": "702.99",
+    "title": "Cipher",
+    "caption": "The spell is encoded on a creature, which casts a copy when it deals combat damage.",
+    "path": "pr-50/videos/rule-702/702.99-cipher.avif"
+  },
+  {
+    "rule": "702.100",
+    "title": "Evolve",
+    "caption": "It gets a +1/+1 counter when a larger creature enters.",
+    "path": "pr-50/videos/rule-702/702.100-evolve.avif"
+  },
+  {
+    "rule": "702.101",
+    "title": "Extort",
+    "caption": "Pay {W/B} with each spell, and each opponent loses 1 life that you gain.",
+    "path": "pr-50/videos/rule-702/702.101-extort.avif"
+  },
+  {
+    "rule": "702.102",
+    "title": "Fuse",
+    "caption": "Both halves of a split card are cast as one spell.",
+    "path": "pr-50/videos/rule-702/702.102-fuse.avif"
+  },
+  {
+    "rule": "702.103",
+    "title": "Bestow",
+    "caption": "The creature card is cast as an Aura, and is a creature again when it falls off.",
+    "path": "pr-50/videos/rule-702/702.103-bestow.avif"
+  },
+  {
+    "rule": "702.104",
+    "title": "Tribute",
+    "caption": "An opponent puts the counters on the creature, or its other effect happens.",
+    "path": "pr-50/videos/rule-702/702.104-tribute.avif"
+  },
+  {
+    "rule": "702.105",
+    "title": "Dethrone",
+    "caption": "It gets a +1/+1 counter when it attacks the player with the most life.",
+    "path": "pr-50/videos/rule-702/702.105-dethrone.avif"
+  },
+  {
+    "rule": "702.107",
+    "title": "Outlast",
+    "caption": "Tap the creature and pay for a +1/+1 counter.",
+    "path": "pr-50/videos/rule-702/702.107-outlast.avif"
+  },
+  {
+    "rule": "702.108",
+    "title": "Prowess",
+    "caption": "It gets +1/+1 until end of turn with each noncreature spell you cast.",
+    "path": "pr-50/videos/rule-702/702.108-prowess.avif"
+  },
+  {
+    "rule": "702.109",
+    "title": "Dash",
+    "caption": "A cheaper cost gives haste, and the creature returns to the hand.",
+    "path": "pr-50/videos/rule-702/702.109-dash.avif"
+  },
+  {
+    "rule": "702.110",
+    "title": "Exploit",
+    "caption": "As it enters, you may sacrifice a creature.",
+    "path": "pr-50/videos/rule-702/702.110-exploit.avif"
+  },
+  {
+    "rule": "702.111",
+    "title": "Menace",
+    "caption": "Only two or more creatures together can block it.",
+    "path": "pr-50/videos/rule-702/702.111-menace.avif"
+  },
+  {
+    "rule": "702.112",
+    "title": "Renown",
+    "caption": "Its first combat damage to a player gives it counters and makes it renowned.",
+    "path": "pr-50/videos/rule-702/702.112-renown.avif"
+  },
+  {
+    "rule": "702.113",
+    "title": "Awaken",
+    "caption": "For a higher cost, the spell also makes a land a creature.",
+    "path": "pr-50/videos/rule-702/702.113-awaken.avif"
+  },
+  {
+    "rule": "702.114",
+    "title": "Devoid",
+    "caption": "A card with devoid is colorless, whatever its mana cost says.",
+    "path": "pr-50/videos/rule-702/702.114-devoid.avif"
+  },
+  {
+    "rule": "702.115",
+    "title": "Ingest",
+    "caption": "Its combat damage to a player exiles the top card of the library.",
+    "path": "pr-50/videos/rule-702/702.115-ingest.avif"
+  },
+  {
+    "rule": "702.116",
+    "title": "Myriad",
+    "caption": "The creature attacks one opponent, and a copy attacks each other opponent.",
+    "path": "pr-50/videos/rule-702/702.116-myriad.avif"
+  },
+  {
+    "rule": "702.117",
+    "title": "Surge",
+    "caption": "The spell costs less when you cast another spell this turn.",
+    "path": "pr-50/videos/rule-702/702.117-surge.avif"
+  },
+  {
+    "rule": "702.118",
+    "title": "Skulk",
+    "caption": "Creatures with greater power cannot block it.",
+    "path": "pr-50/videos/rule-702/702.118-skulk.avif"
+  },
+  {
+    "rule": "702.119",
+    "title": "Emerge",
+    "caption": "Sacrifice a creature, and its mana value is taken off the cost.",
+    "path": "pr-50/videos/rule-702/702.119-emerge.avif"
+  },
+  {
+    "rule": "702.120",
+    "title": "Escalate",
+    "caption": "Pay the escalate cost for each mode after the first.",
+    "path": "pr-50/videos/rule-702/702.120-escalate.avif"
+  },
+  {
+    "rule": "702.121",
+    "title": "Melee",
+    "caption": "It gets +1/+1 for each opponent it and the others attack.",
+    "path": "pr-50/videos/rule-702/702.121-melee.avif"
   }
 ]
