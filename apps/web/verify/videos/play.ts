@@ -37,7 +37,6 @@ export interface Side {
   hand?: CardKey[];
   battlefield?: CardKey[];
   graveyard?: CardKey[];
-  /** The top of the library, the first card on top. */
   library?: CardKey[];
   /** Cards that only have to be in the deck. */
   rest?: CardKey[];
@@ -118,13 +117,11 @@ export class Table {
       .toEqual([me.toString(), opp.toString()]);
   }
 
-  /** Checks the text of a tile, or that the tile is gone. */
   async shows(target: Locator, text: string | null): Promise<void> {
     if (text === null) await expect(target).toHaveCount(0);
     else await expect(target).toContainText(text);
   }
 
-  /** Clicks a card of the hand, to cast it or to use it. */
   async cast(name: string): Promise<void> {
     await clickHandCard(this.page, `Synthetic ${name}`);
   }
@@ -144,7 +141,6 @@ export class Table {
     await this.handCard(name, index).click();
   }
 
-  /** Passes until a discard is asked, and discards the card. */
   async discard(name: string): Promise<void> {
     await this.until('discardToHandSize');
     await this.pickInHand(name);
@@ -202,7 +198,6 @@ export class Table {
     await switchPov(this.page, seat.toString());
   }
 
-  /** Waits until the game asks `kind`, with no pass. */
   async asked(kind: string): Promise<void> {
     await waitForRequest(this.page, kind);
   }
@@ -236,7 +231,6 @@ export class Table {
     await (active === activePlayer ? go() : this.skip(go));
   }
 
-  /** Passes until the next turn of this player reaches `step`. */
   async nextTurn(step: GameStep, activePlayer = this.me): Promise<void> {
     const turn = (await currentView(this.page))?.turnNumber ?? 0;
     await this.skip(async () => {
@@ -260,7 +254,6 @@ export class Table {
     await this.press(/^Attack \(/);
   }
 
-  /** Shows the defending seat and declares its blocks, or none. */
   async block(text: string, ...blocks: [blocker: string, attacker: string][]): Promise<void> {
     await passUntil(this.page, (view) => view.step === 'declareBlockers');
     await this.see(this.opp);
@@ -275,12 +268,10 @@ export class Table {
     await this.see(this.me);
   }
 
-  /** Moves the pointer to the hand, which opens it. */
   async pointToHand(): Promise<void> {
     await openHand(this.page);
   }
 
-  /** Clicks an option of the open dialog. */
   async choose(name: string | RegExp): Promise<void> {
     const dialog = this.dialog();
     await dialog
@@ -291,7 +282,6 @@ export class Table {
       .click();
   }
 
-  /** Clicks the main button of the open dialog. */
   async confirm(): Promise<void> {
     await this.dialog().locator('.btn2.pri:not(.library-dest-btn)').click();
   }
@@ -304,6 +294,9 @@ export class Table {
       await order.or(ready).first().waitFor();
       if (await order.isVisible()) {
         await this.confirm();
+        await expect
+          .poll(async () => (await currentView(this.page))?.stack.length ?? 0)
+          .toBeGreaterThan(0);
         break;
       }
       if (passed) break;
@@ -357,11 +350,8 @@ function needs({ hand = [], battlefield = [], graveyard = [], library = [] }: Si
 
 const cardNumber = (number: number) => number.toString().padStart(12, '0');
 
-/** A double-faced card has an oracle number that is not the number of its printing. */
-const ORACLE: Partial<Record<CardKey, number>> = { dawn: 37 };
-
 async function cardName(page: Page, key: CardKey): Promise<string> {
-  const oracleId = `00000000-0000-0000-0000-${cardNumber(ORACLE[key] ?? CARD[key])}`;
+  const oracleId = `00000000-0000-0000-0000-${cardNumber(CARD[key])}`;
   const response = await page.request.get(`/api/cards/${oracleId}`);
   return ((await response.json()) as { name: string }).name.split(' // ')[0] ?? '';
 }
@@ -432,7 +422,6 @@ export async function mechanic(
   });
 }
 
-/** Declares the video of one mechanic. */
 export function film(setup: Setup, play: (t: Table) => Promise<void>): void {
   test(`${setup.rule} ${setup.title}`, ({ page }) => mechanic(page, setup, play));
 }

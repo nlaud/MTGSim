@@ -410,7 +410,9 @@ film(
   },
   async (t) => {
     await t.step('Cast a spell that shuffles your library', () => t.cast('Shuffler'));
-    await t.step('The library is in a new random order. The spell also gives 1 life', () => t.resolve());
+    await t.step('The library is in a new random order. The spell also gives 1 life', () =>
+      t.resolve(),
+    );
     await t.lives(21, 20);
   },
 );

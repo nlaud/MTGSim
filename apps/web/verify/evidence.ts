@@ -120,7 +120,6 @@ export interface Recording {
   at: (moment: number) => number;
 }
 
-/** Runs an action that the recording leaves out. */
 export type Skip = (action: () => Promise<unknown>) => Promise<void>;
 
 export async function recordFrames(

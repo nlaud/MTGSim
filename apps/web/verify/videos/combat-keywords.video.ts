@@ -13,20 +13,15 @@ interface Fight {
   attackers: TokenDef[];
   blockers?: TokenDef[];
   attack: string;
-  /** Who attacks, when it is not every attacker. */
   attacking?: string[];
-  /** The trigger of the attack, when there is one. */
   onAttack?: string;
   block?: string;
   blocks?: [blocker: string, attacker: string][];
-  /** The trigger of the block, when there is one. */
   onBlock?: string;
   result: string;
   /** How often to pass priority to see the result. */
   passes?: number;
-  /** The caption of the damage dialog, when the attacker divides its damage. */
   assign?: string;
-  /** The life of the attacker and the defender at the end. */
   life: [me: number, opp: number];
   /** What the table shows at the end: a part of a tile, or null when the creature is gone. */
   mine?: Record<string, string | null>;

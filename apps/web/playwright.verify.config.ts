@@ -55,7 +55,7 @@ export default defineConfig<{ serverOptions: ServerOptions }>({
       name: 'videos',
       testMatch: '**/*.video.ts',
       fullyParallel: true,
-      use: { actionTimeout: 15_000 },
+      use: { actionTimeout: 15_000, screenshot: 'only-on-failure' },
     },
   ],
   webServer: REAL_CARDS ? [] : [fakeScryfallServer(FAKE_SCRYFALL_PORT)],

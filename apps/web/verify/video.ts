@@ -122,7 +122,6 @@ ${lines.join('\n')}
 `;
 }
 
-/** Records a mechanic from start to finish as a video, with a caption for each step. */
 export async function video(
   page: Page,
   subject: VideoSubject,
@@ -156,7 +155,7 @@ export async function video(
       '-vf',
       `fps=25,scale=${width.toString()}:${height.toString()},pad=iw:ih+${STRIP.toString()}:0:0:color=0x15171c,subtitles=steps.ass`,
     ],
-    ...['-c:v', 'libsvtav1', '-preset', '6', '-crf', '38', '-pix_fmt', 'yuv420p'],
+    ...['-c:v', 'libsvtav1', '-preset', '6', '-crf', '38', '-g', '9999', '-pix_fmt', 'yuv420p'],
     ...['-svtav1-params', 'lp=4', '-loop', '0'],
     path.join(featureDir(feature), file),
   ]);

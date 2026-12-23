@@ -17,6 +17,7 @@ Read the file of each feature a change touches before you write or run its journ
 - Record a clip around the one action that animates. Set up everything before `clip` starts, since a change of seat or view during it shows in the GIF.
 - Wait for the state, not for time: `expect(...).toBeVisible()`, `expect.poll(...)`, or the stack and log of `currentView`.
 - `shot` and `hoverShot` wait for every animation that ends (a card flight, a dialog fade). Wait for the dialog or card to show before the capture, so its animation has started.
+- Show a mechanic from start to finish with a video journey in `apps/web/verify/videos/`, one `film` for each mechanic (see Videos of a mechanic in [../SKILL.md](../SKILL.md)).
 
 ## Proof and skip reporting
 

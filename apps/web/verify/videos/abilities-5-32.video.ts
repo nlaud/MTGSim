@@ -119,15 +119,13 @@ film(
     caption: 'Protection from a color stops spells of that color.',
     me: { hand: ['warding'], tokens: [token('Plain Elf', 1, 1)] },
     opp: { hand: ['flare'], battlefield: ['mountain'], tokens: [token('Plain Ogre', 3, 3)] },
+    before: (t) => t.takeFullControl(t.opp),
   },
   async (t) => {
     await t.step('Cast a spell that gives protection from a color', () => t.cast('Warding'));
     await t.step('Target the Elf', () => t.my('Plain Elf').click());
-    await t.step('The spell asks for the color', () => t.until('chooseColorChoice'));
-    await t.step('Choose red', async () => {
-      await t.choose(/red/i);
-      if (await t.dialog().isVisible()) await t.confirm();
-    });
+    await t.step('The spell asks for the color', () => t.until('chooseNamed'));
+    await t.step('Choose red', () => t.choose('Red'));
     await t.step('The Elf has protection from red. Seat 2 casts a red spell', async () => {
       await t.pass();
       await t.see(t.opp);

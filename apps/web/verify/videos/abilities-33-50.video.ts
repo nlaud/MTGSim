@@ -321,12 +321,12 @@ film(
     rule: '702.48',
     title: 'Offering',
     caption: 'Sacrifice a Spirit to pay a part of the cost.',
-    me: { hand: ['patron'], battlefield: ['kami', 'forest', 'forest'] },
+    me: { hand: ['patron'], battlefield: ['isle', 'forest', 'forest'] },
   },
   async (t) => {
     await t.step('Cast a {2}{G} creature with Spirit offering', () => t.cast('Reed Patron'));
     await t.step('Choose the offering', () => t.press('Cast and pay'));
-    await t.step('Sacrifice the Kami: the cost drops by {G}', () => t.my('Reed Kami').click());
+    await t.step('Sacrifice the Isle: the cost drops by {G}', () => t.my('Drifting Isle').click());
     await t.step('Pay the rest', () => t.pay());
     await t.step('The 5/4 enters', () => t.resolve());
   },
