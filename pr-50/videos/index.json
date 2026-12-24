@@ -1126,5 +1126,149 @@
     "title": "Melee",
     "caption": "It gets +1/+1 for each opponent it and the others attack.",
     "path": "pr-50/videos/rule-702/702.121-melee.avif"
+  },
+  {
+    "rule": "702.122",
+    "title": "Crew",
+    "caption": "Tap creatures with enough power, and the Vehicle is a creature for the turn.",
+    "path": "pr-50/videos/rule-702/702.122-crew.avif"
+  },
+  {
+    "rule": "702.123",
+    "title": "Fabricate",
+    "caption": "It enters with +1/+1 counters, or makes 1/1 Servos.",
+    "path": "pr-50/videos/rule-702/702.123-fabricate.avif"
+  },
+  {
+    "rule": "702.124",
+    "title": "Partner with",
+    "caption": "As one partner enters, a player finds the other in the library.",
+    "path": "pr-50/videos/rule-702/702.124-partner-with.avif"
+  },
+  {
+    "rule": "702.125",
+    "title": "Undaunted",
+    "caption": "The spell costs {1} less for each opponent.",
+    "path": "pr-50/videos/rule-702/702.125-undaunted.avif"
+  },
+  {
+    "rule": "702.126",
+    "title": "Improvise",
+    "caption": "Tap artifacts to help pay for the spell.",
+    "path": "pr-50/videos/rule-702/702.126-improvise.avif"
+  },
+  {
+    "rule": "702.127",
+    "title": "Aftermath",
+    "caption": "The second half of the card is cast from the graveyard, and then exiled.",
+    "path": "pr-50/videos/rule-702/702.127-aftermath.avif"
+  },
+  {
+    "rule": "702.128",
+    "title": "Embalm",
+    "caption": "Exile the card from the graveyard for a token copy that is a white Zombie.",
+    "path": "pr-50/videos/rule-702/702.128-embalm.avif"
+  },
+  {
+    "rule": "702.129",
+    "title": "Eternalize",
+    "caption": "Exile the card from the graveyard for a token copy that is a black 4/4 Zombie.",
+    "path": "pr-50/videos/rule-702/702.129-eternalize.avif"
+  },
+  {
+    "rule": "702.130",
+    "title": "Afflict",
+    "caption": "When it becomes blocked, the defending player loses life.",
+    "path": "pr-50/videos/rule-702/702.130-afflict.avif"
+  },
+  {
+    "rule": "702.131",
+    "title": "Ascend",
+    "caption": "With ten permanents, you have the city's blessing for the rest of the game.",
+    "path": "pr-50/videos/rule-702/702.131-ascend.avif"
+  },
+  {
+    "rule": "702.132",
+    "title": "Assist",
+    "caption": "Another player may help pay the generic mana of the spell.",
+    "path": "pr-50/videos/rule-702/702.132-assist.avif"
+  },
+  {
+    "rule": "702.133",
+    "title": "Jump-start",
+    "caption": "Cast it from the graveyard by discarding a card too.",
+    "path": "pr-50/videos/rule-702/702.133-jump-start.avif"
+  },
+  {
+    "rule": "702.134",
+    "title": "Mentor",
+    "caption": "When it attacks, it puts a +1/+1 counter on a smaller attacker.",
+    "path": "pr-50/videos/rule-702/702.134-mentor.avif"
+  },
+  {
+    "rule": "702.135",
+    "title": "Afterlife",
+    "caption": "When it dies, it leaves 1/1 Spirits with flying.",
+    "path": "pr-50/videos/rule-702/702.135-afterlife.avif"
+  },
+  {
+    "rule": "702.136",
+    "title": "Riot",
+    "caption": "It enters with a +1/+1 counter or with haste.",
+    "path": "pr-50/videos/rule-702/702.136-riot.avif"
+  },
+  {
+    "rule": "702.137",
+    "title": "Spectacle",
+    "caption": "The spell has another cost when an opponent lost life this turn.",
+    "path": "pr-50/videos/rule-702/702.137-spectacle.avif"
+  },
+  {
+    "rule": "702.138",
+    "title": "Escape",
+    "caption": "Cast it from the graveyard by exiling other cards there.",
+    "path": "pr-50/videos/rule-702/702.138-escape.avif"
+  },
+  {
+    "rule": "702.139",
+    "title": "Companion",
+    "caption": "The companion waits outside the game, and goes to the hand for {3}.",
+    "path": "pr-50/videos/rule-702/702.139-companion.avif"
+  },
+  {
+    "rule": "702.140",
+    "title": "Mutate",
+    "caption": "The spell merges with a creature, which gets its abilities or its looks.",
+    "path": "pr-50/videos/rule-702/702.140-mutate.avif"
+  },
+  {
+    "rule": "702.141",
+    "title": "Encore",
+    "caption": "Exile the card from the graveyard for a token copy that attacks each opponent.",
+    "path": "pr-50/videos/rule-702/702.141-encore.avif"
+  },
+  {
+    "rule": "702.142",
+    "title": "Boast",
+    "caption": "The ability works once, in a turn in which the creature attacked.",
+    "path": "pr-50/videos/rule-702/702.142-boast.avif"
+  },
+  {
+    "rule": "702.143",
+    "title": "Foretell",
+    "caption": "Exile the card face down for {2}, and cast it for less on a later turn.",
+    "path": "pr-50/videos/rule-702/702.143-foretell.avif"
+  },
+  {
+    "rule": "702.144",
+    "title": "Demonstrate",
+    "caption": "Copy the spell, and an opponent of your choice copies it too.",
+    "path": "pr-50/videos/rule-702/702.144-demonstrate.avif"
+  },
+  {
+    "rule": "702.145",
+    "title": "Daybound and nightbound",
+    "caption": "The card shows its day face or its night face for the whole game.",
+    "path": "pr-50/videos/rule-702/702.145-daybound-and-nightbound.avif"
   }
 ]
