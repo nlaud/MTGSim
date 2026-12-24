@@ -3,1590 +3,1590 @@
     "rule": "401.4",
     "title": "Any order",
     "caption": "Cards that go back on the library together are arranged with a drag.",
-    "path": "pr-50/videos/rule-401/401.4-any-order.avif"
+    "path": "pr-50/videos/401.4-any-order.avif"
   },
   {
     "rule": "701.2",
     "title": "Activate",
     "caption": "Click a permanent to pay for its ability and put it on the stack.",
-    "path": "pr-50/videos/rule-701/701.2-activate.avif"
+    "path": "pr-50/videos/701.2-activate.avif"
   },
   {
     "rule": "701.3",
     "title": "Attach",
     "caption": "The Equipment leaves one creature and is attached to another.",
-    "path": "pr-50/videos/rule-701/701.3-attach.avif"
+    "path": "pr-50/videos/701.3-attach.avif"
   },
   {
     "rule": "701.4",
     "title": "Behold",
     "caption": "Choose a Wyrm on the table, or reveal one from the hand.",
-    "path": "pr-50/videos/rule-701/701.4-behold.avif"
+    "path": "pr-50/videos/701.4-behold.avif"
   },
   {
     "rule": "701.5",
     "title": "Cast",
     "caption": "Click a card, choose its target and pay its cost.",
-    "path": "pr-50/videos/rule-701/701.5-cast.avif"
+    "path": "pr-50/videos/701.5-cast.avif"
   },
   {
     "rule": "701.6",
     "title": "Counter",
     "caption": "The countered spell goes to the graveyard and does nothing.",
-    "path": "pr-50/videos/rule-701/701.6-counter.avif"
+    "path": "pr-50/videos/701.6-counter.avif"
   },
   {
     "rule": "701.7",
     "title": "Create",
     "caption": "A spell creates a creature token.",
-    "path": "pr-50/videos/rule-701/701.7-create.avif"
+    "path": "pr-50/videos/701.7-create.avif"
   },
   {
     "rule": "701.8",
     "title": "Destroy",
     "caption": "The destroyed creature goes to the graveyard.",
-    "path": "pr-50/videos/rule-701/701.8-destroy.avif"
+    "path": "pr-50/videos/701.8-destroy.avif"
   },
   {
     "rule": "701.9",
     "title": "Discard",
     "caption": "The player picks the card to discard from the hand.",
-    "path": "pr-50/videos/rule-701/701.9-discard.avif"
+    "path": "pr-50/videos/701.9-discard.avif"
   },
   {
     "rule": "701.10",
     "title": "Double",
     "caption": "The power and toughness of a creature are doubled.",
-    "path": "pr-50/videos/rule-701/701.10-double.avif"
+    "path": "pr-50/videos/701.10-double.avif"
   },
   {
     "rule": "701.11",
     "title": "Triple",
     "caption": "The power and toughness of a creature are tripled.",
-    "path": "pr-50/videos/rule-701/701.11-triple.avif"
+    "path": "pr-50/videos/701.11-triple.avif"
   },
   {
     "rule": "701.12",
     "title": "Exchange",
     "caption": "Two creatures swap their controllers.",
-    "path": "pr-50/videos/rule-701/701.12-exchange.avif"
+    "path": "pr-50/videos/701.12-exchange.avif"
   },
   {
     "rule": "701.13",
     "title": "Exile",
     "caption": "The exiled card lies in the exile pile, which opens with a click.",
-    "path": "pr-50/videos/rule-701/701.13-exile.avif"
+    "path": "pr-50/videos/701.13-exile.avif"
   },
   {
     "rule": "701.14",
     "title": "Fight",
     "caption": "Each creature deals damage equal to its power to the other.",
-    "path": "pr-50/videos/rule-701/701.14-fight.avif"
+    "path": "pr-50/videos/701.14-fight.avif"
   },
   {
     "rule": "701.15",
     "title": "Goad",
     "caption": "The goaded creature attacks each combat if able.",
-    "path": "pr-50/videos/rule-701/701.15-goad.avif"
+    "path": "pr-50/videos/701.15-goad.avif"
   },
   {
     "rule": "701.16",
     "title": "Investigate",
     "caption": "It makes a Clue, which is sacrificed for {2} to draw a card.",
-    "path": "pr-50/videos/rule-701/701.16-investigate.avif"
+    "path": "pr-50/videos/701.16-investigate.avif"
   },
   {
     "rule": "701.17",
     "title": "Mill",
     "caption": "Cards go from the top of the library to the graveyard.",
-    "path": "pr-50/videos/rule-701/701.17-mill.avif"
+    "path": "pr-50/videos/701.17-mill.avif"
   },
   {
     "rule": "701.18",
     "title": "Play",
     "caption": "A land is played from the hand without the stack.",
-    "path": "pr-50/videos/rule-701/701.18-play.avif"
+    "path": "pr-50/videos/701.18-play.avif"
   },
   {
     "rule": "701.19",
     "title": "Regenerate",
     "caption": "The shield saves the creature from being destroyed once.",
-    "path": "pr-50/videos/rule-701/701.19-regenerate.avif"
+    "path": "pr-50/videos/701.19-regenerate.avif"
   },
   {
     "rule": "701.20",
     "title": "Reveal",
     "caption": "Every player sees the revealed cards.",
-    "path": "pr-50/videos/rule-701/701.20-reveal.avif"
+    "path": "pr-50/videos/701.20-reveal.avif"
   },
   {
     "rule": "701.21",
     "title": "Sacrifice",
     "caption": "The player picks the creature on the table.",
-    "path": "pr-50/videos/rule-701/701.21-sacrifice.avif"
+    "path": "pr-50/videos/701.21-sacrifice.avif"
   },
   {
     "rule": "701.22",
     "title": "Scry",
     "caption": "Look at the top cards and put some on the bottom.",
-    "path": "pr-50/videos/rule-701/701.22-scry.avif"
+    "path": "pr-50/videos/701.22-scry.avif"
   },
   {
     "rule": "701.23",
     "title": "Search",
     "caption": "The library opens, and the player picks the cards.",
-    "path": "pr-50/videos/rule-701/701.23-search.avif"
+    "path": "pr-50/videos/701.23-search.avif"
   },
   {
     "rule": "701.24",
     "title": "Shuffle",
     "caption": "The library is put in a random order.",
-    "path": "pr-50/videos/rule-701/701.24-shuffle.avif"
+    "path": "pr-50/videos/701.24-shuffle.avif"
   },
   {
     "rule": "701.25",
     "title": "Surveil",
     "caption": "Look at the top cards and put some into the graveyard.",
-    "path": "pr-50/videos/rule-701/701.25-surveil.avif"
+    "path": "pr-50/videos/701.25-surveil.avif"
   },
   {
     "rule": "701.26",
     "title": "Tap and untap",
     "caption": "One spell taps a creature, and another card untaps it.",
-    "path": "pr-50/videos/rule-701/701.26-tap-and-untap.avif"
+    "path": "pr-50/videos/701.26-tap-and-untap.avif"
   },
   {
     "rule": "701.27",
     "title": "Transform",
     "caption": "A double-faced permanent turns to its other face and back.",
-    "path": "pr-50/videos/rule-701/701.27-transform.avif"
+    "path": "pr-50/videos/701.27-transform.avif"
   },
   {
     "rule": "701.28",
     "title": "Convert",
     "caption": "A spell turns a double-faced permanent to its other face.",
-    "path": "pr-50/videos/rule-701/701.28-convert.avif"
+    "path": "pr-50/videos/701.28-convert.avif"
   },
   {
     "rule": "701.29",
     "title": "Fateseal",
     "caption": "Look at the top cards of an opponent's library and put some on the bottom.",
-    "path": "pr-50/videos/rule-701/701.29-fateseal.avif"
+    "path": "pr-50/videos/701.29-fateseal.avif"
   },
   {
     "rule": "701.30",
     "title": "Clash",
     "caption": "Both players reveal their top card, and the higher mana value wins.",
-    "path": "pr-50/videos/rule-701/701.30-clash.avif"
+    "path": "pr-50/videos/701.30-clash.avif"
   },
   {
     "rule": "701.34",
     "title": "Proliferate",
     "caption": "Pick permanents and players with counters: each gets one more.",
-    "path": "pr-50/videos/rule-701/701.34-proliferate.avif"
+    "path": "pr-50/videos/701.34-proliferate.avif"
   },
   {
     "rule": "701.35",
     "title": "Detain",
     "caption": "The detained creature cannot attack or block until your next turn.",
-    "path": "pr-50/videos/rule-701/701.35-detain.avif"
+    "path": "pr-50/videos/701.35-detain.avif"
   },
   {
     "rule": "701.36",
     "title": "Populate",
     "caption": "Pick a creature token: a copy of it enters.",
-    "path": "pr-50/videos/rule-701/701.36-populate.avif"
+    "path": "pr-50/videos/701.36-populate.avif"
   },
   {
     "rule": "701.37",
     "title": "Monstrosity",
     "caption": "The creature gets its counters once and becomes monstrous.",
-    "path": "pr-50/videos/rule-701/701.37-monstrosity.avif"
+    "path": "pr-50/videos/701.37-monstrosity.avif"
   },
   {
     "rule": "701.38",
     "title": "Vote",
     "caption": "Each player votes in turn, and all votes show.",
-    "path": "pr-50/videos/rule-701/701.38-vote.avif"
+    "path": "pr-50/videos/701.38-vote.avif"
   },
   {
     "rule": "701.39",
     "title": "Bolster",
     "caption": "The counters go on your creature with the least toughness.",
-    "path": "pr-50/videos/rule-701/701.39-bolster.avif"
+    "path": "pr-50/videos/701.39-bolster.avif"
   },
   {
     "rule": "701.40",
     "title": "Manifest",
     "caption": "The top card of the library enters face down as a 2/2.",
-    "path": "pr-50/videos/rule-701/701.40-manifest.avif"
+    "path": "pr-50/videos/701.40-manifest.avif"
   },
   {
     "rule": "701.41",
     "title": "Support",
     "caption": "Up to that many creatures get a +1/+1 counter each.",
-    "path": "pr-50/videos/rule-701/701.41-support.avif"
+    "path": "pr-50/videos/701.41-support.avif"
   },
   {
     "rule": "701.42",
     "title": "Meld",
     "caption": "Two cards are exiled and come back as one permanent.",
-    "path": "pr-50/videos/rule-701/701.42-meld.avif"
+    "path": "pr-50/videos/701.42-meld.avif"
   },
   {
     "rule": "701.43",
     "title": "Exert",
     "caption": "Exert an attacker for a bonus: it does not untap in your next untap step.",
-    "path": "pr-50/videos/rule-701/701.43-exert.avif"
+    "path": "pr-50/videos/701.43-exert.avif"
   },
   {
     "rule": "701.44",
     "title": "Explore",
     "caption": "A revealed land goes to the hand. Another card gives a +1/+1 counter.",
-    "path": "pr-50/videos/rule-701/701.44-explore.avif"
+    "path": "pr-50/videos/701.44-explore.avif"
   },
   {
     "rule": "701.46",
     "title": "Adapt",
     "caption": "The counters come only when the creature has none.",
-    "path": "pr-50/videos/rule-701/701.46-adapt.avif"
+    "path": "pr-50/videos/701.46-adapt.avif"
   },
   {
     "rule": "701.47",
     "title": "Amass",
     "caption": "The first time makes an Army. The next time makes it larger.",
-    "path": "pr-50/videos/rule-701/701.47-amass.avif"
+    "path": "pr-50/videos/701.47-amass.avif"
   },
   {
     "rule": "701.48",
     "title": "Learn",
     "caption": "Discard a card to draw a card, or take a Lesson from outside the game.",
-    "path": "pr-50/videos/rule-701/701.48-learn.avif"
+    "path": "pr-50/videos/701.48-learn.avif"
   },
   {
     "rule": "701.49",
     "title": "Dungeon rooms",
     "caption": "Where the way forks, the player clicks the next room on the card.",
-    "path": "pr-50/videos/rule-701/701.49-dungeon-rooms.avif"
+    "path": "pr-50/videos/701.49-dungeon-rooms.avif"
   },
   {
     "rule": "701.49",
     "title": "Venture into the dungeon",
     "caption": "Pick a dungeon, then move the marker one room each time.",
-    "path": "pr-50/videos/rule-701/701.49-venture-into-the-dungeon.avif"
+    "path": "pr-50/videos/701.49-venture-into-the-dungeon.avif"
   },
   {
     "rule": "701.50",
     "title": "Connive",
     "caption": "Draw a card, then discard one. A nonland card gives a +1/+1 counter.",
-    "path": "pr-50/videos/rule-701/701.50-connive.avif"
+    "path": "pr-50/videos/701.50-connive.avif"
   },
   {
     "rule": "701.51",
     "title": "Open an Attraction",
     "caption": "The top card of the Attraction deck enters the battlefield.",
-    "path": "pr-50/videos/rule-701/701.51-open-an-attraction.avif"
+    "path": "pr-50/videos/701.51-open-an-attraction.avif"
   },
   {
     "rule": "701.52",
     "title": "Roll to visit your Attractions",
     "caption": "Each Attraction with the rolled number lit is visited.",
-    "path": "pr-50/videos/rule-701/701.52-roll-to-visit-your-attractions.avif"
+    "path": "pr-50/videos/701.52-roll-to-visit-your-attractions.avif"
   },
   {
     "rule": "701.53",
     "title": "Incubate",
     "caption": "It makes an Incubator with counters, which transforms for {2}.",
-    "path": "pr-50/videos/rule-701/701.53-incubate.avif"
+    "path": "pr-50/videos/701.53-incubate.avif"
   },
   {
     "rule": "701.54",
     "title": "The Ring tempts you",
     "caption": "Pick a Ring-bearer. Each time, the Ring gets one more ability.",
-    "path": "pr-50/videos/rule-701/701.54-the-ring-tempts-you.avif"
+    "path": "pr-50/videos/701.54-the-ring-tempts-you.avif"
   },
   {
     "rule": "701.55",
     "title": "Villainous choice",
     "caption": "The opponent picks which of the two bad things happens.",
-    "path": "pr-50/videos/rule-701/701.55-villainous-choice.avif"
+    "path": "pr-50/videos/701.55-villainous-choice.avif"
   },
   {
     "rule": "701.56",
     "title": "Time travel",
     "caption": "Add or remove a time counter on each permanent that has one.",
-    "path": "pr-50/videos/rule-701/701.56-time-travel.avif"
+    "path": "pr-50/videos/701.56-time-travel.avif"
   },
   {
     "rule": "701.57",
     "title": "Discover",
     "caption": "Exile cards until a cheap nonland card: cast it free or keep it.",
-    "path": "pr-50/videos/rule-701/701.57-discover.avif"
+    "path": "pr-50/videos/701.57-discover.avif"
   },
   {
     "rule": "701.58",
     "title": "Cloak",
     "caption": "The top card enters face down as a 2/2 with ward {2}.",
-    "path": "pr-50/videos/rule-701/701.58-cloak.avif"
+    "path": "pr-50/videos/701.58-cloak.avif"
   },
   {
     "rule": "701.59",
     "title": "Collect evidence",
     "caption": "Exile cards with a total mana value of 4 or more from the graveyard.",
-    "path": "pr-50/videos/rule-701/701.59-collect-evidence.avif"
+    "path": "pr-50/videos/701.59-collect-evidence.avif"
   },
   {
     "rule": "701.60",
     "title": "Suspect",
     "caption": "The suspected creature has menace and cannot block.",
-    "path": "pr-50/videos/rule-701/701.60-suspect.avif"
+    "path": "pr-50/videos/701.60-suspect.avif"
   },
   {
     "rule": "701.61",
     "title": "Forage",
     "caption": "Exile three cards from the graveyard, or sacrifice a Food.",
-    "path": "pr-50/videos/rule-701/701.61-forage.avif"
+    "path": "pr-50/videos/701.61-forage.avif"
   },
   {
     "rule": "701.62",
     "title": "Manifest dread",
     "caption": "One of the top two cards enters face down, the other is milled.",
-    "path": "pr-50/videos/rule-701/701.62-manifest-dread.avif"
+    "path": "pr-50/videos/701.62-manifest-dread.avif"
   },
   {
     "rule": "701.63",
     "title": "Endure",
     "caption": "Put counters on the creature, or create a Spirit of that size.",
-    "path": "pr-50/videos/rule-701/701.63-endure.avif"
+    "path": "pr-50/videos/701.63-endure.avif"
   },
   {
     "rule": "701.64",
     "title": "Harness",
     "caption": "The permanent is harnessed for as long as it stays.",
-    "path": "pr-50/videos/rule-701/701.64-harness.avif"
+    "path": "pr-50/videos/701.64-harness.avif"
   },
   {
     "rule": "701.65",
     "title": "Airbend",
     "caption": "The creature is exiled, and its owner can cast it for {2}.",
-    "path": "pr-50/videos/rule-701/701.65-airbend.avif"
+    "path": "pr-50/videos/701.65-airbend.avif"
   },
   {
     "rule": "701.66",
     "title": "Earthbend",
     "caption": "A land becomes a creature with haste and counters.",
-    "path": "pr-50/videos/rule-701/701.66-earthbend.avif"
+    "path": "pr-50/videos/701.66-earthbend.avif"
   },
   {
     "rule": "701.67",
     "title": "Waterbend",
     "caption": "Tap artifacts and creatures to pay the cost.",
-    "path": "pr-50/videos/rule-701/701.67-waterbend.avif"
+    "path": "pr-50/videos/701.67-waterbend.avif"
   },
   {
     "rule": "701.68",
     "title": "Blight",
     "caption": "Put -1/-1 counters on a creature you control.",
-    "path": "pr-50/videos/rule-701/701.68-blight.avif"
+    "path": "pr-50/videos/701.68-blight.avif"
   },
   {
     "rule": "701.69",
     "title": "Heal",
     "caption": "All damage on the creature is removed.",
-    "path": "pr-50/videos/rule-701/701.69-heal.avif"
+    "path": "pr-50/videos/701.69-heal.avif"
   },
   {
     "rule": "701.70",
     "title": "Recruit",
     "caption": "Draw, then discard: a nonland card brings a Soldier.",
-    "path": "pr-50/videos/rule-701/701.70-recruit.avif"
+    "path": "pr-50/videos/701.70-recruit.avif"
   },
   {
     "rule": "701.71",
     "title": "Empower Jace",
     "caption": "The first time makes a Jace. The next time adds loyalty.",
-    "path": "pr-50/videos/rule-701/701.71-empower-jace.avif"
+    "path": "pr-50/videos/701.71-empower-jace.avif"
   },
   {
     "rule": "701.72",
     "title": "Assimilate",
     "caption": "The creature comes to your side as a Borg.",
-    "path": "pr-50/videos/rule-701/701.72-assimilate.avif"
+    "path": "pr-50/videos/701.72-assimilate.avif"
   },
   {
     "rule": "702.2",
     "title": "Deathtouch",
     "caption": "A 1/1 with deathtouch destroys the 5/5 that blocks it.",
-    "path": "pr-50/videos/rule-702/702.2-deathtouch.avif"
+    "path": "pr-50/videos/702.2-deathtouch.avif"
   },
   {
     "rule": "702.3",
     "title": "Defender",
     "caption": "A creature with defender cannot be declared as an attacker.",
-    "path": "pr-50/videos/rule-702/702.3-defender.avif"
+    "path": "pr-50/videos/702.3-defender.avif"
   },
   {
     "rule": "702.4",
     "title": "Double strike",
     "caption": "A 2/2 with double strike deals its damage two times.",
-    "path": "pr-50/videos/rule-702/702.4-double-strike.avif"
+    "path": "pr-50/videos/702.4-double-strike.avif"
   },
   {
     "rule": "702.5",
     "title": "Enchant",
     "caption": "An Aura says what it can enchant, and stays attached to it.",
-    "path": "pr-50/videos/rule-702/702.5-enchant.avif"
+    "path": "pr-50/videos/702.5-enchant.avif"
   },
   {
     "rule": "702.6",
     "title": "Equip",
     "caption": "An Equipment moves to another creature with its equip ability.",
-    "path": "pr-50/videos/rule-702/702.6-equip.avif"
+    "path": "pr-50/videos/702.6-equip.avif"
   },
   {
     "rule": "702.7",
     "title": "First strike",
     "caption": "First strike damage comes first, so the blocker dies and deals none.",
-    "path": "pr-50/videos/rule-702/702.7-first-strike.avif"
+    "path": "pr-50/videos/702.7-first-strike.avif"
   },
   {
     "rule": "702.8",
     "title": "Flash",
     "caption": "A creature with flash is cast in the turn of the opponent.",
-    "path": "pr-50/videos/rule-702/702.8-flash.avif"
+    "path": "pr-50/videos/702.8-flash.avif"
   },
   {
     "rule": "702.9",
     "title": "Flying",
     "caption": "A creature with flying is blocked only by creatures with flying or reach.",
-    "path": "pr-50/videos/rule-702/702.9-flying.avif"
+    "path": "pr-50/videos/702.9-flying.avif"
   },
   {
     "rule": "702.10",
     "title": "Haste",
     "caption": "A creature with haste attacks in the turn it enters.",
-    "path": "pr-50/videos/rule-702/702.10-haste.avif"
+    "path": "pr-50/videos/702.10-haste.avif"
   },
   {
     "rule": "702.11",
     "title": "Hexproof",
     "caption": "An opponent cannot target a creature with hexproof.",
-    "path": "pr-50/videos/rule-702/702.11-hexproof.avif"
+    "path": "pr-50/videos/702.11-hexproof.avif"
   },
   {
     "rule": "702.12",
     "title": "Indestructible",
     "caption": "Lethal damage does not destroy a creature with indestructible.",
-    "path": "pr-50/videos/rule-702/702.12-indestructible.avif"
+    "path": "pr-50/videos/702.12-indestructible.avif"
   },
   {
     "rule": "702.13",
     "title": "Intimidate",
     "caption": "Only artifact creatures and creatures that share a color can block.",
-    "path": "pr-50/videos/rule-702/702.13-intimidate.avif"
+    "path": "pr-50/videos/702.13-intimidate.avif"
   },
   {
     "rule": "702.14",
     "title": "Landwalk",
     "caption": "Islandwalk: no blocks while the defender controls an Island.",
-    "path": "pr-50/videos/rule-702/702.14-landwalk.avif"
+    "path": "pr-50/videos/702.14-landwalk.avif"
   },
   {
     "rule": "702.15",
     "title": "Lifelink",
     "caption": "Damage of a creature with lifelink also gives that much life.",
-    "path": "pr-50/videos/rule-702/702.15-lifelink.avif"
+    "path": "pr-50/videos/702.15-lifelink.avif"
   },
   {
     "rule": "702.16",
     "title": "Protection",
     "caption": "Protection from a color stops spells of that color.",
-    "path": "pr-50/videos/rule-702/702.16-protection.avif"
+    "path": "pr-50/videos/702.16-protection.avif"
   },
   {
     "rule": "702.17",
     "title": "Reach",
     "caption": "A creature with reach can block a creature with flying.",
-    "path": "pr-50/videos/rule-702/702.17-reach.avif"
+    "path": "pr-50/videos/702.17-reach.avif"
   },
   {
     "rule": "702.18",
     "title": "Shroud",
     "caption": "Nobody can target a creature with shroud, not even its controller.",
-    "path": "pr-50/videos/rule-702/702.18-shroud.avif"
+    "path": "pr-50/videos/702.18-shroud.avif"
   },
   {
     "rule": "702.19",
     "title": "Trample",
     "caption": "Damage beyond what kills the blocker goes to the player.",
-    "path": "pr-50/videos/rule-702/702.19-trample.avif"
+    "path": "pr-50/videos/702.19-trample.avif"
   },
   {
     "rule": "702.20",
     "title": "Vigilance",
     "caption": "Attacking does not tap a creature with vigilance.",
-    "path": "pr-50/videos/rule-702/702.20-vigilance.avif"
+    "path": "pr-50/videos/702.20-vigilance.avif"
   },
   {
     "rule": "702.21",
     "title": "Ward",
     "caption": "A spell of an opponent is countered unless the ward cost is paid.",
-    "path": "pr-50/videos/rule-702/702.21-ward.avif"
+    "path": "pr-50/videos/702.21-ward.avif"
   },
   {
     "rule": "702.22",
     "title": "Banding",
     "caption": "Creatures attack as a band, and the attacker splits the damage.",
-    "path": "pr-50/videos/rule-702/702.22-banding.avif"
+    "path": "pr-50/videos/702.22-banding.avif"
   },
   {
     "rule": "702.23",
     "title": "Rampage",
     "caption": "Rampage 2 gives +2/+2 for each blocker beyond the first.",
-    "path": "pr-50/videos/rule-702/702.23-rampage.avif"
+    "path": "pr-50/videos/702.23-rampage.avif"
   },
   {
     "rule": "702.24",
     "title": "Cumulative upkeep",
     "caption": "The cost grows each upkeep. Without it the permanent is sacrificed.",
-    "path": "pr-50/videos/rule-702/702.24-cumulative-upkeep.avif"
+    "path": "pr-50/videos/702.24-cumulative-upkeep.avif"
   },
   {
     "rule": "702.25",
     "title": "Flanking",
     "caption": "A blocker without flanking gets -1/-1.",
-    "path": "pr-50/videos/rule-702/702.25-flanking.avif"
+    "path": "pr-50/videos/702.25-flanking.avif"
   },
   {
     "rule": "702.26",
     "title": "Phasing",
     "caption": "The permanent phases out in one turn and in again in the next.",
-    "path": "pr-50/videos/rule-702/702.26-phasing.avif"
+    "path": "pr-50/videos/702.26-phasing.avif"
   },
   {
     "rule": "702.27",
     "title": "Buyback",
     "caption": "The extra cost returns the spell to the hand as it resolves.",
-    "path": "pr-50/videos/rule-702/702.27-buyback.avif"
+    "path": "pr-50/videos/702.27-buyback.avif"
   },
   {
     "rule": "702.28",
     "title": "Shadow",
     "caption": "Only a creature with shadow can block a creature with shadow.",
-    "path": "pr-50/videos/rule-702/702.28-shadow.avif"
+    "path": "pr-50/videos/702.28-shadow.avif"
   },
   {
     "rule": "702.29",
     "title": "Cycling",
     "caption": "Pay the cost and discard the card to draw a card.",
-    "path": "pr-50/videos/rule-702/702.29-cycling.avif"
+    "path": "pr-50/videos/702.29-cycling.avif"
   },
   {
     "rule": "702.30",
     "title": "Echo",
     "caption": "In the next upkeep, pay the echo cost or sacrifice the permanent.",
-    "path": "pr-50/videos/rule-702/702.30-echo.avif"
+    "path": "pr-50/videos/702.30-echo.avif"
   },
   {
     "rule": "702.31",
     "title": "Horsemanship",
     "caption": "Only a creature with horsemanship can block it.",
-    "path": "pr-50/videos/rule-702/702.31-horsemanship.avif"
+    "path": "pr-50/videos/702.31-horsemanship.avif"
   },
   {
     "rule": "702.32",
     "title": "Fading",
     "caption": "It loses a fade counter each upkeep, and is sacrificed without one.",
-    "path": "pr-50/videos/rule-702/702.32-fading.avif"
+    "path": "pr-50/videos/702.32-fading.avif"
   },
   {
     "rule": "702.33",
     "title": "Kicker",
     "caption": "Optional extra costs, each with its own effect.",
-    "path": "pr-50/videos/rule-702/702.33-kicker.avif"
+    "path": "pr-50/videos/702.33-kicker.avif"
   },
   {
     "rule": "702.33",
     "title": "Multikicker",
     "caption": "Multikicker is paid any number of times.",
-    "path": "pr-50/videos/rule-702/702.33-multikicker.avif"
+    "path": "pr-50/videos/702.33-multikicker.avif"
   },
   {
     "rule": "702.34",
     "title": "Flashback",
     "caption": "Cast the card from the graveyard for its flashback cost.",
-    "path": "pr-50/videos/rule-702/702.34-flashback.avif"
+    "path": "pr-50/videos/702.34-flashback.avif"
   },
   {
     "rule": "702.35",
     "title": "Madness",
     "caption": "A discarded card is cast for its madness cost.",
-    "path": "pr-50/videos/rule-702/702.35-madness.avif"
+    "path": "pr-50/videos/702.35-madness.avif"
   },
   {
     "rule": "702.36",
     "title": "Fear",
     "caption": "Only artifact creatures and black creatures can block it.",
-    "path": "pr-50/videos/rule-702/702.36-fear.avif"
+    "path": "pr-50/videos/702.36-fear.avif"
   },
   {
     "rule": "702.37",
     "title": "Morph",
     "caption": "Cast the card face down as a 2/2, and turn it up later.",
-    "path": "pr-50/videos/rule-702/702.37-morph.avif"
+    "path": "pr-50/videos/702.37-morph.avif"
   },
   {
     "rule": "702.38",
     "title": "Amplify",
     "caption": "Reveal cards that share a creature type for +1/+1 counters.",
-    "path": "pr-50/videos/rule-702/702.38-amplify.avif"
+    "path": "pr-50/videos/702.38-amplify.avif"
   },
   {
     "rule": "702.39",
     "title": "Provoke",
     "caption": "The attacker untaps a creature and makes it block.",
-    "path": "pr-50/videos/rule-702/702.39-provoke.avif"
+    "path": "pr-50/videos/702.39-provoke.avif"
   },
   {
     "rule": "702.40",
     "title": "Storm",
     "caption": "The spell is copied for each spell cast before it this turn.",
-    "path": "pr-50/videos/rule-702/702.40-storm.avif"
+    "path": "pr-50/videos/702.40-storm.avif"
   },
   {
     "rule": "702.41",
     "title": "Affinity",
     "caption": "It costs {1} less for each artifact you control.",
-    "path": "pr-50/videos/rule-702/702.41-affinity.avif"
+    "path": "pr-50/videos/702.41-affinity.avif"
   },
   {
     "rule": "702.42",
     "title": "Entwine",
     "caption": "Pay the entwine cost to choose every mode.",
-    "path": "pr-50/videos/rule-702/702.42-entwine.avif"
+    "path": "pr-50/videos/702.42-entwine.avif"
   },
   {
     "rule": "702.43",
     "title": "Modular",
     "caption": "When it dies, its +1/+1 counters move to an artifact creature.",
-    "path": "pr-50/videos/rule-702/702.43-modular.avif"
+    "path": "pr-50/videos/702.43-modular.avif"
   },
   {
     "rule": "702.44",
     "title": "Sunburst",
     "caption": "It enters with a counter for each color of mana spent.",
-    "path": "pr-50/videos/rule-702/702.44-sunburst.avif"
+    "path": "pr-50/videos/702.44-sunburst.avif"
   },
   {
     "rule": "702.45",
     "title": "Bushido",
     "caption": "Bushido 2 gives +2/+2 when the creature blocks or is blocked.",
-    "path": "pr-50/videos/rule-702/702.45-bushido.avif"
+    "path": "pr-50/videos/702.45-bushido.avif"
   },
   {
     "rule": "702.46",
     "title": "Soulshift",
     "caption": "When it dies, a Spirit card returns from the graveyard to the hand.",
-    "path": "pr-50/videos/rule-702/702.46-soulshift.avif"
+    "path": "pr-50/videos/702.46-soulshift.avif"
   },
   {
     "rule": "702.47",
     "title": "Splice",
     "caption": "The text of a card in hand is added to an Arcane spell.",
-    "path": "pr-50/videos/rule-702/702.47-splice.avif"
+    "path": "pr-50/videos/702.47-splice.avif"
   },
   {
     "rule": "702.48",
     "title": "Offering",
     "caption": "Sacrifice a Spirit to pay a part of the cost.",
-    "path": "pr-50/videos/rule-702/702.48-offering.avif"
+    "path": "pr-50/videos/702.48-offering.avif"
   },
   {
     "rule": "702.49",
     "title": "Ninjutsu",
     "caption": "Swap an unblocked attacker for a Ninja of the hand.",
-    "path": "pr-50/videos/rule-702/702.49-ninjutsu.avif"
+    "path": "pr-50/videos/702.49-ninjutsu.avif"
   },
   {
     "rule": "702.50",
     "title": "Epic",
     "caption": "No more spells, but a copy of this one in each upkeep.",
-    "path": "pr-50/videos/rule-702/702.50-epic.avif"
+    "path": "pr-50/videos/702.50-epic.avif"
   },
   {
     "rule": "702.51",
     "title": "Convoke",
     "caption": "Tap creatures to pay for the spell.",
-    "path": "pr-50/videos/rule-702/702.51-convoke.avif"
+    "path": "pr-50/videos/702.51-convoke.avif"
   },
   {
     "rule": "702.52",
     "title": "Dredge",
     "caption": "Mill cards instead of a draw to return the card to the hand.",
-    "path": "pr-50/videos/rule-702/702.52-dredge.avif"
+    "path": "pr-50/videos/702.52-dredge.avif"
   },
   {
     "rule": "702.53",
     "title": "Transmute",
     "caption": "Discard the card to find one with the same mana value.",
-    "path": "pr-50/videos/rule-702/702.53-transmute.avif"
+    "path": "pr-50/videos/702.53-transmute.avif"
   },
   {
     "rule": "702.54",
     "title": "Bloodthirst",
     "caption": "It enters with counters when an opponent was dealt damage this turn.",
-    "path": "pr-50/videos/rule-702/702.54-bloodthirst.avif"
+    "path": "pr-50/videos/702.54-bloodthirst.avif"
   },
   {
     "rule": "702.55",
     "title": "Haunt",
     "caption": "The dead card haunts a creature, and works again when that dies.",
-    "path": "pr-50/videos/rule-702/702.55-haunt.avif"
+    "path": "pr-50/videos/702.55-haunt.avif"
   },
   {
     "rule": "702.56",
     "title": "Replicate",
     "caption": "Pay the replicate cost again and again for copies.",
-    "path": "pr-50/videos/rule-702/702.56-replicate.avif"
+    "path": "pr-50/videos/702.56-replicate.avif"
   },
   {
     "rule": "702.57",
     "title": "Forecast",
     "caption": "Reveal the card in your upkeep to use its ability.",
-    "path": "pr-50/videos/rule-702/702.57-forecast.avif"
+    "path": "pr-50/videos/702.57-forecast.avif"
   },
   {
     "rule": "702.58",
     "title": "Graft",
     "caption": "It gives one of its counters to a creature that enters.",
-    "path": "pr-50/videos/rule-702/702.58-graft.avif"
+    "path": "pr-50/videos/702.58-graft.avif"
   },
   {
     "rule": "702.59",
     "title": "Recover",
     "caption": "When a creature dies, pay to return the card from the graveyard.",
-    "path": "pr-50/videos/rule-702/702.59-recover.avif"
+    "path": "pr-50/videos/702.59-recover.avif"
   },
   {
     "rule": "702.60",
     "title": "Ripple",
     "caption": "Reveal the top four cards and cast those with the same name.",
-    "path": "pr-50/videos/rule-702/702.60-ripple.avif"
+    "path": "pr-50/videos/702.60-ripple.avif"
   },
   {
     "rule": "702.61",
     "title": "Split second",
     "caption": "No spells or abilities can answer it.",
-    "path": "pr-50/videos/rule-702/702.61-split-second.avif"
+    "path": "pr-50/videos/702.61-split-second.avif"
   },
   {
     "rule": "702.62",
     "title": "Suspend",
     "caption": "Pay less, wait for the time counters, and cast it for free.",
-    "path": "pr-50/videos/rule-702/702.62-suspend.avif"
+    "path": "pr-50/videos/702.62-suspend.avif"
   },
   {
     "rule": "702.63",
     "title": "Vanishing",
     "caption": "It loses a time counter each upkeep, and dies with the last one.",
-    "path": "pr-50/videos/rule-702/702.63-vanishing.avif"
+    "path": "pr-50/videos/702.63-vanishing.avif"
   },
   {
     "rule": "702.64",
     "title": "Absorb",
     "caption": "Absorb 2 prevents 2 of the damage from each source.",
-    "path": "pr-50/videos/rule-702/702.64-absorb.avif"
+    "path": "pr-50/videos/702.64-absorb.avif"
   },
   {
     "rule": "702.65",
     "title": "Aura swap",
     "caption": "Swap the Aura for another one of the hand.",
-    "path": "pr-50/videos/rule-702/702.65-aura-swap.avif"
+    "path": "pr-50/videos/702.65-aura-swap.avif"
   },
   {
     "rule": "702.66",
     "title": "Delve",
     "caption": "Exile cards of the graveyard to pay for the spell.",
-    "path": "pr-50/videos/rule-702/702.66-delve.avif"
+    "path": "pr-50/videos/702.66-delve.avif"
   },
   {
     "rule": "702.67",
     "title": "Fortify",
     "caption": "A Fortification is attached to a land.",
-    "path": "pr-50/videos/rule-702/702.67-fortify.avif"
+    "path": "pr-50/videos/702.67-fortify.avif"
   },
   {
     "rule": "702.68",
     "title": "Frenzy",
     "caption": "Frenzy 2 gives +2/+0 when the creature is not blocked.",
-    "path": "pr-50/videos/rule-702/702.68-frenzy.avif"
+    "path": "pr-50/videos/702.68-frenzy.avif"
   },
   {
     "rule": "702.69",
     "title": "Gravestorm",
     "caption": "The spell is copied for each permanent that died this turn.",
-    "path": "pr-50/videos/rule-702/702.69-gravestorm.avif"
+    "path": "pr-50/videos/702.69-gravestorm.avif"
   },
   {
     "rule": "702.70",
     "title": "Poisonous",
     "caption": "Combat damage to a player also gives poison counters.",
-    "path": "pr-50/videos/rule-702/702.70-poisonous.avif"
+    "path": "pr-50/videos/702.70-poisonous.avif"
   },
   {
     "rule": "702.71",
     "title": "Transfigure",
     "caption": "Sacrifice it to find a creature with the same mana value.",
-    "path": "pr-50/videos/rule-702/702.71-transfigure.avif"
+    "path": "pr-50/videos/702.71-transfigure.avif"
   },
   {
     "rule": "702.72",
     "title": "Champion",
     "caption": "Exile another creature, which returns when this one leaves.",
-    "path": "pr-50/videos/rule-702/702.72-champion.avif"
+    "path": "pr-50/videos/702.72-champion.avif"
   },
   {
     "rule": "702.73",
     "title": "Changeling",
     "caption": "It is every creature type, so it counts for each of them.",
-    "path": "pr-50/videos/rule-702/702.73-changeling.avif"
+    "path": "pr-50/videos/702.73-changeling.avif"
   },
   {
     "rule": "702.74",
     "title": "Evoke",
     "caption": "Cast it for less, and sacrifice it as it enters.",
-    "path": "pr-50/videos/rule-702/702.74-evoke.avif"
+    "path": "pr-50/videos/702.74-evoke.avif"
   },
   {
     "rule": "702.75",
     "title": "Hideaway",
     "caption": "Hide one of the top four cards, and play it later for free.",
-    "path": "pr-50/videos/rule-702/702.75-hideaway.avif"
+    "path": "pr-50/videos/702.75-hideaway.avif"
   },
   {
     "rule": "702.76",
     "title": "Prowl",
     "caption": "It costs less after a Rogue dealt combat damage to a player.",
-    "path": "pr-50/videos/rule-702/702.76-prowl.avif"
+    "path": "pr-50/videos/702.76-prowl.avif"
   },
   {
     "rule": "702.77",
     "title": "Reinforce",
     "caption": "Discard the card to put +1/+1 counters on a creature.",
-    "path": "pr-50/videos/rule-702/702.77-reinforce.avif"
+    "path": "pr-50/videos/702.77-reinforce.avif"
   },
   {
     "rule": "702.78",
     "title": "Conspire",
     "caption": "Tap two creatures that share a color with the spell to copy it.",
-    "path": "pr-50/videos/rule-702/702.78-conspire.avif"
+    "path": "pr-50/videos/702.78-conspire.avif"
   },
   {
     "rule": "702.79",
     "title": "Persist",
     "caption": "It returns with a -1/-1 counter when it dies without one.",
-    "path": "pr-50/videos/rule-702/702.79-persist.avif"
+    "path": "pr-50/videos/702.79-persist.avif"
   },
   {
     "rule": "702.80",
     "title": "Wither",
     "caption": "Damage to a creature is dealt as -1/-1 counters.",
-    "path": "pr-50/videos/rule-702/702.80-wither.avif"
+    "path": "pr-50/videos/702.80-wither.avif"
   },
   {
     "rule": "702.81",
     "title": "Retrace",
     "caption": "Cast the card from the graveyard by discarding a land too.",
-    "path": "pr-50/videos/rule-702/702.81-retrace.avif"
+    "path": "pr-50/videos/702.81-retrace.avif"
   },
   {
     "rule": "702.82",
     "title": "Devour",
     "caption": "Sacrifice creatures as it enters for +1/+1 counters.",
-    "path": "pr-50/videos/rule-702/702.82-devour.avif"
+    "path": "pr-50/videos/702.82-devour.avif"
   },
   {
     "rule": "702.83",
     "title": "Exalted",
     "caption": "A creature that attacks alone gets +1/+1 for each exalted.",
-    "path": "pr-50/videos/rule-702/702.83-exalted.avif"
+    "path": "pr-50/videos/702.83-exalted.avif"
   },
   {
     "rule": "702.84",
     "title": "Unearth",
     "caption": "It returns from the graveyard for one turn.",
-    "path": "pr-50/videos/rule-702/702.84-unearth.avif"
+    "path": "pr-50/videos/702.84-unearth.avif"
   },
   {
     "rule": "702.85",
     "title": "Cascade",
     "caption": "Reveal cards until a cheaper one, and cast it for free.",
-    "path": "pr-50/videos/rule-702/702.85-cascade.avif"
+    "path": "pr-50/videos/702.85-cascade.avif"
   },
   {
     "rule": "702.86",
     "title": "Annihilator",
     "caption": "The defending player sacrifices permanents when it attacks.",
-    "path": "pr-50/videos/rule-702/702.86-annihilator.avif"
+    "path": "pr-50/videos/702.86-annihilator.avif"
   },
   {
     "rule": "702.87",
     "title": "Level up",
     "caption": "Pay for level counters, which change its size and abilities.",
-    "path": "pr-50/videos/rule-702/702.87-level-up.avif"
+    "path": "pr-50/videos/702.87-level-up.avif"
   },
   {
     "rule": "702.88",
     "title": "Rebound",
     "caption": "The spell is cast again in the next upkeep.",
-    "path": "pr-50/videos/rule-702/702.88-rebound.avif"
+    "path": "pr-50/videos/702.88-rebound.avif"
   },
   {
     "rule": "702.89",
     "title": "Umbra armor",
     "caption": "The Aura is destroyed instead of the creature.",
-    "path": "pr-50/videos/rule-702/702.89-umbra-armor.avif"
+    "path": "pr-50/videos/702.89-umbra-armor.avif"
   },
   {
     "rule": "702.90",
     "title": "Infect",
     "caption": "Damage to a player is dealt as poison counters.",
-    "path": "pr-50/videos/rule-702/702.90-infect.avif"
+    "path": "pr-50/videos/702.90-infect.avif"
   },
   {
     "rule": "702.91",
     "title": "Battle cry",
     "caption": "Each other attacking creature gets +1/+0.",
-    "path": "pr-50/videos/rule-702/702.91-battle-cry.avif"
+    "path": "pr-50/videos/702.91-battle-cry.avif"
   },
   {
     "rule": "702.92",
     "title": "Living weapon",
     "caption": "The Equipment enters with a Germ that carries it.",
-    "path": "pr-50/videos/rule-702/702.92-living-weapon.avif"
+    "path": "pr-50/videos/702.92-living-weapon.avif"
   },
   {
     "rule": "702.93",
     "title": "Undying",
     "caption": "It returns with a +1/+1 counter when it dies without one.",
-    "path": "pr-50/videos/rule-702/702.93-undying.avif"
+    "path": "pr-50/videos/702.93-undying.avif"
   },
   {
     "rule": "702.94",
     "title": "Miracle",
     "caption": "Reveal it as the first card of the turn, and cast it for less.",
-    "path": "pr-50/videos/rule-702/702.94-miracle.avif"
+    "path": "pr-50/videos/702.94-miracle.avif"
   },
   {
     "rule": "702.95",
     "title": "Soulbond",
     "caption": "Two creatures are paired, and both get the bonus.",
-    "path": "pr-50/videos/rule-702/702.95-soulbond.avif"
+    "path": "pr-50/videos/702.95-soulbond.avif"
   },
   {
     "rule": "702.96",
     "title": "Overload",
     "caption": "For the overload cost it changes each creature, not one target.",
-    "path": "pr-50/videos/rule-702/702.96-overload.avif"
+    "path": "pr-50/videos/702.96-overload.avif"
   },
   {
     "rule": "702.97",
     "title": "Scavenge",
     "caption": "Exile the card to give its power as +1/+1 counters.",
-    "path": "pr-50/videos/rule-702/702.97-scavenge.avif"
+    "path": "pr-50/videos/702.97-scavenge.avif"
   },
   {
     "rule": "702.98",
     "title": "Unleash",
     "caption": "It enters bigger, but then it cannot block.",
-    "path": "pr-50/videos/rule-702/702.98-unleash.avif"
+    "path": "pr-50/videos/702.98-unleash.avif"
   },
   {
     "rule": "702.99",
     "title": "Cipher",
     "caption": "The spell is encoded on a creature, which casts a copy when it deals combat damage.",
-    "path": "pr-50/videos/rule-702/702.99-cipher.avif"
+    "path": "pr-50/videos/702.99-cipher.avif"
   },
   {
     "rule": "702.100",
     "title": "Evolve",
     "caption": "It gets a +1/+1 counter when a larger creature enters.",
-    "path": "pr-50/videos/rule-702/702.100-evolve.avif"
+    "path": "pr-50/videos/702.100-evolve.avif"
   },
   {
     "rule": "702.101",
     "title": "Extort",
     "caption": "Pay {W/B} with each spell, and each opponent loses 1 life that you gain.",
-    "path": "pr-50/videos/rule-702/702.101-extort.avif"
+    "path": "pr-50/videos/702.101-extort.avif"
   },
   {
     "rule": "702.102",
     "title": "Fuse",
     "caption": "Both halves of a split card are cast as one spell.",
-    "path": "pr-50/videos/rule-702/702.102-fuse.avif"
+    "path": "pr-50/videos/702.102-fuse.avif"
   },
   {
     "rule": "702.103",
     "title": "Bestow",
     "caption": "The creature card is cast as an Aura, and is a creature again when it falls off.",
-    "path": "pr-50/videos/rule-702/702.103-bestow.avif"
+    "path": "pr-50/videos/702.103-bestow.avif"
   },
   {
     "rule": "702.104",
     "title": "Tribute",
     "caption": "An opponent puts the counters on the creature, or its other effect happens.",
-    "path": "pr-50/videos/rule-702/702.104-tribute.avif"
+    "path": "pr-50/videos/702.104-tribute.avif"
   },
   {
     "rule": "702.105",
     "title": "Dethrone",
     "caption": "It gets a +1/+1 counter when it attacks the player with the most life.",
-    "path": "pr-50/videos/rule-702/702.105-dethrone.avif"
+    "path": "pr-50/videos/702.105-dethrone.avif"
   },
   {
     "rule": "702.107",
     "title": "Outlast",
     "caption": "Tap the creature and pay for a +1/+1 counter.",
-    "path": "pr-50/videos/rule-702/702.107-outlast.avif"
+    "path": "pr-50/videos/702.107-outlast.avif"
   },
   {
     "rule": "702.108",
     "title": "Prowess",
     "caption": "It gets +1/+1 until end of turn with each noncreature spell you cast.",
-    "path": "pr-50/videos/rule-702/702.108-prowess.avif"
+    "path": "pr-50/videos/702.108-prowess.avif"
   },
   {
     "rule": "702.109",
     "title": "Dash",
     "caption": "A cheaper cost gives haste, and the creature returns to the hand.",
-    "path": "pr-50/videos/rule-702/702.109-dash.avif"
+    "path": "pr-50/videos/702.109-dash.avif"
   },
   {
     "rule": "702.110",
     "title": "Exploit",
     "caption": "As it enters, you may sacrifice a creature.",
-    "path": "pr-50/videos/rule-702/702.110-exploit.avif"
+    "path": "pr-50/videos/702.110-exploit.avif"
   },
   {
     "rule": "702.111",
     "title": "Menace",
     "caption": "Only two or more creatures together can block it.",
-    "path": "pr-50/videos/rule-702/702.111-menace.avif"
+    "path": "pr-50/videos/702.111-menace.avif"
   },
   {
     "rule": "702.112",
     "title": "Renown",
     "caption": "Its first combat damage to a player gives it counters and makes it renowned.",
-    "path": "pr-50/videos/rule-702/702.112-renown.avif"
+    "path": "pr-50/videos/702.112-renown.avif"
   },
   {
     "rule": "702.113",
     "title": "Awaken",
     "caption": "For a higher cost, the spell also makes a land a creature.",
-    "path": "pr-50/videos/rule-702/702.113-awaken.avif"
+    "path": "pr-50/videos/702.113-awaken.avif"
   },
   {
     "rule": "702.114",
     "title": "Devoid",
     "caption": "A card with devoid is colorless, whatever its mana cost says.",
-    "path": "pr-50/videos/rule-702/702.114-devoid.avif"
+    "path": "pr-50/videos/702.114-devoid.avif"
   },
   {
     "rule": "702.115",
     "title": "Ingest",
     "caption": "Its combat damage to a player exiles the top card of the library.",
-    "path": "pr-50/videos/rule-702/702.115-ingest.avif"
+    "path": "pr-50/videos/702.115-ingest.avif"
   },
   {
     "rule": "702.116",
     "title": "Myriad",
     "caption": "The creature attacks one opponent, and a copy attacks each other opponent.",
-    "path": "pr-50/videos/rule-702/702.116-myriad.avif"
+    "path": "pr-50/videos/702.116-myriad.avif"
   },
   {
     "rule": "702.117",
     "title": "Surge",
     "caption": "The spell costs less when you cast another spell this turn.",
-    "path": "pr-50/videos/rule-702/702.117-surge.avif"
+    "path": "pr-50/videos/702.117-surge.avif"
   },
   {
     "rule": "702.118",
     "title": "Skulk",
     "caption": "Creatures with greater power cannot block it.",
-    "path": "pr-50/videos/rule-702/702.118-skulk.avif"
+    "path": "pr-50/videos/702.118-skulk.avif"
   },
   {
     "rule": "702.119",
     "title": "Emerge",
     "caption": "Sacrifice a creature, and its mana value is taken off the cost.",
-    "path": "pr-50/videos/rule-702/702.119-emerge.avif"
+    "path": "pr-50/videos/702.119-emerge.avif"
   },
   {
     "rule": "702.120",
     "title": "Escalate",
     "caption": "Pay the escalate cost for each mode after the first.",
-    "path": "pr-50/videos/rule-702/702.120-escalate.avif"
+    "path": "pr-50/videos/702.120-escalate.avif"
   },
   {
     "rule": "702.121",
     "title": "Melee",
     "caption": "It gets +1/+1 for each opponent it and the others attack.",
-    "path": "pr-50/videos/rule-702/702.121-melee.avif"
+    "path": "pr-50/videos/702.121-melee.avif"
   },
   {
     "rule": "702.122",
     "title": "Crew",
     "caption": "Tap creatures with enough power, and the Vehicle is a creature for the turn.",
-    "path": "pr-50/videos/rule-702/702.122-crew.avif"
+    "path": "pr-50/videos/702.122-crew.avif"
   },
   {
     "rule": "702.123",
     "title": "Fabricate",
     "caption": "It enters with +1/+1 counters, or makes 1/1 Servos.",
-    "path": "pr-50/videos/rule-702/702.123-fabricate.avif"
+    "path": "pr-50/videos/702.123-fabricate.avif"
   },
   {
     "rule": "702.124",
     "title": "Partner",
     "caption": "Two commanders with partner lead one deck.",
-    "path": "pr-50/videos/rule-702/702.124-partner.avif"
+    "path": "pr-50/videos/702.124-partner.avif"
   },
   {
     "rule": "702.124",
     "title": "Partner with",
     "caption": "As one partner enters, a player finds the other in the library.",
-    "path": "pr-50/videos/rule-702/702.124-partner-with.avif"
+    "path": "pr-50/videos/702.124-partner-with.avif"
   },
   {
     "rule": "702.125",
     "title": "Undaunted",
     "caption": "The spell costs {1} less for each opponent.",
-    "path": "pr-50/videos/rule-702/702.125-undaunted.avif"
+    "path": "pr-50/videos/702.125-undaunted.avif"
   },
   {
     "rule": "702.126",
     "title": "Improvise",
     "caption": "Tap artifacts to help pay for the spell.",
-    "path": "pr-50/videos/rule-702/702.126-improvise.avif"
+    "path": "pr-50/videos/702.126-improvise.avif"
   },
   {
     "rule": "702.127",
     "title": "Aftermath",
     "caption": "The second half of the card is cast from the graveyard, and then exiled.",
-    "path": "pr-50/videos/rule-702/702.127-aftermath.avif"
+    "path": "pr-50/videos/702.127-aftermath.avif"
   },
   {
     "rule": "702.128",
     "title": "Embalm",
     "caption": "Exile the card from the graveyard for a token copy that is a white Zombie.",
-    "path": "pr-50/videos/rule-702/702.128-embalm.avif"
+    "path": "pr-50/videos/702.128-embalm.avif"
   },
   {
     "rule": "702.129",
     "title": "Eternalize",
     "caption": "Exile the card from the graveyard for a token copy that is a black 4/4 Zombie.",
-    "path": "pr-50/videos/rule-702/702.129-eternalize.avif"
+    "path": "pr-50/videos/702.129-eternalize.avif"
   },
   {
     "rule": "702.130",
     "title": "Afflict",
     "caption": "When it becomes blocked, the defending player loses life.",
-    "path": "pr-50/videos/rule-702/702.130-afflict.avif"
+    "path": "pr-50/videos/702.130-afflict.avif"
   },
   {
     "rule": "702.131",
     "title": "Ascend",
     "caption": "With ten permanents, you have the city's blessing for the rest of the game.",
-    "path": "pr-50/videos/rule-702/702.131-ascend.avif"
+    "path": "pr-50/videos/702.131-ascend.avif"
   },
   {
     "rule": "702.132",
     "title": "Assist",
     "caption": "Another player may help pay the generic mana of the spell.",
-    "path": "pr-50/videos/rule-702/702.132-assist.avif"
+    "path": "pr-50/videos/702.132-assist.avif"
   },
   {
     "rule": "702.133",
     "title": "Jump-start",
     "caption": "Cast it from the graveyard by discarding a card too.",
-    "path": "pr-50/videos/rule-702/702.133-jump-start.avif"
+    "path": "pr-50/videos/702.133-jump-start.avif"
   },
   {
     "rule": "702.134",
     "title": "Mentor",
     "caption": "When it attacks, it puts a +1/+1 counter on a smaller attacker.",
-    "path": "pr-50/videos/rule-702/702.134-mentor.avif"
+    "path": "pr-50/videos/702.134-mentor.avif"
   },
   {
     "rule": "702.135",
     "title": "Afterlife",
     "caption": "When it dies, it leaves 1/1 Spirits with flying.",
-    "path": "pr-50/videos/rule-702/702.135-afterlife.avif"
+    "path": "pr-50/videos/702.135-afterlife.avif"
   },
   {
     "rule": "702.136",
     "title": "Riot",
     "caption": "It enters with a +1/+1 counter or with haste.",
-    "path": "pr-50/videos/rule-702/702.136-riot.avif"
+    "path": "pr-50/videos/702.136-riot.avif"
   },
   {
     "rule": "702.137",
     "title": "Spectacle",
     "caption": "The spell has another cost when an opponent lost life this turn.",
-    "path": "pr-50/videos/rule-702/702.137-spectacle.avif"
+    "path": "pr-50/videos/702.137-spectacle.avif"
   },
   {
     "rule": "702.138",
     "title": "Escape",
     "caption": "Cast it from the graveyard by exiling other cards there.",
-    "path": "pr-50/videos/rule-702/702.138-escape.avif"
+    "path": "pr-50/videos/702.138-escape.avif"
   },
   {
     "rule": "702.139",
     "title": "Companion",
     "caption": "The companion waits outside the game, and goes to the hand for {3}.",
-    "path": "pr-50/videos/rule-702/702.139-companion.avif"
+    "path": "pr-50/videos/702.139-companion.avif"
   },
   {
     "rule": "702.140",
     "title": "Mutate",
     "caption": "The spell merges with a creature, which gets its abilities or its looks.",
-    "path": "pr-50/videos/rule-702/702.140-mutate.avif"
+    "path": "pr-50/videos/702.140-mutate.avif"
   },
   {
     "rule": "702.141",
     "title": "Encore",
     "caption": "Exile the card from the graveyard for a token copy that attacks each opponent.",
-    "path": "pr-50/videos/rule-702/702.141-encore.avif"
+    "path": "pr-50/videos/702.141-encore.avif"
   },
   {
     "rule": "702.142",
     "title": "Boast",
     "caption": "The ability works once, in a turn in which the creature attacked.",
-    "path": "pr-50/videos/rule-702/702.142-boast.avif"
+    "path": "pr-50/videos/702.142-boast.avif"
   },
   {
     "rule": "702.143",
     "title": "Foretell",
     "caption": "Exile the card face down for {2}, and cast it for less on a later turn.",
-    "path": "pr-50/videos/rule-702/702.143-foretell.avif"
+    "path": "pr-50/videos/702.143-foretell.avif"
   },
   {
     "rule": "702.144",
     "title": "Demonstrate",
     "caption": "Copy the spell, and an opponent of your choice copies it too.",
-    "path": "pr-50/videos/rule-702/702.144-demonstrate.avif"
+    "path": "pr-50/videos/702.144-demonstrate.avif"
   },
   {
     "rule": "702.145",
     "title": "Daybound and nightbound",
     "caption": "The card shows its day face or its night face for the whole game.",
-    "path": "pr-50/videos/rule-702/702.145-daybound-and-nightbound.avif"
+    "path": "pr-50/videos/702.145-daybound-and-nightbound.avif"
   },
   {
     "rule": "702.146",
     "title": "Disturb",
     "caption": "Cast the card from the graveyard with its back face up.",
-    "path": "pr-50/videos/rule-702/702.146-disturb.avif"
+    "path": "pr-50/videos/702.146-disturb.avif"
   },
   {
     "rule": "702.147",
     "title": "Decayed",
     "caption": "It cannot block, and it is sacrificed after it attacks.",
-    "path": "pr-50/videos/rule-702/702.147-decayed.avif"
+    "path": "pr-50/videos/702.147-decayed.avif"
   },
   {
     "rule": "702.148",
     "title": "Cleave",
     "caption": "Pay the cleave cost, and the text in square brackets is removed.",
-    "path": "pr-50/videos/rule-702/702.148-cleave.avif"
+    "path": "pr-50/videos/702.148-cleave.avif"
   },
   {
     "rule": "702.149",
     "title": "Training",
     "caption": "It gets a +1/+1 counter when it attacks with a stronger creature.",
-    "path": "pr-50/videos/rule-702/702.149-training.avif"
+    "path": "pr-50/videos/702.149-training.avif"
   },
   {
     "rule": "702.150",
     "title": "Compleated",
     "caption": "It enters with two fewer loyalty counters for each Phyrexian mana paid with life.",
-    "path": "pr-50/videos/rule-702/702.150-compleated.avif"
+    "path": "pr-50/videos/702.150-compleated.avif"
   },
   {
     "rule": "702.151",
     "title": "Reconfigure",
     "caption": "The creature becomes an Equipment on another creature, and back.",
-    "path": "pr-50/videos/rule-702/702.151-reconfigure.avif"
+    "path": "pr-50/videos/702.151-reconfigure.avif"
   },
   {
     "rule": "702.152",
     "title": "Blitz",
     "caption": "A cheaper cost gives haste, a sacrifice at the end of the turn, and a card.",
-    "path": "pr-50/videos/rule-702/702.152-blitz.avif"
+    "path": "pr-50/videos/702.152-blitz.avif"
   },
   {
     "rule": "702.153",
     "title": "Casualty",
     "caption": "Sacrifice a creature as you cast the spell to copy it.",
-    "path": "pr-50/videos/rule-702/702.153-casualty.avif"
+    "path": "pr-50/videos/702.153-casualty.avif"
   },
   {
     "rule": "702.154",
     "title": "Enlist",
     "caption": "As it attacks, tap a creature that stays home and add its power.",
-    "path": "pr-50/videos/rule-702/702.154-enlist.avif"
+    "path": "pr-50/videos/702.154-enlist.avif"
   },
   {
     "rule": "702.155",
     "title": "Read ahead",
     "caption": "The Saga starts on the chapter that you choose.",
-    "path": "pr-50/videos/rule-702/702.155-read-ahead.avif"
+    "path": "pr-50/videos/702.155-read-ahead.avif"
   },
   {
     "rule": "702.156",
     "title": "Ravenous",
     "caption": "It enters with X +1/+1 counters, and draws a card when X is 5 or more.",
-    "path": "pr-50/videos/rule-702/702.156-ravenous.avif"
+    "path": "pr-50/videos/702.156-ravenous.avif"
   },
   {
     "rule": "702.157",
     "title": "Squad",
     "caption": "Pay the squad cost any number of times for that many token copies.",
-    "path": "pr-50/videos/rule-702/702.157-squad.avif"
+    "path": "pr-50/videos/702.157-squad.avif"
   },
   {
     "rule": "702.158",
     "title": "Space sculptor",
     "caption": "Each creature is in the alpha, beta or gamma sector.",
-    "path": "pr-50/videos/rule-702/702.158-space-sculptor.avif"
+    "path": "pr-50/videos/702.158-space-sculptor.avif"
   },
   {
     "rule": "702.159",
     "title": "Visit and prize",
     "caption": "A roll with a lit number visits the Attraction, which can give its prize.",
-    "path": "pr-50/videos/rule-702/702.159-visit-and-prize.avif"
+    "path": "pr-50/videos/702.159-visit-and-prize.avif"
   },
   {
     "rule": "702.160",
     "title": "Prototype",
     "caption": "Cast it as a smaller creature for a smaller cost.",
-    "path": "pr-50/videos/rule-702/702.160-prototype.avif"
+    "path": "pr-50/videos/702.160-prototype.avif"
   },
   {
     "rule": "702.161",
     "title": "Living metal",
     "caption": "The Vehicle is also a creature during your turn.",
-    "path": "pr-50/videos/rule-702/702.161-living-metal.avif"
+    "path": "pr-50/videos/702.161-living-metal.avif"
   },
   {
     "rule": "702.162",
     "title": "More Than Meets the Eye",
     "caption": "Cast the card converted, with its back face up, for another cost.",
-    "path": "pr-50/videos/rule-702/702.162-more-than-meets-the-eye.avif"
+    "path": "pr-50/videos/702.162-more-than-meets-the-eye.avif"
   },
   {
     "rule": "702.163",
     "title": "For Mirrodin!",
     "caption": "The Equipment enters with a 2/2 Rebel that carries it.",
-    "path": "pr-50/videos/rule-702/702.163-for-mirrodin.avif"
+    "path": "pr-50/videos/702.163-for-mirrodin.avif"
   },
   {
     "rule": "702.164",
     "title": "Toxic",
     "caption": "Its combat damage to a player also gives poison counters.",
-    "path": "pr-50/videos/rule-702/702.164-toxic.avif"
+    "path": "pr-50/videos/702.164-toxic.avif"
   },
   {
     "rule": "702.165",
     "title": "Backup",
     "caption": "Put the counter on another creature, and it gets the abilities too.",
-    "path": "pr-50/videos/rule-702/702.165-backup.avif"
+    "path": "pr-50/videos/702.165-backup.avif"
   },
   {
     "rule": "702.166",
     "title": "Bargain",
     "caption": "Sacrifice an artifact, enchantment or token for a better effect.",
-    "path": "pr-50/videos/rule-702/702.166-bargain.avif"
+    "path": "pr-50/videos/702.166-bargain.avif"
   },
   {
     "rule": "702.167",
     "title": "Craft",
     "caption": "Exile the artifact with materials, and it returns with its back face up.",
-    "path": "pr-50/videos/rule-702/702.167-craft.avif"
+    "path": "pr-50/videos/702.167-craft.avif"
   },
   {
     "rule": "702.168",
     "title": "Disguise",
     "caption": "Cast the card face down as a 2/2 with ward {2}, and turn it up later.",
-    "path": "pr-50/videos/rule-702/702.168-disguise.avif"
+    "path": "pr-50/videos/702.168-disguise.avif"
   },
   {
     "rule": "702.169",
     "title": "Solved",
     "caption": "The solved ability works only while the Case is solved.",
-    "path": "pr-50/videos/rule-702/702.169-solved.avif"
+    "path": "pr-50/videos/702.169-solved.avif"
   },
   {
     "rule": "702.170",
     "title": "Plot",
     "caption": "Pay the plot cost to exile the card, and cast it free on a later turn.",
-    "path": "pr-50/videos/rule-702/702.170-plot.avif"
+    "path": "pr-50/videos/702.170-plot.avif"
   },
   {
     "rule": "702.171",
     "title": "Saddle",
     "caption": "Tap other creatures to saddle the Mount until end of turn.",
-    "path": "pr-50/videos/rule-702/702.171-saddle.avif"
+    "path": "pr-50/videos/702.171-saddle.avif"
   },
   {
     "rule": "702.172",
     "title": "Spree",
     "caption": "Choose one or more modes, and pay the cost of each.",
-    "path": "pr-50/videos/rule-702/702.172-spree.avif"
+    "path": "pr-50/videos/702.172-spree.avif"
   },
   {
     "rule": "702.173",
     "title": "Freerunning",
     "caption": "It costs less after an Assassin dealt combat damage to a player.",
-    "path": "pr-50/videos/rule-702/702.173-freerunning.avif"
+    "path": "pr-50/videos/702.173-freerunning.avif"
   },
   {
     "rule": "702.174",
     "title": "Gift",
     "caption": "Promise an opponent a gift, and the spell does more.",
-    "path": "pr-50/videos/rule-702/702.174-gift.avif"
+    "path": "pr-50/videos/702.174-gift.avif"
   },
   {
     "rule": "702.175",
     "title": "Offspring",
     "caption": "Pay more, and a 1/1 copy of the creature enters too.",
-    "path": "pr-50/videos/rule-702/702.175-offspring.avif"
+    "path": "pr-50/videos/702.175-offspring.avif"
   },
   {
     "rule": "702.176",
     "title": "Impending",
     "caption": "Cast it for less. It is no creature until its time counters are gone.",
-    "path": "pr-50/videos/rule-702/702.176-impending.avif"
+    "path": "pr-50/videos/702.176-impending.avif"
   },
   {
     "rule": "702.177",
     "title": "Exhaust",
     "caption": "An exhaust ability can be activated only once.",
-    "path": "pr-50/videos/rule-702/702.177-exhaust.avif"
+    "path": "pr-50/videos/702.177-exhaust.avif"
   },
   {
     "rule": "702.178",
     "title": "Max speed",
     "caption": "The ability works while its controller has speed 4.",
-    "path": "pr-50/videos/rule-702/702.178-max-speed.avif"
+    "path": "pr-50/videos/702.178-max-speed.avif"
   },
   {
     "rule": "702.179",
     "title": "Start your engines!",
     "caption": "Your speed starts at 1, and goes up once in each of your turns.",
-    "path": "pr-50/videos/rule-702/702.179-start-your-engines.avif"
+    "path": "pr-50/videos/702.179-start-your-engines.avif"
   },
   {
     "rule": "702.180",
     "title": "Harmonize",
     "caption": "Cast it from the graveyard, and tap a creature to pay a part.",
-    "path": "pr-50/videos/rule-702/702.180-harmonize.avif"
+    "path": "pr-50/videos/702.180-harmonize.avif"
   },
   {
     "rule": "702.181",
     "title": "Mobilize",
     "caption": "Its attack brings Warriors that attack too, for one turn.",
-    "path": "pr-50/videos/rule-702/702.181-mobilize.avif"
+    "path": "pr-50/videos/702.181-mobilize.avif"
   },
   {
     "rule": "702.182",
     "title": "Job select",
     "caption": "The Equipment enters with a 1/1 Hero that carries it.",
-    "path": "pr-50/videos/rule-702/702.182-job-select.avif"
+    "path": "pr-50/videos/702.182-job-select.avif"
   },
   {
     "rule": "702.183",
     "title": "Tiered",
     "caption": "Choose one mode, and pay its extra cost.",
-    "path": "pr-50/videos/rule-702/702.183-tiered.avif"
+    "path": "pr-50/videos/702.183-tiered.avif"
   },
   {
     "rule": "702.184",
     "title": "Station",
     "caption": "Tap a creature to put charge counters equal to its power.",
-    "path": "pr-50/videos/rule-702/702.184-station.avif"
+    "path": "pr-50/videos/702.184-station.avif"
   },
   {
     "rule": "702.185",
     "title": "Warp",
     "caption": "Cast it for less for one turn, and again later from exile.",
-    "path": "pr-50/videos/rule-702/702.185-warp.avif"
+    "path": "pr-50/videos/702.185-warp.avif"
   },
   {
     "rule": "702.186",
     "title": "Infinity",
     "caption": "The permanent has its infinity ability while it is harnessed.",
-    "path": "pr-50/videos/rule-702/702.186-infinity.avif"
+    "path": "pr-50/videos/702.186-infinity.avif"
   },
   {
     "rule": "702.187",
     "title": "Mayhem",
     "caption": "Cast it from the graveyard if you discarded it this turn.",
-    "path": "pr-50/videos/rule-702/702.187-mayhem.avif"
+    "path": "pr-50/videos/702.187-mayhem.avif"
   },
   {
     "rule": "702.188",
     "title": "Web-slinging",
     "caption": "Return a tapped creature to your hand, and cast it for less.",
-    "path": "pr-50/videos/rule-702/702.188-web-slinging.avif"
+    "path": "pr-50/videos/702.188-web-slinging.avif"
   },
   {
     "rule": "702.189",
     "title": "Firebending",
     "caption": "Its attack adds red mana that lasts until end of combat.",
-    "path": "pr-50/videos/rule-702/702.189-firebending.avif"
+    "path": "pr-50/videos/702.189-firebending.avif"
   },
   {
     "rule": "702.190",
     "title": "Sneak",
     "caption": "Return an unblocked attacker, and cast it as an attacker.",
-    "path": "pr-50/videos/rule-702/702.190-sneak.avif"
+    "path": "pr-50/videos/702.190-sneak.avif"
   },
   {
     "rule": "702.191",
     "title": "Increment",
     "caption": "It grows when you spend more mana on a spell than its power or toughness.",
-    "path": "pr-50/videos/rule-702/702.191-increment.avif"
+    "path": "pr-50/videos/702.191-increment.avif"
   },
   {
     "rule": "702.192",
     "title": "Paradigm",
     "caption": "Cast it once, and copy it free in each of your main phases.",
-    "path": "pr-50/videos/rule-702/702.192-paradigm.avif"
+    "path": "pr-50/videos/702.192-paradigm.avif"
   },
   {
     "rule": "702.193",
     "title": "Power-up",
     "caption": "Once only, and for less mana in the turn the creature enters.",
-    "path": "pr-50/videos/rule-702/702.193-power-up.avif"
+    "path": "pr-50/videos/702.193-power-up.avif"
   },
   {
     "rule": "702.194",
     "title": "Teamwork",
     "caption": "Tap creatures as an additional cost, and the spell does more.",
-    "path": "pr-50/videos/rule-702/702.194-teamwork.avif"
+    "path": "pr-50/videos/702.194-teamwork.avif"
   },
   {
     "rule": "702.195",
     "title": "Storied",
     "caption": "With three artifacts, Sagas or legendary permanents, your story begins.",
-    "path": "pr-50/videos/rule-702/702.195-storied.avif"
+    "path": "pr-50/videos/702.195-storied.avif"
   },
   {
     "rule": "702.196",
     "title": "Beam me up",
     "caption": "Cast it from the graveyard while a creature returns to the hand.",
-    "path": "pr-50/videos/rule-702/702.196-beam-me-up.avif"
+    "path": "pr-50/videos/702.196-beam-me-up.avif"
   }
 ]
