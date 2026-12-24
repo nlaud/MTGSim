@@ -5,4 +5,4 @@
  * checks run, from the thing that stands furthest from legal to the one nearest to it, so for
  * a card with two faces the greatest reason is the one of the face that came closest.
  */
-export type CastBlock = "splitSecond" | "prohibited" | "wrongTiming" | "foretoldThisTurn" | "landAlreadyPlayed" | "needsLegend" | "notEnoughMana" | "noLegalModes" | "noLegalTargets" | "cannotPayCost";
+export type CastBlock = "splitSecond" | "prohibited" | "wrongTiming" | "foretoldThisTurn" | "plottedThisTurn" | "landAlreadyPlayed" | "needsLegend" | "notEnoughMana" | "noLegalModes" | "noLegalTargets" | "cannotPayCost";

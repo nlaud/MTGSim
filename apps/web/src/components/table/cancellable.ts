@@ -11,6 +11,8 @@ export function declineLabel(request: DecisionRequest | null | undefined): strin
   switch (request.purpose.kind) {
     case 'exploit':
       return "Don't exploit";
+    case 'enlist':
+      return "Don't enlist";
     case 'encode':
       return "Don't encode";
     default:

@@ -1,0 +1,186 @@
+rule 702.165a
+rule 702.165b
+rule 702.165c
+rule 702.165d
+title Backup puts counters on a creature and gives another creature the abilities printed below it for the turn
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Kite" {2} Creature - Bird 1/1: Vigilance, haste\nBackup 2\nFlying\nWhenever ~ attacks, you gain 3 life.
+card "Test Trio" {2} Creature - Soldier 1/1: Backup 1, backup 1\nTrample
+card "Test Ladder" {2} Creature - Soldier 1/1: Backup 1\nHaste\nBackup 1\nReach
+card "Test Digger" {2} Creature - Miner 1/1: Backup 1\n{1}, Sacrifice ~: You gain 4 life.
+card "Test Mirror" {2} Sorcery: Create a token that's a copy of target creature with power 4 or less.
+card "Test Teacher" {2} Enchantment: Creatures you control have menace.
+card "Test Blank" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Doom" {0} Instant: Destroy target creature.
+
+test "another creature gets the counters and the abilities below, not the ones above"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 hand: Test Kite x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/4
+    and seat 1 "Test Bear" has the keyword flying
+    and seat 1 "Test Bear" does not have the keyword vigilance
+    and Test Kite is 1/1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 life is 13
+    given turn 2 main1, seat 2
+    then seat 1 "Test Bear" does not have the keyword flying
+    and Test Bear is 4/4
+
+test "on itself it gives only the counters"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 hand: Test Kite x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Kite"
+    and all pass
+    then Test Kite is 3/3
+    and Test Bear is 2/2
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Kite against seat 2
+    and all pass
+    then the stack is empty
+    and seat 1 life is 13
+
+test "a second copy of the card is another creature"
+    given seat 1 battlefield: Test Wastes x2, Test Kite x1
+    and seat 1 hand: Test Kite x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Kite"
+    and all pass
+    then seat 1 has 2 piles of Test Kite
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Kite against seat 2
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 16
+
+test "an activated ability can be used by the creature that got it"
+    given seat 1 battlefield: Test Wastes x3, Test Trio x1
+    and seat 1 hand: Test Digger x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Digger
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Trio"
+    and all pass
+    then Test Trio is 2/2
+    when seat 1 activates Test Trio ability 3
+    and all pass
+    then seat 1 graveyard has Test Trio x1
+
+test "each instance triggers on its own"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 hand: Test Trio x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trio
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    when seat 1 targets seat 1 "Test Trio"
+    and all pass
+    and all pass
+    then Test Bear is 3/3
+    and Test Trio is 2/2
+
+test "each instance gives only the abilities below it"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1, Test Digger x1
+    and seat 1 hand: Test Ladder x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ladder
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    when seat 1 targets seat 1 "Test Digger"
+    and all pass
+    and all pass
+    then seat 1 "Test Bear" has the keyword reach
+    and seat 1 "Test Digger" has the keyword reach
+    and seat 1 "Test Bear" has the keyword haste
+    and seat 1 "Test Digger" does not have the keyword haste
+
+test "a token copy keeps the abilities in order"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1, Test Kite x1
+    and seat 1 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Kite"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/4
+    and seat 1 "Test Bear" has the keyword flying
+    and seat 1 "Test Bear" does not have the keyword vigilance
+
+test "an ability it was given by an effect is not passed on"
+    given seat 1 battlefield: Test Wastes x2, Test Teacher x1
+    and seat 1 hand: Test Kite x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then seat 2 "Test Bear" is 4/4
+    and seat 2 "Test Bear" does not have the keyword menace
+    and seat 2 "Test Bear" has the keyword flying
+
+test "the abilities are fixed when the trigger goes on the stack"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 hand: Test Kite x1, Test Blank x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    when seat 1 casts Test Blank targeting seat 1 "Test Kite"
+    and all pass
+    and all pass
+    then seat 1 "Test Bear" has the keyword flying
+    and seat 1 "Test Kite" does not have the keyword flying
+
+test "it still works when the creature with backup is gone"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 hand: Test Kite x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    when seat 1 casts Test Doom targeting seat 1 "Test Kite"
+    and all pass
+    and all pass
+    then Test Bear is 4/4
+    and seat 1 "Test Bear" has the keyword flying
+
+test "one creature of a pile gets it"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x3
+    and seat 1 hand: Test Kite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kite
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 targets seat 1 "Test Bear"
+    and all pass
+    then seat 1 has 2 piles of Test Bear
+    and seat 1 battlefield has Test Bear x3

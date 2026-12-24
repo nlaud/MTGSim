@@ -1,5 +1,5 @@
-use crate::ast::{EventPatternAst, NounPhraseAst};
-use crate::grammar::object_phrase::parse_noun_phrase;
+use crate::ast::{EventPatternAst, NounPhraseAst, ValueAst};
+use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::match_words;
 use crate::tokenize::Token;
@@ -51,12 +51,51 @@ pub(crate) fn parse_keyword_event(
     if match_words(stream, &["becomes", "renowned"]) {
         return Some(done(KeywordId::Renown, None));
     }
-    let start = stream.checkpoint();
-    if stream.match_word("exploits")
-        && let Ok(exploited) = parse_noun_phrase(stream)
-    {
-        return Some(done(KeywordId::Exploit, Some(exploited)));
+    if stream.match_word("trains") {
+        return Some(done(KeywordId::Training, None));
     }
-    stream.restore(start);
-    None
+    let start = stream.checkpoint();
+    for (verb, keyword) in [
+        ("exploits", KeywordId::Exploit),
+        ("enlists", KeywordId::Enlist),
+    ] {
+        if stream.match_word(verb)
+            && let Ok(other) = parse_noun_phrase(stream)
+        {
+            return Some(done(keyword, Some(other)));
+        }
+        stream.restore(start);
+    }
+    attacks_with_others(stream, by)
+}
+
+fn attacks_with_others(stream: &mut TokenStream, by: &NounPhraseAst) -> Option<EventPatternAst> {
+    let start = stream.checkpoint();
+    let parsed = others_that_attack(stream, by);
+    if parsed.is_none() {
+        stream.restore(start);
+    }
+    parsed
+}
+
+fn others_that_attack(stream: &mut TokenStream, by: &NounPhraseAst) -> Option<EventPatternAst> {
+    if !match_words(stream, &["and", "at", "least"]) {
+        return None;
+    }
+    let ValueAst::Fixed(count) = parse_value(stream).ok()? else {
+        return None;
+    };
+    if !stream.match_word("other") {
+        return None;
+    }
+    let others = parse_noun_phrase(stream).ok()?;
+    let stronger = match_words(stream, &["with", "greater", "power"]);
+    stream
+        .match_word("attack")
+        .then(|| EventPatternAst::AttacksWith {
+            filter: by.clone(),
+            others,
+            stronger,
+            count: u32::try_from(count).unwrap_or(u32::MAX),
+        })
 }

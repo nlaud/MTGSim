@@ -387,7 +387,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             }
         }
         Effect::Exile { target, .. }
-        | Effect::Sacrifice { target }
+        | Effect::Sacrifice { target, .. }
         | Effect::Tap { target }
         | Effect::Untap { target }
         | Effect::CopySpell { target, .. }
@@ -541,6 +541,11 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             v.visit_player_ref(player);
         }
         Effect::CreateTokenCopyOfLastTarget {
+            count,
+            exceptions,
+            player,
+        }
+        | Effect::CreateTokenCopyOfSource {
             count,
             exceptions,
             player,
@@ -752,7 +757,9 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             v.visit_affected(target);
             v.visit_value(count);
         }
-        Effect::GainSuspend { target } | Effect::BecomeForetold { target, .. } => {
+        Effect::GainSuspend { target }
+        | Effect::BecomePlotted { target }
+        | Effect::BecomeForetold { target, .. } => {
             v.visit_affected(target);
         }
         Effect::PlayExiled { .. }
@@ -779,6 +786,17 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         Effect::Earthbend { target, count } | Effect::Awaken { target, count } => {
             v.visit_target_spec(target);
             v.visit_value(count);
+        }
+        Effect::Backup {
+            target,
+            count,
+            abilities,
+        } => {
+            v.visit_target_spec(target);
+            v.visit_value(count);
+            for ability in abilities {
+                v.visit_ability(ability);
+            }
         }
         Effect::EmpowerJace { player, count } => {
             v.visit_player_ref(player);
@@ -833,6 +851,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         Effect::Unattach
         | Effect::AttachToCreatedToken
         | Effect::UnearthSource
+        | Effect::ReturnCrafted
         | Effect::TokenOfSource(_)
         | Effect::SacrificeEncored(_)
         | Effect::Venture
@@ -1123,7 +1142,10 @@ pub fn visit_cost_mut<V: VisitMut>(v: &mut V, node: &mut Cost) {
             v.visit_filter(filter);
             v.visit_value(count);
         }
-        Cost::Champion { filter } => v.visit_filter(filter),
+        Cost::Champion { filter }
+        | Cost::Craft {
+            materials: filter, ..
+        } => v.visit_filter(filter),
         Cost::Optional { cost, .. } | Cost::PerCounter { cost, .. } => v.visit_cost(cost),
         Cost::Mana(_)
         | Cost::Tap
@@ -1191,6 +1213,7 @@ pub fn visit_condition_mut<V: VisitMut>(v: &mut V, node: &mut Condition) {
         | Condition::WonVote { .. }
         | Condition::Monstrous
         | Condition::Paired
+        | Condition::Attached
         | Condition::CanPair(_)
         | Condition::EchoDue
         | Condition::SourceInZone(_)
@@ -1220,6 +1243,10 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
             if let Some(into) = into {
                 v.visit_filter(into);
             }
+        }
+        EventPattern::AttacksWith { filter, others, .. } => {
+            v.visit_filter(filter);
+            v.visit_filter(others);
         }
         EventPattern::KeywordDone { filter, other, .. } => {
             v.visit_filter(filter);

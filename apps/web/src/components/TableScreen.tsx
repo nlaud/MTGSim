@@ -264,7 +264,9 @@ function choiceText(
     case 'chooseDivision':
       return `${name} divides the amount among the targets`;
     case 'chooseSacrifice':
-      return `${name} chooses what to sacrifice`;
+      return request.materialsAtLeast === null
+        ? `${name} chooses what to sacrifice`
+        : `${name} chooses the materials to exile`;
     case 'chooseCrew':
       return `${name} chooses creatures to crew`;
     case 'chooseOptionalCosts':
@@ -2017,11 +2019,13 @@ function ActiveGameScreen({
               ? 'Confirm sectors'
               : boardPick?.kind === 'exert'
                 ? 'Exert'
-                : boardPick?.kind === 'devour'
-                  ? 'Devour'
-                  : boardPick?.kind === 'timeTravel'
-                    ? 'Confirm'
-                    : 'Sacrifice';
+                : boardPick?.kind === 'materials'
+                  ? 'Exile'
+                  : boardPick?.kind === 'devour'
+                    ? 'Devour'
+                    : boardPick?.kind === 'timeTravel'
+                      ? 'Confirm'
+                      : 'Sacrifice';
   const declineChoice = declineLabel(activeRequest);
   const boardPickPanel = boardPick
     ? {
@@ -2036,6 +2040,7 @@ function ActiveGameScreen({
         ability: asker,
         ...(boardPick.kind === 'sacrifice' ||
         boardPick.kind === 'devour' ||
+        boardPick.kind === 'materials' ||
         boardPick.kind === 'crew' ||
         boardPick.kind === 'waterbend' ||
         boardPick.kind === 'party' ||
@@ -2063,6 +2068,16 @@ function ActiveGameScreen({
           : {}),
         ...(declineChoice !== null
           ? { decline: { label: declineChoice, onDecline: handleCancelCast } }
+          : {}),
+        ...(boardPick.kind === 'materials' && boardPick.atLeast === 0
+          ? {
+              decline: {
+                label: 'Use the graveyard',
+                onDecline: () => {
+                  sendDecision({ action: 'chooseSacrifice', choices: [] });
+                },
+              },
+            }
           : {}),
         ...(boardPick.kind === 'devour'
           ? {
@@ -2681,16 +2696,20 @@ function ActiveGameScreen({
                 ? 'Crew'
                 : boardPick.kind === 'waterbend'
                   ? 'Waterbend'
-                  : boardPick.kind === 'devour'
-                    ? 'Devour'
-                    : 'Sacrifice'
+                  : boardPick.kind === 'materials'
+                    ? 'Exile'
+                    : boardPick.kind === 'devour'
+                      ? 'Devour'
+                      : 'Sacrifice'
             }
             groupName={pickPile.name}
             {...(boardPick.kind === 'sacrifice'
               ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
-              : boardPick.kind === 'devour'
-                ? { objectName: pickPile.name, confirmLabel: (n: string) => `Devour ${n}` }
-                : {})}
+              : boardPick.kind === 'materials'
+                ? { objectName: pickPile.name, confirmLabel: (n: string) => `Exile ${n}` }
+                : boardPick.kind === 'devour'
+                  ? { objectName: pickPile.name, confirmLabel: (n: string) => `Devour ${n}` }
+                  : {})}
             maxQty={pickPile.max}
             initialQty={pickPile.initial}
             onConfirm={(qty) => {

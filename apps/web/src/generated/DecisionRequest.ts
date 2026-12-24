@@ -92,7 +92,7 @@ paysLife: boolean, assists: number | null, } | { "kind": "chooseDivision", seat:
 /**
  * The targets that share it, in the order of the parts of the answer.
  */
-targets: Array<TargetChoice>, cancellable: boolean, sourceName: string, text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, upTo: boolean, options: Array<[GroupId, Qty]>, cancellable: boolean, sourceName: string, 
+targets: Array<TargetChoice>, cancellable: boolean, sourceName: string, text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, upTo: boolean, materialsAtLeast: number | null, options: Array<[GroupId, Qty]>, cancellable: boolean, sourceName: string, 
 /**
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.

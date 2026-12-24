@@ -78,7 +78,8 @@ test "the awaken cost can be chosen only with a land of its caster to target"
     and seat 1 hand: Test Lesson x1
     given turn 1 main1, seat 1
     and seat 1 mana C: 3
-    when seat 1 casts "Test Lesson (Awaken)"
+    then seat 1 cannot cast "Test Lesson (Awaken)"
+    when seat 1 casts Test Lesson
     and all pass
     then seat 1 life is 24
     and seat 1 has 2 colorless mana

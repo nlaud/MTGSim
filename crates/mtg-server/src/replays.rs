@@ -104,6 +104,9 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
                 format!("Suspend {}", game.group_name(*group_id))
             }
             mtg_core::decision::SpecialActionKind::Foretell => "Foretell a card".to_string(),
+            mtg_core::decision::SpecialActionKind::Plot { .. } => {
+                format!("Plot {}", game.group_name(*group_id))
+            }
             mtg_core::decision::SpecialActionKind::EndEffect => {
                 format!("End the effect of {}", game.group_name(*group_id))
             }

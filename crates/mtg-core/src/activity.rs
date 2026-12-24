@@ -402,6 +402,7 @@ pub fn condition_label(cond: &Condition) -> String {
         Condition::WonVote { choice, .. } => format!("won_vote_{choice}"),
         Condition::Monstrous => "monstrous".to_string(),
         Condition::Paired => "paired".to_string(),
+        Condition::Attached => "attached".to_string(),
         Condition::CanPair(_) => "can_pair".to_string(),
         Condition::EchoDue => "echo_due".to_string(),
         Condition::All(parts) => parts

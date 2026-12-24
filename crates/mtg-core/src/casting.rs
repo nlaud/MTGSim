@@ -236,7 +236,7 @@ impl Game {
         self.compute_face_cost(seat, base_cost, spell, x_val, kicker_cost, targets)
     }
 
-    fn compute_face_cost(
+    pub(crate) fn compute_face_cost(
         &self,
         seat: usize,
         base_cost: &ManaCost,
@@ -568,6 +568,7 @@ impl Game {
             kicker.as_ref(),
             None,
         );
+        let cost = self.less_the_bargain(pending, active_face, cost);
         Some(self.less_the_sacrifice(pending, cost))
     }
 
@@ -1064,7 +1065,7 @@ impl Game {
             .pending_cast
             .as_ref()
             .and_then(|pending| pending.keyword_cast.clone());
-        let foretold = self.may_cast_foretold(seat, group);
+        let foretold = self.may_cast_foretold(seat, group) || self.may_cast_plotted(seat, group);
         if chosen.is_none() && !from_graveyard && !foretold {
             return self.with_alternative_casts(seat, from_graveyard, group, def, options);
         }
@@ -1077,7 +1078,11 @@ impl Game {
         }
         let casts_of = |face: &CardFace| match &chosen {
             Some(cast) => vec![cast.clone()],
-            None if foretold => self.foretold_casts(seat, group, face),
+            None if foretold => {
+                let mut casts = self.foretold_casts(seat, group, face);
+                casts.extend(self.plotted_casts(seat, group, face));
+                casts
+            }
             None => self.graveyard_keyword_casts(seat, group, face),
         };
         if options
@@ -1099,11 +1104,7 @@ impl Game {
             .flat_map(|opt| {
                 casts_of(def.faces.get(opt.face_index).unwrap_or(&def.face))
                     .into_iter()
-                    .map(|cast| FaceOption {
-                        mana_cost: Some(cast.mana()),
-                        keyword_cast: Some(cast),
-                        ..opt.clone()
-                    })
+                    .map(|cast| crate::keywords::disturb::as_option(opt, cast, def))
             })
             .filter(|opt| self.can_pay_keyword_option(seat, from_graveyard, group.id, opt))
             .collect();
@@ -1576,6 +1577,7 @@ impl Game {
                     filter: filter.clone(),
                     count: count_qty,
                     up_to: false,
+                    materials_at_least: None,
                     options,
                     cancellable,
                     source_name: asker.source_name,
@@ -1693,6 +1695,7 @@ impl Game {
             kicker_cost.as_ref(),
             Some(&pending.chosen_targets),
         );
+        let total_cost = self.less_the_bargain(pending, active_face, total_cost);
         let total_cost = self.less_the_sacrifice(pending, total_cost);
         let total_cost = crate::keywords::delve::less_the_delve(pending, total_cost);
         let total_cost = crate::keywords::assist::less_the_assist(pending, total_cost);
@@ -2082,25 +2085,22 @@ impl Game {
             ));
         };
         let spent = self.pool_spent_since(seat, &before);
+        if spell.is_some() {
+            self.note_symbols_paid_with_life(life);
+        }
         self.pay_life(seat, &Qty::from(i64::from(life)));
         Ok(spent)
     }
 
-    pub(crate) fn logged_spell_name(
-        &self,
-        card_id: &str,
-        as_adventure: bool,
-        face_down: bool,
-    ) -> Option<String> {
-        if face_down {
+    pub(crate) fn logged_spell_name(&self, card_id: &str, spell: &ObjectState) -> Option<String> {
+        if spell.face_down {
             return Some(FACE_DOWN_NAME.to_string());
         }
-        if !as_adventure {
-            return None;
-        }
-        self.catalog
-            .peek(card_id)
-            .and_then(|def| def.faces.get(1).map(|f| f.name.clone()))
+        let def = self.catalog.peek(card_id)?;
+        let turned = spell.current_face > 0 && def.layout != crate::catalog::CardLayout::Split;
+        (spell.cast_as_adventure || turned)
+            .then(|| def.faces.get(1).map(|face| face.name.clone()))
+            .flatten()
     }
 
     pub(crate) fn put_spell_on_stack(
@@ -2189,6 +2189,7 @@ impl Game {
             stack_state.division = pending.division.clone();
             stack_state.colors_spent = pending.colors_spent.clone();
             stack_state.convoke_mark = pending.convoke_mark;
+            stack_state.phyrexian_paid_with_life = pending.phyrexian_paid_with_life;
             stack_state.spells_cast_before = self.spells_cast_this_turn();
             stack_state.cast_for = pending.keyword_cast.as_ref().map(|cast| cast.keyword);
             stack_state.optional_costs_paid = pending.optional.clone().unwrap_or_default();
@@ -2199,6 +2200,7 @@ impl Game {
                 pending.keyword_cost.paid_action
             };
             self.set_cast_form(&mut stack_state, pending, &card_id);
+            stack_state.plotted = None;
             stack_state.on_an_adventure = false;
             stack_state.face_down_viewers.clear();
             stack_state.mutating = pending.mutate;
@@ -2219,8 +2221,6 @@ impl Game {
                 .peek(&card_id)
                 .is_some_and(|def| !def.active_face(&stack_state).is_permanent());
 
-        let stack_cast_as_adventure = stack_state.cast_as_adventure;
-        let cast_face_down = stack_state.face_down;
         if cast_from_face_down_exile && stack_state.cast_for != Some(mtg_ir::KeywordId::Foretell) {
             self.create_delayed_triggers_for_face_down_cast(seat);
         }
@@ -2253,7 +2253,10 @@ impl Game {
         self.stack_just_resolved = false;
 
         self.give_priority_after_action(seat);
-        let face_name = self.logged_spell_name(&card_id, stack_cast_as_adventure, cast_face_down);
+        let face_name = self
+            .stack
+            .find(new_gid)
+            .and_then(|spell| self.logged_spell_name(&card_id, &spell.state));
         self.log_events.push(LogEvent::CastSpell {
             seat,
             card_id: card_id.clone(),
@@ -2357,6 +2360,7 @@ impl Game {
         let mut sacrifices_granter = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
         let mut returned: Vec<GroupId> = Vec::new();
+        let mut materials = None;
         let mut tapped: Vec<GroupId> = Vec::new();
         let mut crew_mark: Option<GroupId> = None;
         let mut counters_removed = Vec::new();
@@ -2451,6 +2455,9 @@ impl Game {
                 | Cost::Optional { .. } => {
                     mana_cost = mana_cost.add(&self.pay_activation_keyword_cost(seat, cost)?);
                 }
+                Cost::Craft { .. } => {
+                    materials = Some(std::mem::take(&mut self.activation_keyword_cost));
+                }
                 Cost::TapUntapped { .. } => {
                     tapped = std::mem::take(&mut self.activation_keyword_cost).returns;
                 }
@@ -2529,6 +2536,11 @@ impl Game {
         };
         let source_group_id = actual;
         source_snapshot.old_group_id = actual;
+        if let Some(materials) = materials {
+            let permanents = materials.sacrifices.as_deref().unwrap_or_default();
+            self.float_mana_of_sacrificed(seat, &mana_cost, permanents);
+            self.exile_for_craft(seat, actual, &materials);
+        }
         for permanent in returned {
             let permanent = if permanent == group_id {
                 actual
@@ -2704,6 +2716,7 @@ impl Game {
             filter: filter.clone(),
             count: count_qty,
             up_to: false,
+            materials_at_least: None,
             options,
             cancellable: true,
             source_name: asker.source_name,
@@ -3055,6 +3068,7 @@ impl Game {
                             || (g.state.owner == PlayerId(seat)
                                 && (g.state.on_an_adventure
                                     || g.state.prepare_copy
+                                    || g.state.plotted.is_some()
                                     || g.state.face_down_viewers.contains(&PlayerId(seat))))
                     })
                 })

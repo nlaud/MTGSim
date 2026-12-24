@@ -1,6 +1,7 @@
 use crate::ast::{
     AbilityAst, AdjectiveAst, ConditionAst, ContinuousModificationAst, CostAst, DeterminerAst,
-    KeywordAbilityAst, NounPhraseAst, QualifierAst, StaticAbilityAst, ValueAst, VerbAst,
+    HeadNounAst, KeywordAbilityAst, NounPhraseAst, QualifierAst, StaticAbilityAst, ValueAst,
+    VerbAst,
 };
 use crate::grammar::activated_keywords::parse_activated_keyword;
 use crate::grammar::cycling::parse_cycling;
@@ -128,12 +129,33 @@ fn cards(stream: &mut TokenStream) -> Option<CardsAst> {
 }
 
 fn one_kind_and_another(stream: &mut TokenStream) -> Option<AdjectiveAst> {
+    let either = one_type_and_another(stream)?;
+    (stream.match_word("card") || stream.match_word("cards")).then_some(either)
+}
+
+fn one_type_and_another(stream: &mut TokenStream) -> Option<AdjectiveAst> {
     let one = try_parse_adjective(stream)?;
     let other = stream
         .match_word("and")
         .then(|| try_parse_adjective(stream))??;
-    (stream.match_word("card") || stream.match_word("cards"))
-        .then(|| AdjectiveAst::Or(vec![one, other]))
+    Some(AdjectiveAst::Or(vec![one, other]))
+}
+
+pub(crate) fn spells_you_cast(stream: &mut TokenStream) -> Option<NounPhraseAst> {
+    let start = stream.checkpoint();
+    if stream.match_word("each")
+        && let Some(either) = one_type_and_another(stream)
+        && let Ok(mut phrase) = parse_noun_phrase(stream)
+        && phrase.head == HeadNounAst::Spell
+    {
+        phrase.determiner = Some(DeterminerAst::Each);
+        phrase.adjectives.push(either);
+        return Some(phrase);
+    }
+    stream.restore(start);
+    parse_noun_phrase(stream)
+        .ok()
+        .filter(|phrase| phrase.head == HeadNounAst::Spell)
 }
 
 fn off_battlefield(stream: &mut TokenStream) -> bool {
@@ -291,7 +313,7 @@ fn keyword_for_its_mana_cost(kind: KeywordId) -> KeywordAbilityAst {
 
 pub(crate) fn parse_keyword_for_mana_cost(stream: &mut TokenStream) -> Option<KeywordAbilityAst> {
     let start = stream.checkpoint();
-    for kind in [KeywordId::Replicate, KeywordId::Emerge] {
+    for kind in [KeywordId::Replicate, KeywordId::Emerge, KeywordId::Blitz] {
         if stream.match_word(kind.name())
             && stream.match_exact_token(&Token::Period)
             && costs_its_mana_cost(stream, kind)

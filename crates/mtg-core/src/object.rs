@@ -342,6 +342,9 @@ pub struct ObjectState {
     pub convoke_mark: Option<GroupId>,
     #[serde(default)]
     #[ts(skip)]
+    pub phyrexian_paid_with_life: u32,
+    #[serde(default)]
+    #[ts(skip)]
     pub convoked: BTreeSet<GroupId>,
     #[serde(default)]
     #[ts(skip)]
@@ -381,6 +384,9 @@ pub struct ObjectState {
     pub bestowed: bool,
     #[serde(default)]
     #[ts(skip)]
+    pub reconfigured: Option<EffectId>,
+    #[serde(default)]
+    #[ts(skip)]
     pub cast_as_adventure: bool,
     #[serde(default)]
     #[ts(skip)]
@@ -388,6 +394,9 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub foretold: Option<crate::keywords::foretell::Foretold>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub plotted: Option<u32>,
     #[serde(default)]
     pub is_fused: bool,
     /// A split card on the stack was cast as one half (rule 709.3); off the stack it has both halves.
@@ -644,6 +653,7 @@ impl ObjectState {
             colors_spent: BTreeSet::new(),
             spells_cast_before: 0,
             convoke_mark: None,
+            phyrexian_paid_with_life: 0,
             convoked: BTreeSet::new(),
             crewed: BTreeSet::new(),
             crewed_as: BTreeSet::new(),
@@ -660,9 +670,11 @@ impl ObjectState {
             transform_count: 0,
             cast_prototyped: false,
             bestowed: false,
+            reconfigured: None,
             cast_as_adventure: false,
             on_an_adventure: false,
             foretold: None,
+            plotted: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -745,6 +757,7 @@ impl ObjectState {
             colors_spent: BTreeSet::new(),
             spells_cast_before: 0,
             convoke_mark: None,
+            phyrexian_paid_with_life: 0,
             convoked: BTreeSet::new(),
             crewed: BTreeSet::new(),
             crewed_as: BTreeSet::new(),
@@ -761,9 +774,11 @@ impl ObjectState {
             transform_count: 0,
             cast_prototyped: false,
             bestowed: false,
+            reconfigured: None,
             cast_as_adventure: false,
             on_an_adventure: false,
             foretold: None,
+            plotted: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -846,6 +861,7 @@ impl ObjectState {
             colors_spent: BTreeSet::new(),
             spells_cast_before: 0,
             convoke_mark: None,
+            phyrexian_paid_with_life: 0,
             convoked: BTreeSet::new(),
             crewed: BTreeSet::new(),
             crewed_as: BTreeSet::new(),
@@ -862,9 +878,11 @@ impl ObjectState {
             transform_count: 0,
             cast_prototyped: false,
             bestowed: false,
+            reconfigured: None,
             cast_as_adventure: false,
             on_an_adventure: false,
             foretold: None,
+            plotted: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,

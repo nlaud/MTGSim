@@ -69,6 +69,14 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
     }
 
     if stream.match_exact_token(&Token::SelfRef) {
+        if match_words(stream, &["or", "equipped", "creature"]) {
+            return Ok(NounPhraseAst {
+                determiner,
+                adjectives: Vec::new(),
+                head: HeadNounAst::SelfOrEquipped,
+                qualifiers: Vec::new(),
+            });
+        }
         return Ok(NounPhraseAst {
             determiner,
             adjectives: Vec::new(),
@@ -1034,19 +1042,22 @@ fn parse_comparison_value(stream: &mut TokenStream) -> Result<(Cmp, ValueAst), P
     Ok((Cmp::Equal, val))
 }
 
-const KEYWORD_COUNTERS: [mtg_ir::keyword::KeywordId; 12] = {
+const KEYWORD_COUNTERS: [mtg_ir::keyword::KeywordId; 15] = {
     use mtg_ir::keyword::KeywordId as K;
     [
         K::Flying,
         K::FirstStrike,
         K::DoubleStrike,
         K::Deathtouch,
+        K::Decayed,
+        K::Exalted,
         K::Haste,
         K::Hexproof,
         K::Indestructible,
         K::Lifelink,
         K::Menace,
         K::Reach,
+        K::Shadow,
         K::Trample,
         K::Vigilance,
     ]

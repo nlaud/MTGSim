@@ -221,8 +221,28 @@ keywords! {
     Demonstrate "702.144" "demonstrate" Stacking;
     Daybound "702.145" "daybound" Plain;
     Nightbound "702.145e" "nightbound" Plain;
+    Disturb "702.146" "disturb" Cost;
+    Decayed "702.147" "decayed" Stacking;
+    Cleave "702.148" "cleave" Cost;
+    Training "702.149" "training" Stacking;
+    Compleated "702.150" "compleated" Plain;
+    Reconfigure "702.151" "reconfigure" Own;
+    Blitz "702.152" "blitz" Cost;
+    Casualty "702.153" "casualty" Value;
+    Enlist "702.154" "enlist" Stacking;
     ReadAhead "702.155" "read ahead" Own;
+    Ravenous "702.156" "ravenous" Stacking;
+    Squad "702.157" "squad" Cost;
     SpaceSculptor "702.158" "space sculptor" Own;
+    LivingMetal "702.161" "living metal" Stacking;
+    MoreThanMeetsTheEye "702.162" "more than meets the eye" Cost;
+    ForMirrodin "702.163" "for mirrodin!" Stacking;
+    Toxic "702.164" "toxic" Value;
+    Backup "702.165" "backup" Own;
+    Bargain "702.166" "bargain" Stacking;
+    Craft "702.167" "craft" Own;
+    Disguise "702.168" "disguise" Own;
+    Plot "702.170" "plot" Cost;
     StartYourEngines "702.179" "start your engines" Own;
     EntersPrepared "723.3a" "enters prepared" Own;
 }

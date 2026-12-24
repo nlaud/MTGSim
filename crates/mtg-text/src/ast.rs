@@ -86,6 +86,7 @@ pub enum HeadNounAst {
     ThatSpell,
     ThoseCreatures,
     PairedCreatures,
+    SelfOrEquipped,
     AmassedArmy,
     ActedOn(mtg_ir::KeywordAction),
     SelfToken,
@@ -703,6 +704,7 @@ pub enum VerbAst {
     MayCastExiled,
     PlayExiled,
     GainSuspend,
+    BecomePlotted,
     BecomeForetold {
         ability: Option<KeywordAbilityAst>,
     },
@@ -875,6 +877,7 @@ pub enum VerbAst {
         graveyard: Option<GraveyardOwnerAst>,
     },
     Learn,
+    ClaimPrize,
     Detain {
         target: NounPhraseAst,
     },
@@ -974,6 +977,11 @@ pub enum CostAst {
     Crew(u32),
     Waterbend(ManaCost),
     CollectEvidence(u32),
+    Craft {
+        materials: Option<NounPhraseAst>,
+        min: u32,
+        max: Option<u32>,
+    },
     Forage,
     ExileOthersFromGraveyard(u32),
     Blight(u32),
@@ -1507,6 +1515,7 @@ pub enum ConditionAst {
     Monstrous,
     ItIsRenowned,
     Paired,
+    Attached,
     AdditionalCostPaid(Option<mtg_ir::KeywordAction>),
     AttackedThisTurn,
     HadToAttack,
@@ -1555,6 +1564,12 @@ pub enum EventPatternAst {
     Attacks {
         filter: NounPhraseAst,
         alone: bool,
+    },
+    AttacksWith {
+        filter: NounPhraseAst,
+        others: NounPhraseAst,
+        stronger: bool,
+        count: u32,
     },
     AttacksTarget {
         attacker: NounPhraseAst,

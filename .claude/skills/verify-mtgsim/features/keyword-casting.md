@@ -38,6 +38,11 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - A bestowed card is under its creature, as every Aura is, and it is a creature again when that creature is gone.
 - Escalate: the dialog of the modes says what each further mode costs, and it stops at the number of modes that can be paid.
 - Fuse: the dialog offers each half and both. The fused spell has both names and the note "Fused".
+- Casualty and bargain are additional costs, and what they sacrifice is a click on the table. The spell says "Casualty" or "Bargained" on the stack, and the casualty trigger that copies it is above it.
+- Squad is a stepper in the additional costs dialog. The spell says "Squad x2", and its trigger makes that many copies of the creature.
+- Blitz is a cost in the dialog "Cast <card>". The creature has haste, and its sacrifice is a trigger of the end step.
+- Plot is in the menu of the hand card. The plotted card is in the second hand with the tag "Plotted", a click on it in the same turn says to wait, and on a later turn it glows and is cast without a payment.
+- Disturb and More Than Meets the Eye put the back face on the stack. A card with disturb is in the second hand with the tag "Graveyard".
 - A card with flashback is in the second hand next to the hand (see [hand-and-zones.md](hand-and-zones.md)).
 
 ## How to get to it (user POV)
@@ -51,6 +56,7 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - `verify/keyword-casting.spec.ts` has the first states. Replicate, gravestorm, split second, forecast, transfigure, evoke and prowl are in `verify/keyword-costs.spec.ts`. Suspend, champion, hideaway, delve, recover and ripple are in `verify/keyword-exile.spec.ts`. Overload, conspire, miracle, cascade, rebound, retrace, unearth, scavenge and reinforce are in `verify/keyword-recast.spec.ts`, with the cards 781 to 786 and 789 to 791 of `table_ui_cards.rs`.
 - Improvise is in `verify/keyword-combatants.spec.ts`. Assist, demonstrate and spectacle are in `verify/keyword-together.spec.ts`. The cards used from the graveyard, foretell and the companion are in `verify/keyword-second-hand.spec.ts`. Their cards are 900 to 921.
 - Dash, emerge, bestow, surge, awaken, escalate and fuse are in `verify/keyword-ways.spec.ts`. Its cards are 835 to 840 of `table_ui_cards.rs` and the split card `Synthetic Ebb // Synthetic Flow`.
+- Casualty, bargain, squad, blitz, plot and disturb are in `verify/keyword-extra-costs.spec.ts`. Its cards are 922 to 925, 931 and 932 of `table_ui_cards.rs`.
 - Cards: `Synthetic Drifter` (cycling), `Synthetic Legate` (two kickers), `Synthetic Swarm` (multikicker), `Synthetic Refrain` (buyback), `Synthetic Feast` (a kicker that sacrifices), `Synthetic Frenzy` (madness), `Synthetic Fling` (discards).
 
 ## Gotchas

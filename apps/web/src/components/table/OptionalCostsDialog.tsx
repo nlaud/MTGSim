@@ -25,6 +25,8 @@ const RESULTS: Partial<Record<OptionalCost['keyword'], string>> = {
   offering: 'The mana cost of that permanent lowers the cost of the spell.',
   buyback: 'The card returns to your hand as it resolves.',
   kicker: 'The spell is kicked.',
+  casualty: 'You copy the spell.',
+  squad: 'You create a copy of the creature for each time you pay.',
   replicate: 'You copy the spell once for each time you pay.',
   multikicker: 'The spell is kicked once for each time you pay.',
 };

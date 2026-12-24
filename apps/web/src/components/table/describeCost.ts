@@ -73,6 +73,13 @@ function describeDeed(cost: Cost): string | null {
         return `discard ${what}`;
     }
   }
+  if ('craft' in cost) {
+    const { materials, min, max } = cost.craft;
+    const isAnything = typeof materials === 'object' && 'and' in materials && !materials.and.length;
+    const what = isAnything ? 'permanents or cards' : describeFilter(materials);
+    const count = max === min ? min.toString() : `${min.toString()} or more`;
+    return `exile it, exile ${count} ${what} you control or from your graveyard`;
+  }
   if ('champion' in cost) {
     const { filter } = cost.champion;
     const parts = typeof filter === 'object' && 'and' in filter ? filter.and : [filter];

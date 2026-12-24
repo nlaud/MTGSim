@@ -887,7 +887,10 @@ fn parse_whenever_body(
     }
     stream.restore(cp_prevented);
 
-    let pattern = if stream.match_exact_token(&Token::SelfRef) {
+    let names_only_itself = attempt(stream, |s| {
+        s.match_exact_token(&Token::SelfRef) && !match_words(s, &["or", "equipped", "creature"])
+    });
+    let pattern = if names_only_itself {
         if let Some(event) = parse_keyword_event(stream, &NounPhraseAst::self_ref()) {
             event
         } else if stream.match_word("attacks") {

@@ -14,6 +14,7 @@ import { TableDialog } from './TableDialog';
 const WHAT_IT_DOES: Partial<Record<KeywordId, string>> = {
   awaken: 'A land you control becomes a creature as well.',
   bestow: 'It becomes an Aura on a creature. When that creature is gone, it is a creature.',
+  blitz: 'It has haste, draws you a card when it dies, and is sacrificed at the next end step.',
   dash: 'It has haste and returns to your hand at the next end step.',
   emerge: 'The mana value of that permanent lowers this cost.',
 };

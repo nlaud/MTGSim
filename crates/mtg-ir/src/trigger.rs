@@ -204,6 +204,7 @@ pub enum Condition {
     },
     Monstrous,
     Paired,
+    Attached,
     CanPair(crate::keyword::SoulbondPartner),
     EchoDue,
     All(Vec<Condition>),
@@ -248,6 +249,11 @@ pub enum EventPattern {
     Attacks {
         filter: Filter,
         alone: bool,
+    },
+    AttacksWith {
+        filter: Filter,
+        others: Filter,
+        count: u32,
     },
     AttacksTarget {
         attacker: Filter,

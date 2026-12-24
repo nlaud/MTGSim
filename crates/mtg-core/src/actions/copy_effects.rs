@@ -200,6 +200,7 @@ impl Game {
         state.commander = None;
         state.colors_spent.clear();
         state.convoke_mark = None;
+        state.phyrexian_paid_with_life = 0;
         Group::new(self.gen_group_id(), times, state)
     }
 

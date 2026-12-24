@@ -97,6 +97,8 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub foretold: bool,
     #[serde(default)]
+    pub plotted: bool,
+    #[serde(default)]
     pub commander: Option<CommanderId>,
     /// For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
     /// (rule 709.5c).
@@ -256,6 +258,7 @@ impl GroupView {
                     .collect(),
                 cast_for: g.state.cast_for,
                 foretold: g.state.foretold.is_some(),
+                plotted: g.state.plotted.is_some(),
                 commander: g.state.commander_id(),
                 unlocked: g.state.room.unlocked_bits(),
                 class_level: chars

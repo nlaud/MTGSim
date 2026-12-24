@@ -653,9 +653,11 @@ impl Game {
                 let Value::Fixed(q) = value.as_ref() else {
                     return true;
                 };
-                let mv = face
-                    .mana_cost
+                let mv = self
+                    .catalog
+                    .peek(card_id)
                     .as_ref()
+                    .map_or(face.mana_cost.as_ref(), |def| def.mana_cost_valued(face))
                     .map_or(0, |c| c.mana_value_with_x(x));
                 q.to_i64().is_none_or(|n| cmp.compare_i64(i64::from(mv), n))
             }

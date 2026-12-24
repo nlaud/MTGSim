@@ -851,6 +851,10 @@ pub fn render_effect(e: &Effect) -> String {
             render_player(player),
             render_value(count)
         ),
+        Effect::CreateTokenCopyOfSource { count, .. } => format!(
+            "create {} token copies of this permanent",
+            render_value(count)
+        ),
         Effect::CreateTokenCopyOfLastTarget { .. } => "create a token that's a copy of it".into(),
         Effect::CreateNamedToken { name, .. } => format!("create {name}"),
         Effect::TakeFromOutsideGame { player, .. } => format!(
@@ -1145,7 +1149,7 @@ pub fn render_effect(e: &Effect) -> String {
             render_filter(filter),
             render_gains(gains)
         ),
-        Effect::Sacrifice { target } => format!("sacrifice {}", render_affected(target)),
+        Effect::Sacrifice { target, .. } => format!("sacrifice {}", render_affected(target)),
         Effect::Attach { target } => format!("attach ~ to {}", render_target_spec(target)),
         Effect::AttachEntering { target, .. } => {
             format!("attach it to {}", render_target_spec(target))
@@ -1226,6 +1230,9 @@ pub fn render_effect(e: &Effect) -> String {
             format!("{} endures {}", render_affected(target), render_value(count))
         }
         Effect::TimeTravel { .. } => "time travel".into(),
+        Effect::BecomePlotted { target } => {
+            format!("{} becomes plotted", render_affected(target))
+        }
         Effect::BecomeForetold { target, ability } => {
             let mut text = format!("{} becomes foretold", render_affected(target));
             if let Some(less) = ability.as_ref().and_then(|ability| ability.value.as_ref()) {
@@ -1249,7 +1256,22 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::Blight { count, .. } => format!("blight {}", render_value(count)),
         Effect::Airbend { target } => format!("airbend {}", render_affected(target)),
         Effect::Earthbend { count, .. } => format!("earthbend {}", render_value(count)),
+        Effect::ReturnCrafted => "return ~ to the battlefield transformed under its owner's control".into(),
         Effect::Awaken { count, .. } => format!("awaken {}", render_value(count)),
+        Effect::Backup {
+            target,
+            count,
+            abilities,
+        } => format!(
+            "put {} +1/+1 counters on {}. If that's another creature, it also gains {} until end of turn",
+            render_value(count),
+            render_target_filter(&target.filter),
+            abilities
+                .iter()
+                .map(render_ability)
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ),
         Effect::EmpowerJace { count, .. } => format!("empower Jace {}", render_value(count)),
         Effect::Assimilate { target } => format!("assimilate {}", render_affected(target)),
         Effect::ReturnEarthbent => "return that land tapped".into(),
@@ -2041,6 +2063,23 @@ fn render_cost(c: &Cost) -> String {
             render_value(count),
             render_filter(filter)
         ),
+        Cost::Craft {
+            materials,
+            min,
+            max,
+        } => {
+            let count = match max {
+                Some(max) if max == min => min.to_string(),
+                _ => format!("{min} or more"),
+            };
+            let what = match materials {
+                Filter::And(all) if all.is_empty() => String::new(),
+                other => format!(" {}", render_filter(other)),
+            };
+            format!(
+                "exile ~, exile {count}{what} from among permanents you control and cards in your graveyard"
+            )
+        }
         Cost::Champion { filter } => format!("exile {} you control", render_filter(filter)),
         Cost::DiscardCard(v) => format!("discard {} card", render_value(v)),
         Cost::Morph(costs) => format!("morph {}", render_costs(costs)),
@@ -2149,6 +2188,7 @@ fn render_condition(c: &Condition) -> String {
             "{choice} gets more votes{}",
             if *or_tied { " or the vote is tied" } else { "" }
         ),
+        Condition::Attached => "~ is attached to a creature".into(),
         Condition::Paired => "this creature is paired with another creature".into(),
         Condition::CanPair(_) => "both are unpaired".into(),
         Condition::Monstrous => "this creature is monstrous".into(),
@@ -2274,6 +2314,15 @@ fn render_event(e: &EventPattern) -> String {
             }
             s
         }
+        EventPattern::AttacksWith {
+            filter,
+            others,
+            count,
+        } => format!(
+            "{} and at least {count} other {} attack",
+            render_filter(filter),
+            render_filter(others)
+        ),
         EventPattern::AttacksTarget { attacker, target } => {
             let t = match target {
                 AttackTargetFilter::Any => String::new(),

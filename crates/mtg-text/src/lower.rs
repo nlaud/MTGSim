@@ -673,6 +673,23 @@ pub fn lower_event_pattern(
             filter: lower_filter(filter)?,
             alone: *alone,
         }),
+        EventPatternAst::AttacksWith {
+            filter,
+            others,
+            stronger,
+            count,
+        } => {
+            let others = lower_filter(others)?;
+            Ok(mtg_ir::trigger::EventPattern::AttacksWith {
+                filter: lower_filter(filter)?,
+                others: if *stronger {
+                    mtg_ir::Filter::And(vec![others, mtg_ir::Filter::stronger_than_source()])
+                } else {
+                    others
+                },
+                count: *count,
+            })
+        }
         EventPatternAst::AttacksTarget { attacker, target } => {
             Ok(mtg_ir::trigger::EventPattern::AttacksTarget {
                 attacker: lower_filter(attacker)?,
@@ -1071,6 +1088,7 @@ pub fn lower_condition(
             mtg_ir::trigger::Condition::TargetsMatch(Filter::Renowned)
         }),
         ConditionAst::Paired => Ok(mtg_ir::trigger::Condition::Paired),
+        ConditionAst::Attached => Ok(mtg_ir::trigger::Condition::Attached),
         ConditionAst::Monstrous => Ok(mtg_ir::trigger::Condition::Monstrous),
         ConditionAst::AdditionalCostPaid(action) => {
             Ok(mtg_ir::trigger::Condition::AdditionalCostPaid { action: *action })
@@ -1120,6 +1138,18 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         CostAst::Loyalty(amt) => Ok(Cost::Loyalty(*amt)),
         CostAst::Crew(power) => Ok(Cost::Crew(*power)),
         CostAst::Waterbend(mc) => Ok(Cost::Waterbend(mc.clone())),
+        CostAst::Craft {
+            materials,
+            min,
+            max,
+        } => Ok(Cost::Craft {
+            materials: match materials {
+                Some(materials) => lower_filter(materials)?,
+                None => Filter::And(Vec::new()),
+            },
+            min: *min,
+            max: *max,
+        }),
         CostAst::CollectEvidence(amount) => Ok(Cost::CollectEvidence(*amount)),
         CostAst::Forage => Ok(Cost::Forage),
         CostAst::ExileOthersFromGraveyard(count) => Ok(Cost::ExileOthersFromGraveyard(*count)),
@@ -1474,6 +1504,14 @@ pub fn lower_verb(
                 .exile_step()
                 .ok_or_else(|| unsupported("Suspend without an exiled card before it"))?;
             Ok(Effect::GainSuspend {
+                target: Affected::Ref(ctx.result_of_step(step)),
+            })
+        }
+        VerbAst::BecomePlotted => {
+            let step = ctx
+                .exile_step()
+                .ok_or_else(|| unsupported("Plotted without an exiled card before it"))?;
+            Ok(Effect::BecomePlotted {
                 target: Affected::Ref(ctx.result_of_step(step)),
             })
         }
@@ -1841,6 +1879,7 @@ pub fn lower_verb(
                 }
                 return Ok(Effect::Sacrifice {
                     target: lower_affected(target, ctx)?,
+                    by_its_controller: false,
                 });
             }
             if is_targeted(target)
@@ -1967,6 +2006,17 @@ pub fn lower_verb(
                 return Ok(Effect::CreateTokenCopyOfLastTarget {
                     count: lower_value(count, ctx)?,
                     exceptions: exc_ir,
+                    player: ctx.resolve_player(player)?,
+                });
+            }
+            if target.determiner.is_none() && target.head == HeadNounAst::SelfToken {
+                let exceptions = exceptions
+                    .iter()
+                    .map(|ex| lower_continuous_modification(ex, ctx))
+                    .collect::<Result<_, _>>()?;
+                return Ok(Effect::CreateTokenCopyOfSource {
+                    count: lower_value(count, ctx)?,
+                    exceptions,
                     player: ctx.resolve_player(player)?,
                 });
             }
@@ -2455,6 +2505,7 @@ pub fn lower_verb(
             Ok(Effect::Assimilate { target: affected })
         }
         VerbAst::Learn => Ok(Effect::Learn),
+        VerbAst::ClaimPrize => Ok(crate::prize::claimed_prize()),
         VerbAst::Detain { target } => Ok(Effect::Detain {
             target: lower_affected(target, ctx)?,
         }),
@@ -3391,6 +3442,9 @@ fn head_filter(head: &HeadNounAst, domain: HeadDomain) -> Result<Option<Filter>,
             ));
         }
         HeadNounAst::SelfToken => Some(Filter::SelfRef),
+        HeadNounAst::SelfOrEquipped => {
+            Some(Filter::Or(vec![Filter::SelfRef, Filter::AttachedToSelf]))
+        }
         HeadNounAst::PairedCreatures => {
             Some(Filter::Or(vec![Filter::SelfRef, Filter::PairedWithSource]))
         }
@@ -3457,6 +3511,7 @@ pub fn head_noun_to_string(head: &HeadNounAst) -> String {
         HeadNounAst::ThatSpell => "that spell".to_string(),
         HeadNounAst::ThoseCreatures => "those creatures".to_string(),
         HeadNounAst::PairedCreatures => "both creatures".to_string(),
+        HeadNounAst::SelfOrEquipped => "~ or equipped creature".to_string(),
         HeadNounAst::SelfToken => "~".to_string(),
         HeadNounAst::Commander => "commander".to_string(),
         HeadNounAst::GranterToken => crate::normalize::GRANTER_PLACEHOLDER.to_string(),

@@ -417,11 +417,7 @@ impl Game {
             return;
         };
 
-        let face_name = self.logged_spell_name(
-            &card_id,
-            spell_group.state.cast_as_adventure,
-            spell_group.state.face_down,
-        );
+        let face_name = self.logged_spell_name(&card_id, &spell_group.state);
         self.log_events.push(LogEvent::ResolveSpell {
             card_id: card_id.clone(),
             face_name,
@@ -682,6 +678,7 @@ impl Game {
         self.bump_characteristics_generation();
         self.apply_enters_battlefield_replacements(actual_gid, controller);
         self.return_dashed_at_the_end_step(actual_gid, controller);
+        self.sacrifice_blitzed_at_the_end_step(actual_gid, controller);
         self.push_room_entry_events(actual_gid);
         self.game_events.push(GameEvent {
             kind: GameEventKind::ZoneChange {
@@ -1318,6 +1315,7 @@ impl Game {
                         _ => (controller, None),
                     };
                     self.enters_with_counter = with_counter;
+                    self.enters_transformed = transformed && destination == ZoneId::Battlefield;
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                         under: (destination == ZoneId::Battlefield).then_some(under),
                         object: gid,
@@ -1326,12 +1324,7 @@ impl Game {
                         qty: Qty::ONE,
                     });
                     self.enters_with_counter = None;
-                    if transformed
-                        && destination == ZoneId::Battlefield
-                        && let Some((ZoneId::Battlefield, landed)) = self.lki.moved_to(gid)
-                    {
-                        self.modify_battlefield_state(landed, &Qty::ONE, |s| s.current_face = 1);
-                    }
+                    self.enters_transformed = false;
                 }
             }
             Effect::SetLife { player, value } => {
@@ -1720,6 +1713,7 @@ impl Game {
                                 effects.as_slice(),
                                 [Effect::Sacrifice {
                                     target: Affected::Ref(ObjRef::Source),
+                                    by_its_controller: false,
                                 }]
                             ),
                         source_name: asker.source_name,
@@ -1986,7 +1980,7 @@ impl Game {
                 self.delayed_triggers.push(crate::triggers::DelayedTrigger {
                     object,
                     id,
-                    source: context.source,
+                    source: context.source_permanent(),
                     controller,
                     ability: (**ability).clone(),
                     one_shot: *one_shot,
@@ -2729,7 +2723,8 @@ impl Game {
             .encodes_on
             .filter(|_| exit == SpellExit::Resolved)
             .filter(|creature| self.battlefield.find(*creature).is_some());
-        let exiled = crate::card_abilities::exiled_as_it_leaves_the_stack(&state);
+        let exiled = crate::card_abilities::exiled_as_it_leaves_the_stack(&state)
+            || self.is_exiled_instead_of_buried(&state);
         let bought_back = exit == SpellExit::Resolved && state.was_bought_back();
         let adventure = exit == SpellExit::Resolved && state.cast_as_adventure;
         state.become_new_object();
@@ -3034,9 +3029,8 @@ impl Game {
         }
         let face = def.active_face(state);
         if let Some(loyalty) = face.loyalty {
-            state
-                .counters
-                .insert(CounterKind::Loyalty, Qty::Small(loyalty as i64));
+            let counters = crate::keywords::compleated::loyalty_entered_with(face, state, loyalty);
+            state.counters.insert(CounterKind::Loyalty, counters);
         }
         if let Some(defense) = face.defense {
             state
@@ -3478,7 +3472,7 @@ impl Game {
                     .unwrap_or(0)
                     .max(0) as u32;
                 def.as_ref()
-                    .and_then(|d| d.seen_face(state).mana_cost.as_ref())
+                    .and_then(|d| d.mana_cost_valued(d.seen_face(state)))
                     .map_or(0, |c| c.mana_value_with_x(x_val)) as i64
             }
             ObjProperty::CounterCount(counter) => state

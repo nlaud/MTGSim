@@ -106,7 +106,15 @@ const FIXED_QUALITIES: &[(&str, KeywordQuality)] = &[
 
 fn match_phrase(stream: &mut TokenStream, phrase: &str) -> bool {
     let start = stream.checkpoint();
-    if phrase.split(' ').all(|word| stream.match_word(word)) {
+    if phrase.split(' ').all(|word| match word.strip_suffix('!') {
+        Some(word) => {
+            stream.match_word(word) && {
+                let _ = stream.match_exact_token(&Token::Symbol('!'));
+                true
+            }
+        }
+        None => stream.match_word(word),
+    }) {
         return true;
     }
     stream.restore(start);

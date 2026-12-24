@@ -41,9 +41,16 @@ pub(crate) fn parse_cost_paid(stream: &mut TokenStream) -> Option<KeywordId> {
     if (stream.match_exact_token(&Token::SelfRef)
         || match_words(stream, &["this", "spell"])
         || stream.match_word("it"))
-        && match_words(stream, &["was", "foretold"])
+        && stream.match_word("was")
     {
-        return Some(KeywordId::Foretell);
+        for (word, keyword) in [
+            ("foretold", KeywordId::Foretell),
+            ("bargained", KeywordId::Bargain),
+        ] {
+            if stream.match_word(word) {
+                return Some(keyword);
+            }
+        }
     }
     stream.restore(start);
     if stream.match_word("its")
@@ -57,6 +64,11 @@ pub(crate) fn parse_cost_paid(stream: &mut TokenStream) -> Option<KeywordId> {
             KeywordId::Prowl,
             KeywordId::Overload,
             KeywordId::Dash,
+            KeywordId::Blitz,
+            KeywordId::Casualty,
+            KeywordId::Cleave,
+            KeywordId::Disturb,
+            KeywordId::Squad,
             KeywordId::Awaken,
             KeywordId::Surge,
             KeywordId::Emerge,

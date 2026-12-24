@@ -2,6 +2,7 @@ import type { CastBlock } from '../../generated/CastBlock';
 
 const BLOCK_TEXT: Record<CastBlock, string> = {
   wrongTiming: 'Wrong timing: only in your main phase, with an empty stack',
+  plottedThisTurn: 'Plotted this turn: cast it on a later turn',
   foretoldThisTurn: 'Foretold this turn: cast it on a later turn',
   landAlreadyPlayed: 'You already played a land this turn',
   notEnoughMana: 'Not enough mana',

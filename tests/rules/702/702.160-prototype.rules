@@ -1,0 +1,43 @@
+rule 702.160a
+title A card with prototype can be cast prototyped, with its other mana cost, power and toughness
+
+card "Test Mountain" Land - Mountain
+card "Test Golem" {5} Artifact Creature - Golem 5/5: Trample
+card "Test Golem Prototype" {2}{R} Artifact Creature - Golem 3/2: Trample
+card "Test Ward" {0} Enchantment: Red creatures you control get +1/+0.
+card "Test Recall" {R} Instant: Return target creature to its owner's hand.
+multiface prototype "Test Golem" = "Test Golem" + "Test Golem Prototype"
+
+test "it has the color, size and abilities of the prototype"
+    given seat 1 battlefield: Test Mountain x3, Test Ward x1
+    and seat 1 hand: Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 4/2
+    and seat 1 "Test Golem" has the keyword trample
+
+test "cast the normal way it is colorless and large"
+    given seat 1 battlefield: Test Mountain x5, Test Ward x1
+    and seat 1 hand: Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 5/5
+
+test "back in the hand it is the normal card again"
+    given seat 1 battlefield: Test Mountain x9, Test Ward x1
+    and seat 1 hand: Test Golem x1, Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Recall targeting seat 1 "Test Golem"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Golem
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 5/5

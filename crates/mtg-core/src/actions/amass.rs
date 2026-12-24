@@ -169,6 +169,9 @@ impl Game {
         if purpose == PermanentPickPurpose::UmbraArmor {
             return self.answer_which_umbra(choice);
         }
+        if matches!(purpose, PermanentPickPurpose::Enlist { .. }) {
+            return self.answer_enlist(choice);
+        }
         let Some(mut res) = self.pending_resolution.take() else {
             return Err(DecisionError::InvalidDecision(
                 "No pending resolution for permanent choice".into(),

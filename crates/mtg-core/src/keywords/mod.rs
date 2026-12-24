@@ -11,29 +11,38 @@ mod ascend;
 pub(crate) mod assist;
 mod aura_swap;
 mod awaken;
+mod backup;
 mod banding;
+pub(crate) mod bargain;
 mod battle_cry;
 mod bestow;
+pub(crate) mod blitz;
 mod bloodthirst;
 mod bushido;
 pub(crate) mod cascade;
+pub(crate) mod casualty;
 mod champion;
 mod changeling;
 mod cipher;
+pub(crate) mod compleated;
 pub(crate) mod conspire;
 mod convoke;
+mod craft;
 pub(crate) mod crew;
 mod cumulative_upkeep;
 mod dash;
 pub(crate) mod daybound;
 mod deathtouch;
+mod decayed;
 pub(crate) mod delve;
 mod demonstrate;
 mod dethrone;
 pub(crate) mod devour;
+pub(crate) mod disturb;
 pub mod dredge;
 mod echo;
 pub(crate) mod emerge;
+pub(crate) mod enlist;
 pub(crate) mod enter_asks;
 mod epic;
 pub(crate) mod escalate;
@@ -49,6 +58,7 @@ mod fear;
 mod first_strike;
 mod flanking;
 mod flying;
+mod for_mirrodin;
 pub(crate) mod foretell;
 mod frenzy;
 mod graft;
@@ -65,6 +75,7 @@ mod intimidate;
 mod jump_start;
 mod landwalk;
 mod lifelink;
+mod living_metal;
 mod living_weapon;
 mod madness;
 mod melee;
@@ -77,6 +88,7 @@ pub(crate) mod myriad;
 mod offering;
 mod partner;
 mod persist;
+pub(crate) mod plot;
 mod poisonous;
 mod protection;
 mod provoke;
@@ -84,7 +96,9 @@ mod prowess;
 mod prowl;
 mod question;
 mod rampage;
+mod ravenous;
 mod rebound;
+mod reconfigure;
 mod recover;
 mod renown;
 pub(crate) mod replicate;
@@ -99,10 +113,14 @@ mod soulshift;
 mod spectacle;
 pub mod splice;
 mod split_second;
+pub(crate) mod squad;
+pub(crate) mod stack_text;
 mod storm;
 mod sunburst;
 pub(crate) mod suspend;
 mod token_of_card;
+mod toxic;
+mod training;
 mod trample;
 pub(crate) mod tribute;
 mod umbra_armor;
@@ -140,7 +158,8 @@ pub use vigilance::taps_on_attack;
 
 use crate::continuous::ComputedAbility;
 use mtg_ir::Ability;
-use mtg_ir::keyword::{KeywordAbility, KeywordId};
+use mtg_ir::continuous::ContinuousModification;
+use mtg_ir::keyword::{KeywordAbility, KeywordForm, KeywordId};
 
 pub(crate) fn is_keyword(ability: &Ability, kind: KeywordId) -> bool {
     match ability {
@@ -150,10 +169,29 @@ pub(crate) fn is_keyword(ability: &Ability, kind: KeywordId) -> bool {
     }
 }
 
+pub(crate) fn gained_from_a_counter(keyword: KeywordId) -> ContinuousModification {
+    if keyword.form() == KeywordForm::Stacking {
+        ContinuousModification::AddAbility(Box::new(Ability::KeywordWith(
+            KeywordAbility::with_cost(keyword, Vec::new()),
+        )))
+    } else {
+        ContinuousModification::AddKeyword(keyword)
+    }
+}
+
 pub(crate) fn unprinted_trigger_text(ability: &Ability) -> Option<String> {
     let text = match ability {
         Ability::Triggered(trigger) if dash::returns(trigger) => {
             "Dash: this creature returns to its owner's hand."
+        }
+        Ability::Triggered(trigger) if blitz::text_of(trigger).is_some() => {
+            blitz::text_of(trigger)?
+        }
+        Ability::Triggered(trigger) if decayed::sacrifices(trigger) => {
+            "Decayed: sacrifice this creature."
+        }
+        _ if enlist::enlists(ability) => {
+            "Enlist: this creature gets +X/+0 until end of turn, where X is the tapped creature's power."
         }
         _ if cipher::casts_the_encoded_card(ability) => {
             "Cipher: cast a copy of the encoded card for free."

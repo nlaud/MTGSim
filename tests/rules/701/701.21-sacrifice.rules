@@ -9,6 +9,8 @@ card "Test FoeSac" {0} Instant: Target opponent sacrifices a creature.
 card "Test Lamb" {0} Creature - Goat 0/1: When you sacrifice this creature, you gain 7 life.
 card "Test Kill" {0} Instant: Destroy target creature.
 card "Test Take" {0} Instant: Gain control of target creature.
+card "Test Fuse" {0} Creature - Goblin 1/1: At the beginning of your end step, sacrifice this creature.\nWhen you sacrifice this creature, you gain 7 life.
+card "Test Late" {0} Creature - Goblin 1/1: When this creature enters, sacrifice it.
 
 test "sacrificing moves a permanent from the battlefield to its owner's graveyard"
     given seat 1 battlefield: Test Bear x1
@@ -81,3 +83,22 @@ test "a destroyed permanent was not sacrificed"
     and all pass
     then seat 1 graveyard has Test Lamb x1, Test Kill x1
     and seat 1 life is 20
+
+test "an effect that sacrifices its own source is a sacrifice"
+    given seat 1 battlefield: Test Fuse x1
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 graveyard has Test Fuse x1
+    and seat 1 life is 27
+
+test "a player cannot sacrifice a source that another player took"
+    given seat 1 hand: Test Late x1
+    and seat 2 hand: Test Take x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Late
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Take targeting seat 1 "Test Late"
+    and all pass
+    then seat 2 battlefield has Test Late x1

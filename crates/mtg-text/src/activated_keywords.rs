@@ -69,6 +69,14 @@ pub(crate) fn activated_keyword_ability(
             }],
             sorcery_speed(),
         ),
+        KeywordId::Craft => (cost, vec![Effect::ReturnCrafted], sorcery_speed()),
+        KeywordId::Reconfigure => (
+            cost,
+            vec![Effect::Attach {
+                target: another_creature_you_control(),
+            }],
+            sorcery_speed(),
+        ),
         KeywordId::AuraSwap => (cost, vec![Effect::SwapWithAuraInHand], Vec::new()),
         KeywordId::Transmute => (
             with(vec![Cost::DiscardSelf]),
@@ -106,6 +114,14 @@ fn a_target_creature() -> Affected {
     Affected::Target(TargetSpec::single(TargetFilter::Permanent(
         Filter::HasType(CardType::Creature),
     )))
+}
+
+fn another_creature_you_control() -> TargetSpec {
+    TargetSpec::single(TargetFilter::Permanent(Filter::And(vec![
+        Filter::HasType(CardType::Creature),
+        Filter::Controller(TargetController::You),
+        Filter::Not(Box::new(Filter::SelfRef)),
+    ])))
 }
 
 fn an_unblocked_attacker() -> Cost {

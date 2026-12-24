@@ -1925,6 +1925,7 @@ impl EffectSnapshot {
         let affected = match eff {
             Effect::Sacrifice {
                 target: mtg_ir::effect::Affected::Filtered(mtg_ir::Filter::SelfRef),
+                ..
             } => {
                 let source = context.source_permanent();
                 game.battlefield
@@ -1934,6 +1935,7 @@ impl EffectSnapshot {
             }
             Effect::Sacrifice {
                 target: mtg_ir::effect::Affected::Filtered(filter),
+                ..
             } => game
                 .battlefield
                 .groups
@@ -1943,6 +1945,19 @@ impl EffectSnapshot {
                         && game.matches_filter_static(g, filter, controller)
                 })
                 .map(|g| (g.id, g.qty.clone()))
+                .collect(),
+            Effect::Sacrifice {
+                target,
+                by_its_controller: false,
+            } => game
+                .get_affected_groups(target, controller, context)
+                .into_iter()
+                .filter(|(id, _, _)| {
+                    game.battlefield
+                        .find(*id)
+                        .is_some_and(|group| game.effective_controller(group) == controller)
+                })
+                .map(|(g, q, _)| (g, q))
                 .collect(),
             Effect::Destroy { target, .. }
             | Effect::Regenerate { target }
@@ -1956,7 +1971,7 @@ impl EffectSnapshot {
             | Effect::PutCounters { target, .. }
             | Effect::RemoveCounters { target, .. }
             | Effect::DealDamage { target, .. }
-            | Effect::Sacrifice { target } => game
+            | Effect::Sacrifice { target, .. } => game
                 .get_affected_groups(target, controller, context)
                 .into_iter()
                 .map(|(g, q, _)| (g, q))
@@ -1982,6 +1997,7 @@ impl EffectSnapshot {
         let tokens_per_recipient = match eff {
             Effect::CreateToken { count, .. }
             | Effect::CreateTokenCopy { count, .. }
+            | Effect::CreateTokenCopyOfSource { count, .. }
             | Effect::CreateTokenCopyOfLastTarget { count, .. } => Some(
                 game.eval_context_value(count, context)
                     .to_usize()
@@ -2001,6 +2017,9 @@ impl EffectSnapshot {
                     TargetChoice::Object(gid) => game.copiable_values_of(*gid),
                     _ => None,
                 })
+                .is_some(),
+            Effect::CreateTokenCopyOfSource { .. } => game
+                .last_copiable_values_of(context.source_permanent())
                 .is_some(),
             Effect::CreateTokenCopyOfLastTarget { .. } => context
                 .targets
@@ -2650,6 +2669,9 @@ pub fn verify_effect(
         }
         Effect::CreateTokenCopy { player, .. } => {
             verify_token_creation(&check, "CreateTokenCopy", player)?
+        }
+        Effect::CreateTokenCopyOfSource { player, .. } => {
+            verify_token_creation(&check, "CreateTokenCopyOfSource", player)?
         }
         Effect::CreateTokenCopyOfLastTarget { player, .. } => {
             verify_token_creation(&check, "CreateTokenCopyOfLastTarget", player)?
@@ -6016,6 +6038,7 @@ mod tests {
         let mut ctx = ResolutionContext::new(perm, Vec::new());
         let sac = Effect::Sacrifice {
             target: Affected::Filtered(mtg_ir::Filter::SelfRef),
+            by_its_controller: false,
         };
         let snap = EffectSnapshot::take(&game, &sac, 0, &ctx);
         assert!(verify_effect(&game, &sac, 0, &ctx, &snap).is_err());

@@ -1,0 +1,123 @@
+rule 702.152a
+rule 702.152b
+title A blitzed creature has haste, draws a card when it dies and is sacrificed at the next end step
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Brawler" {4} Creature - Goblin 3/2: Blitz {2}
+card "Test Twin Brawler" {5} Creature - Goblin 3/2: Blitz {2}\nBlitz {3}
+card "Test Phantom" {5} Creature - Goblin 3/2: Blitz {2}, pay 1 life\nYou may cast Test Phantom from your graveyard using its blitz ability.
+card "Test Bruiser" {4} Creature - Goblin 3/2
+card "Test Boss" {0} Enchantment: Each creature spell you cast with mana value 3 or greater has blitz. The blitz cost is equal to its mana cost.
+card "Test Hush" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Theft" {0} Instant: Gain control of target creature.
+card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "it attacks at once, and its sacrifice draws a card"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Brawler x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Brawler (Blitz)"
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Brawler against seat 2
+    and all pass
+    then seat 2 life is 17
+    given turn 1 end, seat 1
+    then seat 1 battlefield has Test Brawler x1
+    when all pass
+    then seat 1 battlefield has Test Brawler x0
+    and seat 1 hand has Test Bear x1
+
+test "cast for its mana cost it has none of that"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Brawler x1, Test Zap x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brawler
+    and all pass
+    then seat 1 Test Brawler is summoning sick
+    when seat 1 casts Test Zap targeting seat 1 "Test Brawler"
+    and all pass
+    then seat 1 hand is empty
+
+test "two instances draw one card"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Twin Brawler x1, Test Zap x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Twin Brawler (Blitz)"
+    and all pass
+    and seat 1 casts Test Zap targeting seat 1 "Test Twin Brawler"
+    and all pass
+    then seat 1 hand has Test Bear x1
+
+test "a creature that loses its abilities draws nothing and is still sacrificed"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Brawler x1, Test Hush x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Brawler (Blitz)"
+    and all pass
+    and seat 1 casts Test Hush targeting seat 1 "Test Brawler"
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 battlefield has Test Brawler x0
+    and seat 1 hand is empty
+
+test "a creature another player controls is not sacrificed"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Brawler x1
+    and seat 2 hand: Test Theft x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Brawler (Blitz)"
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Theft targeting seat 1 "Test Brawler"
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 2 battlefield has Test Brawler x1
+
+test "a copy of the creature was not cast for blitz"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Brawler x1, Test Clone x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Brawler (Blitz)"
+    and all pass
+    and seat 1 casts Test Clone
+    and all pass
+    and seat 1 copies seat 1 "Test Brawler"
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 battlefield has Test Brawler x0
+    and seat 1 battlefield has Test Clone x1
+    and seat 1 hand has Test Bear x1
+
+test "a spell can get blitz from another permanent"
+    given seat 1 battlefield: Test Wastes x4, Test Boss x1
+    and seat 1 hand: Test Bruiser x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Bruiser (Blitz)"
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 battlefield has Test Bruiser x0
+    and seat 1 hand has Test Bear x1
+
+test "a card can allow blitz from the graveyard"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 graveyard: Test Phantom x1, Test Brawler x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Brawler
+    when seat 1 casts "Test Phantom (Blitz)"
+    and all pass
+    then seat 1 life is 19
+    and seat 1 battlefield has Test Phantom x1

@@ -599,8 +599,9 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         DecisionRequest::ChooseSacrifice {
             options,
             up_to: true,
+            materials_at_least,
             ..
-        } => raw.extend(any_number_sacrificed(options)),
+        } => raw.extend(any_number_sacrificed(options, *materials_at_least)),
         DecisionRequest::ChooseSacrifice {
             count,
             options,
@@ -1396,8 +1397,9 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
         DecisionRequest::ChooseSacrifice {
             options,
             up_to: true,
+            materials_at_least,
             ..
-        } => Box::new(any_number_sacrificed(options)),
+        } => Box::new(any_number_sacrificed(options, *materials_at_least)),
         DecisionRequest::ChooseSacrifice {
             count,
             options,
@@ -1871,7 +1873,28 @@ fn most_cards(game: &Game, options: &[GroupId], max: Option<u32>) -> Vec<GroupId
         .collect()
 }
 
-fn any_number_sacrificed(options: &[(GroupId, Qty)]) -> impl Iterator<Item = Decision> + use<> {
+pub(crate) fn first_of_the_piles(options: &[(GroupId, Qty)], count: Qty) -> Vec<(GroupId, Qty)> {
+    let mut left = count;
+    let mut taken = Vec::new();
+    for (id, qty) in options {
+        if !left.is_positive() {
+            break;
+        }
+        let take = if *qty < left {
+            qty.clone()
+        } else {
+            left.clone()
+        };
+        left = &left - &take;
+        taken.push((*id, take));
+    }
+    taken
+}
+
+fn any_number_sacrificed(
+    options: &[(GroupId, Qty)],
+    at_least: Option<u32>,
+) -> impl Iterator<Item = Decision> + use<> {
     let nothing = std::iter::once(Vec::new());
     let one = options
         .iter()
@@ -1879,7 +1902,13 @@ fn any_number_sacrificed(options: &[(GroupId, Qty)]) -> impl Iterator<Item = Dec
         .collect::<Vec<_>>();
     let everything = (options.len() > 1 || options.iter().any(|(_, qty)| *qty > Qty::ONE))
         .then(|| options.to_vec());
-    nothing
+    let least = Qty::from(u64::from(at_least.unwrap_or(0)));
+    let just_enough = at_least
+        .is_some()
+        .then(|| first_of_the_piles(options, least));
+    just_enough
+        .into_iter()
+        .chain(nothing)
         .chain(one)
         .chain(everything)
         .map(|choices| Decision::ChooseSacrifice { choices })
@@ -1901,7 +1930,9 @@ fn permanent_choices(
 ) -> impl Iterator<Item = Decision> + use<> {
     let decline = matches!(
         purpose,
-        PermanentPickPurpose::Exploit | PermanentPickPurpose::Encode
+        PermanentPickPurpose::Exploit
+            | PermanentPickPurpose::Encode
+            | PermanentPickPurpose::Enlist { .. }
     )
     .then_some(Decision::CancelCast);
     let options = options.to_vec();

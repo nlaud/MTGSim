@@ -751,6 +751,8 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         }
     } else if let Some(name) = with_text("suspends ") {
         ScenarioCmd::SuspendStep(bare_name(name))
+    } else if let Some(name) = with_text("plots ") {
+        ScenarioCmd::PlotStep(bare_name(name))
     } else if let Some(name) = with_text("foretells ") {
         ScenarioCmd::ForetellStep(bare_name(name))
     } else if let Some(body) = with_text("unlocks the ") {
@@ -1183,6 +1185,12 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             name: bare_name(name),
         }));
     }
+    if let Some(name) = caps[2].trim().strip_prefix("cannot plot ") {
+        return Ok(Some(ScenarioCmd::ExpectCannotPlot {
+            seat,
+            name: bare_name(name),
+        }));
+    }
     if let Some(name) = caps[2].trim().strip_prefix("cannot foretell ") {
         return Ok(Some(ScenarioCmd::ExpectCannotForetell {
             seat,
@@ -1310,6 +1318,10 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             seat,
             ScenarioCmd::ChooseNamedText(bare_name(ct)),
         )))));
+    }
+    if let Some(permanent) = verb.strip_prefix("choosing permanent ") {
+        let inner = parse_when_sentence(&format!("seat {seat} chooses permanent {permanent}"))?;
+        return Ok(inner.map(|inner| ScenarioCmd::ExpectRefused(Box::new(inner))));
     }
     if let Some(color) = verb.strip_prefix("choosing the color ") {
         return Ok(Some(as_seat(

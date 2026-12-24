@@ -1,0 +1,37 @@
+rule 702.163a
+rule 702.163b
+title For Mirrodin! creates a Rebel that carries the Equipment
+
+card "Test Banner" {0} Artifact - Equipment: For Mirrodin!\nEquipped creature gets +1/+1.\nEquip {3}
+card "Test Twin Banner" {0} Artifact - Equipment: For Mirrodin!\nFor Mirrodin!\nEquipped creature gets +1/+1.\nEquip {3}
+card "Test Zap" {0} Instant: Destroy target artifact.
+
+test "the Rebel carries the Equipment"
+    given seat 1 hand: Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and all pass
+    and all pass
+    then seat 1 battlefield has Rebel x1
+    and Test Banner is attached to "Rebel"
+    and Rebel is 3/3
+    and Rebel is red
+
+test "without the Equipment the Rebel is still created"
+    given seat 1 hand: Test Banner x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and all pass
+    and seat 1 casts Test Zap targeting seat 1 "Test Banner"
+    and all pass
+    and all pass
+    then seat 1 battlefield has Rebel x1
+    and Rebel is 2/2
+
+test "each instance triggers separately"
+    given seat 1 hand: Test Twin Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Banner
+    and all pass
+    and all pass
+    then seat 1 battlefield has Rebel x2

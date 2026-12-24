@@ -116,19 +116,21 @@ impl Game {
         (!payable).then_some(CastBlock::NotEnoughMana)
     }
 
-    pub(crate) fn bestow_from_graveyard(&self, card: &Group, face: &CardFace) -> Vec<KeywordCast> {
-        let allowed = self
-            .abilities_in_zone(card, ZoneId::Graveyard(card.state.owner.0))
+    pub(crate) fn may_cast_from_graveyard_for(&self, card: &Group, keyword: KeywordId) -> bool {
+        self.abilities_in_zone(card, ZoneId::Graveyard(card.state.owner.0))
             .iter()
             .any(|ability| {
                 matches!(ability, Ability::Static(permission)
                 if permission.modifications.contains(
-                    &ContinuousModification::CastableFromGraveyardFor(KeywordId::Bestow)
+                    &ContinuousModification::CastableFromGraveyardFor(keyword)
                 ) && permission.condition.as_ref().is_none_or(|condition| {
                     self.eval_condition(condition, card.state.owner.0)
                 }))
-            });
-        if !allowed {
+            })
+    }
+
+    pub(crate) fn bestow_from_graveyard(&self, card: &Group, face: &CardFace) -> Vec<KeywordCast> {
+        if !self.may_cast_from_graveyard_for(card, KeywordId::Bestow) {
             return Vec::new();
         }
         let mut casts = self.keyword_casts(

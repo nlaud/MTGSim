@@ -107,6 +107,7 @@ const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
   attachToCreatedToken: 'Attach this to the token',
   unearthSource: 'Return this card from your graveyard until the next end step',
   returnEarthbent: 'Return that land tapped',
+  returnCrafted: 'Return this card transformed',
 };
 
 export function summarizeEffect(eff: Effect): string {

@@ -409,26 +409,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                                     let keyword =
                                         opt.keyword_cast.as_ref().map(|cast| cast.keyword);
                                     match mode {
-                                        Some(CastMode::Flashback) => keyword.is_some(),
-                                        Some(CastMode::Evoke) => keyword == Some(KeywordId::Evoke),
-                                        Some(CastMode::Overload) => {
-                                            keyword == Some(KeywordId::Overload)
-                                        }
-                                        Some(CastMode::Prowl) => keyword == Some(KeywordId::Prowl),
-                                        Some(CastMode::Bestow) => {
-                                            keyword == Some(KeywordId::Bestow)
-                                        }
-                                        Some(CastMode::Dash) => keyword == Some(KeywordId::Dash),
-                                        Some(CastMode::Surge) => keyword == Some(KeywordId::Surge),
-                                        Some(CastMode::Awaken) => {
-                                            keyword == Some(KeywordId::Awaken)
-                                        }
-                                        Some(CastMode::Emerge) => {
-                                            keyword == Some(KeywordId::Emerge)
-                                        }
-                                        Some(CastMode::Spectacle) => {
-                                            keyword == Some(KeywordId::Spectacle)
-                                        }
+                                        Some(CastMode::For(wanted)) => is_cast_for(wanted, keyword),
                                         _ => opt.name.eq_ignore_ascii_case(&name),
                                     }
                                 })
@@ -527,6 +508,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 }
                 if pays_optional && !asked_optional {
                     return Err(anyhow!("No optional cost of '{name}' can be paid"));
+                }
+                if let Some(CastMode::For(wanted)) = mode
+                    && !is_cast_for(wanted, keyword_of_last_cast(game))
+                {
+                    return Err(anyhow!("'{name}' is not offered"));
                 }
                 Ok(())
             })();
@@ -643,8 +629,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })?;
             }
 
-            if let Some(DecisionRequest::ChooseSacrifice { count, .. }) =
-                game.pending_request.clone()
+            if let Some(DecisionRequest::ChooseSacrifice {
+                count,
+                materials_at_least: None,
+                ..
+            }) = game.pending_request.clone()
             {
                 let sac_name = sacrifice
                     .as_ref()
@@ -2217,6 +2206,24 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             })?;
             let _ = game.advance();
         }
+        ScenarioCmd::PlotStep(name) => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let seat = game.priority_player.unwrap_or(game.active_player);
+            let (group_id, special) = plot_action(game, seat, &name)
+                .ok_or_else(|| anyhow!("Seat {} cannot plot '{name}'", seat + 1))?;
+            game.submit(Decision::Special { group_id, special })
+                .map_err(|e| anyhow::Error::new(e).context(format!("Failed to plot '{name}'")))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectCannotPlot { seat, name } => {
+            find_card_in_hand(game, seat - 1, &name)
+                .ok_or_else(|| anyhow!("'{name}' not found in the hand of seat {seat}"))?;
+            if plot_action(game, seat - 1, &name).is_some() {
+                return Err(anyhow!("Seat {seat} can plot '{name}'"));
+            }
+        }
         ScenarioCmd::ForetellStep(name) => {
             if game.pending_request.is_none() {
                 let _ = game.advance();
@@ -3609,6 +3616,17 @@ fn face_up_action(
     })
 }
 
+fn plot_action(
+    game: &Game,
+    seat: usize,
+    name: &str,
+) -> Option<(GroupId, mtg_core::decision::SpecialActionKind)> {
+    use mtg_core::decision::SpecialActionKind;
+    special_action(game, seat, name, |action| {
+        matches!(action, SpecialActionKind::Plot { .. })
+    })
+}
+
 fn foretell_action(
     game: &Game,
     seat: usize,
@@ -4168,6 +4186,20 @@ fn token_face(token: &mtg_core::TokenDef, current_face: usize) -> &mtg_core::Tok
     match (&token.back, current_face) {
         (Some(back), 1) => back,
         _ => token,
+    }
+}
+
+fn is_cast_for(wanted: KeywordId, found: Option<KeywordId>) -> bool {
+    found == Some(wanted) || wanted == KeywordId::Flashback && found.is_some()
+}
+
+fn keyword_of_last_cast(game: &Game) -> Option<KeywordId> {
+    match &game.pending_cast {
+        Some(pending) => pending.keyword_cast.as_ref().map(|cast| cast.keyword),
+        None => game
+            .stack
+            .iter_top_to_bottom()
+            .find_map(|spell| spell.state.cast_for),
     }
 }
 

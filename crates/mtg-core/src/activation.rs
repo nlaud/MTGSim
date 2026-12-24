@@ -483,6 +483,7 @@ impl Game {
                 | Cost::Megamorph(_)
                 | Cost::Disguise(_)
                 | Cost::Station
+                | Cost::Craft { .. }
                 | Cost::MayExileFromGraveyard { .. }
                 | Cost::Behold { .. }
                 | Cost::ExileSelfFromGraveyard

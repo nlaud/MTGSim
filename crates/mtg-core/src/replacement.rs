@@ -1702,6 +1702,7 @@ impl Game {
                                 self.push_life_lost(p.0, &amount);
                             }
                             if is_combat {
+                                self.give_toxic_poison(source, p.0, &Qty::ONE);
                                 self.record_commander_damage(source, p.0, &amount);
                                 self.note_types_that_damaged_a_player(source);
                             }
@@ -2046,7 +2047,7 @@ impl Game {
             self.enter_queue.push((gid, controller, with_counter));
             return;
         }
-        self.enter_transformed_at_night(gid);
+        self.enter_with_back_face_up(gid);
         let mut ev = PendingEvent::EntersBattlefield {
             object: gid,
             controller,

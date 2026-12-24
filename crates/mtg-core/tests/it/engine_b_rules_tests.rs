@@ -439,6 +439,7 @@ fn rule_701_21_sacrifice_effect_sacrifices_the_source() {
                 costs: vec![],
                 effects: vec![Effect::Sacrifice {
                     target: Affected::Filtered(Filter::SelfRef),
+                    by_its_controller: false,
                 }],
                 is_mana_ability: false,
                 restrictions: vec![],

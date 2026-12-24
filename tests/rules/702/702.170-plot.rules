@@ -1,0 +1,123 @@
+rule 702.170a
+rule 702.170b
+rule 702.170c
+rule 702.170d
+rule 702.170e
+rule 116.2k
+title A plotted card waits in exile and is cast for free on a later turn
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Outlaw" {5} Creature - Rogue 4/4: Plot {2}
+card "Test Trick" {5} Instant: You gain 4 life.\nPlot {2}
+card "Test Scheme" {5} Creature - Rogue 4/4: Plot {2}, pay 3 life
+card "Test Planner" {0} Enchantment: Plotting cards from your hand costs {1} less.
+card "Test Ambush" {0} Sorcery: Exile target creature. It becomes plotted.
+card "Test Tax" {0} Enchantment: Creature spells cost {3} more to cast.
+card "Test Twin" {0} Sorcery: Create a token that's a copy of target creature with power 4 or less.
+card "Test Quick" {0} Instant: You gain 1 life.
+
+test "it is exiled face up and cast for free on a later turn"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Outlaw x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Outlaw
+    then the stack is empty
+    and seat 1 exile has Test Outlaw x1
+    and seat 2 sees exile as Test Outlaw
+    and seat 1 cannot cast Test Outlaw
+    when the game reaches turn 3 main1
+    and seat 1 casts "Test Outlaw (Plot)"
+    and all pass
+    then seat 1 battlefield has Test Outlaw x1
+
+test "it can be plotted only in the main phase of its player with an empty stack"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Outlaw x1, Test Quick x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot plot Test Outlaw
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Quick
+    then seat 1 cannot plot Test Outlaw
+    when all pass
+    and seat 1 plots Test Outlaw
+    then seat 1 exile has Test Outlaw x1
+
+test "it can be plotted only for its cost"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Outlaw x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot plot Test Outlaw
+
+test "a plotted instant is cast only as a sorcery"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Trick x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Trick
+    and the game reaches turn 3 upkeep
+    then seat 1 cannot cast "Test Trick (Plot)"
+    when the game reaches turn 3 main1
+    and seat 1 casts "Test Trick (Plot)"
+    and all pass
+    then seat 1 life is 24
+    and seat 1 graveyard has Test Trick x1
+
+test "a cost increase is still paid"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 2 battlefield: Test Tax x1
+    and seat 1 hand: Test Outlaw x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Outlaw
+    and the game reaches turn 3 main1
+    then seat 1 cannot cast "Test Outlaw (Plot)"
+    given seat 1 battlefield: Test Wastes x1
+    then seat 1 can cast Test Outlaw
+
+test "a plot cost can have other parts"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Scheme x1
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Scheme
+    then seat 1 life is 17
+    and seat 1 exile has Test Scheme x1
+
+test "an effect can make plotting cost less"
+    given seat 1 battlefield: Test Wastes x1, Test Planner x1
+    and seat 1 hand: Test Outlaw x1
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Outlaw
+    then seat 1 exile has Test Outlaw x1
+
+test "an effect can plot a card without the ability, and only its owner casts it"
+    given seat 2 battlefield: Test Bear x2
+    and seat 1 hand: Test Ambush x1
+    and seat 1 library: Test Quick x5
+    and seat 2 library: Test Quick x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ambush targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 exile has Test Bear x1
+    and seat 2 battlefield has Test Bear x1
+    when the game reaches turn 2 main1
+    and seat 2 casts "Test Bear (Plot)"
+    and all pass
+    then seat 2 battlefield has Test Bear x2
+
+test "a token that an effect exiles is not plotted"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Ambush x1, Test Twin x1
+    and seat 1 library: Test Quick x5
+    and seat 2 library: Test Quick x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Ambush targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x0
+    and seat 1 exile is empty

@@ -444,6 +444,17 @@ pub struct CardNameMatch {
     pub interchangeable_key: Option<String>,
 }
 
+impl CardDef {
+    pub(crate) fn mana_cost_valued<'a>(&'a self, face: &'a CardFace) -> Option<&'a ManaCost> {
+        face.mana_cost.as_ref().or_else(|| {
+            self.face
+                .mana_cost
+                .as_ref()
+                .filter(|_| self.layout == CardLayout::Transform && !face.name.is_empty())
+        })
+    }
+}
+
 pub fn oracle_filter_supported(filter: &mtg_ir::Filter) -> bool {
     use mtg_ir::Filter;
     use mtg_ir::obj_ref::{ObjProperty, Value};
@@ -488,7 +499,7 @@ pub fn face_matches_oracle_filter(
     let colors = colors_override
         .map(|c| c.to_vec())
         .unwrap_or_else(|| face.colors());
-    let mana_cost = mana_cost_override.or(face.mana_cost.as_ref());
+    let mana_cost = mana_cost_override.or_else(|| def.mana_cost_valued(face));
     match filter {
         Filter::HasType(t) => face.card_types.contains(t),
         Filter::HasSupertype(s) => face.supertypes.contains(s),

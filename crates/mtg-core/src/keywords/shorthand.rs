@@ -114,7 +114,9 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
         KeywordId::Provoke => super::provoke::trigger(),
         KeywordId::Haunt => super::haunt::trigger(),
         KeywordId::Storm => super::storm::trigger(),
-        KeywordId::Replicate | KeywordId::Conspire => super::replicate::trigger(),
+        KeywordId::Replicate | KeywordId::Conspire | KeywordId::Casualty => {
+            super::replicate::trigger()
+        }
         KeywordId::Cascade => super::cascade::trigger(),
         KeywordId::Evoke => super::evoke::trigger(),
         KeywordId::Gravestorm => super::gravestorm::trigger(),
@@ -151,6 +153,11 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
         KeywordId::Mentor => super::mentor::trigger(),
         KeywordId::Demonstrate => super::demonstrate::trigger(),
         KeywordId::LivingWeapon => super::living_weapon::trigger(),
+        KeywordId::ForMirrodin => super::for_mirrodin::trigger(),
+        KeywordId::Decayed => super::decayed::trigger(),
+        KeywordId::Training => super::training::trigger(),
+        KeywordId::Ravenous => super::ravenous::trigger(),
+        KeywordId::Squad => super::squad::trigger(),
         KeywordId::Champion => return super::champion::triggers(keyword),
         KeywordId::Partner => return super::partner::triggers(keyword),
         KeywordId::Suspend => return super::suspend::triggers(),
@@ -164,9 +171,13 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
 pub(crate) fn continuous_ability(ability: &Ability) -> Option<Cow<'_, StaticAbility>> {
     match ability {
         Ability::Static(ability) => Some(Cow::Borrowed(ability)),
-        Ability::KeywordWith(keyword) if keyword.kind == KeywordId::Dash => {
-            Some(Cow::Owned(super::dash::haste()))
+        Ability::KeywordWith(keyword) => match keyword.kind {
+            KeywordId::Dash => Some(super::dash::haste()),
+            KeywordId::Decayed => Some(super::decayed::cant_block()),
+            KeywordId::LivingMetal => Some(super::living_metal::creature_in_your_turn()),
+            _ => None,
         }
+        .map(Cow::Owned),
         _ => None,
     }
 }
@@ -192,6 +203,7 @@ pub(crate) fn static_ability(ability: &Ability) -> Option<Cow<'_, StaticAbility>
             )),
             KeywordId::Modular => Some(super::modular::enters_with(number(keyword))),
             KeywordId::Sunburst => Some(super::sunburst::enters_with()),
+            KeywordId::Ravenous => Some(super::ravenous::enters_with()),
             KeywordId::Bloodthirst => Some(super::bloodthirst::enters_with(number(keyword))),
             _ => None,
         }

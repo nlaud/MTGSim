@@ -45,8 +45,9 @@ impl Game {
                     self.compute_characteristics(g)
                         .card_types
                         .contains(&CardType::Creature)
+                        && !self.can_be_reconfigured(g)
                 });
-                if is_creature {
+                if is_creature || target_gid == source_gid {
                     return;
                 }
                 let wanted = if fortification {

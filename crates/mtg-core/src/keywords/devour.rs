@@ -77,6 +77,7 @@ impl Game {
             filter: filter.clone(),
             count: most,
             up_to: true,
+            materials_at_least: None,
             options: options.clone(),
             cancellable: false,
             source_name: asker.source_name,

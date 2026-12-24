@@ -242,7 +242,7 @@ impl Game {
                 || state
                     .optional_costs_paid
                     .iter()
-                    .any(|paid| paid.keyword == keyword)
+                    .any(|paid| paid.keyword == keyword && paid.times > 0)
         })
     }
 

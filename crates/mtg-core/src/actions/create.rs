@@ -303,6 +303,11 @@ impl Game {
                 player,
                 ..
             }
+            | Effect::CreateTokenCopyOfSource {
+                count,
+                exceptions,
+                player,
+            }
             | Effect::CreateTokenCopyOfLastTarget {
                 count,
                 exceptions,
@@ -318,12 +323,22 @@ impl Game {
         } else {
             context.current_targets.first().copied()
         };
-        let target_gid = chosen.and_then(|t| match t {
-            TargetChoice::Object(gid) => Some(gid),
-            _ => None,
-        });
+        let of_source = matches!(eff, Effect::CreateTokenCopyOfSource { .. });
+        let target_gid = if of_source {
+            Some(context.source_permanent())
+        } else {
+            chosen.and_then(|t| match t {
+                TargetChoice::Object(gid) => Some(gid),
+                _ => None,
+            })
+        };
         if let Some(tgid) = target_gid {
-            if let Some(copiable) = self.copiable_values_of(tgid) {
+            let copied = if of_source {
+                self.last_copiable_values_of(tgid)
+            } else {
+                self.copiable_values_of(tgid)
+            };
+            if let Some(copiable) = copied {
                 let mut final_copiable = copiable;
                 self.apply_copy_exceptions(&mut final_copiable, exceptions, context);
                 let mut from = self.copied_permanent(tgid);

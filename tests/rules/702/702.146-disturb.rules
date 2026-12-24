@@ -1,0 +1,81 @@
+rule 702.146a
+rule 702.146b
+rule 712.8d
+title A card with disturb is cast from the graveyard with its back face up
+
+card "Test Mourner" {1}{W} Creature - Human 2/2: Disturb {2}
+card "Test Shade" Creature - Spirit 1/3: Flying\nIf Test Shade would be put into a graveyard from anywhere, exile it instead.
+multiface transform "Test Mourner // Test Shade" = "Test Mourner" + "Test Shade"
+card "Test Widow" {1}{W} Creature - Human 2/2: Disturb {2}
+card "Test Veil" Enchantment - Aura: Enchant creature\nEnchanted creature gets +2/+2.
+multiface transform "Test Widow // Test Veil" = "Test Widow" + "Test Veil"
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Spirit Lamp" {0} Enchantment: Spirit spells you cast cost {1} less to cast.
+card "Test Denial" {0} Instant: Counter target spell with mana value 2.
+card "Test Zap" {0} Instant: Destroy target creature.
+
+test "it enters with its back face up"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 graveyard: Test Mourner // Test Shade x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Mourner // Test Shade (Disturb)"
+    then the stack has Test Shade
+    when all pass
+    then seat 1 battlefield has Test Shade x1
+    and Test Shade is 1/3
+    and the stack is empty
+
+test "it cannot be cast from the hand for its disturb cost"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Mourner // Test Shade x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Mourner // Test Shade (Disturb)"
+
+test "it follows the timing of a creature spell"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 graveyard: Test Mourner // Test Shade x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot cast "Test Mourner // Test Shade (Disturb)"
+
+test "only the owner casts it"
+    given seat 2 battlefield: Test Wastes x2
+    and seat 1 graveyard: Test Mourner // Test Shade x1
+    given turn 2 main1, seat 2
+    then seat 1 cannot cast "Test Mourner // Test Shade (Disturb)"
+
+test "the spell has the characteristics of the back face and the mana value of the front face"
+    given seat 1 battlefield: Test Wastes x1, Test Spirit Lamp x1
+    and seat 1 graveyard: Test Mourner // Test Shade x1
+    and seat 2 hand: Test Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Mourner // Test Shade (Disturb)"
+    and seat 1 passes priority
+    and seat 2 casts Test Denial targeting seat 1 "Test Shade"
+    and all pass
+    then seat 1 battlefield has Test Shade x0
+    and seat 1 exile has Test Mourner // Test Shade x1
+
+test "a back face that is an Aura has a target as it is cast"
+    given seat 1 battlefield: Test Wastes x2, Test Bear x1
+    and seat 1 graveyard: Test Widow // Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Widow // Test Veil (Disturb)" targeting seat 1 "Test Bear"
+    and all pass
+    then Test Veil is attached to Test Bear
+    and Test Bear is 4/4
+
+test "an Aura without a creature to enchant cannot be cast"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 graveyard: Test Widow // Test Veil x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Widow // Test Veil (Disturb)"
+
+test "it enters on its front face when it is cast from the hand"
+    given seat 1 hand: Test Mourner // Test Shade x1
+    given turn 1 main1, seat 1
+    and seat 1 mana W: 2
+    when seat 1 casts "Test Mourner // Test Shade"
+    and all pass
+    then seat 1 battlefield has Test Mourner x1
+    and Test Mourner is 2/2

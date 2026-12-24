@@ -14,6 +14,7 @@ use mtg_ir::filter::Filter;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{ObjProperty, ObjRef, Value};
+use mtg_ir::replacement::ReplacementKind;
 use mtg_ir::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
 
@@ -191,23 +192,52 @@ impl Game {
             .chain(self.jump_start_cast(seat, card, face))
             .chain(self.aftermath_cast(face))
             .chain(self.escape_casts(seat, card, face))
+            .chain(self.blitz_from_graveyard(card))
+            .chain(self.disturb_casts(seat, card))
             .collect()
     }
 
     pub(crate) fn exile_spell_cast_from_graveyard(&self, event: &mut PendingEvent) {
-        if let PendingEvent::ZoneChange {
-            object,
-            from: ZoneId::Stack,
-            to,
-            ..
+        let PendingEvent::ZoneChange {
+            object, from, to, ..
         } = event
+        else {
+            return;
+        };
+        let leaves_the_stack = *from == ZoneId::Stack
             && self
                 .stack
                 .find(*object)
-                .is_some_and(|spell| exiled_as_it_leaves_the_stack(&spell.state))
+                .is_some_and(|spell| exiled_as_it_leaves_the_stack(&spell.state));
+        if leaves_the_stack
+            || matches!(to, ZoneId::Graveyard(_))
+                && *from != ZoneId::Battlefield
+                && self
+                    .snapshot_object(*object, *from)
+                    .is_some_and(|moved| self.is_exiled_instead_of_buried(&moved.state))
         {
             *to = ZoneId::Exile;
         }
+    }
+
+    pub(crate) fn is_exiled_instead_of_buried(&self, state: &ObjectState) -> bool {
+        self.get_card_def(&state.kind).is_some_and(|def| {
+            def.seen_face(state).abilities.iter().any(|ability| {
+                matches!(ability, Ability::Static(ability)
+                if ability.replacement.as_ref().is_some_and(|replacement| {
+                    replacement.is_self
+                        && matches!(
+                            replacement.kind,
+                            ReplacementKind::ZoneChange {
+                                from: None,
+                                to: ZoneKind::Graveyard,
+                                replacement_to: ZoneKind::Exile,
+                                ..
+                            }
+                        )
+                }))
+            })
+        })
     }
 
     pub(crate) fn grant_to_cards(

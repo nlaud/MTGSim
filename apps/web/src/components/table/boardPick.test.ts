@@ -17,6 +17,7 @@ const sacrifice: DecisionRequest = {
   filter: { hasType: 'creature' },
   count: '2',
   upTo: false,
+  materialsAtLeast: null,
   options: [
     [1, '5'],
     [2, '1'],
@@ -160,6 +161,38 @@ describe('the creatures that a creature with devour takes', () => {
     expect(defaultPileQty(pick, new Map(), 1)).toBe(1n);
     expect(pickStatus(pick, new Map([[1, '3']]), 'Test Maw')).toBe(
       'Test Maw: click each creature to devour (3 chosen)',
+    );
+  });
+});
+
+describe('the materials of craft', () => {
+  const pickFor = (materialsAtLeast: number) => {
+    const pick = boardPickOf({
+      ...sacrifice,
+      materialsAtLeast,
+      count: '3',
+      sourceName: 'Test Kiln',
+    });
+    if (pick === null) throw new Error('the pick is on the board');
+    return pick;
+  };
+
+  it('needs what the graveyard cannot give, and no more than the cost', () => {
+    const pick = pickFor(2);
+    expect(pick.kind).toBe('materials');
+    expect(pickReady(pick, new Map([[1, '1']]))).toBe(false);
+    expect(pickReady(pick, new Map([[1, '2']]))).toBe(true);
+    expect(pickReady(pick, new Map([[1, '4']]))).toBe(false);
+    expect(pickStatus(pick, new Map([[1, '2']]), 'Test Kiln')).toBe(
+      'Test Kiln: click each creature to exile (2 chosen)',
+    );
+  });
+
+  it('says that cards in the graveyard can pay for all of it', () => {
+    const pick = pickFor(0);
+    expect(pickReady(pick, new Map())).toBe(false);
+    expect(pickStatus(pick, new Map(), 'Test Kiln')).toBe(
+      'Test Kiln: click each creature to exile, or use cards in your graveyard (0 chosen)',
     );
   });
 });

@@ -4,13 +4,17 @@ mod activated_keywords;
 pub mod ast;
 pub mod audit;
 mod awaken;
+mod backup;
 mod cipher;
+mod cleave;
 pub mod error;
 pub mod grammar;
 pub mod lower;
 pub mod mana;
 pub mod normalize;
 mod overload;
+mod prize;
+mod reconfigure;
 pub mod registry;
 pub mod tokenize;
 pub mod type_line;
@@ -951,6 +955,26 @@ pub fn parse_single_face(
     loyalty: Option<&str>,
     defense: Option<&str>,
 ) -> Result<CardFace, ParseError> {
+    if let Some(text) = oracle_text.filter(|text| cleave::has_bracketed_text(text)) {
+        let parse = |text: &str| {
+            parse_single_face(
+                name,
+                mana_cost,
+                type_line,
+                Some(text),
+                power,
+                toughness,
+                loyalty,
+                defense,
+            )
+        };
+        let mut face = parse(&cleave::printed_text(text))?;
+        let cleaved = parse(&cleave::cleaved_text(text))?;
+        if !cleave::join_cleaved(&mut face, cleaved.abilities, text) {
+            return Err(ParseError::Unparsed("Cleave".to_string()));
+        }
+        return Ok(face);
+    }
     let parsed_cost = match mana_cost {
         Some(s) => parse_mana_cost(s)?,
         None => None,
@@ -1019,6 +1043,9 @@ pub fn parse_single_face(
             ..CardFace::default()
         });
     }
+
+    let prize = oracle_text.and_then(prize::split_off_the_prize);
+    let oracle_text = prize.as_ref().map(|p| p.rest.as_str()).or(oracle_text);
 
     let mut keywords: Vec<KeywordId> = Vec::new();
     let mut abilities: Vec<Ability> = Vec::new();
@@ -1142,6 +1169,10 @@ pub fn parse_single_face(
                 gated_lines.push((line_starts.len() - 1, LineGate::Solved));
             }
 
+            if let Some(counts) = backup::parse_backup_line(line) {
+                abilities.extend(counts.into_iter().map(backup::backup_ability));
+                continue;
+            }
             if line.trim_end_matches('.').eq_ignore_ascii_case("station") {
                 station_min = None;
                 abilities.push(Ability::Activated {
@@ -1439,7 +1470,15 @@ pub fn parse_single_face(
                         {
                             keywords.push(kw);
                         }
+                        let unattach = reconfigure::unattach_ability(&ab);
                         abilities.push(ab);
+                        if let Some(unattach) = unattach {
+                            let [attach_words, unattach_words] = reconfigure::words(line);
+                            line_starts.pop();
+                            line_starts.push((abilities.len() - 1, attach_words));
+                            line_starts.push((abilities.len(), unattach_words));
+                            abilities.push(unattach);
+                        }
                     }
                 }
             }
@@ -1508,6 +1547,10 @@ pub fn parse_single_face(
     lower::name_that_player(&mut abilities)?;
 
     awaken::add_awaken_effect(&mut abilities);
+    backup::give_the_abilities_below(&mut abilities);
+    if let Some(prize) = &prize {
+        prize::put_the_prize_in_place(&mut abilities, &parse_room_effects(&prize.prize)?);
+    }
     cipher::add_encoding(&mut abilities);
 
     if overload::has_overload(&abilities)
@@ -1523,7 +1566,7 @@ pub fn parse_single_face(
             loyalty,
             defense,
         )?;
-        if !overload::join_overloaded(&mut abilities, overloaded.abilities) {
+        if !overload::join_for_cast(&mut abilities, overloaded.abilities, KeywordId::Overload) {
             return Err(ParseError::Unparsed("Overload".to_string()));
         }
     }

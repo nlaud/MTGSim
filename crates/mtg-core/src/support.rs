@@ -314,6 +314,11 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::Attacks")?;
             check_filter(filter)?;
         }
+        EventPattern::AttacksWith { filter, others, .. } => {
+            check_variant("EventPattern::AttacksWith")?;
+            check_filter(filter)?;
+            check_filter(others)?;
+        }
         EventPattern::AttacksTarget { attacker, target } => {
             check_variant("EventPattern::AttacksTarget")?;
             check_filter(attacker)?;
@@ -749,6 +754,10 @@ fn check_cost(cost: &Cost) -> Result<(), Unsupported> {
             check_variant("Cost::Champion")?;
             check_filter(filter)
         }
+        Cost::Craft { materials, .. } => {
+            check_variant("Cost::Craft")?;
+            check_filter(materials)
+        }
         Cost::TapUntapped { filter, count } => {
             check_variant("Cost::TapUntapped")?;
             check_filter(filter)?;
@@ -859,6 +868,9 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         }
         Effect::CreateTokenCopyOfLastTarget { .. } => {
             check_variant("Effect::CreateTokenCopyOfLastTarget")?;
+        }
+        Effect::CreateTokenCopyOfSource { .. } => {
+            check_variant("Effect::CreateTokenCopyOfSource")?;
         }
         Effect::CreateNamedToken { .. } => {
             check_variant("Effect::CreateNamedToken")?;
@@ -1054,7 +1066,7 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
                 check_effect(effect)?;
             }
         }
-        Effect::Sacrifice { target } => {
+        Effect::Sacrifice { target, .. } => {
             check_variant("Effect::Sacrifice")?;
             check_affected(target)?;
         }
@@ -1243,6 +1255,7 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_target_spec(target)?;
         }
         Effect::UnearthSource => check_variant("Effect::UnearthSource")?,
+        Effect::ReturnCrafted => check_variant("Effect::ReturnCrafted")?,
         Effect::TokenOfSource(_) => check_variant("Effect::TokenOfSource")?,
         Effect::SacrificeEncored(_) => check_variant("Effect::SacrificeEncored")?,
         Effect::AttachToCreatedToken => {
@@ -1636,6 +1649,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::GainSuspend")?;
             check_affected(target)?;
         }
+        Effect::BecomePlotted { target } => {
+            check_variant("Effect::BecomePlotted")?;
+            check_affected(target)?;
+        }
         Effect::BecomeForetold { target, .. } => {
             check_variant("Effect::BecomeForetold")?;
             check_affected(target)?;
@@ -1676,6 +1693,18 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             })?;
             check_target_spec(target)?;
             check_value(count)?;
+        }
+        Effect::Backup {
+            target,
+            count,
+            abilities,
+        } => {
+            check_variant("Effect::Backup")?;
+            check_target_spec(target)?;
+            check_value(count)?;
+            for ability in abilities {
+                check_ability(ability)?;
+            }
         }
         Effect::EmpowerJace { player, count } => {
             check_variant("Effect::EmpowerJace")?;
@@ -1940,6 +1969,7 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
         Condition::WonVote { .. } => check_variant("Condition::WonVote")?,
         Condition::Monstrous => check_variant("Condition::Monstrous")?,
         Condition::Paired => check_variant("Condition::Paired")?,
+        Condition::Attached => check_variant("Condition::Attached")?,
         Condition::CanPair(_) => check_variant("Condition::CanPair")?,
         Condition::EchoDue => check_variant("Condition::EchoDue")?,
         Condition::WonClash => {
@@ -2998,6 +3028,7 @@ mod tests {
                     Cost::Disguise(_) => "Cost::Disguise",
                     Cost::Station => "Cost::Station",
                     Cost::Champion { .. } => "Cost::Champion",
+                    Cost::Craft { .. } => "Cost::Craft",
                     Cost::Mutate(_) => "Cost::Mutate",
                     Cost::Untap => "Cost::Untap",
                     Cost::ExertSelf => "Cost::ExertSelf",
@@ -3103,6 +3134,14 @@ mod tests {
                 EventPattern::AttacksTarget {
                     attacker: dummy_filter.clone(),
                     target: AttackTargetFilter::Any,
+                },
+                true,
+            ),
+            (
+                EventPattern::AttacksWith {
+                    filter: dummy_filter.clone(),
+                    others: dummy_filter.clone(),
+                    count: 1,
                 },
                 true,
             ),
@@ -3456,6 +3495,7 @@ mod tests {
                     EventPattern::AbilityActivated { .. } => "EventPattern::AbilityActivated",
                     EventPattern::KeywordActivated { .. } => "EventPattern::KeywordActivated",
                     EventPattern::Attacks { .. } => "EventPattern::Attacks",
+                    EventPattern::AttacksWith { .. } => "EventPattern::AttacksWith",
                     EventPattern::AttacksTarget { .. } => "EventPattern::AttacksTarget",
                     EventPattern::Blocks { .. } => "EventPattern::Blocks",
                     EventPattern::BecomesBlocked { .. } => "EventPattern::BecomesBlocked",

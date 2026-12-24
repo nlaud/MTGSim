@@ -57,6 +57,7 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::SpellCast { .. }
         | EventPattern::TappedForMana { .. }
         | EventPattern::Attacks { .. }
+        | EventPattern::AttacksWith { .. }
         | EventPattern::AttacksTarget { .. }
         | EventPattern::DealsDamage { .. }
         | EventPattern::Discards { .. }
@@ -148,6 +149,7 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::AbilityActivated { .. }
         | EventPattern::KeywordActivated { .. }
         | EventPattern::Attacks { .. }
+        | EventPattern::AttacksWith { .. }
         | EventPattern::AttacksTarget { .. }
         | EventPattern::Blocks { .. }
         | EventPattern::BecomesBlocked { .. }
@@ -376,6 +378,7 @@ pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static st
         | Condition::Solved
         | Condition::Monstrous
         | Condition::Paired
+        | Condition::Attached
         | Condition::CanPair(_)
         | Condition::EchoDue
         | Condition::All(_)
@@ -420,6 +423,7 @@ pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
         | Cost::Blight(_)
         | Cost::Optional { .. }
         | Cost::Champion { .. }
+        | Cost::Craft { .. }
         | Cost::ReturnToHand { .. }
         | Cost::HandCard { .. }
         | Cost::TapUntapped { .. }

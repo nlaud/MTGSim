@@ -63,6 +63,9 @@ impl Game {
         };
         if to.is_some() {
             self.await_new_timestamp(attachment);
+            self.stop_being_a_creature_while_attached(attachment);
+        } else {
+            self.be_a_creature_again(attachment);
         }
         let left = from.map(|from| GameEventKind::Unattached { attachment, from });
         let joined = to.map(|_| GameEventKind::Attached {

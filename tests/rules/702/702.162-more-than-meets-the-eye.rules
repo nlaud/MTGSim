@@ -1,0 +1,32 @@
+rule 702.162a
+title A card with More Than Meets the Eye can be cast converted from any zone
+
+card "Test Robot" {4} Legendary Artifact Creature - Robot 3/3: More Than Meets the Eye {2}\nWhenever this creature attacks, convert it.
+card "Test Truck" Legendary Artifact - Vehicle 5/5: Living metal\nAt the beginning of your end step, convert Test Truck.
+multiface transform "Test Robot // Test Truck" = "Test Robot" + "Test Truck"
+card "Test Wastes" Land: {T}: Add {C}.
+
+test "it is cast from the hand with its back face up"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Robot // Test Truck x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Robot // Test Truck (More Than Meets the Eye)"
+    then the stack has Test Truck
+    when all pass
+    then seat 1 battlefield has Test Truck x1
+    and Test Truck is 5/5
+
+test "the front face costs its mana cost"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Robot // Test Truck x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Robot // Test Truck"
+    and all pass
+    then seat 1 battlefield has Test Robot x1
+
+test "it converts on the battlefield"
+    given seat 1 battlefield: Test Robot // Test Truck x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Robot against seat 2
+    and all pass
+    then seat 1 battlefield has Test Truck x1

@@ -31,6 +31,12 @@ impl Dealt {
         }
     }
 
+    fn times(&self) -> Qty {
+        self.hits
+            .iter()
+            .fold(Qty::ZERO, |sum, hits| &sum + &hits.count)
+    }
+
     fn total(&self) -> Qty {
         self.hits
             .iter()
@@ -93,7 +99,7 @@ impl Game {
 
         let mut taken = self.mark_combat_damage(&damage, &events);
         let mut lost_life: Vec<(usize, Qty)> = Vec::new();
-        for (event, _) in &events {
+        for (event, dealt) in &events {
             self.log_combat_damage(event);
             match event.target {
                 CombatDamageTarget::Player(seat) => {
@@ -107,6 +113,7 @@ impl Game {
                             None => lost_life.push((seat, event.amount.clone())),
                         }
                     }
+                    self.give_toxic_poison(event.source, seat, &dealt.times());
                     self.note_damage_taken(seat, &event.amount);
                     self.record_commander_damage(event.source, seat, &event.amount);
                     self.note_types_that_damaged_a_player(event.source);

@@ -6,6 +6,10 @@ use crate::tokenize::Token;
 
 pub(crate) fn parse_becomes_foretold(stream: &mut TokenStream) -> Option<VerbAst> {
     let start = stream.checkpoint();
+    if match_words(stream, &["it", "becomes", "plotted"]) {
+        return Some(VerbAst::BecomePlotted);
+    }
+    stream.restore(start);
     if !match_words(stream, &["it", "becomes", "foretold"]) {
         stream.restore(start);
         return None;
