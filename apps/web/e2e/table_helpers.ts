@@ -51,6 +51,8 @@ export const CARD = {
   prizebooth: 976,
   automaton: 977,
   impostor: 978,
+  keystone: 979,
+  firebolt: 980,
   dawn: 37,
   sage: 27,
   raider: 32,

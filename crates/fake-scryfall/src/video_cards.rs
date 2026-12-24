@@ -239,5 +239,21 @@ You gain 6 life.",
             "Disguise {1}{G}\nWhen ~ is turned face up, you gain 3 life.",
             serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 6.0, "power": "5", "toughness": "5" }),
         ),
+        card(
+            979,
+            "Synthetic Keystone",
+            "{0}",
+            "Artifact",
+            "{G}: Harness this artifact.\n\u{221e} \u{2014} Creatures you control get +1/+1.",
+            serde_json::json!({ "color_identity": ["G"] }),
+        ),
+        card(
+            980,
+            "Synthetic Firebolt",
+            "{R}{R}",
+            "Instant",
+            "Synthetic Firebolt deals 3 damage to any target. You gain 1 life.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"], "cmc": 2.0 }),
+        ),
     ]
 }
