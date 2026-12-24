@@ -1,0 +1,63 @@
+rule 702.147a
+title A creature with decayed cannot block and is sacrificed after it attacks
+
+card "Test Rotter" {0} Creature - Zombie 2/2: Decayed
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Grave Call" {0} Sorcery: Create two 2/2 black Zombie creature tokens with decayed.
+card "Test Rot" {0} Instant: Target creature gains decayed until end of turn.
+card "Test Mould" {0} Instant: Put a decayed counter on target creature.
+card "Test Rot Lord" {0} Creature - Zombie 1/1: Creatures you control with decayed get +1/+0.
+
+test "it cannot block"
+    given seat 2 battlefield: Test Rotter x1, Test Bear x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 3 declareblockers, seat 2
+    then seat 2 is refused blocking Test Bear with Test Rotter
+    when seat 2 blocks Test Bear with Test Bear
+
+test "it is sacrificed at the end of the combat in which it attacks"
+    given seat 1 battlefield: Test Rotter x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Rotter against seat 2
+    and the game reaches turn 3 main2
+    then seat 1 battlefield has Test Rotter x1
+    and seat 1 graveyard has Test Rotter x1
+    and seat 2 life is 18
+
+test "a removed ability after the attack changes nothing"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Rot x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Rot targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 3 main2
+    then seat 1 battlefield has Test Bear x0
+
+test "tokens are created with decayed"
+    given seat 1 hand: Test Grave Call x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Grave Call
+    and all pass
+    and the game reaches turn 5 declareattackers
+    and seat 1 attacks with Zombie x2 against seat 2
+    and the game reaches turn 5 main2
+    then seat 1 battlefield has Zombie x0
+    and seat 2 life is 16
+
+test "a decayed counter gives both parts"
+    given seat 1 battlefield: Test Bear x1, Test Rot Lord x1
+    and seat 1 hand: Test Mould x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Mould targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 3/2
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Bear against seat 2
+    and the game reaches turn 3 main2
+    then seat 1 battlefield has Test Bear x0

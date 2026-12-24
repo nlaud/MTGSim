@@ -4,8 +4,47 @@ use crate::grammar::trigger::match_words;
 use crate::tokenize::Token;
 use mtg_ir::KeywordId;
 
+fn parse_craft(stream: &mut TokenStream) -> Option<AbilityAst> {
+    if !match_words(stream, &["craft", "with"]) {
+        return None;
+    }
+    let count = match stream.peek_token() {
+        Some(Token::Number(n)) => u32::try_from(*n).ok(),
+        _ => (stream.peek_word() == Some("one")).then_some(1),
+    };
+    if count.is_some() {
+        stream.next();
+    }
+    let min = count.unwrap_or(1);
+    let max = (!match_words(stream, &["or", "more"])).then_some(min);
+    let materials = match stream.peek_token() {
+        Some(Token::Mana(_)) => None,
+        _ => Some(crate::grammar::object_phrase::parse_noun_phrase(stream).ok()?),
+    };
+    let Some(Token::Mana(mana)) = stream.peek_token().cloned() else {
+        return None;
+    };
+    stream.next();
+    Some(AbilityAst::ActivatedKeyword {
+        kind: KeywordId::Craft,
+        value: None,
+        cost: vec![
+            CostAst::Mana(mana),
+            CostAst::Craft {
+                materials,
+                min,
+                max,
+            },
+        ],
+    })
+}
+
 pub(crate) fn parse_activated_keyword(stream: &mut TokenStream) -> Option<AbilityAst> {
     let start = stream.checkpoint();
+    if let Some(craft) = parse_craft(stream) {
+        return Some(craft);
+    }
+    stream.restore(start);
     let kind = [
         (
             &["commander", "ninjutsu"] as &[&str],
@@ -17,6 +56,7 @@ pub(crate) fn parse_activated_keyword(stream: &mut TokenStream) -> Option<Abilit
         (&["outlast"], KeywordId::Outlast),
         (&["aura", "swap"], KeywordId::AuraSwap),
         (&["reinforce"], KeywordId::Reinforce),
+        (&["reconfigure"], KeywordId::Reconfigure),
         (&["unearth"], KeywordId::Unearth),
         (&["embalm"], KeywordId::Embalm),
         (&["eternalize"], KeywordId::Eternalize),

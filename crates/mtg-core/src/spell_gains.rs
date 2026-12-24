@@ -84,8 +84,20 @@ impl Game {
         face: &CardFace,
         keyword: KeywordId,
     ) -> Vec<KeywordAbility> {
+        let mut abilities = self.all_keyword_abilities_of_spell(seat, card_id, face);
+        abilities.retain(|ability| ability.kind == keyword);
+        abilities
+    }
+
+    pub(crate) fn all_keyword_abilities_of_spell(
+        &self,
+        seat: usize,
+        card_id: &str,
+        face: &CardFace,
+    ) -> Vec<KeywordAbility> {
         face.abilities
             .iter()
+            .filter(|ability| matches!(ability, Ability::KeywordWith(_)))
             .cloned()
             .chain(
                 self.abilities_gained_by_spell(seat, card_id, face)
@@ -93,7 +105,7 @@ impl Game {
                     .map(|(_, ability)| ability),
             )
             .filter_map(|ability| match ability {
-                Ability::KeywordWith(ability) if ability.kind == keyword => Some(ability),
+                Ability::KeywordWith(ability) => Some(ability),
                 _ => None,
             })
             .collect()

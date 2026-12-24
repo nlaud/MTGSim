@@ -28,9 +28,15 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         }),
         Variant::of(&Effect::Attach { target: any }),
         Variant::of(&Effect::Unattach),
+        Variant::of(&Effect::ReturnCrafted),
         Variant::of(&Effect::KeywordCounters {
             keyword: mtg_ir::KeywordId::Evolve,
             count: Value::X,
+        }),
+        Variant::of(&Effect::Backup {
+            target: TargetSpec::single(TargetFilter::AnyTarget),
+            count: Value::X,
+            abilities: Vec::new(),
         }),
         Variant::of(&Effect::Exploit),
         Variant::of(&Effect::Encode),
@@ -71,6 +77,11 @@ static MAKES_TOKENS: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         }),
         Variant::of(&Effect::CreateTokenCopy {
             target: any,
+            count: Value::X,
+            exceptions: Vec::new(),
+            player: PlayerRef::You,
+        }),
+        Variant::of(&Effect::CreateTokenCopyOfSource {
             count: Value::X,
             exceptions: Vec::new(),
             player: PlayerRef::You,

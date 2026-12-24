@@ -19,6 +19,7 @@ pub(super) fn trigger() -> TriggeredAbility {
                 condition: Condition::Not(Box::new(has_counter.clone())),
                 effects: vec![Effect::Sacrifice {
                     target: Affected::Ref(ObjRef::Source),
+                    by_its_controller: false,
                 }],
             },
             Effect::Conditional {

@@ -13,7 +13,14 @@ pub(super) fn trigger() -> TriggeredAbility {
 }
 
 pub(crate) const fn copies_when_paid(keyword: KeywordId) -> bool {
-    matches!(keyword, KeywordId::Replicate | KeywordId::Conspire)
+    matches!(
+        keyword,
+        KeywordId::Replicate | KeywordId::Conspire | KeywordId::Casualty
+    )
+}
+
+pub(crate) const fn is_paid_for_each_instance(keyword: KeywordId) -> bool {
+    copies_when_paid(keyword) || matches!(keyword, KeywordId::Squad)
 }
 
 pub(crate) fn times_paid(spell: &ObjectState, keyword: KeywordId, instance: usize) -> u32 {

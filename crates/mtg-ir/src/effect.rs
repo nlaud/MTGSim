@@ -212,6 +212,8 @@ pub enum Effect {
     /// source, such as "sacrifice this token".
     Sacrifice {
         target: Affected,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_its_controller: bool,
     },
     Tap {
         target: Affected,
@@ -682,6 +684,7 @@ pub enum Effect {
     },
     AttachToCreatedToken,
     UnearthSource,
+    ReturnCrafted,
     TokenOfSource(TokenOfSource),
     SacrificeEncored(u64),
     /// Returns the source card itself from the zone it is in ("return this card from your
@@ -699,6 +702,11 @@ pub enum Effect {
     /// ("exile target creature, then create a token that's a copy of it"). Nothing is created
     /// when that object no longer exists (rule 111.12).
     CreateTokenCopyOfLastTarget {
+        count: Value,
+        exceptions: Vec<crate::continuous::ContinuousModification>,
+        player: PlayerRef,
+    },
+    CreateTokenCopyOfSource {
         count: Value,
         exceptions: Vec<crate::continuous::ContinuousModification>,
         player: PlayerRef,
@@ -981,6 +989,9 @@ pub enum Effect {
     GainSuspend {
         target: Affected,
     },
+    BecomePlotted {
+        target: Affected,
+    },
     BecomeForetold {
         target: Affected,
         ability: Option<Box<crate::keyword::KeywordAbility>>,
@@ -1015,6 +1026,11 @@ pub enum Effect {
     Awaken {
         target: TargetSpec,
         count: Value,
+    },
+    Backup {
+        target: TargetSpec,
+        count: Value,
+        abilities: Vec<Ability>,
     },
     EmpowerJace {
         player: PlayerRef,
@@ -1245,7 +1261,7 @@ impl Effect {
             | Self::ExchangeLifeWithToughness { target, .. }
             | Self::Exile { target, .. }
             | Self::ExileFaceDown { target }
-            | Self::Sacrifice { target }
+            | Self::Sacrifice { target, .. }
             | Self::GrantToCards { cards: target, .. }
             | Self::Tap { target }
             | Self::Untap { target }
@@ -1295,7 +1311,8 @@ impl Effect {
             Self::Support { target }
             | Self::Mentor { target }
             | Self::Earthbend { target, .. }
-            | Self::Awaken { target, .. } => Some(target),
+            | Self::Awaken { target, .. }
+            | Self::Backup { target, .. } => Some(target),
             Self::SelfReplacement { replaced, .. } => replaced.target_spec(),
             Self::RemoveCounters { target, .. } => target.target_spec(),
             Self::MoveAllCounters { to, .. } => to.target_spec(),
@@ -1383,7 +1400,7 @@ impl Effect {
             | Self::ExchangeLifeWithToughness { target, .. }
             | Self::Exile { target, .. }
             | Self::ExileFaceDown { target }
-            | Self::Sacrifice { target }
+            | Self::Sacrifice { target, .. }
             | Self::GrantToCards { cards: target, .. }
             | Self::Tap { target }
             | Self::Untap { target }
@@ -1433,7 +1450,8 @@ impl Effect {
             Self::Support { target }
             | Self::Mentor { target }
             | Self::Earthbend { target, .. }
-            | Self::Awaken { target, .. } => Some(target),
+            | Self::Awaken { target, .. }
+            | Self::Backup { target, .. } => Some(target),
             Self::SelfReplacement { replaced, .. } => replaced.target_spec_mut(),
             Self::RemoveCounters { target, .. } => target.target_spec_mut(),
             Self::MoveAllCounters { to, .. } => to.target_spec_mut(),
@@ -1547,6 +1565,7 @@ impl Effect {
             | Self::KeywordCounters { count: amount, .. }
             | Self::Adapt { count: amount }
             | Self::Amass { count: amount, .. }
+            | Self::CreateTokenCopyOfSource { count: amount, .. }
             | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),
             Self::Modal(modes) => modes
                 .modes

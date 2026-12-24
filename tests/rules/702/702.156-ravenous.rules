@@ -1,0 +1,64 @@
+rule 702.156a
+title A ravenous creature enters with X counters and draws a card when X is 5 or more
+
+card "Test Glutton" {X} Creature - Beast 1/1: Ravenous
+card "Test Growth Tank" {0} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Call" {0} Sorcery: Return target creature card with mana value 7 or less from your graveyard to the battlefield.
+card "Test Zap" {0} Instant: Destroy target creature.
+
+test "five or more draws a card"
+    given seat 1 hand: Test Glutton x1
+    and seat 1 library: Test Growth Tank x3
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 5
+    when seat 1 casts Test Glutton x 5
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Glutton is 6/6
+    and seat 1 hand is empty
+    when all pass
+    then seat 1 hand has "Test Growth Tank" x1
+
+test "four counters draw nothing"
+    given seat 1 hand: Test Glutton x1
+    and seat 1 library: Test Growth Tank x3
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 4
+    when seat 1 casts Test Glutton x 4
+    and all pass
+    then Test Glutton is 5/5
+    and the stack is empty
+    and seat 1 hand is empty
+
+test "the chosen X counts and not the counters"
+    given seat 1 hand: Test Glutton x1
+    and seat 1 library: Test Growth Tank x3
+    and seat 1 battlefield: Test Growth Tank x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 3
+    when seat 1 casts Test Glutton x 3
+    and all pass
+    then Test Glutton is 7/7
+    and the stack is empty
+
+test "a creature that left still draws"
+    given seat 1 hand: Test Glutton x1, Test Zap x1
+    and seat 1 library: Test Growth Tank x3
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 5
+    when seat 1 casts Test Glutton x 5
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Zap targeting seat 1 "Test Glutton"
+    and all pass
+    and all pass
+    then seat 1 hand has "Test Growth Tank" x1
+
+test "one that was not cast has X equal to 0"
+    given seat 1 hand: Test Call x1
+    and seat 1 graveyard: Test Glutton x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Call targeting seat 1 "Test Glutton"
+    and all pass
+    then Test Glutton is 1/1
+    and the stack is empty

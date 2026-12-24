@@ -1,6 +1,5 @@
 use crate::game::Game;
 use crate::resolution::{ResolutionContext, StepResult};
-use crate::zone::ZoneId;
 use mtg_ir::Filter;
 use mtg_ir::effect::{Affected, Effect};
 
@@ -12,10 +11,14 @@ impl Game {
         context: &mut ResolutionContext,
         _step_res: &mut StepResult,
     ) {
-        let Effect::Sacrifice { target } = eff else {
+        let Effect::Sacrifice {
+            target,
+            by_its_controller,
+        } = eff
+        else {
             return;
         };
-        let affected = match target {
+        let mut affected = match target {
             Affected::Filtered(Filter::SelfRef) => {
                 let source = context
                     .source_snapshot
@@ -41,16 +44,14 @@ impl Game {
                 self.get_affected_groups(target, controller, context)
             }
         };
+        affected.retain(|(id, _, _)| {
+            self.battlefield.find(*id).is_some_and(|group| {
+                *by_its_controller || self.effective_controller(group) == controller
+            })
+        });
         self.record_leaving_together(&affected);
-        for (gid, qty, state) in affected {
-            let owner = state.owner.0;
-            self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                under: None,
-                object: gid,
-                from: ZoneId::Battlefield,
-                to: ZoneId::Graveyard(owner),
-                qty,
-            });
+        for (gid, qty, _) in affected {
+            self.sacrifice_permanent(gid, &qty);
         }
     }
 }

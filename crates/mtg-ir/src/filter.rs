@@ -1,6 +1,6 @@
 use crate::card_type::{CardType, SuperType, is_outlaw};
 use crate::mana::Color;
-use crate::obj_ref::{Cmp, ObjProperty, Value};
+use crate::obj_ref::{Cmp, ObjProperty, ObjRef, Value};
 use crate::replacement::ChosenValue;
 use serde::{Deserialize, Serialize};
 
@@ -117,6 +117,17 @@ pub enum Filter {
 }
 
 impl Filter {
+    pub fn stronger_than_source() -> Self {
+        Self::PropertyCompare {
+            prop: ObjProperty::Power,
+            cmp: Cmp::Greater,
+            value: Box::new(Value::Property {
+                of: ObjRef::Source,
+                prop: ObjProperty::Power,
+            }),
+        }
+    }
+
     pub fn colorless() -> Self {
         Self::Not(Box::new(Self::Or(
             Color::ALL.into_iter().map(Self::Color).collect(),

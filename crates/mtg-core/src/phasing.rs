@@ -185,6 +185,9 @@ impl Game {
         let player_gone = state
             .attached_to_player
             .is_some_and(|seat| self.players[seat].lost);
+        if host_gone {
+            self.be_a_creature_again(id);
+        }
         if let Some(group) = self.battlefield.find_mut(id) {
             if host_gone {
                 group.state.attached_to = None;

@@ -122,7 +122,7 @@ impl Game {
                 face.abilities.iter().zip(&face.ability_texts).enumerate()
             {
                 let is_special = matches!(ability, Ability::KeywordWith(k)
-                    if matches!(k.kind, mtg_ir::KeywordId::Suspend | mtg_ir::KeywordId::Foretell));
+                    if matches!(k.kind, mtg_ir::KeywordId::Suspend | mtg_ir::KeywordId::Foretell | mtg_ir::KeywordId::Plot));
                 if (is_special
                     || Self::ability_functions_in_zone(ability, mtg_ir::zone::ZoneKind::Hand))
                     && !text.is_empty()
@@ -199,6 +199,7 @@ impl Game {
     ) -> Asker {
         let text = chosen_mode_text(ability, chosen_modes).unwrap_or_else(|| {
             self.ability_rules_text(self.get_card_def(&source.kind), ability)
+                .map(|text| explained_if_triggered(ability, text))
                 .unwrap_or_default()
         });
         let source_name = self
@@ -325,8 +326,16 @@ impl Game {
             return text;
         }
         self.ability_rules_text(source, ability)
+            .map(|text| explained_if_triggered(ability, text))
             .or_else(|| crate::keywords::unprinted_trigger_text(ability))
             .unwrap_or_else(|| describe_ability(ability))
+    }
+}
+
+fn explained_if_triggered(ability: &Ability, text: String) -> String {
+    match ability {
+        Ability::Triggered(_) => crate::keywords::stack_text::explained(text),
+        _ => text,
     }
 }
 

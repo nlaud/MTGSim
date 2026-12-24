@@ -320,6 +320,7 @@ fn affected_ref_names_the_source_and_a_target() {
                 },
                 Effect::Sacrifice {
                     target: Affected::Ref(ObjRef::Source),
+                    by_its_controller: false,
                 },
             ],
             is_mana_ability: false,
@@ -459,6 +460,7 @@ fn an_aura_in_the_graveyard_is_attached_to_nothing() {
             costs: vec![],
             effects: vec![Effect::Sacrifice {
                 target: Affected::Filtered(Filter::SelfRef),
+                by_its_controller: false,
             }],
             is_mana_ability: false,
             restrictions: vec![],

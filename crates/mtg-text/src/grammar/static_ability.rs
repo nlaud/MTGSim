@@ -987,10 +987,14 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_top);
     }
 
+    if let Some(ability) = plotting_costs(stream) {
+        return Ok(Some(ability));
+    }
+
     let cp_if = stream.checkpoint();
     if stream.match_word("if") {
-        if stream.match_word("a")
-            && stream.match_word("card")
+        let is_self = stream.match_exact_token(&Token::SelfRef);
+        if (is_self || stream.match_word("a") && stream.match_word("card"))
             && stream.match_word("would")
             && stream.match_word("be")
             && stream.match_word("put")
@@ -1009,7 +1013,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                     modifications: Vec::new(),
                     condition: None,
                     replacement: Some(ReplacementEffectAst {
-                        is_self: false,
+                        is_self,
                         condition: None,
                         kind: ReplacementKindAst::ZoneChange {
                             filter: None,
@@ -1846,9 +1850,10 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     {
         let mut condition = None;
         let mut permission = ContinuousModificationAst::CastableFromGraveyard;
-        if match_words(stream, &["using", "its", "bestow", "ability"]) {
-            permission =
-                ContinuousModificationAst::CastableFromGraveyardFor(mtg_ir::KeywordId::Bestow);
+        for keyword in [mtg_ir::KeywordId::Bestow, mtg_ir::KeywordId::Blitz] {
+            if match_words(stream, &["using", "its", keyword.name(), "ability"]) {
+                permission = ContinuousModificationAst::CastableFromGraveyardFor(keyword);
+            }
         }
         let cp_as = stream.checkpoint();
         if stream.match_word("as") && stream.match_word("long") && stream.match_word("as") {
@@ -2862,6 +2867,37 @@ pub(crate) fn parse_static_clause(
     Ok(false)
 }
 
+fn plotting_costs(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    let named = match_words(
+        stream,
+        &["plotting", "cards", "from", "your", "hand", "costs"],
+    );
+    if let Some(Token::Mana(mana)) = stream.peek_token().cloned().filter(|_| named) {
+        stream.next();
+        let increase = stream.match_word("more");
+        if (increase || stream.match_word("less"))
+            && mana.x == 0
+            && mana.mana_value() == mana.generic
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: vec![ContinuousModificationAst::KeywordCostChange {
+                    keyword: mtg_ir::KeywordId::Plot,
+                    generic: mana.generic,
+                    increase,
+                    payer: mtg_ir::PlayerFilter::You,
+                }],
+                condition: None,
+                replacement: None,
+            }));
+        }
+    }
+    stream.restore(start);
+    None
+}
+
 fn parse_additional_count(stream: &mut TokenStream) -> Option<u32> {
     if stream.match_word("an") || stream.match_word("one") {
         return Some(1);
@@ -2970,8 +3006,7 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         })));
     }
     stream.restore(cp);
-    if let Ok(np) = parse_noun_phrase(stream)
-        && np.head == HeadNounAst::Spell
+    if let Some(np) = crate::grammar::cards_have::spells_you_cast(stream)
         && (stream.match_word("have") || stream.match_word("has"))
         && let Some(gains) = crate::grammar::keyword_ability::spell_gains(stream)
     {
@@ -3295,8 +3330,10 @@ fn parse_keyword_cost_change(stream: &mut TokenStream) -> Option<AbilityAst> {
     let cp = stream.checkpoint();
     let parsed = (|| {
         let keyword = [
+            mtg_ir::KeywordId::Blitz,
             mtg_ir::KeywordId::Buyback,
             mtg_ir::KeywordId::Dash,
+            mtg_ir::KeywordId::Disturb,
             mtg_ir::KeywordId::Flashback,
             mtg_ir::KeywordId::Kicker,
             mtg_ir::KeywordId::Madness,

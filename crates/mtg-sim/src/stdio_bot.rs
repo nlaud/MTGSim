@@ -415,8 +415,16 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             Some(keep) => Decision::ChooseLegend { keep: *keep },
             None => return WireAnswer::NoAnswer,
         },
-        DecisionRequest::ChooseSacrifice { up_to: true, .. } => Decision::ChooseSacrifice {
-            choices: Vec::new(),
+        DecisionRequest::ChooseSacrifice {
+            up_to: true,
+            materials_at_least,
+            options,
+            ..
+        } => Decision::ChooseSacrifice {
+            choices: crate::bot::first_of_the_piles(
+                options,
+                Qty::from(u64::from(materials_at_least.unwrap_or(0))),
+            ),
         },
         DecisionRequest::ChooseSacrifice { options, count, .. } => {
             let want = count.to_usize().unwrap_or(1);

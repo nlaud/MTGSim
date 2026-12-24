@@ -6,7 +6,7 @@ use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{DecisionOutcome, Game, PendingCast};
 use crate::keyword_costs::{KeywordCostPayer, mana_part, queued_costs};
 use crate::keywords::Source;
-use crate::keywords::replicate::copies_when_paid;
+use crate::keywords::replicate::is_paid_for_each_instance;
 use crate::object::{GroupId, ObjectState};
 use crate::tap_costs::costs_paid_together;
 use mtg_ir::ability::Ability;
@@ -129,7 +129,10 @@ fn printed_options(face: &CardFace) -> Vec<(KeywordId, Vec<Cost>)> {
 }
 
 fn sets_the_targets(keyword: KeywordId) -> bool {
-    matches!(keyword, KeywordId::Overload | KeywordId::Awaken)
+    matches!(
+        keyword,
+        KeywordId::Overload | KeywordId::Awaken | KeywordId::Cleave | KeywordId::Bargain
+    )
 }
 
 fn asks_for_the_cost(condition: &Condition) -> bool {
@@ -143,7 +146,7 @@ fn asks_for_the_cost(condition: &Condition) -> bool {
 fn paid_for(condition: &Condition, paid: &[PaidCost], cast_for: Option<KeywordId>) -> Option<bool> {
     match condition {
         Condition::WasCastFor(keyword) if sets_the_targets(*keyword) => {
-            Some(cast_for == Some(*keyword))
+            Some(cast_for == Some(*keyword) || paid.iter().any(|paid| paid.keyword == *keyword))
         }
         Condition::Not(inner) if asks_for_the_cost(inner) => {
             paid_for(inner, paid, cast_for).map(|paid| !paid)
@@ -244,18 +247,18 @@ impl Game {
     ) -> Vec<(KeywordId, Vec<Cost>)> {
         let mut options = printed_options(face);
         if let Some(card_id) = self.spell_card_id(seat, card) {
-            options.extend(
-                self.keyword_abilities_of_spell(seat, &card_id, face, KeywordId::Replicate)
-                    .iter()
-                    .filter_map(|ability| {
-                        Some((KeywordId::Replicate, costs_of_card(&ability.cost, face)?))
-                    }),
-            );
-            options.extend(
-                self.keyword_abilities_of_spell(seat, &card_id, face, KeywordId::Conspire)
-                    .iter()
-                    .map(|_| (KeywordId::Conspire, crate::keywords::conspire::cost(face))),
-            );
+            for ability in self.all_keyword_abilities_of_spell(seat, &card_id, face) {
+                let cost = match ability.kind {
+                    KeywordId::Replicate | KeywordId::Squad => costs_of_card(&ability.cost, face),
+                    KeywordId::Conspire => Some(crate::keywords::conspire::cost(face)),
+                    KeywordId::Casualty => {
+                        Some(crate::keywords::casualty::cost(ability.value.as_ref()))
+                    }
+                    KeywordId::Bargain => Some(crate::keywords::bargain::cost()),
+                    _ => None,
+                };
+                options.extend(cost.map(|cost| (ability.kind, cost)));
+            }
         }
         options
     }
@@ -471,7 +474,10 @@ impl Game {
             .optional_costs_of(pending.seat, pending.spell_group_id, face)
             .into_iter()
             .map(|(keyword, cost)| {
-                let limit = if matches!(keyword, KeywordId::Multikicker | KeywordId::Replicate) {
+                let limit = if matches!(
+                    keyword,
+                    KeywordId::Multikicker | KeywordId::Replicate | KeywordId::Squad
+                ) {
                     MOST_TIMES_OFFERED
                 } else {
                     1
@@ -532,7 +538,7 @@ impl Game {
         let chosen: Vec<PaidCost> = options
             .into_iter()
             .zip(&times)
-            .filter(|(option, times)| **times > 0 || copies_when_paid(option.keyword))
+            .filter(|(option, times)| **times > 0 || is_paid_for_each_instance(option.keyword))
             .map(|(option, times)| PaidCost {
                 keyword: option.keyword,
                 cost: option.cost,

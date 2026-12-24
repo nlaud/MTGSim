@@ -111,6 +111,7 @@ pub(crate) struct BattlefieldTrigger {
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
     pub copies: i32,
+    pub times_paid: Option<u32>,
 }
 
 struct GraveyardArrival {
@@ -201,6 +202,11 @@ impl Game {
                                 entry.granter,
                                 entry.copy_link,
                                 entry.copies,
+                                crate::keywords::squad::times_paid(
+                                    &group.state,
+                                    &c.abilities,
+                                    index,
+                                ),
                             )
                         })
                 })
@@ -209,12 +215,13 @@ impl Game {
         linked
             .into_iter()
             .map(
-                |(index, ability, granter, copy_link, copies)| BattlefieldTrigger {
+                |(index, ability, granter, copy_link, copies, times_paid)| BattlefieldTrigger {
                     granter: self.trigger_granter(&ability, granter),
                     index,
                     ability,
                     copy_link,
                     copies,
+                    times_paid,
                 },
             )
             .collect()
@@ -603,7 +610,6 @@ impl Game {
             for trigger in self.battlefield_triggered_abilities(g_idx) {
                 let (ab_idx, ta) = (trigger.index, &trigger.ability);
                 let (granter, copy_link) = (trigger.granter, trigger.copy_link);
-
                 if let Trigger::Phase {
                     step: p_step,
                     whose,
@@ -825,6 +831,9 @@ impl Game {
             };
 
             for trigger in self.battlefield_triggered_abilities(g_idx) {
+                if trigger.times_paid == Some(0) {
+                    continue;
+                }
                 let (ab_idx, ta) = (trigger.index, &trigger.ability);
                 let (granter, copy_link) = (trigger.granter, trigger.copy_link);
 
@@ -852,6 +861,13 @@ impl Game {
                         granter,
                         copy_link,
                     );
+                    if let Some((times, added)) =
+                        trigger.times_paid.zip(self.pending_triggers.last_mut())
+                        && added.source_group_id == gid
+                        && added.ability_index == ab_idx
+                    {
+                        added.x_value = Some(Qty::from(times));
+                    }
                 }
             }
         }
@@ -1493,6 +1509,16 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::AttacksWith {
+                filter,
+                others,
+                count,
+            } => self.attacks_with_others(
+                &event.kind,
+                (filter, others, *count),
+                source,
+                source_controller,
+            ),
             EventPattern::AttacksTarget { attacker, target } => {
                 let GameEventKind::Attacks {
                     attacker: att,
@@ -2993,6 +3019,9 @@ impl Game {
             Condition::Paired => source
                 .and_then(|id| self.battlefield.find(id)?.state.paired)
                 .is_some_and(|pair| self.battlefield.find(pair.with).is_some()),
+            Condition::Attached => source
+                .and_then(|id| self.battlefield.find(id))
+                .is_some_and(|g| g.state.attached_to.is_some()),
             Condition::CanPair(partner) => {
                 source.is_some_and(|id| self.can_pair(id, *partner, controller, ctx))
             }

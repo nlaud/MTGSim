@@ -27,6 +27,17 @@ describe('describeFilter', () => {
     );
   });
 
+  it('says another, and one of several kinds', () => {
+    expect(
+      describeTargetFilter({
+        permanent: { and: [{ hasType: 'creature' }, { not: 'selfRef' }, { controller: 'you' }] },
+      }),
+    ).toBe('another creature you control');
+    expect(
+      describeFilter({ or: [{ hasType: 'artifact' }, { hasType: 'enchantment' }, 'token'] }),
+    ).toBe('artifact, enchantment, or token');
+  });
+
   it('names the player instead of saying an opponent as well', () => {
     expect(
       describeFilter({

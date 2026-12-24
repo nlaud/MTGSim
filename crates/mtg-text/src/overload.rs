@@ -32,8 +32,12 @@ pub(crate) fn overloaded_text(oracle_text: &str) -> String {
     text
 }
 
-pub(crate) fn join_overloaded(abilities: &mut [Ability], overloaded: Vec<Ability>) -> bool {
-    let mut overloaded = overloaded.into_iter().filter_map(|ability| match ability {
+pub(crate) fn join_for_cast(
+    abilities: &mut [Ability],
+    instead: Vec<Ability>,
+    keyword: KeywordId,
+) -> bool {
+    let mut others = instead.into_iter().filter_map(|ability| match ability {
         Ability::Spell(effects) => Some(effects),
         _ => None,
     });
@@ -41,21 +45,21 @@ pub(crate) fn join_overloaded(abilities: &mut [Ability], overloaded: Vec<Ability
         let Ability::Spell(effects) = ability else {
             continue;
         };
-        let Some(instead) = overloaded.next() else {
+        let Some(instead) = others.next() else {
             return false;
         };
-        let cast_for_overload = Condition::WasCastFor(KeywordId::Overload);
+        let cast_for = Condition::WasCastFor(keyword);
         let as_printed = Effect::Conditional {
-            condition: Condition::Not(Box::new(cast_for_overload.clone())),
+            condition: Condition::Not(Box::new(cast_for.clone())),
             effects: std::mem::take(effects),
         };
         *effects = vec![
             as_printed,
             Effect::Conditional {
-                condition: cast_for_overload,
+                condition: cast_for,
                 effects: instead,
             },
         ];
     }
-    overloaded.next().is_none()
+    others.next().is_none()
 }

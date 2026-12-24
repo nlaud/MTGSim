@@ -42,7 +42,7 @@ typesInPlay: boolean, supertypes: Array<SuperType>, subtypes: Array<string>, col
  * The object whose art the permanent shows when it is a copy of something (rule 707.2).
  * None for a permanent that shows its own art, and for a face-down one.
  */
-artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, optionalCostsPaid: Array<PaidCost>, spliced: Array<string>, isCopy: boolean, isFused: boolean, castFor: KeywordId | null, foretold: boolean, commander: CommanderId | null, 
+artSource?: ArtSource, currentFace: number, xValue: Qty | null, chosenModes: Array<number>, optionalCostsPaid: Array<PaidCost>, spliced: Array<string>, isCopy: boolean, isFused: boolean, castFor: KeywordId | null, foretold: boolean, plotted: boolean, commander: CommanderId | null, 
 /**
  * For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
  * (rule 709.5c).

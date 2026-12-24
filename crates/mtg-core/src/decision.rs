@@ -90,6 +90,7 @@ pub enum PermanentPickPurpose {
     Populate,
     Exploit,
     Encode,
+    Enlist { by: GroupId },
     Explore,
     Connive,
     RingBearer,
@@ -171,6 +172,9 @@ pub enum SpecialActionKind {
         option: usize,
     },
     Foretell,
+    Plot {
+        option: usize,
+    },
 }
 
 /// Why a card in the hand cannot be played or cast now. The variants are in the order the
@@ -184,6 +188,7 @@ pub enum CastBlock {
     Prohibited,
     WrongTiming,
     ForetoldThisTurn,
+    PlottedThisTurn,
     LandAlreadyPlayed,
     NeedsLegend,
     NotEnoughMana,
@@ -439,6 +444,8 @@ pub enum DecisionRequest {
         count: Qty,
         #[serde(default)]
         up_to: bool,
+        #[serde(default)]
+        materials_at_least: Option<u32>,
         options: Vec<(GroupId, Qty)>,
         #[serde(default)]
         cancellable: bool,
@@ -1467,6 +1474,7 @@ mod tests {
                 filter: mtg_ir::Filter::SelfRef,
                 count: Qty::ONE,
                 up_to: false,
+                materials_at_least: None,
                 options: Vec::new(),
                 cancellable: true,
                 source_name: String::new(),

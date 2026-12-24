@@ -201,7 +201,16 @@ export function OutsideHandArea({
     const taxText = tax > 0 ? `, costs ${tax.toString()} more with commander tax` : '';
     const qty = formatQty(group.qty);
     const timeCounters = card.suspended ? formatQty(group.state.counters.time ?? '0') : null;
-    const place = 'foretold' in group.state && group.state.foretold ? 'Foretold' : ZONE_NAME[zone];
+    const place =
+      'foretold' in group.state && group.state.foretold
+        ? 'Foretold'
+        : 'plotted' in group.state && group.state.plotted
+          ? 'Plotted'
+          : ZONE_NAME[zone];
+    const placeText =
+      place === 'Foretold' || place === 'Plotted'
+        ? `${place.toLowerCase()} in exile`
+        : `in ${place}`;
     const timeText =
       timeCounters === null
         ? ''
@@ -224,7 +233,7 @@ export function OutsideHandArea({
         data-zone={zone}
         role="button"
         tabIndex={0}
-        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, ${place === 'Foretold' ? 'foretold in exile' : `in ${place}`}${timeText}${taxText}${hint}`}
+        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, ${placeText}${timeText}${taxText}${hint}`}
         onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
           if (zoomSrcs.length > 0 && !draggingKey) {
             onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());

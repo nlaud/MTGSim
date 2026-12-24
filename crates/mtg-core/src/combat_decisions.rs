@@ -282,7 +282,9 @@ impl Game {
             self.step = Step::EndOfCombat;
         }
         self.priority_player = Some(self.active_player);
-        self.ask_exert_attackers();
+        if !self.ask_exert_attackers() {
+            self.ask_enlist_attackers();
+        }
         Ok(())
     }
 

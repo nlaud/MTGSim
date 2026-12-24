@@ -1,0 +1,59 @@
+rule 702.150a
+title A compleated planeswalker enters with two fewer loyalty counters for each symbol paid with life
+
+card "Test Convert" {1}{R/P}{R/P} Planeswalker - Sage loyalty 6: Compleated\n+1: You gain 1 life.
+card "Test Free Thinker" {1}{R/P}{R/P} Planeswalker - Sage loyalty 6: +1: You gain 1 life.
+card "Test Frail Convert" {R/P} Planeswalker - Sage loyalty 1: Compleated\n+1: You gain 1 life.
+card "Test Call" {0} Sorcery: Return target planeswalker card from your graveyard to the battlefield.
+
+test "each symbol paid with life costs two counters"
+    given seat 1 hand: Test Convert x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 1
+    and seat 1 mana R: 1
+    when seat 1 casts Test Convert
+    and all pass
+    then Test Convert has 4 loyalty counters
+    and seat 1 life is 18
+
+test "two symbols cost four counters"
+    given seat 1 hand: Test Convert x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 1
+    when seat 1 casts Test Convert
+    and all pass
+    then Test Convert has 2 loyalty counters
+    and seat 1 life is 16
+
+test "paid with mana it keeps every counter"
+    given seat 1 hand: Test Convert x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 1
+    and seat 1 mana R: 2
+    when seat 1 casts Test Convert
+    and all pass
+    then Test Convert has 6 loyalty counters
+
+test "another planeswalker paid with life keeps every counter"
+    given seat 1 hand: Test Free Thinker x1
+    given turn 1 main1, seat 1
+    and seat 1 mana C: 1
+    when seat 1 casts Test Free Thinker
+    and all pass
+    then Test Free Thinker has 6 loyalty counters
+
+test "it can enter with no counters"
+    given seat 1 hand: Test Frail Convert x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Frail Convert
+    and all pass
+    then seat 1 graveyard has Test Frail Convert x1
+
+test "one put on the battlefield later has every counter"
+    given seat 1 hand: Test Frail Convert x1, Test Call x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Frail Convert
+    and all pass
+    and seat 1 casts Test Call targeting seat 1 "Test Frail Convert"
+    and all pass
+    then Test Frail Convert has 1 loyalty counters

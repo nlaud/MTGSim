@@ -35,6 +35,7 @@ pub(crate) fn is_followed_by_then(verb: &VerbAst) -> bool {
             | VerbAst::Bolster { .. }
             | VerbAst::Explore { .. }
             | VerbAst::Learn
+            | VerbAst::ClaimPrize
             | VerbAst::Populate
             | VerbAst::Proliferate
             | VerbAst::Support { .. }
@@ -69,6 +70,9 @@ pub(crate) fn parse_keyword_action_verb(
     }
     if stream.match_word("learn") {
         return Ok(Some(VerbAst::Learn));
+    }
+    if match_words(stream, &["claim", "the", "prize"]) {
+        return Ok(Some(VerbAst::ClaimPrize));
     }
     if let Some(vote) = parse_vote_verb(stream) {
         return Ok(Some(vote));

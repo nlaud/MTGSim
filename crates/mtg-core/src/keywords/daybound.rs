@@ -49,7 +49,14 @@ impl Game {
         });
     }
 
-    pub(crate) fn enter_transformed_at_night(&mut self, entering: GroupId) {
+    pub(crate) fn enter_with_back_face_up(&mut self, entering: GroupId) {
+        if std::mem::take(&mut self.enters_transformed)
+            && let Some(group) = self.battlefield.find_mut(entering)
+        {
+            group.state.current_face = BACK;
+            self.bump_characteristics_generation();
+            return;
+        }
         if self.day_night != Some(DayNight::Night) {
             return;
         }

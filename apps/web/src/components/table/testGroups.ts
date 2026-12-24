@@ -113,6 +113,7 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
     spliced: [],
     castFor: null,
     foretold: false,
+    plotted: false,
     commander: null,
     goadedBy: [],
     detained: false,

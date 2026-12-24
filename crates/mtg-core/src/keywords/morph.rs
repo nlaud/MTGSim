@@ -87,6 +87,14 @@ impl Game {
                         super::suspend::LEAST_X,
                     )
                 }
+                SpecialActionKind::Plot { option } => {
+                    let card = self.players[seat].hand.find(group_id)?;
+                    (
+                        self.plot_costs(card, seat).into_iter().nth(option)?,
+                        self.public_object_name(&card.state),
+                        0,
+                    )
+                }
                 _ => return None,
             };
             Some((

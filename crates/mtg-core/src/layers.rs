@@ -760,7 +760,8 @@ fn mark_records(
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
     records: &mut Vec<LayerRecord>,
 ) {
-    if g.state.stickers.is_empty() && g.state.counters.is_empty() {
+    let blitzed = g.state.cast_for == Some(KeywordId::Blitz);
+    if g.state.stickers.is_empty() && g.state.counters.is_empty() && !blitzed {
         return;
     }
     let Some(chars) = current_chars.get(&g.id) else {
@@ -778,6 +779,9 @@ fn mark_records(
         )
     };
     if layer == Layer::Ability {
+        for modification in crate::keywords::blitz::abilities_of_blitzed(&g.state) {
+            records.push(record(RecordOrigin::KeywordCounter, None, modification));
+        }
         for (kind, count) in &g.state.counters {
             if let CounterKind::Keyword(kw) = kind
                 && count.is_positive()
@@ -786,7 +790,7 @@ fn mark_records(
                 records.push(record(
                     RecordOrigin::KeywordCounter,
                     stamp,
-                    ContinuousModification::AddKeyword(*kw),
+                    crate::keywords::gained_from_a_counter(*kw),
                 ));
             }
         }
@@ -2261,6 +2265,10 @@ fn eval_condition_settled(
             .find(|g| g.id == source)
             .and_then(|g| g.state.paired)
             .is_some_and(|pair| battlefield.iter().any(|g| g.id == pair.with)),
+        Condition::Attached => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .is_some_and(|g| g.state.attached_to.is_some()),
         Condition::CanPair(_) => false,
         Condition::Monstrous => battlefield
             .iter()

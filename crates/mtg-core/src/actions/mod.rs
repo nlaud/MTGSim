@@ -126,7 +126,9 @@ impl Game {
             Effect::CreateNamedToken { .. } => {
                 self.action_create_named_token(eff, controller, context, step_res)
             }
-            Effect::CreateTokenCopy { .. } | Effect::CreateTokenCopyOfLastTarget { .. } => {
+            Effect::CreateTokenCopy { .. }
+            | Effect::CreateTokenCopyOfSource { .. }
+            | Effect::CreateTokenCopyOfLastTarget { .. } => {
                 self.action_create_token_copy(eff, controller, context, step_res)
             }
             Effect::Sacrifice { .. } => self.action_sacrifice(eff, controller, context, step_res),
@@ -284,6 +286,7 @@ impl Game {
             }
             Effect::Endure { .. } => self.action_endure(eff, controller, context, step_res),
             Effect::GainSuspend { target } => self.gain_suspend(target, context),
+            Effect::BecomePlotted { target } => self.become_plotted(target, context),
             Effect::BecomeForetold { target, ability } => {
                 self.become_foretold(target, ability.as_deref(), context);
             }
@@ -304,7 +307,11 @@ impl Game {
             Effect::Blight { .. } => self.action_blight(eff, controller, context, step_res),
             Effect::Airbend { .. } => self.action_airbend(eff, controller, context, step_res),
             Effect::Earthbend { .. } => self.action_earthbend(eff, controller, context, step_res),
+            Effect::ReturnCrafted => self.return_crafted(context),
             Effect::Awaken { count, .. } => self.awaken(count, controller, context),
+            Effect::Backup {
+                count, abilities, ..
+            } => self.back_up(count, abilities, controller, context),
             Effect::EmpowerJace { .. } => {
                 self.action_empower_jace(eff, controller, context, step_res)
             }

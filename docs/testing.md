@@ -126,6 +126,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 turns Test Morpher face up` (for the first cost that the seat can pay)
 - `when seat 1 turns Test Morpher face up for {3}{G}`
 - `when seat 1 suspends Test Bolt` (the special action of a card with suspend in the hand)
+- `when seat 1 plots Test Bolt` and `then seat 1 cannot plot Test Bolt` (the special action of a card with plot in the hand)
 - `when seat 1 exiles graveyard Test Bear x2, Test Elf` (collects evidence, forages)
 - `when seat 1 waterbends with Test Bear x2, Test Rock` (or `with nothing`)
 - `when seat 1 chooses option 0` (villainous choice, endure, forage, discover, optional additional cost)
@@ -205,6 +206,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then seat 1 is refused targeting seat 2 "Test Bear"`
 - `then seat 1 is refused choosing library cards Test Plains` (while seat 1 searches a library)
 - `then seat 1 is refused beholding Test Goblin`
+- `then seat 1 is refused choosing permanent seat 1 "Test Bear"`
 - `then seat 1 is refused exiling graveyard Test Bear`
 - `then seat 1 is refused time traveling +Test Clock, -Test Clock`
 - `then seat 2 is shown library cards Test Artifact, Test Artifact` (every card the search shows, in any order)

@@ -21,6 +21,9 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         if stream.match_word("renowned") {
             return Ok(ConditionAst::ItIsRenowned);
         }
+        if stream.match_word("bargained") {
+            return Ok(ConditionAst::WasCastFor(mtg_ir::KeywordId::Bargain));
+        }
         stream.restore(cp);
         if let Some(condition) = crate::grammar::daybound::day_or_night(stream) {
             return Ok(condition);
@@ -102,6 +105,12 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         && match_words(stream, &["is", "paired", "with", "another", "creature"])
     {
         return Ok(ConditionAst::Paired);
+    }
+    stream.restore(cp);
+    if stream.match_exact_token(&Token::SelfRef)
+        && match_words(stream, &["is", "attached", "to", "a", "creature"])
+    {
+        return Ok(ConditionAst::Attached);
     }
     stream.restore(cp);
 

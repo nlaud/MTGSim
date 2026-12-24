@@ -154,7 +154,7 @@ export function StackPanel({
             const sourceCardId = abilityData?.sourceCardId;
             const sourceCard = sourceCardId ? cardCache[sourceCardId] : null;
             const entryText = texts.find((entry) => entry.groupId === group.id);
-            const sourceName = sourceCard?.name ?? entryText?.sourceName ?? null;
+            const sourceName = entryText?.sourceName ?? sourceCard?.name ?? null;
 
             const info = getGroupCardInfo(group, cardCache);
             const controllerName =

@@ -14,6 +14,7 @@ pub(super) fn triggers() -> Vec<TriggeredAbility> {
         loses_a_time_counter_at_upkeep(),
         when_last_time_counter_is_removed(vec![Effect::Sacrifice {
             target: Affected::Ref(ObjRef::Source),
+            by_its_controller: false,
         }]),
     ]
 }

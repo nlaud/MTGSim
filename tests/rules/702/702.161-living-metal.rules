@@ -1,0 +1,49 @@
+rule 702.161a
+title A permanent with living metal is an artifact creature in the turn of its controller
+
+card "Test Racer" {0} Artifact - Vehicle 3/3: Living metal
+card "Test Statue" {0} Enchantment Creature - Golem 2/2: Living metal
+card "Test Rust" {0} Sorcery: Destroy all artifacts.
+card "Test Sweep" {0} Sorcery: Destroy all creatures.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "it attacks in your turn without a crew"
+    given seat 1 battlefield: Test Racer x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Racer against seat 2
+    and all pass
+    then seat 2 life is 17
+
+test "it is no creature in the turn of another player"
+    given seat 1 battlefield: Test Racer x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 hand: Test Sweep x1
+    given turn 4 main1, seat 2
+    when seat 2 casts Test Sweep
+    and all pass
+    then seat 1 battlefield has Test Racer x1
+    and seat 2 battlefield has Test Bear x0
+
+test "it is a creature in every step of your turn"
+    given seat 1 battlefield: Test Racer x1
+    and seat 1 hand: Test Sweep x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Sweep
+    and all pass
+    then seat 1 battlefield has Test Racer x0
+
+test "it is an artifact too"
+    given seat 1 battlefield: Test Statue x1
+    and seat 1 hand: Test Rust x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Rust
+    and all pass
+    then seat 1 battlefield has Test Statue x0
+
+test "it is no artifact in the turn of another player"
+    given seat 1 battlefield: Test Statue x1
+    and seat 2 hand: Test Rust x1
+    given turn 4 main1, seat 2
+    when seat 2 casts Test Rust
+    and all pass
+    then seat 1 battlefield has Test Statue x1

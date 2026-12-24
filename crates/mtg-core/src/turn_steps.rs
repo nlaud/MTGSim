@@ -468,6 +468,7 @@ impl Game {
             g.state.marked_damage = 0;
             g.state.convoked.clear();
             g.state.convoke_mark = None;
+            g.state.phyrexian_paid_with_life = 0;
             g.state.deathtouch_damage = false;
             g.state.regeneration_shields = 0;
             if g.state

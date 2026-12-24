@@ -86,6 +86,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       spliced: [],
       castFor: null,
       foretold: false,
+      plotted: false,
       commander: null,
       goadedBy: [],
       detained: false,

@@ -81,6 +81,7 @@ pub(crate) fn keyword_cost(costs: &[Cost]) -> Option<&Cost> {
                 | Cost::Waterbend(_)
                 | Cost::ReturnToHand { .. }
                 | Cost::Champion { .. }
+                | Cost::Craft { .. }
                 | Cost::HandCard { .. }
                 | Cost::TapUntapped { .. }
                 | Cost::Optional { .. }
@@ -156,6 +157,7 @@ fn describe(cost: &Cost) -> String {
         Cost::DiscardCard(_) => "discard cards".to_string(),
         Cost::ReturnToHand { .. } => "return a permanent".to_string(),
         Cost::Champion { .. } => "exile a permanent".to_string(),
+        Cost::Craft { .. } => "exile the materials".to_string(),
         Cost::TapUntapped { .. } => "tap permanents".to_string(),
         Cost::HandCard { action, .. } => match action {
             HandCardAction::Discard => "discard a card".to_string(),
@@ -252,6 +254,9 @@ impl Game {
             Cost::Waterbend(mana) => self.can_pay_waterbend(payer, mana),
             Cost::ReturnToHand { filter, count } => {
                 self.can_pay_sacrifice(payer.seat, payer.asking, filter, count)
+            }
+            Cost::Craft { materials, min, .. } => {
+                self.has_craft_materials(payer.seat, payer.asking, materials, *min)
             }
             Cost::Champion { filter } => !self
                 .sacrifice_options(payer.seat, payer.asking, filter)
@@ -465,6 +470,11 @@ impl Game {
                     )
                 }
             }
+            Cost::Craft {
+                materials,
+                min,
+                max,
+            } => self.next_craft_question(payer, answers, materials, *min, *max),
             Cost::Champion { filter } if answers.permanent.is_none() => {
                 let options: Vec<GroupId> = self
                     .sacrifice_options(payer.seat, payer.asking, filter)
@@ -511,6 +521,7 @@ impl Game {
                         filter: filter.clone(),
                         count,
                         up_to: false,
+                        materials_at_least: None,
                         options,
                         cancellable: payer.cancellable,
                         source_name: payer.asker.source_name.clone(),
@@ -952,6 +963,12 @@ impl Game {
                     ..
                 }),
                 Decision::ChooseHandCards { .. }
+            ) | (
+                Some(DecisionRequest::ChooseSacrifice {
+                    materials_at_least: Some(_),
+                    ..
+                }),
+                Decision::ChooseSacrifice { .. }
             )
         ) && self.keyword_cost_place().is_some()
             || matches!(
@@ -1066,6 +1083,21 @@ impl Game {
                     return wrong("The total mana value is too low");
                 }
                 Ok(())
+            }
+            (
+                Some(DecisionRequest::ChooseSacrifice {
+                    count,
+                    options,
+                    materials_at_least: Some(at_least),
+                    ..
+                }),
+                Decision::ChooseSacrifice { choices },
+            ) => {
+                let chosen = choices.iter().fold(Qty::ZERO, |sum, (_, qty)| &sum + qty);
+                if chosen > *count || chosen < Qty::from(u64::from(*at_least)) {
+                    return wrong("The number of materials is wrong");
+                }
+                super::casting::check_sacrifice(choices, options, &chosen)
             }
             (
                 Some(DecisionRequest::ChooseSacrifice { count, options, .. }),

@@ -30,6 +30,13 @@ pub enum Cost {
     Champion {
         filter: Filter,
     },
+    /// Craft: exile the permanent itself and the materials, from among the permanents its
+    /// controller controls and the cards in their graveyard (rule 702.167a).
+    Craft {
+        materials: Filter,
+        min: u32,
+        max: Option<u32>,
+    },
     TapUntapped {
         filter: Filter,
         count: Value,

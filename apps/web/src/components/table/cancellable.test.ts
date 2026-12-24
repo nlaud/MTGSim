@@ -150,6 +150,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       filter: 'selfRef',
       count: '1',
       upTo: false,
+      materialsAtLeast: null,
       options: [],
       cancellable: true,
       ...NO_TEXT,

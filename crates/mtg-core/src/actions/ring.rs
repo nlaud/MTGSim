@@ -199,6 +199,7 @@ fn ring_emblem_abilities(level: u32) -> Vec<Ability> {
                     },
                     effects: vec![Effect::Sacrifice {
                         target: Affected::Ref(ObjRef::Triggering),
+                        by_its_controller: true,
                     }],
                     optional: false,
                     intervening_if: None,

@@ -338,6 +338,19 @@ export const CARD = {
   whisper: 841,
   veteran: 842,
   ebb: 843,
+  wraithling: 922,
+  rustler: 923,
+  echo: 924,
+  compact: 925,
+  marshal: 926,
+  preceptor: 927,
+  latcher: 928,
+  kiln: 929,
+  stinger: 930,
+  daredevil: 931,
+  platoon: 932,
+  rover: 933,
+  shambler: 934,
 } as const;
 
 export function printingOf(number: number): string {

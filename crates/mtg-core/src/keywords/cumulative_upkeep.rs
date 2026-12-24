@@ -24,6 +24,7 @@ pub(super) fn trigger(cost: &[Cost]) -> TriggeredAbility {
                     .collect(),
                 effects: vec![Effect::Sacrifice {
                     target: Affected::Ref(ObjRef::Source),
+                    by_its_controller: false,
                 }],
                 if_paid: false,
                 otherwise: Vec::new(),

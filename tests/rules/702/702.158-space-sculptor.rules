@@ -1,0 +1,65 @@
+rule 702.158a
+rule 702.158b
+rule 702.158c
+title Space sculptor gives each creature a sector, which stays while a permanent with the ability is in play
+
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+card "Test Surveyor" {2}{W} Creature - Human 2/2: Space sculptor
+card "Test Marker" {2}{W} Enchantment: Space sculptor
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Banish" {W} Instant: Exile target enchantment.
+card "Test Mirror" {W} Sorcery: Create a token that's a copy of target creature with power 4 or less.
+
+test "a creature that enters later gets a sector from its controller"
+    given seat 1 battlefield: Test Marker x1
+    and seat 2 battlefield: Test Forest x1
+    and seat 2 hand: Test Cub x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Cub
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 is asked to choose sector
+    when seat 2 chooses sectors beta
+    then Test Cub is in the beta sector
+
+test "each creature of a pile can go to a sector of its own"
+    given seat 1 battlefield: Test Plains x3, Test Bear x2
+    and seat 1 hand: Test Marker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Marker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses sectors alpha, gamma
+    then seat 1 has 2 piles of Test Bear
+
+test "the sectors go away with the last permanent that has the ability"
+    given seat 1 battlefield: Test Plains x7, Test Bear x1
+    and seat 1 hand: Test Marker x2, Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Marker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses sectors alpha
+    then Test Bear is in the alpha sector
+    when seat 1 casts Test Banish targeting seat 1 "Test Marker"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Marker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose sector
+
+test "a copy of a creature does not have its sector"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1
+    and seat 1 hand: Test Marker x1, Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Marker
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses sectors alpha
+    and seat 1 casts Test Mirror targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose sector

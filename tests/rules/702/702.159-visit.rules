@@ -1,0 +1,46 @@
+rule 702.159a
+rule 702.159b
+title Visit triggers on a roll with a lit number, and claiming the prize does what the prize says
+
+card "Test Plains" Land - Plains
+card "Test Carousel" {2} Artifact - Attraction: Visit - You gain 2 life.
+card "Test Booth" {2} Artifact - Attraction: Visit - You gain 1 life. If you have 20 or more life, claim the prize!\nPrize - Draw two cards. Sacrifice ~.
+
+test "each Attraction with the number lit triggers, for its own controller only"
+    given seat 1 battlefield: Test Carousel lights 2/6 x2
+    and seat 2 battlefield: Test Carousel lights 2/6 x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    and seat 1 library: Test Plains x4
+    given next random results: 2
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    and all pass
+    then the stack is empty
+    and seat 1 life is 14
+    and seat 2 life is 10
+
+test "the prize is not claimed while the condition does not hold"
+    given seat 1 battlefield: Test Booth lights 2/6 x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x6
+    given next random results: 2
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 11
+    and seat 1 hand has Test Plains x1
+    and seat 1 battlefield has Test Booth x1
+
+test "claiming the prize does everything after the long dash"
+    given seat 1 battlefield: Test Booth lights 2/6 x1
+    and seat 1 life: 19
+    and seat 1 library: Test Plains x6
+    given next random results: 2
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 20
+    and seat 1 hand has Test Plains x3
+    and seat 1 battlefield has Test Booth x0

@@ -1,4 +1,5 @@
 use anyhow::{Result, anyhow};
+use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaColor;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -196,39 +197,42 @@ pub enum CastMode {
     Entwined,
     Offering,
     Paying(Vec<u32>),
-    Flashback,
-    Evoke,
-    Overload,
-    Prowl,
-    Bestow,
-    Dash,
-    Surge,
-    Awaken,
-    Emerge,
-    Spectacle,
+    For(KeywordId),
     Alternative,
     FaceDown,
     Mutate,
 }
 
+fn cast_keyword(name: &str) -> Option<KeywordId> {
+    [
+        KeywordId::Flashback,
+        KeywordId::Evoke,
+        KeywordId::Overload,
+        KeywordId::Prowl,
+        KeywordId::Bestow,
+        KeywordId::Dash,
+        KeywordId::Surge,
+        KeywordId::Awaken,
+        KeywordId::Emerge,
+        KeywordId::Spectacle,
+        KeywordId::Disturb,
+        KeywordId::Cleave,
+        KeywordId::Blitz,
+        KeywordId::MoreThanMeetsTheEye,
+        KeywordId::Plot,
+    ]
+    .into_iter()
+    .find(|keyword| keyword.name().eq_ignore_ascii_case(name))
+}
+
 impl CastMode {
-    const NAMED: [Self; 19] = [
+    const NAMED: [Self; 9] = [
         Self::Fuse,
         Self::Prototype,
         Self::Kicked,
         Self::Buyback,
         Self::Entwined,
         Self::Offering,
-        Self::Flashback,
-        Self::Evoke,
-        Self::Overload,
-        Self::Prowl,
-        Self::Bestow,
-        Self::Dash,
-        Self::Surge,
-        Self::Awaken,
-        Self::Emerge,
-        Self::Spectacle,
         Self::Alternative,
         Self::FaceDown,
         Self::Mutate,
@@ -243,16 +247,7 @@ impl CastMode {
             Self::Entwined => "Entwined",
             Self::Offering => "Offering",
             Self::Paying(_) => "Paying",
-            Self::Flashback => "Flashback",
-            Self::Evoke => "Evoke",
-            Self::Overload => "Overload",
-            Self::Prowl => "Prowl",
-            Self::Bestow => "Bestow",
-            Self::Dash => "Dash",
-            Self::Surge => "Surge",
-            Self::Awaken => "Awaken",
-            Self::Emerge => "Emerge",
-            Self::Spectacle => "Spectacle",
+            Self::For(keyword) => keyword.name(),
             Self::Alternative => "Alternative",
             Self::FaceDown => "Face down",
             Self::Mutate => "Mutate",
@@ -273,6 +268,13 @@ impl CastMode {
                 .collect::<Result<Vec<u32>, _>>()
         {
             return (card.to_string(), Some(Self::Paying(times)));
+        }
+        if let Some((card, keyword)) = spell
+            .strip_suffix(')')
+            .and_then(|spell| spell.rsplit_once(" ("))
+            .and_then(|(card, keyword)| Some((card, cast_keyword(keyword)?)))
+        {
+            return (card.to_string(), Some(Self::For(keyword)));
         }
         Self::NAMED
             .into_iter()
@@ -581,6 +583,11 @@ pub enum ScenarioCmd {
         card_name: String,
     },
     ChooseFaceStep(String),
+    PlotStep(String),
+    ExpectCannotPlot {
+        seat: usize,
+        name: String,
+    },
     ForetellStep(String),
     ExpectCannotForetell {
         seat: usize,

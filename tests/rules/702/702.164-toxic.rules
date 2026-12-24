@@ -1,0 +1,89 @@
+rule 702.164a
+rule 702.164b
+rule 702.164c
+rule 120.3g
+title Combat damage of a creature with toxic gives poison counters too
+
+card "Test Mite" {0} Creature - Mite 1/1: Toxic 1
+card "Test Twin Mite" {0} Creature - Mite 3/3: Toxic 1, toxic 2
+card "Test Blade Mite" {0} Creature - Mite 1/1: Double strike\nToxic 1
+card "Test Venom" {0} Enchantment: Creatures you control have toxic 1.
+card "Test Shot" {0} Creature - Mite 1/1: Toxic 1\n{T}: This creature deals 1 damage to target player.
+card "Test Infector" {0} Creature - Mite 2/2: Infect\nToxic 1
+card "Test Sage" {0} Planeswalker - Sage loyalty 4: +1: You gain 1 life.
+card "Test Fog" {0} Enchantment: If a source would deal damage to you, prevent one of that damage.
+card "Test Hymn" {0} Instant: Creatures you control with toxic get +1/+1 until end of turn.
+
+test "the damage and the counters are both dealt"
+    given seat 1 battlefield: Test Mite x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Mite against seat 2
+    and all pass
+    then seat 2 life is 19
+    and seat 2 has 1 poison counters
+
+test "each creature of a pile gives its counters"
+    given seat 1 battlefield: Test Mite x4
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Mite x4 against seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 2 has 4 poison counters
+
+test "every toxic ability counts and the damage does not matter"
+    given seat 1 battlefield: Test Twin Mite x1, Test Venom x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Mite against seat 2
+    and all pass
+    then seat 2 life is 17
+    and seat 2 has 4 poison counters
+
+test "double strike gives them twice"
+    given seat 1 battlefield: Test Blade Mite x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Blade Mite x2 against seat 2
+    and all pass
+    and all pass
+    then seat 2 life is 16
+    and seat 2 has 4 poison counters
+
+test "damage outside of combat gives none"
+    given seat 1 battlefield: Test Shot x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Shot targeting seat 2
+    and all pass
+    then seat 2 life is 19
+    and seat 2 has 0 poison counters
+
+test "infect and toxic both give counters"
+    given seat 1 battlefield: Test Infector x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Infector against seat 2
+    and all pass
+    then seat 2 life is 20
+    and seat 2 has 3 poison counters
+
+test "damage to a planeswalker gives none"
+    given seat 1 battlefield: Test Mite x1
+    and seat 2 battlefield: Test Sage x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Mite against seat 2 "Test Sage"
+    and all pass
+    then Test Sage has 3 loyalty counters
+    and seat 2 has 0 poison counters
+
+test "prevented damage gives none"
+    given seat 1 battlefield: Test Mite x1
+    and seat 2 battlefield: Test Fog x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Mite against seat 2
+    and all pass
+    then seat 2 has 0 poison counters
+
+test "an effect can look for toxic"
+    given seat 1 battlefield: Test Mite x1, Test Fog x1
+    and seat 1 hand: Test Hymn x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Hymn
+    and all pass
+    then Test Mite is 2/2

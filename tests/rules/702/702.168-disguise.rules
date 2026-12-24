@@ -1,0 +1,121 @@
+rule 702.168a
+rule 702.168b
+rule 702.168c
+rule 702.168d
+rule 702.168e
+rule 702.168f
+title A card with disguise is cast face down for three mana, has ward 2, and is turned face up for its disguise cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Goat" {1} Creature - Goat 1/1
+card "Test Suspect" {6} Creature - Human 5/5: Disguise {4}\nWhen ~ enters, you gain 7 life.\nWhen ~ is turned face up, you gain 1 life.
+card "Test Twister" {6} Creature - Goblin 1/1: Disguise {X}{1}\nWhen ~ is turned face up, create X 1/1 red Goblin creature tokens.
+card "Test Zap" {1} Instant: Destroy target creature.
+card "Test Ban" {0} Enchantment: Players can't cast spells with mana value 0.
+card "Test Tax" {2} Creature - Cleric 1/1: All morph costs cost {1} more.
+
+test "it is a 2/2 with ward 2 and turning it face up does not use the stack or make it enter"
+    given seat 1 battlefield: Test Wastes x7
+    and seat 1 hand: Test Suspect x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Suspect is 2/2
+    and Test Suspect is face down
+    and seat 1 life is 20
+    when seat 1 turns Test Suspect face up
+    then Test Suspect is 5/5
+    and seat 1 "Test Suspect" does not have the keyword ward
+    when all pass
+    then seat 1 life is 21
+
+test "ward counters a spell of an opponent who cannot pay two"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Suspect x1
+    and seat 2 battlefield: Test Wastes x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Suspect"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Suspect x1
+    and seat 2 graveyard has Test Zap x1
+
+test "a card without disguise cannot be cast face down"
+    given seat 1 battlefield: Test Wastes x7
+    and seat 1 hand: Test Goat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Goat (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Goat is face up
+
+test "a prohibition looks at the face-down card"
+    given seat 1 battlefield: Test Wastes x3, Test Ban x1
+    and seat 1 hand: Test Suspect x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Suspect (Face down)
+
+test "without the mana for the disguise cost it stays face down"
+    given seat 1 battlefield: Test Wastes x6
+    and seat 1 hand: Test Suspect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot turn Test Suspect face up
+
+test "one of two copies is turned face up"
+    given seat 1 battlefield: Test Wastes x10
+    and seat 1 hand: Test Suspect x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Suspect face up
+    then seat 1 has 2 piles of Test Suspect
+
+test "it is turned face up in the turn of an opponent"
+    given seat 1 battlefield: Test Wastes x7
+    and seat 1 hand: Test Suspect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    and seat 1 turns Test Suspect face up
+    then Test Suspect is 5/5
+
+test "a change of morph costs does not touch a disguise cost"
+    given seat 1 battlefield: Test Wastes x7, Test Tax x1
+    and seat 1 hand: Test Suspect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Suspect (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Suspect face up
+    then Test Suspect is 5/5
+
+test "the value of X in the disguise cost is the X of the other abilities"
+    given seat 1 battlefield: Test Wastes x6
+    and seat 1 hand: Test Twister x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twister (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 turns Test Twister face up
+    then seat 1 is asked to choose x
+    when seat 1 chooses X 2
+    and all pass
+    then seat 1 battlefield has Goblin x2

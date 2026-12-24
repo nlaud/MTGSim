@@ -1,5 +1,6 @@
 import type { AttackTarget } from '../../generated/AttackTarget';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { Filter } from '../../generated/Filter';
 import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
@@ -68,6 +69,14 @@ export type BoardPick =
   | { kind: 'sticker'; candidates: GroupId[]; what: string }
   | { kind: 'sacrifice'; candidates: GroupId[]; max: Map<GroupId, Qty>; count: Qty; what: string }
   | { kind: 'devour'; candidates: GroupId[]; max: Map<GroupId, Qty>; what: string }
+  | {
+      kind: 'materials';
+      candidates: GroupId[];
+      max: Map<GroupId, Qty>;
+      atLeast: number;
+      count: Qty;
+      what: string;
+    }
   | {
       kind: 'crew';
       candidates: GroupId[];
@@ -191,6 +200,16 @@ export function boardPickOf(
         what: describeSticker(request.sticker),
       };
     case 'chooseSacrifice':
+      if (request.materialsAtLeast !== null) {
+        return {
+          kind: 'materials',
+          candidates: request.options.map(([id]) => id),
+          max: new Map(request.options),
+          atLeast: request.materialsAtLeast,
+          count: request.count,
+          what: describeMaterials(request.filter),
+        };
+      }
       if (request.upTo) {
         return {
           kind: 'devour',
@@ -288,8 +307,17 @@ export function canAddPartyMember(
   return maxPartyAssign(masks) === masks.length;
 }
 
+function describeMaterials(filter: Filter): string {
+  const isAnything = typeof filter === 'object' && 'and' in filter && filter.and.length === 0;
+  return isAnything ? 'permanent' : describeFilter(filter);
+}
+
 export function pickReady(pick: BoardPick, picked: Picked): boolean {
   if (pick.kind === 'sacrifice') return sum(picked) === BigInt(pick.count);
+  if (pick.kind === 'materials') {
+    const chosen = sum(picked);
+    return chosen > 0n && chosen >= BigInt(pick.atLeast) && chosen <= BigInt(pick.count);
+  }
   if (pick.kind === 'crew') return crewPower(pick, picked) >= BigInt(pick.power);
   if (pick.kind === 'waterbend') return sum(picked) <= BigInt(pick.generic);
   if (pick.kind === 'party' || pick.kind === 'proliferate' || pick.kind === 'timeTravel') {
@@ -304,6 +332,7 @@ export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bi
   const max = BigInt(
     pick.kind === 'sacrifice' ||
       pick.kind === 'devour' ||
+      pick.kind === 'materials' ||
       pick.kind === 'crew' ||
       pick.kind === 'waterbend' ||
       pick.kind === 'exert'
@@ -347,6 +376,8 @@ export function pickStatus(
           return 'Populate: click a creature token you control to copy';
         case 'exploit':
           return 'Exploit: click a creature you control to sacrifice, or decline';
+        case 'enlist':
+          return `${sourceName || 'Enlist'}: click an untapped creature to tap for its power, or decline`;
         case 'encode':
           return `${sourceName || 'Cipher'}: click the creature to encode it on, or decline`;
         case 'bolster':
@@ -406,6 +437,10 @@ export function pickStatus(
       return `Click the permanent that gets the sticker (${pick.what})`;
     case 'sacrifice':
       return `Sacrifice ${formatQty(pick.count)}: ${pick.what} (${formatQty(sum(picked).toString())}/${formatQty(pick.count)} chosen)`;
+    case 'materials': {
+      const orCards = pick.atLeast === 0 ? ', or use cards in your graveyard' : '';
+      return `${sourceName || 'Craft'}: click each ${pick.what} to exile${orCards} (${formatQty(sum(picked).toString())} chosen)`;
+    }
     case 'devour':
       return `${sourceName || 'Devour'}: click each ${pick.what} to devour (${formatQty(sum(picked).toString())} chosen)`;
     case 'crew':

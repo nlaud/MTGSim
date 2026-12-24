@@ -204,6 +204,7 @@ impl Game {
             filter: filter.clone(),
             count,
             up_to: false,
+            materials_at_least: None,
             options,
             cancellable: false,
             source_name: String::new(),

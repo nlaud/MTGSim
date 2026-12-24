@@ -31,6 +31,12 @@ export function castNotes(group: GroupView | Group): string[] {
     if (paidFor('buyback')) notes.push('Buyback');
     if (paidFor('entwine')) notes.push('Entwined');
     if (paidFor('offering')) notes.push('Offering');
+    if (paidFor('bargain')) notes.push('Bargained');
+    if (paidFor('casualty')) notes.push('Casualty');
+    const squads = s.optionalCostsPaid
+      .filter((paid) => paid.keyword === 'squad')
+      .reduce((sum, paid) => sum + paid.times, 0);
+    if (squads > 0) notes.push(`Squad x${squads.toString()}`);
   }
   if ('spliced' in s) {
     notes.push(

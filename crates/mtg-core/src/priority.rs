@@ -12,11 +12,11 @@ use mtg_ir::cost::Cost;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{CounterKind, Value};
 
-struct OutsideHandCast {
-    group_id: GroupId,
-    card_id: String,
-    face: CardFace,
-    costs: Vec<ManaCost>,
+pub(crate) struct OutsideHandCast {
+    pub(crate) group_id: GroupId,
+    pub(crate) card_id: String,
+    pub(crate) face: CardFace,
+    pub(crate) costs: Vec<ManaCost>,
 }
 
 fn faces_castable_from_hand(def: &crate::catalog::CardDef) -> Vec<&CardFace> {
@@ -98,8 +98,10 @@ impl Game {
     }
 
     fn outside_hand_blocker(&self, seat: usize, cast: &OutsideHandCast) -> Option<CastBlock> {
-        self.spell_blocker(seat, cast.group_id, &cast.card_id, &cast.face, &cast.costs)
-            .filter(|_| !self.can_bestow_from_outside_hand(seat, cast))
+        self.plotted_card_waits(seat, cast.group_id).or_else(|| {
+            self.spell_blocker(seat, cast.group_id, &cast.card_id, &cast.face, &cast.costs)
+                .filter(|_| !self.can_bestow_from_outside_hand(seat, cast))
+        })
     }
 
     fn can_bestow_from_outside_hand(&self, seat: usize, cast: &OutsideHandCast) -> bool {
@@ -140,6 +142,7 @@ impl Game {
             .cloned()
             .collect();
         costs.extend(self.alternative_cast_costs(seat, group_id, face));
+        costs.extend(self.costs_when_bargained(seat, group_id, face));
         let mutate: Vec<ManaCost> = face
             .alternative_costs
             .iter()
@@ -171,9 +174,13 @@ impl Game {
         face: &CardFace,
         as_though_flash: bool,
     ) -> bool {
-        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        let sorcery_timing = main_phase && seat == self.active_player && self.stack.is_empty();
-        face.is_instant() || face.has_flash() || as_though_flash || sorcery_timing
+        face.is_instant() || face.has_flash() || as_though_flash || self.has_sorcery_timing(seat)
+    }
+
+    pub(crate) fn has_sorcery_timing(&self, seat: usize) -> bool {
+        matches!(self.step, Step::PreCombatMain | Step::PostCombatMain)
+            && seat == self.active_player
+            && self.stack.is_empty()
     }
 
     pub(crate) fn pending_cast_has_timing(&self, pending: &PendingCast, face: &CardFace) -> bool {
@@ -244,8 +251,14 @@ impl Game {
             .unwrap_or_default();
         let keyword_cost = crate::keyword_costs::keyword_cost(&face.additional_costs);
         let can_afford = costs.iter().any(|cost| {
-            let total_cost =
-                self.compute_spell_cost(seat, &cost.add(&must_pay_instead), Some(card_id), 0, None);
+            let total_cost = self.compute_face_cost(
+                seat,
+                &cost.add(&must_pay_instead),
+                Some((card_id, face)),
+                0,
+                None,
+                None,
+            );
             let affordable =
                 |total: &ManaCost| self.can_afford_spell(seat, total, group_id, card_id);
             (has_timing && affordable(&total_cost)
@@ -267,6 +280,7 @@ impl Game {
                     | Cost::ExileOthersFromGraveyard(_)
                     | Cost::Blight(_)
                     | Cost::Champion { .. }
+                    | Cost::Craft { .. }
                     | Cost::ReturnToHand { .. }
                     | Cost::HandCard { .. }
                     | Cost::TapUntapped { .. },
@@ -295,7 +309,7 @@ impl Game {
 
         if face.modal_modes().is_none()
             && !self.spell_targets_choosable(seat, group_id, face, None)
-            && !self.can_overload(seat, group_id, card_id, face)
+            && !self.can_cast_for_other_targets(seat, group_id, card_id, face)
         {
             return Some(CastBlock::NoLegalTargets);
         }
@@ -321,6 +335,7 @@ impl Game {
         cards.extend(self.exiled_cards_player_may_cast(seat));
         cards.extend(self.face_down_exiled_spells(seat));
         cards.extend(self.foretold_spells(seat));
+        cards.extend(self.plotted_spells(seat));
         cards.extend(self.prepared_spells(seat));
         cards.extend(self.commanders_in_command_zone(seat));
         cards.extend(self.library_top_spell(seat));
@@ -591,7 +606,11 @@ impl Game {
                         cards.push(OutsideHandCast {
                             group_id: group.id,
                             card_id: card_id.clone(),
-                            face: bestowed.unwrap_or(face).clone(),
+                            face: bestowed
+                                .unwrap_or_else(|| {
+                                    crate::keywords::disturb::face_cast_with(def, face, &casts)
+                                })
+                                .clone(),
                             costs: payable,
                         });
                     }
@@ -884,6 +903,7 @@ impl Game {
             | Cost::ExileOthersFromGraveyard(_)
             | Cost::Blight(_)
             | Cost::Champion { .. }
+            | Cost::Craft { .. }
             | Cost::ReturnToHand { .. }
             | Cost::HandCard { .. }
             | Cost::TapUntapped { .. }
@@ -1195,6 +1215,7 @@ impl Game {
                                 | Cost::ExileOthersFromGraveyard(_)
                                 | Cost::Blight(_)
                                 | Cost::Champion { .. }
+                                | Cost::Craft { .. }
                                 | Cost::ReturnToHand { .. }
                                 | Cost::HandCard { .. }
                                 | Cost::TapUntapped { .. }

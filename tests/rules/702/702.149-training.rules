@@ -1,0 +1,91 @@
+rule 702.149a
+rule 702.149b
+rule 702.149c
+title Training gives a counter to a creature that attacks with a stronger one
+
+card "Test Student" {0} Creature - Human 1/1: Training
+card "Test Twin Student" {0} Creature - Human 1/1: Training, training
+card "Test Prodigy" {0} Creature - Human 1/1: Training\nWhen this creature trains, you gain 3 life.
+card "Test Teacher" {0} Creature - Human 3/3
+card "Test Mate" {0} Creature - Human 1/1
+card "Test Growth" {0} Instant: Target creature gets +5/+3 until end of turn.
+card "Test Ban" {0} Enchantment: Creatures can't have counters put on them.
+card "Test Squire" {0} Creature - Human 2/2: Whenever this creature and at least two other creatures attack, you gain 5 life.
+
+test "it attacks with a creature of greater power"
+    given seat 1 battlefield: Test Student x1, Test Teacher x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Student against seat 2 and Test Teacher against seat 2
+    and all pass
+    then Test Student has 1 +1/+1 counters
+    and Test Teacher has 0 +1/+1 counters
+
+test "a creature of equal power does not train it"
+    given seat 1 battlefield: Test Student x1, Test Mate x1, Test Teacher x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Student against seat 2 and Test Mate against seat 2
+    and all pass
+    then Test Student has 0 +1/+1 counters
+
+test "the power counts only as it attacks"
+    given seat 1 battlefield: Test Student x1, Test Teacher x1
+    and seat 1 hand: Test Growth x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Student against seat 2 and Test Teacher against seat 2
+    and seat 1 casts Test Growth targeting seat 1 "Test Student"
+    and all pass
+    and all pass
+    then Test Student has 1 +1/+1 counters
+
+test "each creature of a pile trains"
+    given seat 1 battlefield: Test Student x3, Test Teacher x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Student x3 against seat 2 and Test Teacher against seat 2
+    and all pass
+    then seat 1 battlefield has Test Student x3
+    and Test Student is 2/2
+
+test "each instance triggers separately"
+    given seat 1 battlefield: Test Twin Student x1, Test Teacher x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Student against seat 2 and Test Teacher against seat 2
+    and all pass
+    then Test Twin Student has 2 +1/+1 counters
+
+test "an ability can wait for the training"
+    given seat 1 battlefield: Test Prodigy x1, Test Teacher x1, Test Student x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Prodigy against seat 2 and Test Teacher against seat 2
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "the training of another creature does not count"
+    given seat 1 battlefield: Test Prodigy x1, Test Teacher x1, Test Student x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Student against seat 2 and Test Teacher against seat 2
+    and all pass
+    and all pass
+    then seat 1 life is 20
+
+test "a creature that gets no counter does not train"
+    given seat 1 battlefield: Test Prodigy x1, Test Teacher x1
+    and seat 2 battlefield: Test Ban x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Prodigy against seat 2 and Test Teacher against seat 2
+    and all pass
+    and all pass
+    then seat 1 life is 20
+
+test "an ability can count the other attackers"
+    given seat 1 battlefield: Test Squire x3, Test Mate x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire x2 against seat 2 and Test Mate against seat 2
+    and all pass
+    then seat 1 life is 30
+
+test "too few other attackers do nothing"
+    given seat 1 battlefield: Test Squire x2, Test Mate x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Squire x2 against seat 2
+    then the stack is empty

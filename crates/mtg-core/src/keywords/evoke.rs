@@ -16,6 +16,7 @@ pub(super) fn trigger() -> TriggeredAbility {
             },
             vec![Effect::Sacrifice {
                 target: Affected::Ref(ObjRef::Source),
+                by_its_controller: false,
             }],
         )
     }

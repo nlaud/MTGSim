@@ -1,0 +1,77 @@
+rule 702.169a
+rule 702.169b
+rule 702.169c
+rule 702.169d
+title Solved makes a static, triggered or activated ability work only while the Case is solved
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Forest" Land - Forest
+card "Test Break" {0} Instant: Destroy target enchantment.
+card "Test Static Case" {W} Enchantment - Case: To solve - You control three or more creatures.\nSolved - Creatures you control get +1/+1.
+card "Test Trigger Case" {W} Enchantment - Case: To solve - You control three or more creatures.\nSolved - Whenever a creature you control enters, you gain 4 life.
+card "Test Active Case" {W} Enchantment - Case: To solve - You control three or more creatures.\nSolved - {T}: You gain 5 life.
+
+test "the static ability works as long as the Case is solved, and only for a solved one"
+    given seat 1 battlefield: Test Static Case x1, Test Bear x3
+    and seat 2 battlefield: Test Static Case x1, Test Cub x1
+    given turn 1 main2, seat 1
+    then Test Bear is 2/2
+    when all pass
+    and all pass
+    then Test Bear is 3/3
+    and Test Cub is 1/1
+
+test "the triggered ability does not trigger before the Case is solved"
+    given seat 1 battlefield: Test Trigger Case x1, Test Bear x3, Test Forest x1
+    and seat 1 hand: Test Cub x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 life is 10
+
+test "the triggered ability triggers once the Case is solved"
+    given seat 1 battlefield: Test Trigger Case x1, Test Bear x3, Test Forest x1
+    and seat 1 hand: Test Cub x1
+    and seat 1 life: 10
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 14
+
+test "the activated ability can be activated only once the Case is solved"
+    given seat 1 battlefield: Test Active Case x1, Test Bear x3
+    and seat 1 life: 10
+    given turn 1 main2, seat 1
+    then seat 1 cannot activate Test Active Case
+    when all pass
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Active Case
+    and all pass
+    then seat 1 life is 15
+
+test "a trigger of a solved Case resolves also when the Case has left"
+    given seat 1 battlefield: Test Trigger Case x1, Test Bear x3, Test Forest x1
+    and seat 1 hand: Test Cub x1, Test Break x1
+    and seat 1 life: 10
+    given turn 1 main2, seat 1
+    when all pass
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Break targeting seat 1 "Test Trigger Case"
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Trigger Case x1
+    and seat 1 life is 14

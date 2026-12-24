@@ -9,7 +9,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::ObjRef;
 
-const ALTERNATIVE_CASTS: [KeywordId; 9] = [
+const ALTERNATIVE_CASTS: [KeywordId; 12] = [
     KeywordId::Bestow,
     KeywordId::Evoke,
     KeywordId::Prowl,
@@ -19,6 +19,9 @@ const ALTERNATIVE_CASTS: [KeywordId; 9] = [
     KeywordId::Surge,
     KeywordId::Emerge,
     KeywordId::Spectacle,
+    KeywordId::Cleave,
+    KeywordId::Blitz,
+    KeywordId::MoreThanMeetsTheEye,
 ];
 
 pub(crate) fn is_cast_at_any_time(keyword: KeywordId) -> bool {
@@ -52,15 +55,20 @@ impl Game {
         face: &CardFace,
     ) -> Vec<KeywordCast> {
         let mut casts = Vec::new();
+        let abilities = self.all_keyword_abilities_of_spell(seat, card_id, face);
         for keyword in ALTERNATIVE_CASTS {
-            if !self.may_cast_for(seat, face, keyword) {
+            let mut found = abilities
+                .iter()
+                .filter(|ability| ability.kind == keyword)
+                .peekable();
+            if found.peek().is_none() || !self.may_cast_for(seat, face, keyword) {
                 continue;
             }
-            for ability in self.keyword_abilities_of_spell(seat, card_id, face, keyword) {
+            for ability in found {
                 if let Some(cost) = costs_of_card(&ability.cost, face) {
                     let cast = KeywordCast {
                         sacrifice: (keyword == KeywordId::Emerge)
-                            .then(|| crate::keywords::emerge::sacrificed(&ability)),
+                            .then(|| crate::keywords::emerge::sacrificed(ability)),
                         keyword,
                         cost,
                     };
@@ -73,7 +81,7 @@ impl Game {
         casts
     }
 
-    pub(crate) fn can_overload(
+    pub(crate) fn can_cast_for_other_targets(
         &self,
         seat: usize,
         card: GroupId,
@@ -82,7 +90,8 @@ impl Game {
     ) -> bool {
         self.alternative_casts(seat, card_id, face)
             .into_iter()
-            .filter(|cast| cast.keyword == KeywordId::Overload)
+            .filter(|cast| matches!(cast.keyword, KeywordId::Overload | KeywordId::Cleave))
+            .filter(|cast| self.spell_targets_choosable(seat, card, face, Some(cast.keyword)))
             .any(|cast| {
                 let cost = self.compute_spell_cost(seat, &cast.mana(), Some(card_id), 0, None);
                 self.can_afford_spell(seat, &cost, card, card_id)
@@ -138,11 +147,7 @@ impl Game {
                 added.extend(
                     self.alternative_casts(seat, &def.card_id, face)
                         .into_iter()
-                        .map(|cast| FaceOption {
-                            mana_cost: Some(cast.mana()),
-                            keyword_cast: Some(cast),
-                            ..opt.clone()
-                        })
+                        .map(|cast| crate::keywords::disturb::as_option(opt, cast, def))
                         .filter(|opt| {
                             self.can_pay_keyword_option(seat, from_graveyard, group.id, opt)
                         }),

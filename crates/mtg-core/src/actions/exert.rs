@@ -45,7 +45,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn ask_exert_attackers(&mut self) {
+    pub(crate) fn ask_exert_attackers(&mut self) -> bool {
         let options: Vec<GroupId> = self
             .attacks
             .iter()
@@ -53,12 +53,14 @@ impl Game {
             .filter(|group| self.may_exert_as_it_attacks(group))
             .map(|group| group.id)
             .collect();
-        if !options.is_empty() {
-            self.pending_request = Some(DecisionRequest::ChooseExert {
-                seat: self.active_player,
-                options,
-            });
+        if options.is_empty() {
+            return false;
         }
+        self.pending_request = Some(DecisionRequest::ChooseExert {
+            seat: self.active_player,
+            options,
+        });
+        true
     }
 
     pub(crate) fn apply_choose_exert(
@@ -95,6 +97,7 @@ impl Game {
             }
         }
         self.decision_log.push(Decision::ChooseExert { chosen });
+        self.ask_enlist_attackers();
         Ok(())
     }
 }

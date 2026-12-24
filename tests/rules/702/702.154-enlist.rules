@@ -1,0 +1,106 @@
+rule 702.154a
+rule 702.154b
+rule 702.154c
+rule 702.154d
+title An attacker with enlist may tap a creature and get its power
+
+card "Test Recruiter" {0} Creature - Human 1/1: Enlist
+card "Test Twin Recruiter" {0} Creature - Human 1/1: Enlist, enlist
+card "Test Drummer" {0} Creature - Human 1/1: Enlist\nWhenever this creature enlists a creature, you gain 2 life.
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Imp" {0} Creature - Imp 2/2: Haste
+card "Test Growth" {0} Instant: Target creature gets +3/+7 until end of turn.
+card "Test Zap" {0} Instant: Destroy target creature.
+
+test "it taps a creature and gets its power"
+    given seat 1 battlefield: Test Recruiter x1, Test Ogre x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Recruiter against seat 2
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Ogre"
+    then Test Ogre is tapped
+    when all pass
+    then Test Recruiter is 5/1
+
+test "it is optional"
+    given seat 1 battlefield: Test Recruiter x1, Test Ogre x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Recruiter against seat 2
+    and seat 1 cancels the cast
+    then the stack is empty
+    and Test Ogre is untapped
+
+test "without a creature to tap nothing is asked"
+    given seat 1 battlefield: Test Recruiter x2
+    and seat 2 battlefield: Test Ogre x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Recruiter x2 against seat 2
+    then seat 1 is asked to pass priority
+
+test "a creature that just came needs haste"
+    given seat 1 battlefield: Test Recruiter x1
+    and seat 1 hand: Test Ogre x1, Test Imp x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Ogre
+    and all pass
+    and seat 1 casts Test Imp
+    and all pass
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Recruiter against seat 2
+    then seat 1 is refused choosing permanent seat 1 "Test Ogre"
+    when seat 1 chooses permanent seat 1 "Test Imp"
+    and all pass
+    then Test Recruiter is 3/1
+
+test "the power counts as the ability resolves"
+    given seat 1 battlefield: Test Recruiter x1, Test Ogre x1
+    and seat 1 hand: Test Growth x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Recruiter against seat 2
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 casts Test Growth targeting seat 1 "Test Ogre"
+    and all pass
+    and all pass
+    then Test Recruiter is 8/1
+
+test "a creature that left counts with the power it had"
+    given seat 1 battlefield: Test Recruiter x1, Test Ogre x1
+    and seat 2 hand: Test Zap x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Recruiter against seat 2
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Ogre"
+    and all pass
+    and all pass
+    then Test Recruiter is 5/1
+
+test "each instance taps its own creature"
+    given seat 1 battlefield: Test Twin Recruiter x1, Test Ogre x1, Test Imp x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Recruiter against seat 2
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    then seat 1 is refused choosing permanent seat 1 "Test Ogre"
+    when seat 1 chooses permanent seat 1 "Test Imp"
+    and all pass
+    then Test Twin Recruiter is 7/1
+
+test "each creature of a pile enlists on its own"
+    given seat 1 battlefield: Test Recruiter x3, Test Ogre x1, Test Imp x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Recruiter x3 against seat 2
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 chooses permanent seat 1 "Test Imp"
+    and all pass
+    then seat 1 has 3 piles of Test Recruiter
+    when all pass
+    then seat 2 life is 11
+
+test "an ability can wait for the enlisting"
+    given seat 1 battlefield: Test Drummer x1, Test Ogre x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Drummer against seat 2
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and all pass
+    and all pass
+    then seat 1 life is 22

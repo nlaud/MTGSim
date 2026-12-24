@@ -83,7 +83,9 @@ function abilityBlockText(reason: AbilityBlock, label: string, sorcerySpeed: boo
     case 'cannotPayCost':
       return 'Cannot pay cost';
     case 'noLegalTargets':
-      return label === 'Equip' ? 'No creature to attach it to' : 'No legal targets';
+      return label === 'Equip' || label === 'Reconfigure'
+        ? 'No creature to attach it to'
+        : 'No legal targets';
   }
 }
 
@@ -129,6 +131,24 @@ export function suspendAction(
     kindLabel: 'Special',
     costText: suspend,
     effectText: `Exile ${cardName} with ${count} time ${count === '1' ? 'counter' : 'counters'} on it.`,
+    isLegal: true,
+    disabledReason: null,
+  };
+}
+
+export function plotAction(
+  groupId: GroupId,
+  action: SpecialActionKind,
+  cardName: string,
+  texts: readonly AbilityText[] = [],
+): CardAction {
+  const text = texts.find((t) => t.groupId === groupId && t.text.startsWith('Plot '))?.text;
+  return {
+    key: 'plot',
+    run: { kind: 'special', action },
+    kindLabel: 'Special',
+    costText: text ? formatCardText(text, cardName).replace(/\s*\([^()]*\)/g, '') : 'Plot',
+    effectText: `Exile ${cardName}. Cast it for free on a later turn, in your main phase.`,
     isLegal: true,
     disabledReason: null,
   };

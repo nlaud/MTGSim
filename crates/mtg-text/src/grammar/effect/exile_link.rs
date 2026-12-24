@@ -71,6 +71,15 @@ pub(crate) fn parse_may_exile_cost(stream: &mut TokenStream) -> Option<CostAst> 
     parsed
 }
 
+fn skip_used_to_craft(stream: &mut TokenStream) {
+    let cp = stream.checkpoint();
+    let names_crafted = ["used", "to", "craft"].iter().all(|w| stream.match_word(w))
+        && (stream.match_word("it") || stream.match_exact_token(&Token::SelfRef));
+    if !names_crafted {
+        stream.restore(cp);
+    }
+}
+
 pub(crate) fn parse_exiled_card_property(stream: &mut TokenStream) -> Option<ObjProperty> {
     let cp = stream.checkpoint();
     let property = |stream: &mut TokenStream| {
@@ -95,6 +104,7 @@ pub(crate) fn parse_exiled_card_property(stream: &mut TokenStream) -> Option<Obj
             && stream.match_word("exiled")
             && stream.match_word("card")
         {
+            skip_used_to_craft(stream);
             return Some(prop);
         }
     }

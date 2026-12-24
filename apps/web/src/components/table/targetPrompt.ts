@@ -11,7 +11,10 @@ import { KEYWORD_NAMES } from './keywordNames';
 const seatLabel = (seat: number, names: readonly string[]) =>
   names[seat] ?? `Seat ${(seat + 1).toString()}`;
 
-export const withArticle = (text: string) => (/^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`);
+export function withArticle(text: string): string {
+  if (text.startsWith('other ')) return `an${text}`;
+  return /^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`;
+}
 
 const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
 
@@ -82,6 +85,11 @@ const COMPARISON_WORDS: Record<Cmp, string> = {
   greater: 'greater than ',
 };
 
+function oneOf(names: string[]): string {
+  if (names.length < 3) return names.join(' or ');
+  return `${names.slice(0, -1).join(', ')}, or ${names.slice(-1).join('')}`;
+}
+
 const OWN_COMPARISON_WORDS: Record<Cmp, string> = {
   equal: 'equal to',
   lessOrEqual: 'less than or equal to',
@@ -133,11 +141,13 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
       typeof f === 'object' && 'color' in f ? [f.color] : [],
     );
     if (colors.length === filter.or.length) parts.adjectives.push(colors.join(' or '));
-    else parts.nouns.push(filter.or.map((f) => describeFilter(f, names)).join(' or '));
+    else parts.nouns.push(oneOf(filter.or.map((f) => describeFilter(f, names))));
   } else if ('not' in filter && typeof filter.not !== 'string' && 'controller' in filter.not) {
     parts.suffixes.push(
       filter.not.controller === 'you' ? "you don't control" : "an opponent doesn't control",
     );
+  } else if ('not' in filter && filter.not === 'selfRef') {
+    parts.adjectives.unshift('other');
   } else if ('not' in filter) {
     parts.adjectives.push(`non-${describeFilter(filter.not, names)}`);
   } else if ('propertyCompare' in filter) {
