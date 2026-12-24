@@ -1426,5 +1426,161 @@
     "title": "Plot",
     "caption": "Pay the plot cost to exile the card, and cast it free on a later turn.",
     "path": "pr-50/videos/rule-702/702.170-plot.avif"
+  },
+  {
+    "rule": "702.171",
+    "title": "Saddle",
+    "caption": "Tap other creatures to saddle the Mount until end of turn.",
+    "path": "pr-50/videos/rule-702/702.171-saddle.avif"
+  },
+  {
+    "rule": "702.172",
+    "title": "Spree",
+    "caption": "Choose one or more modes, and pay the cost of each.",
+    "path": "pr-50/videos/rule-702/702.172-spree.avif"
+  },
+  {
+    "rule": "702.173",
+    "title": "Freerunning",
+    "caption": "It costs less after an Assassin dealt combat damage to a player.",
+    "path": "pr-50/videos/rule-702/702.173-freerunning.avif"
+  },
+  {
+    "rule": "702.174",
+    "title": "Gift",
+    "caption": "Promise an opponent a gift, and the spell does more.",
+    "path": "pr-50/videos/rule-702/702.174-gift.avif"
+  },
+  {
+    "rule": "702.175",
+    "title": "Offspring",
+    "caption": "Pay more, and a 1/1 copy of the creature enters too.",
+    "path": "pr-50/videos/rule-702/702.175-offspring.avif"
+  },
+  {
+    "rule": "702.176",
+    "title": "Impending",
+    "caption": "Cast it for less. It is no creature until its time counters are gone.",
+    "path": "pr-50/videos/rule-702/702.176-impending.avif"
+  },
+  {
+    "rule": "702.177",
+    "title": "Exhaust",
+    "caption": "An exhaust ability can be activated only once.",
+    "path": "pr-50/videos/rule-702/702.177-exhaust.avif"
+  },
+  {
+    "rule": "702.178",
+    "title": "Max speed",
+    "caption": "The ability works while its controller has speed 4.",
+    "path": "pr-50/videos/rule-702/702.178-max-speed.avif"
+  },
+  {
+    "rule": "702.179",
+    "title": "Start your engines!",
+    "caption": "Your speed starts at 1, and goes up once in each of your turns.",
+    "path": "pr-50/videos/rule-702/702.179-start-your-engines.avif"
+  },
+  {
+    "rule": "702.180",
+    "title": "Harmonize",
+    "caption": "Cast it from the graveyard, and tap a creature to pay a part.",
+    "path": "pr-50/videos/rule-702/702.180-harmonize.avif"
+  },
+  {
+    "rule": "702.181",
+    "title": "Mobilize",
+    "caption": "Its attack brings Warriors that attack too, for one turn.",
+    "path": "pr-50/videos/rule-702/702.181-mobilize.avif"
+  },
+  {
+    "rule": "702.182",
+    "title": "Job select",
+    "caption": "The Equipment enters with a 1/1 Hero that carries it.",
+    "path": "pr-50/videos/rule-702/702.182-job-select.avif"
+  },
+  {
+    "rule": "702.183",
+    "title": "Tiered",
+    "caption": "Choose one mode, and pay its extra cost.",
+    "path": "pr-50/videos/rule-702/702.183-tiered.avif"
+  },
+  {
+    "rule": "702.184",
+    "title": "Station",
+    "caption": "Tap a creature to put charge counters equal to its power.",
+    "path": "pr-50/videos/rule-702/702.184-station.avif"
+  },
+  {
+    "rule": "702.185",
+    "title": "Warp",
+    "caption": "Cast it for less for one turn, and again later from exile.",
+    "path": "pr-50/videos/rule-702/702.185-warp.avif"
+  },
+  {
+    "rule": "702.186",
+    "title": "Infinity",
+    "caption": "The permanent has its infinity ability while it is harnessed.",
+    "path": "pr-50/videos/rule-702/702.186-infinity.avif"
+  },
+  {
+    "rule": "702.187",
+    "title": "Mayhem",
+    "caption": "Cast it from the graveyard if you discarded it this turn.",
+    "path": "pr-50/videos/rule-702/702.187-mayhem.avif"
+  },
+  {
+    "rule": "702.188",
+    "title": "Web-slinging",
+    "caption": "Return a tapped creature to your hand, and cast it for less.",
+    "path": "pr-50/videos/rule-702/702.188-web-slinging.avif"
+  },
+  {
+    "rule": "702.189",
+    "title": "Firebending",
+    "caption": "Its attack adds red mana that lasts until end of combat.",
+    "path": "pr-50/videos/rule-702/702.189-firebending.avif"
+  },
+  {
+    "rule": "702.190",
+    "title": "Sneak",
+    "caption": "Return an unblocked attacker, and cast it as an attacker.",
+    "path": "pr-50/videos/rule-702/702.190-sneak.avif"
+  },
+  {
+    "rule": "702.191",
+    "title": "Increment",
+    "caption": "It grows when you spend more mana on a spell than its power or toughness.",
+    "path": "pr-50/videos/rule-702/702.191-increment.avif"
+  },
+  {
+    "rule": "702.192",
+    "title": "Paradigm",
+    "caption": "Cast it once, and copy it free in each of your main phases.",
+    "path": "pr-50/videos/rule-702/702.192-paradigm.avif"
+  },
+  {
+    "rule": "702.193",
+    "title": "Power-up",
+    "caption": "Once only, and for less mana in the turn the creature enters.",
+    "path": "pr-50/videos/rule-702/702.193-power-up.avif"
+  },
+  {
+    "rule": "702.194",
+    "title": "Teamwork",
+    "caption": "Tap creatures as an additional cost, and the spell does more.",
+    "path": "pr-50/videos/rule-702/702.194-teamwork.avif"
+  },
+  {
+    "rule": "702.195",
+    "title": "Storied",
+    "caption": "With three artifacts, Sagas or legendary permanents, your story begins.",
+    "path": "pr-50/videos/rule-702/702.195-storied.avif"
+  },
+  {
+    "rule": "702.196",
+    "title": "Beam me up",
+    "caption": "Cast it from the graveyard while a creature returns to the hand.",
+    "path": "pr-50/videos/rule-702/702.196-beam-me-up.avif"
   }
 ]
