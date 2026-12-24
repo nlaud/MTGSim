@@ -2388,6 +2388,209 @@ Umbra armor",
             serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
         ),
         card(
+            900,
+            "Synthetic Gadgetry",
+            "{3}",
+            "Sorcery",
+            "Improvise
+You gain 11 life.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"], "cmc": 3.0 }),
+        ),
+        card(
+            901,
+            "Synthetic Cog",
+            "{0}",
+            "Artifact",
+            "",
+            serde_json::json!({ "colors": [], "color_identity": [], "cmc": 0.0 }),
+        ),
+        card(
+            902,
+            "Synthetic Drillmaster",
+            "{G}",
+            "Creature - Synthetic Soldier",
+            "Haste
+Mentor",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "3", "toughness": "3", "cmc": 1.0 }),
+        ),
+        card(
+            903,
+            "Synthetic Reveler",
+            "{G}",
+            "Creature - Synthetic Ogre",
+            "Riot",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            904,
+            "Synthetic Assembler",
+            "{G}",
+            "Creature - Synthetic Artificer",
+            "Fabricate 2",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "1", "toughness": "1", "cmc": 1.0 }),
+        ),
+        card(
+            905,
+            "Synthetic Cityfolk",
+            "{G}",
+            "Creature - Synthetic Spirit",
+            "Ascend
+Afterlife 2
+Afflict 2",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            906,
+            "Synthetic Champion Skald",
+            "{G}",
+            "Creature - Synthetic Berserker",
+            "Haste
+Boast - {0}: You gain 14 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "3", "toughness": "3", "cmc": 1.0 }),
+        ),
+        card(
+            907,
+            "Synthetic Reverberant",
+            "{G}",
+            "Creature - Synthetic Spirit",
+            "Encore {G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            908,
+            "Synthetic Anointed",
+            "{G}",
+            "Creature - Synthetic Cat",
+            "Embalm {G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            909,
+            "Synthetic Evermore",
+            "{G}",
+            "Creature - Synthetic Snake",
+            "Eternalize {G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "1", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            910,
+            "Synthetic Vault Leap",
+            "{G}",
+            "Sorcery",
+            "You gain 12 life.
+Jump-start",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
+        ),
+        card(
+            911,
+            "Synthetic Fugitive",
+            "{G}",
+            "Creature - Synthetic Beast",
+            "Escape - {G}, Exile two other cards from your graveyard.
+This creature escapes with four +1/+1 counters on it.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "1", "toughness": "1", "cmc": 1.0 }),
+        ),
+        card(
+            913,
+            "Synthetic Augury",
+            "{4}",
+            "Sorcery",
+            "You gain 13 life.
+Foretell {G}",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 4.0 }),
+        ),
+        card(
+            914,
+            "Synthetic Showstopper",
+            "{4}",
+            "Sorcery",
+            "Spectacle {G}
+You gain 15 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 4.0 }),
+        ),
+        card(
+            915,
+            "Synthetic Object Lesson",
+            "{G}",
+            "Sorcery",
+            "You gain 16 life.
+Demonstrate",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 1.0 }),
+        ),
+        card(
+            916,
+            "Synthetic Barnraising",
+            "{4}",
+            "Sorcery",
+            "Assist
+You gain 17 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 4.0 }),
+        ),
+        card(
+            918,
+            "Synthetic Hauler",
+            "{0}",
+            "Artifact - Vehicle",
+            "Crew 3",
+            serde_json::json!({ "colors": [], "color_identity": [], "power": "6", "toughness": "6", "cmc": 0.0 }),
+        ),
+        card(
+            919,
+            "Synthetic Confidant Ada",
+            "{G}",
+            "Creature - Synthetic Human",
+            "Partner with Synthetic Confidant Ben",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            920,
+            "Synthetic Confidant Ben",
+            "{G}",
+            "Creature - Synthetic Human",
+            "Partner with Synthetic Confidant Ada",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            912,
+            "Synthetic Sowing // Synthetic Reaping",
+            "{G} // {G}",
+            "Sorcery // Sorcery",
+            "You gain 18 life.
+//
+Aftermath
+You gain 19 life.",
+            serde_json::json!({
+                "layout": "split",
+                "colors": ["G"],
+                "color_identity": ["G"],
+                "card_faces": [
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Sowing",
+                        "mana_cost": "{G}",
+                        "type_line": "Sorcery",
+                        "oracle_text": "You gain 18 life."
+                    },
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Reaping",
+                        "mana_cost": "{G}",
+                        "type_line": "Sorcery",
+                        "oracle_text": "Aftermath
+You gain 19 life."
+                    }
+                ]
+            }),
+        ),
+        card(
+            921,
+            "Synthetic Tagalong",
+            "{G}",
+            "Creature - Synthetic Cat",
+            "Companion - Each permanent card in your starting deck has mana value 9 or less.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "power": "2", "toughness": "2", "cmc": 1.0, "keywords": ["Companion"] }),
+        ),
+        card(
             830,
             "Synthetic Gravehand",
             "{G}",

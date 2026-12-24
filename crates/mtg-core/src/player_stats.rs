@@ -1,4 +1,5 @@
 use crate::continuous::ComputedCharacteristics;
+use crate::day_night::DayNight;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::{ObjectKind, ObjectState, TargetChoice};
@@ -30,6 +31,8 @@ pub fn stat_is_plain(stat: &PlayerStat) -> bool {
         | PlayerStat::Monarch
         | PlayerStat::Initiative
         | PlayerStat::CitysBlessing
+        | PlayerStat::ItIsDay
+        | PlayerStat::ItIsNight
         | PlayerStat::LifeLostThisTurn
         | PlayerStat::RadCounters => true,
     }
@@ -162,6 +165,8 @@ impl Game {
             PlayerStat::Monarch => Qty::from(i64::from(self.monarch == Some(seat))),
             PlayerStat::Initiative => Qty::from(i64::from(self.initiative == Some(seat))),
             PlayerStat::CitysBlessing => Qty::from(i64::from(self.players[seat].citys_blessing)),
+            PlayerStat::ItIsDay => Qty::from(i64::from(self.day_night == Some(DayNight::Day))),
+            PlayerStat::ItIsNight => Qty::from(i64::from(self.day_night == Some(DayNight::Night))),
             PlayerStat::LifeLostThisTurn => tally.life_lost.clone(),
             PlayerStat::RadCounters => Qty::from(i64::from(self.rad_counters(seat))),
             PlayerStat::Speed => Qty::from(i64::from(self.players[seat].speed.unwrap_or(0))),

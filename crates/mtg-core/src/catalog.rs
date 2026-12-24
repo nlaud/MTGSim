@@ -380,6 +380,13 @@ pub struct TokenDef {
 }
 
 impl TokenDef {
+    pub(crate) fn face_up(&self, face: usize) -> &TokenDef {
+        match &self.back {
+            Some(back) if face == 1 => back,
+            _ => self,
+        }
+    }
+
     pub fn new(
         name: impl Into<String>,
         card_types: Vec<CardType>,

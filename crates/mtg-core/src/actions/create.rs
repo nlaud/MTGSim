@@ -23,6 +23,14 @@ fn refers_to_linked_exile(abilities: &[mtg_ir::Ability]) -> bool {
 pub(crate) struct CopiedFrom {
     room: Option<String>,
     art: Option<crate::copy::ArtSource>,
+    pub(crate) other_face: Option<CopiedFace>,
+    back_up: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct CopiedFace {
+    pub(crate) values: mtg_ir::CopiableValues,
+    art: Option<crate::copy::ArtSource>,
 }
 
 impl Game {
@@ -39,19 +47,46 @@ impl Game {
                     _ => None,
                 }),
             art: self.art_source_of_object(copied),
+            other_face: self.other_face_of(copied),
+            back_up: self.battlefield.find(copied).is_some_and(|group| {
+                crate::multiface::is_transformed_permanent(self.catalog.as_ref(), &group.state)
+            }),
         }
     }
 
+    fn other_face_of(&self, copied: crate::object::GroupId) -> Option<CopiedFace> {
+        let mut group = self.battlefield.find(copied)?.clone();
+        if group.state.face_down || !crate::multiface::is_double_faced(self, &group.state) {
+            return None;
+        }
+        group.state.current_face = usize::from(group.state.current_face == 0);
+        Some(CopiedFace {
+            values: self.copiable_values_of_group(&group)?,
+            art: self.art_source_of_group(&group),
+        })
+    }
+
     pub(crate) fn copied_card(&self, card: &crate::object::ObjectState) -> CopiedFrom {
+        let art = |face: usize| match &card.kind {
+            ObjectKind::Card(oracle_id) => Some(crate::copy::ArtSource::Card {
+                oracle_id: oracle_id.clone(),
+                face,
+            }),
+            _ => None,
+        };
+        let other_face = crate::multiface::is_double_faced(self, card).then(|| {
+            let mut other = card.clone();
+            other.current_face = usize::from(card.current_face == 0);
+            CopiedFace {
+                values: self.copiable_values_of_card(&other),
+                art: art(other.current_face),
+            }
+        });
         CopiedFrom {
             room: None,
-            art: match &card.kind {
-                ObjectKind::Card(oracle_id) => Some(crate::copy::ArtSource::Card {
-                    oracle_id: oracle_id.clone(),
-                    face: card.current_face,
-                }),
-                _ => None,
-            },
+            art: art(card.current_face),
+            other_face,
+            back_up: false,
         }
     }
 
@@ -174,6 +209,7 @@ impl Game {
             self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                 seat: p,
                 definition: token_def,
+                back_up: false,
                 qty: cnt.clone(),
             });
             for ev in &self.game_events[ev_start..] {
@@ -247,6 +283,7 @@ impl Game {
             self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                 seat: p,
                 definition: token_def,
+                back_up: false,
                 qty: context.batch_qty.clone(),
             });
         }
@@ -288,53 +325,11 @@ impl Game {
         if let Some(tgid) = target_gid {
             if let Some(copiable) = self.copiable_values_of(tgid) {
                 let mut final_copiable = copiable;
-                for ex in exceptions {
-                    match ex {
-                        mtg_ir::ContinuousModification::AddKeyword(kw) => {
-                            if !final_copiable.keywords.contains(kw) {
-                                final_copiable.keywords.push(*kw);
-                            }
-                        }
-                        mtg_ir::ContinuousModification::AddType(t) => {
-                            if !final_copiable.card_types.contains(t) {
-                                final_copiable.card_types.push(*t);
-                            }
-                        }
-                        mtg_ir::ContinuousModification::SetType(t) => {
-                            final_copiable.card_types = vec![*t];
-                        }
-                        mtg_ir::ContinuousModification::AddSubtype(st) => {
-                            if !final_copiable.subtypes.contains(st) {
-                                final_copiable.subtypes.push(st.clone());
-                            }
-                        }
-                        mtg_ir::ContinuousModification::AddAbility(ability) => {
-                            final_copiable.abilities.push((**ability).clone());
-                            let creator = self.granter_of_source(context.source_permanent());
-                            if let Some(g) = self.pin_granter_if_needed(Some(creator), ability) {
-                                final_copiable.granter = Some(g.group.0);
-                            }
-                        }
-                        mtg_ir::ContinuousModification::SetColors(colors) => {
-                            final_copiable.colors = colors.clone();
-                        }
-                        mtg_ir::ContinuousModification::AddColor(c) => {
-                            if !final_copiable.colors.contains(c) {
-                                final_copiable.colors.push(*c);
-                            }
-                        }
-                        mtg_ir::ContinuousModification::SetPt { power, toughness } => {
-                            if let Value::Fixed(p) = power {
-                                final_copiable.power = p.to_i64().map(|v| v as i32);
-                            }
-                            if let Value::Fixed(t) = toughness {
-                                final_copiable.toughness = t.to_i64().map(|v| v as i32);
-                            }
-                        }
-                        _ => {}
-                    }
+                self.apply_copy_exceptions(&mut final_copiable, exceptions, context);
+                let mut from = self.copied_permanent(tgid);
+                if let Some(other) = &mut from.other_face {
+                    self.apply_copy_exceptions(&mut other.values, exceptions, context);
                 }
-                let from = self.copied_permanent(tgid);
                 for p in recipients {
                     self.create_tokens_from_copiable(
                         p,
@@ -345,6 +340,60 @@ impl Game {
                         step_res,
                     );
                 }
+            }
+        }
+    }
+
+    fn apply_copy_exceptions(
+        &mut self,
+        values: &mut mtg_ir::CopiableValues,
+        exceptions: &[mtg_ir::ContinuousModification],
+        context: &ResolutionContext,
+    ) {
+        for ex in exceptions {
+            match ex {
+                mtg_ir::ContinuousModification::AddKeyword(kw) => {
+                    if !values.keywords.contains(kw) {
+                        values.keywords.push(*kw);
+                    }
+                }
+                mtg_ir::ContinuousModification::AddType(t) => {
+                    if !values.card_types.contains(t) {
+                        values.card_types.push(*t);
+                    }
+                }
+                mtg_ir::ContinuousModification::SetType(t) => {
+                    values.card_types = vec![*t];
+                }
+                mtg_ir::ContinuousModification::AddSubtype(st) => {
+                    if !values.subtypes.contains(st) {
+                        values.subtypes.push(st.clone());
+                    }
+                }
+                mtg_ir::ContinuousModification::AddAbility(ability) => {
+                    values.abilities.push((**ability).clone());
+                    let creator = self.granter_of_source(context.source_permanent());
+                    if let Some(g) = self.pin_granter_if_needed(Some(creator), ability) {
+                        values.granter = Some(g.group.0);
+                    }
+                }
+                mtg_ir::ContinuousModification::SetColors(colors) => {
+                    values.colors = colors.clone();
+                }
+                mtg_ir::ContinuousModification::AddColor(c) => {
+                    if !values.colors.contains(c) {
+                        values.colors.push(*c);
+                    }
+                }
+                mtg_ir::ContinuousModification::SetPt { power, toughness } => {
+                    if let Value::Fixed(p) = power {
+                        values.power = p.to_i64().map(|v| v as i32);
+                    }
+                    if let Value::Fixed(t) = toughness {
+                        values.toughness = t.to_i64().map(|v| v as i32);
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -362,6 +411,7 @@ impl Game {
         self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
             seat,
             definition,
+            back_up: false,
             qty,
         });
         self.game_events[start..]
@@ -406,26 +456,42 @@ impl Game {
                 ObjectKind::Token(_) => None,
                 ObjectKind::Ability(ab) => ab.source_card_id.clone(),
             });
-        let token_def = crate::catalog::TokenDef {
-            name: copiable.name,
-            card_types: copiable.card_types,
-            supertypes: copiable.supertypes,
-            subtypes: copiable.subtypes,
-            colors: copiable.colors,
-            power: copiable.power,
-            toughness: copiable.toughness,
-            keywords: copiable.keywords,
-            abilities: copiable.abilities,
-            mana_cost: copiable.mana_cost,
-            enchant: copiable.enchant,
-            source,
-            copy_art: copied.art.map(Box::new),
-            back: None,
-            room: copied.room,
-            interchangeable_key: copiable.interchangeable_key,
-            granter: copiable.granter.map(crate::object::GroupId),
-            is_emblem: false,
+        let CopiedFrom {
+            room,
+            art,
+            other_face,
+            back_up,
+        } = copied;
+        let as_token = |values: mtg_ir::CopiableValues, art: Option<crate::copy::ArtSource>| {
+            crate::catalog::TokenDef {
+                name: values.name,
+                card_types: values.card_types,
+                supertypes: values.supertypes,
+                subtypes: values.subtypes,
+                colors: values.colors,
+                power: values.power,
+                toughness: values.toughness,
+                keywords: values.keywords,
+                abilities: values.abilities,
+                mana_cost: values.mana_cost,
+                enchant: values.enchant,
+                source: source.clone(),
+                copy_art: art.map(Box::new),
+                back: None,
+                room: room.clone(),
+                interchangeable_key: values.interchangeable_key,
+                granter: values.granter.map(crate::object::GroupId),
+                is_emblem: false,
+            }
         };
+        let mut token_def = as_token(copiable, art);
+        if let Some(other) = other_face {
+            let mut other = as_token(other.values, other.art);
+            if back_up {
+                std::mem::swap(&mut token_def, &mut other);
+            }
+            token_def.back = Some(Box::new(other));
+        }
         if self.token_cant_enter(&token_def, seat) {
             return;
         }
@@ -434,6 +500,7 @@ impl Game {
         self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
             seat,
             definition: token_def,
+            back_up,
             qty,
         });
         for ev in &self.game_events[ev_start..] {

@@ -74,7 +74,10 @@ impl Game {
     }
 
     pub fn art_source_of_object(&self, group_id: GroupId) -> Option<ArtSource> {
-        let group = self.battlefield.find(group_id)?;
+        self.art_source_of_group(self.battlefield.find(group_id)?)
+    }
+
+    pub(crate) fn art_source_of_group(&self, group: &Group) -> Option<ArtSource> {
         if group.state.face_down {
             return None;
         }
@@ -96,7 +99,11 @@ impl Game {
             return Some(art);
         }
         match &group.state.kind {
-            ObjectKind::Token(token) => token.copy_art.as_deref().cloned(),
+            ObjectKind::Token(token) => token
+                .face_up(group.state.current_face)
+                .copy_art
+                .as_deref()
+                .cloned(),
             _ => None,
         }
     }
@@ -198,15 +205,15 @@ impl Game {
     ) -> Option<mtg_ir::CopiableValues> {
         self.copiable_values_of(group_id).or_else(|| {
             let state = self.lki.get(group_id)?.state.clone();
-            self.copiable_values_in(&Group::new(group_id, Qty::ONE, state))
+            self.copiable_values_of_group(&Group::new(group_id, Qty::ONE, state))
         })
     }
 
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
-        self.copiable_values_in(self.battlefield.find(group_id)?)
+        self.copiable_values_of_group(self.battlefield.find(group_id)?)
     }
 
-    fn copiable_values_in(&self, group: &Group) -> Option<mtg_ir::CopiableValues> {
+    pub(crate) fn copiable_values_of_group(&self, group: &Group) -> Option<mtg_ir::CopiableValues> {
         let mut unbestowed = group.state.clone();
         unbestowed.bestowed = false;
         let mut chars = ComputedCharacteristics::from_base(&unbestowed, self.catalog.as_ref());

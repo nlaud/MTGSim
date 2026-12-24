@@ -20,7 +20,7 @@ export function ChoiceOptionDialog({
   return (
     <TableDialog
       title={sourceName ? `${title}: ${sourceName}` : title}
-      subtitle={text || 'Choose one option.'}
+      subtitle={text && text !== title ? text : 'Choose one option.'}
       className="card-pick-dialog vote-dialog choice-option-dialog"
       onCancel={onCancel}
     >

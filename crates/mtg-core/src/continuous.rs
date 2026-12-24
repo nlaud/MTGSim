@@ -378,6 +378,13 @@ impl ComputedCharacteristics {
                 if let Some(def) = catalog.peek(card_id) {
                     let active = def.active_face(state);
                     let mut keywords = active.keywords.clone();
+                    if active
+                        .alternative_costs
+                        .iter()
+                        .any(|cost| matches!(cost, mtg_ir::cost::Cost::Mutate(_)))
+                    {
+                        keywords.push(mtg_ir::KeywordId::Mutate);
+                    }
                     for ab in &active.abilities {
                         if let Ability::Keyword(kw) = ab {
                             if !keywords.contains(kw) {
@@ -509,10 +516,7 @@ impl ComputedCharacteristics {
             }
             ObjectKind::Token(token) => {
                 let mana_value = token.mana_cost.as_ref().map_or(0, |cost| cost.mana_value());
-                let token = match (&token.back, state.current_face) {
-                    (Some(back), 1) => back.as_ref(),
-                    _ => token,
-                };
+                let token = token.face_up(state.current_face);
                 let mut keywords = token.keywords.clone();
                 let mut abilities = token.abilities.clone();
                 for kw in &keywords {

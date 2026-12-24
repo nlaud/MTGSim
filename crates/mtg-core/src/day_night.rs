@@ -1,4 +1,6 @@
+use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::qty::Qty;
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, ts_rs::TS,
@@ -34,19 +36,30 @@ impl Game {
         if *from_other && self.day_night.is_none() {
             return;
         }
-        self.day_night = Some(wanted);
+        self.set_day_night(wanted);
+    }
+
+    pub(crate) fn set_day_night(&mut self, wanted: DayNight) {
+        let before = self.day_night.replace(wanted);
+        if before.is_some_and(|before| before != wanted) {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::DayNightChanges,
+                qty: Qty::ONE,
+            });
+        }
         self.bump_characteristics_generation();
     }
 
     pub(crate) fn check_day_night_change(&mut self) {
         match self.day_night {
             Some(DayNight::Day) if self.last_turn_spells == 0 => {
-                self.day_night = Some(DayNight::Night);
+                self.set_day_night(DayNight::Night);
             }
             Some(DayNight::Night) if self.last_turn_spells >= 2 => {
-                self.day_night = Some(DayNight::Day);
+                self.set_day_night(DayNight::Day);
             }
             _ => {}
         }
+        self.keep_day_and_night();
     }
 }

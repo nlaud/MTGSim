@@ -123,6 +123,7 @@ export function OutsideHandArea({
 
   const run = (groupId: GroupId, action: CardAction, timeStamp: number) => {
     setMenuId(null);
+    onLeaveCard?.();
     switch (action.run.kind) {
       case 'cast':
         onCastSpell(groupId);

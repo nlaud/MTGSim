@@ -1107,6 +1107,7 @@ pub fn parse_single_face(
                     keywords.push(keyword);
                 }
                 Some(PartnerLine::With(name)) => {
+                    line_starts.push((abilities.len(), line.to_string()));
                     abilities.push(Ability::KeywordWith(mtg_ir::KeywordAbility::with_quality(
                         KeywordId::Partner,
                         mtg_ir::KeywordQuality::Filter(mtg_ir::Filter::Named(name)),

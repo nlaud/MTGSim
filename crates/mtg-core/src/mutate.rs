@@ -95,7 +95,7 @@ impl Game {
             return Ok(());
         };
         self.stack.retain(|r| r.id != spell_id);
-        self.merge_into(spell.state, target, choice_index == 0);
+        self.merge_into(spell, target, choice_index == 0);
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
         self.decision_log
@@ -103,7 +103,14 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn merge_into(&mut self, object: ObjectState, target: GroupId, over: bool) {
+    pub(crate) fn merge_into(&mut self, spell: Group, target: GroupId, over: bool) {
+        let spell_id = spell.id;
+        let object = if spell.state.is_copy {
+            self.token_from_spell_copy(&spell.state)
+                .unwrap_or(spell.state)
+        } else {
+            spell.state
+        };
         let new_gid = self.modify_battlefield_state(target, &Qty::ONE, |state| {
             let spell_part = MergedComponent {
                 kind: object.kind,
@@ -112,6 +119,7 @@ impl Game {
                 commander: object.commander,
             };
             state.add_stickers(object.stickers);
+            state.applied_effects.extend(object.applied_effects);
             if over {
                 let old = MergedComponent {
                     kind: std::mem::replace(&mut state.kind, spell_part.kind),
@@ -132,6 +140,7 @@ impl Game {
         let Some(new_gid) = new_gid else {
             return;
         };
+        self.transfer_spell_effects_to_permanent(spell_id, new_gid);
         self.game_events.push(GameEvent {
             kind: GameEventKind::Mutated { object: new_gid },
             qty: Qty::ONE,

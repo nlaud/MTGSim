@@ -49,17 +49,21 @@ impl Game {
         else {
             return;
         };
-        let mut copy = self.copiable_values_of_card(&card);
-        match kind {
-            TokenOfSource::Embalmed => as_zombie(&mut copy, Color::White),
+        let change = |copy: &mut mtg_ir::CopiableValues| match kind {
+            TokenOfSource::Embalmed => as_zombie(copy, Color::White),
             TokenOfSource::Eternalized => {
-                as_zombie(&mut copy, Color::Black);
+                as_zombie(copy, Color::Black);
                 copy.power = Some(ETERNALIZED_SIZE);
                 copy.toughness = Some(ETERNALIZED_SIZE);
             }
             TokenOfSource::Encored => {}
+        };
+        let mut copy = self.copiable_values_of_card(&card);
+        change(&mut copy);
+        let mut from = self.copied_card(&card);
+        if let Some(other) = &mut from.other_face {
+            change(&mut other.values);
         }
-        let from = self.copied_card(&card);
         if kind != TokenOfSource::Encored {
             self.create_tokens_from_copiable(controller, from, copy, Qty::ONE, context, step_res);
             return;

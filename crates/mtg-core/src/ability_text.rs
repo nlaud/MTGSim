@@ -168,10 +168,12 @@ impl Game {
                 oracle_id: oracle_id.clone(),
                 face: snap.state.current_face,
             }),
-            ObjectKind::Token(token) => Some(match &token.copy_art {
-                Some(art) => (**art).clone(),
-                None => crate::copy::ArtSource::Token(Box::new(token.clone())),
-            }),
+            ObjectKind::Token(token) => {
+                Some(match &token.face_up(snap.state.current_face).copy_art {
+                    Some(art) => (**art).clone(),
+                    None => crate::copy::ArtSource::Token(Box::new(token.clone())),
+                })
+            }
             ObjectKind::Ability(_) => None,
         };
         Some((self.permanent_name(&snap.state), art))

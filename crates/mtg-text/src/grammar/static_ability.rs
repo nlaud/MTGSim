@@ -464,6 +464,9 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_pregame);
 
+    if let Some(ability) = crate::grammar::daybound::becomes_day_as_it_enters(stream) {
+        return Ok(Some(ability));
+    }
     let cp_as = stream.checkpoint();
     if stream.match_word("as")
         && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))

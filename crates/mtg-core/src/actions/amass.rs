@@ -50,6 +50,7 @@ impl Game {
                 self.apply_and_execute_event(PendingEvent::CreateTokens {
                     seat: controller,
                     definition: token_def,
+                    back_up: false,
                     qty: Qty::ONE,
                 });
             }

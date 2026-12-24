@@ -173,7 +173,7 @@ describe('a crew cost picked on the board', () => {
     expect(pickReady(pick, new Map([[1, '3']]))).toBe(true);
     expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(2n);
     expect(pickStatus(pick, new Map([[1, '1']]))).toBe(
-      'Crew 5: tap creatures with power 5 or more (2 chosen)',
+      'Crew 5: tap creatures with power 5 or more (power 2 chosen)',
     );
   });
 });

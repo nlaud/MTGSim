@@ -271,6 +271,7 @@ pub enum ReplacementKind {
         count: Value,
     },
     Sunburst,
+    BecomesDay,
     /// "As ~ is turned face up, put N counters on it": applied while it is turned face up,
     /// not afterward (rule 708.11).
     AsTurnedFaceUp {

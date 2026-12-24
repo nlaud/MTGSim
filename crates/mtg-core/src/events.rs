@@ -224,6 +224,7 @@ pub enum GameEventKind {
     BattleDefeated {
         battle: GroupId,
     },
+    DayNightChanges,
     Foretells {
         player: usize,
     },

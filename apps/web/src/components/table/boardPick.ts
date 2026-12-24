@@ -409,7 +409,7 @@ export function pickStatus(
     case 'devour':
       return `${sourceName || 'Devour'}: click each ${pick.what} to devour (${formatQty(sum(picked).toString())} chosen)`;
     case 'crew':
-      return `Crew ${pick.power.toString()}: tap creatures with power ${pick.power.toString()} or more (${formatQty(crewPower(pick, picked).toString())} chosen)`;
+      return `Crew ${pick.power.toString()}: tap creatures with power ${pick.power.toString()} or more (power ${formatQty(crewPower(pick, picked).toString())} chosen)`;
     case 'waterbend':
       return `Waterbend: tap up to ${pick.generic.toString()} untapped artifacts or creatures to pay {1} each (${formatQty(sum(picked).toString())}/${pick.generic.toString()} chosen)`;
     case 'party':

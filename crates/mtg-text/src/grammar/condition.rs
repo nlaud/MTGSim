@@ -22,6 +22,9 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
             return Ok(ConditionAst::ItIsRenowned);
         }
         stream.restore(cp);
+        if let Some(condition) = crate::grammar::daybound::day_or_night(stream) {
+            return Ok(condition);
+        }
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
     stream.restore(cp);

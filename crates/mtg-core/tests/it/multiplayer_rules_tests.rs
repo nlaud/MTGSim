@@ -567,6 +567,7 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 2,
         definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
+        back_up: false,
         qty: Qty::from(3),
     });
     assert!(
@@ -892,6 +893,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 2,
         definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
+        back_up: false,
         qty: Qty::from(2),
     });
     assert!(

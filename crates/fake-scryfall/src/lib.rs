@@ -1606,6 +1606,32 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             false,
         ),
+        multiface_card(
+            base_url,
+            "91919191-9191-9191-9191-919191919191",
+            "00000000-0000-0000-0000-000000000917",
+            "Synthetic Shepherd // Synthetic Ravager",
+            "transform",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Shepherd",
+                    "mana_cost": "{G}",
+                    "type_line": "Creature - Synthetic Human Werewolf",
+                    "oracle_text": "Daybound",
+                    "power": "2",
+                    "toughness": "2",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Ravager",
+                    "mana_cost": "",
+                    "type_line": "Creature - Synthetic Werewolf",
+                    "oracle_text": "Trample\nNightbound",
+                    "power": "5",
+                    "toughness": "5",
+                }),
+            ],
+            true,
+        ),
     ]
 }
 

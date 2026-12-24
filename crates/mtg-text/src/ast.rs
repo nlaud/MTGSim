@@ -1137,6 +1137,7 @@ pub enum ReplacementKindAst {
     AsEntersChoose {
         choice: AsEntersChoice,
     },
+    BecomesDay,
     AsEntersExileFromGraveyard {
         cards: NounPhraseAst,
     },
@@ -1687,6 +1688,7 @@ pub enum EventPatternAst {
     BattleDefeated {
         filter: NounPhraseAst,
     },
+    DayNightChanges,
     Foretells {
         player: mtg_ir::trigger::PlayerFilter,
     },

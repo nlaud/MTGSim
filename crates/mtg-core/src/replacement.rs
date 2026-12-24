@@ -110,6 +110,7 @@ pub enum PendingEvent {
     CreateTokens {
         seat: usize,
         definition: TokenDef,
+        back_up: bool,
         qty: Qty,
     },
     LifeGain {
@@ -209,6 +210,7 @@ impl PendingEvent {
             Self::CreateTokens {
                 seat,
                 definition: _,
+                back_up: _,
                 qty,
             } => GameEvent {
                 kind: GameEventKind::TokenCreated {
@@ -512,7 +514,8 @@ pub fn replacement_applies_to_event(
             | ReplacementKind::Amplify { .. }
             | ReplacementKind::Tribute { .. }
             | ReplacementKind::Devour { .. }
-            | ReplacementKind::Sunburst,
+            | ReplacementKind::Sunburst
+            | ReplacementKind::BecomesDay,
             PendingEvent::EntersBattlefield { object, .. },
         ) => rec.effect.is_self && *object == rec.source,
         (ReplacementKind::EntersAsCopy { .. }, PendingEvent::EntersBattlefield { object, .. }) => {
@@ -777,6 +780,7 @@ fn player_matches(source_controller: usize, filter: &PlayerFilter, candidate_sea
 fn describe_replacement(kind: &ReplacementKind) -> String {
     match kind {
         ReplacementKind::EntersTapped { .. } => "Permanents enter tapped".into(),
+        ReplacementKind::BecomesDay => "It becomes day as it enters".into(),
         ReplacementKind::EntersWithCounters { .. } => "Permanents enter with counters".into(),
         ReplacementKind::AsEntersChoose { .. } => "A choice as the permanent enters".into(),
         ReplacementKind::Amplify { .. }
@@ -855,6 +859,11 @@ pub fn apply_replacement_to_event(
             PendingEvent::EntersBattlefield { counters, .. },
         ) => {
             counters.push(EnterCounters::new(*counter, count.clone()));
+        }
+        (ReplacementKind::BecomesDay, PendingEvent::EntersBattlefield { .. }) => {
+            if game.day_night.is_none() {
+                game.set_day_night(crate::day_night::DayNight::Day);
+            }
         }
         (ReplacementKind::Amplify { count }, PendingEvent::EntersBattlefield { asks, .. }) => {
             asks.push(EnterAsk::Amplify(count.clone()))
@@ -1776,13 +1785,16 @@ impl Game {
             PendingEvent::CreateTokens {
                 seat,
                 definition,
+                back_up,
                 qty,
             } => {
                 if !qty.is_positive() || self.players[seat].lost {
                     return;
                 }
                 let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
+                state.current_face = usize::from(back_up);
                 let is_saga = definition
+                    .face_up(state.current_face)
                     .subtypes
                     .iter()
                     .any(|s| s.eq_ignore_ascii_case("Saga"));
@@ -1801,6 +1813,7 @@ impl Game {
                         self.execute_final_event(PendingEvent::CreateTokens {
                             seat,
                             definition: definition.clone(),
+                            back_up,
                             qty: Qty::ONE,
                         });
                     }
@@ -2033,6 +2046,7 @@ impl Game {
             self.enter_queue.push((gid, controller, with_counter));
             return;
         }
+        self.enter_transformed_at_night(gid);
         let mut ev = PendingEvent::EntersBattlefield {
             object: gid,
             controller,

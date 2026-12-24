@@ -82,9 +82,21 @@ const COMPARISON_WORDS: Record<Cmp, string> = {
   greater: 'greater than ',
 };
 
+const OWN_COMPARISON_WORDS: Record<Cmp, string> = {
+  equal: 'equal to',
+  lessOrEqual: 'less than or equal to',
+  greaterOrEqual: 'greater than or equal to',
+  less: 'less than',
+  greater: 'greater than',
+};
+
 function describeComparison({ prop, cmp, value }: PropertyComparison): string {
   const property = typeof prop === 'string' ? PROPERTY_WORDS[prop] : undefined;
   if (property === undefined) return 'with a matching value';
+  if (typeof value === 'object' && 'property' in value && value.property.of === 'source') {
+    const own = typeof value.property.prop === 'string' ? value.property.prop : '';
+    return `with ${property} ${OWN_COMPARISON_WORDS[cmp]} this permanent's ${PROPERTY_WORDS[own] ?? 'value'}`;
+  }
   const amount = formatValue(value);
   const words = COMPARISON_WORDS[cmp];
   return cmp === 'less' || cmp === 'greater'

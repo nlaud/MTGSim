@@ -2327,6 +2327,9 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::DayNightChanges => {
+                matches!(event.kind, GameEventKind::DayNightChanges).then(TriggerContext::default)
+            }
             EventPattern::Foretells { player } => {
                 let GameEventKind::Foretells { player: who } = &event.kind else {
                     return None;

@@ -112,6 +112,7 @@ fn event_supplies(event: &EventPattern) -> Supplies {
         | EventPattern::SearchesLibrary { .. }
         | EventPattern::Shuffles { .. }
         | EventPattern::LosesGame { .. }
+        | EventPattern::DayNightChanges
         | EventPattern::Foretells { .. }
         | EventPattern::Scry { .. }
         | EventPattern::Surveil { .. }
@@ -178,6 +179,7 @@ pub fn event_pattern_emitted(event: &EventPattern) -> bool {
         | EventPattern::SagaChapter { .. }
         | EventPattern::ClassLevelUp { .. }
         | EventPattern::BattleDefeated { .. }
+        | EventPattern::DayNightChanges
         | EventPattern::Foretells { .. }
         | EventPattern::Scry { .. }
         | EventPattern::Surveil { .. }
@@ -288,7 +290,8 @@ pub fn property_is_read(prop: &ObjProperty) -> bool {
         | ObjProperty::BaseToughness
         | ObjProperty::ManaValue
         | ObjProperty::CounterCount(_)
-        | ObjProperty::XValue => true,
+        | ObjProperty::XValue
+        | ObjProperty::TimesMutated => true,
         ObjProperty::Controller
         | ObjProperty::Owner
         | ObjProperty::Colors
