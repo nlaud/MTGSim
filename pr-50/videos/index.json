@@ -1141,6 +1141,12 @@
   },
   {
     "rule": "702.124",
+    "title": "Partner",
+    "caption": "Two commanders with partner lead one deck.",
+    "path": "pr-50/videos/rule-702/702.124-partner.avif"
+  },
+  {
+    "rule": "702.124",
     "title": "Partner with",
     "caption": "As one partner enters, a player finds the other in the library.",
     "path": "pr-50/videos/rule-702/702.124-partner-with.avif"
@@ -1270,5 +1276,155 @@
     "title": "Daybound and nightbound",
     "caption": "The card shows its day face or its night face for the whole game.",
     "path": "pr-50/videos/rule-702/702.145-daybound-and-nightbound.avif"
+  },
+  {
+    "rule": "702.146",
+    "title": "Disturb",
+    "caption": "Cast the card from the graveyard with its back face up.",
+    "path": "pr-50/videos/rule-702/702.146-disturb.avif"
+  },
+  {
+    "rule": "702.147",
+    "title": "Decayed",
+    "caption": "It cannot block, and it is sacrificed after it attacks.",
+    "path": "pr-50/videos/rule-702/702.147-decayed.avif"
+  },
+  {
+    "rule": "702.148",
+    "title": "Cleave",
+    "caption": "Pay the cleave cost, and the text in square brackets is removed.",
+    "path": "pr-50/videos/rule-702/702.148-cleave.avif"
+  },
+  {
+    "rule": "702.149",
+    "title": "Training",
+    "caption": "It gets a +1/+1 counter when it attacks with a stronger creature.",
+    "path": "pr-50/videos/rule-702/702.149-training.avif"
+  },
+  {
+    "rule": "702.150",
+    "title": "Compleated",
+    "caption": "It enters with two fewer loyalty counters for each Phyrexian mana paid with life.",
+    "path": "pr-50/videos/rule-702/702.150-compleated.avif"
+  },
+  {
+    "rule": "702.151",
+    "title": "Reconfigure",
+    "caption": "The creature becomes an Equipment on another creature, and back.",
+    "path": "pr-50/videos/rule-702/702.151-reconfigure.avif"
+  },
+  {
+    "rule": "702.152",
+    "title": "Blitz",
+    "caption": "A cheaper cost gives haste, a sacrifice at the end of the turn, and a card.",
+    "path": "pr-50/videos/rule-702/702.152-blitz.avif"
+  },
+  {
+    "rule": "702.153",
+    "title": "Casualty",
+    "caption": "Sacrifice a creature as you cast the spell to copy it.",
+    "path": "pr-50/videos/rule-702/702.153-casualty.avif"
+  },
+  {
+    "rule": "702.154",
+    "title": "Enlist",
+    "caption": "As it attacks, tap a creature that stays home and add its power.",
+    "path": "pr-50/videos/rule-702/702.154-enlist.avif"
+  },
+  {
+    "rule": "702.155",
+    "title": "Read ahead",
+    "caption": "The Saga starts on the chapter that you choose.",
+    "path": "pr-50/videos/rule-702/702.155-read-ahead.avif"
+  },
+  {
+    "rule": "702.156",
+    "title": "Ravenous",
+    "caption": "It enters with X +1/+1 counters, and draws a card when X is 5 or more.",
+    "path": "pr-50/videos/rule-702/702.156-ravenous.avif"
+  },
+  {
+    "rule": "702.157",
+    "title": "Squad",
+    "caption": "Pay the squad cost any number of times for that many token copies.",
+    "path": "pr-50/videos/rule-702/702.157-squad.avif"
+  },
+  {
+    "rule": "702.158",
+    "title": "Space sculptor",
+    "caption": "Each creature is in the alpha, beta or gamma sector.",
+    "path": "pr-50/videos/rule-702/702.158-space-sculptor.avif"
+  },
+  {
+    "rule": "702.159",
+    "title": "Visit and prize",
+    "caption": "A roll with a lit number visits the Attraction, which can give its prize.",
+    "path": "pr-50/videos/rule-702/702.159-visit-and-prize.avif"
+  },
+  {
+    "rule": "702.160",
+    "title": "Prototype",
+    "caption": "Cast it as a smaller creature for a smaller cost.",
+    "path": "pr-50/videos/rule-702/702.160-prototype.avif"
+  },
+  {
+    "rule": "702.161",
+    "title": "Living metal",
+    "caption": "The Vehicle is also a creature during your turn.",
+    "path": "pr-50/videos/rule-702/702.161-living-metal.avif"
+  },
+  {
+    "rule": "702.162",
+    "title": "More Than Meets the Eye",
+    "caption": "Cast the card converted, with its back face up, for another cost.",
+    "path": "pr-50/videos/rule-702/702.162-more-than-meets-the-eye.avif"
+  },
+  {
+    "rule": "702.163",
+    "title": "For Mirrodin!",
+    "caption": "The Equipment enters with a 2/2 Rebel that carries it.",
+    "path": "pr-50/videos/rule-702/702.163-for-mirrodin.avif"
+  },
+  {
+    "rule": "702.164",
+    "title": "Toxic",
+    "caption": "Its combat damage to a player also gives poison counters.",
+    "path": "pr-50/videos/rule-702/702.164-toxic.avif"
+  },
+  {
+    "rule": "702.165",
+    "title": "Backup",
+    "caption": "Put the counter on another creature, and it gets the abilities too.",
+    "path": "pr-50/videos/rule-702/702.165-backup.avif"
+  },
+  {
+    "rule": "702.166",
+    "title": "Bargain",
+    "caption": "Sacrifice an artifact, enchantment or token for a better effect.",
+    "path": "pr-50/videos/rule-702/702.166-bargain.avif"
+  },
+  {
+    "rule": "702.167",
+    "title": "Craft",
+    "caption": "Exile the artifact with materials, and it returns with its back face up.",
+    "path": "pr-50/videos/rule-702/702.167-craft.avif"
+  },
+  {
+    "rule": "702.168",
+    "title": "Disguise",
+    "caption": "Cast the card face down as a 2/2 with ward {2}, and turn it up later.",
+    "path": "pr-50/videos/rule-702/702.168-disguise.avif"
+  },
+  {
+    "rule": "702.169",
+    "title": "Solved",
+    "caption": "The solved ability works only while the Case is solved.",
+    "path": "pr-50/videos/rule-702/702.169-solved.avif"
+  },
+  {
+    "rule": "702.170",
+    "title": "Plot",
+    "caption": "Pay the plot cost to exile the card, and cast it free on a later turn.",
+    "path": "pr-50/videos/rule-702/702.170-plot.avif"
   }
 ]
