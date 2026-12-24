@@ -369,6 +369,20 @@ const FIGHTS: Fight[] = [
     result: 'It deals 3 damage to Seat 2',
     life: [20, 17],
   },
+  {
+    rule: '702.130',
+    title: 'Afflict',
+    caption: 'When it becomes blocked, the defending player loses life.',
+    attackers: [token('Cruel Jackal', 3, 3, [counted('afflict', 2)])],
+    blockers: [token('Big Ogre', 5, 5)],
+    attack: 'The 3/3 with afflict 2 attacks',
+    block: 'Seat 2 blocks with a 5/5',
+    blocks: [['Big Ogre', 'Cruel Jackal']],
+    onBlock: 'Afflict triggers: Seat 2 loses 2 life',
+    result: 'The Jackal dies, but the 2 life stay lost',
+    life: [20, 18],
+    mine: { 'Cruel Jackal': null },
+  },
 ];
 
 async function record(page: Page, fight: Fight) {

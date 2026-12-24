@@ -7,7 +7,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
     };
     vec![
         card(
-            900,
+            950,
             "Synthetic Tripler",
             "{0}",
             "Instant",
@@ -15,7 +15,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            901,
+            951,
             "Synthetic Mill",
             "{0}",
             "Sorcery",
@@ -23,7 +23,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            902,
+            952,
             "Synthetic Gaze",
             "{0}",
             "Sorcery",
@@ -31,7 +31,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            903,
+            953,
             "Synthetic Adapter",
             "{0}",
             "Creature - Synthetic Lizard",
@@ -39,7 +39,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "2", "toughness": "2" }),
         ),
         card(
-            904,
+            954,
             "Synthetic Denial",
             "{0}",
             "Instant",
@@ -47,7 +47,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            905,
+            955,
             "Synthetic Banish",
             "{0}",
             "Sorcery",
@@ -55,7 +55,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            906,
+            956,
             "Synthetic Lull",
             "{0}",
             "Instant",
@@ -63,7 +63,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            907,
+            957,
             "Synthetic Tribute",
             "{0}",
             "Sorcery",
@@ -71,7 +71,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            908,
+            958,
             "Synthetic Reveal",
             "{0}",
             "Sorcery",
@@ -79,7 +79,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            909,
+            959,
             "Synthetic Pouncer",
             "{0}",
             "Creature - Synthetic Cat",
@@ -87,7 +87,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "3", "toughness": "3" }),
         ),
         card(
-            910,
+            960,
             "Synthetic Hulk",
             "{4}",
             "Artifact Creature - Synthetic Golem",
@@ -95,7 +95,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "4", "toughness": "4" }),
         ),
         card(
-            911,
+            961,
             "Synthetic Bloodling",
             "{0}",
             "Creature - Synthetic Vampire",
@@ -103,7 +103,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "1", "toughness": "1" }),
         ),
         card(
-            912,
+            962,
             "Synthetic Stayer",
             "{0}",
             "Creature - Synthetic Beast",
@@ -111,7 +111,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "3", "toughness": "3" }),
         ),
         card(
-            913,
+            963,
             "Synthetic Riser",
             "{0}",
             "Creature - Synthetic Beast",
@@ -119,7 +119,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "2", "toughness": "2" }),
         ),
         card(
-            914,
+            964,
             "Synthetic Zap",
             "{0}",
             "Instant",
@@ -127,7 +127,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            915,
+            965,
             "Synthetic Discard",
             "{0}",
             "Sorcery",
@@ -135,7 +135,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            916,
+            966,
             "Synthetic Shuffler",
             "{0}",
             "Sorcery",
@@ -143,7 +143,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({}),
         ),
         card(
-            917,
+            967,
             "Synthetic Emberling",
             "{0}",
             "Creature - Synthetic Elemental",
@@ -151,12 +151,21 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
             serde_json::json!({ "power": "2", "toughness": "2" }),
         ),
         card(
-            918,
+            968,
             "Synthetic Voidling",
             "{B}",
             "Creature - Synthetic Eldrazi",
             "Devoid",
             serde_json::json!({ "color_identity": ["B"], "power": "2", "toughness": "2", "cmc": 1.0 }),
+        ),
+        card(
+            969,
+            "Synthetic Warcry",
+            "{3}{G}",
+            "Sorcery",
+            "Undaunted
+You gain 6 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"], "cmc": 4.0 }),
         ),
     ]
 }

@@ -48,6 +48,8 @@ export interface Side {
 export interface Setup extends VideoSubject {
   me?: Side;
   opp?: Side;
+  /** More seats than two. They play the deck of `opp`. */
+  seats?: 3 | 4;
   /** Plays up to the moment where the video starts. */
   before?: (t: Table) => Promise<unknown>;
 }
@@ -384,18 +386,19 @@ async function setSide(page: Page, seat: number, side: Side): Promise<void> {
 }
 
 /** Starts a game in which seat 1 has the first turn and both opening hands have the needed cards. */
-async function startGame(page: Page, name: string, me: Side, opp: Side) {
+async function startGame(page: Page, name: string, me: Side, opp: Side, seats: number) {
   const decks = [`${name} A`, `${name} B`] as const;
   await saveDeck(page, decks[0], me);
   await saveDeck(page, decks[1], opp);
+  const players = [decks[0], ...Array<string>(seats - 1).fill(decks[1])];
   const list = (side: Side): Need[] => [...needs(side)].map(([key, n]) => [CARD[key], n]);
   for (let seed = 42; ; seed += 100) {
-    const seats = await startSandboxGame(page, [...decks], {
+    const game = await startSandboxGame(page, players, {
       seed,
       needs: list(me),
       otherNeeds: list(opp),
     });
-    if (seats.me === 0) return seats;
+    if (game.me === 0) return game;
   }
 }
 
@@ -405,8 +408,14 @@ export async function mechanic(
   setup: Setup,
   play: (t: Table) => Promise<void>,
 ): Promise<void> {
-  const { me: mySide = {}, opp: oppSide = {} } = setup;
-  const { me, opp } = await startGame(page, `Video ${setup.rule} ${setup.title}`, mySide, oppSide);
+  const { me: mySide = {}, opp: oppSide = {}, seats = 2 } = setup;
+  const { me, opp } = await startGame(
+    page,
+    `Video ${setup.rule} ${setup.title}`,
+    mySide,
+    oppSide,
+    seats,
+  );
   // Full control first, or the game passes the main phase while the seat has nothing to do.
   await takeSeat(page, me);
   await switchPov(page, 'sandbox');
