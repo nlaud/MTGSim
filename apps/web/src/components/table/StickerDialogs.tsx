@@ -8,9 +8,10 @@ import { TableDialog } from './TableDialog';
 export interface StickerSheetDialogProps {
   options: StickerOption[];
   onConfirm: (stickerId: number) => void;
+  onDecline?: (() => void) | undefined;
 }
 
-export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogProps) {
+export function StickerSheetDialog({ options, onConfirm, onDecline }: StickerSheetDialogProps) {
   const [selected, setSelected] = useState<number | null>(null);
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -21,7 +22,11 @@ export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogPro
   return (
     <TableDialog
       title="Choose a sticker"
-      subtitle="Pick a sticker from your sheet, then click the permanent that gets it."
+      subtitle={
+        onDecline
+          ? 'Pick a sticker from your sheet for this spell, or cast it without one.'
+          : 'Pick a sticker from your sheet, then click the permanent that gets it.'
+      }
       className="sticker-sheet-dialog"
     >
       <form onSubmit={submit}>
@@ -64,6 +69,11 @@ export function StickerSheetDialog({ options, onConfirm }: StickerSheetDialogPro
             {selected === null ? 'Select a sticker to confirm.' : ''}
           </span>
           <span className="table-dialog-buttons">
+            {onDecline && (
+              <button type="button" className="btn2" onClick={onDecline}>
+                No sticker
+              </button>
+            )}
             <button
               type="submit"
               className="btn2 pri"
@@ -107,7 +117,7 @@ export function StickerPositionDialog({ sticker, names, onConfirm }: StickerPosi
             const isSelected = selected === index;
             return (
               <button
-                key={name}
+                key={index}
                 type="button"
                 className={isSelected ? 'choice-card selected' : 'choice-card'}
                 role="radio"

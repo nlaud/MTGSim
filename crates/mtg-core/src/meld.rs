@@ -1,5 +1,5 @@
 use crate::game::Game;
-use crate::object::{GroupId, MeldInfo, ObjectKind, ObjectState};
+use crate::object::{Group, GroupId, MeldInfo, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
@@ -130,35 +130,46 @@ impl Game {
         });
     }
 
-    pub(crate) fn place_meld_partner(&mut self, info: &MeldInfo, owner: usize, to: ZoneId) {
+    pub(crate) fn place_meld_partner(
+        &mut self,
+        info: &MeldInfo,
+        owner: usize,
+        to: ZoneId,
+    ) -> Option<(ZoneId, GroupId)> {
         let mut state = ObjectState::new_card(info.other.clone(), crate::object::PlayerId(owner));
         state.commander = info.other_commander;
+        self.place_part(state, to)
+    }
+
+    pub(crate) fn place_part(
+        &mut self,
+        mut state: ObjectState,
+        to: ZoneId,
+    ) -> Option<(ZoneId, GroupId)> {
         let gid = self.gen_group_id();
-        match to {
+        let unpinned = crate::PilePin::Unpinned;
+        let placed = match to {
             ZoneId::Graveyard(s) => {
+                self.note_graveyard_entry(s, &state, &Qty::ONE);
                 self.players[s]
                     .graveyard
-                    .push_top(crate::object::Group::new(gid, Qty::ONE, state));
+                    .push_top(Group::new(gid, Qty::ONE, state))
             }
-            ZoneId::Hand(s) => {
-                self.players[s]
-                    .hand
-                    .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-            }
+            ZoneId::Hand(s) => self.players[s].hand.insert(state, Qty::ONE, unpinned, gid),
             ZoneId::Library(s) => {
                 self.players[s]
                     .library
-                    .push_top(crate::object::Group::new(gid, Qty::ONE, state));
+                    .push_top(Group::new(gid, Qty::ONE, state))
             }
             ZoneId::Exile => {
-                self.exile
-                    .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
+                state.held_by = self.exile_hold;
+                let stamp = crate::object::Stamp(self.gen_timestamp());
+                let group = Group::new(gid, Qty::ONE, state).with_timestamp(stamp);
+                self.exile.insert_group(group, unpinned)
             }
-            ZoneId::Command => {
-                self.command
-                    .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-            }
-            ZoneId::Battlefield | ZoneId::Stack => {}
-        }
+            ZoneId::Command => self.command.insert(state, Qty::ONE, unpinned, gid),
+            ZoneId::Battlefield | ZoneId::Stack => return None,
+        };
+        Some((to, placed))
     }
 }

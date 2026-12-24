@@ -17,6 +17,7 @@ impl Game {
         if !qty.is_positive() {
             return Err(DecisionError::InsufficientQuantity);
         }
+        let definition = crate::keywords::token_with_working_keywords(definition)?;
         self.text_of_added_tokens.read(&definition);
         let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
         state.summoning_sick = false;
@@ -110,8 +111,9 @@ impl Game {
         match to_zone {
             ZoneId::Battlefield => {
                 let controller = group.state.controller.0;
-                let is_saga = from_zone != ZoneId::Battlefield
-                    && self.prepare_entering_state(&mut group.state, controller);
+                if from_zone != ZoneId::Battlefield {
+                    self.prepare_entering_state(&mut group.state, controller);
+                }
                 let mut entering = Group::new(new_gid, qty.clone(), group.state);
                 if from_zone == ZoneId::Battlefield {
                     entering.timestamps = group.timestamps;
@@ -121,9 +123,10 @@ impl Game {
                     .insert_group(entering, crate::PilePin::Unpinned);
                 if from_zone != ZoneId::Battlefield {
                     self.note_entering_aura(landed);
-                }
-                if is_saga {
-                    self.push_first_saga_chapter(landed);
+                    self.bump_characteristics_generation();
+                    for entering in self.counters_of_the_type_line(landed) {
+                        self.put_entering_counters(landed, controller, &qty, &entering);
+                    }
                 }
             }
             ZoneId::Exile => {

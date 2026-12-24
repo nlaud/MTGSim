@@ -14,7 +14,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::trigger::{EventPattern, PlayerFilter, Trigger, TriggerZones, TriggeredAbility};
 use mtg_ir::zone::ZoneKind;
 
-fn trigger(cost: Vec<Cost>) -> TriggeredAbility {
+pub(super) fn trigger(cost: Vec<Cost>) -> TriggeredAbility {
     TriggeredAbility {
         trigger: Trigger::Event {
             event: EventPattern::Discards {

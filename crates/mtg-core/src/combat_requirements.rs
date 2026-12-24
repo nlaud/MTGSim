@@ -185,7 +185,7 @@ impl Game {
 
     pub(crate) fn can_block_attacker(&self, blocker: &Group, attacker: &Group) -> bool {
         let att_chars = self.compute_characteristics(attacker);
-        if att_chars.cant_be_blocked {
+        if att_chars.cant_be_blocked || !self.sectors_allow_block(blocker, attacker) {
             return false;
         }
         let blk_chars = self.compute_characteristics(blocker);
@@ -222,11 +222,16 @@ impl Game {
             .is_some_and(|g| self.compute_characteristics(g).blocks_each_combat_if_able)
     }
 
-    fn is_required(&self, block: &BlockAssignment) -> bool {
-        self.must_block(block.blocker)
-            || self
-                .named_attackers(block.blocker)
-                .contains(&block.attacker)
+    fn requirements_obeyed_by_block(&self, blocker: GroupId, attacker: GroupId) -> usize {
+        usize::from(self.must_block(blocker))
+            + usize::from(self.named_attackers(blocker).contains(&attacker))
+    }
+
+    fn requirements_obeyed_by_blocks(&self, blocks: &[BlockAssignment]) -> Qty {
+        blocks.iter().fold(Qty::ZERO, |sum, b| {
+            let each = Qty::from(self.requirements_obeyed_by_block(b.blocker, b.attacker));
+            &sum + &(&b.blockers * &each)
+        })
     }
 
     fn idle_blockers(&self, id: GroupId, blocks: &[BlockAssignment]) -> Qty {
@@ -262,7 +267,7 @@ impl Game {
         }
         let index = blocks.iter().enumerate().position(|(i, b)| {
             fits(b.blocker)
-                && !self.is_required(b)
+                && !self.named_attackers(b.blocker).contains(&b.attacker)
                 && b.with_block.is_none()
                 && !blocks.iter().any(|o| o.with_block == Some(i as u32))
                 && self
@@ -285,7 +290,9 @@ impl Game {
         attacker: &Group,
         blocks: &[BlockAssignment],
         legal_blockers: &[GroupId],
+        other_attackers: &mut Vec<GroupId>,
     ) -> Option<Vec<BlockAssignment>> {
+        other_attackers.retain(|other| *other != attacker.id);
         let idle = self.idle_blockers(id, blocks);
         let blocker = self.battlefield.find(id)?;
         if !idle.is_positive() || !self.can_block_attacker(blocker, attacker) {
@@ -322,9 +329,9 @@ impl Game {
                 better.push(block(id, count.clone(), count, None));
                 return Some(better);
             }
-            let index = blocks.iter().position(|b| {
-                b.attacker == attacker.id && b.with_block.is_none() && !self.is_required(b)
-            })?;
+            let index = blocks
+                .iter()
+                .position(|b| b.attacker == attacker.id && b.with_block.is_none())?;
             let old = better.remove(index);
             let count = idle.min(old.blockers.clone());
             let rest = &old.blockers - &count;
@@ -332,7 +339,8 @@ impl Game {
             if rest.is_positive() {
                 better.push(block(old.blocker, rest.clone(), rest, None));
             }
-            return Some(better);
+            let moved = self.move_block_elsewhere(&old, &better, legal_blockers, other_attackers);
+            return Some(moved.unwrap_or(better));
         }
 
         if free.is_positive() {
@@ -358,6 +366,42 @@ impl Game {
         };
         better.push(block(id, count, attackers, Some(root as u32)));
         Some(better)
+    }
+
+    fn move_block_elsewhere(
+        &self,
+        old: &BlockAssignment,
+        blocks: &[BlockAssignment],
+        legal_blockers: &[GroupId],
+        other_attackers: &mut Vec<GroupId>,
+    ) -> Option<Vec<BlockAssignment>> {
+        let obeyed = self.requirements_obeyed_by_block(old.blocker, old.attacker);
+        if obeyed == 0 {
+            return None;
+        }
+        let without_it = self.requirements_obeyed_by_blocks(blocks);
+        for id in other_attackers.clone() {
+            if !other_attackers.contains(&id)
+                || self.requirements_obeyed_by_block(old.blocker, id) < obeyed
+            {
+                continue;
+            }
+            let moved = self.battlefield.find(id).and_then(|attacker| {
+                self.with_more_blocks(
+                    old.blocker,
+                    attacker,
+                    blocks,
+                    legal_blockers,
+                    other_attackers,
+                )
+            });
+            if let Some(moved) = moved
+                && self.requirements_obeyed_by_blocks(&moved) > without_it
+            {
+                return Some(moved);
+            }
+        }
+        None
     }
 
     fn named_attackers(&self, blocker: GroupId) -> Vec<GroupId> {
@@ -420,11 +464,15 @@ impl Game {
             return None;
         }
         let kept = self.without_blocks_elsewhere(id, &named, blocks);
+        let obeyed = self.requirements_obeyed_by_blocks(blocks);
         named
             .iter()
             .filter(|a| attackers.contains(a))
             .filter_map(|a| self.battlefield.find(*a))
-            .find_map(|a| self.with_more_blocks(id, a, &kept, legal_blockers))
+            .filter_map(|a| {
+                self.with_more_blocks(id, a, &kept, legal_blockers, &mut attackers.to_vec())
+            })
+            .find(|better| self.requirements_obeyed_by_blocks(better) > obeyed)
     }
 
     fn better_blocks(
@@ -439,6 +487,7 @@ impl Game {
         if named.is_some() {
             return named;
         }
+        let obeyed = self.requirements_obeyed_by_blocks(blocks);
         legal_blockers
             .iter()
             .filter(|&&id| self.must_block(id))
@@ -446,7 +495,16 @@ impl Game {
                 attackers
                     .iter()
                     .filter_map(|&a| self.battlefield.find(a))
-                    .find_map(|a| self.with_more_blocks(id, a, blocks, legal_blockers))
+                    .filter_map(|a| {
+                        self.with_more_blocks(
+                            id,
+                            a,
+                            blocks,
+                            legal_blockers,
+                            &mut attackers.to_vec(),
+                        )
+                    })
+                    .find(|better| self.requirements_obeyed_by_blocks(better) > obeyed)
             })
     }
 
@@ -464,7 +522,7 @@ impl Game {
         std::iter::successors(Some(Vec::new()), |blocks| {
             self.better_blocks(blocks, legal_blockers, attackers)
         })
-        .take(must_block_units.saturating_add(1))
+        .take(must_block_units.saturating_mul(2).saturating_add(1))
         .last()
         .unwrap_or_default()
     }

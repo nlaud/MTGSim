@@ -1,0 +1,73 @@
+rule 701.9c
+title A card discarded into a hidden zone has no characteristics
+
+card "Test Swamp" Land - Swamp
+card "Test Tower" Artifact: If an effect causes you to discard a card, discard it, but you may put it on top of your library instead.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wolf" {1}{G} Creature - Wolf 3/3
+card "Test Rot" {B} Sorcery: Target player discards two cards.
+card "Test Scholar" Creature - Human 1/1: Whenever you discard a creature card, you gain 3 life.
+card "Test Keeper" Creature - Human 1/1: Whenever you discard a card, you gain 1 life.
+card "Test Altar" Artifact: Discard a card: You gain 5 life.
+card "Test Purge" {B} Sorcery: Each player discards two cards.
+
+test "a card put on the library is discarded but is no creature card"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 2 battlefield: Test Tower x1, Test Scholar x1, Test Keeper x1
+    and seat 1 hand: Test Rot x1
+    and seat 2 hand: Test Bear x1, Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rot targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 chooses hand cards Test Bear
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 library has Test Bear x1
+    and seat 2 graveyard has Test Wolf x1
+    and seat 2 hand is empty
+    and seat 2 life is 25
+    and seat 1 sees seat 2 library top as hidden
+
+test "the player may let each card go to the graveyard"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 2 battlefield: Test Tower x1, Test Scholar x1
+    and seat 1 hand: Test Rot x1
+    and seat 2 hand: Test Bear x1, Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rot targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 chooses no hand cards
+    and all pass
+    and all pass
+    then seat 2 graveyard has Test Bear x1, Test Wolf x1
+    and seat 2 life is 26
+
+test "a card discarded as a cost goes to the graveyard"
+    given seat 1 battlefield: Test Tower x1, Test Scholar x1, Test Altar x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 life is 28
+
+test "each player with such a permanent chooses for their own cards"
+    given seat 1 battlefield: Test Swamp x1, Test Tower x1
+    and seat 2 battlefield: Test Tower x1
+    and seat 1 hand: Test Purge x1, Test Bear x1, Test Wolf x1
+    and seat 2 hand: Test Bear x2, Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 discards Test Bear, Test Bear
+    and seat 1 chooses hand cards Test Bear, Test Wolf
+    and seat 2 chooses hand cards Test Bear
+    then seat 1 library has Test Bear x1, Test Wolf x1
+    and seat 2 library has Test Bear x1
+    and seat 2 graveyard has Test Bear x1
+    and seat 2 hand has Test Wolf x1

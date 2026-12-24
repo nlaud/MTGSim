@@ -7,6 +7,7 @@ import type { TargetFilter } from '../../generated/TargetFilter';
 import type { TargetSpec } from '../../generated/TargetSpec';
 import { formatValue } from './abilitySummary';
 import { KEYWORD_NAMES } from './keywordNames';
+import { sectorName } from './sectorName';
 
 const seatLabel = (seat: number, names: readonly string[]) =>
   names[seat] ?? `Seat ${(seat + 1).toString()}`;
@@ -41,6 +42,7 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   convokedSource: ['suffixes', 'that convoked this spell'],
   attacking: ['adjectives', 'attacking'],
   chosenColor: ['suffixes', 'of the chosen color'],
+  inChosenSector: ['suffixes', 'in the chosen sector'],
   chosenName: ['suffixes', 'with the chosen name'],
   chosenType: ['suffixes', 'of the chosen type'],
   createdWithSource: ['suffixes', 'created with this'],
@@ -173,22 +175,28 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.suffixes.push(
       `that targets only ${withArticle(describeFilter(filter.targetsOnly, names))}`,
     );
+  } else if ('inSector' in filter) {
+    parts.suffixes.push(`in the ${sectorName(filter.inSector).toLowerCase()} sector`);
   } else {
     parts.suffixes.push(`that targets ${withArticle(describeFilter(filter.targets, names))}`);
   }
 }
 
-export function describeFilter(filter: Filter, names: readonly string[] = []): string {
+export function describeFilter(
+  filter: Filter,
+  names: readonly string[] = [],
+  kind: 'permanent' | 'spell' | 'card' = 'permanent',
+): string {
   const parts: FilterParts = { nouns: [], adjectives: [], suffixes: [] };
   collect(filter, names, parts);
   const last = (noun: string) => (noun === 'token' || noun === 'commander' ? 1 : 0);
   const nouns = [...parts.nouns].sort((a, b) => last(a) - last(b));
-  const noun = nouns.length > 0 ? nouns.join(' ') : 'permanent';
+  if (nouns.length === 0 || kind !== 'permanent') nouns.push(kind);
   const named = parts.suffixes.some((s) => s.startsWith('controlled by '));
   const suffixes = named
     ? parts.suffixes.filter((s) => s !== 'an opponent controls')
     : parts.suffixes;
-  return [...parts.adjectives, noun, ...suffixes].join(' ');
+  return [...parts.adjectives, ...nouns, ...suffixes].join(' ');
 }
 
 export function describeTargetFilter(filter: TargetFilter, names: readonly string[] = []): string {
@@ -197,15 +205,17 @@ export function describeTargetFilter(filter: TargetFilter, names: readonly strin
   if (filter === 'opponent') return 'an opponent';
   if ('permanent' in filter) return withArticle(describeFilter(filter.permanent, names));
   if ('cardInYourGraveyard' in filter) {
-    return `${withArticle(describeFilter(filter.cardInYourGraveyard, names))} card in your graveyard`;
+    return `${withArticle(describeFilter(filter.cardInYourGraveyard, names, 'card'))} in your graveyard`;
   }
-  if ('spell' in filter) return `${withArticle(describeFilter(filter.spell, names))} spell`;
+  if ('spell' in filter) return withArticle(describeFilter(filter.spell, names, 'spell'));
   if ('ability' in filter) return 'an ability';
   if ('cardInAnyGraveyard' in filter) {
-    return `${withArticle(describeFilter(filter.cardInAnyGraveyard, names))} card in a graveyard`;
+    return `${withArticle(describeFilter(filter.cardInAnyGraveyard, names, 'card'))} in a graveyard`;
   }
   return `each opponent: ${describeTargetFilter(filter.perOpponent, names)}`;
 }
+
+const otherThanEarlier = (article: string) => (article === 'any ' ? 'any other ' : 'another ');
 
 export interface TargetPromptOptions {
   retargets?: string | null;
@@ -224,7 +234,9 @@ export function targetPromptText(
   const base = retargets === null ? 'Choose target' : `Choose a new target for ${retargets}`;
   const verb = askedFor ? `${base} for ${askedFor}` : base;
   if (!spec) return `${verb}${place}`;
-  const text = `${verb}${place}: ${describeTargetFilter(spec.filter, names)}`;
+  const target = describeTargetFilter(spec.filter, names);
+  const named = spec.differsFrom ? target.replace(/^(an?|any) /, otherThanEarlier) : target;
+  const text = `${verb}${place}: ${named}`;
   return keepable ? `${text}. Choose the current target to keep it` : text;
 }
 
@@ -268,7 +280,10 @@ export function slotChoices(
   pileSize: PileSize = onePerPile,
 ): TargetChoice[] {
   const groups = targetSlotGroups(specs);
-  const taken = chosen.filter((_, i) => groups[i] === groups[index]);
+  const earliest = index - (specs[index]?.differsFrom ?? 0);
+  const taken = chosen.filter(
+    (_, i) => groups[i] === groups[index] || (i >= earliest && i < index),
+  );
   return (legalChoices[index] ?? []).filter((c) => {
     const times = taken.filter((t) => sameChoice(t, c)).length;
     return times < (c.kind === 'object' ? pileSize(c.value) : 1);

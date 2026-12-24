@@ -42,7 +42,10 @@ pub struct PaidCost {
 }
 
 const fn is_kicker(keyword: KeywordId) -> bool {
-    matches!(keyword, KeywordId::Kicker | KeywordId::Multikicker)
+    matches!(
+        keyword,
+        KeywordId::Kicker | KeywordId::Multikicker | KeywordId::StickerKicker
+    )
 }
 
 pub(crate) fn times_kicked(paid: &[PaidCost], with: Option<&[Cost]>) -> u32 {
@@ -123,11 +126,14 @@ fn printed_options(face: &CardFace) -> Vec<(KeywordId, Vec<Cost>)> {
         .iter()
         .filter_map(|ability| match ability {
             Ability::KeywordWith(ability)
-                if is_kicker(ability.kind)
-                    || matches!(
-                        ability.kind,
-                        KeywordId::Buyback | KeywordId::Entwine | KeywordId::Offering
-                    ) =>
+                if matches!(
+                    ability.kind,
+                    KeywordId::Kicker
+                        | KeywordId::Multikicker
+                        | KeywordId::Buyback
+                        | KeywordId::Entwine
+                        | KeywordId::Offering
+                ) =>
             {
                 Some((ability.kind, ability.cost.clone()))
             }
@@ -262,9 +268,10 @@ impl Game {
         if let Some(card_id) = self.spell_card_id(seat, card) {
             for ability in self.all_keyword_abilities_of_spell(seat, &card_id, face) {
                 let cost = match ability.kind {
-                    KeywordId::Replicate | KeywordId::Squad | KeywordId::Offspring => {
-                        costs_of_card(&ability.cost, face)
-                    }
+                    KeywordId::Replicate
+                    | KeywordId::Squad
+                    | KeywordId::Offspring
+                    | KeywordId::StickerKicker => costs_of_card(&ability.cost, face),
                     KeywordId::Conspire => Some(crate::keywords::conspire::cost(face)),
                     KeywordId::Casualty => {
                         Some(crate::keywords::casualty::cost(ability.value.as_ref()))

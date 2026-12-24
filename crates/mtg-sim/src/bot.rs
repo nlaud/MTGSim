@@ -428,6 +428,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             can_auto_pay,
             mana_abilities,
             convoke,
+            payable_with_life,
             cancellable,
             ..
         } => {
@@ -440,6 +441,11 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 convoke
                     .iter()
                     .map(|&group_id| Decision::ConvokeWith { group_id }),
+            );
+            raw.extend(
+                payable_with_life
+                    .iter()
+                    .map(|&color| Decision::PaySymbolWithLife { color }),
             );
             for a in mana_abilities {
                 if let PriorityAction::ActivateAbility {
@@ -559,8 +565,13 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             }
         }
         DecisionRequest::ChooseX {
-            assists: Some(_), ..
-        } => raw.push(Decision::ChooseX { x_value: Qty::ZERO }),
+            assists: Some(_),
+            max,
+            ..
+        } => {
+            raw.push(Decision::ChooseX { x_value: Qty::ZERO });
+            raw.extend(max.clone().map(|x_value| Decision::ChooseX { x_value }));
+        }
         DecisionRequest::ChooseX {
             min,
             max,
@@ -650,11 +661,18 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             raw.push(Decision::RevealDrawnCard { reveal: true });
             raw.push(Decision::RevealDrawnCard { reveal: false });
         }
-        DecisionRequest::ChooseSticker { options, .. } => {
+        DecisionRequest::ChooseSticker {
+            options,
+            may_decline,
+            ..
+        } => {
             for o in options.iter().filter(|o| o.affordable) {
                 raw.push(Decision::ChooseSticker {
-                    sticker: o.sticker.id,
+                    sticker: Some(o.sticker.id),
                 });
+            }
+            if *may_decline {
+                raw.push(Decision::ChooseSticker { sticker: None });
             }
         }
         DecisionRequest::ChooseStickerTarget { candidates, .. } => {
@@ -759,7 +777,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 top: ids.clone(),
                 other: Vec::new(),
             });
-            if *arrange_kind != mtg_core::decision::LibraryArrangeKind::Reorder {
+            if !arrange_kind.keeps_cards_together() {
                 raw.push(Decision::ArrangeLibraryTop {
                     top: Vec::new(),
                     other: ids,
@@ -1204,6 +1222,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             can_auto_pay,
             mana_abilities,
             convoke,
+            payable_with_life,
             cancellable,
             ..
         } => {
@@ -1217,6 +1236,11 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 convoke
                     .iter()
                     .map(|&group_id| Decision::ConvokeWith { group_id }),
+            );
+            list.extend(
+                payable_with_life
+                    .iter()
+                    .map(|&color| Decision::PaySymbolWithLife { color }),
             );
             for a in mana_abilities {
                 if let PriorityAction::ActivateAbility {
@@ -1448,7 +1472,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .iter()
                 .filter(|o| o.affordable)
                 .map(|o| Decision::ChooseSticker {
-                    sticker: o.sticker.id,
+                    sticker: Some(o.sticker.id),
                 })
                 .collect::<Vec<_>>()
                 .into_iter(),
@@ -1558,7 +1582,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 top: ids.clone(),
                 other: Vec::new(),
             }];
-            if *arrange_kind != mtg_core::decision::LibraryArrangeKind::Reorder {
+            if !arrange_kind.keeps_cards_together() {
                 list.push(Decision::ArrangeLibraryTop {
                     top: Vec::new(),
                     other: ids,

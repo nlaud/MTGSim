@@ -349,6 +349,12 @@ pub struct TokenDef {
     pub colors: Vec<Color>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub defense: Option<i32>,
     pub keywords: Vec<KeywordId>,
     #[serde(default)]
     pub abilities: Vec<Ability>,
@@ -403,6 +409,8 @@ impl TokenDef {
             colors: Vec::new(),
             power,
             toughness,
+            loyalty: None,
+            defense: None,
             keywords: Vec::new(),
             abilities: Vec::new(),
             mana_cost: None,

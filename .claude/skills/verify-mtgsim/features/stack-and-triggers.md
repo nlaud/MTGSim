@@ -6,6 +6,8 @@ The stack panel at the top of the side panel, the triggered abilities on it with
 
 - A spell or ability on the stack: its card art, its kind (Triggered, Activated), its text, and the seat that controls it.
 - The hover zoom of a stack item: a spell shows its card, an ability shows the card of its source (a permanent, or the card of a spell), in the usual place (`verify/table-seats.spec.ts`).
+- The trigger of a keyword ability says what it does, on the stack and in the order of triggers dialog, also for a token that has only the keyword (`verify/table-wording.spec.ts`).
+- The log line of a countered spell names it.
 - Choosing the target of a trigger: the legal targets glow on the board or on the seat headers, and a click picks one.
 - The result when it resolves: what it made or changed shows on the board, and the log says what happened.
 - The order of triggers dialog, when several trigger at once.

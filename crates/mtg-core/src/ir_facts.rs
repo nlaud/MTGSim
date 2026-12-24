@@ -351,8 +351,7 @@ pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static st
         | Condition::PaidAsEntered
         | Condition::CanMeldWith { .. }
         | Condition::WonClash
-        | Condition::WonVote { .. }
-        | Condition::ChoseWord(_) => Some("always false"),
+        | Condition::WonVote { .. } => Some("always false"),
         Condition::LifeTotal { player, .. } if !matches!(player, PlayerRef::You) => {
             Some("always false")
         }
@@ -366,6 +365,7 @@ pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static st
         | Condition::HasCounter { .. }
         | Condition::ControlCount { .. }
         | Condition::Compare { .. }
+        | Condition::ChoseWord(_)
         | Condition::YouControl(_)
         | Condition::TargetsMatch(_)
         | Condition::Not(_)

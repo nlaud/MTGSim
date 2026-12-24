@@ -73,8 +73,13 @@ impl Game {
                 self.learn_offer_lesson(controller, &mut res.context);
             }
             1 => {
-                let _ = self.discard_hand_cards(controller, &cards);
-                self.draw_cards(controller, 1);
+                self.discard_by_effect(controller, &[(cards[0], crate::qty::Qty::ONE)]);
+                if self.pending_request.is_some() {
+                    res.context.pending =
+                        Some(PendingResolutionChoice::LearnWaitDiscard { controller });
+                } else {
+                    self.draw_cards(controller, 1);
+                }
             }
             _ => {
                 res.context.pending =

@@ -334,6 +334,14 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
             let seat = game.priority_player.unwrap_or(game.active_player);
             let gid = find_card_in_hand(game, seat, &name)
+                .or_else(|| {
+                    let playable = game.castable_outside_hand_ids(seat);
+                    let named = game.exile.groups.iter().filter(|group| {
+                        matches!(&group.state.kind, ObjectKind::Card(card)
+                            if game.catalog.peek(card).is_some_and(|def| def_has_name(def, &name)))
+                    });
+                    named.map(|group| group.id).find(|id| playable.contains(id))
+                })
                 .or_else(|| find_card_in_graveyard(game, seat, &name))
                 .ok_or_else(|| anyhow!("Land '{name}' not found in seat {} hand", seat + 1))?;
             game.submit(Decision::PlayLand { group_id: gid })
@@ -545,10 +553,17 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let _ = game.advance();
             }
             let s = seat - 1;
-            let gid = find_card_on_battlefield(game, s, &name)
-                .or_else(|| find_card_in_graveyard(game, s, &name))
-                .or_else(|| find_card_in_hand(game, s, &name))
-                .or_else(|| find_card_in_command_zone(game, s, &name))
+            let copies = [
+                find_card_on_battlefield(game, s, &name),
+                find_card_in_graveyard(game, s, &name),
+                find_card_in_hand(game, s, &name),
+                find_card_in_command_zone(game, s, &name),
+            ];
+            let gid = copies
+                .into_iter()
+                .flatten()
+                .find(|id| is_offered_activation(game, *id))
+                .or_else(|| copies.into_iter().flatten().next())
                 .ok_or_else(|| {
                     anyhow!("Permanent '{name}' not found on seat {seat} battlefield")
                 })?;
@@ -1720,16 +1735,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 let _ = game.advance();
                 return Ok(());
             }
-            let Some(DecisionRequest::ChooseNamed { options, words, .. }) = &game.pending_request
-            else {
+            let Some(DecisionRequest::ChooseNamed { options, .. }) = &game.pending_request else {
                 return Err(anyhow!("No choice of a value is pending"));
             };
             let label = |value: &mtg_ir::ChosenValue| match value {
-                mtg_ir::ChosenValue::Word { index } => words
-                    .get(*index)
-                    .cloned()
-                    .unwrap_or_default()
-                    .to_lowercase(),
+                mtg_ir::ChosenValue::Word { word, .. } => word.to_lowercase(),
                 mtg_ir::ChosenValue::Color { color: c } => format!("{c:?}").to_lowercase(),
                 mtg_ir::ChosenValue::CardType { card_type: t } => format!("{t:?}").to_lowercase(),
                 mtg_ir::ChosenValue::CreatureType { creature_type } => creature_type.to_lowercase(),
@@ -1742,6 +1752,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 mtg_ir::ChosenValue::Paid { paid: false } => "decline".to_string(),
                 mtg_ir::ChosenValue::Amount { amount } => amount.to_string(),
                 mtg_ir::ChosenValue::Object { id } => format!("object {id}"),
+                mtg_ir::ChosenValue::Sector { sector } => sector.name().to_string(),
             };
             let option_clean = option.trim().trim_matches('"').to_lowercase();
             let choice = options
@@ -1805,12 +1816,15 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::ChooseProliferate(targets) => {
-            let Some(DecisionRequest::ChooseProliferate { .. }) = &game.pending_request else {
+            let Some(DecisionRequest::ChooseProliferate {
+                permanent_options, ..
+            }) = game.pending_request.clone()
+            else {
                 return Err(anyhow!("No proliferate choice is pending"));
             };
             let mut permanents = Vec::new();
             let mut players = Vec::new();
-            for target in targets {
+            for (target, copies) in targets {
                 match target {
                     TargetArg::Object { seat, name } => {
                         let gid =
@@ -1819,7 +1833,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                                     "Permanent '{name}' to proliferate not found on seat {seat}"
                                 )
                             })?;
-                        permanents.push(gid);
+                        let pile = permanent_options
+                            .iter()
+                            .find(|(option, _)| *option == gid)
+                            .map_or(Qty::ONE, |(_, pile)| pile.clone());
+                        permanents.push((gid, copies.unwrap_or(pile)));
                     }
                     TargetArg::Player(seat) => players.push(seat - 1),
                 }
@@ -1936,6 +1954,22 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             game.submit(Decision::ChooseCrew { choices })
                 .map_err(|e| anyhow::Error::new(e).context("Failed to tap the creatures"))?;
             let _ = game.advance();
+        }
+        ScenarioCmd::PaySymbolWithLife(color) => {
+            game.submit(Decision::PaySymbolWithLife { color })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to pay a symbol with life"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectSymbolNeedsMana(color) => {
+            let Some(DecisionRequest::PayMana {
+                payable_with_life, ..
+            }) = &game.pending_request
+            else {
+                return Err(anyhow!("No cost is waiting to be paid"));
+            };
+            if payable_with_life.contains(&color) {
+                return Err(anyhow!("A {color:?} symbol can be paid with life"));
+            }
         }
         ScenarioCmd::ChooseWaterbend(named) => {
             let Some(DecisionRequest::ChooseWaterbend { options, .. }) = &game.pending_request
@@ -2103,10 +2137,14 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let _ = game.advance();
         }
         ScenarioCmd::Discard(names) => {
-            let Some(DecisionRequest::DiscardToHandSize { seat, .. }) =
-                game.pending_request.clone()
-            else {
-                return Err(anyhow!("No discard is waiting for a choice"));
+            let (seat, pays_a_cost) = match game.pending_request {
+                Some(DecisionRequest::DiscardToHandSize { seat, .. }) => (seat, false),
+                Some(DecisionRequest::ChooseHandCards {
+                    seat,
+                    purpose: mtg_core::decision::HandCardsPurpose::Discard,
+                    ..
+                }) => (seat, true),
+                _ => return Err(anyhow!("No discard is waiting for a choice")),
             };
             let mut card_ids = Vec::new();
             for name in &names {
@@ -2116,7 +2154,12 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     })?,
                 );
             }
-            game.submit(Decision::Discard { card_ids })
+            let decision = if pays_a_cost {
+                Decision::ChooseHandCards { choices: card_ids }
+            } else {
+                Decision::Discard { card_ids }
+            };
+            game.submit(decision)
                 .map_err(|e| anyhow::Error::new(e).context("Failed to discard"))?;
             let _ = game.advance();
         }
@@ -2233,7 +2276,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::ExpectCannotPlot { seat, name } => {
             find_card_in_hand(game, seat - 1, &name)
-                .ok_or_else(|| anyhow!("'{name}' not found in the hand of seat {seat}"))?;
+                .or_else(|| find_card_on_library_top(game, seat - 1, &name))
+                .ok_or_else(|| {
+                    anyhow!("'{name}' not found in the hand or on the library of seat {seat}")
+                })?;
             if plot_action(game, seat - 1, &name).is_some() {
                 return Err(anyhow!("Seat {seat} can plot '{name}'"));
             }
@@ -2793,6 +2839,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })
                 .or_else(|| find_card_in_graveyard(game, s, &name))
                 .or_else(|| find_card_on_library_top(game, s, &name))
+                .or_else(|| find_card_in_command_zone(game, s, &name))
                 .ok_or_else(|| anyhow!("Spell '{name}' not found in seat {seat} hand or exile"))?;
             if game
                 .legal_priority_actions(s)
@@ -3015,14 +3062,16 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             count,
         } => {
             let s_opt = seat.map(|s| s - 1);
+            let (pile, earlier_piles) = pile_number(&name);
             let group = game
                 .battlefield
                 .groups
                 .iter()
-                .find(|g| {
+                .filter(|g| {
                     s_opt.is_none_or(|s| game.effective_controller(g) == s)
-                        && group_has_name(game, g, &name)
+                        && group_has_name(game, g, pile)
                 })
+                .nth(earlier_piles)
                 .or_else(|| {
                     game.exile.groups.iter().find(|g| {
                         s_opt.is_none_or(|s| g.state.owner.0 == s) && group_has_name(game, g, &name)
@@ -3045,14 +3094,16 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::ExpectDamage { seat, name, damage } => {
             let s_opt = seat.map(|s| s - 1);
+            let (pile, earlier_piles) = pile_number(&name);
             let group = game
                 .battlefield
                 .groups
                 .iter()
-                .find(|g| {
+                .filter(|g| {
                     s_opt.is_none_or(|s| game.effective_controller(g) == s)
-                        && group_has_name(game, g, &name)
+                        && group_has_name(game, g, pile)
                 })
+                .nth(earlier_piles)
                 .ok_or_else(|| anyhow!("Creature '{name}' not found on battlefield"))?;
             let expected = damage as i32;
             if group.state.marked_damage != expected {
@@ -3098,6 +3149,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .or_else(|| find_card_in_exile(game, s, &name))
                 .or_else(|| find_card_in_graveyard(game, s, &name))
                 .or_else(|| find_card_on_library_top(game, s, &name))
+                .or_else(|| find_card_in_command_zone(game, s, &name))
                 .ok_or_else(|| anyhow!("Spell '{name}' not found in seat {seat} hand or exile"))?;
             if !game
                 .legal_priority_actions(s)
@@ -3404,12 +3456,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             power,
             toughness,
         } => {
-            let group = game
-                .battlefield
-                .groups
-                .iter()
-                .find(|g| group_has_name(game, g, &name))
-                .ok_or_else(|| anyhow!("No permanent '{name}' on the battlefield"))?;
+            let group = permanent_named(game, &name)?;
             let chars = game.compute_characteristics(group);
             if (chars.power, chars.toughness) != (Some(power), Some(toughness)) {
                 return Err(anyhow!(
@@ -3452,7 +3499,7 @@ fn counter_kind(name: &str) -> Result<CounterKind> {
     CounterKind::from_name(name).ok_or_else(|| anyhow!("Unknown counter kind '{name}'"))
 }
 
-fn parse_mana_color(s: &str) -> Result<ManaColor> {
+pub(crate) fn parse_mana_color(s: &str) -> Result<ManaColor> {
     match s.to_lowercase().as_str() {
         "white" | "w" => Ok(ManaColor::White),
         "blue" | "u" => Ok(ManaColor::Blue),
@@ -3481,6 +3528,15 @@ fn parse_step(s: &str) -> Result<(Phase, Step)> {
         "cleanup" => Ok((Phase::Ending, Step::Cleanup)),
         _ => Err(anyhow!("Invalid step: '{s}'")),
     }
+}
+
+fn is_offered_activation(game: &Game, id: GroupId) -> bool {
+    let Some(DecisionRequest::Priority { actions, .. }) = &game.pending_request else {
+        return false;
+    };
+    actions.iter().any(
+        |action| matches!(action, PriorityAction::ActivateAbility { group_id, .. } if *group_id == id),
+    )
 }
 
 pub fn find_card_in_hand(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
@@ -3680,55 +3736,52 @@ fn special_action(
     name: &str,
     is_meant: impl Fn(&mtg_core::decision::SpecialActionKind) -> bool,
 ) -> Option<(GroupId, mtg_core::decision::SpecialActionKind)> {
-    let card = find_card_in_hand(game, seat, name)?;
+    let cards = [
+        find_card_in_hand(game, seat, name),
+        find_card_on_library_top(game, seat, name),
+    ];
     let Some(DecisionRequest::Priority { actions, .. }) = &game.pending_request else {
         return None;
     };
     actions.iter().find_map(|action| match action {
-        PriorityAction::Special { group_id, action } if *group_id == card && is_meant(action) => {
-            Some((card, *action))
+        PriorityAction::Special { group_id, action }
+            if cards.contains(&Some(*group_id)) && is_meant(action) =>
+        {
+            Some((*group_id, *action))
         }
         _ => None,
     })
 }
 
+fn pile_number(name: &str) -> (&str, usize) {
+    name.rsplit_once(" #")
+        .and_then(|(name, number)| Some((name, number.parse::<usize>().ok()?.checked_sub(1)?)))
+        .unwrap_or((name, 0))
+}
+
 pub fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
-    for g in &game.battlefield.groups {
-        if game.effective_controller(g) == seat {
-            match &g.state.kind {
-                ObjectKind::Card(_) if g.state.melded.is_some() => {
-                    if group_has_name(game, g, name) {
-                        return Some(g.id);
-                    }
-                }
-                ObjectKind::Card(cid) => {
-                    if let Some(def) = game.catalog.peek(cid)
-                        && (def.active_name(&g.state).eq_ignore_ascii_case(name)
-                            || (def.layout == mtg_ir::CardLayout::Split
-                                && def.name.eq_ignore_ascii_case(name))
-                            || cid.eq_ignore_ascii_case(name))
-                    {
-                        return Some(g.id);
-                    }
-                }
-                ObjectKind::Token(_) => {
-                    if group_has_name(game, g, name) {
-                        return Some(g.id);
-                    }
-                }
-                ObjectKind::Ability(ab) => {
-                    if let Some(ref cid) = ab.source_card_id
-                        && let Some(def) = game.catalog.peek(cid)
-                        && (def.active_name(&g.state).eq_ignore_ascii_case(name)
-                            || cid.eq_ignore_ascii_case(name))
-                    {
-                        return Some(g.id);
-                    }
-                }
-            }
-        }
-    }
-    None
+    let (name, earlier_piles) = pile_number(name);
+    let is_named = |g: &mtg_core::Group| match &g.state.kind {
+        ObjectKind::Card(_) if g.state.melded.is_some() => group_has_name(game, g, name),
+        ObjectKind::Card(cid) => game.catalog.peek(cid).is_some_and(|def| {
+            def.active_name(&g.state).eq_ignore_ascii_case(name)
+                || (def.layout == mtg_ir::CardLayout::Split && def.name.eq_ignore_ascii_case(name))
+                || cid.eq_ignore_ascii_case(name)
+        }),
+        ObjectKind::Token(_) => group_has_name(game, g, name),
+        ObjectKind::Ability(ab) => ab.source_card_id.as_ref().is_some_and(|cid| {
+            game.catalog.peek(cid).is_some_and(|def| {
+                def.active_name(&g.state).eq_ignore_ascii_case(name)
+                    || cid.eq_ignore_ascii_case(name)
+            })
+        }),
+    };
+    game.battlefield
+        .groups
+        .iter()
+        .filter(|g| game.effective_controller(g) == seat && is_named(g))
+        .nth(earlier_piles)
+        .map(|g| g.id)
 }
 
 fn find_target_object(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
@@ -3785,10 +3838,12 @@ pub fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupI
 }
 
 fn permanent_named<'a>(game: &'a Game, name: &str) -> Result<&'a mtg_core::object::Group> {
+    let (name, earlier_piles) = pile_number(name);
     game.battlefield
         .groups
         .iter()
-        .find(|g| group_has_name(game, g, name))
+        .filter(|g| group_has_name(game, g, name))
+        .nth(earlier_piles)
         .ok_or_else(|| anyhow!("Permanent '{name}' not found on battlefield"))
 }
 

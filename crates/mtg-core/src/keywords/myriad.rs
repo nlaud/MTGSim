@@ -28,7 +28,7 @@ pub(super) fn trigger() -> TriggeredAbility {
     )
 }
 
-fn exile_at_end_of_combat() -> TriggeredAbility {
+pub(super) fn exile_at_end_of_combat() -> TriggeredAbility {
     TriggeredAbility {
         trigger: Trigger::Phase {
             step: StepPattern::EndOfCombat,
@@ -43,6 +43,10 @@ fn exile_at_end_of_combat() -> TriggeredAbility {
         limit: None,
         functions_in: None,
     }
+}
+
+pub(super) fn exiles_the_tokens(trigger: &TriggeredAbility) -> bool {
+    *trigger == exile_at_end_of_combat()
 }
 
 impl Game {

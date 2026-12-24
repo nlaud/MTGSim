@@ -74,6 +74,7 @@ pub mod party;
 pub mod phasing;
 pub mod pile_check;
 mod piles;
+mod play_permission;
 pub mod player_abilities;
 pub mod player_counters;
 pub mod player_stats;

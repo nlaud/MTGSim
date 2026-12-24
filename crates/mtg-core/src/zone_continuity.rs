@@ -146,9 +146,14 @@ impl Game {
     }
 
     pub(crate) fn shield_watches(&self, group: GroupId) -> bool {
-        self.shield_sources.iter().any(|(id, shield)| {
-            shield.group == group && self.replacement_effects.iter().any(|rec| rec.id == *id)
-        })
+        let lasts = |id| self.replacement_effects.iter().any(|rec| rec.id == id);
+        self.shield_sources
+            .iter()
+            .any(|(id, shield)| shield.group == group && lasts(*id))
+            || self
+                .shield_targets
+                .iter()
+                .any(|(id, target)| *target == group && lasts(*id))
     }
 
     pub(crate) fn execute_prevent_all_damage_from(

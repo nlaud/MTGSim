@@ -254,10 +254,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseOptional { .. } => Decision::ChooseOptional { accept: false },
         DecisionRequest::RevealDrawnCard { .. } => Decision::RevealDrawnCard { reveal: false },
         DecisionRequest::ChooseSticker { options, .. } => Decision::ChooseSticker {
-            sticker: options
-                .iter()
-                .find(|o| o.affordable)
-                .map_or(0, |o| o.sticker.id),
+            sticker: options.iter().find(|o| o.affordable).map(|o| o.sticker.id),
         },
         DecisionRequest::ChooseStickerTarget { candidates, .. } => match candidates.first() {
             Some(target) => Decision::ChooseStickerTarget { target: *target },

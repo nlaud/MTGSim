@@ -69,6 +69,7 @@ describe('getGroupCardInfo faces', () => {
     power,
     toughness: power,
     loyalty: null,
+    colorIndicator: [],
     defense: null,
   });
   const detail = makeCardDetail('Test Day // Test Night', {

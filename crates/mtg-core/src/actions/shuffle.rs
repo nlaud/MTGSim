@@ -1,8 +1,9 @@
+use crate::decision::DecisionRequest;
 use crate::game::Game;
 use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
-use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{PendingResolutionChoice, ResolutionContext, StepResult};
 use crate::zone::ZoneId;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
@@ -15,12 +16,42 @@ impl Game {
         context: &mut ResolutionContext,
         _step_res: &mut StepResult,
     ) {
-        let Effect::Shuffle { player } = eff else {
+        let Effect::Shuffle { player, optional } = eff else {
             return;
         };
         let seats = self.eval_context_player(player, controller, context);
+        if *optional {
+            self.ask_to_shuffle(seats, context);
+            return;
+        }
         for seat in seats {
             self.shuffle_library_preserving_new_objects(seat);
+        }
+    }
+
+    fn ask_to_shuffle(&mut self, seats: Vec<usize>, context: &mut ResolutionContext) {
+        let Some(&seat) = seats.first() else {
+            return;
+        };
+        let asker = self.stack_group_asker(context.source);
+        self.pending_request = Some(DecisionRequest::ChooseOptional {
+            seat,
+            ability: context.source,
+            source_name: asker.source_name,
+            text: "Shuffle your library?".to_string(),
+            skips_step: false,
+        });
+        context.pending = Some(PendingResolutionChoice::MayShuffle(seats));
+    }
+
+    pub(crate) fn answer_may_shuffle(&mut self, mut seats: Vec<usize>, accept: bool) {
+        let seat = seats.remove(0);
+        if accept {
+            self.shuffle_library_preserving_new_objects(seat);
+        }
+        if let Some(mut res) = self.pending_resolution.take() {
+            self.ask_to_shuffle(seats, &mut res.context);
+            self.pending_resolution = Some(res);
         }
     }
 

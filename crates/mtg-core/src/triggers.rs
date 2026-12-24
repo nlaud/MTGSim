@@ -3130,7 +3130,7 @@ impl Game {
                     .find(id)
                     .map(|g| &g.state)
                     .or_else(|| self.lki.get(id).map(|s| &s.state))
-                    .is_some_and(|state| self.chose_word(state, word))
+                    .is_some_and(|state| state.chose_word(word))
             }),
             Condition::CanMeldWith { partner } => {
                 source.is_some_and(|id| self.meld_partner(controller, id, partner).is_some())
@@ -3581,6 +3581,8 @@ impl Game {
             | Filter::Transformed
             | Filter::RingBearer
             | Filter::Suspected
+            | Filter::InChosenSector
+            | Filter::InSector(_)
             | Filter::Renowned
             | Filter::Kicked
             | Filter::Harnessed

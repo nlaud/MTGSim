@@ -81,6 +81,7 @@ impl Game {
             .unwrap_or(1);
         let seats = self.eval_context_player(player, controller, context);
         let source = context.source_permanent();
+        let mut arranges = Vec::new();
         for seat in seats {
             let mut found: Vec<ObjectState> = Vec::new();
             let mut rest: Vec<ObjectState> = Vec::new();
@@ -136,25 +137,13 @@ impl Game {
                 );
             }
             match rest_to {
-                LibraryRestDest::TopAnyOrder => {
-                    for mut state in rest.into_iter().rev() {
-                        state.become_new_object();
-                        let gid = self.gen_group_id();
-                        self.players[seat].library.push_top_unmerged(Group::new(
-                            gid,
-                            Qty::ONE,
-                            state,
-                        ));
-                    }
-                }
-                LibraryRestDest::BottomAnyOrder => {
-                    for mut state in rest {
-                        state.become_new_object();
-                        let gid = self.gen_group_id();
-                        self.players[seat]
-                            .library
-                            .push_bottom(Group::new(gid, Qty::ONE, state));
-                    }
+                LibraryRestDest::TopAnyOrder | LibraryRestDest::BottomAnyOrder => {
+                    arranges.extend(self.put_back_in_any_order(
+                        seat,
+                        seat,
+                        rest,
+                        *rest_to == LibraryRestDest::TopAnyOrder,
+                    ));
                 }
                 LibraryRestDest::BottomRandomOrder => {
                     let counted: Vec<(ObjectState, Qty)> = rest
@@ -174,19 +163,7 @@ impl Game {
                 LibraryRestDest::Graveyard => {
                     for mut state in rest {
                         state.become_new_object();
-                        let gid = self.gen_group_id();
-                        let landed =
-                            self.players[seat]
-                                .graveyard
-                                .push_top(Group::new(gid, Qty::ONE, state));
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::ZoneChange {
-                                object: landed,
-                                from: ZoneId::Library(seat),
-                                to: ZoneId::Graveyard(seat),
-                            },
-                            qty: Qty::ONE,
-                        });
+                        self.bury_card(state, Qty::ONE, ZoneId::Library(seat));
                     }
                 }
                 LibraryRestDest::Exile => {
@@ -235,5 +212,6 @@ impl Game {
                 }
             }
         }
+        self.start_arrange_batch(arranges, context);
     }
 }

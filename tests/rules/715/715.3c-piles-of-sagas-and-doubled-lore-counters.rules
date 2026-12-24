@@ -1,0 +1,30 @@
+rule 715.3a
+rule 715.3c
+rule 614.16
+title Each Saga of a pile gets its counter, and effects that double counters double lore counters
+
+card "Test Saga" {0} Enchantment - Saga: (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI - You gain 1 life.\nII - You gain 10 life.\nIII - You gain 100 life.
+card "Test Doubling" {0} Enchantment: If one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "both Sagas of a pile go on in the same turn"
+    given seat 1 battlefield: Test Saga x2 counters lore: 1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 2 end step, seat 2
+    when the game reaches turn 3 main1
+    and all pass
+    and all pass
+    then seat 1 life is 40
+    and seat 1 has 1 pile of Test Saga
+
+test "a doubled lore counter in the main phase reaches two chapters"
+    given seat 1 battlefield: Test Saga x1 counters lore: 1, Test Doubling x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 2 end step, seat 2
+    when the game reaches turn 3 main1
+    and all pass
+    and all pass
+    then seat 1 life is 130
+    and seat 1 graveyard has Test Saga x1

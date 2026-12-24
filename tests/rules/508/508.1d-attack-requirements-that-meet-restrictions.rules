@@ -1,0 +1,210 @@
+rule 508.1d
+rule 508.1c
+title Goad, forced attacks, bans, tolls and creatures that cannot attack alone, two or three at a time
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Mouse" {0} Creature - Mouse 1/1
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Raider" {0} Creature - Human 2/2: This creature attacks each combat if able.
+card "Test Shy" {0} Creature - Human 2/2: This creature can't attack alone.
+card "Test Shy Raider" {0} Creature - Human 2/2: This creature attacks each combat if able.\nThis creature can't attack alone.
+card "Test Mountain" Land - Mountain
+card "Test Taunt" {0} Instant: Goad target creature.
+card "Test Hold" {0} Instant: Detain target creature an opponent controls.
+card "Test Toll" {0} Enchantment: Creatures can't attack you unless their controller pays {2} for each of those creatures.
+card "Test Wide Toll" {0} Enchantment: Creatures can't attack you or planeswalkers you control unless their controller pays {1} for each creature they control that's attacking you or a planeswalker you control.
+card "Test Moat" {0} Enchantment: Creatures with power 3 or less can't attack you.
+card "Test Rage" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +3/+4 and attacks each combat if able.
+card "Test Calm" {0} Enchantment - Aura: Enchant creature\nEnchanted creature can't attack or block.
+card "Test Sage" {0} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Siege" {0} Battle - Siege defense 5
+
+test "a creature goaded by both opponents may attack either of them but has to attack"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Taunt x1
+    and seat 3 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused declaring no attackers
+    when seat 2 attacks with Test Bear against seat 3
+    then Test Bear is attacking seat 3
+
+test "with four players a creature goaded by two of them has to attack the third"
+    given seat 2 battlefield: Test Bear x1
+    and seat 4 life: 20
+    and seat 1 hand: Test Taunt x1
+    and seat 3 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused attacking with Test Bear against seat 1
+    and seat 2 is refused attacking with Test Bear against seat 3
+    when seat 2 attacks with Test Bear against seat 4
+    then Test Bear is attacking seat 4
+
+test "a detained creature that is goaded stays home"
+    given seat 2 battlefield: Test Bear x1, Test Mouse x1
+    and seat 3 life: 20
+    and seat 1 hand: Test Taunt x1, Test Hold x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Hold targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused attacking with Test Bear against seat 3
+    when seat 2 declares no attackers
+    then the step is endofcombat
+
+test "a goaded creature that may not attack one opponent has to attack its goader"
+    given seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Moat x1
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused attacking with Test Bear against seat 3
+    and seat 2 is refused declaring no attackers
+    when seat 2 attacks with Test Bear against seat 1
+    then Test Bear is attacking seat 1
+
+test "a goaded creature that may attack no player attacks a planeswalker for free"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 battlefield: Test Moat x1
+    and seat 3 battlefield: Test Moat x1, Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused declaring no attackers
+    when seat 2 attacks with Test Bear against seat 3 "Test Sage"
+    and all pass
+    then Test Sage has 1 loyalty counters
+
+test "a toll for attacks on a player alone leaves the planeswalker free, so a forced attacker cannot stay home"
+    given seat 1 battlefield: Test Raider x1, Test Mountain x2
+    and seat 2 battlefield: Test Toll x1, Test Sage x1 counters loyalty: 3
+    given turn 1 declare attackers, seat 1
+    then seat 1 is refused declaring no attackers
+    when seat 1 attacks with Test Raider against seat 2 "Test Sage"
+    then Test Mountain is untapped
+
+test "a toll that covers planeswalkers too lets a forced attacker stay home"
+    given seat 1 battlefield: Test Raider x1, Test Mountain x2
+    and seat 2 battlefield: Test Wide Toll x1, Test Sage x1 counters loyalty: 3
+    given turn 1 declare attackers, seat 1
+    when seat 1 declares no attackers
+    then Test Mountain is untapped
+
+test "two tolls add up for one attacker"
+    given seat 1 battlefield: Test Bear x1, Test Mountain x3
+    and seat 2 battlefield: Test Wide Toll x1, Test Toll x1
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    then seat 1 has 1 pile of Test Mountain
+    and Test Mountain is tapped
+
+test "a creature that must attack but not alone takes a partner along"
+    given seat 1 battlefield: Test Shy Raider x1, Test Bear x1
+    and seat 2 life: 20
+    given turn 1 declare attackers, seat 1
+    then seat 1 is refused declaring no attackers
+    and seat 1 is refused attacking with Test Shy Raider against seat 2
+    when seat 1 attacks with Test Shy Raider against seat 2 and Test Bear against seat 2
+    then Test Shy Raider is attacking seat 2
+
+test "a creature that must attack but not alone stays home when its only partner may not attack"
+    given seat 1 battlefield: Test Shy Raider x1, Test Bear x1
+    and seat 1 hand: Test Calm x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Calm targeting seat 1 "Test Bear"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    then seat 1 is refused attacking with Test Shy Raider against seat 2
+    when seat 1 declares no attackers
+    then Test Shy Raider is untapped
+
+test "goaded creatures that cannot attack alone attack the other opponent together"
+    given seat 2 battlefield: Test Shy x2
+    and seat 1 life: 20
+    and seat 3 life: 20
+    and seat 1 hand: Test Taunt x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Shy"
+    and all pass
+    and seat 1 casts Test Taunt targeting seat 2 "Test Shy"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused declaring no attackers
+    and seat 2 is refused attacking with Test Shy against seat 3
+    and seat 2 is refused attacking with Test Shy x1 against seat 3 and Test Shy #2 x1 against seat 1
+    when seat 2 attacks with Test Shy x1 against seat 3 and Test Shy #2 x1 against seat 3
+    and all pass
+    then seat 3 life is 16
+
+test "a goaded creature with an Aura that keeps it home does not attack"
+    given seat 2 battlefield: Test Bear x1, Test Mouse x1
+    and seat 3 life: 20
+    and seat 1 hand: Test Taunt x1, Test Calm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 casts Test Calm targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused attacking with Test Bear against seat 3
+    when seat 2 declares no attackers
+    then the step is endofcombat
+
+test "an Aura that makes the creature stronger lifts the ban on weak attackers and the duty stays"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Rage x1
+    and seat 2 battlefield: Test Moat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rage targeting seat 1 "Test Bear"
+    and all pass
+    given turn 1 declare attackers, seat 1
+    then seat 1 is refused declaring no attackers
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 15
+
+test "a goaded creature that also attacks each combat still has to leave its goader alone"
+    given seat 2 battlefield: Test Raider x1
+    and seat 3 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Raider"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused attacking with Test Raider against seat 1
+    and seat 2 is refused attacking with Test Raider against seat 3 "Test Sage"
+    when seat 2 attacks with Test Raider against seat 3
+    then Test Raider is attacking seat 3
+
+test "only the goaded creature of a pile has to attack"
+    given seat 2 battlefield: Test Bear x3
+    and seat 3 life: 20
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 has 2 piles of Test Bear
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused declaring no attackers
+    and seat 2 is refused attacking with Test Bear x1 against seat 3
+    when seat 2 attacks with Test Bear #2 x1 against seat 3
+    and all pass
+    then seat 3 life is 18

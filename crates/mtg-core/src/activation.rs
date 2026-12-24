@@ -221,6 +221,11 @@ impl Game {
                 "Not an activated ability".to_string(),
             ));
         };
+        if Self::ability_works_only_off_battlefield(&ability) {
+            return Err(DecisionError::InvalidDecision(
+                "This ability does not work on the battlefield".to_string(),
+            ));
+        }
         let costs = self.activation_costs(&group, &costs, is_mana_ability, keyword);
         let mut changed = ability;
         if let Ability::Activated { costs: own, .. } = &mut changed {

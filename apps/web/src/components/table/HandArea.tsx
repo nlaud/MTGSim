@@ -41,6 +41,7 @@ const HAND_CARDS_PROMPTS: Record<HandCardsPurpose, string> = {
   reveal: 'Click a card to reveal for the cost',
   exile: 'Click a card to exile for the cost',
   auraSwap: 'Aura swap: click an Aura card to exchange with the Aura on the battlefield',
+  discardToLibrary: 'Click discarded cards to put them on top of your library, the last one on top',
 };
 
 const HAND_CARDS_VERBS: Record<HandCardsPurpose, string> = {
@@ -50,6 +51,7 @@ const HAND_CARDS_VERBS: Record<HandCardsPurpose, string> = {
   reveal: 'Reveal',
   exile: 'Exile',
   auraSwap: 'Swap',
+  discardToLibrary: 'Put on library',
 };
 
 const HAND_CARDS_NONE: Record<HandCardsPurpose, string> = {
@@ -59,6 +61,7 @@ const HAND_CARDS_NONE: Record<HandCardsPurpose, string> = {
   reveal: 'Reveal none',
   exile: 'Exile none',
   auraSwap: 'Swap none',
+  discardToLibrary: 'All to graveyard',
 };
 
 export interface HandPick {
@@ -660,8 +663,10 @@ export function HandArea({
           {isHandCards && (
             <div className="discard-controls">
               <span className="pick-info">
-                {HAND_CARDS_PROMPTS[decisionRequest.purpose]} ({totalSelectedCount.toString()}{' '}
-                chosen)
+                {decisionRequest.purpose === 'discard' && decisionRequest.min > 1
+                  ? `Click ${decisionRequest.min.toString()} cards to discard for the cost`
+                  : HAND_CARDS_PROMPTS[decisionRequest.purpose]}{' '}
+                ({totalSelectedCount.toString()} chosen)
               </span>
             </div>
           )}

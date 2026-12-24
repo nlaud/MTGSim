@@ -252,3 +252,47 @@ fn a_sandbox_token_brings_a_keyword_that_no_card_of_the_game_has() {
     game.advance();
     assert_eq!(game.players[0].speed, Some(1));
 }
+
+fn sandbox_creature(
+    game: &mut Game,
+    keywords: serde_json::Value,
+) -> Result<(), mtg_core::DecisionError> {
+    game.submit(Decision::CreateTokens {
+        seat: 0,
+        definition: serde_json::from_value(serde_json::json!({
+            "name": "Test Herald",
+            "cardTypes": ["creature"],
+            "supertypes": [],
+            "subtypes": [],
+            "colors": [],
+            "power": 2,
+            "toughness": 2,
+            "keywords": keywords
+        }))
+        .unwrap(),
+        qty: Qty::ONE,
+    })
+}
+
+#[test]
+fn a_keyword_named_alone_works_on_a_sandbox_token() {
+    let mut game = make_game(Vec::new());
+    game.advance();
+    sandbox_creature(&mut game, serde_json::json!(["flying", "exalted"])).unwrap();
+    let token = game.battlefield.groups.last().unwrap();
+    let computed = game.compute_characteristics(token);
+    assert!(computed.keywords.contains(&mtg_ir::KeywordId::Flying));
+    assert_eq!(
+        mtg_core::keywords::keyword_abilities(&computed.abilities, mtg_ir::KeywordId::Exalted)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_sandbox_token_is_refused_a_keyword_without_its_number() {
+    let mut game = make_game(Vec::new());
+    game.advance();
+    assert!(sandbox_creature(&mut game, serde_json::json!(["afflict"])).is_err());
+    assert!(game.battlefield.groups.is_empty());
+}

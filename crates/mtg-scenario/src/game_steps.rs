@@ -26,7 +26,7 @@ pub enum GameStep {
     ExpectRevealedOpening(usize, String),
     ExpectNoRevealedOpening(usize),
     ExpectRefusedRevealOpening(usize, String),
-    StickerChoose(usize, u32),
+    StickerChoose(usize, Option<u32>),
     StickerTarget(usize, String),
     StickerPosition {
         seat: usize,
@@ -126,7 +126,7 @@ static RE_ASKED: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 static RE_STICKER_CHOOSE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^seat (\d+) chooses sticker (\d+)$").unwrap());
+    LazyLock::new(|| Regex::new(r"^seat (\d+) chooses (?:sticker (\d+)|no sticker)$").unwrap());
 static RE_STICKER_TARGET: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat (\d+) puts the sticker on "?([^"]+?)"?$"#).unwrap());
 static RE_STICKER_POSITION: LazyLock<Regex> =
@@ -216,7 +216,10 @@ pub fn parse_game_step(kind: StepKind, rest: &str) -> Result<Option<GameStep>> {
                 }));
             }
             if let Some(c) = RE_STICKER_CHOOSE.captures(rest) {
-                return Ok(Some(GameStep::StickerChoose(num(&c[1])?, c[2].parse()?)));
+                return Ok(Some(GameStep::StickerChoose(
+                    num(&c[1])?,
+                    c.get(2).map(|id| id.as_str().parse()).transpose()?,
+                )));
             }
             if let Some(c) = RE_STICKER_TARGET.captures(rest) {
                 return Ok(Some(GameStep::StickerTarget(

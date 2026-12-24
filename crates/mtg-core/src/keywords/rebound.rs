@@ -5,7 +5,7 @@ use mtg_ir::effect::Effect;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
 
-fn cast_it_next_upkeep() -> TriggeredAbility {
+pub(super) fn cast_it_next_upkeep() -> TriggeredAbility {
     TriggeredAbility {
         trigger: Trigger::Phase {
             step: StepPattern::BeginningOfUpkeep,
@@ -17,6 +17,10 @@ fn cast_it_next_upkeep() -> TriggeredAbility {
         limit: None,
         functions_in: None,
     }
+}
+
+pub(super) fn casts_again(trigger: &TriggeredAbility) -> bool {
+    *trigger == cast_it_next_upkeep()
 }
 
 impl Game {

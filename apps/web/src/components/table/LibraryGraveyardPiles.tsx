@@ -13,6 +13,7 @@ import { getGroupCardInfo, zoomUrls } from './types';
 interface LibraryGraveyardPilesProps {
   seatName: string;
   libraryCount: Qty;
+  libraryShuffles?: number | undefined;
   libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   exile?: (GroupView | Group)[] | undefined;
@@ -221,9 +222,22 @@ function CardPile({
   );
 }
 
+function ShuffledCards({ shuffles }: { shuffles: number }) {
+  const [seen] = useState(shuffles);
+  if (shuffles === seen) return null;
+  return (
+    <div key={shuffles} className="shuffled-cards" aria-hidden="true">
+      <div className="back" />
+      <div className="back" />
+      <div className="back" />
+    </div>
+  );
+}
+
 export function LibraryGraveyardPiles({
   seatName,
   libraryCount,
+  libraryShuffles = 0,
   libraryTop,
   graveyard,
   exile = [],
@@ -297,6 +311,7 @@ export function LibraryGraveyardPiles({
             <div className="back" aria-hidden="true" />
           </div>
         )}
+        <ShuffledCards shuffles={libraryShuffles} />
         <span>
           <span className="zone-word" data-short="Lib">
             Library

@@ -1,4 +1,5 @@
 use crate::catalog::CardDef;
+use crate::copy::ArtSource;
 use crate::decision::{DecisionError, DecisionRequest, PriorityAction, SpecialActionKind};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
@@ -65,13 +66,18 @@ impl Game {
         if !group.state.face_down {
             return Vec::new();
         }
-        let Some(def) = self.get_card_def(&group.state.kind) else {
-            return Vec::new();
-        };
-        let face = def.faces.first().unwrap_or(&def.face);
+        let faces = self.faces_if_turned_up(group);
         let seat = self.effective_controller(group);
         let mut ways = Vec::new();
-        for cost in &face.alternative_costs {
+        let costs = if self.compute_characteristics(group).lost_all_abilities {
+            Vec::new()
+        } else {
+            faces
+                .iter()
+                .flat_map(|face| &face.alternative_costs)
+                .collect()
+        };
+        for cost in costs {
             let (costs, adds_p1p1_counter) = match cost {
                 Cost::Morph(costs) => (self.morph_cost(seat, costs), false),
                 Cost::Megamorph(costs) => (self.morph_cost(seat, costs), true),
@@ -84,6 +90,8 @@ impl Game {
             });
         }
         if group.state.manifested
+            && let Some(def) = self.get_card_def(&group.state.kind)
+            && let face = def.faces.first().unwrap_or(&def.face)
             && face.card_types.contains(&CardType::Creature)
             && let Some(mana) = face.mana_cost.clone()
         {
@@ -96,6 +104,39 @@ impl Game {
             }
         }
         ways
+    }
+
+    fn faces_if_turned_up(&self, group: &Group) -> Vec<CardFace> {
+        if let Some(copied) = self.latest_copy_effect(group) {
+            return copied
+                .and_then(|art| self.printed_face_of(&art))
+                .into_iter()
+                .collect();
+        }
+        let components = group.state.merged.iter().map(|part| &part.kind);
+        std::iter::once(&group.state.kind)
+            .chain(components)
+            .filter_map(|kind| match kind {
+                ObjectKind::Card(oracle_id) => self.printed_face_of(&ArtSource::Card {
+                    oracle_id: oracle_id.clone(),
+                    face: 0,
+                }),
+                ObjectKind::Token(token) => {
+                    self.printed_face_of(&ArtSource::Token(Box::new(token.clone())))
+                }
+                ObjectKind::Ability(_) => None,
+            })
+            .collect()
+    }
+
+    fn printed_face_of(&self, art: &ArtSource) -> Option<CardFace> {
+        match art {
+            ArtSource::Card { oracle_id, face } => {
+                let def = self.catalog.peek(oracle_id)?;
+                Some(def.faces.get(*face).unwrap_or(&def.face).clone())
+            }
+            ArtSource::Token(token) => self.printed_face_of(token.copy_art.as_deref()?),
+        }
     }
 
     pub(crate) fn face_up_actions(&self, seat: usize) -> Vec<PriorityAction> {
@@ -420,19 +461,18 @@ impl Game {
         if group.state.face_down || group.state.melded.is_some() {
             return;
         }
-        let ObjectKind::Card(_) = &group.state.kind else {
-            return;
-        };
-        let double_faced = |kind: &ObjectKind| {
-            self.get_card_def(kind)
-                .is_none_or(|d| d.faces.len() > 1 && d.layout != mtg_ir::CardLayout::Split)
+        let double_faced = |kind: &ObjectKind| match kind {
+            ObjectKind::Token(token) => token.back.is_some(),
+            _ => self
+                .get_card_def(kind)
+                .is_none_or(|d| d.faces.len() > 1 && d.layout != mtg_ir::CardLayout::Split),
         };
         if double_faced(&group.state.kind)
             || group
                 .state
                 .merged
                 .iter()
-                .any(|part| matches!(part.kind, ObjectKind::Card(_)) && double_faced(&part.kind))
+                .any(|part| double_faced(&part.kind))
         {
             return;
         }

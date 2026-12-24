@@ -6,7 +6,7 @@ import type { GroupView } from "./GroupView";
 import type { ManaPool } from "./ManaPool";
 import type { Qty } from "./Qty";
 
-export type PlayerFullView = { seat: number, life: Qty, manaPool: ManaPool, hand: Array<Group>, library: Array<Group>, graveyard: Array<Group>, 
+export type PlayerFullView = { seat: number, life: Qty, manaPool: ManaPool, hand: Array<Group>, library: Array<Group>, libraryShuffles: number, graveyard: Array<Group>, 
 /**
  * The cards outside the hand this player has a way to cast, such as a card with flashback
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it

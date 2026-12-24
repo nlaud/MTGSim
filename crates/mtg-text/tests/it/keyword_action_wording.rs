@@ -151,6 +151,7 @@ fn printed_keyword_action_wordings_parse() {
         "Earthbend 1, then earthbend 1.",
         "All suspected creatures are no longer suspected.",
         "Each opponent faces a villainous choice - they lose 4 life, or that player sacrifices an untapped artifact of their choice.",
+        "Target creature gets +2/+3 until end of turn. Up to one other target creature gets +2/+3 until end of turn.",
     ] {
         assert!(try_parse("Sorcery", text).is_some(), "{text:?}");
     }
@@ -174,7 +175,6 @@ fn keyword_action_wordings_that_no_card_uses_do_not_parse() {
         "You sacrifice a creature of their choice.",
         "Target opponent faces a villainous choice - they lose 3 life.",
         "Target opponent faces a villainous choice - they lose 3 life, or you frobnicate a card.",
-        "Target creature gets +2/+3 until end of turn. Up to one other target creature gets +2/+3 until end of turn.",
     ] {
         assert!(try_parse("Sorcery", text).is_none(), "{text:?}");
     }

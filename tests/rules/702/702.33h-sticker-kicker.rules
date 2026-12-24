@@ -1,0 +1,83 @@
+rule 702.33h
+title Sticker kicker is a kicker cost that also gives a ticket counter and a sticker for the spell
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Reveler" {0} Artifact Creature - Guest 2/2: Creature spells you cast have sticker kicker {1}
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Guest" {0} Creature - Guest 1/1: When ~ enters, if it was kicked, you gain 3 life.
+card "Test Void" {0} Instant: Counter target spell.
+
+test "a kicked spell gets a ticket counter and a sticker that stays on the permanent"
+    given seat 1 battlefield: Test Reveler x1, Test Wastes x1
+    and seat 1 hand: Test Guest x1
+    and seat 1 stickers: name Dark, pt 4/4 tk1, pt 9/9 tk2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Guest (Paying 1)
+    then seat 1 is asked to choose a sticker
+    when seat 1 chooses sticker 2
+    and seat 1 pays automatically
+    then seat 1 has 0 ticket counters
+    when all pass
+    and all pass
+    then seat 1 "Test Guest" is 4/4
+    and seat 1 life is 23
+
+test "a name sticker is put on the spell, and the player chooses the place of the word"
+    given seat 1 battlefield: Test Reveler x1, Test Wastes x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear (Paying 1)
+    and seat 1 chooses sticker 1
+    then seat 1 is asked to choose where the sticker word goes
+    when seat 1 puts the sticker after word 1
+    and seat 1 pays automatically
+    then seat 1 has 1 ticket counter
+    when all pass
+    then seat 1 has a permanent named "Test Dark Bear"
+
+test "the sticker can be left out, and the ticket counter is still gained"
+    given seat 1 battlefield: Test Reveler x1, Test Wastes x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear (Paying 1)
+    and seat 1 chooses no sticker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" has 0 stickers
+    and seat 1 has 1 ticket counter
+
+test "a spell that is not kicked gives neither"
+    given seat 1 battlefield: Test Reveler x1, Test Wastes x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    then seat 1 "Test Bear" has 0 stickers
+    and seat 1 has 0 ticket counters
+
+test "a cost with no sticker to choose is still paid"
+    given seat 1 battlefield: Test Reveler x1, Test Wastes x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear (Paying 1)
+    and all pass
+    then seat 1 has 1 ticket counter
+
+test "a sticker of a countered spell can be used again only after it left the public zones"
+    given seat 1 battlefield: Test Reveler x1, Test Wastes x2
+    and seat 1 hand: Test Bear x2, Test Void x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear (Paying 1)
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker after word 0
+    and seat 1 pays automatically
+    and seat 1 casts Test Void targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard card "Test Bear" has 1 stickers
+    when seat 1 casts Test Bear (Paying 1)
+    and all pass
+    then seat 1 has 2 ticket counters

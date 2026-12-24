@@ -1,0 +1,54 @@
+rule 401.4
+title Looked-at cards that go back in any order
+
+card "Test Alpha" {0} Artifact
+card "Test Beta" {0} Artifact
+card "Test Gamma" {0} Artifact
+card "Test Delta" {0} Artifact
+card "Test Trail" {0} Creature - Scout 1/1
+card "Test Ponder" {0} Sorcery: Look at the top six cards of your library, then put them back in any order. You may shuffle.
+card "Test Sift" {0} Sorcery: Look at the top four cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order
+card "Test Hunt" {0} Sorcery: Reveal cards from the top of your library until you reveal a Scout card. Put that card into your hand and the rest on the bottom of your library in any order.
+
+test "the player chooses the order of cards that go back on top"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1
+    and seat 1 hand: Test Ponder x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ponder
+    and all pass
+    and seat 1 arranges top Test Alpha, Test Gamma, Test Beta, Test Delta
+    and seat 1 declines the optional effect
+    then the top card of seat 1 library is Test Alpha
+    and the bottom card of seat 1 library is Test Delta
+
+test "the player chooses the order of the rest on the bottom"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1, Test Trail x1
+    and seat 1 hand: Test Sift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sift
+    and all pass
+    and seat 1 chooses library cards Test Trail
+    and seat 1 arranges top Test Beta, Test Gamma, Test Alpha
+    then the bottom card of seat 1 library is Test Alpha
+    and the top card of seat 1 library is Test Delta
+    and seat 1 hand has Test Trail
+
+test "cards revealed on the way to another card go to the bottom in the chosen order"
+    given seat 1 library: Test Delta x1, Test Trail x1, Test Alpha x1, Test Beta x1
+    and seat 1 hand: Test Hunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hunt
+    and all pass
+    and seat 1 arranges top Test Alpha, Test Beta
+    then the bottom card of seat 1 library is Test Beta
+    and the top card of seat 1 library is Test Delta
+
+test "equal cards are put back without a question"
+    given seat 1 library: Test Delta x1, Test Alpha x3, Test Trail x1
+    and seat 1 hand: Test Sift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sift
+    and all pass
+    and seat 1 chooses library cards Test Trail
+    then seat 1 is asked to pass priority
+    and the top card of seat 1 library is Test Delta

@@ -223,6 +223,8 @@ export const CARD = {
   mountain: 17,
   island: 101,
   forest: 18,
+  counter: 24,
+  island: 101,
   unsupportedLand: 91,
   notLegal: 92,
   veil: 560,
@@ -387,6 +389,18 @@ export const CARD = {
   present: 1022,
   donor: 1023,
   lesson: 1024,
+  shuffler: 1100,
+  sifter: 1101,
+  grafter: 1102,
+  paring: 1103,
+  prospector: 1104,
+  daydreamer: 1105,
+  cartographer: 1106,
+  festival: 1107,
+  bargain: 1108,
+  archive: 1109,
+  mishap: 1110,
+  harvest: 1111,
 } as const;
 
 export function printingOf(number: number): string {

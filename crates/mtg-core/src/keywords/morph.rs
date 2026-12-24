@@ -88,7 +88,7 @@ impl Game {
                     )
                 }
                 SpecialActionKind::Plot { option } => {
-                    let card = self.players[seat].hand.find(group_id)?;
+                    let (card, _) = self.plottable_card(seat, group_id)?;
                     (
                         self.plot_costs(card, seat).into_iter().nth(option)?,
                         self.public_object_name(&card.state),

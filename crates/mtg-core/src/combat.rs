@@ -402,6 +402,7 @@ pub struct DamageHit {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DamageMark {
+    pub source: GroupId,
     pub target: GroupId,
     pub count: Qty,
     pub each: i32,
@@ -451,7 +452,8 @@ fn add_mark(marks: &mut Vec<DamageMark>, mark: DamageMark) {
         return;
     }
     let same = marks.iter_mut().find(|m| {
-        m.target == mark.target
+        m.source == mark.source
+            && m.target == mark.target
             && m.deathtouch == mark.deathtouch
             && m.on_every_copy == mark.on_every_copy
             && m.withering == mark.withering
@@ -543,6 +545,7 @@ impl CombatDamage {
                 add_mark(
                     &mut self.marks,
                     DamageMark {
+                        source: source.group_id,
                         target: part.blocker,
                         count,
                         each,
@@ -609,6 +612,7 @@ pub fn assign_combat_damage(
                 add_mark(
                     &mut damage.marks,
                     DamageMark {
+                        source: blocker.group_id,
                         target: a.group_id,
                         count: units.clone(),
                         each: i32::try_from(each).unwrap_or(i32::MAX),
@@ -636,6 +640,20 @@ pub fn assign_combat_damage(
     damage
 }
 
+struct BlockerPart<'a> {
+    pile: GroupId,
+    blockers: &'a Qty,
+    taken: &'a Qty,
+    blocks_once: bool,
+}
+
+fn share_of(blockers: &Qty, moved: &Qty, before: &Qty) -> Qty {
+    match (blockers.to_i64(), moved.to_i64(), before.to_i64()) {
+        (Some(b), Some(m), Some(t)) if t > 0 => Qty::from(b * m / t),
+        _ => blockers.clone(),
+    }
+}
+
 impl Game {
     pub fn move_combat_members(&mut self, from: GroupId, to: CombatMove, qty: &Qty) {
         let before = &self
@@ -645,47 +663,122 @@ impl Game {
             .unwrap_or(Qty::ZERO)
             + qty;
         let (CombatMove::To(now) | CombatMove::Left(now)) = to;
-        self.move_waiting_abilities(from, now, qty, &before);
-
-        if let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) {
-            let take = self.attacks[pos].qty.clone().min(qty.clone());
-            let target = self.attacks[pos].target;
-            let defender_seat = self.attacks[pos].defender_seat;
-            self.attacks[pos].qty = &self.attacks[pos].qty - &take;
-            if self.attacks[pos].qty.is_zero() {
-                self.attacks.remove(pos);
-            }
-            if let CombatMove::To(to) = to {
-                if self.blocked_attackers.contains(&from) {
-                    self.blocked_attackers.insert(to);
-                }
-                if let Some(other) = self.attacks.iter_mut().find(|a| a.attacker_group == to) {
-                    other.qty += &take;
-                } else {
-                    self.attacks.push(AttackDeclaration {
-                        attacker_group: to,
-                        qty: take,
-                        target,
-                        defender_seat,
-                    });
-                }
-                self.combat_defenders_by_attacker.insert(to, defender_seat);
-            }
+        if let CombatMove::To(part) = to
+            && let Some(seat) = self.controllers_seen.get(&from).copied()
+        {
+            self.controllers_seen.insert(part, seat);
+        }
+        if self.move_attackers(from, to, qty, &before) {
             self.move_blockers_of(from, now, qty, &before);
         }
 
-        let blocked: Vec<GroupId> = self
+        let blocked: Vec<(GroupId, Qty)> = self
             .blocks
             .iter()
             .filter(|b| b.blocker_group == from)
-            .map(|b| b.attacker_group)
+            .map(|b| (b.attacker_group, b.qty.clone()))
             .collect();
-        for attacker_group in blocked {
-            let take = self.take_from_block(from, attacker_group, qty);
+        for (attacker, blockers) in &blocked {
+            let taken = self.take_from_block(from, *attacker, qty);
+            let part = BlockerPart {
+                pile: from,
+                blockers,
+                taken: &taken,
+                blocks_once: blocked.len() == 1,
+            };
+            let faced = self.separate_attackers_of(*attacker, &part);
             if let CombatMove::To(to) = to {
-                self.add_block(to, take, attacker_group);
+                if faced != *attacker
+                    && let Some(group) = self.battlefield.find_mut(to)
+                {
+                    group.state.blocking = Some(faced);
+                }
+                self.add_block(to, taken, faced);
             }
         }
+    }
+
+    fn separate_attackers_of(&mut self, attacker: GroupId, part: &BlockerPart) -> GroupId {
+        let attackers = self
+            .attacks
+            .iter()
+            .find(|a| a.attacker_group == attacker)
+            .and_then(|a| a.qty.to_i64());
+        let (Some(attackers), Some(blockers), Some(taken)) =
+            (attackers, part.blockers.to_i64(), part.taken.to_i64())
+        else {
+            return attacker;
+        };
+        if self.marks_combat_damage
+            || self.is_banded(attacker)
+            || attackers <= 1
+            || taken <= 0
+            || blockers % attackers != 0
+        {
+            return attacker;
+        }
+        let on_each = blockers / attackers;
+        let moved = (taken + on_each - 1) / on_each;
+        let companions = moved * on_each - taken;
+        if moved >= attackers || (companions > 0 && !part.blocks_once) {
+            return attacker;
+        }
+        let (moved, before) = (Qty::from(moved), Qty::from(attackers));
+        let new_id = self.gen_group_id();
+        let Some((group, place)) = self
+            .battlefield
+            .split_off_in_place(attacker, &moved, new_id)
+        else {
+            return attacker;
+        };
+        let faced = self
+            .battlefield
+            .insert_group_at(place, group, crate::zone::PilePin::Pinned);
+        self.move_attackers(attacker, CombatMove::To(faced), &moved, &before);
+        let others: Vec<(GroupId, Qty)> = self
+            .blocks
+            .iter()
+            .filter(|b| b.attacker_group == attacker && b.blocker_group != part.pile)
+            .map(|b| (b.blocker_group, b.qty.clone()))
+            .collect();
+        for (blocker, qty) in others {
+            let share = share_of(&qty, &moved, &before);
+            self.give_blockers_to(blocker, &share, attacker, faced);
+        }
+        self.give_blockers_to(part.pile, &Qty::from(companions), attacker, faced);
+        faced
+    }
+
+    fn move_attackers(&mut self, from: GroupId, to: CombatMove, qty: &Qty, before: &Qty) -> bool {
+        let (CombatMove::To(now) | CombatMove::Left(now)) = to;
+        self.move_waiting_abilities(from, now, qty, before);
+        let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) else {
+            return false;
+        };
+        let take = self.attacks[pos].qty.clone().min(qty.clone());
+        let target = self.attacks[pos].target;
+        let defender_seat = self.attacks[pos].defender_seat;
+        self.attacks[pos].qty = &self.attacks[pos].qty - &take;
+        if self.attacks[pos].qty.is_zero() {
+            self.attacks.remove(pos);
+        }
+        if let CombatMove::To(to) = to {
+            if self.blocked_attackers.contains(&from) {
+                self.blocked_attackers.insert(to);
+            }
+            if let Some(other) = self.attacks.iter_mut().find(|a| a.attacker_group == to) {
+                other.qty += &take;
+            } else {
+                self.attacks.push(AttackDeclaration {
+                    attacker_group: to,
+                    qty: take,
+                    target,
+                    defender_seat,
+                });
+            }
+            self.combat_defenders_by_attacker.insert(to, defender_seat);
+        }
+        true
     }
 
     fn take_from_block(&mut self, blocker: GroupId, attacker: GroupId, most: &Qty) -> Qty {
@@ -721,25 +814,24 @@ impl Game {
             return;
         }
         for (blocker, block_qty) in blocking {
-            let share = match (block_qty.to_i64(), moved.to_i64(), before.to_i64()) {
-                (Some(b), Some(m), Some(t)) if t > 0 => Qty::from(b * m / t),
-                _ => block_qty.clone(),
-            };
-            if share.is_zero() {
-                continue;
-            }
-            let spare = self.gen_group_id();
-            let Some(new_blocker) = self.battlefield.modify_state(
-                blocker,
-                &share,
-                |state| state.blocking = Some(to),
-                spare,
-            ) else {
-                continue;
-            };
-            self.take_from_block(blocker, from, &share);
-            self.add_block(new_blocker, share, to);
+            let share = share_of(&block_qty, moved, before);
+            self.give_blockers_to(blocker, &share, from, to);
         }
+    }
+
+    fn give_blockers_to(&mut self, blocker: GroupId, share: &Qty, from: GroupId, to: GroupId) {
+        if share.is_zero() {
+            return;
+        }
+        let spare = self.gen_group_id();
+        let Some(new_blocker) =
+            self.battlefield
+                .modify_state(blocker, share, |state| state.blocking = Some(to), spare)
+        else {
+            return;
+        };
+        self.take_from_block(blocker, from, share);
+        self.add_block(new_blocker, share.clone(), to);
     }
 
     pub fn add_block(&mut self, blocker_group: GroupId, qty: Qty, attacker_group: GroupId) {

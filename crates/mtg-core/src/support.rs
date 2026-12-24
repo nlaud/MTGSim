@@ -1131,6 +1131,8 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_triggered_ability(ability)?;
         }
         Effect::ChooseColor => check_variant("Effect::ChooseColor")?,
+        Effect::ChooseSector => check_variant("Effect::ChooseSector")?,
+        Effect::LimitBlocksToSectors => check_variant("Effect::LimitBlocksToSectors")?,
         Effect::PreventDamageFromChosenSource {
             source_filter,
             amount,
@@ -1438,6 +1440,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::TurnStructure { .. } => {
             check_variant("Effect::TurnStructure")?;
         }
+        Effect::PlayCardIfAble { player, .. } => {
+            check_variant("Effect::PlayCardIfAble")?;
+            check_player_ref(player)?;
+        }
         Effect::DiscardHand { player } => {
             check_variant("Effect::DiscardHand")?;
             check_player_ref(player)?;
@@ -1532,7 +1538,7 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_value(count)?;
             check_player_ref(player)?;
         }
-        Effect::Shuffle { player } => {
+        Effect::Shuffle { player, .. } => {
             check_player_ref(player)?;
         }
         Effect::ShuffleIntoLibrary { objects, library } => {
@@ -1664,6 +1670,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         }
         Effect::BecomePlotted { target } => {
             check_variant("Effect::BecomePlotted")?;
+            check_affected(target)?;
+        }
+        Effect::MayPlay { target, .. } => {
+            check_variant("Effect::MayPlay")?;
             check_affected(target)?;
         }
         Effect::ExileWarped { target } => {
@@ -2365,6 +2375,18 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         ContinuousModification::DoesntUntap => {
             check_variant("ContinuousModification::DoesntUntap")?;
         }
+        ContinuousModification::LookAtTopOfLibrary => {
+            check_variant("ContinuousModification::LookAtTopOfLibrary")?;
+        }
+        ContinuousModification::DiscardToLibraryTop => {
+            check_variant("ContinuousModification::DiscardToLibraryTop")?;
+        }
+        ContinuousModification::PlotOnLibraryTop => {
+            check_variant("ContinuousModification::PlotOnLibraryTop")?;
+        }
+        ContinuousModification::MayPlotFromLibraryTop => {
+            check_variant("ContinuousModification::MayPlotFromLibraryTop")?;
+        }
         ContinuousModification::RevealTopOfLibrary => {
             check_variant("ContinuousModification::RevealTopOfLibrary")?;
         }
@@ -2818,6 +2840,8 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::Transformed => check_variant("Filter::Transformed"),
         Filter::RingBearer => check_variant("Filter::RingBearer"),
         Filter::Suspected => check_variant("Filter::Suspected"),
+        Filter::InChosenSector => check_variant("Filter::InChosenSector"),
+        Filter::InSector(_) => check_variant("Filter::InSector"),
         Filter::Renowned => check_variant("Filter::Renowned"),
         Filter::Harnessed => check_variant("Filter::Harnessed"),
         Filter::Saddled => check_variant("Filter::Saddled"),

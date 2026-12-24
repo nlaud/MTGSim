@@ -1,0 +1,65 @@
+rule 601.2b
+rule 601.2h
+rule 118.8
+title A spell whose additional cost is to discard cards takes the chosen cards out of the hand
+
+card "Test Toss" {0} Sorcery: As an additional cost to cast ~, discard a card.\nYou gain 1 life.
+card "Test Purge" {0} Sorcery: As an additional cost to cast ~, discard two cards.\nYou gain 5 life.
+card "Test Toss Again" {0} Sorcery: As an additional cost to cast ~, discard a card.\nYou gain 1 life.\nFlashback {0}
+card "Test Beast" {0} Creature - Beast 2/2: As an additional cost to cast ~, discard a card.
+card "Test Mote" {0} Artifact Creature - Construct 0/1
+card "Test Wall" {0} Creature - Wall 0/4
+
+test "the chosen card is discarded"
+    given seat 1 hand: Test Toss x1, Test Mote x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and seat 1 chooses hand cards Test Wall
+    then seat 1 graveyard has Test Wall x1
+    and seat 1 hand has Test Mote x1
+    when all pass
+    then seat 1 life is 21
+
+test "without another card the spell cannot be cast"
+    given seat 1 hand: Test Toss x1, Test Beast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Beast
+    then seat 1 graveyard has Test Toss x1
+    and seat 1 hand is empty
+
+test "a spell that is the only card in hand cannot pay with itself"
+    given seat 1 hand: Test Toss x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Toss
+
+test "two cards are discarded when the spell asks for two"
+    given seat 1 hand: Test Purge x1, Test Mote x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Purge
+
+test "both other cards go when the hand holds just two"
+    given seat 1 hand: Test Purge x1, Test Mote x1, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and all pass
+    then seat 1 life is 25
+    and seat 1 hand is empty
+    and seat 1 graveyard has Test Wall x1
+
+test "two chosen cards of three are discarded"
+    given seat 1 hand: Test Purge x1, Test Mote x2, Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and seat 1 discards Test Mote, Test Wall
+    then seat 1 hand has Test Mote x1
+    and seat 1 graveyard has Test Wall x1
+
+test "the discard is paid for flashback too"
+    given seat 1 graveyard: Test Toss Again x1
+    and seat 1 hand: Test Mote x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss Again
+    and all pass
+    then seat 1 life is 21
+    and seat 1 graveyard has Test Mote x1
+    and seat 1 exile has Test Toss Again x1

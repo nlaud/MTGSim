@@ -39,7 +39,6 @@ pub struct PendingPick {
     pub hexproof_until_next_turn: bool,
     pub shuffle_after: bool,
     pub shuffle_before_put: bool,
-    pub may_shuffle: bool,
     pub outside_game: bool,
     pub source: GroupId,
     pub reveal_on_pick: bool,
@@ -66,6 +65,24 @@ pub struct PendingLibraryBatch {
     pub pick_cursor: usize,
     pub source_name: String,
     pub text: String,
+}
+
+fn order_matters<'a>(mut cards: impl Iterator<Item = &'a ObjectKind>) -> bool {
+    cards
+        .next()
+        .is_some_and(|first| cards.any(|card| card != first))
+}
+
+impl PendingPick {
+    fn only_asks_for_an_order(&self) -> bool {
+        matches!(
+            self.purpose,
+            LibraryPickPurpose::Look {
+                rest_to: LibraryRestDest::TopAnyOrder | LibraryRestDest::BottomAnyOrder,
+                ..
+            }
+        ) && order_matters(self.cards.iter().map(|(_, state, _)| &state.kind))
+    }
 }
 
 impl Game {
@@ -210,6 +227,15 @@ impl Game {
                 .library
                 .push_bottom(Group::new(gid, qty, state));
         }
+        self.note_shuffled(seat);
+    }
+
+    pub(crate) fn note_shuffled(&mut self, seat: usize) {
+        self.players[seat].library_shuffles += 1;
+        self.log_events.push(crate::game::LogEvent::Note(format!(
+            "Seat {} shuffles their library",
+            seat + 1
+        )));
         self.game_events.push(GameEvent {
             kind: GameEventKind::Shuffles { player: seat },
             qty: Qty::ONE,
@@ -310,21 +336,22 @@ impl Game {
             }
         }
 
-        while batch.pick_cursor < batch.picks.len() {
-            let cur = &batch.picks[batch.pick_cursor];
+        if let Some(cur) = batch.picks.get(batch.pick_cursor) {
             let mut view_items: Vec<(GroupId, ObjectState, bool)> = cur.cards.clone();
             for (gid, state) in &cur.graveyard_cards {
                 view_items.push((*gid, state.clone(), true));
             }
             if cur.max == 0
                 && cur.min == 0
-                && cur.cards.is_empty()
                 && cur.graveyard_cards.is_empty()
+                && (cur.cards.is_empty() || cur.only_asks_for_an_order())
             {
                 let finished = cur.clone();
                 batch.pick_cursor += 1;
-                self.finish_pick(finished, Vec::new(), context);
-                continue;
+                batch
+                    .arranges
+                    .extend(self.finish_pick(finished, Vec::new(), context));
+                return self.advance_library_batch(batch, context);
             }
             let cards = self.card_views_from_pairs(&view_items);
             self.pending_request = Some(DecisionRequest::ChooseLibraryCards {
@@ -339,7 +366,6 @@ impl Game {
                 text: batch.text.clone(),
             });
             context.pending = Some(PendingResolutionChoice::Library(batch.clone()));
-            return;
         }
     }
 
@@ -399,18 +425,7 @@ impl Game {
                 for id in other_ids {
                     if let Some(mut state) = by_id(id) {
                         state.become_new_object();
-                        let gid = self.gen_group_id();
-                        let landed = self.players[arr.library_owner]
-                            .graveyard
-                            .push_top(Group::new(gid, Qty::ONE, state));
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::ZoneChange {
-                                object: landed,
-                                from: ZoneId::Library(arr.library_owner),
-                                to: ZoneId::Graveyard(arr.library_owner),
-                            },
-                            qty: Qty::ONE,
-                        });
+                        self.bury_card(state, Qty::ONE, ZoneId::Library(arr.library_owner));
                     }
                 }
                 for id in top_ids.into_iter().rev() {
@@ -451,7 +466,7 @@ impl Game {
                 }
             }
             LibraryArrangeKind::ReorderBottom => {
-                for id in top_ids.into_iter().chain(other_ids) {
+                for id in top_ids {
                     if let Some(mut state) = by_id(id) {
                         state.become_new_object();
                         let gid = self.gen_group_id();
@@ -566,22 +581,7 @@ impl Game {
                     .push_top_unmerged(Group::new(gid, Qty::ONE, state));
                 gid
             }
-            LibraryCardDest::Graveyard => {
-                let landed = self.players[library_owner].graveyard.push_top(Group::new(
-                    gid,
-                    Qty::ONE,
-                    state,
-                ));
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::ZoneChange {
-                        object: landed,
-                        from,
-                        to: ZoneId::Graveyard(library_owner),
-                    },
-                    qty: Qty::ONE,
-                });
-                landed
-            }
+            LibraryCardDest::Graveyard => self.bury_card(state, Qty::ONE, from).1,
             LibraryCardDest::Exile | LibraryCardDest::ExileFaceDown => {
                 let landed = self
                     .exile
@@ -614,7 +614,7 @@ impl Game {
         pick: PendingPick,
         chosen: Vec<GroupId>,
         context: &mut ResolutionContext,
-    ) {
+    ) -> Option<PendingArrange> {
         if pick.outside_game {
             for id in chosen {
                 if let Some((gid, state, _)) = pick.cards.iter().find(|(g, _, _)| *g == id) {
@@ -646,10 +646,11 @@ impl Game {
                     );
                 }
             }
-            return;
+            return None;
         }
 
         let owner = pick.library_owner;
+        let mut arrange = None;
         match pick.purpose {
             LibraryPickPurpose::Search {
                 dest,
@@ -759,27 +760,13 @@ impl Game {
                     }
                 }
                 match rest_to {
-                    LibraryRestDest::TopAnyOrder => {
-                        for mut state in rest_states.into_iter().rev() {
-                            state.become_new_object();
-                            let gid = self.gen_group_id();
-                            self.players[owner].library.push_top_unmerged(Group::new(
-                                gid,
-                                Qty::ONE,
-                                state,
-                            ));
-                        }
-                    }
-                    LibraryRestDest::BottomAnyOrder => {
-                        for mut state in rest_states {
-                            state.become_new_object();
-                            let gid = self.gen_group_id();
-                            self.players[owner].library.push_bottom(Group::new(
-                                gid,
-                                Qty::ONE,
-                                state,
-                            ));
-                        }
+                    LibraryRestDest::TopAnyOrder | LibraryRestDest::BottomAnyOrder => {
+                        arrange = self.put_back_in_any_order(
+                            pick.seat,
+                            owner,
+                            rest_states,
+                            rest_to == LibraryRestDest::TopAnyOrder,
+                        );
                     }
                     LibraryRestDest::BottomRandomOrder => {
                         let counted: Vec<(ObjectState, Qty)> = rest_states
@@ -799,20 +786,7 @@ impl Game {
                     LibraryRestDest::Graveyard => {
                         for mut state in rest_states {
                             state.become_new_object();
-                            let gid = self.gen_group_id();
-                            let landed = self.players[owner].graveyard.push_top(Group::new(
-                                gid,
-                                Qty::ONE,
-                                state,
-                            ));
-                            self.game_events.push(GameEvent {
-                                kind: GameEventKind::ZoneChange {
-                                    object: landed,
-                                    from: ZoneId::Library(owner),
-                                    to: ZoneId::Graveyard(owner),
-                                },
-                                qty: Qty::ONE,
-                            });
+                            self.bury_card(state, Qty::ONE, ZoneId::Library(owner));
                         }
                     }
                     LibraryRestDest::Exile => {
@@ -867,6 +841,43 @@ impl Game {
                 }
             }
         }
+        arrange
+    }
+
+    pub(crate) fn put_back_in_any_order(
+        &mut self,
+        seat: usize,
+        library_owner: usize,
+        cards: Vec<ObjectState>,
+        on_top: bool,
+    ) -> Option<PendingArrange> {
+        let asks = order_matters(cards.iter().map(|state| &state.kind));
+        let mut placed = Vec::new();
+        for mut state in cards {
+            state.become_new_object();
+            placed.push((self.gen_group_id(), state));
+        }
+        let library = &mut self.players[library_owner].library;
+        if on_top || asks {
+            for (id, state) in placed.iter().rev() {
+                library.push_top_unmerged(Group::new(*id, Qty::ONE, state.clone()));
+            }
+        } else {
+            for (id, state) in placed.iter().cloned() {
+                library.push_bottom(Group::new(id, Qty::ONE, state));
+            }
+        }
+        asks.then_some(PendingArrange {
+            seat,
+            library_owner,
+            kind: if on_top {
+                LibraryArrangeKind::Reorder
+            } else {
+                LibraryArrangeKind::ReorderBottom
+            },
+            cards: placed,
+            answer: None,
+        })
     }
 
     pub(crate) fn apply_arrange_library_top(
@@ -884,9 +895,9 @@ impl Game {
                 "Not arranging library cards".to_string(),
             ));
         };
-        if arrange_kind == LibraryArrangeKind::Reorder && !other.is_empty() {
+        if arrange_kind.keeps_cards_together() && !other.is_empty() {
             return Err(DecisionError::InvalidDecision(
-                "All cards must be placed on top".to_string(),
+                "All cards must be placed together".to_string(),
             ));
         }
         let mut expected: Vec<u64> = cards.iter().map(|c| c.group_id.0).collect();
@@ -965,7 +976,9 @@ impl Game {
         };
         if let Some(pick) = batch.picks.get(batch.pick_cursor).cloned() {
             batch.pick_cursor += 1;
-            self.finish_pick(pick, chosen, &mut res.context);
+            batch
+                .arranges
+                .extend(self.finish_pick(pick, chosen, &mut res.context));
         }
         self.advance_library_batch(&mut batch, &mut res.context);
         self.pending_resolution = Some(res);

@@ -12,6 +12,17 @@ pub struct Asker {
     pub text: String,
 }
 
+impl Asker {
+    fn worded_as_cast_for(mut self, keyword: Option<mtg_ir::KeywordId>) -> Self {
+        if let Some(text) =
+            keyword.and_then(|keyword| mtg_text::text_as_cast_for(keyword, &self.text))
+        {
+            self.text = text;
+        }
+        self
+    }
+}
+
 impl Game {
     pub(crate) fn ability_rules_text(
         &self,
@@ -41,10 +52,15 @@ impl Game {
         for def in source.into_iter().chain(others) {
             for face in &def.faces {
                 for (ability, text) in face.abilities.iter().zip(&face.ability_texts) {
+                    let named = |line: &str| line.replace("~granter", &face.name);
+                    if let Some(meaning) =
+                        crate::keywords::stack_text::of_printed(ability, &named(text), wanted)
+                    {
+                        return Some(meaning);
+                    }
                     if text.is_empty() {
                         continue;
                     }
-                    let named = |line: &str| line.replace("~granter", &face.name);
                     if stands_for(ability, wanted) {
                         return Some(named(text));
                     }
@@ -240,6 +256,16 @@ impl Game {
         }
     }
 
+    pub(crate) fn cast_asker(
+        def: &CardDef,
+        face: &CardFace,
+        pending: &crate::game::PendingCast,
+    ) -> Asker {
+        let cast_for = pending.keyword_cast.as_ref().map(|cast| cast.keyword);
+        let printed = Self::spell_asker(def, face, pending.is_fused, &pending.chosen_modes);
+        printed.worded_as_cast_for(cast_for)
+    }
+
     pub(crate) fn spell_asker(
         def: &CardDef,
         face: &CardFace,
@@ -276,6 +302,7 @@ impl Game {
                         state.is_fused,
                         &state.chosen_modes,
                     )
+                    .worded_as_cast_for(state.cast_for)
                 })
                 .unwrap_or_default(),
             ObjectKind::Ability(ab) => {

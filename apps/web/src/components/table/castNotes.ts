@@ -16,7 +16,7 @@ export function castNotes(group: GroupView | Group): string[] {
   }
   if ('optionalCostsPaid' in s) {
     const kicked = s.optionalCostsPaid
-      .filter((paid) => paid.keyword === 'kicker' || paid.keyword === 'multikicker')
+      .filter(({ keyword }) => ['kicker', 'multikicker', 'stickerKicker'].includes(keyword))
       .reduce((sum, paid) => sum + paid.times, 0);
     if (kicked === 1) notes.push('Kicked');
     if (kicked > 1) notes.push(`Kicked ${kicked.toString()} times`);

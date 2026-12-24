@@ -3,7 +3,7 @@ use mtg_ir::ability::{Ability, ActivationRestriction, StaticAbility};
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::cost::{Cost, HandCardAction};
-use mtg_ir::effect::{Affected, Effect, TokenOfSource};
+use mtg_ir::effect::{Affected, CardToPlay, Effect, TokenOfSource};
 use mtg_ir::filter::{Filter, SubtypeBatchKind, TargetController};
 use mtg_ir::mana::{Color, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
@@ -260,6 +260,8 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Transformed => "transformed".into(),
         Filter::RingBearer => "Ring-bearer".into(),
         Filter::Suspected => "suspected".into(),
+        Filter::InChosenSector => "in the chosen sector".into(),
+        Filter::InSector(sector) => format!("in the {} sector", sector.name()),
         Filter::Renowned => "renowned".into(),
         Filter::Harnessed => "harnessed".into(),
         Filter::Saddled => "saddled".into(),
@@ -1028,6 +1030,11 @@ pub fn render_effect(e: &Effect) -> String {
             render_ability(&Ability::Triggered((**ability).clone()))
         ),
         Effect::ChooseColor => "choose a color".into(),
+        Effect::ChooseSector => "choose a sector".into(),
+        Effect::LimitBlocksToSectors => {
+            "creatures in each sector can be blocked this turn only by creatures in the same sector"
+                .into()
+        }
         Effect::PreventDamageFromChosenSource {
             source_filter,
             amount,
@@ -1169,7 +1176,11 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::Scry { count, .. } => format!("scry {}", render_value(count)),
         Effect::Surveil { count, .. } => format!("surveil {}", render_value(count)),
         Effect::Fateseal { count, .. } => format!("fateseal {}", render_value(count)),
-        Effect::Shuffle { player } => format!("{} shuffle", render_player(player)),
+        Effect::Shuffle { player, optional } => format!(
+            "{} {}shuffle",
+            render_player(player),
+            if *optional { "may " } else { "" }
+        ),
         Effect::ShuffleIntoLibrary { objects, library } => format!(
             "shuffle {} into {} library",
             render_affected(objects),
@@ -1244,6 +1255,15 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::TimeTravel { .. } => "time travel".into(),
         Effect::ExileWarped { target } => {
             format!("exile {} as a warped card", render_affected(target))
+        }
+        Effect::MayPlay { target, window } => {
+            let card = render_affected(target);
+            match window {
+                mtg_ir::PlayWindow::ThisTurn => format!("you may play {card} this turn"),
+                mtg_ir::PlayWindow::YourNextTurn => {
+                    format!("until the end of your next turn, you may play {card}")
+                }
+            }
         }
         Effect::BecomePlotted { target } => {
             format!("{} becomes plotted", render_affected(target))
@@ -1336,6 +1356,15 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::ReturnExiledWith { to } => format!("return cards exiled with this to {to:?}"),
         Effect::MayCastExiled { .. } => "may cast the exiled card".into(),
         Effect::TurnStructure { change } => format!("turn structure {change:?}"),
+        Effect::PlayCardIfAble { player, from } => format!(
+            "{} {}. If it's a land card, {who} puts it onto the battlefield. Otherwise, {who} casts it without paying its mana cost if able",
+            render_player(player),
+            match from {
+                CardToPlay::RandomInHand => "reveals a card at random from their hand",
+                CardToPlay::TopOfLibrary => "exiles the top card of their library",
+            },
+            who = "the player",
+        ),
         Effect::DiscardHand { player } => format!("{} discard hand", render_player(player)),
         Effect::GrantToCards { cards, abilities } => format!(
             "{} gains {} until end of turn",
@@ -1787,6 +1816,18 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::SurveilBonus(n) => {
             format!("you may look at {n} additional cards each time you surveil")
         }
+        ContinuousModification::LookAtTopOfLibrary => {
+            "you may look at the top card of your library any time".into()
+        }
+        ContinuousModification::DiscardToLibraryTop => {
+            "if an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard".into()
+        }
+        ContinuousModification::PlotOnLibraryTop => {
+            "the top card of your library has plot. The plot cost is equal to its mana cost".into()
+        }
+        ContinuousModification::MayPlotFromLibraryTop => {
+            "you may plot nonland cards from the top of your library".into()
+        }
         ContinuousModification::RevealTopOfLibrary => {
             "play with the top card of your library revealed".into()
         }
@@ -1994,6 +2035,7 @@ fn keyword_action_words(action: mtg_ir::KeywordAction) -> &'static str {
         Action::Waterbend => "waterbend",
         Action::Firebend => "firebend",
         Action::GiveGift => "give a gift",
+        Action::Mill => "mill",
     }
 }
 

@@ -1,0 +1,58 @@
+rule 614.12c
+rule 607.2m
+title A permanent has only the ability whose anchor word was chosen as it entered
+
+card "Test Bastion" {0} Enchantment: As this enchantment enters, choose Sun or Moon.\n• Sun — Creatures you control get +1/+1.\n• Moon — At the beginning of your end step, you gain 3 life.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Shift" {0} Instant: Return target enchantment to its owner's hand.
+card "Test Double" {0} Enchantment: You may have this enchantment enter as a copy of an enchantment on the battlefield.
+
+test "the static ability of the chosen word works and the other ability does not exist"
+    given seat 1 hand: Test Bastion x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bastion
+    and all pass
+    and seat 1 chooses the option sun
+    then seat 1 "Test Bear" is 3/3
+    when the game reaches turn 1 endstep
+    then the stack is empty
+
+test "the triggered ability of the other word works alone"
+    given seat 1 hand: Test Bastion x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bastion
+    and all pass
+    and seat 1 chooses the option moon
+    then seat 1 "Test Bear" is 2/2
+    when the game reaches turn 1 endstep
+    then the stack entry from "Test Bastion" says: At the beginning of your end step, you gain 3 life.
+    when all pass
+    then seat 1 life is 23
+
+test "a trigger on the stack does not need the permanent any more"
+    given seat 1 hand: Test Bastion x1, Test Shift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bastion
+    and all pass
+    and seat 1 chooses the option moon
+    and the game reaches turn 1 endstep
+    and seat 1 casts Test Shift targeting seat 1 "Test Bastion"
+    and all pass
+    then seat 1 hand has Test Bastion x1
+    when all pass
+    then seat 1 life is 23
+
+test "a copy chooses its own word"
+    given seat 1 hand: Test Bastion x1, Test Double x1
+    and seat 1 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bastion
+    and all pass
+    and seat 1 chooses the option moon
+    and seat 1 casts Test Double
+    and all pass
+    and seat 1 copies seat 1 "Test Bastion"
+    and seat 1 chooses the option sun
+    then seat 1 "Test Bear" is 3/3

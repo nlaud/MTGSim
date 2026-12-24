@@ -122,6 +122,12 @@ pub struct ComputedCharacteristics {
     pub abilities: Vec<ComputedAbility>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub defense: Option<i32>,
     #[serde(default)]
     pub base_power: Option<i32>,
     #[serde(default)]
@@ -150,6 +156,9 @@ pub struct ComputedCharacteristics {
     pub cant_be_blocked_by_more_than_one: bool,
     #[serde(default)]
     pub doesnt_untap: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub lost_all_abilities: bool,
     #[serde(default)]
     pub extra_land_plays: u32,
     #[serde(default)]
@@ -340,6 +349,8 @@ impl ComputedCharacteristics {
                 },
                 power: Some(2),
                 toughness: Some(2),
+                loyalty: None,
+                defense: None,
                 base_power: None,
                 base_toughness: None,
                 mana_value: 0,
@@ -354,6 +365,7 @@ impl ComputedCharacteristics {
                 may_block_creatures_with: Vec::new(),
                 cant_be_blocked_by_more_than_one: false,
                 doesnt_untap: false,
+                lost_all_abilities: false,
                 extra_land_plays: 0,
                 attack_tax_players: 0,
                 attack_tax_walkers: 0,
@@ -432,26 +444,12 @@ impl ComputedCharacteristics {
                             active.mana_cost.as_ref().map_or(0, |c| c.mana_value())
                         };
 
-                    let (card_types, supertypes, subtypes, abilities) = if def.layout
-                        == mtg_ir::CardLayout::Prototype
-                        && state.cast_prototyped
-                        && !def.faces.is_empty()
-                    {
-                        let base = &def.faces[0];
-                        (
-                            base.card_types.clone(),
-                            base.supertypes.clone(),
-                            base.subtypes.clone(),
-                            base.abilities.clone(),
-                        )
-                    } else {
-                        (
-                            active.card_types.clone(),
-                            active.supertypes.clone(),
-                            active.subtypes.clone(),
-                            active.abilities.clone(),
-                        )
-                    };
+                    let (card_types, supertypes, subtypes, abilities) = (
+                        active.card_types.clone(),
+                        active.supertypes.clone(),
+                        active.subtypes.clone(),
+                        active.abilities.clone(),
+                    );
 
                     let mut colors = active.colors();
                     if let Some(c) = state.pregame_color
@@ -500,6 +498,8 @@ impl ComputedCharacteristics {
                         abilities,
                         power,
                         toughness,
+                        loyalty: active.loyalty,
+                        defense: active.defense,
                         base_power: None,
                         base_toughness: None,
                         mana_value,
@@ -520,6 +520,7 @@ impl ComputedCharacteristics {
                         may_block_creatures_with: Vec::new(),
                         cant_be_blocked_by_more_than_one: false,
                         doesnt_untap: false,
+                        lost_all_abilities: false,
                         extra_land_plays: 0,
                         attack_tax_players: 0,
                         attack_tax_walkers: 0,
@@ -584,6 +585,8 @@ impl ComputedCharacteristics {
                     abilities,
                     power: token.power,
                     toughness: token.toughness,
+                    loyalty: token.loyalty,
+                    defense: token.defense,
                     base_power: None,
                     base_toughness: None,
                     mana_value,
@@ -598,6 +601,7 @@ impl ComputedCharacteristics {
                     may_block_creatures_with: Vec::new(),
                     cant_be_blocked_by_more_than_one: false,
                     doesnt_untap: false,
+                    lost_all_abilities: false,
                     extra_land_plays: 0,
                     attack_tax_players: 0,
                     attack_tax_walkers: 0,
@@ -632,6 +636,8 @@ impl ComputedCharacteristics {
                 abilities: Vec::new(),
                 power: None,
                 toughness: None,
+                loyalty: None,
+                defense: None,
                 base_power: None,
                 base_toughness: None,
                 mana_value: 0,
@@ -646,6 +652,7 @@ impl ComputedCharacteristics {
                 may_block_creatures_with: Vec::new(),
                 cant_be_blocked_by_more_than_one: false,
                 doesnt_untap: false,
+                lost_all_abilities: false,
                 extra_land_plays: 0,
                 attack_tax_players: 0,
                 attack_tax_walkers: 0,
@@ -683,6 +690,8 @@ impl ComputedCharacteristics {
             abilities: Vec::new(),
             power: None,
             toughness: None,
+            loyalty: None,
+            defense: None,
             base_power: None,
             base_toughness: None,
             mana_value: 0,
@@ -697,6 +706,7 @@ impl ComputedCharacteristics {
             may_block_creatures_with: Vec::new(),
             cant_be_blocked_by_more_than_one: false,
             doesnt_untap: false,
+            lost_all_abilities: false,
             extra_land_plays: 0,
             attack_tax_players: 0,
             attack_tax_walkers: 0,

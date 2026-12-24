@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Filter } from '../../generated/Filter';
+import type { TargetFilter } from '../../generated/TargetFilter';
 import type { TargetSpec } from '../../generated/TargetSpec';
 import type { TargetChoice } from '../../generated/TargetChoice';
 import {
@@ -94,6 +96,19 @@ describe('describeTargetFilter', () => {
     expect(describeTargetFilter('player')).toBe('a player');
     expect(describeTargetFilter({ permanent: { hasType: 'enchantment' } })).toBe('an enchantment');
     expect(describeTargetFilter({ spell: { hasType: 'creature' } })).toBe('a creature spell');
+    expect(describeTargetFilter({ spell: { and: [] } })).toBe('a spell');
+  });
+
+  it('names the card before what limits it', () => {
+    const spirit = {
+      and: [
+        { hasSubtype: 'Spirit' },
+        { propertyCompare: { prop: 'manaValue', cmp: 'lessOrEqual', value: { fixed: '3' } } },
+      ],
+    } satisfies Filter;
+    expect(describeTargetFilter({ cardInYourGraveyard: spirit })).toBe(
+      'a Spirit card with mana value 3 or less in your graveyard',
+    );
   });
 });
 
@@ -223,6 +238,30 @@ describe('target slot groups', () => {
       [bear, ogre],
     ];
     expect(slotChoices(specs, legal, [bear], 1)).toEqual([bear, ogre]);
+  });
+});
+
+describe('another target', () => {
+  const creature: TargetFilter = { permanent: { hasType: 'creature' } };
+  const specs: TargetSpec[] = [
+    { filter: creature, count: 1, chooser: 'controller' },
+    { filter: creature, count: 1, chooser: 'controller', differsFrom: 1 },
+  ];
+  const first: TargetChoice = { kind: 'object', value: 4 };
+  const second: TargetChoice = { kind: 'object', value: 5 };
+
+  it('is not offered for a target that is chosen already', () => {
+    const legal = [
+      [first, second],
+      [first, second],
+    ];
+    expect(slotChoices(specs, legal, [first], 1)).toEqual([second]);
+    expect(slotChoices(specs, legal, [first], 1, () => 2)).toEqual([first, second]);
+  });
+
+  it('is named as another one in the prompt', () => {
+    expect(targetPromptText(specs, 0)).toBe('Choose target (1/2): a creature');
+    expect(targetPromptText(specs, 1)).toBe('Choose target (2/2): another creature');
   });
 });
 

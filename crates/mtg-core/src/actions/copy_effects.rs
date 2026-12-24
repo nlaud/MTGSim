@@ -196,8 +196,11 @@ impl Game {
     fn copies_of_state(&mut self, spell: &ObjectState, controller: usize, times: Qty) -> Group {
         let mut state = spell.clone();
         state.controller = PlayerId(controller);
+        state.owner = PlayerId(controller);
         state.is_copy = true;
         state.commander = None;
+        state.cast_from_hand = false;
+        state.mana_spent = 0;
         state.colors_spent.clear();
         state.convoke_mark = None;
         state.phyrexian_paid_with_life = 0;
@@ -501,9 +504,10 @@ impl Game {
         };
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
-        let controller = res.controller;
+        let mut controller = res.controller;
         if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
             state.asked = None;
+            controller = state.must_cast_as.unwrap_or(controller);
         }
         if !accept {
             self.drop_card_copy(asked);
@@ -531,7 +535,7 @@ impl Game {
         self.start_resolution_cast(controller, asked);
     }
 
-    fn is_land_card(&self, seat: usize, card: GroupId) -> bool {
+    pub(crate) fn is_land_card(&self, seat: usize, card: GroupId) -> bool {
         self.find_pending_spell_group(seat, card, false)
             .and_then(|group| self.get_card_def(&group.state.kind))
             .is_some_and(|def| def.face.is_land())

@@ -9,6 +9,9 @@ card "Test Tale" {1}{U} Enchantment - Saga: Read ahead\nI, II - You gain 1 life.
 card "Test Proof" {U} Instant: Put a lore counter on target Saga.
 card "Test Saga" {1}{U} Enchantment - Saga: Read ahead\nRead ahead\nI - You gain 1 life.\nII - You gain 10 life.\nIII - You gain 100 life.
 
+card "Test Echo" {0} Sorcery: Create a token that's a copy of target enchantment.
+card "Test Shape" {0} Creature - Shapeshifter 0/0: You may have ~ enter as a copy of any nonland permanent on the battlefield.
+
 test "the number is one of the chapters, from one to the last"
     given seat 1 battlefield: Test Island x2
     and seat 1 hand: Test Epic x1
@@ -102,3 +105,30 @@ test "two Sagas each start on their own chapter"
     and all pass
     then seat 1 has 2 piles of Test Epic
     and seat 1 life is 21
+
+test "a token copy of a Saga with read ahead starts on the chosen chapter"
+    given seat 2 battlefield: Test Epic x1 counters lore: 1
+    and seat 1 hand: Test Echo x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 2 "Test Epic"
+    and all pass
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face II
+    and all pass
+    then seat 1 "Test Epic" has 2 lore counters
+    and seat 1 life is 20
+
+test "a permanent that enters as a copy of a Saga with read ahead starts on the chosen chapter"
+    given seat 2 battlefield: Test Epic x1 counters lore: 1
+    and seat 1 hand: Test Shape x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shape
+    and all pass
+    and seat 1 copies seat 2 "Test Epic"
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face II
+    and all pass
+    then seat 1 "Test Shape" has 2 lore counters
+    and seat 1 life is 20

@@ -24,7 +24,7 @@ use crate::grammar::effect::clause::{
     parse_verb_clause, parse_verb_clause_allowing_may, parse_verb_clause_for, verb_subject,
 };
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value_expression};
-use crate::grammar::stream::TokenStream;
+use crate::grammar::stream::{AskedChoice, TokenStream};
 use crate::grammar::trigger::parse_triggered_line;
 use crate::tokenize::Token;
 
@@ -380,10 +380,16 @@ fn parse_sentence_with_may(
 ) -> Result<SentenceAst, ParseError> {
     let start = stream.open_sentence();
     let parsed = parse_open_sentence(stream, allow_may);
-    let asks_color = stream.close_sentence(start);
+    let asked = stream.close_sentence(start);
     parsed.map(|mut sentence| {
-        if asks_color {
-            sentence.verbs.insert(0, VerbAst::ChooseColor);
+        if let Some(asked) = asked {
+            sentence.verbs.insert(
+                0,
+                match asked {
+                    AskedChoice::Color => VerbAst::ChooseColor,
+                    AskedChoice::Sector => VerbAst::ChooseSector,
+                },
+            );
         }
         sentence
     })
@@ -682,6 +688,13 @@ fn parse_open_sentence(
     stream.restore(cp_ref);
 
     if let Some(verb) = suspended::parse_may_play_exiled(stream) {
+        return Ok(SentenceAst {
+            verbs: vec![verb],
+            for_each: None,
+            where_x: None,
+        });
+    }
+    if let Some(verb) = suspended::parse_may_play_those_cards(stream) {
         return Ok(SentenceAst {
             verbs: vec![verb],
             for_each: None,

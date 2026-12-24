@@ -97,8 +97,13 @@ impl Game {
                     option: option.clone(),
                 })
                 .collect(),
-            AsEntersChoice::Words { words } => (0..words.len())
-                .map(|index| ChosenValue::Word { index })
+            AsEntersChoice::Words { words } => words
+                .iter()
+                .enumerate()
+                .map(|(index, word)| ChosenValue::Word {
+                    index,
+                    word: word.clone(),
+                })
                 .collect(),
             AsEntersChoice::PayAnyLife
             | AsEntersChoice::ExileFromGraveyard { .. }
@@ -126,30 +131,6 @@ impl Game {
         }
     }
 
-    pub(crate) fn chose_word(&self, state: &ObjectState, word: &str) -> bool {
-        self.chosen_word(state)
-            .is_some_and(|w| w.eq_ignore_ascii_case(word))
-    }
-
-    fn chosen_word(&self, state: &ObjectState) -> Option<String> {
-        let Some(ChosenValue::Word { index }) = state.chosen else {
-            return None;
-        };
-        self.get_card_def(&state.kind)?
-            .active_face(state)
-            .abilities
-            .iter()
-            .find_map(|ability| match ability {
-                Ability::Static(sa) => match sa.replacement.as_ref().map(|r| &r.kind) {
-                    Some(ReplacementKind::AsEntersChoose {
-                        choice: AsEntersChoice::Words { words },
-                    }) => words.get(index).cloned(),
-                    _ => None,
-                },
-                _ => None,
-            })
-    }
-
     pub(crate) fn chosen_text(&self, state: &ObjectState) -> Option<String> {
         if state.face_down {
             return None;
@@ -160,12 +141,13 @@ impl Game {
             ChosenValue::CreatureType { creature_type } => Some(creature_type.clone()),
             ChosenValue::CardName { name, .. } => Some(name.clone()),
             ChosenValue::Player { seat } => Some(format!("Seat {}", seat + 1)),
-            ChosenValue::Word { .. } => self.chosen_word(state),
+            ChosenValue::Word { word, .. } => Some(word.clone()),
             ChosenValue::Amount { amount } => Some(amount.to_string()),
             ChosenValue::Object { id } => self
                 .battlefield
                 .find(GroupId(*id))
                 .map(|g| self.permanent_name(&g.state)),
+            ChosenValue::Sector { sector } => Some(sector.name().to_string()),
             ChosenValue::Paid { .. } | ChosenValue::Characteristics { .. } => None,
         }
     }
@@ -304,7 +286,7 @@ impl Game {
     ) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseNamed {
             options,
-            words,
+            words: _,
             choice_kind,
             ..
         }) = self.pending_request.clone()
@@ -337,7 +319,7 @@ impl Game {
             && let Some(res) = self.pending_resolution.take()
         {
             let chosen_word = match &value {
-                ChosenValue::Word { index } => words.get(*index).cloned(),
+                ChosenValue::Word { word, .. } => Some(word.clone()),
                 _ => None,
             };
             match chosen_word {
@@ -432,10 +414,13 @@ impl Game {
         value: ChosenValue,
         answer: Decision,
     ) {
-        if let ChosenValue::Color { color } = value {
+        if matches!(
+            value,
+            ChosenValue::Color { .. } | ChosenValue::Sector { .. }
+        ) {
             let mut all = self.resolution_effects(&res);
             for effect in all.iter_mut().skip(res.next) {
-                bake_chosen_color(effect, color);
+                bake_chosen_value(effect, &value);
             }
             res.effects = all;
         }
@@ -467,20 +452,24 @@ impl Game {
     }
 }
 
-fn bake_chosen_color(effect: &mut mtg_ir::Effect, color: Color) {
-    struct BakeChosenColor(Color);
+fn bake_chosen_value(effect: &mut mtg_ir::Effect, value: &ChosenValue) {
+    struct BakeChosenValue<'a>(&'a ChosenValue);
 
-    impl mtg_ir::visit::VisitMut for BakeChosenColor {
+    impl mtg_ir::visit::VisitMut for BakeChosenValue<'_> {
         fn visit_filter(&mut self, filter: &mut mtg_ir::Filter) {
-            if matches!(filter, mtg_ir::Filter::ChosenColor) {
-                *filter = mtg_ir::Filter::Color(self.0);
-                return;
+            match (&*filter, self.0) {
+                (mtg_ir::Filter::ChosenColor, ChosenValue::Color { color }) => {
+                    *filter = mtg_ir::Filter::Color(*color);
+                }
+                (mtg_ir::Filter::InChosenSector, ChosenValue::Sector { sector }) => {
+                    *filter = mtg_ir::Filter::InSector(*sector);
+                }
+                _ => mtg_ir::visit::visit_filter_mut(self, filter),
             }
-            mtg_ir::visit::visit_filter_mut(self, filter);
         }
     }
 
-    mtg_ir::visit::VisitMut::visit_effect(&mut BakeChosenColor(color), effect);
+    mtg_ir::visit::VisitMut::visit_effect(&mut BakeChosenValue(value), effect);
 }
 
 impl Game {

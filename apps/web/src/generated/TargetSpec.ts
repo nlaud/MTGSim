@@ -10,4 +10,8 @@ chooser: TargetChooser,
 /**
  * "Up to N targets": each slot may stay empty, even all of them (rule 115.6).
  */
-upTo?: boolean, };
+upTo?: boolean, 
+/**
+ * "Another target": this target must differ from that many targets before it.
+ */
+differsFrom?: number, };

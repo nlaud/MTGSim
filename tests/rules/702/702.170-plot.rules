@@ -4,6 +4,7 @@ rule 702.170c
 rule 702.170d
 rule 702.170e
 rule 116.2k
+rule 702.170f
 title A plotted card waits in exile and is cast for free on a later turn
 
 card "Test Wastes" Land: {T}: Add {C}.
@@ -16,6 +17,9 @@ card "Test Ambush" {0} Sorcery: Exile target creature. It becomes plotted.
 card "Test Tax" {0} Enchantment: Creature spells cost {3} more to cast.
 card "Test Twin" {0} Sorcery: Create a token that's a copy of target creature with power 4 or less.
 card "Test Quick" {0} Instant: You gain 1 life.
+card "Test Dreamer" {0} Creature - Homunculus 2/2: You may look at the top card of your library any time\nThe top card of your library has plot. The plot cost is equal to its mana cost.\nYou may plot nonland cards from the top of your library
+card "Test Sleeper" {0} Creature - Homunculus 2/2: The top card of your library has plot. The plot cost is equal to its mana cost.
+card "Test Ogre" {2} Creature - Ogre 3/3
 
 test "it is exiled face up and cast for free on a later turn"
     given seat 1 battlefield: Test Wastes x2
@@ -121,3 +125,38 @@ test "a token that an effect exiles is not plotted"
     and all pass
     then seat 1 battlefield has Test Bear x0
     and seat 1 exile is empty
+
+test "an effect lets plot function on top of the library"
+    given seat 1 battlefield: Test Wastes x2, Test Dreamer x1
+    and seat 1 library: Test Bear x5, Test Ogre x1
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    then seat 1 sees seat 1 library top as Test Ogre
+    and seat 2 sees seat 1 library top as hidden
+    when seat 1 plots Test Ogre
+    then seat 1 exile has Test Ogre x1
+    and seat 1 cannot cast Test Ogre
+    when the game reaches turn 3 main1
+    and seat 1 casts "Test Ogre (Plot)"
+    and all pass
+    then seat 1 battlefield has Test Ogre x1
+
+test "the plot cost of the card itself can be paid too"
+    given seat 1 battlefield: Test Wastes x2, Test Dreamer x1
+    and seat 1 library: Test Bear x5, Test Outlaw x3
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Outlaw
+    then seat 1 exile has Test Outlaw x1
+    and seat 1 library has Test Outlaw x2
+
+test "a land on top of the library is not plotted"
+    given seat 1 battlefield: Test Dreamer x1
+    and seat 1 library: Test Bear x5, Test Wastes x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot plot Test Wastes
+
+test "plot on top of the library does nothing without a permission to use it there"
+    given seat 1 battlefield: Test Wastes x2, Test Sleeper x1
+    and seat 1 library: Test Bear x5, Test Outlaw x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot plot Test Outlaw

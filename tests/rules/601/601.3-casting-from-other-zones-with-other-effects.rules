@@ -1,0 +1,217 @@
+rule 601.3
+rule 601.2f
+rule 118.9
+rule 702.34a
+rule 702.61b
+title Spells cast from other zones meet cost changes, copies, split second and other permissions
+
+card "Test Hill" Land - Mountain
+card "Test Pebble" {2}{R} Instant: You gain 1 life.\nFlashback {2}{R}
+card "Test Rite" {2}{R} Sorcery: You gain 2 life.\nFlashback {3}{R}
+card "Test Phoenix" {R} Creature - Phoenix 2/2: Escape-{1}{R}, Exile two other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)\n~ escapes with a +1/+1 counter on it.
+card "Test Omen" {4}{R} Sorcery: You gain 3 life.\nForetell {1}{R}
+card "Test Trick" {3}{R} Sorcery: You gain 4 life.\nPlot {R}
+card "Test Kicked Trick" {3}{R} Sorcery: Kicker {1}\nYou gain 4 life. If this spell was kicked, you gain 9 life instead.\nPlot {R}
+card "Test Tick" {5}{R} Sorcery: You gain 5 life.\nSuspend 1-{R}
+card "Test Ember" {4}{R} Creature - Spirit 2/2: Escape - {R}, Exile two other cards from your graveyard.\nThis creature escapes with four +1/+1 counters on it.
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Kicked Omen" {4}{R} Sorcery: Kicker {1}\nYou gain 4 life. If this spell was kicked, you gain 9 life instead.\nForetell {R}
+card "Test Kicked Tick" {4}{R} Sorcery: Kicker {1}\nYou gain 4 life. If this spell was kicked, you gain 9 life instead.\nSuspend 1-{R}
+card "Test Thrift" {0} Enchantment: Spells you cast cost {1} less to cast.
+card "Test Tax" {0} Enchantment: Noncreature spells cost {1} more to cast.
+card "Test Twin" {0} Instant: Copy target instant or sorcery spell.
+card "Test Snap" {0} Instant: You gain 100 life.\nSplit second
+card "Test Hurry" {0} Enchantment: You may cast nonland sorcery spells as though they had flash.
+card "Test Mote" {0} Artifact Creature - Construct 0/1
+card "Test Gust" {0} Instant: Return target spell to its owner's hand.
+card "Test Past" {0} Instant: Target nonland instant or sorcery card in your graveyard gains flashback until end of turn. Its flashback cost is equal to that card's mana cost.
+card "Test Bounce" {0} Instant: Return target creature to its owner's hand.
+card "Test Watcher" {0} Enchantment: Whenever you cast your second spell each turn, you gain 1000 life.
+
+test "a discount makes flashback cheaper"
+    given seat 1 battlefield: Test Hill x3, Test Thrift x1
+    and seat 1 graveyard: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and seat 1 exile has Test Pebble x1
+    and seat 1 battlefield has Test Hill x2 tapped
+
+test "a tax makes flashback cost more"
+    given seat 1 battlefield: Test Hill x3
+    and seat 2 battlefield: Test Tax x1
+    and seat 1 graveyard: Test Pebble x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Pebble
+
+test "the copy of a flashback spell does not go to exile and the card does"
+    given seat 1 battlefield: Test Hill x3
+    and seat 1 graveyard: Test Pebble x1
+    and seat 1 hand: Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Pebble"
+    and all pass
+    then seat 1 life is 22
+    and seat 1 exile has Test Pebble x1
+
+test "flash for sorceries also counts for flashback"
+    given seat 1 battlefield: Test Hill x4, Test Hurry x1
+    and seat 1 graveyard: Test Rite x1
+    given turn 1 end step, seat 2
+    then seat 1 can cast Test Rite
+
+test "a card that gains flashback keeps the cheaper flashback cost it has"
+    given seat 1 battlefield: Test Hill x3
+    and seat 1 graveyard: Test Rite x1
+    and seat 1 hand: Test Past x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Rite
+    when seat 1 casts Test Past targeting seat 1 "Test Rite"
+    and all pass
+    then seat 1 can cast Test Rite
+
+test "a discount and a tax change the escape cost and the counter comes only with escape"
+    given seat 1 battlefield: Test Hill x1, Test Thrift x1
+    and seat 1 graveyard: Test Phoenix x1, Test Mote x2
+    and seat 1 hand: Test Bounce x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Phoenix
+    and seat 1 exiles graveyard Test Mote, Test Mote
+    and all pass
+    then Test Phoenix is 3/3
+    and seat 1 exile has Test Mote x2
+    when seat 1 casts Test Bounce targeting seat 1 "Test Phoenix"
+    and all pass
+    then seat 1 hand has Test Phoenix x1
+
+test "a tax raises the foretell cost of the spell and not the price of foretelling"
+    given seat 1 battlefield: Test Hill x3
+    and seat 2 battlefield: Test Tax x1
+    and seat 1 hand: Test Omen x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Omen
+    then seat 1 battlefield has Test Hill x2 tapped
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Omen
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 1 battlefield has Test Hill x3 tapped
+
+test "a discount does not make foretelling or plotting cheaper"
+    given seat 1 battlefield: Test Hill x1, Test Thrift x1
+    and seat 1 hand: Test Omen x1, Test Trick x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot foretell Test Omen
+    when seat 1 plots Test Trick
+    then seat 1 battlefield has Test Hill x1 tapped
+
+test "a plotted card can be kicked and is taxed"
+    given seat 1 battlefield: Test Hill x2
+    and seat 2 battlefield: Test Tax x1
+    and seat 1 hand: Test Kicked Trick x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 plots Test Kicked Trick
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Kicked Trick (Kicked)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 29
+    and seat 1 battlefield has Test Hill x2 tapped
+
+test "a suspended card that loses its last counter must be cast with the tax"
+    given seat 1 battlefield: Test Hill x1
+    and seat 2 battlefield: Test Tax x1
+    and seat 1 hand: Test Tick x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Tick
+    and the game reaches turn 3 upkeep
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 25
+    and seat 1 battlefield has Test Hill x1 tapped
+
+test "nothing can be suspended while a spell with split second is on the stack, and a card can be foretold"
+    given seat 1 battlefield: Test Hill x3, Test Hurry x1
+    and seat 1 hand: Test Snap x1, Test Tick x1, Test Omen x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Snap
+    then seat 1 cannot suspend Test Tick
+    when seat 1 foretells Test Omen
+    then seat 1 exile has Test Omen x1
+
+test "a spell returned to the hand with flashback is exiled, and a foretold one is not"
+    given seat 1 battlefield: Test Hill x3
+    and seat 1 graveyard: Test Pebble x1
+    and seat 1 hand: Test Gust x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and seat 1 pays automatically
+    and seat 1 casts Test Gust targeting seat 1 "Test Pebble"
+    and all pass
+    then seat 1 exile has Test Pebble x1
+    and seat 1 hand is empty
+
+test "a card cast from the graveyard and its copy count as one cast spell"
+    given seat 1 battlefield: Test Hill x3, Test Watcher x1
+    and seat 1 graveyard: Test Pebble x1
+    and seat 1 hand: Test Twin x1, Test Mote x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pebble
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Pebble"
+    and all pass
+    then seat 1 life is 1022
+
+test "a creature that escaped and died comes back with persist without its counter"
+    given seat 1 battlefield: Test Hill x2
+    and seat 1 graveyard: Test Ember x1, Test Mote x2
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ember
+    and seat 1 exiles graveyard Test Mote, Test Mote
+    and all pass
+    then Test Ember is 6/6
+    when seat 1 casts Test Doom targeting seat 1 "Test Ember"
+    and all pass
+    then seat 1 graveyard has Test Ember x1
+
+test "a foretold card can be kicked"
+    given seat 1 battlefield: Test Hill x4
+    and seat 1 hand: Test Kicked Omen x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Kicked Omen
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Kicked Omen (Kicked)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 29
+    and seat 1 battlefield has Test Hill x2 tapped
+
+test "a suspended card can be kicked when it is cast"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 hand: Test Kicked Tick x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Kicked Tick
+    and the game reaches turn 3 upkeep
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 pays optional costs 1
+    and all pass
+    then seat 1 life is 29

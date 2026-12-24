@@ -261,7 +261,9 @@ fn plan_payment_plain(
 }
 
 pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
-    let pips = pips_of(cost);
+    let mut pips = pips_of(cost);
+    let phyrexian_from = pips.len();
+    pips.extend(cost.phyrexian.iter().copied().map(Pip::Exact));
     let mut units = Vec::new();
     for kind in [ManaColor::Colorless].iter().chain(ManaColor::FIVE.iter()) {
         for _ in 0..pool_amount(pool, *kind).min(pips.len()) {
@@ -279,6 +281,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
         let mut visited = vec![false; units.len()];
         if !augment(index, &pips, &units, &mut owner, &mut visited) {
             match *pip {
+                Pip::Exact(color) if index >= phyrexian_from => unpaid.phyrexian.push(color),
                 Pip::Exact(ManaColor::White) => unpaid.white += 1,
                 Pip::Exact(ManaColor::Blue) => unpaid.blue += 1,
                 Pip::Exact(ManaColor::Black) => unpaid.black += 1,
@@ -599,6 +602,7 @@ impl Game {
                     DecisionError::InvalidDecision("Insufficient mana in pool".to_string())
                 })?;
             let spent = self.pool_spent_since(seat, &before);
+            self.note_symbols_paid_with_life(life);
             self.pay_life(seat, &Qty::from(i64::from(life)));
             spent
         };
@@ -790,6 +794,27 @@ mod tests {
         let plan = plan_payment(&pool, &[land(1, 5, ManaColor::Green)], &generic).expect("payable");
         assert!(plan.taps.is_empty());
         assert_eq!(plan.from_pool, [0, 0, 0, 1, 0, 1]);
+    }
+
+    #[test]
+    fn unpaid_phyrexian_mana_stays_in_the_unpaid_part() {
+        let cost = ManaCost {
+            generic: 1,
+            phyrexian: vec![ManaColor::Green, ManaColor::Blue],
+            ..Default::default()
+        };
+        let mut pool = ManaPool::new();
+        assert_eq!(unpaid_part(&pool, &cost), cost);
+
+        pool.add(ManaColor::Blue, &Qty::ONE);
+        pool.add(ManaColor::Red, &Qty::ONE);
+        assert_eq!(
+            unpaid_part(&pool, &cost),
+            ManaCost {
+                phyrexian: vec![ManaColor::Green],
+                ..Default::default()
+            }
+        );
     }
 
     #[test]

@@ -106,6 +106,7 @@ impl Game {
         if let Some(placed) = self.mark_exile_group(landed, qty, face_down, link, exile_pile) {
             self.lki.record_move(old, ZoneId::Exile, placed);
         }
+        self.mark_other_parts(old, face_down, link, exile_pile);
     }
 
     pub(crate) fn action_put_exiled_to_graveyard(

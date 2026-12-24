@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { Group } from '../../generated/Group';
 import type { TokenDef } from '../../generated/TokenDef';
-import { copiedArtSource, getGroupCardInfo, tokenArtKey } from './types';
+import { activeEffects, copiedArtSource, getGroupCardInfo, tokenArtKey } from './types';
 import { makeCardDetail, makeGroupView, makeObjectState, makeObjectViewState } from './testGroups';
 
 const cache: Record<string, CardDetail> = {
@@ -170,6 +170,40 @@ describe('the art of a token copy', () => {
       [tokenArtKey(copy)]: 'wrong-printing',
     };
     expect(getGroupCardInfo(tokenGroup(copy), cache, tokenArt).printingId).toBe('goblin-printing');
+  });
+
+  it('notes what a token changes about the card it copies', () => {
+    const cat = {
+      ...cache,
+      bear: makeCardDetail('Test Bear', {
+        typeLine: 'Creature - Cat',
+        colors: ['G'],
+        power: '2',
+        toughness: '2',
+      }),
+    };
+    const copy = {
+      cardTypes: ['creature' as const],
+      subtypes: ['Cat'],
+      colors: ['green' as const],
+      power: 2,
+      toughness: 2,
+      copyArt: bearArt,
+    };
+    const notes = (token: TokenDef) =>
+      activeEffects(tokenGroup(token), getGroupCardInfo(tokenGroup(token), cat));
+    expect(notes(tokenDef(copy))).toEqual([]);
+    expect(
+      notes(
+        tokenDef({
+          ...copy,
+          subtypes: ['Cat', 'Zombie'],
+          colors: ['black'],
+          power: 4,
+          toughness: 4,
+        }),
+      ),
+    ).toEqual(['Is now black', 'Is now: Creature - Cat Zombie', 'Is now 4/4']);
   });
 
   it('keeps the copied art for a pile of identical copies', () => {

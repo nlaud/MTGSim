@@ -36,6 +36,7 @@ pub(crate) fn is_followed_by_then(verb: &VerbAst) -> bool {
             | VerbAst::Explore { .. }
             | VerbAst::Learn
             | VerbAst::ClaimPrize
+            | VerbAst::Mill { .. }
             | VerbAst::Populate
             | VerbAst::Proliferate
             | VerbAst::Support { .. }

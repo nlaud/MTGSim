@@ -176,6 +176,7 @@ pub(crate) use unleash::stops_blocks as unleash_stops_blocks;
 pub use vigilance::taps_on_attack;
 
 use crate::continuous::ComputedAbility;
+use crate::decision::DecisionError;
 use mtg_ir::Ability;
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::keyword::{KeywordAbility, KeywordForm, KeywordId};
@@ -186,6 +187,51 @@ pub(crate) fn is_keyword(ability: &Ability, kind: KeywordId) -> bool {
         Ability::Activated { keyword, .. } => keyword.is_some_and(|keyword| keyword.is_a(kind)),
         _ => false,
     }
+}
+
+pub(crate) fn token_with_working_keywords(
+    mut token: crate::catalog::TokenDef,
+) -> Result<crate::catalog::TokenDef, DecisionError> {
+    let named: Vec<KeywordId> = token
+        .abilities
+        .iter()
+        .filter_map(|ability| match ability {
+            Ability::Keyword(kind) => Some(*kind),
+            _ => None,
+        })
+        .chain(token.keywords.iter().copied())
+        .collect();
+    let needs_more = |kind: &KeywordId| {
+        !matches!(
+            kind.form(),
+            KeywordForm::Plain
+                | KeywordForm::Stacking
+                | KeywordForm::PlainOrFrom
+                | KeywordForm::OptionalCost
+                | KeywordForm::OptionalValue
+                | KeywordForm::Own
+        )
+    };
+    if let Some(kind) = named.iter().find(|kind| needs_more(kind)) {
+        return Err(DecisionError::InvalidDecision(format!(
+            "A token with {} must also give its number, cost or quality",
+            kind.name()
+        )));
+    }
+    let stacks = |kind: KeywordId| kind.form() == KeywordForm::Stacking;
+    token
+        .abilities
+        .retain(|ability| !matches!(ability, Ability::Keyword(kind) if stacks(*kind)));
+    token.keywords.retain(|kind| !stacks(*kind));
+    for kind in named.into_iter().filter(|kind| stacks(*kind)) {
+        token
+            .abilities
+            .push(Ability::KeywordWith(KeywordAbility::with_cost(
+                kind,
+                Vec::new(),
+            )));
+    }
+    Ok(token)
 }
 
 pub(crate) fn gained_from_a_counter(keyword: KeywordId) -> ContinuousModification {
@@ -206,6 +252,13 @@ pub(crate) fn unprinted_trigger_text(ability: &Ability) -> Option<String> {
         Ability::Triggered(trigger) if paradigm::casts_a_copy(trigger) => {
             "Paradigm: you may cast a free copy of this exiled spell."
         }
+        Ability::Triggered(trigger) if rebound::casts_again(trigger) => {
+            "Rebound: you may cast this card from exile for free."
+        }
+        Ability::Triggered(trigger) if myriad::exiles_the_tokens(trigger) => {
+            "Myriad: exile the tokens."
+        }
+        Ability::Triggered(trigger) if unearth::exiles(trigger) => "Unearth: exile this creature.",
         Ability::Triggered(trigger) if warp::exiles(trigger) => {
             "Warp: exile this permanent. Its owner may cast it on a later turn."
         }
@@ -223,6 +276,9 @@ pub(crate) fn unprinted_trigger_text(ability: &Ability) -> Option<String> {
         }
         _ if cipher::casts_the_encoded_card(ability) => {
             "Cipher: cast a copy of the encoded card for free."
+        }
+        Ability::Triggered(trigger) => {
+            return stack_text::of_a_cast(trigger).or_else(|| stack_text::of_unprinted(trigger));
         }
         _ => return None,
     };

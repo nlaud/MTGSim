@@ -286,6 +286,58 @@ mod tests {
     }
 
     #[test]
+    fn a_face_without_a_mana_cost_has_the_colors_of_its_indicator() {
+        use mtg_ir::Color;
+        let db = CardDatabase::open_in_memory().expect("open db");
+        db.insert_card_json(&serde_json::json!({
+            "id": "print-moon",
+            "oracle_id": "oracle-moon",
+            "name": "Synthetic Dusk // Synthetic Moon",
+            "layout": "transform",
+            "type_line": "Creature - Human // Creature - Werewolf",
+            "legalities": { "modern": "legal" },
+            "card_faces": [
+                {
+                    "name": "Synthetic Dusk",
+                    "mana_cost": "{1}{W}",
+                    "type_line": "Creature - Human",
+                    "power": "2",
+                    "toughness": "2"
+                },
+                {
+                    "name": "Synthetic Moon",
+                    "mana_cost": "",
+                    "color_indicator": ["R", "G"],
+                    "type_line": "Creature - Werewolf",
+                    "power": "4",
+                    "toughness": "4"
+                }
+            ]
+        }))
+        .expect("insert");
+        db.insert_card_json(&serde_json::json!({
+            "id": "print-tide",
+            "oracle_id": "oracle-tide",
+            "name": "Synthetic Tide",
+            "layout": "normal",
+            "mana_cost": "",
+            "color_indicator": ["U"],
+            "type_line": "Sorcery",
+            "oracle_text": "Draw a card.",
+            "legalities": { "modern": "legal" }
+        }))
+        .expect("insert");
+        let (moon, _) = db.get_or_parse_card_def("oracle-moon").expect("parse");
+        assert_eq!(moon.faces[0].colors(), vec![Color::White]);
+        assert_eq!(moon.faces[1].colors(), vec![Color::Red, Color::Green]);
+        for _ in 0..2 {
+            let (tide, status) = db.get_or_parse_card_def("oracle-tide").expect("parse");
+            assert_eq!(status, SupportStatus::Implemented);
+            assert_eq!(tide.face.colors(), vec![Color::Blue]);
+        }
+    }
+
+    #[test]
     fn a_card_that_ventures_brings_its_dungeons_into_the_catalog() {
         let db = CardDatabase::open_in_memory().expect("open db");
         let insert = |id: &str, type_line: &str, text: &str| {

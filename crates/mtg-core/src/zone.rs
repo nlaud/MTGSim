@@ -87,6 +87,8 @@ pub struct LkiStore {
     snapshots: BTreeMap<GroupId, ObjectSnapshot>,
     #[serde(default)]
     moves: BTreeMap<GroupId, (ZoneId, GroupId)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    other_parts: BTreeMap<GroupId, Vec<(ZoneId, GroupId)>>,
 }
 
 impl LkiStore {
@@ -139,6 +141,28 @@ impl LkiStore {
 
     pub fn moved_to(&self, old_id: GroupId) -> Option<(ZoneId, GroupId)> {
         self.moves.get(&old_id).copied()
+    }
+
+    /// The cards that a melded or merged permanent became next to the one `moved_to` names
+    /// (rules 713.8c and 731.3c).
+    pub fn other_parts_of(&self, old_id: GroupId) -> Vec<(ZoneId, GroupId)> {
+        self.other_parts.get(&old_id).cloned().unwrap_or_default()
+    }
+
+    pub fn record_other_parts(&mut self, old_id: GroupId, parts: Vec<(ZoneId, GroupId)>) {
+        self.other_parts.insert(old_id, parts);
+    }
+
+    pub fn rename_moved(&mut self, zone: ZoneId, from: GroupId, to: GroupId) {
+        if from == to {
+            return;
+        }
+        let parts = self.other_parts.values_mut().flatten();
+        for place in self.moves.values_mut().chain(parts) {
+            if *place == (zone, from) {
+                place.1 = to;
+            }
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&GroupId, &ObjectSnapshot)> {

@@ -514,6 +514,11 @@ impl Bot for HeuristicBot {
                 text,
                 ..
             } => self.decide_targets(ctx, &legal_choices, &source_name, &text),
+            DecisionRequest::ChooseX {
+                assists: Some(_), ..
+            } => Decision::ChooseX {
+                x_value: mtg_core::Qty::ZERO,
+            },
             DecisionRequest::ChooseX { .. } => self.decide_x(ctx),
             DecisionRequest::DiscardToHandSize { count, .. } => self.decide_discard(ctx, count),
             _ => first_choice(&candidates),

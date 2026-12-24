@@ -16,11 +16,12 @@ impl Game {
         };
         let affected = self.get_affected_groups(target, controller, context);
         self.as_one_simultaneous_change(|game| {
-            for (gid, _qty, _state) in affected {
+            for (gid, qty, _state) in affected {
                 if game.transformed_since_put_on_stack(gid, context) {
                     continue;
                 }
-                let _ = crate::multiface::transform_permanent(game, gid);
+                let turning = game.split_from_pile(gid, &qty);
+                let _ = crate::multiface::transform_permanent(game, turning);
             }
         });
     }
@@ -47,8 +48,9 @@ impl Game {
             return;
         };
         let affected = self.get_affected_groups(target, controller, context);
-        for (gid, _qty, _state) in affected {
-            let _ = crate::multiface::flip_permanent(self, gid);
+        for (gid, qty, _state) in affected {
+            let flipping = self.split_from_pile(gid, &qty);
+            let _ = crate::multiface::flip_permanent(self, flipping);
         }
     }
 }

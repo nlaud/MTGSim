@@ -39,7 +39,7 @@ outsideGame: Array<GroupView>, combatDamageEvents: Array<CombatDamageEvent>,
  * Every change to a life total since the decision that started this update, one entry for
  * each instance of damage or life change, in the order they happened.
  */
-lifeChanges: Array<LifeChangeEvent>, 
+lifeChanges: Array<LifeChangeEvent>, blockedAttackers: Array<GroupId>, 
 /**
  * Whether the last change to the stack was an object resolving, rather than an object
  * going on it. A client that passes priority for a player holds it after a resolution.

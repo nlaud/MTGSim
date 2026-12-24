@@ -368,6 +368,9 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
     }
     stream.restore(cp_prevent);
+    if let Some(ability) = parse_prevents_damage_of(stream) {
+        return Ok(Some(ability));
+    }
 
     if let Some(ability) = parse_cast_only_during(stream) {
         return Ok(Some(ability));
@@ -973,6 +976,33 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             ][..],
             ContinuousModificationAst::MayCastFromLibraryTop,
         ),
+        (
+            &[
+                "you", "may", "look", "at", "the", "top", "card", "of", "your", "library", "any",
+                "time",
+            ][..],
+            ContinuousModificationAst::LookAtTopOfLibrary,
+        ),
+        (
+            &[
+                "you", "may", "look", "at", "the", "top", "card", "of", "your", "library", "at",
+                "any", "time",
+            ][..],
+            ContinuousModificationAst::LookAtTopOfLibrary,
+        ),
+        (
+            &[
+                "you", "may", "plot", "nonland", "cards", "from", "the", "top", "of", "your",
+                "library",
+            ][..],
+            ContinuousModificationAst::MayPlotFromLibraryTop,
+        ),
+        (
+            &[
+                "you", "may", "plot", "cards", "from", "the", "top", "of", "your", "library",
+            ][..],
+            ContinuousModificationAst::MayPlotFromLibraryTop,
+        ),
     ] {
         let cp_top = stream.checkpoint();
         if words.iter().all(|w| stream.match_word(w)) {
@@ -987,6 +1017,12 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_top);
     }
 
+    if let Some(ability) = plot_on_library_top(stream) {
+        return Ok(Some(ability));
+    }
+    if let Some(ability) = discard_to_library_top(stream) {
+        return Ok(Some(ability));
+    }
     if let Some(ability) = activate_again(stream) {
         return Ok(Some(ability));
     }
@@ -1555,42 +1591,6 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
         stream.restore(cp_if6);
 
-        let cp_card = stream.checkpoint();
-        if stream.match_word("if")
-            && stream.match_word("a")
-            && stream.match_word("card")
-            && stream.match_word("would")
-            && stream.match_word("be")
-            && stream.match_word("put")
-            && stream.match_word("into")
-            && stream.match_word("a")
-            && stream.match_word("graveyard")
-            && stream.match_word("from")
-            && stream.match_word("anywhere")
-        {
-            let _ = stream.match_exact_token(&Token::Comma);
-            if stream.match_word("exile") && stream.match_word("it") && stream.match_word("instead")
-            {
-                let _ = stream.match_exact_token(&Token::Period);
-                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
-                    filter: NounPhraseAst::self_ref(),
-                    modifications: Vec::new(),
-                    condition: None,
-                    replacement: Some(ReplacementEffectAst {
-                        is_self: false,
-                        condition: None,
-                        kind: ReplacementKindAst::ZoneChange {
-                            filter: Some(NounPhraseAst::card()),
-                            from: None,
-                            to: ZoneKind::Graveyard,
-                            replacement_to: ZoneKind::Exile,
-                            delayed: None,
-                        },
-                    }),
-                })));
-            }
-        }
-        stream.restore(cp_card);
         let cp_if7 = stream.checkpoint();
         stream.match_word("if");
 
@@ -3222,6 +3222,40 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     Ok(None)
 }
 
+fn parse_prevents_damage_of(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let cp = stream.checkpoint();
+    let opens = [
+        "prevent", "all", "damage", "that", "would", "be", "dealt", "by",
+    ]
+    .iter()
+    .all(|word| stream.match_word(word));
+    let source = if opens {
+        parse_noun_phrase(stream).ok()
+    } else {
+        None
+    };
+    if source.is_none() || stream.peek_word().is_some() {
+        stream.restore(cp);
+        return None;
+    }
+    let _ = stream.match_exact_token(&Token::Period);
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst::self_ref(),
+        modifications: Vec::new(),
+        condition: None,
+        replacement: Some(ReplacementEffectAst {
+            is_self: false,
+            condition: None,
+            kind: ReplacementKindAst::Damage {
+                source_filter: source,
+                target_filter: None,
+                is_combat: None,
+                modification: DamageModificationAst::PreventAll,
+            },
+        }),
+    }))
+}
+
 fn parse_cast_only_during(stream: &mut TokenStream) -> Option<AbilityAst> {
     use mtg_ir::continuous::CastTiming;
     let cp = stream.checkpoint();
@@ -3950,4 +3984,48 @@ fn parse_protection_keep_rider(
         stream.restore(cp);
     }
     keep
+}
+
+fn discard_to_library_top(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    let mut says = |words: &str| {
+        let found = words.split(' ').all(|word| stream.match_word(word));
+        let _ = stream.match_exact_token(&Token::Comma) || stream.match_exact_token(&Token::Period);
+        found
+    };
+    if !says("if an effect causes you to discard a card")
+        || !says("discard it")
+        || !says("but you may put it on top of your library instead")
+    {
+        stream.restore(start);
+        return None;
+    }
+    let _ = says("of into your graveyard");
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst::self_ref(),
+        modifications: vec![ContinuousModificationAst::DiscardToLibraryTop],
+        condition: None,
+        replacement: None,
+    }))
+}
+
+fn plot_on_library_top(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    let mut says = |words: &str| {
+        let found = words.split(' ').all(|word| stream.match_word(word));
+        let _ = stream.match_exact_token(&Token::Period);
+        found
+    };
+    if !says("the top card of your library has plot")
+        || !says("the plot cost is equal to its mana cost")
+    {
+        stream.restore(start);
+        return None;
+    }
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst::self_ref(),
+        modifications: vec![ContinuousModificationAst::PlotOnLibraryTop],
+        condition: None,
+        replacement: None,
+    }))
 }

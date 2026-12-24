@@ -16,11 +16,6 @@ import { describeSticker } from './stickerText';
 import { describeFilter } from './targetPrompt';
 
 const PARTY_TYPES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'] as const;
-const SECTOR_NAMES = ['Alpha', 'Beta', 'Gamma'] as const;
-
-export function sectorName(sector: number): string {
-  return SECTOR_NAMES[sector] ?? `Sector ${(sector + 1).toString()}`;
-}
 
 function partySlotMask(subtypes: readonly string[]): number {
   if (subtypes.length === 0) return 0b1111;
@@ -52,7 +47,12 @@ function maxPartyAssign(masks: readonly number[], idx = 0, used = 0): number {
 export type BoardPick =
   | { kind: 'copy'; candidates: GroupId[]; optional: boolean }
   | { kind: 'behold'; candidates: GroupId[]; quality: string; orPay: string | null }
-  | { kind: 'proliferate'; candidates: GroupId[]; players: number[] }
+  | {
+      kind: 'proliferate';
+      candidates: GroupId[];
+      max: ReadonlyMap<GroupId, Qty>;
+      players: number[];
+    }
   | { kind: 'permanent'; candidates: GroupId[]; purpose: PermanentPickPurpose }
   | {
       kind: 'player';
@@ -137,7 +137,8 @@ export function boardPickOf(
     case 'chooseProliferate':
       return {
         kind: 'proliferate',
-        candidates: request.permanentOptions,
+        candidates: request.permanentOptions.map(([id]) => id),
+        max: new Map(request.permanentOptions),
         players: request.playerOptions,
       };
     case 'choosePermanent':
@@ -345,11 +346,12 @@ export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bi
       pick.kind === 'materials' ||
       pick.kind === 'crew' ||
       pick.kind === 'waterbend' ||
-      pick.kind === 'exert'
+      pick.kind === 'exert' ||
+      pick.kind === 'proliferate'
       ? (pick.max.get(id) ?? '1')
       : '1',
   );
-  let wanted = pick.kind === 'exert' ? max : 1n;
+  let wanted = pick.kind === 'exert' || pick.kind === 'proliferate' ? max : 1n;
   if (pick.kind === 'sacrifice') wanted = BigInt(pick.count) - sum(picked);
   if (pick.kind === 'crew') {
     const each = BigInt(pick.powerOf.get(id) ?? 0);
@@ -365,10 +367,10 @@ export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bi
 
 function crewStatus(pick: Extract<BoardPick, { kind: 'crew' }>, chosen: string): string {
   if (pick.keyword === 'station') {
-    return `Station: tap another creature you control. Its power is the number of charge counters (power ${chosen} chosen)`;
+    return `Station: tap another creature you control. Its power is the number of charge counters (${chosen} so far)`;
   }
   const power = pick.power.toString();
-  return `${KEYWORD_NAMES[pick.keyword]} ${power}: tap creatures with total power ${power} or more (power ${chosen} chosen)`;
+  return `${KEYWORD_NAMES[pick.keyword]} ${power}: tap creatures with total power ${power} or more (${chosen} so far)`;
 }
 
 export function pickStatus(

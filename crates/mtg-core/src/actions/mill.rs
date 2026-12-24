@@ -27,11 +27,12 @@ impl Game {
         eff: &Effect,
         controller: usize,
         context: &mut ResolutionContext,
-        _step_res: &mut StepResult,
+        step_res: &mut StepResult,
     ) {
         let Effect::Mill { count, player } = eff else {
             return;
         };
+        step_res.action = Some(mtg_ir::KeywordAction::Mill);
         let total = &self.eval_context_value(count, context) * &context.batch_qty;
         let cards = total.to_usize().unwrap_or(usize::MAX);
         for p in self.eval_context_player(player, controller, context) {
@@ -44,7 +45,7 @@ impl Game {
                     }
                     .map(|g| g.state.clone())
                 {
-                    _step_res.objects.push(crate::resolution::StepResultItem {
+                    step_res.objects.push(crate::resolution::StepResultItem {
                         group_id: landed,
                         qty: crate::qty::Qty::ONE,
                         snapshot: crate::zone::ObjectSnapshot {

@@ -17,13 +17,6 @@ pub(crate) fn halves(def: &CardDef) -> Vec<&CardFace> {
     }
 }
 
-pub(crate) fn halves_castable_outside_graveyard(def: &CardDef) -> Vec<&CardFace> {
-    halves(def)
-        .into_iter()
-        .filter(|face| !has_aftermath(face))
-        .collect()
-}
-
 impl Game {
     pub(crate) fn aftermath_cast(&self, face: &CardFace) -> Option<KeywordCast> {
         has_aftermath(face)

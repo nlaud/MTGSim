@@ -85,6 +85,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       canAutoPay: true,
       manaAbilities: [],
       convoke: [],
+      payableWithLife: [],
       cancellable: true,
     },
     true,

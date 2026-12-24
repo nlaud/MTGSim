@@ -7,8 +7,8 @@ import {
   defaultPileQty,
   pickReady,
   pickStatus,
-  sectorName,
 } from './boardPick';
+import { sectorName } from './sectorName';
 import { makeGroupView, makeObjectViewState } from './testGroups';
 
 const sacrifice: DecisionRequest = {
@@ -207,7 +207,7 @@ describe('a crew cost picked on the board', () => {
     expect(pickReady(pick, new Map([[1, '3']]))).toBe(true);
     expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(2n);
     expect(pickStatus(pick, new Map([[1, '1']]))).toBe(
-      'Crew 5: tap creatures with total power 5 or more (power 2 chosen)',
+      'Crew 5: tap creatures with total power 5 or more (2 so far)',
     );
   });
 
@@ -215,7 +215,7 @@ describe('a crew cost picked on the board', () => {
     const saddle = boardPickOf({ ...crew, keyword: 'saddle' });
     if (!saddle) throw new Error('no pick');
     expect(pickStatus(saddle, new Map())).toBe(
-      'Saddle 5: tap creatures with total power 5 or more (power 0 chosen)',
+      'Saddle 5: tap creatures with total power 5 or more (0 so far)',
     );
   });
 
@@ -229,7 +229,7 @@ describe('a crew cost picked on the board', () => {
     if (!station) throw new Error('no pick');
     expect(pickReady(station, new Map())).toBe(false);
     expect(pickReady(station, new Map([[1, '1']]))).toBe(true);
-    expect(pickStatus(station, new Map([[1, '1']]))).toContain('power 0 chosen');
+    expect(pickStatus(station, new Map([[1, '1']]))).toContain('(0 so far)');
   });
 });
 
@@ -412,12 +412,24 @@ describe('boardPickOf for proliferate and permanent picks', () => {
     const pick = boardPickOf({
       kind: 'chooseProliferate',
       seat: 0,
-      permanentOptions: [3, 7],
+      permanentOptions: [
+        [3, '1'],
+        [7, '4'],
+      ],
       playerOptions: [1],
       sourceName: 'Test Pulse',
       text: '',
     });
-    expect(pick).toEqual({ kind: 'proliferate', candidates: [3, 7], players: [1] });
+    expect(pick).toEqual({
+      kind: 'proliferate',
+      candidates: [3, 7],
+      max: new Map([
+        [3, '1'],
+        [7, '4'],
+      ]),
+      players: [1],
+    });
+    expect(pick && defaultPileQty(pick, new Map(), 7)).toBe(4n);
     expect(pick && pickReady(pick, new Map())).toBe(true);
     expect(pick && pickStatus(pick, new Map([[3, '1']]))).toBe(
       'Proliferate: click permanents and players with counters (1 chosen)',
@@ -574,7 +586,7 @@ describe('exert, player and explore picks', () => {
     const pick = boardPickOf({
       kind: 'chooseProliferate',
       seat: 0,
-      permanentOptions: [4],
+      permanentOptions: [[4, '1']],
       playerOptions: [1],
       sourceName: '',
       text: '',

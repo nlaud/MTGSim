@@ -14,8 +14,12 @@ They share `TableDialog`, which sets their focus, Escape and Tab behavior.
 - Tab moves through the dialog and stays in it.
 - The coin call (Heads or Tails), and the result of a coin flip or a die roll.
 - A card target dialog, for a target in a zone the table does not show (a library, a graveyard).
-- Putting cards in order on the library, with the top marked.
-- Arranging the top cards of a library (scry, surveil, fateseal): face-up cards in a row with Top and Bottom or Graveyard buttons, bulk buttons, and a Confirm button.
+- Arranging library cards: one row of face-up cards, the highest card first, each with its place on a badge.
+  A card moves with a drag or with Alt and an arrow key, and the others make room.
+  A card held at the edge of a row that does not fit scrolls the row.
+  Scry, surveil and fateseal have a divider between the top and the other side, Top and Bottom or Graveyard buttons, and bulk buttons.
+  Cards that go back "in any order", on top or on the bottom, and cards put on the library together have no divider.
+- The offer to shuffle after cards went back on top.
 - Choosing cards from a library (search library, look at top): face-up cards in a row, optional name filter when more than 7 cards are shown, click to select, live chosen count, and a Fail to find or Confirm button.
 - The order of triggers, when two or more trigger at the same time.
 - The Why inspector: the pinned zoom of a permanent has a Why button that lists the effects that change it, by layer.

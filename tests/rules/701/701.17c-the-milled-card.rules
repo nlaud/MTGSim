@@ -1,0 +1,61 @@
+rule 701.17c
+rule 701.17d
+title An effect finds the milled card in the public zone it went to, and reads all of them when more were milled
+
+card "Test Ox" {4} Creature - Ox 3/3
+card "Test Cow" {3} Creature - Ox 2/2
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Mist" {0} Sorcery: Mill a card, then draw cards equal to the milled card's mana value
+card "Test Shriek" {0} Creature - Bird 1/1: {0}: Target player mills a card. ~ gets +X/+X until end of turn, where X is the milled card's mana value.
+card "Test Tablet" {0} Artifact: When ~ enters, mill a card. You may play that card this turn.
+card "Test Void" {0} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Grinder" {0} Enchantment: If an opponent would mill one or more cards, they mill three times that many cards instead.
+
+test "the mana value of the milled card counts"
+    given seat 1 hand: Test Mist x1
+    and seat 1 library: Test Bear x9, Test Cow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mist
+    and all pass
+    then seat 1 hand has Test Bear x3
+
+test "a milled card that went to exile is still found"
+    given seat 1 hand: Test Mist x1
+    and seat 1 battlefield: Test Void x1
+    and seat 1 library: Test Bear x9, Test Cow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mist
+    and all pass
+    then seat 1 exile has Test Cow x1
+    and seat 1 hand has Test Bear x3
+
+test "with three milled cards the values are added"
+    given seat 1 battlefield: Test Shriek x1, Test Grinder x1
+    and seat 2 library: Test Bear x9, Test Ox x1, Test Cow x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shriek targeting seat 2
+    and all pass
+    then seat 1 "Test Shriek" is 8/8
+
+test "the permission to play that card is for each milled card"
+    given seat 1 hand: Test Tablet x1
+    and seat 2 battlefield: Test Grinder x1
+    and seat 1 library: Test Ox x5, Test Wastes x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tablet
+    and all pass
+    then seat 1 graveyard has Test Bear x1, Test Wastes x1
+    when seat 1 casts Test Bear
+    and all pass
+    and seat 1 plays the land Test Wastes
+    then seat 1 battlefield has Test Bear x1, Test Wastes x1
+
+test "the permission does not reach another card in the graveyard"
+    given seat 1 hand: Test Tablet x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 library: Test Ox x5, Test Wastes x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tablet
+    and all pass
+    then seat 1 cannot cast Test Bear

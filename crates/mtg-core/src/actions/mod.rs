@@ -8,6 +8,7 @@ mod become_copy;
 mod behold;
 mod blight;
 mod bolster;
+mod cast_if_able;
 mod clash;
 pub(crate) mod connive;
 mod copy_effects;
@@ -293,9 +294,15 @@ impl Game {
             Effect::Endure { .. } => self.action_endure(eff, controller, context, step_res),
             Effect::GainSuspend { target } => self.gain_suspend(target, context),
             Effect::BecomePlotted { target } => self.become_plotted(target, context),
+            Effect::MayPlay { target, window } => {
+                self.give_play_permit(target, *window, controller, context);
+            }
             Effect::ExileWarped { target } => self.exile_warped(target, controller, context),
             Effect::BecomeForetold { target, ability } => {
                 self.become_foretold(target, ability.as_deref(), context);
+            }
+            Effect::PlayCardIfAble { player, from } => {
+                self.play_card_if_able(player, *from, controller, context);
             }
             Effect::PlayExiled { suspended } => {
                 self.offer_exiled_cards(*suspended, controller, context);

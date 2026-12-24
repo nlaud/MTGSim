@@ -44,6 +44,14 @@ pub struct TargetSpec {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     pub up_to: bool,
+    /// "Another target": this target must differ from that many targets before it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[ts(as = "Option<u32>", optional)]
+    pub differs_from: u32,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl TargetSpec {
@@ -53,7 +61,13 @@ impl TargetSpec {
             count,
             chooser: TargetChooser::Controller,
             up_to: false,
+            differs_from: 0,
         }
+    }
+
+    pub fn differs_from(mut self, earlier: usize) -> Self {
+        self.differs_from = u32::try_from(earlier).unwrap_or(u32::MAX);
+        self
     }
 
     pub fn single(filter: TargetFilter) -> Self {
@@ -73,16 +87,47 @@ impl TargetSpec {
     }
 
     pub fn into_slots(specs: Vec<TargetSpec>) -> Vec<TargetSpec> {
-        specs
+        let mut slots: Vec<TargetSpec> = Vec::new();
+        let mut starts = Vec::new();
+        for spec in specs {
+            let start = slots.len();
+            let earliest = starts
+                .iter()
+                .rev()
+                .take(spec.differs_from as usize)
+                .next_back()
+                .copied()
+                .unwrap_or(start);
+            starts.push(start);
+            let count = spec.count.max(1);
+            for copy in 0..count {
+                let earlier = if spec.differs_from == 0 {
+                    0
+                } else {
+                    start - earliest + copy as usize
+                };
+                slots.push(
+                    TargetSpec {
+                        up_to: spec.up_to,
+                        ..TargetSpec::new(spec.filter.clone(), count)
+                    }
+                    .chosen_by(spec.chooser)
+                    .differs_from(earlier),
+                );
+            }
+        }
+        slots
+    }
+
+    pub fn slots_that_differ(slots: &[TargetSpec], index: usize) -> std::ops::Range<usize> {
+        let group = Self::slot_groups(slots)
             .into_iter()
-            .flat_map(|spec| {
-                let count = spec.count.max(1);
-                (0..count).map(move |_| TargetSpec {
-                    up_to: spec.up_to,
-                    ..TargetSpec::new(spec.filter.clone(), count).chosen_by(spec.chooser)
-                })
-            })
-            .collect()
+            .find(|group| group.contains(&index))
+            .map_or(index, |group| group.start);
+        let earlier = slots
+            .get(index)
+            .map_or(0, |slot| slot.differs_from as usize);
+        group.min(index.saturating_sub(earlier))..index
     }
 
     pub fn slot_groups(slots: &[TargetSpec]) -> Vec<std::ops::Range<usize>> {

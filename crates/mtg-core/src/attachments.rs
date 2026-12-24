@@ -1,60 +1,31 @@
-use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::object::GroupId;
 use crate::qty::Qty;
+use crate::replacement::PendingEvent;
 use mtg_ir::obj_ref::CounterKind;
 
 impl Game {
     pub fn advance_sagas(&mut self) {
-        let mut updates = Vec::new();
-        for g in &self.battlefield.groups {
-            if self.effective_controller(g) == self.active_player {
-                if let Some(def) = self.get_card_def(&g.state.kind) {
-                    if def
-                        .face
-                        .subtypes
-                        .iter()
-                        .any(|s| s.eq_ignore_ascii_case("Saga"))
-                        && def.faces.iter().chain(std::iter::once(&def.face)).any(|f| {
-                            f.abilities.iter().any(|ab| {
-                                matches!(
-                                    ab,
-                                    mtg_ir::Ability::Triggered(t)
-                                        if matches!(
-                                            &t.trigger,
-                                            mtg_ir::trigger::Trigger::Event {
-                                                event: mtg_ir::trigger::EventPattern::SagaChapter { .. },
-                                                ..
-                                            }
-                                        )
-                                )
-                            })
-                        })
-                    {
-                        let current = g
-                            .state
-                            .counters
-                            .get(&CounterKind::Lore)
-                            .cloned()
-                            .unwrap_or(Qty::ZERO);
-                        let next = &current + &Qty::ONE;
-                        updates.push((g.id, next.to_i64().unwrap_or(1) as u32));
-                    }
-                }
-            }
-        }
-        for (gid, new_lore) in updates {
-            self.modify_battlefield_state(gid, &Qty::ONE, |state| {
-                state
-                    .counters
-                    .insert(CounterKind::Lore, Qty::Small(new_lore as i64));
-            });
-            self.bump_characteristics_generation();
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::SagaChapter {
-                    saga: gid,
-                    chapter: Some(new_lore),
-                },
-                qty: Qty::ONE,
+        let sagas: Vec<(GroupId, Qty)> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| {
+                self.with_characteristics(g, |chars| {
+                    chars.controller == self.active_player
+                        && chars.subtypes.iter().any(|s| s == "Saga")
+                        && crate::read_ahead::final_chapter_of(chars) > 0
+                })
+            })
+            .map(|g| (g.id, g.qty.clone()))
+            .collect();
+        for (saga, qty) in sagas {
+            self.apply_and_execute_event(PendingEvent::PutCounters {
+                object: saga,
+                controller: self.active_player,
+                counter: CounterKind::Lore,
+                count: Qty::from(self.counters_put_factor(self.active_player, CounterKind::Lore)),
+                qty,
             });
         }
         self.roll_to_visit_attractions();

@@ -29,6 +29,8 @@ fn match_acted_on(stream: &mut TokenStream, possessive: bool) -> Option<HeadNoun
     };
     if match_words(stream, &["the", "discovered", nouns[0]]) {
         Some(HeadNounAst::ActedOn(mtg_ir::KeywordAction::Discover))
+    } else if match_words(stream, &["the", "milled", nouns[0]]) {
+        Some(HeadNounAst::ActedOn(mtg_ir::KeywordAction::Mill))
     } else if match_words(stream, &["the", "blighted", nouns[1]]) {
         Some(HeadNounAst::ActedOn(mtg_ir::KeywordAction::Blight))
     } else {
@@ -786,6 +788,10 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
             }
         }
         stream.restore(cp_chosen);
+        if stream.match_sector_choice() {
+            qualifiers.push(QualifierAst::InTheChosenSector);
+            continue;
+        }
         let cp_chosen_name = stream.checkpoint();
         if stream.match_word("with")
             && stream.match_word("the")

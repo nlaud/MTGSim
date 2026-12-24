@@ -123,6 +123,7 @@ pub enum ChosenValue {
     /// The word at this place in the list of the "choose <word> or <word>" ability (rule 607.2f).
     Word {
         index: usize,
+        word: String,
     },
     /// Whether the cost of an "as this enters, you may pay" ability was paid (rule 607.2g).
     Paid {
@@ -136,6 +137,10 @@ pub enum ChosenValue {
     /// A permanent chosen as the object entered (rule 707.2c).
     Object {
         id: u64,
+    },
+    Sector {
+        #[ts(as = "u8")]
+        sector: crate::sector::Sector,
     },
 }
 

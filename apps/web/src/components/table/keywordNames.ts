@@ -33,6 +33,7 @@ export const KEYWORD_NAMES: Record<KeywordId, string> = {
   kicker: 'Kicker',
   madness: 'Madness',
   multikicker: 'Multikicker',
+  stickerKicker: 'Sticker kicker',
   phasing: 'Phasing',
   rampage: 'Rampage',
   shadow: 'Shadow',

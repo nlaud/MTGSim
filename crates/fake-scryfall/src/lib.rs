@@ -346,6 +346,7 @@ fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                     "object": "card_face",
                     "name": "Synthetic Night",
                     "mana_cost": "",
+                    "color_indicator": ["R", "G"],
                     "type_line": "Creature - Werewolf",
                     "oracle_text": "Synthetic Night has trample.",
                     "power": "4",

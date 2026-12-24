@@ -80,6 +80,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                             count: 1,
                             chooser: Default::default(),
                             up_to: false,
+                            differs_from: 0,
                         }),
                         amount: Value::Fixed(Qty::from(2)),
                     }],

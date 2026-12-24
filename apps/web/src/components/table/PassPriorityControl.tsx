@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
+import type { ManaColor } from '../../generated/ManaColor';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
-import { formatManaCost } from './manaCost';
+import { formatManaCost, phyrexianSymbol } from './manaCost';
 import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
@@ -93,6 +94,8 @@ interface PassPriorityControlProps {
   payPool?: ManaPool | undefined;
   canAutoPay?: boolean | undefined;
   onAutoPay?: (() => void) | undefined;
+  payableWithLife?: readonly ManaColor[] | undefined;
+  onPayWithLife?: ((color: ManaColor) => void) | undefined;
   onCancelCast?: (() => void) | undefined;
   confirmPick?: { ready: boolean; label: string; confirm: () => void } | undefined;
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
@@ -141,6 +144,8 @@ export function PassPriorityControl({
   payCost,
   canAutoPay = false,
   onAutoPay,
+  payableWithLife = [],
+  onPayWithLife,
   onCancelCast,
   confirmPick,
   mulligan,
@@ -163,7 +168,8 @@ export function PassPriorityControl({
   boardPick,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
-  const cancelCast = (isPayMana || isTargeting || boardPick) && onCancelCast ? onCancelCast : null;
+  const isPicking = isPayMana || isTargeting || Boolean(boardPick) || Boolean(confirmPick);
+  const cancelCast = isPicking && onCancelCast ? onCancelCast : null;
   useEscapeCancels(cancelCast);
 
   let status: string;
@@ -265,6 +271,16 @@ export function PassPriorityControl({
             Auto pay
             <kbd>Space</kbd>
           </button>
+          {payableWithLife.map((color) => (
+            <button
+              key={color}
+              type="button"
+              className="btn2 pay-life-btn"
+              onClick={() => onPayWithLife?.(color)}
+            >
+              Pay 2 life for {phyrexianSymbol(color)}
+            </button>
+          ))}
         </div>
       )}
 

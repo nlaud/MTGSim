@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SCHEMA_VERSION: i32 = 5;
+pub const SCHEMA_VERSION: i32 = 6;
 
 pub const PARSER_VERSION: i64 = match i64::from_str_radix(env!("MTG_PARSER_FINGERPRINT"), 10) {
     Ok(v) => v,
@@ -40,6 +40,8 @@ pub struct CardFaceRecord {
     pub toughness: Option<String>,
     pub loyalty: Option<String>,
     pub defense: Option<String>,
+    #[serde(default)]
+    pub color_indicator: Vec<String>,
 }
 
 pub type CardFace = CardFaceRecord;
@@ -192,6 +194,24 @@ pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
     mtg_ir::CardFace::inert_typed(
         &f.name, mana_cost, card_types, supertypes, subtypes, power, toughness, loyalty, defense,
     )
+}
+
+fn add_color_indicator(face: &mut mtg_ir::CardFace, record: &CardFaceRecord) {
+    let colors: Vec<mtg_ir::Color> = record
+        .color_indicator
+        .iter()
+        .filter_map(|code| match code.as_str() {
+            "W" => Some(mtg_ir::Color::White),
+            "U" => Some(mtg_ir::Color::Blue),
+            "B" => Some(mtg_ir::Color::Black),
+            "R" => Some(mtg_ir::Color::Red),
+            "G" => Some(mtg_ir::Color::Green),
+            _ => None,
+        })
+        .collect();
+    if !colors.is_empty() {
+        face.abilities.push(mtg_ir::Ability::ColorIndicator(colors));
+    }
 }
 
 #[derive(Default)]
@@ -424,6 +444,7 @@ impl CardDatabase {
                 toughness TEXT,
                 loyalty TEXT,
                 defense TEXT,
+                color_indicator TEXT,
                 PRIMARY KEY (oracle_id, face_index)
             );
             CREATE INDEX IF NOT EXISTS idx_faces_oracle_id ON faces(oracle_id);
@@ -484,7 +505,7 @@ impl CardDatabase {
                 PRIMARY KEY (oracle_id, token_printing_id)
             );",
         )?;
-        for column in ["loyalty", "defense"] {
+        for column in ["loyalty", "defense", "color_indicator"] {
             let exists = conn
                 .prepare("SELECT 1 FROM pragma_table_info('faces') WHERE name = ?1")?
                 .exists(params![column])?;
@@ -785,7 +806,7 @@ impl CardDatabase {
 
         let mut faces_stmt = conn.prepare(
             "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness,
-                    loyalty, defense
+                    loyalty, defense, color_indicator
              FROM faces WHERE oracle_id = ?1 ORDER BY face_index ASC",
         )?;
         let faces_iter = faces_stmt.query_map(params![oracle_id], |row| {
@@ -799,6 +820,10 @@ impl CardDatabase {
                 toughness: row.get(6)?,
                 loyalty: row.get(7)?,
                 defense: row.get(8)?,
+                color_indicator: row
+                    .get::<_, Option<String>>(9)?
+                    .and_then(|colors| serde_json::from_str(&colors).ok())
+                    .unwrap_or_default(),
             })
         })?;
 
@@ -1213,6 +1238,10 @@ impl CardDatabase {
                 }
             }
 
+            for (face, record) in parsed_faces.iter_mut().zip(&detail.faces) {
+                add_color_indicator(face, record);
+            }
+
             let mut engine_err = None;
             if all_ok && !used_override {
                 for f in &parsed_faces {
@@ -1241,7 +1270,10 @@ impl CardDatabase {
             return Ok((card_def, status));
         }
 
-        let (face, status) = self.get_or_parse_card(oracle_id)?;
+        let (mut face, status) = self.get_or_parse_card(oracle_id)?;
+        if let Some(record) = detail.faces.first() {
+            add_color_indicator(&mut face, record);
+        }
         let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![face]);
         Ok((card_def, status))
     }
@@ -1649,8 +1681,8 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
     let mut insert_face = conn.prepare_cached(
         "INSERT INTO faces (
             oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness,
-            loyalty, defense
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            loyalty, defense, color_indicator
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?;
     match faces {
         Some(faces) if faces.len() > 1 => {
@@ -1666,6 +1698,7 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                     str_field(f, "toughness"),
                     str_field(f, "loyalty"),
                     str_field(f, "defense"),
+                    json_field(f, "color_indicator", serde_json::json!([])),
                 ])?;
             }
         }
@@ -1681,6 +1714,7 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
                 field("toughness"),
                 field("loyalty"),
                 field("defense"),
+                json_field(card, "color_indicator", serde_json::json!([])),
             ])?;
         }
     }

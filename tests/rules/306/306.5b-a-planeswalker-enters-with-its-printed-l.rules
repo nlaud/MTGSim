@@ -14,3 +14,35 @@ test "a planeswalker enters with its printed loyalty however it enters, also whe
     and all pass
     then seat 1 battlefield has Test Walker x1
     and seat 1 life is 21
+
+card "Test Echo" {0} Sorcery: Create a token that's a copy of target planeswalker.
+card "Test Shape" {0} Creature - Shapeshifter 0/0: You may have ~ enter as a copy of any nonland permanent on the battlefield.
+card "Test Chorus" {0} Enchantment: If you would put one or more loyalty counters on a permanent, put twice that many instead.
+
+test "a token copy of a planeswalker enters with the printed loyalty of what it copies"
+    given seat 2 battlefield: Test Walker x1 counters loyalty: 5
+    and seat 1 hand: Test Echo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 2 "Test Walker"
+    and all pass
+    then seat 1 battlefield has Test Walker x1
+    and seat 1 "Test Walker" has 3 loyalty counters
+    and seat 2 "Test Walker" has 5 loyalty counters
+
+test "a permanent that enters as a copy of a planeswalker has its printed loyalty"
+    given seat 2 battlefield: Test Walker x1 counters loyalty: 5
+    and seat 1 hand: Test Shape x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shape
+    and all pass
+    and seat 1 copies seat 2 "Test Walker"
+    then seat 1 "Test Shape" has 3 loyalty counters
+
+test "an effect that doubles counters doubles the loyalty a planeswalker enters with"
+    given seat 1 battlefield: Test Chorus x1
+    and seat 1 graveyard: Test Walker x1
+    and seat 1 hand: Test Raise x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Walker"
+    and all pass
+    then Test Walker has 6 loyalty counters

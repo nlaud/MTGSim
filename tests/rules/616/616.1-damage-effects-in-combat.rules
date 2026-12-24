@@ -1,0 +1,198 @@
+rule 616.1
+rule 615.1
+rule 614.9
+title Prevention, redirection, doubling and shield counters that meet in combat damage
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Elf" {0} Creature - Elf 1/1
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Wall" {0} Creature - Wall 0/4
+card "Test Red Ogre" {R} Creature - Ogre 3/3
+card "Test Asp" {0} Creature - Snake 1/1: Deathtouch
+card "Test Blight" {0} Creature - Horror 1/1: Wither
+card "Test Venom" {0} Creature - Snake 2/2: Infect, lifelink\nToxic 1
+card "Test Medic" {0} Creature - Human 2/2: Lifelink
+card "Test Bodyguard" {2}{W} Creature - Angel 1/7: All damage that would be dealt to you is dealt to ~ instead.
+card "Test Pilgrim" {W} Creature - Human 2/2: Protection from red
+card "Test Calm" {0} Enchantment - Aura: Enchant creature\nPrevent all damage that would be dealt by enchanted permanent.
+card "Test Mail" {0} Artifact: If a source would deal damage to you, prevent one of that damage.
+card "Test Curse" {0} Artifact: If a source would deal damage to you, it deals double that damage instead.
+card "Test Spite" {0} Artifact: If a source would deal damage to you, it deals that much damage plus 2 instead.
+card "Test Fury" {0} Artifact: Damage can't be prevented.
+card "Test Ward" {0} Instant: Prevent the next 2 damage that would be dealt to you this turn.
+card "Test Aid" {0} Instant: Prevent the next 1 damage that would be dealt to each creature you control this turn.
+card "Test Fog" {0} Instant: Prevent the next 50 damage that would be dealt to each creature you control this turn.
+card "Test Haze" {0} Instant: Prevent the next 50 damage that would be dealt to you this turn.
+card "Test Shield" {0} Instant: Put a shield counter on target creature.
+
+test "combat damage goes to the creature that stands in for the player"
+    given seat 1 battlefield: Test Bear x1, Test Ogre x1
+    and seat 2 battlefield: Test Bodyguard x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 20
+    and Test Bodyguard has 5 damage
+
+test "redirected deathtouch damage kills the creature that takes it"
+    given seat 1 battlefield: Test Asp x1
+    and seat 2 battlefield: Test Bodyguard x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Asp against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Bodyguard x1
+
+test "redirected infect damage puts counters on the creature, and nobody is poisoned"
+    given seat 1 battlefield: Test Venom x1
+    and seat 2 battlefield: Test Bodyguard x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Venom against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 has 0 poison counters
+    and Test Bodyguard has 2 -1/-1 counters
+    and seat 1 life is 22
+
+test "two creatures that stand in share the damage of a pile without losing any of it"
+    given seat 1 battlefield: Test Ogre x4
+    and seat 2 battlefield: Test Bodyguard x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x4 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 declares no blockers
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Bodyguard x1
+    and seat 2 battlefield has Test Bodyguard x1
+
+test "a creature hurt by two others survives when the damage of the one with deathtouch is prevented"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Asp x1, Test Elf x1
+    and seat 1 hand: Test Calm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Calm targeting seat 2 "Test Asp"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Asp and Test Ogre with Test Elf
+    and all pass
+    then seat 1 battlefield has Test Ogre x1
+    and Test Ogre has 1 damage
+
+test "a creature hurt by two others gets no counters when the damage of the one with wither is prevented"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Blight x1, Test Bear x1
+    and seat 1 hand: Test Calm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Calm targeting seat 2 "Test Blight"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Blight and Test Ogre with Test Bear
+    and all pass
+    then Test Ogre is 3/3
+    and Test Ogre has 2 damage
+
+test "each attacker of a pile loses one of its damage, and lifelink counts the rest"
+    given seat 1 battlefield: Test Medic x3
+    and seat 2 battlefield: Test Mail x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Medic x3 against seat 2
+    and all pass
+    then seat 2 life is 17
+    and seat 1 life is 23
+
+test "a shield for two damage stops two of the three attackers of a pile"
+    given seat 1 battlefield: Test Elf x3
+    and seat 2 hand: Test Ward x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Elf x3 against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Ward
+    and all pass
+    then seat 2 life is 19
+
+test "each creature of a blocking pile has its own shield"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Wall x3
+    and seat 2 hand: Test Aid x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall x3
+    and seat 1 passes priority
+    and seat 2 casts Test Aid
+    and all pass
+    then seat 2 battlefield has Test Wall x3
+    and Test Wall has 2 damage
+
+test "the player who is hit prevents one damage before the rest is doubled"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Curse x1, Test Mail x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and all pass
+    then seat 2 life is 16
+
+test "the player who is hit doubles the damage before two more are added"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Spite x1, Test Curse x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and all pass
+    then seat 2 life is 12
+
+test "when damage cannot be prevented the doubling stays"
+    given seat 1 battlefield: Test Ogre x1, Test Fury x1
+    and seat 2 battlefield: Test Curse x1, Test Mail x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and all pass
+    then seat 2 life is 14
+
+test "a creature keeps its shield counter when all the damage is prevented anyway"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 hand: Test Shield x1, Test Fog x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Bear
+    and seat 1 passes priority
+    and seat 2 casts Test Shield targeting seat 2 "Test Bear"
+    and seat 2 casts Test Fog
+    and all pass
+    then Test Bear has 1 shield counters
+
+test "protection saves the shield counter too"
+    given seat 1 battlefield: Test Red Ogre x1
+    and seat 2 battlefield: Test Pilgrim x1
+    and seat 1 hand: Test Shield x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shield targeting seat 2 "Test Pilgrim"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Red Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Red Ogre with Test Pilgrim
+    and all pass
+    then Test Pilgrim has 1 shield counters
+
+test "toxic gives no poison when all combat damage is prevented"
+    given seat 1 battlefield: Test Venom x1
+    and seat 2 hand: Test Haze x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Venom against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Haze
+    and all pass
+    then seat 2 has 0 poison counters
+    and seat 1 life is 20

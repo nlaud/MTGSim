@@ -8,6 +8,7 @@ The declare attackers and declare blockers steps, the arrows from attackers to w
 - A picked attacker moves forward and glows, with an arrow to the player it attacks.
 - The hover state of a creature that can attack, and of the attack button.
 - Declare blockers, as the defender: the creatures that can block are outlined, and the No blockers button.
+- An attacker whose blocker died keeps no arrow to the player, because it stays blocked (`verify/table-wording.spec.ts`).
 - The combat damage charge: the attacker moves over the boards toward what it damages, in front of every card, and its arrow stays on it the whole way.
 - The charge as the attacker sees it (up the table) and as the defender sees it (down the table).
 - The life total after damage, and the red number of each hit that rises from it (`verify/table-seats.spec.ts`: one hit, and three hits on two players).

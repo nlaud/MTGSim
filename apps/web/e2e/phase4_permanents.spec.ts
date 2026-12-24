@@ -117,13 +117,13 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await takeScreenshot(page, 'phase4-vehicle-glows.png');
     await skiff.click();
     await expect(page.locator('.pass-status')).toHaveText(
-      'Crew 1: tap creatures with total power 1 or more (power 0 chosen)',
+      'Crew 1: tap creatures with total power 1 or more (0 so far)',
     );
     await tile(page, 'viewer', 'Synthetic Squire').click();
     const howMany = page.getByRole('dialog', { name: 'Crew with Synthetic Squire' });
     await howMany.getByRole('button', { name: 'Crew with 1' }).click();
     await expect(page.locator('.pass-status')).toHaveText(
-      'Crew 1: tap creatures with total power 1 or more (power 2 chosen)',
+      'Crew 1: tap creatures with total power 1 or more (2 so far)',
     );
     await takeScreenshot(page, 'phase4-crew-picked.png');
     await page.getByRole('button', { name: 'Crew', exact: true }).click();

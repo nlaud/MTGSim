@@ -87,7 +87,6 @@ import { TimePileDialog } from './table/TimePileDialog';
 import { TimeTravelDialog } from './table/TimeTravelDialog';
 import { changedCopies, useTimeTravelPick } from './table/timeTravelPick';
 import { VoteDialog } from './table/VoteDialog';
-import { LibraryOrderDialog } from './table/LibraryOrderDialog';
 import { LibraryArrangeDialog } from './table/LibraryArrangeDialog';
 import { LibraryPickDialog } from './table/LibraryPickDialog';
 import { ConcedeDialog } from './table/ConcedeDialog';
@@ -1391,8 +1390,15 @@ function ActiveGameScreen({
   }
 
   const combatArrowLinks = useMemo(
-    () => combatLinks(battlefieldNow ?? [], pendingAttacks, pendingBlocks, partsOfAttacks),
-    [battlefieldNow, pendingAttacks, pendingBlocks, partsOfAttacks],
+    () =>
+      combatLinks(
+        battlefieldNow ?? [],
+        pendingAttacks,
+        pendingBlocks,
+        partsOfAttacks,
+        currentView?.blockedAttackers,
+      ),
+    [battlefieldNow, pendingAttacks, pendingBlocks, partsOfAttacks, currentView?.blockedAttackers],
   );
 
   const viewerDecides =
@@ -1804,6 +1810,7 @@ function ActiveGameScreen({
         currentView.command,
         currentView.outsideGame,
         handPlayer.suspended,
+        'libraryTop' in handPlayer ? handPlayer.libraryTop : (handPlayer.library[0] ?? null),
       )
     : [];
   const storedOrder = handOrders.get(handSeat);
@@ -1882,16 +1889,6 @@ function ActiveGameScreen({
     }
     if (boardPick.kind === 'timeTravel') {
       timeTravel.click(group);
-      return;
-    }
-    if (boardPick.kind === 'proliferate') {
-      const next = new Map(picked);
-      if (next.has(group.id)) {
-        next.delete(group.id);
-      } else {
-        next.set(group.id, '1');
-      }
-      setPicked(next);
       return;
     }
     if (boardPick.kind === 'attackTarget') {
@@ -1977,7 +1974,7 @@ function ActiveGameScreen({
     if (boardPick.kind === 'proliferate') {
       sendDecision({
         action: 'chooseProliferate',
-        permanents: [...picked.keys()],
+        permanents: [...picked],
         players: pickedPlayers,
       });
       return;
@@ -2286,6 +2283,7 @@ function ActiveGameScreen({
         battlefield={currentView.battlefield}
         phasedOut={currentView.phasedOut}
         libraryCount={libraryCount}
+        libraryShuffles={player.libraryShuffles}
         libraryTop={libraryTop}
         graveyard={player.graveyard}
         exile={currentView.exile.filter((g) => g.state.owner === seatIdx)}
@@ -2498,6 +2496,7 @@ function ActiveGameScreen({
                   onPlayLand={handlePlayLand}
                   onCastSpell={handleCastSpell}
                   onTakeCompanion={handleTakeCompanion}
+                  onSpecialAction={handleSpecialAction}
                   onActivateAbility={(groupId, abilityIndex) => {
                     sendDecision({
                       action: 'activateAbility',
@@ -2614,6 +2613,12 @@ function ActiveGameScreen({
                   canConvoke={activeRequest?.kind === 'payMana' && activeRequest.convoke.length > 0}
                   canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
                   onAutoPay={handleAutoPay}
+                  payableWithLife={
+                    activeRequest?.kind === 'payMana' ? activeRequest.payableWithLife : undefined
+                  }
+                  onPayWithLife={(color) => {
+                    sendDecision({ action: 'paySymbolWithLife', color });
+                  }}
                   confirmPick={handPick ?? undefined}
                   mulligan={
                     activeRequest?.kind === 'mulligan' && canViewerAct
@@ -2698,25 +2703,14 @@ function ActiveGameScreen({
 
         {pickPile && boardPick && (
           <PileQuantityDialog
-            verb={
-              boardPick.kind === 'crew'
-                ? KEYWORD_NAMES[boardPick.keyword]
-                : boardPick.kind === 'waterbend'
-                  ? 'Waterbend'
-                  : boardPick.kind === 'materials'
-                    ? 'Exile'
-                    : boardPick.kind === 'devour'
-                      ? 'Devour'
-                      : 'Sacrifice'
-            }
+            verb={boardPickConfirmLabel}
             groupName={pickPile.name}
-            {...(boardPick.kind === 'sacrifice'
-              ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
-              : boardPick.kind === 'materials'
-                ? { objectName: pickPile.name, confirmLabel: (n: string) => `Exile ${n}` }
-                : boardPick.kind === 'devour'
-                  ? { objectName: pickPile.name, confirmLabel: (n: string) => `Devour ${n}` }
-                  : {})}
+            {...(boardPick.kind === 'crew' || boardPick.kind === 'waterbend'
+              ? {}
+              : {
+                  objectName: pickPile.name,
+                  confirmLabel: (n: string) => `${boardPickConfirmLabel} ${n}`,
+                })}
             maxQty={pickPile.max}
             initialQty={pickPile.initial}
             onConfirm={(qty) => {
@@ -2849,6 +2843,13 @@ function ActiveGameScreen({
             onConfirm={(sticker) => {
               sendDecision({ action: 'chooseSticker', sticker });
             }}
+            onDecline={
+              activeRequest.mayDecline
+                ? () => {
+                    sendDecision({ action: 'chooseSticker', sticker: null });
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -3160,10 +3161,12 @@ function ActiveGameScreen({
         )}
 
         {activeRequest?.kind === 'orderLibraryCards' && canViewerAct && (
-          <LibraryOrderDialog
+          <LibraryArrangeDialog
             key={currentView.decisionIndex}
+            kind="place"
             cards={activeRequest.cards.map((id, index) => ({
-              id,
+              groupId: id,
+              cardId: activeRequest.cardIds[index] ?? '',
               name: cardCache[activeRequest.cardIds[index] ?? '']?.name ?? 'Card',
               imageUrl: cardPicture(activeRequest.cardIds[index], cardCache),
             }))}

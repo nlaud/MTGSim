@@ -177,6 +177,10 @@ pub enum ContinuousModification {
     BlocksEachCombatIfAble,
     BlocksSourceIfAble,
     RevealTopOfLibrary,
+    LookAtTopOfLibrary,
+    PlotOnLibraryTop,
+    DiscardToLibraryTop,
+    MayPlotFromLibraryTop,
     MayCastFromLibraryTop,
     /// Rules: the players in the scope can't cast the spells the filter matches (rule 601.3).
     CantCastSpells(CastScope),
@@ -466,6 +470,10 @@ impl ContinuousModification {
             | Self::BlocksEachCombatIfAble
             | Self::BlocksSourceIfAble
             | Self::RevealTopOfLibrary
+            | Self::LookAtTopOfLibrary
+            | Self::PlotOnLibraryTop
+            | Self::DiscardToLibraryTop
+            | Self::MayPlotFromLibraryTop
             | Self::MayCastFromLibraryTop
             | Self::PlayerKeyword(_)
             | Self::PlayerKeywordWith(_)

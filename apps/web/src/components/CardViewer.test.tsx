@@ -132,6 +132,7 @@ describe('CardViewer', () => {
       defaultPrintingId: 'day-print-id',
       faces: [
         {
+          colorIndicator: [],
           faceIndex: 0,
           name: 'Synthetic Day',
           manaCost: '{1}{W}',
@@ -143,6 +144,7 @@ describe('CardViewer', () => {
           defense: null,
         },
         {
+          colorIndicator: [],
           faceIndex: 1,
           name: 'Synthetic Night',
           manaCost: '',

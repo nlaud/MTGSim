@@ -447,7 +447,7 @@ pub enum ScenarioCmd {
     },
     ChooseCopy(Option<(usize, String)>),
     ChooseBehold(Option<String>),
-    ChooseProliferate(Vec<TargetArg>),
+    ChooseProliferate(Vec<(TargetArg, Option<mtg_core::Qty>)>),
     ChoosePermanent(usize, String),
     ChooseVote(Option<usize>),
     ChooseEffectOption(usize),
@@ -462,6 +462,8 @@ pub enum ScenarioCmd {
     ChooseGraveyardCards(Vec<String>),
     ChooseHandCards(Vec<String>),
     ConvokeWith(Vec<String>),
+    PaySymbolWithLife(mtg_ir::mana::ManaColor),
+    ExpectSymbolNeedsMana(mtg_ir::mana::ManaColor),
     ChooseReplacement(String),
     ChooseDamageSource(usize, String),
     KeepLegend {

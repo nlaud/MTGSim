@@ -83,7 +83,7 @@ impl Game {
         }
     }
 
-    pub(super) fn entering_asker(&self, object: GroupId) -> crate::ability_text::Asker {
+    pub(crate) fn entering_asker(&self, object: GroupId) -> crate::ability_text::Asker {
         self.battlefield
             .find(object)
             .map(|g| self.enters_choose_asker(&g.state))

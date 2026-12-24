@@ -3,7 +3,7 @@ import type { CounterKind } from '../../generated/CounterKind';
 import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import { formatQty } from '../cardStackUtils';
-import { sectorName } from './boardPick';
+import { sectorName } from './sectorName';
 import { classLevelCount } from './classLevel';
 import { turnUpCost } from './describeCost';
 

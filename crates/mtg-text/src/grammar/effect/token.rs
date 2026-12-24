@@ -205,9 +205,6 @@ pub(crate) fn parse_create_token(
                     return Ok(verb);
                 }
             }
-            if matches!(word.as_str(), "junk" | "map") {
-                return Err(ParseError::Unparsed(format!("{word} token not supported")));
-            }
         }
         stream.restore(cp);
     }

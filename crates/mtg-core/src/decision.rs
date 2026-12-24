@@ -21,6 +21,12 @@ pub enum LibraryArrangeKind {
     ReorderBottom,
 }
 
+impl LibraryArrangeKind {
+    pub fn keeps_cards_together(self) -> bool {
+        matches!(self, Self::Reorder | Self::ReorderBottom)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
@@ -77,6 +83,7 @@ pub enum HandCardsPurpose {
     Reveal,
     Exile,
     AuraSwap,
+    DiscardToLibrary,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -309,6 +316,8 @@ pub enum DecisionRequest {
         mana_abilities: Vec<PriorityAction>,
         #[serde(default)]
         convoke: Vec<GroupId>,
+        #[serde(default)]
+        payable_with_life: Vec<ManaColor>,
         #[serde(default)]
         cancellable: bool,
     },
@@ -564,6 +573,8 @@ pub enum DecisionRequest {
     ChooseSticker {
         seat: usize,
         options: Vec<StickerOption>,
+        #[serde(default)]
+        may_decline: bool,
     },
     ChooseStickerTarget {
         seat: usize,
@@ -665,7 +676,7 @@ pub enum DecisionRequest {
     },
     ChooseProliferate {
         seat: usize,
-        permanent_options: Vec<GroupId>,
+        permanent_options: Vec<(GroupId, Qty)>,
         player_options: Vec<usize>,
         #[serde(default)]
         source_name: String,
@@ -1165,6 +1176,9 @@ pub enum Decision {
     PayMana {
         auto: bool,
     },
+    PaySymbolWithLife {
+        color: ManaColor,
+    },
     ChooseColorChoice {
         choices: Vec<(ManaColor, Qty)>,
     },
@@ -1304,7 +1318,7 @@ pub enum Decision {
         choices: Vec<GroupId>,
     },
     ChooseProliferate {
-        permanents: Vec<GroupId>,
+        permanents: Vec<(GroupId, Qty)>,
         players: Vec<usize>,
     },
     ChoosePermanent {
@@ -1333,7 +1347,7 @@ pub enum Decision {
     },
     /// The sticker to put on an object, by its number (rule 123.3).
     ChooseSticker {
-        sticker: u32,
+        sticker: Option<u32>,
     },
     ChooseStickerTarget {
         target: GroupId,

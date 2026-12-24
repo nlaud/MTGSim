@@ -120,6 +120,7 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::ConvokeWith { group_id } => {
             format!("Convoke with {}", game.group_name(*group_id))
         }
+        Decision::PaySymbolWithLife { .. } => "Pay 2 life for a mana symbol".to_string(),
         Decision::PayMana { auto } => {
             if *auto {
                 "Auto pay mana".to_string()

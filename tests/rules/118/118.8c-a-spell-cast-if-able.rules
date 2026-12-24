@@ -1,0 +1,85 @@
+rule 118.8c
+title A player told to cast a spell if able may refuse a cost that shows a hidden card
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Machine" Artifact: At the beginning of each opponent's draw step, that player exiles the top card of their library. If it's a land card, that player puts it onto the battlefield. Otherwise, they cast it without paying its mana cost if able.
+card "Test Vision" Artifact: At the beginning of each opponent's upkeep, that player reveals a card at random from their hand. If it's a land card, that player puts it onto the battlefield. Otherwise, they cast it without paying its mana cost if able.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Gift" {4}{W} Sorcery: You gain 4 life.
+card "Test Rite" {2}{B} Sorcery: As an additional cost to cast this spell, discard a creature card.\nYou gain 6 life.
+card "Test Toll" {2}{B} Sorcery: As an additional cost to cast this spell, discard a card\nYou gain 6 life.
+card "Test Shock" {R} Instant: Destroy target artifact creature.
+
+test "the player must cast the exiled card"
+    given seat 2 battlefield: Test Machine x1
+    and seat 1 library: Test Island x1, Test Gift x1, Test Island x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    and all pass
+    then seat 1 life is 24
+    and seat 1 graveyard has Test Gift x1
+    and seat 1 exile is empty
+
+test "a land card goes onto the battlefield under the control of the player who exiled it"
+    given seat 2 battlefield: Test Machine x1
+    and seat 1 library: Test Gift x1, Test Mountain x1, Test Island x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    then seat 1 battlefield has Test Mountain x1
+
+test "a card that cannot be cast stays in exile"
+    given seat 2 battlefield: Test Machine x1
+    and seat 1 library: Test Gift x1, Test Shock x1, Test Island x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    then seat 1 exile has Test Shock x1
+
+test "a cost with a creature card from the hand lets the player refuse"
+    given seat 2 battlefield: Test Machine x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 library: Test Island x1, Test Rite x1, Test Island x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 1 exile has Test Rite x1
+    and seat 1 life is 20
+    and seat 1 hand has Test Bear x1
+
+test "the player may still cast that spell and pay the cost"
+    given seat 2 battlefield: Test Machine x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 library: Test Island x1, Test Rite x1, Test Island x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 26
+    and seat 1 graveyard has Test Bear x1, Test Rite x1
+
+test "a cost with any card from the hand must be paid"
+    given seat 2 battlefield: Test Machine x1
+    and seat 1 hand: Test Bear x1
+    and seat 1 library: Test Island x1, Test Toll x1, Test Island x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    and seat 1 discards Test Bear
+    and all pass
+    then seat 1 life is 26
+    and seat 1 graveyard has Test Bear x1, Test Toll x1
+
+test "a card revealed at random from the hand must be cast"
+    given seat 2 battlefield: Test Vision x1
+    and seat 1 hand: Test Gift x1
+    and seat 1 library: Test Island x5
+    given turn 3 upkeep, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 24
+    and seat 1 hand has Test Island x1

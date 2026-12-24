@@ -1,54 +1,23 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::object::GroupId;
+use crate::object::{Group, GroupId};
 use crate::qty::Qty;
 use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
-use serde::{Deserialize, Serialize};
 
-/// The sector designation of a creature (rule 702.158b). The protocol sends it as its index.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(into = "u8", try_from = "u8")]
-pub enum Sector {
-    Alpha,
-    Beta,
-    Gamma,
-}
-
-impl Sector {
-    pub const ALL: [Sector; 3] = [Sector::Alpha, Sector::Beta, Sector::Gamma];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Sector::Alpha => "alpha",
-            Sector::Beta => "beta",
-            Sector::Gamma => "gamma",
-        }
-    }
-}
-
-impl From<Sector> for u8 {
-    fn from(sector: Sector) -> u8 {
-        sector as u8
-    }
-}
-
-impl TryFrom<u8> for Sector {
-    type Error = String;
-
-    fn try_from(index: u8) -> Result<Self, Self::Error> {
-        Sector::ALL
-            .get(usize::from(index))
-            .copied()
-            .ok_or_else(|| format!("Each creature gets alpha, beta or gamma, not sector {index}"))
-    }
-}
+pub use mtg_ir::Sector;
 
 impl Game {
     fn space_sculptor_in_play(&self) -> bool {
         self.battlefield.groups.iter().any(|g| {
             self.with_characteristics(g, |c| c.keywords.contains(&KeywordId::SpaceSculptor))
         })
+    }
+
+    pub(crate) fn sectors_allow_block(&self, blocker: &Group, attacker: &Group) -> bool {
+        !self.blocks_limited_to_sectors
+            || attacker.state.sector.is_none()
+            || attacker.state.sector == blocker.state.sector
     }
 
     pub(crate) fn sector_request(&mut self) -> Option<DecisionRequest> {

@@ -763,6 +763,8 @@ impl CharsFingerprint {
         c.cant_be_blocked_by_more_than_one.hash(&mut f);
         c.doesnt_untap.hash(&mut s);
         c.doesnt_untap.hash(&mut f);
+        c.lost_all_abilities.hash(&mut s);
+        c.lost_all_abilities.hash(&mut f);
         c.extra_land_plays.hash(&mut s);
         c.extra_land_plays.hash(&mut f);
         c.attack_tax_players.hash(&mut s);

@@ -18,6 +18,12 @@ pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'stati
         "mutagen" => Some(&[
             "{1}, {T}, Sacrifice ~: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
         ]),
+        "map" => Some(&[
+            "{1}, {T}, Sacrifice ~: Target creature you control explores. Activate only as a sorcery.",
+        ]),
+        "junk" => Some(&[
+            "{T}, Sacrifice ~: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.",
+        ]),
         "gold" => Some(&["Sacrifice ~: Add one mana of any color."]),
         "heartwood" => Some(&["{T}: Add {R} or {G}."]),
         "incubator" => Some(&["{2}: Transform ~."]),

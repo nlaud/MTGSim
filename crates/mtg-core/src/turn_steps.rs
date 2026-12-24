@@ -51,29 +51,28 @@ impl Game {
         seat: usize,
         card_ids: Vec<GroupId>,
     ) -> Result<(), DecisionError> {
-        let nonlands = card_ids
-            .iter()
-            .filter(|gid| {
-                self.players[seat]
-                    .hand
-                    .find(**gid)
-                    .and_then(|g| self.get_card_def(&g.state.kind))
-                    .is_some_and(|d| {
-                        !d.face
-                            .card_types
-                            .contains(&mtg_ir::card_type::CardType::Land)
-                    })
-            })
-            .count() as u32;
-        self.discard_hand_cards(seat, &card_ids);
-        self.decision_log.push(Decision::Discard { card_ids });
-        if let Some(res) = self.pending_resolution.as_mut() {
-            res.context.last_nonland_discarded = nonlands;
-            self.finish_learn_discard();
+        if self.pending_resolution.is_some() {
             self.pending_request = None;
-            self.continue_resolution();
-            self.release_pins();
+            let mut cards: Vec<(GroupId, Qty)> = Vec::new();
+            for card in &card_ids {
+                match cards.iter_mut().find(|(id, _)| id == card) {
+                    Some((_, qty)) => *qty += &Qty::ONE,
+                    None => cards.push((*card, Qty::ONE)),
+                }
+            }
+            let nonlands = self.discard_by_effect(seat, &cards);
+            self.decision_log.push(Decision::Discard { card_ids });
+            if let Some(res) = self.pending_resolution.as_mut() {
+                res.context.last_nonland_discarded = nonlands;
+            }
+            if self.pending_request.is_none() {
+                self.finish_learn_discard();
+                self.continue_resolution();
+                self.release_pins();
+            }
         } else {
+            self.discard_hand_cards(seat, &card_ids);
+            self.decision_log.push(Decision::Discard { card_ids });
             self.has_discarded_in_cleanup = true;
         }
         Ok(())
@@ -436,6 +435,7 @@ impl Game {
 
     /// Damage wears off and "until end of turn" effects end at the same time (rule 514.2).
     fn end_until_end_of_turn_effects(&mut self) {
+        self.blocks_limited_to_sectors = false;
         let expired_control_effects: std::collections::HashSet<crate::continuous::EffectId> = self
             .continuous_effects
             .iter()
@@ -490,6 +490,7 @@ impl Game {
             g.state.blocking = None;
             g.state.triggers_this_turn.clear();
         }
+        self.end_play_permits();
         self.next_spell_effects.clear();
         self.ignored_statics.clear();
         self.delayed_triggers.retain(|dt| !dt.until_end_of_turn);

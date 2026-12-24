@@ -28,6 +28,7 @@ test "shuffling a library triggers shuffle abilities"
     given turn 1 main1, seat 1
     when seat 1 casts Test Mix
     and all pass
+    then seat 2 log says: Seat 1 shuffles their library
     then seat 1 life is 21
     and seat 1 library has Test Pebble x1
     and seat 1 library has Test Reed x1
