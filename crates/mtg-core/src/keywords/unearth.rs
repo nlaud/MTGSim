@@ -10,7 +10,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::obj_ref::ObjRef;
 use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
 
-fn exile_at_the_end_step() -> TriggeredAbility {
+pub(super) fn exile_at_the_end_step() -> TriggeredAbility {
     TriggeredAbility {
         trigger: Trigger::Phase {
             step: StepPattern::BeginningOfEndStep,
@@ -25,6 +25,10 @@ fn exile_at_the_end_step() -> TriggeredAbility {
         limit: None,
         functions_in: None,
     }
+}
+
+pub(super) fn exiles(trigger: &TriggeredAbility) -> bool {
+    *trigger == exile_at_the_end_step()
 }
 
 impl Game {
@@ -57,7 +61,9 @@ impl Game {
         );
         let id = self.gen_group_id().0;
         self.delayed_triggers.push(DelayedTrigger {
-            object: None,
+            object: self
+                .snapshot_object(unearthed, ZoneId::Battlefield)
+                .map(Box::new),
             id,
             source: unearthed,
             controller,

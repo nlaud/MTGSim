@@ -95,6 +95,8 @@ const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
   nextCardText: '',
   venture: 'Venture into the dungeon',
   chooseColor: 'Choose a color',
+  chooseSector: 'Choose a sector',
+  limitBlocksToSectors: 'Creatures can be blocked only in their own sector',
   eachPlayerChoosesParty: 'Each player chooses a party',
   becomeSolved: 'Solve the Case',
   stationCounters: 'Put charge counters on this',

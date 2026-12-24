@@ -93,6 +93,24 @@ impl Game {
         if let Some(placed) = self.mark_exile_group(landed, qty, false, Some(link), None) {
             self.lki.record_move(old, ZoneId::Exile, placed);
         }
+        self.mark_other_parts(old, false, Some(link), None);
+    }
+
+    pub(crate) fn mark_other_parts(
+        &mut self,
+        old: GroupId,
+        face_down: bool,
+        link: Option<ExileLink>,
+        exile_pile: Option<u64>,
+    ) {
+        for (zone, part) in self.lki.other_parts_of(old) {
+            if zone == ZoneId::Exile
+                && let Some(placed) =
+                    self.mark_exile_group(part, &Qty::ONE, face_down, link, exile_pile)
+            {
+                self.lki.rename_moved(ZoneId::Exile, part, placed);
+            }
+        }
     }
 
     pub(crate) fn exile_cost_options(

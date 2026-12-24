@@ -77,6 +77,26 @@ describe('BattlefieldTile attachments', () => {
   });
 });
 
+describe('BattlefieldTile zoom', () => {
+  it('shows the new notes when the permanent changes under the pointer', () => {
+    const onHoverCard = vi.fn();
+    const tile = (markedDamage: number) => (
+      <BattlefieldTile
+        group={permanent(1, 'host', { markedDamage })}
+        cardCache={cache}
+        isSandbox={false}
+        onHoverCard={onHoverCard}
+      />
+    );
+    const { container, rerender } = render(tile(2));
+    fireEvent.mouseEnter(container.querySelector('.bf-tile') ?? container);
+    expect(onHoverCard.mock.lastCall?.[2]).toEqual(['2 damage marked']);
+    rerender(tile(0));
+    expect(onHoverCard).toHaveBeenCalledTimes(2);
+    expect(onHoverCard.mock.lastCall?.[2]).toEqual([]);
+  });
+});
+
 describe('BattlefieldTile badges', () => {
   it('shows defense and the protector on a battle', () => {
     render(

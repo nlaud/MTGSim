@@ -27,7 +27,8 @@ test "it is exiled as it resolves and cast for free in the next upkeep of its co
     when the game reaches turn 2 main1
     then seat 1 exile has Test Ball x1
     when the game reaches turn 3 upkeep
-    and seat 1 passes priority
+    then the stack entry from "Test Ball" says: Rebound: you may cast this card from exile for free.
+    when seat 1 passes priority
     and seat 2 passes priority
     then seat 1 is asked to choose optional
     when seat 1 accepts the optional effect

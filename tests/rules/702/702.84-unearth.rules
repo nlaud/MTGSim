@@ -26,7 +26,7 @@ test "it has haste, attacks, and is exiled at the next end step"
     and seat 1 attacks with Test Wight against seat 2
     and all pass
     and the game reaches turn 3 endstep
-    then the stack entry from "Test Wight" says: At the beginning of each end step, exile ~.
+    then the stack entry from "Test Wight" says: Unearth: exile this creature.
     when all pass
     then seat 1 exile has Test Wight x1
     and seat 2 life is 17
@@ -91,3 +91,19 @@ test "a card that another permanent gives unearth can use it"
     when seat 1 activates Test Bear
     and all pass
     then seat 1 battlefield has Test Bear x1, Test Tutor of Tombs x1
+
+test "two copies unearthed in one turn are both exiled"
+    given seat 1 graveyard: Test Wight x2
+    given turn 3 precombat main, seat 1
+    and seat 1 mana B: 2
+    when seat 1 activates Test Wight
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Wight
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Wight x2
+    when the game reaches turn 3 endstep
+    and all pass
+    and all pass
+    then seat 1 exile has Test Wight x2

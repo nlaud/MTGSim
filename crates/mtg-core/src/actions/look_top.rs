@@ -39,7 +39,6 @@ impl Game {
             plus_counters,
             hexproof_until_next_turn,
             shuffle,
-            may_shuffle,
         } = eff
         else {
             return;
@@ -133,7 +132,6 @@ impl Game {
                 hexproof_until_next_turn: *hexproof_until_next_turn,
                 shuffle_after: *shuffle,
                 shuffle_before_put: false,
-                may_shuffle: *may_shuffle,
                 outside_game: false,
                 source,
                 reveal_on_pick: *reveal,

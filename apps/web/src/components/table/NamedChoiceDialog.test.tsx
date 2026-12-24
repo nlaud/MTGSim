@@ -47,14 +47,16 @@ describe('NamedChoiceDialog', () => {
 
   it('names the words of a choice between words', () => {
     const words = ['khans', 'dragons'];
-    expect(namedChoiceTitle([{ kind: 'word', index: 0 }])).toBe('Choose a word');
-    expect(namedOptionLabel({ kind: 'word', index: 1 }, [], words)).toBe('Dragons');
+    expect(namedChoiceTitle([{ kind: 'word', index: 0, word: 'khans' }])).toBe('Choose a word');
+    expect(namedOptionLabel({ kind: 'word', index: 1, word: 'dragons' }, [], words)).toBe(
+      'Dragons',
+    );
     const onChoose = vi.fn();
     render(
       <NamedChoiceDialog
         options={[
-          { kind: 'word', index: 0 },
-          { kind: 'word', index: 1 },
+          { kind: 'word', index: 0, word: 'khans' },
+          { kind: 'word', index: 1, word: 'dragons' },
         ]}
         words={words}
         playerNames={[]}

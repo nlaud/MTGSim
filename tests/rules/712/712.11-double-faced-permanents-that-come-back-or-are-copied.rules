@@ -1,0 +1,147 @@
+rule 712.11
+rule 712.13
+rule 712.12
+rule 707.8
+rule 702.93a
+rule 702.84a
+rule 702.128a
+rule 702.26d
+rule 122.1h
+title Transformed permanents, embalmed and unearthed creatures that leave, return, are copied or phase out
+
+card "Test Moth" {0} Creature - Insect 1/1: {0}: Transform ~.
+card "Test Imago" Creature - Insect 4/4: Undying
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Blink" {0} Instant: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target creature, except it has reach.
+card "Test Mask" {0} Instant: Turn target creature face down.
+card "Test Fade" {0} Instant: Target creature phases out.
+card "Test Recall" {0} Instant: Return target creature to its owner's hand.
+card "Test Wight" {2}{B} Creature - Horror 3/2: Undying\nUnearth {0}
+card "Test Guard" {2}{B} Creature - Human Soldier 3/2: Undying\nEmbalm {0}
+multiface transform "Test Moth // Test Imago" = "Test Moth" + "Test Imago"
+
+test "undying of the back face returns the card with its front face up and a counter"
+    given seat 1 battlefield: "Test Moth // Test Imago" x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Moth
+    and all pass
+    then Test Imago is 4/4
+    when seat 1 casts Test Doom targeting seat 1 "Test Imago"
+    and all pass
+    then Test Moth is 2/2
+
+test "a transformed permanent that is blinked returns with its front face up"
+    given seat 1 battlefield: "Test Moth // Test Imago" x1
+    and seat 1 hand: Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Moth
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Imago"
+    and all pass
+    then Test Moth is 1/1
+
+test "a token copy of a transformed permanent has the back face up, and dies for good"
+    given seat 1 battlefield: "Test Moth // Test Imago" x1
+    and seat 1 hand: Test Mirror x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Moth
+    and all pass
+    and seat 1 casts Test Mirror targeting seat 1 "Test Imago"
+    and all pass
+    then seat 1 battlefield has Test Imago x2
+    when seat 1 casts Test Doom targeting seat 1 "Test Imago #2"
+    and all pass
+    then seat 1 battlefield has Test Imago x1
+    and seat 1 battlefield has Test Moth x0
+
+test "a double-faced permanent is not turned face down"
+    given seat 1 battlefield: "Test Moth // Test Imago" x1
+    and seat 1 hand: Test Mask x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Moth"
+    and all pass
+    then Test Moth is 1/1
+
+test "a transformed permanent phases in with its back face up"
+    given seat 1 battlefield: "Test Moth // Test Imago" x1
+    and seat 1 hand: Test Fade x1
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Moth
+    and all pass
+    and seat 1 casts Test Fade targeting seat 1 "Test Imago"
+    and all pass
+    then seat 1 battlefield is empty
+    when the game reaches turn 3 upkeep
+    then Test Imago is 4/4
+
+test "undying does not return a creature that unearth exiles instead"
+    given seat 1 graveyard: Test Wight x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Wight
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Wight"
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 exile has Test Wight x1
+
+test "an unearthed creature that returns from exile is a new object that stays"
+    given seat 1 graveyard: Test Wight x1
+    and seat 1 hand: Test Blink x1
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Wight
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Wight"
+    and all pass
+    and the game reaches turn 2 upkeep
+    then seat 1 battlefield has Test Wight x1
+
+test "an unearthed creature is exiled when it would go to a hand"
+    given seat 1 graveyard: Test Wight x1
+    and seat 1 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Wight
+    and all pass
+    and seat 1 casts Test Recall targeting seat 1 "Test Wight"
+    and all pass
+    then seat 1 exile has Test Wight x1
+    and seat 1 hand is empty
+
+test "an unearthed creature that phases out misses the end step, and its exile waits for nothing more"
+    given seat 1 graveyard: Test Wight x1
+    and seat 1 hand: Test Fade x1, Test Doom x1
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Wight
+    and all pass
+    and seat 1 casts Test Fade targeting seat 1 "Test Wight"
+    and all pass
+    and the game reaches turn 3 upkeep
+    then seat 1 battlefield has Test Wight x1
+    when seat 1 casts Test Doom targeting seat 1 "Test Wight"
+    and all pass
+    then seat 1 exile has Test Wight x1
+
+test "an embalmed token with undying dies for good, and a blinked one does not return"
+    given seat 1 graveyard: Test Guard x2
+    and seat 1 hand: Test Doom x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Guard
+    and all pass
+    then Test Guard is white
+    when seat 1 casts Test Doom targeting seat 1 "Test Guard"
+    and all pass
+    then seat 1 battlefield is empty
+    when seat 1 activates Test Guard
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Guard"
+    and all pass
+    then seat 1 battlefield is empty

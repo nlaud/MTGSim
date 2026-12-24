@@ -182,7 +182,7 @@ test('a card to pick from the graveyard, and cards to put on the library in orde
     await targets.getByRole('radio', { name: new RegExp(name) }).click();
     await targets.getByRole('button', { name: /^Choose/ }).click();
   }
-  const dialog = page.locator('.library-order-dialog');
+  const dialog = page.getByRole('dialog', { name: 'Arrange the cards' });
   await passOnce(page);
   await sendDecision(page, { action: 'passPriority' }, true);
   await expect(dialog).toBeVisible({ timeout: 10000 });
@@ -191,7 +191,7 @@ test('a card to pick from the graveyard, and cards to put on the library in orde
     page,
     FEATURE,
     'library-order',
-    'Cards put on the library together are put in order by clicking them.',
+    'Cards put on the library together are put in order with a drag or Alt and an arrow key.',
     dialog,
   );
 });

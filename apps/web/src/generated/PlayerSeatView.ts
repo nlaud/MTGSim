@@ -5,7 +5,7 @@ import type { GroupView } from "./GroupView";
 import type { ManaPool } from "./ManaPool";
 import type { Qty } from "./Qty";
 
-export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, handCount: Qty, hand: Array<GroupView> | null, libraryCount: Qty, 
+export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, handCount: Qty, hand: Array<GroupView> | null, libraryCount: Qty, libraryShuffles: number, 
 /**
  * The top card of the library when an effect has its player play with it revealed
  * (rule 401.5).

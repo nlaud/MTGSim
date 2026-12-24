@@ -154,6 +154,8 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when the recording stops`
 - `when the recording repeats 1000000 times`
 
+A name with a number, such as `Test Bear #2`, is the second pile of that name on the battlefield.
+
 In `blocks`, the attacker comes first and the blocker second.
 `each K` says that the blockers block one attacker per K of them, and `joining block N` says that a block takes the attackers of block N of the same declaration.
 
@@ -182,6 +184,8 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then the stack is empty`
 - `then seat 1 can cast Test Growth`
 - `then seat 1 cannot cast Test Bolt`
+- `when seat 1 pays life for a symbol of green`
+- `then seat 1 cannot pay life for a symbol of green`
 - `then the most X seat 1 can pay is 2` (while seat 1 chooses X for a spell or an ability)
 - `then seat 1 cannot turn Test Morpher face up`
 - `then seat 1 cannot suspend Test Bolt`

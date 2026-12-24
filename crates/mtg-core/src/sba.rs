@@ -9,11 +9,8 @@ use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::turn::Step;
 use crate::zone::ZoneId;
-use mtg_ir::Ability;
-use mtg_ir::Trigger;
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::obj_ref::CounterKind;
-use mtg_ir::trigger::EventPattern;
 
 /// A permanent that a state-based action puts into its owner's graveyard.
 struct Doomed {
@@ -215,7 +212,7 @@ impl Game {
         for (gid, qty) in regenerated {
             changed |= self.regenerate_group(gid, &qty);
         }
-        changed |= self.remove_non_creatures_from_combat();
+        changed |= self.remove_changed_permanents_from_combat();
         dying.extend(self.planeswalkers_without_loyalty());
         changed |= self.remove_finished_dungeons();
         if self.settle_unattached_aura() {
@@ -799,31 +796,13 @@ impl Game {
             if !self.with_characteristics(group, |c| has_subtype(c, "Saga")) {
                 continue;
             }
-            let Some(def) = self.get_card_def(&group.state.kind) else {
-                continue;
-            };
             let lore = group
                 .state
                 .counters
                 .get(&CounterKind::Lore)
                 .cloned()
                 .unwrap_or(Qty::ZERO);
-            let max_chapter = def
-                .active_face(&group.state)
-                .abilities
-                .iter()
-                .filter_map(|ab| match ab {
-                    Ability::Triggered(t) => match &t.trigger {
-                        Trigger::Event {
-                            event: EventPattern::SagaChapter { chapter, .. },
-                            ..
-                        } => *chapter,
-                        _ => None,
-                    },
-                    _ => None,
-                })
-                .max()
-                .unwrap_or(0);
+            let max_chapter = self.final_chapter(group.id);
             if max_chapter == 0 || lore < Qty::Small(max_chapter as i64) {
                 continue;
             }
@@ -971,17 +950,35 @@ impl Game {
         true
     }
 
-    fn remove_non_creatures_from_combat(&mut self) -> bool {
+    fn is_on_another_side_than_in_combat(&self, combatant: GroupId, controller: usize) -> bool {
+        let attacks_for_another = controller != self.active_player
+            && self
+                .attacks
+                .iter()
+                .any(|attack| attack.attacker_group == combatant);
+        attacks_for_another
+            || self
+                .blocks
+                .iter()
+                .filter(|block| block.blocker_group == combatant)
+                .filter_map(|block| {
+                    self.attacks
+                        .iter()
+                        .find(|attack| attack.attacker_group == block.attacker_group)
+                })
+                .any(|attack| attack.defender_seat != controller)
+    }
+
+    fn remove_changed_permanents_from_combat(&mut self) -> bool {
         let leaving: Vec<crate::object::GroupId> = self
             .battlefield
             .groups
             .iter()
             .filter(|g| g.state.attacking.is_some() || g.state.blocking.is_some())
             .filter(|g| {
-                !self
-                    .compute_characteristics(g)
-                    .card_types
-                    .contains(&CardType::Creature)
+                let chars = self.compute_characteristics(g);
+                !chars.card_types.contains(&CardType::Creature)
+                    || self.is_on_another_side_than_in_combat(g.id, chars.controller)
             })
             .map(|g| g.id)
             .collect();

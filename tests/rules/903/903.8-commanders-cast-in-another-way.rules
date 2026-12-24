@@ -1,0 +1,71 @@
+rule 903.8
+rule 118.9
+title A commander is cast from the command zone face down, for mutate, as its other half or for an alternative cost, with the tax on top
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Fall" {0} Instant: Destroy target creature.
+card "Test Break" {0} Instant: Destroy target artifact.
+card "Test Hidden Chief" {5} Legendary Creature - Human 4/4: Morph {1}
+card "Test Growing Chief" {5} Legendary Creature - Beast 4/4: Mutate {2}
+card "Test Wise Chief" {5} Legendary Creature - Human 4/4
+card "Test Errand" {2} Sorcery - Adventure: You gain 3 life.
+card "Test Day Chief" {5} Legendary Creature - Human 4/4
+card "Test Night Horn" {2} Legendary Artifact: {T}: You gain 1 life.
+multiface adventure "Test Wise Chief // Test Errand" = "Test Wise Chief" + "Test Errand"
+multiface modal_dfc "Test Day Chief // Test Night Horn" = "Test Day Chief" + "Test Night Horn"
+
+test "a commander with morph is cast face down, and the tax grows with it"
+    given seat 1 commander: Test Hidden Chief
+    and seat 1 battlefield: Test Wastes x3
+    and seat 2 hand: Test Fall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hidden Chief (Face down)
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x3
+    when seat 1 passes priority
+    and seat 2 casts Test Fall targeting seat 1 "Test Hidden Chief"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Hidden Chief
+
+test "a commander mutates onto a creature from the command zone"
+    given seat 1 commander: Test Growing Chief
+    and seat 1 battlefield: Test Wastes x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growing Chief (Mutate) targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Over
+    then seat 1 battlefield has Test Wastes tapped x2
+
+test "the adventure of a commander is cast from the command zone"
+    given seat 1 commander: Test Wise Chief // Test Errand
+    and seat 1 battlefield: Test Wastes x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Errand
+    and all pass
+    then seat 1 life is 23
+    and seat 1 exile has Test Wise Chief // Test Errand x1
+
+test "the back face of a commander is cast from the command zone"
+    given seat 1 commander: Test Day Chief // Test Night Horn
+    and seat 1 battlefield: Test Wastes x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Night Horn
+    and all pass
+    then seat 1 battlefield has Test Night Horn x1
+
+test "the back face of a commander costs the tax too"
+    given seat 1 commander: Test Day Chief // Test Night Horn
+    and seat 1 battlefield: Test Wastes x5
+    and seat 2 hand: Test Break x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Night Horn
+    and all pass
+    when seat 1 passes priority
+    and seat 2 casts Test Break targeting seat 1 "Test Night Horn"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Day Chief // Test Night Horn

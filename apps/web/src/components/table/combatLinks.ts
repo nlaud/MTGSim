@@ -19,6 +19,7 @@ export function combatLinks(
   pendingAttacks: ReadonlyMap<GroupId, { defender: AttackTarget }>,
   pendingBlocks: readonly PendingBlock[],
   attackParts: ReadonlyMap<GroupId, readonly PendingPart[]> = new Map(),
+  blockedAttackers: readonly GroupId[] = [],
 ): CombatLink[] {
   const links: CombatLink[] = [];
   const present = new Set<GroupId>(battlefield.map((g) => g.id));
@@ -30,11 +31,17 @@ export function combatLinks(
   for (const g of battlefield) {
     if (g.state.blocking !== null) addBlock(g.state.blocking, g.qty);
   }
+  const stayBlocked = new Set(blockedAttackers);
   const blockedBands = new Set(
-    battlefield.filter((g) => g.state.band !== null && blocked.has(g.id)).map((g) => g.state.band),
+    battlefield
+      .filter((g) => g.state.band !== null && (blocked.has(g.id) || stayBlocked.has(g.id)))
+      .map((g) => g.state.band),
   );
   for (const g of battlefield) {
-    const isBlocked = blockedBands.has(g.state.band) || (blocked.get(g.id) ?? 0n) >= BigInt(g.qty);
+    const isBlocked =
+      stayBlocked.has(g.id) ||
+      blockedBands.has(g.state.band) ||
+      (blocked.get(g.id) ?? 0n) >= BigInt(g.qty);
     if (g.state.attacking !== null && !isBlocked) {
       const target = g.state.attacking;
       links.push({

@@ -101,6 +101,10 @@ describe('keywordMarks', () => {
     expect(mark && markTitle(mark)).toBe('First strike (2 first strike counters)');
   });
 
+  it('leaves out keywords that only matter while a card is cast', () => {
+    expect(marksOf({ effectiveKeywords: ['stickerKicker', 'kicker', 'cycling'] })).toEqual([]);
+  });
+
   it('shows the ward of a cloaked permanent to everybody', () => {
     const [mark] = marksOf({ kind: null, faceDown: true, faceDownWard: true });
     expect(mark && markTitle(mark)).toBe('Ward {2}');

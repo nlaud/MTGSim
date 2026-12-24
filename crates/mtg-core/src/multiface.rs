@@ -140,12 +140,13 @@ pub(crate) fn turn_over(game: &mut Game, group_id: GroupId) -> Result<(), Decisi
     group.state.current_face = if group.state.current_face == 0 { 1 } else { 0 };
     group.state.transform_count = group.state.transform_count.saturating_add(1);
     group.timestamps.await_new();
+    let qty = group.qty.clone();
     game.bump_characteristics_generation();
 
     game.apply_as_transforms(group_id);
     game.game_events.push(GameEvent {
         kind: GameEventKind::Transforms { object: group_id },
-        qty: Qty::ONE,
+        qty,
     });
 
     Ok(())

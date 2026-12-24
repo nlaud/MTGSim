@@ -30,7 +30,6 @@ pub(super) fn trigger(count: Value) -> TriggeredAbility {
             plus_counters: 0,
             hexproof_until_next_turn: false,
             shuffle: false,
-            may_shuffle: false,
         }],
     )
 }

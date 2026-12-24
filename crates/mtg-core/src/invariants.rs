@@ -1549,9 +1549,7 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             let mut top = Vec::new();
             let mut other = Vec::new();
             for c in cards {
-                if *arrange_kind != crate::decision::LibraryArrangeKind::Reorder
-                    && rng.next_bounded(2) == 0
-                {
+                if !arrange_kind.keeps_cards_together() && rng.next_bounded(2) == 0 {
                     other.push(c.group_id);
                 } else {
                     top.push(c.group_id);
@@ -1643,7 +1641,7 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             .iter()
             .find(|o| o.affordable)
             .map(|o| Decision::ChooseSticker {
-                sticker: o.sticker.id,
+                sticker: Some(o.sticker.id),
             }),
         DecisionRequest::ChooseStickerTarget { candidates, .. } => candidates
             .first()
@@ -5613,6 +5611,8 @@ mod tests {
             subtypes: vec!["Treasure".to_string()],
             power: Some(0),
             toughness: Some(1),
+            loyalty: None,
+            defense: None,
             supertypes: vec![],
             colors: vec![],
             keywords: vec![],
@@ -5722,6 +5722,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
             amount: Value::Fixed(Qty::from(3)),
         };
@@ -5814,6 +5815,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
             cant_be_regenerated: false,
         };
@@ -5851,6 +5853,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
             until: Some(ExileUntil::SourceLeaves),
         };
@@ -5893,6 +5896,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
             counter: CounterKind::P1P1,
             count: Value::Fixed(Qty::from(2)),
@@ -5965,6 +5969,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
         };
         let ctx = ResolutionContext::new(spell, vec![TargetChoice::Player(PlayerId(1))]);
@@ -6047,6 +6052,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             },
         };
         let snap_c = EffectSnapshot::take(&game, &counter, 0, &ctx);
@@ -6081,6 +6087,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
         };
         let snap_dh = EffectSnapshot::take(&game, &dh, 0, &ctx);
@@ -6162,6 +6169,7 @@ mod tests {
             count: 1,
             chooser: Default::default(),
             up_to: false,
+            differs_from: 0,
         };
         let rem = Effect::RemoveCounters {
             target: Affected::Target(spec1),
@@ -6238,6 +6246,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             }),
             choose_new_targets: false,
         };
@@ -6258,6 +6267,7 @@ mod tests {
                 count: 1,
                 chooser: Default::default(),
                 up_to: false,
+                differs_from: 0,
             },
             count: Value::Fixed(Qty::from(2)),
             exceptions: Vec::new(),
@@ -6284,6 +6294,7 @@ mod tests {
             count: 1,
             chooser: Default::default(),
             up_to: false,
+            differs_from: 0,
         })
     }
 

@@ -140,13 +140,16 @@ export function suspendAction(
 
 export function plotAction(
   groupId: GroupId,
-  action: SpecialActionKind,
+  action: Extract<SpecialActionKind, { kind: 'plot' }>,
   cardName: string,
   texts: readonly AbilityText[] = [],
+  grantedCost?: string,
 ): CardAction {
-  const text = texts.find((t) => t.groupId === groupId && t.text.startsWith('Plot '))?.text;
+  const text =
+    texts.filter((t) => t.groupId === groupId && t.text.startsWith('Plot ')).at(action.option)
+      ?.text ?? (grantedCost ? `Plot ${grantedCost}` : null);
   return {
-    key: 'plot',
+    key: `plot-${action.option.toString()}`,
     run: { kind: 'special', action },
     kindLabel: 'Special',
     costText: text ? formatCardText(text, cardName).replace(/\s*\([^()]*\)/g, '') : 'Plot',

@@ -20,6 +20,7 @@ test "a countered spell does not refund mana spent to cast it"
     and seat 2 pays automatically
     and all pass
     then seat 1 has 0 red mana
+    and seat 1 log says: Test Spark is countered
     and Test Mountain is tapped
     and seat 2 life is 20
     and seat 1 graveyard has Test Spark x1

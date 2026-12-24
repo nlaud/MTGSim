@@ -42,6 +42,13 @@ impl Game {
             })
     }
 
+    pub(crate) fn ability_works_only_off_battlefield(ability: &Ability) -> bool {
+        [ZoneKind::Graveyard, ZoneKind::Hand]
+            .into_iter()
+            .any(|zone| Self::ability_functions_in_zone(ability, zone))
+            && !Self::ability_functions_in_zone(ability, ZoneKind::Battlefield)
+    }
+
     pub(crate) fn card_to_return(
         &self,
         card: GroupId,

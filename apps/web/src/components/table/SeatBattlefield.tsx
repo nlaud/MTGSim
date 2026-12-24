@@ -60,6 +60,7 @@ interface SeatBattlefieldProps {
   battlefield: (GroupView | Group)[];
   phasedOut?: GroupView[] | undefined;
   libraryCount: Qty;
+  libraryShuffles?: number | undefined;
   libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   exile?: (GroupView | Group)[] | undefined;
@@ -125,6 +126,7 @@ export function SeatBattlefield({
   battlefield,
   phasedOut = [],
   libraryCount,
+  libraryShuffles,
   libraryTop,
   graveyard,
   exile = [],
@@ -433,6 +435,7 @@ export function SeatBattlefield({
           <LibraryGraveyardPiles
             seatName={seatName}
             libraryCount={libraryCount}
+            libraryShuffles={libraryShuffles}
             libraryTop={libraryTop}
             graveyard={graveyard}
             exile={exile}
@@ -620,6 +623,7 @@ export function SeatBattlefield({
       <LibraryGraveyardPiles
         seatName={seatName}
         libraryCount={libraryCount}
+        libraryShuffles={libraryShuffles}
         libraryTop={libraryTop}
         graveyard={graveyard}
         exile={exile}

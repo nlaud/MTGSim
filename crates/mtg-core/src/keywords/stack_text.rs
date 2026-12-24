@@ -1,23 +1,256 @@
+use mtg_ir::Ability;
+use mtg_ir::effect::Effect;
+use mtg_ir::keyword::{KeywordAbility, KeywordId};
+use mtg_ir::obj_ref::Value;
+use mtg_ir::trigger::TriggeredAbility;
+use std::sync::LazyLock;
+
+const COUNTED_UP_TO: u64 = 20;
+
+pub(crate) fn of_printed(printed: &Ability, line: &str, wanted: &Ability) -> Option<String> {
+    let (Ability::KeywordWith(keyword), Ability::Triggered(trigger)) = (printed, wanted) else {
+        return None;
+    };
+    let nth = super::triggered_abilities(printed).position(|own| *own == *trigger)?;
+    let label = if line.is_empty() || line.contains([':', '.', ',']) {
+        label_of(keyword)
+    } else {
+        line.to_string()
+    };
+    Some(format!("{label}: {}", meaning(keyword, nth)?))
+}
+
+pub(crate) fn of_unprinted(trigger: &TriggeredAbility) -> Option<String> {
+    static KNOWN: LazyLock<Vec<(TriggeredAbility, String)>> = LazyLock::new(known_triggers);
+    let mut same = KNOWN.iter().filter(|(known, _)| known == trigger);
+    let (_, text) = same.next()?;
+    same.next().is_none().then(|| text.clone())
+}
+
+pub(crate) fn of_a_cast(trigger: &TriggeredAbility) -> Option<String> {
+    let [effect] = trigger.effects.as_slice() else {
+        return None;
+    };
+    let cast = mtg_text::audit::render_effect(effect);
+    match effect {
+        Effect::CastForMadness { .. } => Some(format!(
+            "Madness: you may {cast}. If you don't, it goes to your graveyard."
+        )),
+        Effect::CastForMiracle { .. } => Some(format!("Miracle: you may {cast}.")),
+        _ => None,
+    }
+}
+
+fn known_triggers() -> Vec<(TriggeredAbility, String)> {
+    let counted = (1..=COUNTED_UP_TO).map(|n| Some(Value::Fixed(crate::qty::Qty::from(n))));
+    let values: Vec<Option<Value>> = std::iter::once(None).chain(counted).collect();
+    let mut known: Vec<(TriggeredAbility, String)> = Vec::new();
+    for &kind in KeywordId::ALL {
+        for value in &values {
+            let keyword = Ability::KeywordWith(KeywordAbility {
+                kind,
+                quality: None,
+                value: value.clone(),
+                cost: Vec::new(),
+            });
+            let triggers: Vec<_> = super::triggered_abilities(&keyword)
+                .map(std::borrow::Cow::into_owned)
+                .collect();
+            let of_kind = known.iter().any(|(trigger, _)| triggers.contains(trigger));
+            if of_kind && value.is_some() {
+                continue;
+            }
+            for trigger in triggers {
+                let wanted = Ability::Triggered(trigger.clone());
+                if let Some(text) = of_printed(&keyword, "", &wanted) {
+                    known.push((trigger, text));
+                }
+            }
+        }
+    }
+    known
+}
+
+fn label_of(keyword: &KeywordAbility) -> String {
+    let words = mtg_text::audit::render_keyword_ability(keyword);
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+fn some(count: &str, thing: &str) -> String {
+    match count {
+        "1" => format!("a {thing}"),
+        _ => format!("{count} {thing}s"),
+    }
+}
+
+fn meaning(keyword: &KeywordAbility, nth: usize) -> Option<String> {
+    let n = match &keyword.value {
+        None => "1".to_string(),
+        Some(Value::Fixed(count)) => count.to_string(),
+        Some(_) => "X".to_string(),
+    };
+    let own_counter = || "put a +1/+1 counter on this creature.".to_string();
+    let text = match keyword.kind {
+        KeywordId::Flanking => "the blocking creature gets -1/-1 until end of turn.",
+        KeywordId::Provoke => {
+            "you may untap the target creature. It must block this creature if able."
+        }
+        KeywordId::Haunt => "exile this card. It haunts the target creature.",
+        KeywordId::Storm => "copy the spell for each other spell cast before it this turn.",
+        KeywordId::Replicate => "copy the spell for each time its replicate cost was paid.",
+        KeywordId::Conspire => "copy the spell. You may choose new targets for the copy.",
+        KeywordId::Casualty => "make a copy of the spell.",
+        KeywordId::Cascade => {
+            "exile cards from your library until you find a cheaper nonland card. You may cast it for free."
+        }
+        KeywordId::Evoke => "sacrifice this creature.",
+        KeywordId::Gravestorm => {
+            "copy the spell for each permanent that went to a graveyard this turn."
+        }
+        KeywordId::Modular => "you may move its +1/+1 counters to the target artifact creature.",
+        KeywordId::Graft => {
+            "you may move a +1/+1 counter from this creature to the one that entered."
+        }
+        KeywordId::Rampage => {
+            return Some(format!(
+                "this creature gets +{n}/+{n} until end of turn for each blocker beyond the first."
+            ));
+        }
+        KeywordId::Bushido => {
+            return Some(format!("this creature gets +{n}/+{n} until end of turn."));
+        }
+        KeywordId::Frenzy => {
+            return Some(format!("this creature gets +{n}/+0 until end of turn."));
+        }
+        KeywordId::Soulshift => "you may return the target Spirit card to your hand.",
+        KeywordId::Poisonous => {
+            return Some(format!(
+                "the damaged player gets {}.",
+                some(&n, "poison counter")
+            ));
+        }
+        KeywordId::CumulativeUpkeep => {
+            "put an age counter on this permanent. Pay the upkeep for each age counter or sacrifice it."
+        }
+        KeywordId::Echo => "pay the echo cost or sacrifice this permanent.",
+        KeywordId::Recover => "pay the recover cost to return this card to your hand, or exile it.",
+        KeywordId::Fading => {
+            "remove a fade counter from this permanent. If you can't, sacrifice it."
+        }
+        KeywordId::Impending => "remove a time counter from this permanent.",
+        KeywordId::Evolve | KeywordId::Dethrone | KeywordId::Training | KeywordId::Increment => {
+            return Some(own_counter());
+        }
+        KeywordId::Extort => {
+            "you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much."
+        }
+        KeywordId::Prowess => "this creature gets +1/+1 until end of turn.",
+        KeywordId::Exploit => "you may sacrifice a creature.",
+        KeywordId::Renown => {
+            return Some(format!(
+                "put {} on this creature. It becomes renowned.",
+                some(&n, "+1/+1 counter")
+            ));
+        }
+        KeywordId::Ingest => "the damaged player exiles the top card of their library.",
+        KeywordId::Myriad => {
+            "for each other opponent, you may create a copy of this creature that attacks them."
+        }
+        KeywordId::Melee => {
+            "this creature gets +1/+1 until end of turn for each opponent you attacked this combat."
+        }
+        KeywordId::Ripple => {
+            return Some(format!(
+                "you may reveal {} of your library and cast those with the same name for free.",
+                match n.as_str() {
+                    "1" => "the top card".to_string(),
+                    _ => format!("the top {n} cards"),
+                }
+            ));
+        }
+        KeywordId::Hideaway => {
+            return Some(format!(
+                "look at the top {n} cards of your library and exile one of them face down."
+            ));
+        }
+        KeywordId::Persist => "return this card to the battlefield with a -1/-1 counter on it.",
+        KeywordId::Undying => "return this card to the battlefield with a +1/+1 counter on it.",
+        KeywordId::Exalted => "the attacking creature gets +1/+1 until end of turn.",
+        KeywordId::Annihilator => {
+            return Some(format!(
+                "the defending player sacrifices {}.",
+                some(&n, "permanent")
+            ));
+        }
+        KeywordId::BattleCry => "each other attacking creature gets +1/+0 until end of turn.",
+        KeywordId::Fabricate => {
+            return Some(format!(
+                "put {} on this creature or create {}.",
+                some(&n, "+1/+1 counter"),
+                some(&n, "1/1 Servo token")
+            ));
+        }
+        KeywordId::Afflict => return Some(format!("the defending player loses {n} life.")),
+        KeywordId::Afterlife => {
+            return Some(format!(
+                "create {} with flying.",
+                some(&n, "1/1 white and black Spirit token")
+            ));
+        }
+        KeywordId::Mentor => {
+            "put a +1/+1 counter on the target attacking creature with less power."
+        }
+        KeywordId::Demonstrate => {
+            "you may copy the spell. If you do, choose an opponent to copy it too."
+        }
+        KeywordId::LivingWeapon => {
+            "create a 0/0 black Phyrexian Germ token and attach this Equipment to it."
+        }
+        KeywordId::ForMirrodin => "create a 2/2 red Rebel token and attach this Equipment to it.",
+        KeywordId::JobSelect => "create a 1/1 Hero token and attach this Equipment to it.",
+        KeywordId::Decayed => "sacrifice this creature at end of combat.",
+        KeywordId::Ravenous => "draw a card.",
+        KeywordId::Squad => "create a copy of this creature for each time the cost was paid.",
+        KeywordId::Offspring => "create a 1/1 copy of this creature.",
+        KeywordId::Mobilize => {
+            return Some(format!(
+                "create {}, tapped and attacking. Sacrifice at the next end step.",
+                some(&n, "1/1 red Warrior token")
+            ));
+        }
+        KeywordId::Firebending => {
+            return Some(format!(
+                "add {n} {{R}}. The mana lasts until end of combat."
+            ));
+        }
+        KeywordId::Champion if nth == 0 => {
+            "exile another permanent of that kind you control or sacrifice this one."
+        }
+        KeywordId::Champion => "return the exiled card to the battlefield.",
+        KeywordId::Partner => "the target player may search their library for the partner.",
+        KeywordId::Suspend if nth == 0 => "remove a time counter from this card.",
+        KeywordId::Suspend => "cast this card for free.",
+        KeywordId::Vanishing if nth == 0 => "remove a time counter from this permanent.",
+        KeywordId::Vanishing => "sacrifice this permanent.",
+        KeywordId::Soulbond if nth == 0 => "you may pair this creature with another creature.",
+        KeywordId::Soulbond => "you may pair this creature with the one that entered.",
+        _ => return None,
+    };
+    Some(text.to_string())
+}
+
 pub(crate) fn explained(line: String) -> String {
-    if line.contains([':', '.']) {
+    if line.contains([':', '.', ',']) {
         return line;
     }
     let words = line.to_lowercase();
-    let first = words.split_whitespace().next().unwrap_or_default();
-    let meaning = match first {
-        "casualty" => "make a copy of the spell.",
+    let meaning = match words.split_whitespace().next().unwrap_or_default() {
         "backup" => {
             "put the +1/+1 counters on the target. Another creature also gains the abilities listed below."
-        }
-        "training" => "put a +1/+1 counter on this creature.",
-        "squad" => "create a copy of this creature for each time the cost was paid.",
-        "ravenous" => "draw a card.",
-        "increment" => "put a +1/+1 counter on this creature.",
-        "offspring" => "create a copy of this creature that is 1/1.",
-        "impending" => "remove a time counter from this permanent.",
-        "firebending" => "add red mana that lasts until the end of combat.",
-        "mobilize" => {
-            "create Warriors that are tapped and attacking. They are sacrificed at the end step."
         }
         "station" => {
             "put charge counters on this permanent, as many as the power of the creature that was tapped."
@@ -25,8 +258,6 @@ pub(crate) fn explained(line: String) -> String {
         "saddle" => "this Mount is saddled until the end of the turn.",
         "crew" => "this Vehicle becomes a creature until the end of the turn.",
         "gift" => "the opponent you chose gets it.",
-        _ if words.starts_with("job select") => "create a Hero and attach this Equipment to it.",
-        _ if words.starts_with("for mirrodin") => "create a Rebel and attach this Equipment to it.",
         _ => return line,
     };
     format!("{line}: {meaning}")
@@ -34,18 +265,78 @@ pub(crate) fn explained(line: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::explained;
+    use super::*;
+    use crate::keywords::triggered_abilities;
+
+    fn keyword(kind: KeywordId, value: Option<u64>) -> Ability {
+        Ability::KeywordWith(KeywordAbility {
+            kind,
+            quality: None,
+            value: value.map(|n| Value::Fixed(crate::qty::Qty::from(n))),
+            cost: Vec::new(),
+        })
+    }
+
+    fn trigger_of(printed: &Ability) -> TriggeredAbility {
+        triggered_abilities(printed)
+            .next()
+            .expect("a trigger")
+            .into_owned()
+    }
 
     #[test]
-    fn a_keyword_alone_says_what_its_trigger_does() {
+    fn every_trigger_of_a_keyword_says_what_it_does() {
+        for &kind in KeywordId::ALL {
+            let printed = keyword(kind, Some(2));
+            for trigger in triggered_abilities(&printed) {
+                let wanted = Ability::Triggered(trigger.into_owned());
+                let text = of_printed(&printed, "", &wanted);
+                assert!(
+                    text.is_some(),
+                    "{} has no text for its trigger",
+                    kind.name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_trigger_that_the_game_makes_says_what_it_does() {
+        use crate::keywords::{madness, miracle, myriad, rebound, unearth};
+        for (trigger, label) in [
+            (madness::trigger(Vec::new()), "Madness: "),
+            (miracle::trigger(Vec::new()), "Miracle: "),
+            (rebound::cast_it_next_upkeep(), "Rebound: "),
+            (myriad::exile_at_end_of_combat(), "Myriad: "),
+            (unearth::exile_at_the_end_step(), "Unearth: "),
+        ] {
+            let text = crate::keywords::unprinted_trigger_text(&Ability::Triggered(trigger));
+            assert!(text.is_some_and(|text| text.starts_with(label)), "{label}");
+        }
+    }
+
+    #[test]
+    fn the_printed_line_is_the_label() {
+        let printed = keyword(KeywordId::Casualty, Some(2));
+        let wanted = Ability::Triggered(trigger_of(&printed));
         assert_eq!(
-            explained("Training".to_string()),
-            "Training: put a +1/+1 counter on this creature."
+            of_printed(&printed, "Casualty 2", &wanted).as_deref(),
+            Some("Casualty 2: make a copy of the spell.")
+        );
+    }
+
+    #[test]
+    fn a_trigger_nobody_prints_is_known_by_its_shape() {
+        let text = |kind, value| of_unprinted(&trigger_of(&keyword(kind, value)));
+        assert_eq!(
+            text(KeywordId::Prowess, None).as_deref(),
+            Some("Prowess: this creature gets +1/+1 until end of turn.")
         );
         assert_eq!(
-            explained("Casualty 2".to_string()),
-            "Casualty 2: make a copy of the spell."
+            text(KeywordId::Afflict, Some(3)).as_deref(),
+            Some("Afflict 3: the defending player loses 3 life.")
         );
+        assert_eq!(text(KeywordId::Conspire, None), None);
     }
 
     #[test]

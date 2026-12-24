@@ -1,0 +1,41 @@
+rule 608.3g
+title The delayed trigger of dash, blitz and warp is made as the permanent enters, also when it loses its abilities at once
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Silence" {0} Enchantment: All creatures lose all abilities.
+card "Test Runner" {4} Creature - Goblin 3/2: Dash {2}
+card "Test Raider" {4} Creature - Goblin 3/2: Blitz {2}
+card "Test Drifter" {4} Creature - Drone 3/2: Warp {2}
+
+test "a dashed creature with no abilities still goes back to the hand"
+    given seat 1 battlefield: Test Silence x1, Test Wastes x2
+    and seat 1 hand: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Runner x1
+    when the game reaches turn 1 endstep
+    and all pass
+    then seat 1 hand has Test Runner x1
+
+test "a blitzed creature with no abilities is still sacrificed"
+    given seat 1 battlefield: Test Silence x1, Test Wastes x2
+    and seat 1 hand: Test Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Raider (Blitz)"
+    and all pass
+    then seat 1 battlefield has Test Raider x1
+    when the game reaches turn 1 endstep
+    and all pass
+    then seat 1 graveyard has Test Raider x1
+
+test "a warped creature with no abilities is still exiled"
+    given seat 1 battlefield: Test Silence x1, Test Wastes x2
+    and seat 1 hand: Test Drifter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    then seat 1 battlefield has Test Drifter x1
+    when the game reaches turn 1 endstep
+    and all pass
+    then seat 1 exile has Test Drifter x1

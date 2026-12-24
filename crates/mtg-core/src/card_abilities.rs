@@ -2,6 +2,7 @@ use crate::continuous::{ContinuousEffectRecord, EffectFilter, EffectId};
 use crate::game::Game;
 use crate::keyword_costs::mana_part;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
+use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
@@ -170,6 +171,21 @@ impl Game {
         zone: ZoneId,
         keyword: KeywordId,
     ) -> Vec<KeywordCast> {
+        let Some(def) = self.get_card_def(&group.state.kind) else {
+            return Vec::new();
+        };
+        self.keyword_casts_of_face(group, &def.face, zone, keyword)
+    }
+
+    /// The ways to cast a card with a keyword as the face `face`, whose mana cost is "its mana
+    /// cost" (rule 709.4).
+    pub(crate) fn keyword_casts_of_face(
+        &self,
+        group: &Group,
+        face: &CardFace,
+        zone: ZoneId,
+        keyword: KeywordId,
+    ) -> Vec<KeywordCast> {
         if !self.may_have_keyword(keyword) {
             return Vec::new();
         }
@@ -185,10 +201,7 @@ impl Game {
                 .cost
                 .iter()
                 .map(|cost| match cost {
-                    Cost::ManaCostOf(ObjRef::Source) => self
-                        .get_card_def(&group.state.kind)
-                        .and_then(|def| def.face.mana_cost)
-                        .map(Cost::Mana),
+                    Cost::ManaCostOf(ObjRef::Source) => face.mana_cost.clone().map(Cost::Mana),
                     cost => Some(cost.clone()),
                 })
                 .collect();
@@ -213,7 +226,7 @@ impl Game {
         face: &CardFace,
     ) -> Vec<KeywordCast> {
         let flashback = if face.is_instant() || face.is_sorcery() {
-            self.keyword_casts(card, ZoneId::Graveyard(seat), KeywordId::Flashback)
+            self.keyword_casts_of_face(card, face, ZoneId::Graveyard(seat), KeywordId::Flashback)
         } else {
             Vec::new()
         };
@@ -275,6 +288,46 @@ impl Game {
                 }))
             })
         })
+    }
+
+    /// Puts a card that has left `from` into its owner's graveyard, or into exile when an effect
+    /// says that cards go there instead (rules 614.1a, 614.6). Gives the zone and the object.
+    pub(crate) fn bury_card(
+        &mut self,
+        state: ObjectState,
+        qty: Qty,
+        from: ZoneId,
+    ) -> (ZoneId, GroupId) {
+        let owner = state.owner.0;
+        let gid = self.gen_group_id();
+        let exiled = self.is_exiled_instead_of_buried(&state)
+            || crate::replacement::cards_are_exiled_instead_of_buried(self)
+                && matches!(state.kind, ObjectKind::Card(_))
+                && !state.is_copy;
+        let (to, landed) = if exiled {
+            let landed = self
+                .exile
+                .insert(state, qty.clone(), crate::PilePin::Unpinned, gid);
+            (ZoneId::Exile, landed)
+        } else {
+            self.note_graveyard_entry(owner, &state, &qty);
+            let landed =
+                self.players[owner]
+                    .graveyard
+                    .push_top(Group::new(gid, qty.clone(), state));
+            (ZoneId::Graveyard(owner), landed)
+        };
+        if from != ZoneId::Stack {
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::ZoneChange {
+                    object: landed,
+                    from,
+                    to,
+                },
+                qty,
+            });
+        }
+        (to, landed)
     }
 
     pub(crate) fn grant_to_cards(

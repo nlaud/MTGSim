@@ -1,0 +1,152 @@
+rule 702.85a
+rule 702.61b
+rule 702.62a
+rule 716.3a
+rule 702.88a
+title Cascade, suspend, warp and rebound meet split second, Adventures, taxes and copies
+
+card "Test Hill" Land - Mountain
+card "Test Rapids" {4} Sorcery: Cascade
+card "Test Rapid Snap" {4} Instant: Cascade\nSplit second
+card "Test Snap" {1} Instant: You gain 100 life.\nSplit second
+card "Test Pebble" {1} Instant: You gain 1 life.
+card "Test Tax" {0} Enchantment: Noncreature spells cost {1} more to cast.
+card "Test Knight" {1} Creature - Human Knight 2/2
+card "Test Charge" {5} Sorcery - Adventure: You gain 10 life.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+card "Test Squire" {1} Creature - Human Knight 2/2
+card "Test Song" {2} Sorcery - Adventure: You gain 20 life.
+multiface adventure "Test Squire // Test Song" = "Test Squire" + "Test Song"
+card "Test Mote" {0} Artifact Creature - Construct 0/1
+card "Test Echo" {1} Sorcery: You gain 3 life.\nRebound
+card "Test Flash Echo" {1} Sorcery: You gain 3 life.\nRebound\nFlashback {1}
+card "Test Twin" {0} Instant: Copy target instant or sorcery spell.
+card "Test Drifter" {5} Creature - Alien 4/4: Warp {1}
+card "Test Persister" {5} Creature - Alien 4/4: Warp {1}\nPersist
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Loan" {0} Sorcery: Gain control of target nonland permanent.
+card "Test Tick" {5}{R} Sorcery: You gain 5 life.\nSuspend 1-{R}
+
+test "a card revealed by cascade with split second is cast, and the rest of the stack stays"
+    given seat 1 battlefield: Test Hill x4, Test Mote x1
+    and seat 1 hand: Test Rapids x1, Test Doom x1
+    and seat 1 library: Test Mote x1, Test Snap x1, Test Hill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    then seat 1 cannot cast Test Doom
+    when all pass
+    then seat 1 life is 120
+
+test "a cascade spell with split second keeps its player from casting the revealed card"
+    given seat 1 battlefield: Test Hill x4
+    and seat 1 hand: Test Rapid Snap x1
+    and seat 1 library: Test Pebble x1, Test Hill x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapid Snap
+    and all pass
+    then seat 1 life is 20
+    and seat 1 library has Test Pebble x1
+    and seat 1 exile is empty
+
+test "cascade casts the creature and not an Adventure that costs too much"
+    given seat 1 battlefield: Test Hill x4
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Knight // Test Charge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Knight x1
+    and seat 1 life is 20
+
+test "a card found by cascade is taxed and stays in the library when the tax is not paid"
+    given seat 1 battlefield: Test Hill x5
+    and seat 2 battlefield: Test Tax x1
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and all pass
+    then seat 1 life is 20
+    and seat 1 library has Test Pebble x1
+
+test "a spell cast with flashback does not rebound"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 graveyard: Test Flash Echo x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flash Echo
+    and all pass
+    then seat 1 exile has Test Flash Echo x1
+    when the game reaches turn 3 main1
+    then seat 1 life is 23
+
+test "the copy of a rebound spell does not rebound and the card does"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 hand: Test Echo x1, Test Twin x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo
+    and seat 1 casts Test Twin targeting seat 1 "Test Echo"
+    and all pass
+    then seat 1 life is 26
+    and seat 1 exile has Test Echo x1
+    when the game reaches turn 3 upkeep
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 29
+    and seat 1 graveyard has Test Echo x1
+
+test "a warped creature that comes back with persist is not exiled at the end step"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 hand: Test Persister x1, Test Doom x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Persister (Warp)"
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Persister"
+    and all pass
+    then Test Persister is 3/3
+    when the game reaches turn 2 upkeep
+    then seat 1 battlefield has Test Persister x1
+
+test "a warped creature that another player took is exiled, and its owner may cast it"
+    given seat 1 battlefield: Test Hill x5
+    and seat 1 hand: Test Drifter x1
+    and seat 2 hand: Test Loan x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    then seat 1 battlefield has Test Drifter x1
+    when the game reaches turn 2 main1
+    then seat 1 exile has Test Drifter x1
+    when the game reaches turn 3 main1
+    then seat 1 can cast Test Drifter
+    and seat 2 cannot cast Test Drifter
+
+test "a suspended card that cannot be cast under split second stays in exile"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 hand: Test Tick x1
+    and seat 2 hand: Test Snap x1
+    and seat 2 battlefield: Test Hill x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 suspends Test Tick
+    and the game reaches turn 3 upkeep
+    and all pass
+    then seat 1 is asked to choose optional
+    when seat 1 declines the optional effect
+    then seat 1 exile has Test Tick x1
+    and seat 1 life is 20

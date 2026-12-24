@@ -5,7 +5,7 @@ use crate::grammar::stream::TokenStream;
 use crate::registry::lookup_or_capitalized_subtype;
 use crate::tokenize::Token;
 use mtg_ir::card_type::{CardType, SuperType};
-use mtg_ir::effect::{LibraryCardDest, LibraryPosition, LibraryRestDest, RevealZone};
+use mtg_ir::effect::{CardToPlay, LibraryCardDest, LibraryPosition, LibraryRestDest, RevealZone};
 use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::Value;
 
@@ -15,6 +15,34 @@ pub(crate) fn parse_discard_hand(stream: &mut TokenStream, subject: SubjectAst) 
         return Some(VerbAst::DiscardHand { player: subject });
     }
     stream.restore(cp);
+    None
+}
+
+pub(crate) fn parse_play_card_if_able(stream: &mut TokenStream) -> Option<CardToPlay> {
+    let start = stream.checkpoint();
+    let mut says = |words: &str| {
+        let found = words.split(' ').all(|word| stream.match_word(word));
+        let _ = stream.match_exact_token(&Token::Comma) || stream.match_exact_token(&Token::Period);
+        found
+    };
+    let from = if says("reveals a card at random from their hand") {
+        CardToPlay::RandomInHand
+    } else if says("exiles the top card of their library") {
+        CardToPlay::TopOfLibrary
+    } else {
+        stream.restore(start);
+        return None;
+    };
+    if says("if it's a land card")
+        && (says("the player puts it onto the battlefield")
+            || says("that player puts it onto the battlefield"))
+        && says("otherwise")
+        && (says("the player casts it without paying its mana cost if able")
+            || says("they cast it without paying its mana cost if able"))
+    {
+        return Some(from);
+    }
+    stream.restore(start);
     None
 }
 
@@ -443,6 +471,7 @@ fn parse_shuffle(stream: &mut TokenStream, subject: &SubjectAst) -> Option<VerbA
     {
         return Some(VerbAst::Shuffle {
             player: subject.clone(),
+            optional: false,
         });
     }
     stream.restore(cp_lib);
@@ -483,6 +512,7 @@ fn parse_shuffle(stream: &mut TokenStream, subject: &SubjectAst) -> Option<VerbA
     ) {
         return Some(VerbAst::Shuffle {
             player: subject.clone(),
+            optional: false,
         });
     }
     stream.restore(cp);
@@ -660,20 +690,12 @@ fn parse_look_at_top(stream: &mut TokenStream, subject: &SubjectAst) -> Option<V
     let mut rest_to = LibraryRestDest::TopAnyOrder;
     let mut tapped = false;
     let mut shuffle = false;
-    let mut may_shuffle = false;
 
     let cp_cont = stream.checkpoint();
     let _ = stream.match_exact_token(&Token::Period) || stream.match_exact_token(&Token::Comma);
     let _ = stream.match_word("then");
     if stream.match_word("put") && stream.match_word("them") && stream.match_word("back") {
         let _ = stream.match_word("in") && stream.match_word("any") && stream.match_word("order");
-        let cp_ms = stream.checkpoint();
-        let _ = stream.match_exact_token(&Token::Period);
-        if stream.match_word("you") && stream.match_word("may") && stream.match_word("shuffle") {
-            may_shuffle = true;
-        } else {
-            stream.restore(cp_ms);
-        }
         return Some(VerbAst::LookAtTop {
             player: subject.clone(),
             count,
@@ -688,7 +710,6 @@ fn parse_look_at_top(stream: &mut TokenStream, subject: &SubjectAst) -> Option<V
             plus_counters: 0,
             hexproof_until_next_turn: false,
             shuffle: false,
-            may_shuffle,
         });
     }
     stream.restore(cp_cont);
@@ -767,7 +788,6 @@ fn parse_look_at_top(stream: &mut TokenStream, subject: &SubjectAst) -> Option<V
         plus_counters: 0,
         hexproof_until_next_turn: false,
         shuffle,
-        may_shuffle,
     })
 }
 
@@ -885,7 +905,6 @@ fn parse_reveal_library(stream: &mut TokenStream, subject: &SubjectAst) -> Optio
                 plus_counters: 0,
                 hexproof_until_next_turn: false,
                 shuffle: false,
-                may_shuffle: false,
             });
         }
         stream.restore(cp_all);
@@ -956,7 +975,6 @@ fn parse_reveal_library(stream: &mut TokenStream, subject: &SubjectAst) -> Optio
                 plus_counters,
                 hexproof_until_next_turn,
                 shuffle,
-                may_shuffle: false,
             });
         }
         stream.restore(cp_throne);

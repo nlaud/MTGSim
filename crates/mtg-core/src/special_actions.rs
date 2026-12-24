@@ -68,6 +68,9 @@ impl Game {
                 }
             }
         }
+        if let Some(top) = self.players[seat].library.top() {
+            actions.extend(self.plot_actions(seat, top));
+        }
         for group in &self.battlefield.groups {
             let controller = self.effective_controller(group);
             if controller == seat

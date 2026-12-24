@@ -44,4 +44,34 @@ describe('LibraryArrangeDialog', () => {
     render(<LibraryArrangeDialog kind="clash" cards={one} onAnswer={vi.fn()} />);
     expect(screen.getByRole('button', { name: /on bottom/ })).toBeInTheDocument();
   });
+
+  it('moves the selected card with the keyboard, also past the end of the top', () => {
+    const onAnswer = vi.fn();
+    render(<LibraryArrangeDialog kind="surveil" cards={cards} onAnswer={onAnswer} />);
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Test Beta, Top 2' }), {
+      key: 'ArrowLeft',
+      altKey: true,
+    });
+    const alpha = screen.getByRole('group', { name: 'Test Alpha, Top 2' });
+    fireEvent.keyDown(alpha, { key: 'ArrowRight', altKey: true });
+    expect(screen.getByRole('group', { name: 'Test Alpha, Graveyard' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onAnswer).toHaveBeenCalledWith([11], [10]);
+  });
+
+  it.each([
+    ['reorder', 'Top'],
+    ['reorderBottom', 'Bottom'],
+    ['place', 'Top'],
+  ] as const)('changes the order of the cards for %s', (kind, place) => {
+    const onAnswer = vi.fn();
+    render(<LibraryArrangeDialog kind={kind} cards={cards} onAnswer={onAnswer} />);
+    expect(screen.queryByRole('button', { name: /^Put / })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('group', { name: `Test Alpha, ${place} 1` }), {
+      key: 'ArrowRight',
+      altKey: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onAnswer).toHaveBeenCalledWith([11, 10], []);
+  });
 });

@@ -113,6 +113,12 @@ impl Game {
         if group.state.face_down {
             return None;
         }
+        self.latest_copy_effect(group)?
+    }
+
+    /// What the latest copy effect on the permanent copies, whether or not the permanent is face
+    /// down. The inner value is empty when the copied object has no art of its own.
+    pub(crate) fn latest_copy_effect(&self, group: &Group) -> Option<Option<ArtSource>> {
         let from_effect = self
             .continuous_effects
             .iter()
@@ -132,7 +138,7 @@ impl Game {
         from_static
             .chain(from_effect)
             .max_by_key(|(timestamp, _)| *timestamp)
-            .and_then(|(_, art)| art)
+            .map(|(_, art)| art)
     }
 
     pub(crate) fn token_from_spell_copy(
@@ -160,6 +166,8 @@ impl Game {
                 colors: chars.colors,
                 power: chars.power,
                 toughness: chars.toughness,
+                loyalty: chars.loyalty,
+                defense: chars.defense,
                 keywords: chars.keywords,
                 abilities,
                 mana_cost: def.active_face(face_state).mana_cost.clone(),
@@ -337,6 +345,8 @@ fn copiable_values(
         colors: chars.colors,
         power: chars.power,
         toughness: chars.toughness,
+        loyalty: chars.loyalty,
+        defense: chars.defense,
         keywords: chars.keywords,
         abilities,
         mana_cost,

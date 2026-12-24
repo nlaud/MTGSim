@@ -1,0 +1,37 @@
+rule 118.8
+title A spell with a discard as an additional cost
+
+card "Test Swamp" Land - Swamp
+card "Test Toll" {2}{B} Sorcery: As an additional cost to cast this spell, discard a card\nYou gain 6 life.
+card "Test Big Toll" {B} Sorcery: As an additional cost to cast this spell, discard two cards\nYou gain 6 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Gift" {4}{W} Sorcery: You gain 4 life.
+
+test "the player chooses the card that pays"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Toll x1, Test Bear x1, Test Gift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toll
+    and seat 1 discards Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1, Test Toll x1
+    and seat 1 hand has Test Gift x1
+    and seat 1 life is 26
+
+test "another copy of the spell may pay, but not the spell itself"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Big Toll x3, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Big Toll
+    and seat 1 discards Test Big Toll, Test Big Toll
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Big Toll x3
+    and seat 1 hand has Test Bear x1
+
+test "without a card to discard the spell cannot be cast"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Toll x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Toll

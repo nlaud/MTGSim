@@ -8,6 +8,7 @@ use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::filter::Filter;
 use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::qty::Qty;
+use mtg_ir::replacement::{CounterModification, ReplacementKind};
 
 impl Game {
     pub(crate) fn counters_blocked(&self, state: &ObjectState, counter: CounterKind) -> bool {
@@ -310,6 +311,33 @@ impl Game {
             count,
             qty: Qty::ONE,
         });
+    }
+
+    /// How many counters a player puts on a permanent they control to pay a cost of `count`
+    /// counters. That player orders the effects that change the number (rule 616.1), and more
+    /// counters come from the additions before the doublings.
+    pub(crate) fn counters_put_to_pay(&self, seat: usize, counter: CounterKind, count: i64) -> Qty {
+        let mut added = 0i64;
+        let mut factor = self.counters_put_factor(seat, counter);
+        for effect in crate::replacement::collect_active_replacement_effects(self, None) {
+            let ReplacementKind::Counters {
+                player,
+                modification,
+            } = &effect.effect.kind
+            else {
+                continue;
+            };
+            if !crate::replacement::player_matches_seat(effect.controller, player, seat) {
+                continue;
+            }
+            for _ in 0..crate::replacement::replacement_copies(self, &effect) {
+                match modification {
+                    CounterModification::Add { amount } => added += i64::from(*amount),
+                    CounterModification::Double => factor = factor.saturating_mul(2),
+                }
+            }
+        }
+        Qty::from((count + added).saturating_mul(factor))
     }
 
     pub(crate) fn counters_put_factor(&self, putter: usize, counter: CounterKind) -> i64 {

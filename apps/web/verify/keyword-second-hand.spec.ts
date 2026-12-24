@@ -2,13 +2,16 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../e2e/fixtures';
 import { openHand } from '../e2e/hand';
 import {
+  CARD,
   clickHandCard,
   life,
+  moveCard,
   passUntil,
   resolveWhatWasCast,
   seedDeck,
   switchPov,
   syncCards,
+  takeSeat,
   tile,
   waitForRequest,
 } from '../e2e/table_helpers';
@@ -20,6 +23,7 @@ const SPELL_DECK = 'Verify Jump-start Deck';
 const TOKEN_DECK = 'Verify Embalm Deck';
 const ESCAPE_DECK = 'Verify Escape Deck';
 const FORETELL_DECK = 'Verify Foretell Deck';
+const MILL_DECK = 'Verify Milled Cards Deck';
 const COMPANION_DECK = 'Verify Companion Deck';
 
 test.describe.configure({ timeout: 180_000 });
@@ -51,6 +55,11 @@ test.beforeAll(async ({ request }) => {
     ['20 Synthetic Fugitive', '20 Synthetic Cog', '20 Synthetic Forest'].join('\n'),
   );
   await seedDeck(request, FORETELL_DECK, ['30 Synthetic Augury', '30 Synthetic Forest'].join('\n'));
+  await seedDeck(
+    request,
+    MILL_DECK,
+    ['20 Synthetic Prospector', '20 Synthetic Cog', '20 Synthetic Forest'].join('\n'),
+  );
   await seedDeck(
     request,
     COMPANION_DECK,
@@ -127,6 +136,13 @@ test('embalm, eternalize and encore make tokens of the card', async ({ page }) =
   }
   await pointerAway(page);
   await shot(page, FEATURE, 'tokens', 'The tokens: encore made one for each opponent.');
+  await hoverShot(
+    page,
+    FEATURE,
+    'embalmed-hover',
+    'Hover on the white token of embalm.',
+    tile(page, 'viewer', 'Synthetic Anointed'),
+  );
   await hoverShot(
     page,
     FEATURE,
@@ -222,4 +238,40 @@ test('a companion waits next to the hand and goes to the hand for {3}', async ({
     page.locator('.hand-wrapper:not(.outside-hand) img[alt="Synthetic Tagalong"]'),
   ).toBeVisible();
   await shot(page, FEATURE, 'companion-taken', 'The companion is in the hand.');
+});
+
+test('milled cards that may be played this turn are next to the hand', async ({ page }) => {
+  const { me } = await startScene(page, MILL_DECK, {
+    hand: ['prospector', 'forest', 'cog'],
+    battlefield: ['forest'],
+  });
+  await switchPov(page, 'sandbox');
+  await moveCard(page, CARD.forest, 'hand', 'library', me);
+  await moveCard(page, CARD.cog, 'hand', 'library', me);
+  await takeSeat(page, me);
+  await clickHandCard(page, 'Synthetic Prospector');
+  await resolveWhatWasCast(page);
+  await switchPov(page, me.toString());
+  await openHand(page, 'second');
+  const land = outsideCard(page, 'Synthetic Forest');
+  const spell = outsideCard(page, 'Synthetic Cog');
+  await expect(spell).toBeVisible();
+  await pointerAway(page);
+  await shot(page, FEATURE, 'milled-playable', 'The milled land and artifact can be played.');
+  await openHand(page, 'second');
+  await hoverShot(page, FEATURE, 'milled-land-hover', 'Hover on the milled land.', land);
+  await land.click();
+  await expect(tile(page, 'viewer', 'Synthetic Forest').first()).toBeVisible();
+  await expect(land).toHaveCount(0);
+  await openHand(page, 'second');
+  await spell.click();
+  await pointerAway(page);
+  await shot(
+    page,
+    FEATURE,
+    'milled-spell-stack',
+    'The milled artifact is cast from the graveyard.',
+  );
+  await resolveWhatWasCast(page);
+  await expect(tile(page, 'viewer', 'Synthetic Cog')).toBeVisible();
 });

@@ -107,6 +107,7 @@ keywords! {
     Fading "702.32" "fading" Value;
     Kicker "702.33" "kicker" Cost;
     Multikicker "702.33" "multikicker" Cost;
+    StickerKicker "702.33" "sticker kicker" Cost;
     Flashback "702.34" "flashback" Cost;
     Madness "702.35" "madness" Cost;
     Fear "702.36" "fear" Plain;

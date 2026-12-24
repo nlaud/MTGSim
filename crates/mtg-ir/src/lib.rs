@@ -19,6 +19,7 @@ pub mod obj_ref;
 pub mod player_stat;
 pub mod qty;
 pub mod replacement;
+pub mod sector;
 pub mod sticker;
 pub mod target;
 pub mod trigger;
@@ -37,7 +38,7 @@ pub use copiable::CopiableValues;
 pub use cost::Cost;
 pub use effect::{
     Affected, CoinSide, DieResultRow, DieRollModifier, Effect, LibraryCardDest, LibraryRestDest,
-    RevealZone,
+    PlayWindow, RevealZone,
 };
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
 pub use keyword::{
@@ -56,6 +57,7 @@ pub use replacement::{
     EnterCharacteristicOption, LifeGainModification, NamedChoiceKind, ReplacementEffect,
     ReplacementKind,
 };
+pub use sector::Sector;
 pub use target::{TargetFilter, TargetSpec};
 pub use trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,

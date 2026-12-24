@@ -187,7 +187,7 @@ impl Game {
             .unwrap_or(1);
         let mut singles = vec![id];
         for _ in 1..copies {
-            let single = self.split_combatants(id, &Qty::ONE);
+            let single = self.split_from_pile(id, &Qty::ONE);
             singles.push(single);
         }
         if let Some(group) = self.battlefield.groups.iter_mut().find(|g| g.id == id) {
@@ -322,14 +322,14 @@ impl Game {
             }
             let blocked = match self.band_of(id) {
                 Some(band) => self.band_members(band),
-                None => vec![self.split_combatants(id, &qty)],
+                None => vec![self.split_from_pile(id, &qty)],
             };
             self.note_blocked(&blocked, 0);
         }
         self.bump_characteristics_generation();
     }
 
-    fn split_combatants(&mut self, id: GroupId, qty: &Qty) -> GroupId {
+    pub(crate) fn split_from_pile(&mut self, id: GroupId, qty: &Qty) -> GroupId {
         if self.battlefield.find(id).is_none_or(|g| g.qty <= *qty) {
             return id;
         }

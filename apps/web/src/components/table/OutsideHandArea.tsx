@@ -6,10 +6,12 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { CommanderView } from '../../generated/CommanderView';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
-import { activatedAbilityWords, type CardAction } from './cardActions';
+import { activatedAbilityWords, plotAction, type CardAction } from './cardActions';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { OutsideCardActionDialog } from './OutsideCardActionDialog';
+import { specialActions } from './priority';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { HandCardKey } from './handOrder';
 import { useHandDrag } from './useHandDrag';
@@ -27,6 +29,7 @@ interface OutsideHandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: HandCardKey | null) => void;
   onCastSpell: (groupId: GroupId) => void;
   onTakeCompanion?: ((groupId: GroupId) => void) | undefined;
+  onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
   onActivateAbility?: ((groupId: GroupId, abilityIndex: number) => void) | undefined;
   abilityTexts?: readonly AbilityText[] | undefined;
   commanders?: readonly CommanderView[] | undefined;
@@ -45,6 +48,7 @@ export function OutsideHandArea({
   onPlayLand,
   onCastSpell,
   onTakeCompanion,
+  onSpecialAction,
   onActivateAbility,
   abilityTexts = [],
   commanders = [],
@@ -74,6 +78,9 @@ export function OutsideHandArea({
     }
   }
   const blocked = new Map(priority?.blocked.map((b) => [b.groupId, b.reason] as const) ?? []);
+
+  const manaCostOf = (group: OutsideCard['group']) =>
+    group.state.kind?.kind === 'card' ? cardCache[group.state.kind.value]?.manaCost : undefined;
 
   const actionsOf = ({ group }: OutsideCard): CardAction[] => {
     const { name } = getGroupCardInfo(group, cardCache);
@@ -107,6 +114,11 @@ export function OutsideHandArea({
         effectText: `Put ${name} into your hand.`,
       });
     }
+    for (const special of priority ? specialActions(priority) : []) {
+      if (special.groupId === group.id && special.action.kind === 'plot') {
+        actions.push(plotAction(group.id, special.action, name, abilityTexts, manaCostOf(group)));
+      }
+    }
     for (const abilityIndex of activations.get(group.id) ?? []) {
       const words = activatedAbilityWords(group.id, abilityIndex, null, name, abilityTexts);
       actions.push({
@@ -138,6 +150,8 @@ export function OutsideHandArea({
         onActivateAbility?.(groupId, action.run.abilityIndex);
         break;
       case 'special':
+        onSpecialAction?.(groupId, action.run.action);
+        break;
       case 'convoke':
         return;
     }
@@ -193,7 +207,7 @@ export function OutsideHandArea({
       play: ' (click to play land)',
       companion: ' (click to pay 3 and put it into your hand)',
       ability: ' (click to activate its ability)',
-      special: '',
+      special: ' (click to plot it)',
     };
     const first = actions[0];
     const hint =

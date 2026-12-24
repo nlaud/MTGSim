@@ -35,10 +35,7 @@ impl Game {
                 .library
                 .push_bottom(Group::new(gid, qty, state));
         }
-        self.game_events.push(crate::events::GameEvent {
-            kind: crate::events::GameEventKind::Shuffles { player: seat },
-            qty: Qty::ONE,
-        });
+        self.note_shuffled(seat);
     }
 
     pub(crate) fn action_station_counters(

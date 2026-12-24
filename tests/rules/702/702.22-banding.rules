@@ -222,6 +222,21 @@ test "a creature with trample blocked by a creature with banding deals nothing t
     then seat 2 life is 20
     and seat 2 graveyard has Test Bander x1
 
+test "the player who divides the damage of a creature with trample gives none to themself"
+    given seat 1 battlefield: Test Stomper x1
+    and seat 2 battlefield: Test Bander x1, Test Squire x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Stomper
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 2 blocks Test Stomper with Test Bander and Test Stomper with Test Squire
+    then seat 2 is refused dividing damage "Test Stomper": "Test Bander" 1*1, "Test Squire" 1*1, player 3
+    when seat 2 divides damage "Test Stomper": "Test Bander" 1*5, "Test Squire" 1*0
+    and all pass
+    then seat 2 life is 20
+    and seat 2 battlefield has Test Squire x1
+    and seat 2 graveyard has Test Bander x1
+
 test "the attacking player divides when no blocker has banding"
     given seat 1 battlefield: Test Giant x1
     and seat 2 battlefield: Test Bear x1, Test Wall x1

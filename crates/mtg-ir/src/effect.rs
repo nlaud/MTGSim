@@ -14,6 +14,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
+pub enum PlayWindow {
+    ThisTurn,
+    YourNextTurn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
 pub enum TextWordKind {
     Color,
     BasicLandType,
@@ -317,6 +325,10 @@ pub enum Effect {
     DiscardHand {
         player: PlayerRef,
     },
+    PlayCardIfAble {
+        player: PlayerRef,
+        from: CardToPlay,
+    },
     ExileFaceDown {
         target: Affected,
     },
@@ -385,6 +397,8 @@ pub enum Effect {
     /// "Choose a color." The rest of the ability refers to the choice as "the chosen color".
     /// The ability is linked to itself (rule 607.1c).
     ChooseColor,
+    ChooseSector,
+    LimitBlocksToSectors,
     /// "Note the number of ...": the source remembers the amount for its other abilities
     /// (rule 607.2e).
     NoteAmount {
@@ -814,6 +828,8 @@ pub enum Effect {
     },
     Shuffle {
         player: PlayerRef,
+        #[serde(default)]
+        optional: bool,
     },
     ShuffleIntoLibrary {
         objects: Affected,
@@ -879,8 +895,6 @@ pub enum Effect {
         hexproof_until_next_turn: bool,
         #[serde(default)]
         shuffle: bool,
-        #[serde(default)]
-        may_shuffle: bool,
     },
     DrawAndReveal {
         count: Value,
@@ -1005,6 +1019,10 @@ pub enum Effect {
     ExileWarped {
         target: Affected,
     },
+    MayPlay {
+        target: Affected,
+        window: PlayWindow,
+    },
     BecomeForetold {
         target: Affected,
         ability: Option<Box<crate::keyword::KeywordAbility>>,
@@ -1066,6 +1084,14 @@ pub enum LibraryRestDest {
     Exile,
     ShuffleIntoLibrary,
     Hand,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CardToPlay {
+    RandomInHand,
+    TopOfLibrary,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -1345,6 +1371,7 @@ impl Effect {
             | Self::PutTopIntoHand { player, .. }
             | Self::Discard { player, .. }
             | Self::DiscardHand { player }
+            | Self::PlayCardIfAble { player, .. }
             | Self::ControlPlayer { player }
             | Self::BecomeMonarch { player }
             | Self::TakeInitiative { player }
@@ -1357,7 +1384,7 @@ impl Effect {
             | Self::Scry { player, .. }
             | Self::Surveil { player, .. }
             | Self::Fateseal { player, .. }
-            | Self::Shuffle { player }
+            | Self::Shuffle { player, .. }
             | Self::RevealCards { player, .. }
             | Self::RevealUntil { player, .. }
             | Self::LookAtTop { player, .. }
@@ -1491,6 +1518,7 @@ impl Effect {
             | Self::PutTopIntoHand { player, .. }
             | Self::Discard { player, .. }
             | Self::DiscardHand { player }
+            | Self::PlayCardIfAble { player, .. }
             | Self::ControlPlayer { player }
             | Self::BecomeMonarch { player }
             | Self::TakeInitiative { player }
@@ -1503,7 +1531,7 @@ impl Effect {
             | Self::Scry { player, .. }
             | Self::Surveil { player, .. }
             | Self::Fateseal { player, .. }
-            | Self::Shuffle { player }
+            | Self::Shuffle { player, .. }
             | Self::RevealCards { player, .. }
             | Self::RevealUntil { player, .. }
             | Self::LookAtTop { player, .. }

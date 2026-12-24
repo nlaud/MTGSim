@@ -1511,6 +1511,18 @@ pub fn lower_verb(
                 target: Affected::Ref(ctx.result_of_step(step)),
             })
         }
+        VerbAst::MayPlay { window } => {
+            let step = ctx
+                .steps
+                .iter()
+                .rposition(|effect| matches!(effect, Effect::Mill { .. }))
+                .max(ctx.exile_step())
+                .ok_or_else(|| unsupported("Playing a card without one that was exiled"))?;
+            Ok(Effect::MayPlay {
+                target: Affected::Ref(ctx.result_of_step(step)),
+                window: *window,
+            })
+        }
         VerbAst::BecomePlotted => {
             let step = ctx
                 .exile_step()
@@ -1822,11 +1834,12 @@ pub fn lower_verb(
             toughness,
             toughness_is_x,
         } => {
+            let x = lower_value(&ValueAst::Variable('X'), ctx)?;
             let part = |value: i32, is_x: bool| -> Value {
                 match (is_x, value < 0) {
-                    (true, false) => Value::X,
+                    (true, false) => x.clone(),
                     (true, true) => {
-                        Value::Difference(Box::new(Value::Fixed(Qty::ZERO)), Box::new(Value::X))
+                        Value::Difference(Box::new(Value::Fixed(Qty::ZERO)), Box::new(x.clone()))
                     }
                     (false, _) => Value::Fixed(Qty::from(value as i64)),
                 }
@@ -1969,6 +1982,8 @@ pub fn lower_verb(
             })
         }
         VerbAst::ChooseColor => Ok(Effect::ChooseColor),
+        VerbAst::ChooseSector => Ok(Effect::ChooseSector),
+        VerbAst::LimitBlocksToSectors => Ok(Effect::LimitBlocksToSectors),
         VerbAst::PreventFromChosenSource {
             source_filter,
             target,
@@ -2236,6 +2251,10 @@ pub fn lower_verb(
             })
         }
         VerbAst::TurnStructure { change } => Ok(Effect::TurnStructure { change: *change }),
+        VerbAst::PlayCardIfAble { player, from } => Ok(Effect::PlayCardIfAble {
+            player: ctx.resolve_player(player)?,
+            from: *from,
+        }),
         VerbAst::DiscardHand { player } => {
             if matches!(player, SubjectAst::EachPlayer | SubjectAst::EachOpponent) {
                 return Err(unsupported("Several players discarding"));
@@ -2256,8 +2275,9 @@ pub fn lower_verb(
             count: lower_value(count, ctx)?,
             player: ctx.resolve_player(player)?,
         }),
-        VerbAst::Shuffle { player } => Ok(Effect::Shuffle {
+        VerbAst::Shuffle { player, optional } => Ok(Effect::Shuffle {
             player: ctx.resolve_player(player)?,
+            optional: *optional,
         }),
         VerbAst::ShuffleIntoLibrary { cards: None, .. } => Ok(Effect::ShuffleIntoLibrary {
             objects: Affected::Ref(ObjRef::Source),
@@ -2362,7 +2382,6 @@ pub fn lower_verb(
             plus_counters,
             hexproof_until_next_turn,
             shuffle,
-            may_shuffle,
         } => Ok(Effect::LookAtTop {
             player: ctx.resolve_player(player)?,
             count: lower_value(count, ctx)?,
@@ -2377,7 +2396,6 @@ pub fn lower_verb(
             plus_counters: *plus_counters,
             hexproof_until_next_turn: *hexproof_until_next_turn,
             shuffle: *shuffle,
-            may_shuffle: *may_shuffle,
         }),
         VerbAst::DrawAndReveal {
             count,
@@ -2534,12 +2552,7 @@ pub fn lower_verb(
                 Filter::HasType(CardType::Creature)
             };
             Ok(Effect::Support {
-                target: TargetSpec {
-                    filter: TargetFilter::Permanent(filter),
-                    count: *count,
-                    chooser: Default::default(),
-                    up_to: true,
-                },
+                target: TargetSpec::up_to(TargetFilter::Permanent(filter), *count),
             })
         }
         VerbAst::Adapt { count } => Ok(Effect::Adapt {
@@ -3373,9 +3386,14 @@ pub fn lower_target_spec(
     np: &NounPhraseAst,
     ctx: &mut LoweringContext,
 ) -> Result<TargetSpec, ParseError> {
-    if matches!(np.determiner, Some(DeterminerAst::UpToOtherTarget(_))) && ctx.target_count > 0 {
-        return Err(unsupported("A target other than an earlier target"));
-    }
+    let differs_from = if matches!(
+        np.determiner,
+        Some(DeterminerAst::AnotherTarget | DeterminerAst::UpToOtherTarget(_))
+    ) {
+        ctx.target_count
+    } else {
+        0
+    };
     let count = match np.determiner {
         Some(DeterminerAst::NTarget(n)) => n as u32,
         Some(DeterminerAst::UpToTarget(n) | DeterminerAst::UpToOtherTarget(n)) => n as u32,
@@ -3383,7 +3401,15 @@ pub fn lower_target_spec(
     };
 
     let plain = np.adjectives.is_empty() && np.qualifiers.is_empty();
-    let filter = target_filter_of(np, plain)?;
+    let filter = if differs_from > 0 {
+        let named = NounPhraseAst {
+            determiner: Some(DeterminerAst::Target),
+            ..np.clone()
+        };
+        target_filter_of(&named, plain)?
+    } else {
+        target_filter_of(np, plain)?
+    };
 
     ctx.target_count += 1;
     let chooser = if np.qualifiers.contains(&QualifierAst::OfAnOpponentsChoice) {
@@ -3399,7 +3425,7 @@ pub fn lower_target_spec(
     } else {
         TargetSpec::new(filter, count)
     };
-    Ok(spec.chosen_by(chooser))
+    Ok(spec.chosen_by(chooser).differs_from(differs_from))
 }
 
 fn target_filter_of(np: &NounPhraseAst, plain: bool) -> Result<TargetFilter, ParseError> {
@@ -3600,6 +3626,7 @@ pub fn qualifier_to_string(q: &QualifierAst) -> String {
         QualifierAst::OfTheChosenColor => "of the chosen color".to_string(),
         QualifierAst::WithTheChosenName => "with the chosen name".to_string(),
         QualifierAst::OfTheChosenType => "of the chosen type".to_string(),
+        QualifierAst::InTheChosenSector => "in the sector of your choice".to_string(),
         QualifierAst::CreatedWithSource => "created with this".to_string(),
         QualifierAst::HauntedBySource => "this haunts".to_string(),
         QualifierAst::AssimilatedWithSource => "assimilated with this".to_string(),
@@ -3786,6 +3813,7 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
             QualifierAst::OfTheChosenColor => parts.push(Filter::ChosenColor),
             QualifierAst::WithTheChosenName => parts.push(Filter::ChosenName),
             QualifierAst::OfTheChosenType => parts.push(Filter::ChosenType),
+            QualifierAst::InTheChosenSector => parts.push(Filter::InChosenSector),
             QualifierAst::CreatedWithSource => parts.push(Filter::CreatedWithSource),
             QualifierAst::HauntedBySource => parts.push(Filter::HauntedBySource),
             QualifierAst::AssimilatedWithSource => parts.push(Filter::AssimilatedWithSource),
@@ -4346,6 +4374,16 @@ fn lower_continuous_modification(
             Ok(ContinuousModification::MayExertAsItAttacks)
         }
         ContinuousModificationAst::SurveilBonus(n) => Ok(ContinuousModification::SurveilBonus(*n)),
+        ContinuousModificationAst::LookAtTopOfLibrary => {
+            Ok(ContinuousModification::LookAtTopOfLibrary)
+        }
+        ContinuousModificationAst::DiscardToLibraryTop => {
+            Ok(ContinuousModification::DiscardToLibraryTop)
+        }
+        ContinuousModificationAst::PlotOnLibraryTop => Ok(ContinuousModification::PlotOnLibraryTop),
+        ContinuousModificationAst::MayPlotFromLibraryTop => {
+            Ok(ContinuousModification::MayPlotFromLibraryTop)
+        }
         ContinuousModificationAst::RevealTopOfLibrary => {
             Ok(ContinuousModification::RevealTopOfLibrary)
         }

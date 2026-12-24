@@ -2,7 +2,7 @@ use crate::decision::{AbilityBlock, BlockedAbility, BlockedCard, CastBlock, Prio
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, PendingCast};
 use crate::keywords::Source;
-use crate::keywords::aftermath::{halves, halves_castable_outside_graveyard, has_aftermath};
+use crate::keywords::aftermath::{halves, has_aftermath};
 use crate::object::{Group, GroupId, ObjectKind, PlayerId};
 use crate::turn::Step;
 use mtg_ir::Ability;
@@ -18,6 +18,15 @@ pub(crate) struct OutsideHandCast {
     pub(crate) card_id: String,
     pub(crate) face: CardFace,
     pub(crate) costs: Vec<ManaCost>,
+}
+
+fn castable_face_down(face: &CardFace) -> bool {
+    face.alternative_costs.iter().any(|cost| {
+        matches!(
+            cost,
+            Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)
+        )
+    })
 }
 
 fn faces_castable_from_hand(def: &crate::catalog::CardDef) -> Vec<&CardFace> {
@@ -73,12 +82,8 @@ impl Game {
         face: &CardFace,
     ) -> Option<CastBlock> {
         let costs = self.face_cast_costs(seat, group_id, face);
-        let castable_face_down = face
-            .alternative_costs
-            .iter()
-            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)));
         match self.spell_blocker(seat, group_id, card_id, face, &costs) {
-            Some(_) if castable_face_down => self.spell_blocker(
+            Some(_) if castable_face_down(face) => self.spell_blocker(
                 seat,
                 group_id,
                 card_id,
@@ -268,7 +273,7 @@ impl Game {
             })
             .cloned()
             .unwrap_or_default();
-        let keyword_cost = crate::keyword_costs::keyword_cost(&face.additional_costs);
+        let keyword_cost = crate::keyword_costs::spell_cost(&face.additional_costs);
         let mode_costs = self.least_mode_costs(seat, group_id, face);
         let mode_costs = if mode_costs.is_empty() {
             vec![ManaCost::default()]
@@ -313,6 +318,7 @@ impl Game {
                     | Cost::Craft { .. }
                     | Cost::ReturnToHand { .. }
                     | Cost::HandCard { .. }
+                    | Cost::DiscardCard(_)
                     | Cost::TapUntapped { .. },
                 ) => CastBlock::CannotPayCost,
                 _ => CastBlock::NotEnoughMana,
@@ -391,7 +397,7 @@ impl Game {
                 cards.push(OutsideHandCast {
                     group_id: group.id,
                     card_id: card_id.clone(),
-                    costs: face.mana_cost.iter().cloned().collect(),
+                    costs: self.face_cast_costs(seat, group.id, &face),
                     face,
                 });
             }
@@ -408,21 +414,7 @@ impl Game {
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
             {
-                for face in halves_castable_outside_graveyard(def) {
-                    if let Some(cost) = group
-                        .state
-                        .may_cast_alt_cost
-                        .as_ref()
-                        .or(face.mana_cost.as_ref())
-                    {
-                        cards.push(OutsideHandCast {
-                            group_id: group.id,
-                            card_id: card_id.clone(),
-                            face: face.clone(),
-                            costs: vec![cost.clone()],
-                        });
-                    }
-                }
+                cards.extend(self.casts_with_permission(seat, group, card_id, def));
             }
         }
         cards
@@ -507,32 +499,56 @@ impl Game {
 
     /// The player's commanders in the command zone, with commander tax (rule 903.8).
     fn commanders_in_command_zone(&self, seat: usize) -> Vec<OutsideHandCast> {
-        let mut cards = Vec::new();
-        for group in &self.command.groups {
-            if group.state.owner.0 == seat
-                && let Some(commander) = group.state.commander
-                && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.peek(card_id)
-                && !def.is_land()
-                && let Some(cost) = group
-                    .state
-                    .may_cast_alt_cost
-                    .as_ref()
-                    .or(def.face.mana_cost.as_ref())
-            {
-                let tax = ManaCost {
-                    generic: self.commander_tax(commander),
-                    ..ManaCost::default()
+        self.command
+            .groups
+            .iter()
+            .filter(|group| group.state.owner.0 == seat && group.state.commander.is_some())
+            .filter_map(|group| {
+                let ObjectKind::Card(ref card_id) = group.state.kind else {
+                    return None;
                 };
-                cards.push(OutsideHandCast {
+                let def = self.catalog.peek(card_id)?;
+                Some(self.casts_with_permission(seat, group, card_id, def))
+            })
+            .flatten()
+            .collect()
+    }
+
+    /// The ways to cast a card that a rule or an effect lets the player cast from a zone other
+    /// than the hand or the graveyard, with their costs (rules 118.9c and 903.8).
+    fn casts_with_permission(
+        &self,
+        seat: usize,
+        group: &Group,
+        card_id: &str,
+        def: &crate::catalog::CardDef,
+    ) -> Vec<OutsideHandCast> {
+        let tax = self.commander_tax_cost(group.id);
+        let mut casts: Vec<OutsideHandCast> = faces_castable_from_hand(def)
+            .into_iter()
+            .filter(|face| !face.is_land())
+            .map(|face| {
+                let costs = match &group.state.may_cast_alt_cost {
+                    Some(cost) => vec![cost.clone()],
+                    None => self.face_cast_costs(seat, group.id, face),
+                };
+                OutsideHandCast {
                     group_id: group.id,
-                    card_id: card_id.clone(),
-                    face: def.face.clone(),
-                    costs: vec![cost.add(&tax)],
-                });
-            }
+                    card_id: card_id.to_string(),
+                    face: face.clone(),
+                    costs: costs.iter().map(|cost| cost.add(&tax)).collect(),
+                }
+            })
+            .collect();
+        if group.state.may_cast_alt_cost.is_none() && castable_face_down(&def.face) {
+            casts.push(OutsideHandCast {
+                group_id: group.id,
+                card_id: card_id.to_string(),
+                face: crate::facedown::face_down_face().clone(),
+                costs: vec![crate::facedown::face_down_cast_cost().add(&tax)],
+            });
         }
-        cards
+        casts
     }
 
     /// The top card of the player's library, when an effect lets the player cast it.
@@ -547,16 +563,7 @@ impl Game {
             && let Some(def) = self.catalog.peek(card_id)
             && !def.is_land()
         {
-            for face in halves_castable_outside_graveyard(def) {
-                if let Some(cost) = &face.mana_cost {
-                    cards.push(OutsideHandCast {
-                        group_id: group.id,
-                        card_id: card_id.clone(),
-                        face: face.clone(),
-                        costs: vec![cost.clone()],
-                    });
-                }
-            }
+            cards.extend(self.casts_with_permission(seat, group, card_id, def));
         }
         cards
     }
@@ -568,33 +575,37 @@ impl Game {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
-                && let Some(cost) = def.face.mana_cost.as_ref()
-                && let Some((ab_idx, _)) =
-                    def.face
-                        .abilities
-                        .iter()
-                        .enumerate()
-                        .find(|(_, a)| match a {
-                            Ability::Static(sa) => {
-                                sa.modifications.iter().any(|m| {
-                                    matches!(
+                && def.face.mana_cost.is_some()
+                && let ab_idx = def
+                    .face
+                    .abilities
+                    .iter()
+                    .enumerate()
+                    .find(|(_, a)| match a {
+                        Ability::Static(sa) => {
+                            sa.modifications.iter().any(|m| {
+                                matches!(
                                 m,
                                 mtg_ir::continuous::ContinuousModification::CastableFromGraveyard
                             )
-                                }) && sa
-                                    .condition
-                                    .as_ref()
-                                    .is_none_or(|c| self.eval_condition(c, seat))
-                            }
-                            _ => false,
-                        })
+                            }) && sa
+                                .condition
+                                .as_ref()
+                                .is_none_or(|c| self.eval_condition(c, seat))
+                        }
+                        _ => false,
+                    })
+                    .map(|(index, _)| index)
+                && (ab_idx.is_some() || group.state.may_be_played_by(seat))
             {
-                self.record_static_rule_hit_by_state(&group.state, ab_idx);
+                if let Some(index) = ab_idx {
+                    self.record_static_rule_hit_by_state(&group.state, index);
+                }
                 cards.push(OutsideHandCast {
                     group_id: group.id,
                     card_id: card_id.clone(),
                     face: def.face.clone(),
-                    costs: vec![cost.clone()],
+                    costs: self.face_cast_costs(seat, group.id, &def.face),
                 });
             }
         }
@@ -686,17 +697,14 @@ impl Game {
             .map(|c| c.group_id)
             .collect();
         ids.dedup();
-        for group in self.players[seat].graveyard.iter_top_to_bottom() {
-            if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.peek(card_id)
-                && def.is_land()
-                && (self.may_play_land_from_graveyard(seat, card_id, &def.face)
-                    || self.may_play_land_with_mayhem(group))
-            {
-                ids.push(group.id);
-            }
-        }
+        ids.extend(self.lands_playable_outside_hand(seat));
         ids.extend(self.waiting_companion(seat));
+        if let Some(top) = self.players[seat].library.top()
+            && !ids.contains(&top.id)
+            && !self.plot_actions(seat, top).is_empty()
+        {
+            ids.push(top.id);
+        }
         for action in self.graveyard_activation_actions(seat) {
             if let PriorityAction::ActivateAbility { group_id, .. } = action
                 && !ids.contains(&group_id)
@@ -1043,16 +1051,11 @@ impl Game {
         }
 
         if self.land_play_blocker(seat).is_none() {
-            for group in self.players[seat].graveyard.iter_top_to_bottom() {
-                if let ObjectKind::Card(ref card_id) = group.state.kind
-                    && let Some(def) = self.catalog.peek(card_id)
-                    && def.is_land()
-                    && (self.may_play_land_from_graveyard(seat, card_id, &def.face)
-                        || self.may_play_land_with_mayhem(group))
-                {
-                    actions.push(PriorityAction::PlayLand { group_id: group.id });
-                }
-            }
+            actions.extend(
+                self.lands_playable_outside_hand(seat)
+                    .into_iter()
+                    .map(|group_id| PriorityAction::PlayLand { group_id }),
+            );
         }
         actions
     }
@@ -1130,7 +1133,7 @@ impl Game {
                 };
 
                 let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
-                if *is_mana_ability {
+                if *is_mana_ability || Self::ability_works_only_off_battlefield(ab) {
                     continue;
                 }
                 let costs = match self.ability_blocker(

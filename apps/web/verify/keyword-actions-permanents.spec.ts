@@ -4,6 +4,7 @@ import {
   clickHandCard,
   creature,
   life,
+  makeTokens,
   moveCard,
   passUntil,
   passUntilRequest,
@@ -24,6 +25,7 @@ import { hoverShot, shot } from './evidence';
 const FEATURE = 'keyword-actions-permanents';
 const BADGE_DECK = 'Verify Badges Deck';
 const PROLIFERATE_DECK = 'Verify Proliferate Deck';
+const PROLIFERATE_PILE_DECK = 'Verify Proliferate Pile Deck';
 const BOLSTER_DECK = 'Verify Bolster Deck';
 const SUPPORT_DECK = 'Verify Support Deck';
 const TOKEN_DECK = 'Verify Populate Amass Deck';
@@ -42,6 +44,7 @@ test.beforeAll(async ({ request }) => {
     PROLIFERATE_DECK,
     '10 Synthetic Seed\n10 Synthetic Pulse\n10 Synthetic Squire\n10 Synthetic Venom',
   );
+  await seedDeck(request, PROLIFERATE_PILE_DECK, '20 Synthetic Harvest');
   await seedDeck(
     request,
     BOLSTER_DECK,
@@ -171,6 +174,53 @@ test('proliferate: permanents and players with counters are picked on the table'
     FEATURE,
     'proliferate-done',
     'After the proliferate the creature has two counters and the opponent six poison counters.',
+  );
+});
+
+test('proliferate: a part of a pile can be picked', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { me } = await startSandboxGame(page, [PROLIFERATE_PILE_DECK, PROLIFERATE_PILE_DECK], {
+    needs: [[CARD.harvest, 1]],
+  });
+  await makeTokens(page, 'Synthetic Squire', me, '5');
+  await takeSeat(page, me);
+
+  await clickHandCard(page, 'Synthetic Harvest');
+  await passUntilRequest(page, 'chooseProliferate');
+  const pile = tile(page, 'viewer', 'Synthetic Squire');
+  await pile.click();
+  const howMany = page.getByRole('dialog', { name: 'Proliferate Synthetic Squire' });
+  await expect(howMany.getByRole('button', { name: 'Proliferate 5' })).toBeEnabled();
+  await howMany.getByRole('textbox').fill('2');
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'proliferate-how-many',
+    'A pile with counters asks how many of it to proliferate.',
+    howMany,
+  );
+  const some = howMany.getByRole('button', { name: 'Proliferate 2' });
+  await hoverShot(
+    page,
+    FEATURE,
+    'proliferate-how-many-hover',
+    'Hover on the button of the pile dialog.',
+    some,
+  );
+  await some.click();
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'proliferate-pile-picked', 'Two of the five in the pile are picked.');
+  await page.getByRole('button', { name: /^Proliferate/ }).click();
+  await expect(
+    page.locator('.viewer-seat-area .bf-tile').filter({ hasText: 'Synthetic Squire' }),
+  ).toHaveCount(2);
+  await page.mouse.move(5, 5);
+  await shot(
+    page,
+    FEATURE,
+    'proliferate-pile-done',
+    'After the proliferate the pile is two piles: two with ten counters and three with nine.',
   );
 });
 

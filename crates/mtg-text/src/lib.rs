@@ -483,12 +483,13 @@ fn parse_trigger_header(
     Ok((trigger, intervening_if, functions_in))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum LineGate {
     Solved,
     Charge(u32),
     Harnessed,
     MaxSpeed,
+    AnchorWord(String),
 }
 
 const GATE_WORDS: [(&str, LineGate); 3] = [
@@ -498,12 +499,13 @@ const GATE_WORDS: [(&str, LineGate); 3] = [
 ];
 
 impl LineGate {
-    fn condition(self) -> mtg_ir::trigger::Condition {
+    fn condition(&self) -> mtg_ir::trigger::Condition {
         match self {
+            Self::AnchorWord(word) => mtg_ir::trigger::Condition::ChoseWord(word.clone()),
             Self::Solved => mtg_ir::trigger::Condition::Solved,
             Self::Charge(min) => mtg_ir::trigger::Condition::CounterRange {
                 counter: mtg_ir::obj_ref::CounterKind::Charge,
-                min,
+                min: *min,
                 max: None,
             },
             Self::Harnessed => mtg_ir::trigger::Condition::YouControl(mtg_ir::Filter::And(vec![
@@ -514,15 +516,37 @@ impl LineGate {
         }
     }
 
-    fn restriction(self) -> mtg_ir::ability::ActivationRestriction {
+    fn restriction(&self) -> mtg_ir::ability::ActivationRestriction {
         match self {
             Self::Solved => mtg_ir::ability::ActivationRestriction::Solved,
-            Self::Charge(min) => mtg_ir::ability::ActivationRestriction::ChargeAtLeast(min),
-            Self::Harnessed | Self::MaxSpeed => {
+            Self::Charge(min) => mtg_ir::ability::ActivationRestriction::ChargeAtLeast(*min),
+            Self::Harnessed | Self::MaxSpeed | Self::AnchorWord(_) => {
                 mtg_ir::ability::ActivationRestriction::OnlyIf(Box::new(self.condition()))
             }
         }
     }
+}
+
+fn anchor_words(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_suffix('.')?
+                .split_once(" enters, choose ")
+        })
+        .filter_map(|(_, words)| words.split_once(" or "))
+        .flat_map(|(one, other)| [one.to_string(), other.to_string()])
+        .collect()
+}
+
+fn anchored_line<'a>(line: &'a str, words: &[String]) -> Option<(&'a str, LineGate)> {
+    let (word, rest) = line
+        .trim_start_matches(['\u{2022}', ' '])
+        .split_once(" - ")?;
+    let anchor = words
+        .iter()
+        .find(|known| known.eq_ignore_ascii_case(word))?;
+    Some((rest, LineGate::AnchorWord(anchor.clone())))
 }
 
 fn parse_station_line(line: &str) -> Option<(u32, &str)> {
@@ -544,7 +568,8 @@ fn apply_line_gates(
     line_starts: &[(usize, String)],
     gated_lines: &[(usize, LineGate)],
 ) -> Result<(), ParseError> {
-    for &(i, line_gate) in gated_lines {
+    for (i, line_gate) in gated_lines {
+        let i = *i;
         let (start, line) = &line_starts[i];
         let end = line_starts
             .get(i + 1)
@@ -705,6 +730,14 @@ fn ensure_line_consumed(stream: &mut grammar::TokenStream) -> Result<(), ParseEr
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
     Ok(())
+}
+
+pub fn text_as_cast_for(keyword: KeywordId, text: &str) -> Option<String> {
+    match keyword {
+        KeywordId::Cleave => Some(cleave::cleaved_text(text)),
+        KeywordId::Overload => Some(overload::overloaded_text(text)),
+        _ => None,
+    }
 }
 
 pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
@@ -1197,10 +1230,15 @@ pub fn parse_single_face(
     if let Some(text) = oracle_text {
         let normalized = normalize_oracle_text(text, name);
 
+        let anchors = anchor_words(&normalized);
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {
             let mut line = raw_line.trim();
             let mut word_gate = None;
+            if let Some((rest, gate)) = anchored_line(line, &anchors) {
+                line = rest.trim();
+                word_gate = Some(gate);
+            }
             if let Some((rest, gate)) = GATE_WORDS
                 .into_iter()
                 .find_map(|(words, gate)| Some((strip_prefix_ignore_case(line, words)?, gate)))

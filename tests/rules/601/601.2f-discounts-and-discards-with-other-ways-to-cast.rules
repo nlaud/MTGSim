@@ -1,0 +1,86 @@
+rule 601.2f
+rule 702.133a
+rule 702.35a
+rule 716.3a
+title Discounts, discarded cards and kicker with spells cast from the graveyard and as Adventures
+
+card "Test Hill" Land - Mountain
+card "Test Pebble" {1} Instant: You gain 1 life.
+card "Test Boon" {0} Instant: The next spell you cast this turn costs {1} less to cast.
+card "Test Flash" {4} Instant: You gain 1 life.\nFlashback {1}
+card "Test Knight" {1} Creature - Human Knight 2/2
+card "Test Charge" {2} Sorcery - Adventure: You gain 10 life.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+card "Test Forge" {0} Enchantment: Sorcery spells you cast cost {1} less to cast.
+card "Test Muster" {0} Enchantment: Knight spells you cast cost {1} less to cast.
+card "Test Mote" {0} Artifact Creature - Construct 0/1
+card "Test Copycat" {0} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+card "Test Jump" {0} Sorcery: You gain 1 life.\nJump-start
+card "Test Fit" {3} Instant: You gain 6 life.\nMadness {0}
+card "Test Retro" {0} Sorcery: You gain 1 life.\nRetrace
+card "Test Kick" {0} Sorcery: Kicker {1}\nYou gain 4 life. If this spell was kicked, you gain 9 life instead.
+
+test "the discount of the next spell is only for its player"
+    given seat 1 hand: Test Boon x1
+    and seat 1 graveyard: Test Flash x1
+    and seat 2 hand: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boon
+    and all pass
+    then seat 2 cannot cast Test Pebble
+    when seat 1 casts Test Flash
+    and all pass
+    then seat 1 life is 21
+
+test "an Adventure takes the discount of sorceries and its creature the one of creatures"
+    given seat 1 battlefield: Test Hill x1, Test Forge x1
+    and seat 1 hand: Test Knight // Test Charge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charge
+    and all pass
+    then seat 1 life is 30
+    and seat 1 cannot cast Test Knight
+
+test "the creature on an adventure takes the discount of creatures"
+    given seat 1 battlefield: Test Hill x2, Test Muster x1
+    and seat 1 hand: Test Knight // Test Charge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charge
+    and all pass
+    and seat 1 casts Test Knight
+    and all pass
+    then seat 1 battlefield has Test Knight x1
+
+test "a madness card pays for jump-start and both are cast"
+    given seat 1 graveyard: Test Jump x1
+    and seat 1 hand: Test Fit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jump
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 27
+    and seat 1 exile has Test Jump x1
+    and seat 1 graveyard has Test Fit x1
+
+test "copies of a kicked spell are kicked and copies of flashback spells are gone"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 hand: Test Kick x1, Test Copycat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kick (Kicked)
+    and seat 1 casts Test Copycat targeting seat 1 "Test Kick"
+    and all pass
+    then seat 1 life is 38
+
+test "retrace takes the land and leaves the other card"
+    given seat 1 graveyard: Test Retro x1
+    and seat 1 hand: Test Hill x1, Test Mote x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Retro
+    and all pass
+    then seat 1 life is 21
+    and seat 1 graveyard has Test Retro x1
+    and seat 1 graveyard has Test Hill x1
+    and seat 1 hand has Test Mote x1
+    and seat 1 cannot cast Test Retro

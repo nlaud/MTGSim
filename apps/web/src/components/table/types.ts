@@ -5,6 +5,7 @@ import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
 import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
+import type { Color } from '../../generated/Color';
 import type { ArtSource } from '../../generated/ArtSource';
 import type { CardType } from '../../generated/CardType';
 import type { DungeonView } from '../../generated/DungeonView';
@@ -28,6 +29,7 @@ export interface CardInfo {
   faceIndex?: number;
   twoSided?: boolean;
   printedName?: string;
+  tokenChanges?: string[];
 }
 
 export const TWO_SIDED_LAYOUTS: ReadonlySet<string> = new Set([
@@ -131,6 +133,51 @@ function copiedName(source: ArtSource, cardCache: Record<string, CardDetail>): s
   return face ? face.name : detail.name;
 }
 
+const COLOR_LETTERS: Record<Color, string> = {
+  white: 'W',
+  blue: 'U',
+  black: 'B',
+  red: 'R',
+  green: 'G',
+};
+
+function changesFromCard(
+  token: TokenDef,
+  source: ArtSource | null,
+  cardCache: Record<string, CardDetail>,
+): string[] {
+  if (source?.kind !== 'card') return [];
+  const detail = cardCache[source.value.oracleId];
+  if (!detail) return [];
+  const card = detail.faces.length > 1 ? (detail.faces[source.value.face] ?? detail) : detail;
+  const changes: string[] = [];
+  const printed =
+    'colors' in card
+      ? card.colors
+      : Object.values(COLOR_LETTERS).filter((letter) => card.manaCost.includes(letter));
+  const printedColors = [...printed].sort().join('');
+  const colors = token.colors
+    .map((color) => COLOR_LETTERS[color])
+    .sort()
+    .join('');
+  if (colors !== printedColors) {
+    changes.push(`Is now ${token.colors.length > 0 ? token.colors.join(' and ') : 'colorless'}`);
+  }
+  const printedTypes = card.typeLine.toLowerCase().split(' ');
+  if (token.subtypes.some((subtype) => !printedTypes.includes(subtype.toLowerCase()))) {
+    changes.push(`Is now: ${typeLine(token)}`);
+  }
+  if (
+    token.power !== null &&
+    token.toughness !== null &&
+    (token.power.toString() !== card.power || token.toughness.toString() !== card.toughness) &&
+    /^\d+$/.test(card.power ?? '')
+  ) {
+    changes.push(`Is now ${token.power.toString()}/${token.toughness.toString()}`);
+  }
+  return changes;
+}
+
 export function getGroupCardInfo(
   group: GroupView | Group,
   cardCache: Record<string, CardDetail>,
@@ -176,6 +223,7 @@ export function getGroupCardInfo(
       vigilance: token.keywords.includes('vigilance') || granted,
       damage: group.state.markedDamage,
       faceIndex: copiedArt ? copiedArt.faceIndex : 0,
+      tokenChanges: changesFromCard(token, copied, cardCache),
     };
   }
 
@@ -307,6 +355,18 @@ function capitalized(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+function typeLine({
+  supertypes,
+  cardTypes,
+  subtypes,
+}: Pick<TokenDef, 'supertypes' | 'cardTypes' | 'subtypes'>): string {
+  const creatureLast = [...cardTypes].sort(
+    (a, b) => Number(a === 'creature') - Number(b === 'creature'),
+  );
+  const types = [...supertypes, ...creatureLast].map(capitalized).join(' ');
+  return subtypes.length > 0 ? `${types} - ${subtypes.join(' ')}` : types;
+}
+
 const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
@@ -316,6 +376,7 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
     const costs = s.turnUpCosts.map((cost) => describeCost(cost) || costAction(cost));
     notes.push(`Turns face up for ${costs.join(' or ')}`);
   }
+  notes.push(...(info.tokenChanges ?? []));
   const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
   let before: [number, number] | null = null;
   for (const step of trace) {
@@ -337,11 +398,7 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
     }
   }
   if ('cardTypes' in s && trace.some((step) => step.layer === 'type' && step.duration !== null)) {
-    const creatureLast = [...s.cardTypes].sort(
-      (a, b) => Number(a === 'creature') - Number(b === 'creature'),
-    );
-    const types = [...s.supertypes, ...creatureLast].map(capitalized).join(' ');
-    notes.push(`Is now: ${types}${s.subtypes.length > 0 ? ` - ${s.subtypes.join(' ')}` : ''}`);
+    notes.push(`Is now: ${typeLine(s)}`);
   }
   if ('suspected' in s && s.suspected) {
     notes.push('Suspected: has menace and cannot block');

@@ -722,12 +722,12 @@ fn verify_flip(check: &EffectCheck) -> Result<(), String> {
 fn verify_turn_face_down(check: &EffectCheck) -> Result<(), String> {
     let EffectCheck { game, .. } = *check;
     for (gid, before) in whole_group(check) {
-        let ObjectKind::Card(_) = &before.kind else {
-            continue;
+        let single_faced = match &before.kind {
+            ObjectKind::Token(token) => token.back.is_none(),
+            kind => game
+                .get_card_def(kind)
+                .is_some_and(|d| d.faces.len() <= 1 || d.layout == mtg_ir::CardLayout::Split),
         };
-        let single_faced = game
-            .get_card_def(&before.kind)
-            .is_some_and(|d| d.faces.len() <= 1 || d.layout == mtg_ir::CardLayout::Split);
         if before.face_down || before.melded || before.merged || !single_faced {
             continue;
         }

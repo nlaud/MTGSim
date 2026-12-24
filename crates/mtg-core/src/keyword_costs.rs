@@ -90,6 +90,14 @@ pub(crate) fn keyword_cost(costs: &[Cost]) -> Option<&Cost> {
     })
 }
 
+pub(crate) fn spell_cost(costs: &[Cost]) -> Option<&Cost> {
+    keyword_cost(costs).or_else(|| {
+        costs
+            .iter()
+            .find(|cost| matches!(cost, Cost::DiscardCard(_)))
+    })
+}
+
 pub(crate) fn resolution_cost(costs: &[Cost]) -> Option<&Cost> {
     keyword_cost(costs).or_else(|| {
         costs
@@ -549,7 +557,9 @@ impl Game {
             Cost::HandCard { filter, action } if answers.hand_card.is_none() => {
                 self.hand_card_question(payer, answers, filter, *action)
             }
-            Cost::DiscardCard(count) if answers.discards.is_none() => {
+            Cost::DiscardCard(count)
+                if answers.discards.is_none() && answers.hand_card.is_none() =>
+            {
                 let count = Self::discard_cost_count(count);
                 let mut cards = self.discardable(payer);
                 if cards.len() == count {
@@ -557,10 +567,24 @@ impl Game {
                     None
                 } else {
                     cards.dedup();
-                    Some(DecisionRequest::DiscardToHandSize {
-                        seat: payer.seat,
-                        count,
-                        cards,
+                    Some(if payer.cancellable {
+                        DecisionRequest::ChooseHandCards {
+                            seat: payer.seat,
+                            object: payer.asking,
+                            options: cards,
+                            min: count as u32,
+                            max: Some(count as u32),
+                            purpose: HandCardsPurpose::Discard,
+                            cancellable: true,
+                            source_name: payer.asker.source_name.clone(),
+                            text: payer.asker.text.clone(),
+                        }
+                    } else {
+                        DecisionRequest::DiscardToHandSize {
+                            seat: payer.seat,
+                            count,
+                            cards,
+                        }
                     })
                 }
             }
@@ -689,7 +713,8 @@ impl Game {
                 }
             }
             Cost::DiscardCard(_) => {
-                self.discard_hand_cards(seat, answers.discards.as_ref().ok_or_else(missing)?);
+                let chosen = answers.discards.as_ref().or(answers.hand_card.as_ref());
+                self.discard_hand_cards(seat, chosen.ok_or_else(missing)?);
             }
             Cost::ReturnToHand { .. } => {
                 for permanent in &answers.returns {
@@ -876,7 +901,7 @@ impl Game {
         face: &CardFace,
         mana: &ManaCost,
     ) -> bool {
-        keyword_cost(&face.additional_costs).is_none_or(|cost| {
+        spell_cost(&face.additional_costs).is_none_or(|cost| {
             self.can_pay_keyword_cost(
                 cost,
                 &KeywordCostPayer {

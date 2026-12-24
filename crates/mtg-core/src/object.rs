@@ -493,6 +493,9 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub may_cast_alt_cost: Option<mtg_ir::mana::ManaCost>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub may_play: Option<crate::play_permission::PlayPermit>,
     /// What this permanent chose as it entered, for its linked abilities (rule 607.2d). A
     /// new object remembers no choice (rule 400.7).
     #[serde(default)]
@@ -577,6 +580,11 @@ pub struct MeldInfo {
 }
 
 impl ObjectState {
+    pub(crate) fn chose_word(&self, word: &str) -> bool {
+        matches!(&self.chosen, Some(mtg_ir::ChosenValue::Word { word: chosen, .. })
+            if chosen.eq_ignore_ascii_case(word))
+    }
+
     pub fn has_counters(&self) -> bool {
         self.counters.values().any(|q| !q.is_zero())
     }
@@ -739,6 +747,7 @@ impl ObjectState {
             exiled_with: None,
             may_cast_by: None,
             may_cast_alt_cost: None,
+            may_play: None,
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
@@ -851,6 +860,7 @@ impl ObjectState {
             exiled_with: None,
             may_cast_by: None,
             may_cast_alt_cost: None,
+            may_play: None,
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
@@ -963,6 +973,7 @@ impl ObjectState {
             exiled_with: None,
             may_cast_by: None,
             may_cast_alt_cost: None,
+            may_play: None,
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,

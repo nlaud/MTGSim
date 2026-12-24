@@ -1,0 +1,58 @@
+rule 118.9
+title A spell that an effect lets a player cast from another zone can be cast for an alternative cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Memory" {0} Enchantment: You may cast creature spells from your graveyard.
+card "Test Glass" {0} Artifact: The top card of your library is revealed.\nYou may cast spells from the top of your library.
+card "Test Runner" {5} Creature - Elf 3/3: Dash {2}
+card "Test Lurker" {5} Creature - Elf 3/3: Morph {2}
+card "Test Spark" {1} Instant: ~ deals 2 damage to target creature.\nOverload {2}
+card "Test Wise Elf" {5} Creature - Elf 4/4: Dash {2}
+card "Test Errand" {1} Sorcery - Adventure: You gain 3 life.
+multiface adventure "Test Wise Elf // Test Errand" = "Test Wise Elf" + "Test Errand"
+
+test "a creature card in the graveyard is cast for its dash cost"
+    given seat 1 battlefield: Test Wastes x2, Test Memory x1
+    and seat 1 graveyard: Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Runner x1
+    when the game reaches turn 1 end
+    and all pass
+    then seat 1 hand has Test Runner x1
+
+test "the top card of the library is cast for its dash cost"
+    given seat 1 battlefield: Test Wastes x2, Test Glass x1
+    and seat 1 library: Test Bear x1, Test Runner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Runner (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Runner x1
+
+test "the top card of the library is cast face down"
+    given seat 1 battlefield: Test Wastes x3, Test Glass x1
+    and seat 1 library: Test Bear x1, Test Lurker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lurker (Face down)
+    and all pass
+    then seat 1 battlefield has Test Wastes tapped x3
+
+test "the top card of the library is overloaded when it has no legal target"
+    given seat 1 battlefield: Test Wastes x2, Test Glass x1
+    and seat 1 library: Test Bear x1, Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Spark (Overload)"
+    and all pass
+    then seat 1 graveyard has Test Spark x1
+
+test "a creature on an adventure is cast from exile for its dash cost"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Wise Elf // Test Errand x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Errand
+    and all pass
+    and seat 1 casts "Test Wise Elf // Test Errand (Dash)"
+    and all pass
+    then seat 1 battlefield has Test Wise Elf x1

@@ -119,7 +119,7 @@ const FIXED_QUALITIES: &[(&str, KeywordQuality)] = &[
     ),
 ];
 
-fn match_phrase(stream: &mut TokenStream, phrase: &str) -> bool {
+pub(crate) fn match_phrase(stream: &mut TokenStream, phrase: &str) -> bool {
     let start = stream.checkpoint();
     if phrase.split(' ').all(|word| match word.strip_suffix('!') {
         Some(word) => {

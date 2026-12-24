@@ -1,0 +1,163 @@
+rule 601.2a
+rule 702.35a
+rule 702.40a
+rule 707.10
+rule 709.4b
+rule 800.4a
+title Spells cast from exile, from the graveyard and as copies are seen as what they are
+
+card "Test Hill" Land - Mountain
+card "Test Mote" {0} Artifact Creature - Construct 0/1
+card "Test Gate" {0} Enchantment: Whenever you cast a spell from exile, you gain 1000 life.
+card "Test Tomb" {0} Enchantment: Whenever you cast a spell from your graveyard, you gain 1000 life.
+card "Test Rapids" {4} Sorcery: Cascade
+card "Test Pebble" {1} Instant: You gain 1 life.
+card "Test Omen" {4}{R} Sorcery: You gain 3 life.\nForetell {R}
+card "Test Trick" {3}{R} Sorcery: You gain 4 life.\nPlot {R}
+card "Test Tick" {5}{R} Sorcery: You gain 5 life.\nSuspend 1-{R}
+card "Test Echo" {1} Sorcery: You gain 3 life.\nRebound
+card "Test Knight" {1} Creature - Human Knight 2/2
+card "Test Charge" {1} Sorcery - Adventure: You gain 10 life.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+card "Test Drifter" {1} Creature - Alien 4/4: Warp {0}
+card "Test Fit" {3} Instant: You gain 6 life.\nMadness {0}
+card "Test Toss" {0} Sorcery: As an additional cost to cast ~, discard a card.\nYou gain 1 life.
+card "Test Void" {0} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Snap" {0} Instant: You gain 100 life.\nSplit second
+card "Test Gale" {1} Sorcery: You gain 1 life.\nStorm
+card "Test Flash" {1} Instant: You gain 1 life.\nFlashback {0}
+card "Test Twin" {0} Instant: Copy target instant or sorcery spell.
+card "Test Double" {0} Instant: Copy target permanent spell.
+card "Test Past" {0} Instant: Target nonland instant or sorcery card in your graveyard gains flashback until end of turn. Its flashback cost is equal to that card's mana cost.
+card "Test Fire" {1} Instant: You gain 1 life.
+card "Test Ice" {4} Instant: You gain 2 life.
+multiface split "Test Fire // Test Ice" = "Test Fire" + "Test Ice"
+card "Test Doom Bolt" {0} Sorcery: Target player loses 20 life.
+card "Test Priest" {3} Creature - Cleric 1/1: When ~ enters, you gain 1 life.
+
+test "a spell cast by cascade is cast from exile"
+    given seat 1 battlefield: Test Hill x4, Test Gate x1
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 1021
+
+test "foretold, plotted and suspended cards and the creature of an Adventure are cast from exile"
+    given seat 1 battlefield: Test Hill x5, Test Gate x1
+    and seat 1 hand: Test Omen x1, Test Trick x1, Test Tick x1, Test Knight // Test Charge x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 foretells Test Omen
+    and seat 1 plots Test Trick
+    and seat 1 suspends Test Tick
+    and seat 1 casts Test Charge
+    and all pass
+    then seat 1 life is 30
+    when the game reaches turn 3 upkeep
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 1035
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Omen
+    and all pass
+    then seat 1 life is 2038
+    when seat 1 casts "Test Trick (Plot)"
+    and all pass
+    then seat 1 life is 3042
+    when seat 1 casts Test Knight
+    and all pass
+    then seat 1 life is 4042
+
+test "a rebound spell and a warped creature are cast from exile the second time"
+    given seat 1 battlefield: Test Hill x2, Test Gate x1
+    and seat 1 hand: Test Echo x1, Test Drifter x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and seat 1 casts Test Echo
+    and all pass
+    then seat 1 life is 23
+    when the game reaches turn 3 upkeep
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 1026
+    when the game reaches turn 3 main1
+    and seat 1 casts Test Drifter
+    and all pass
+    then seat 1 life is 2026
+
+test "a card with madness is still cast when every card is exiled instead of buried"
+    given seat 1 battlefield: Test Void x1, Test Gate x1
+    and seat 1 hand: Test Toss x1, Test Fit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toss
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 1027
+    and seat 1 graveyard is empty
+
+test "storm counts a spell from the graveyard and a cascaded one, and no copy"
+    given seat 1 battlefield: Test Hill x5, Test Tomb x1
+    and seat 1 graveyard: Test Flash x1
+    and seat 1 hand: Test Twin x1, Test Rapids x1, Test Gale x1
+    and seat 1 library: Test Pebble x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flash
+    and seat 1 casts Test Twin targeting seat 1 "Test Flash"
+    and all pass
+    then seat 1 life is 1022
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 1023
+    when seat 1 casts Test Gale
+    and all pass
+    then seat 1 life is 1028
+
+test "a split card with flashback is cast as one half for the cost of that half"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 graveyard: Test Fire // Test Ice x1
+    and seat 1 hand: Test Past x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Past targeting seat 1 "Test Fire"
+    and all pass
+    and seat 1 casts Test Fire
+    and all pass
+    then seat 1 life is 21
+    and seat 1 exile has Test Fire // Test Ice x1
+
+test "a token from a copy of another player's spell belongs to the player who copied it"
+    given seat 1 battlefield: Test Hill x4
+    and seat 1 hand: Test Double x1
+    and seat 2 battlefield: Test Hill x3
+    and seat 2 hand: Test Priest x1
+    and seat 3 hand: Test Doom Bolt x1
+    and seat 1 library: Test Mote x5
+    and seat 2 library: Test Mote x5
+    and seat 3 library: Test Mote x5
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Priest
+    and seat 2 passes priority
+    and seat 3 passes priority
+    and seat 1 casts Test Double targeting seat 2 "Test Priest"
+    and all pass
+    then seat 1 battlefield has Test Priest x1
+    and seat 2 battlefield has Test Priest x1
+    when the game reaches turn 3 main1
+    and seat 3 casts Test Doom Bolt targeting seat 2
+    and all pass
+    then seat 1 battlefield has Test Priest x1

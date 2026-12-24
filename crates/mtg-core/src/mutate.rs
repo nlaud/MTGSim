@@ -335,18 +335,21 @@ impl Game {
             }
             return;
         }
-        for (_, state) in order.into_iter().rev() {
-            let gid = self.gen_group_id();
+        let mut used: Vec<GroupId> = Vec::new();
+        for (before, state) in order.into_iter().rev() {
+            let gid = if used.contains(&before) {
+                self.gen_group_id()
+            } else {
+                before
+            };
+            used.push(before);
             let group = Group::new(gid, Qty::ONE, state);
-            match job.zone {
-                ZoneId::Graveyard(s) => {
-                    self.players[s].graveyard.push_top(group);
-                }
-                ZoneId::Library(s) => {
-                    self.players[s].library.push_top(group);
-                }
-                _ => {}
-            }
+            let placed = match job.zone {
+                ZoneId::Graveyard(s) => self.players[s].graveyard.push_top(group),
+                ZoneId::Library(s) => self.players[s].library.push_top(group),
+                _ => continue,
+            };
+            self.lki.rename_moved(job.zone, before, placed);
         }
     }
 
@@ -372,7 +375,8 @@ impl Game {
         to: ZoneId,
         top_is_token: bool,
         top: Option<GroupId>,
-    ) {
+    ) -> Vec<(ZoneId, GroupId)> {
+        let mut all_placed = Vec::new();
         let mut zones: Vec<(ZoneId, Vec<MergedComponent>)> = Vec::new();
         for part in components {
             let dest = match (&part.kind, top_is_token) {
@@ -385,9 +389,10 @@ impl Game {
             }
         }
         for (zone, parts) in zones {
-            let mut placed = self.place_merged_components(&parts, owner, zone);
+            let parts_placed = self.place_merged_components(&parts, owner, zone);
             self.schedule_arrangement(&parts, owner, zone);
             if zone == ZoneId::Exile {
+                let mut placed: Vec<GroupId> = parts_placed.iter().map(|(_, id)| *id).collect();
                 if let Some(top) = top.filter(|gid| {
                     self.exile
                         .find(*gid)
@@ -397,7 +402,9 @@ impl Game {
                 }
                 self.schedule_exile_order(&placed, owner);
             }
+            all_placed.extend(parts_placed);
         }
+        all_placed
     }
 
     fn component_destination(&mut self, card: &str, owner: usize, to: ZoneId) -> ZoneId {
@@ -425,46 +432,17 @@ impl Game {
         components: &[MergedComponent],
         owner: usize,
         to: ZoneId,
-    ) -> Vec<GroupId> {
-        let mut placed = Vec::new();
-        for part in components {
-            let ObjectKind::Card(card) = &part.kind else {
-                continue;
-            };
-            let mut state = ObjectState::new_card(card.clone(), PlayerId(owner));
-            state.commander = part.commander;
-            let gid = self.gen_group_id();
-            match to {
-                ZoneId::Graveyard(s) => {
-                    self.note_graveyard_entry(s, &state, &Qty::ONE);
-                    self.players[s]
-                        .graveyard
-                        .push_top(Group::new(gid, Qty::ONE, state));
-                }
-                ZoneId::Hand(s) => {
-                    self.players[s]
-                        .hand
-                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-                }
-                ZoneId::Library(s) => {
-                    self.players[s]
-                        .library
-                        .push_top(Group::new(gid, Qty::ONE, state));
-                }
-                ZoneId::Exile => {
-                    let stamp = crate::object::Stamp(self.gen_timestamp());
-                    placed.push(self.exile.insert_group(
-                        Group::new(gid, Qty::ONE, state).with_timestamp(stamp),
-                        crate::PilePin::Unpinned,
-                    ));
-                }
-                ZoneId::Command => {
-                    self.command
-                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-                }
-                ZoneId::Battlefield | ZoneId::Stack => {}
-            }
-        }
-        placed
+    ) -> Vec<(ZoneId, GroupId)> {
+        components
+            .iter()
+            .filter_map(|part| {
+                let ObjectKind::Card(card) = &part.kind else {
+                    return None;
+                };
+                let mut state = ObjectState::new_card(card.clone(), PlayerId(owner));
+                state.commander = part.commander;
+                self.place_part(state, to)
+            })
+            .collect()
     }
 }

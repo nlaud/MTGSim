@@ -1,0 +1,71 @@
+rule 614.6
+rule 608.2n
+rule 701.6a
+rule 122.6
+title A card that would be put into a graveyard is exiled from every zone, and an effect that adds counters needs a counter
+
+card "Test Void" {0} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Denial" {0} Instant: Counter target spell.
+card "Test Watch" {0} Sorcery: Surveil 2.
+card "Test Dread" {0} Sorcery: Manifest dread.
+card "Test Shatter" {0} Instant: Destroy target enchantment.
+card "Test Bonus" {0} Enchantment: If one or more counters would be put on a permanent you control, that many plus one of those counters are put on it instead.
+card "Test Hydra" {X}{G} Creature - Hydra 1/1: Test Hydra enters with X +1/+1 counters on it.
+card "Test Forest" Land - Forest
+
+test "a countered spell and the spell that countered it are exiled"
+    given seat 1 battlefield: Test Void x1
+    and seat 1 hand: Test Bear x1, Test Denial x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 casts Test Denial targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard is empty
+    and seat 1 exile has Test Bear x1
+    and seat 1 exile has Test Denial x1
+
+test "a card that surveil puts away is exiled"
+    given seat 1 battlefield: Test Void x1
+    and seat 1 hand: Test Watch x1
+    and seat 1 library: Test Bear x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Watch
+    and all pass
+    and seat 1 arranges top Test Forest and other Test Bear
+    then seat 1 graveyard is empty
+    and seat 1 exile has Test Bear x1
+
+test "the card that manifest dread does not turn face down is exiled"
+    given seat 1 battlefield: Test Void x1
+    and seat 1 hand: Test Dread x1
+    and seat 1 library: Test Forest x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dread
+    and all pass
+    and seat 1 chooses pile 1
+    then seat 1 graveyard is empty
+
+test "the effect exiles its own source too"
+    given seat 1 battlefield: Test Void x1
+    and seat 1 hand: Test Shatter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shatter targeting seat 1 "Test Void"
+    and all pass
+    then seat 1 exile has Test Void x1
+    and seat 1 graveyard has Test Shatter x1
+
+test "no counter is added to a creature that enters with none"
+    given seat 1 battlefield: Test Bonus x1, Test Forest x3
+    and seat 1 hand: Test Hydra x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hydra
+    and seat 1 chooses X 0
+    and seat 1 pays automatically
+    and all pass
+    then Test Hydra is 1/1
+    when seat 1 casts Test Hydra
+    and seat 1 chooses X 1
+    and seat 1 pays automatically
+    and all pass
+    then Test Hydra #2 is 3/3

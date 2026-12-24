@@ -62,11 +62,7 @@ impl Game {
             .iter()
             .filter(|b| b.attacker_group == attacker.id)
             .fold(Qty::ZERO, |sum, b| &sum + &b.qty);
-        let each = if attacker.state.band.is_some() {
-            blockers
-        } else {
-            blockers.div_whole(&attacker.qty).unwrap_or(blockers)
-        };
+        let each = blockers.div_whole(&attacker.qty).unwrap_or(blockers);
         (&each - &Qty::from(i64::from(beyond))).max(Qty::ZERO)
     }
 }

@@ -18,6 +18,7 @@ impl Game {
     pub fn default_hand_cards(&self, most: bool) -> Vec<GroupId> {
         let Some(DecisionRequest::ChooseHandCards {
             seat,
+            object,
             options,
             min,
             max,
@@ -37,7 +38,12 @@ impl Game {
         };
         options
             .iter()
-            .flat_map(|id| std::iter::repeat_n(*id, self.copies_in_hand(*seat, *id)))
+            .flat_map(|id| {
+                let copies = self
+                    .copies_in_hand(*seat, *id)
+                    .saturating_sub(usize::from(id == object));
+                std::iter::repeat_n(*id, copies)
+            })
             .take(wanted)
             .collect()
     }
@@ -56,6 +62,7 @@ impl Game {
     pub(crate) fn check_hand_cards(&self, choices: &[GroupId]) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseHandCards {
             seat,
+            object,
             options,
             min,
             max,
@@ -68,7 +75,10 @@ impl Game {
             return Err(wrong("Choose a different number of cards"));
         }
         let more_than_held = |id: &GroupId| {
-            choices.iter().filter(|c| *c == id).count() > self.copies_in_hand(*seat, *id)
+            let copies = self
+                .copies_in_hand(*seat, *id)
+                .saturating_sub(usize::from(id == object));
+            choices.iter().filter(|c| *c == id).count() > copies
         };
         if choices
             .iter()
@@ -100,6 +110,10 @@ impl Game {
             }
             HandCardsPurpose::Discard | HandCardsPurpose::Reveal | HandCardsPurpose::Exile => {
                 return Err(wrong("No cost is waiting for a choice"));
+            }
+            HandCardsPurpose::DiscardToLibrary => {
+                self.place_discards(&choices)?;
+                DecisionOutcome::Handled
             }
             HandCardsPurpose::Splice => self.finish_splice(seat, &choices)?,
             HandCardsPurpose::AuraSwap => {

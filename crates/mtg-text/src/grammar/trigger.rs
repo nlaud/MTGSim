@@ -774,6 +774,9 @@ pub(crate) fn parse_triggered_body(
         }
         stream.restore(cp_cant);
 
+        let follows_choice = optional_sentence.is_some()
+            && match_words(stream, &["if", "you", "do"])
+            && stream.match_exact_token(&Token::Comma);
         let prev = stream.checkpoint();
         let subject_may_pending = matches!(optionality, TriggerOptionality::SubjectMayPending)
             && optional_sentence.is_none();
@@ -788,7 +791,12 @@ pub(crate) fn parse_triggered_body(
         match optionality {
             TriggerOptionality::Mandatory => mandatory_sentences.push(sentence),
             TriggerOptionality::YouMayConsumed | TriggerOptionality::SubjectMayPending => {
-                if optional_sentence.replace(sentence).is_some() {
+                if let Some(chosen) = optional_sentence
+                    .as_mut()
+                    .filter(|chosen| searched_if_you_do(chosen, follows_choice, &sentence))
+                {
+                    chosen.verbs.extend(sentence.verbs);
+                } else if optional_sentence.replace(sentence).is_some() {
                     return Err(ParseError::Unparsed(
                         "\"may\" over several sentences".to_string(),
                     ));
@@ -813,6 +821,14 @@ pub(crate) fn parse_triggered_body(
     };
 
     Ok(AbilityAst::Triggered(ability))
+}
+
+fn searched_if_you_do(chosen: &SentenceAst, follows_choice: bool, next: &SentenceAst) -> bool {
+    let plain = |sentence: &SentenceAst| sentence.for_each.is_none() && sentence.where_x.is_none();
+    follows_choice
+        && plain(chosen)
+        && plain(next)
+        && matches!(chosen.verbs.first(), Some(VerbAst::SearchLibrary { .. }))
 }
 
 pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {

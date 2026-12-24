@@ -34,6 +34,8 @@ impl Game {
                 colors: vec![Color::Black],
                 power: Some(0),
                 toughness: Some(0),
+                loyalty: None,
+                defense: None,
                 keywords: Vec::new(),
                 abilities: Vec::new(),
                 mana_cost: None,

@@ -6,7 +6,13 @@ pub struct TokenStream<'a> {
     pos: usize,
     source: &'a str,
     open_sentences: usize,
-    color_choice: Option<usize>,
+    asked_choice: Option<(usize, AskedChoice)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AskedChoice {
+    Color,
+    Sector,
 }
 
 impl<'a> TokenStream<'a> {
@@ -16,20 +22,30 @@ impl<'a> TokenStream<'a> {
             pos: 0,
             source,
             open_sentences: 0,
-            color_choice: None,
+            asked_choice: None,
         }
     }
 
     /// Reads "the color of your choice", which only a sentence can say: the sentence then
     /// asks for the color before its own effects.
     pub(crate) fn match_color_choice(&mut self) -> bool {
+        self.match_asked_choice(
+            &["the", "color", "of", "your", "choice"],
+            AskedChoice::Color,
+        )
+    }
+
+    pub(crate) fn match_sector_choice(&mut self) -> bool {
+        self.match_asked_choice(
+            &["in", "the", "sector", "of", "your", "choice"],
+            AskedChoice::Sector,
+        )
+    }
+
+    fn match_asked_choice(&mut self, phrase: &[&str], choice: AskedChoice) -> bool {
         let start = self.pos;
-        if self.open_sentences > 0
-            && ["the", "color", "of", "your", "choice"]
-                .iter()
-                .all(|word| self.match_word(word))
-        {
-            self.color_choice = Some(start);
+        if self.open_sentences > 0 && phrase.iter().all(|word| self.match_word(word)) {
+            self.asked_choice = Some((start, choice));
             return true;
         }
         self.pos = start;
@@ -41,12 +57,12 @@ impl<'a> TokenStream<'a> {
         self.pos
     }
 
-    /// Whether the sentence that began at `start` still has to ask for a color.
-    pub(crate) fn close_sentence(&mut self, start: usize) -> bool {
+    /// The choice that the sentence that began at `start` still has to ask for.
+    pub(crate) fn close_sentence(&mut self, start: usize) -> Option<AskedChoice> {
         self.open_sentences -= 1;
-        self.color_choice
-            .take_if(|at| (start..self.pos).contains(at))
-            .is_some()
+        self.asked_choice
+            .take_if(|(at, _)| (start..self.pos).contains(at))
+            .map(|(_, choice)| choice)
     }
 
     pub fn pos(&self) -> usize {

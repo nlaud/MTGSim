@@ -1,0 +1,177 @@
+rule 510.2
+rule 120.3
+rule 702.19b
+title Trample, deathtouch, first strike, infect, wither, toxic, lifelink, protection and indestructible, two or three at a time
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wall" {0} Creature - Wall 0/4
+card "Test Low Wall" {0} Creature - Wall 0/3
+card "Test Iron Ogre" {0} Creature - Ogre 5/5: Indestructible
+card "Test Iron Cub" {0} Creature - Bear 0/3: Indestructible
+card "Test Crusher" {0} Creature - Beast 5/5: Trample, deathtouch
+card "Test Whirl" {0} Creature - Beast 3/3: Double strike, trample, deathtouch
+card "Test Plague" {0} Creature - Horror 4/4: Infect, trample, lifelink
+card "Test Sick Ogre" {0} Creature - Horror 3/3: Infect
+card "Test Rot" {0} Creature - Horror 1/1: Wither, deathtouch
+card "Test Fang" {0} Creature - Snake 1/1: Double strike\nToxic 2
+card "Test Venom" {0} Creature - Snake 2/2: Infect\nToxic 1
+card "Test Red Giant" {R} Creature - Giant 5/5: Trample
+card "Test Pilgrim" {W} Creature - Human 2/2: Protection from red
+card "Test Marcher" {0} Creature - Beast 5/5: Trample over planeswalkers, deathtouch
+card "Test Sage" {0} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Troll" {0} Creature - Troll 1/3: {0}: Regenerate Test Troll.
+card "Test Twin Blade" {0} Creature - Human 2/2: Double strike, lifelink
+card "Test Quick" {0} Creature - Human 2/2: First strike
+card "Test Doubler" {0} Enchantment: If a source you control would deal damage to an opponent, it deals double that damage instead.
+
+test "with deathtouch one damage for each blocker is enough, and only the rest is doubled for the player"
+    given seat 1 battlefield: Test Crusher x1, Test Doubler x1
+    and seat 2 battlefield: Test Wall x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Crusher against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Crusher with Test Wall x2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 divides damage "Test Crusher": "Test Wall" 2*1, player 3
+    and all pass
+    then seat 2 graveyard has Test Wall x2
+    and seat 2 life is 14
+
+test "after the first strike kills the blocker the second strike tramples in full"
+    given seat 1 battlefield: Test Whirl x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Whirl against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Whirl with Test Wall
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 divides damage "Test Whirl": "Test Wall" 1*1, player 2
+    and all pass
+    then seat 2 life is 15
+
+test "infect with trample and lifelink shrinks the blocker, poisons the player with the rest and gains life for all of it"
+    given seat 1 battlefield: Test Plague x1
+    and seat 2 battlefield: Test Low Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Plague against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Plague with Test Low Wall
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 divides damage "Test Plague": "Test Low Wall" 1*3, player 1
+    and all pass
+    then seat 2 graveyard has Test Low Wall x1
+    and seat 2 life is 20
+    and seat 2 has 1 poison counters
+    and seat 1 life is 24
+
+test "infect kills an indestructible creature by its toughness"
+    given seat 1 battlefield: Test Sick Ogre x1
+    and seat 2 battlefield: Test Iron Cub x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Sick Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Sick Ogre with Test Iron Cub
+    and all pass
+    then seat 2 graveyard has Test Iron Cub x1
+
+test "wither with deathtouch leaves one counter on an indestructible creature"
+    given seat 1 battlefield: Test Rot x1
+    and seat 2 battlefield: Test Iron Ogre x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Rot against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Rot with Test Iron Ogre
+    and all pass
+    then seat 2 battlefield has Test Iron Ogre x1
+    and Test Iron Ogre is 4/4
+    and Test Iron Ogre has 0 damage
+
+test "infect cannot be regenerated away once the toughness is gone"
+    given seat 1 battlefield: Test Sick Ogre x1
+    and seat 2 battlefield: Test Troll x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Sick Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Sick Ogre with Test Troll
+    and seat 1 passes priority
+    and seat 2 activates Test Troll
+    and all pass
+    then seat 2 graveyard has Test Troll x1
+
+test "toxic counts once for each strike"
+    given seat 1 battlefield: Test Fang x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Fang against seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 2 has 4 poison counters
+
+test "infect and toxic add up, and the player loses no life"
+    given seat 1 battlefield: Test Venom x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Venom against seat 2
+    and all pass
+    then seat 2 life is 20
+    and seat 2 has 3 poison counters
+
+test "doubled damage does not double toxic"
+    given seat 1 battlefield: Test Fang x1, Test Doubler x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Fang against seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 2 has 4 poison counters
+
+test "a trampling attacker still has to assign lethal damage to a protected blocker"
+    given seat 1 battlefield: Test Red Giant x1
+    and seat 2 battlefield: Test Pilgrim x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Red Giant against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Red Giant with Test Pilgrim
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is refused dividing damage "Test Red Giant": "Test Pilgrim" 1*1, player 4
+    when seat 1 divides damage "Test Red Giant": "Test Pilgrim" 1*2, player 3
+    and all pass
+    then seat 2 life is 17
+    and seat 2 battlefield has Test Pilgrim x1
+    and Test Pilgrim has 0 damage
+
+test "deathtouch does not lower what a planeswalker takes before trample goes on"
+    given seat 1 battlefield: Test Marcher x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Marcher against seat 2 "Test Sage"
+    and all pass
+    then seat 2 life is 18
+    and seat 2 graveyard has Test Sage x1
+
+test "infect takes loyalty from a planeswalker and gives nobody poison"
+    given seat 1 battlefield: Test Venom x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Venom against seat 2 "Test Sage"
+    and all pass
+    then Test Sage has 1 loyalty counters
+    and Test Sage has 0 -1/-1 counters
+    and seat 2 has 0 poison counters
+
+test "a creature that dies to first strike does not strike a second time and gains life once"
+    given seat 1 battlefield: Test Twin Blade x1
+    and seat 2 battlefield: Test Quick x1, Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Twin Blade against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Twin Blade with Test Quick and Test Twin Blade with Test Bear
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 divides damage "Test Twin Blade": "Test Bear" 1*2
+    and all pass
+    then seat 1 life is 22
+    and seat 1 graveyard has Test Twin Blade x1
+    and seat 2 graveyard has Test Bear x1
+    and seat 2 battlefield has Test Quick x1

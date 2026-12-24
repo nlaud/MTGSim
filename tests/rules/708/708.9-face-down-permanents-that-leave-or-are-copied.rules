@@ -1,0 +1,108 @@
+rule 708.9
+rule 708.2
+rule 707.2
+rule 702.79a
+rule 702.93a
+rule 712.12
+rule 708.8
+title A face-down permanent that dies, returns, is copied, is stolen or phases out
+
+card "Test Sleeper" {4} Creature - Beast 5/5: Undying\nMorph {0}
+card "Test Morph Husk" {4} Creature - Beast 4/4: Persist\nMorph {0}
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Blink" {0} Instant: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target creature, except it has reach.
+card "Test Clone" {0} Creature - Shapeshifter 0/1: You may have ~ enter as a copy of any creature on the battlefield.
+card "Test Mask" {0} Instant: Turn target creature face down.
+card "Test Theft" {0} Sorcery: Gain control of target creature.
+card "Test Fade" {0} Instant: Target creature phases out.
+card "Test Moss" {0} Sorcery: Put a +1/+1 counter on target creature.
+
+test "undying does not trigger for a creature that dies face down"
+    given seat 1 battlefield: Test Sleeper x1
+    and seat 1 hand: Test Mask x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Sleeper"
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test Sleeper"
+    and all pass
+    then seat 1 graveyard has Test Sleeper x1
+    and seat 1 battlefield is empty
+
+test "a face-down creature that is blinked returns face up"
+    given seat 1 battlefield: Test Sleeper x1
+    and seat 1 hand: Test Mask x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Sleeper"
+    and all pass
+    then Test Sleeper is 2/2
+    when seat 1 casts Test Blink targeting seat 1 "Test Sleeper"
+    and all pass
+    then Test Sleeper is 5/5
+
+test "counters stay when a face-down creature turns up, and undying sees them when it dies"
+    given seat 1 battlefield: Test Sleeper x1
+    and seat 1 hand: Test Mask x1, Test Moss x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Sleeper"
+    and all pass
+    and seat 1 casts Test Moss targeting seat 1 "Test Sleeper"
+    and all pass
+    then Test Sleeper is 3/3
+    when seat 1 turns Test Sleeper face up
+    then Test Sleeper is 6/6
+    when seat 1 casts Test Doom targeting seat 1 "Test Sleeper"
+    and all pass
+    then seat 1 graveyard has Test Sleeper x1
+    and seat 1 battlefield is empty
+
+test "a face-down creature keeps its -1/-1 counter from persist, and does not return twice"
+    given seat 1 battlefield: Test Morph Husk x1
+    and seat 1 hand: Test Mask x1, Test Doom x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Morph Husk"
+    and all pass
+    then Test Morph Husk is 3/3
+    when seat 1 casts Test Mask targeting seat 1 "Test Morph Husk"
+    and all pass
+    then Test Morph Husk is 1/1
+    when seat 1 turns Test Morph Husk face up
+    and seat 1 casts Test Doom targeting seat 1 "Test Morph Husk"
+    and all pass
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Morph Husk x1
+
+test "a stolen face-down creature goes to the graveyard of its owner, and the thief can turn it up"
+    given seat 1 battlefield: Test Sleeper x1
+    and seat 1 hand: Test Mask x1
+    and seat 2 hand: Test Theft x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Sleeper"
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Theft targeting seat 1 "Test Sleeper"
+    and all pass
+    and seat 2 turns Test Sleeper face up
+    then seat 2 battlefield has Test Sleeper x1
+    and Test Sleeper is 5/5
+    when seat 2 casts Test Doom targeting seat 2 "Test Sleeper"
+    and all pass
+    then seat 1 battlefield has Test Sleeper x1
+    and seat 2 battlefield is empty
+
+test "a face-down creature phases in still face down"
+    given seat 1 battlefield: Test Sleeper x1
+    and seat 1 hand: Test Mask x1, Test Fade x1
+    and seat 1 library: Test Bear x3
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 1 "Test Sleeper"
+    and all pass
+    and seat 1 casts Test Fade targeting seat 1 "Test Sleeper"
+    and all pass
+    then seat 1 battlefield is empty
+    when the game reaches turn 3 upkeep
+    then Test Sleeper is 2/2
+    when seat 1 turns Test Sleeper face up
+    then Test Sleeper is 5/5

@@ -173,4 +173,20 @@ describe('LibraryGraveyardPiles', () => {
     const dialog = screen.getByRole('dialog', { name: /Seat 1's exile list/ });
     expect(dialog).toHaveTextContent('Revealed Bear (top, face down)');
   });
+
+  it('shuffles the cards of the library when it was shuffled since the pile appeared', () => {
+    const pile = (libraryShuffles: number) => (
+      <LibraryGraveyardPiles
+        seatName="Seat 1"
+        libraryCount="5"
+        libraryShuffles={libraryShuffles}
+        graveyard={[]}
+        cardCache={cardCache}
+      />
+    );
+    const { container, rerender } = render(pile(2));
+    expect(container.querySelector('.shuffled-cards')).toBeNull();
+    rerender(pile(3));
+    expect(container.querySelector('.shuffled-cards')).not.toBeNull();
+  });
 });

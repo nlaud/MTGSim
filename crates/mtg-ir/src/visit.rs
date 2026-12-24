@@ -324,6 +324,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         }
         Effect::DrawRevealDiscardUnlessLand { player }
         | Effect::DiscardHand { player }
+        | Effect::PlayCardIfAble { player, .. }
         | Effect::PutTopOntoBattlefield { player }
         | Effect::ControlPlayer { player }
         | Effect::BecomeMonarch { player }
@@ -673,7 +674,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             v.visit_value(count);
             v.visit_player_ref(player);
         }
-        Effect::Shuffle { player } => {
+        Effect::Shuffle { player, .. } => {
             v.visit_player_ref(player);
         }
         Effect::ShuffleIntoLibrary { objects, library } => {
@@ -763,6 +764,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         Effect::GainSuspend { target }
         | Effect::BecomePlotted { target }
         | Effect::ExileWarped { target }
+        | Effect::MayPlay { target, .. }
         | Effect::BecomeForetold { target, .. } => {
             v.visit_affected(target);
         }
@@ -866,6 +868,8 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::TurnStructure { .. }
         | Effect::MayCastResult { .. }
         | Effect::ChooseColor
+        | Effect::ChooseSector
+        | Effect::LimitBlocksToSectors
         | Effect::NextSpellCostReduction { .. }
         | Effect::SeparateIntoPiles { .. }
         | Effect::EachPlayerChoosesParty
@@ -942,6 +946,8 @@ pub fn visit_filter_mut<V: VisitMut>(v: &mut V, node: &mut Filter) {
         | Filter::Transformed
         | Filter::RingBearer
         | Filter::Suspected
+        | Filter::InChosenSector
+        | Filter::InSector(_)
         | Filter::Renowned
         | Filter::Harnessed
         | Filter::Saddled
@@ -1064,6 +1070,10 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::BlocksEachCombatIfAble
         | ContinuousModification::BlocksSourceIfAble
         | ContinuousModification::RevealTopOfLibrary
+        | ContinuousModification::LookAtTopOfLibrary
+        | ContinuousModification::PlotOnLibraryTop
+        | ContinuousModification::DiscardToLibraryTop
+        | ContinuousModification::MayPlotFromLibraryTop
         | ContinuousModification::MayCastFromLibraryTop
         | ContinuousModification::CantCastSpells(_)
         | ContinuousModification::CastAsThoughFlash

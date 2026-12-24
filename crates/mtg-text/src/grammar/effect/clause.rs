@@ -70,6 +70,7 @@ pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
         | VerbAst::PutTopIntoHand { player, .. }
         | VerbAst::Discard { player, .. }
         | VerbAst::DiscardHand { player }
+        | VerbAst::PlayCardIfAble { player, .. }
         | VerbAst::AddMana { player, .. }
         | VerbAst::CreateToken { player, .. } => Some(player.clone()),
         VerbAst::DealDamage { source, .. } | VerbAst::DealDamageDivided { source, .. } => {
@@ -77,6 +78,10 @@ pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
         }
         _ => None,
     }
+}
+
+fn at_clause_end(stream: &TokenStream) -> bool {
+    matches!(stream.peek_token(), None | Some(Token::Period))
 }
 
 pub fn parse_verb_clause_for(
@@ -244,6 +249,12 @@ fn parse_verb_clause_with_may(
     if crate::grammar::effect::exile_link::parse_may_cast_exiled(stream) {
         return Ok(VerbAst::MayCastExiled);
     }
+    if let Some(from) = crate::grammar::effect::library::parse_play_card_if_able(stream) {
+        return Ok(VerbAst::PlayCardIfAble {
+            player: subject,
+            from,
+        });
+    }
     let cp_may_cast = stream.checkpoint();
     if stream.match_word("may")
         && stream.match_word("cast")
@@ -256,6 +267,14 @@ fn parse_verb_clause_with_may(
                 && stream.match_word("mana")
                 && stream.match_word("cost"));
         return Ok(VerbAst::MayCastResult { without_paying });
+    }
+    stream.restore(cp_may_cast);
+
+    if stream.match_word("may") && stream.match_word("shuffle") && at_clause_end(stream) {
+        return Ok(VerbAst::Shuffle {
+            player: subject,
+            optional: true,
+        });
     }
     stream.restore(cp_may_cast);
 
@@ -1472,6 +1491,13 @@ fn parse_verb_clause_with_may(
         stream.restore(cp_next_time);
     }
 
+    if crate::grammar::keyword_ability::match_phrase(
+        stream,
+        "creatures in each sector can be blocked this turn only by creatures in the same sector",
+    ) {
+        return Ok(VerbAst::LimitBlocksToSectors);
+    }
+
     if stream.match_word("note") {
         let value = crate::grammar::object_phrase::parse_value_expression(stream)?;
         return Ok(VerbAst::NoteAmount { value });
@@ -1586,10 +1612,14 @@ fn parse_verb_clause_with_may(
                 && stream.match_word("be")
                 && stream.match_word("dealt"))
                 || stream.match_word("dealt");
-            let _ = stream.match_word("this") && stream.match_word("turn");
+            let this_turn = stream.match_word("this") && stream.match_word("turn");
             if stream.match_word("by") {
                 let target = parse_noun_phrase(stream)?;
-                let _ = stream.match_word("this") && stream.match_word("turn");
+                let one_turn =
+                    this_turn || (stream.match_word("this") && stream.match_word("turn"));
+                if !one_turn {
+                    return Err(ParseError::Unparsed(stream.remaining_span()));
+                }
                 return Ok(VerbAst::PreventAllDamageFrom {
                     target,
                     duration: DurationAst::UntilEndOfTurn,

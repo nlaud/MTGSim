@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
@@ -14,7 +14,7 @@ import {
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo, zoomUrls } from './types';
-import { sectorName } from './boardPick';
+import { sectorName } from './sectorName';
 import { timeChangeLabel } from './timeTravelPick';
 import type { TimeChange } from './timeTravelPick';
 import type { BoardPick } from './boardPick';
@@ -201,6 +201,20 @@ export function BattlefieldTile({
     [],
   );
 
+  const showHostZoom = () => {
+    if (onHoverCard && (zoomSrcs.length > 0 || notes.length > 0)) {
+      onHoverCard(zoomSrcs, rootRef.current?.getBoundingClientRect() ?? null, notes);
+    }
+  };
+
+  const refreshZoom = useEffectEvent(() => {
+    if (hoveredRef.current) showHostZoom();
+  });
+  const zoomShows = [...zoomSrcs, ...notes].join('\n');
+  useEffect(() => {
+    refreshZoom();
+  }, [zoomShows]);
+
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     hoveredRef.current = true;
     if (onHoverCard && zoomSrcs.length > 0) {
@@ -217,6 +231,7 @@ export function BattlefieldTile({
 
   const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
+    hoveredRef.current = false;
     if (onContextMenuCard) {
       onContextMenuCard(
         zoomSrcs,
@@ -238,12 +253,6 @@ export function BattlefieldTile({
     if (onTileClick) {
       onTileClick(group, part);
       return;
-    }
-  };
-
-  const showHostZoom = () => {
-    if (onHoverCard && (zoomSrcs.length > 0 || notes.length > 0)) {
-      onHoverCard(zoomSrcs, rootRef.current?.getBoundingClientRect() ?? null, notes);
     }
   };
 

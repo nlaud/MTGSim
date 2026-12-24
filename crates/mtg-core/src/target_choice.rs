@@ -151,6 +151,18 @@ impl Game {
 
     fn slot_choices(&self, stage: &TargetStage, i: usize, seat: usize) -> Vec<TargetChoice> {
         let mut choices = stage.legal[i].clone();
+        if stage.slots[i].differs_from > 0 {
+            let earlier: Vec<TargetChoice> = TargetSpec::slots_that_differ(&stage.slots, i)
+                .filter_map(|j| stage.chosen[j])
+                .collect();
+            choices.retain(|choice| {
+                let taken = earlier.iter().filter(|other| *other == choice).count();
+                match choice {
+                    TargetChoice::Player(_) => taken == 0,
+                    TargetChoice::Object(gid) => self.objects_in_pile(*gid, taken + 1) > taken,
+                }
+            });
+        }
         let they_control = matches!(
             &stage.slots[i].filter,
             TargetFilter::Permanent(f) if requires_opponent_control(f)
@@ -179,7 +191,14 @@ impl Game {
         let mut targets = Vec::new();
         let mut legal_choices = Vec::new();
         for &i in &open {
-            targets.push(stage.slots[i].clone());
+            let differing = TargetSpec::slots_that_differ(&stage.slots, i);
+            let still_open = open.iter().filter(|j| differing.contains(j)).count();
+            let slot = stage.slots[i].clone();
+            targets.push(if slot.differs_from > 0 {
+                slot.differs_from(still_open)
+            } else {
+                slot
+            });
             let choices = self.slot_choices(stage, i, seat);
             legal_choices.push(choices);
         }

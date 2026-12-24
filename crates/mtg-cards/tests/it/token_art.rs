@@ -42,6 +42,8 @@ fn wombat(power: i32, keywords: Vec<KeywordId>, source: Option<&str>) -> TokenDe
         colors: vec![Color::Green],
         power: Some(power),
         toughness: Some(2),
+        loyalty: None,
+        defense: None,
         keywords,
         abilities: vec![],
         mana_cost: None,

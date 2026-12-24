@@ -65,6 +65,17 @@ describe('combatLinks', () => {
     ]);
   });
 
+  it('drops the player arrow of a blocked attacker whose blocker is gone', () => {
+    const links = combatLinks(
+      [creature(1, 1, null), creature(2, 1, null)],
+      new Map(),
+      [],
+      new Map(),
+      [1],
+    );
+    expect(links.map((link) => link.from)).toEqual([2]);
+  });
+
   it('keeps the player arrow of a pile while some of its attackers are unblocked', () => {
     const pile = creature(1, 1, null, '3');
     const one = combatLinks([pile], new Map(), [block(4, '1', 1, '1')]);

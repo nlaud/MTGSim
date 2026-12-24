@@ -341,6 +341,8 @@ pub struct PlayerSeatView {
     pub hand_count: Qty,
     pub hand: Option<Vec<GroupView>>,
     pub library_count: Qty,
+    #[serde(default)]
+    pub library_shuffles: u32,
     /// The top card of the library when an effect has its player play with it revealed
     /// (rule 401.5).
     #[serde(default)]
@@ -419,6 +421,8 @@ pub struct SeatView {
     /// each instance of damage or life change, in the order they happened.
     #[serde(default)]
     pub life_changes: Vec<LifeChangeEvent>,
+    #[serde(default)]
+    pub blocked_attackers: Vec<GroupId>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
     pub stack_just_resolved: bool,
@@ -470,6 +474,8 @@ pub struct PlayerFullView {
     pub mana_pool: ManaPool,
     pub hand: Vec<Group>,
     pub library: Vec<Group>,
+    #[serde(default)]
+    pub library_shuffles: u32,
     pub graveyard: Vec<Group>,
     /// The cards outside the hand this player has a way to cast, such as a card with flashback
     /// in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
@@ -594,6 +600,8 @@ pub struct FullView {
     /// each instance of damage or life change, in the order they happened.
     #[serde(default)]
     pub life_changes: Vec<LifeChangeEvent>,
+    #[serde(default)]
+    pub blocked_attackers: Vec<GroupId>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
     pub stack_just_resolved: bool,
@@ -669,7 +677,13 @@ impl Game {
                     None
                 },
                 library_count: p.library.total_count(),
-                library_top: self.revealed_library_top(p.seat).map(GroupView::from_group),
+                library_shuffles: p.library_shuffles,
+                library_top: self
+                    .library_top_seen_by(p.seat, viewer_seat)
+                    .map(|top| GroupView {
+                        qty: Qty::ONE,
+                        ..GroupView::from_group(top)
+                    }),
                 graveyard: p
                     .graveyard
                     .iter_top_to_bottom()
@@ -679,7 +693,7 @@ impl Game {
                         view
                     })
                     .collect(),
-                castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                castable_outside_hand: self.castable_cards_seen_by(p.seat, viewer_seat),
                 suspended: self.suspended_cards_of(p.seat),
                 has_left: p.lost,
                 casts_no_more_spells: p.casts_no_more_spells,
@@ -733,6 +747,7 @@ impl Game {
                         view.state.current_name = Some(name);
                         view.state.art_source = art;
                     }
+                    self.show_sticker_name(g, &mut view);
                     view
                 })
                 .collect(),
@@ -774,6 +789,7 @@ impl Game {
                 .collect(),
             combat_damage_events: self.combat_damage_events.clone(),
             life_changes: self.life_changes.clone(),
+            blocked_attackers: self.blocked_attackers_in_order(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
             random_results: self.random_results(),
@@ -842,6 +858,12 @@ impl Game {
             .collect()
     }
 
+    fn blocked_attackers_in_order(&self) -> Vec<GroupId> {
+        let mut blocked: Vec<GroupId> = self.blocked_attackers.iter().copied().collect();
+        blocked.sort();
+        blocked
+    }
+
     pub fn full_view(&self) -> FullView {
         let players = self
             .players
@@ -852,6 +874,7 @@ impl Game {
                 mana_pool: p.mana_pool.clone(),
                 hand: p.hand.groups.clone(),
                 library: p.library.clone_top_to_bottom(),
+                library_shuffles: p.library_shuffles,
                 graveyard: p.graveyard.clone_top_to_bottom(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 suspended: self.suspended_cards_of(p.seat),
@@ -925,6 +948,7 @@ impl Game {
             outside_game: self.outside_game.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             life_changes: self.life_changes.clone(),
+            blocked_attackers: self.blocked_attackers_in_order(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
             random_results: self.random_results(),

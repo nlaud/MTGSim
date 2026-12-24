@@ -56,6 +56,7 @@ pub struct CastCopyState {
     pub max_mana_value: Option<u32>,
     pub keyword_cast: Option<crate::card_abilities::KeywordCast>,
     pub only_playable: bool,
+    pub must_cast_as: Option<usize>,
     pub gives_haste: bool,
 }
 
@@ -92,6 +93,7 @@ pub enum PendingResolutionChoice {
     Exploit,
     Encode,
     Myriad(crate::keywords::myriad::MyriadOffer),
+    MayShuffle(Vec<usize>),
     Bolster {
         count: Qty,
     },
@@ -671,7 +673,7 @@ impl Game {
         }
         state.attached_to = aura_target;
         state.attached_to_player = aura_player;
-        let is_saga = self.prepare_entering_state(&mut state, controller);
+        self.prepare_entering_state(&mut state, controller);
         let new_gid = self.gen_group_id();
         let actual_gid = self.battlefield.insert(
             state,
@@ -696,9 +698,6 @@ impl Game {
             },
             qty: spell_group.qty,
         });
-        if is_saga {
-            self.push_first_saga_chapter(actual_gid);
-        }
         if aura_target.is_some() {
             self.game_events.push(GameEvent {
                 kind: GameEventKind::Attached {
@@ -866,6 +865,7 @@ impl Game {
             }
             if self.pending_request != asked {
                 self.pending_resolution = Some(res);
+                self.start_required_cast();
                 return;
             }
         }
@@ -1118,7 +1118,7 @@ impl Game {
                             .then(|| g.id)
                     });
                     if let Some(gid) = found {
-                        self.discard_hand_cards(p, &[gid]);
+                        self.discard_by_effect(p, &[(gid, Qty::ONE)]);
                     }
                 }
             }
@@ -1280,7 +1280,12 @@ impl Game {
                     }
                 );
                 let moved = if matches!(eff, Effect::ReturnSource { .. }) {
-                    vec![TargetChoice::Object(context.source_permanent())]
+                    let source = context.source_permanent();
+                    let parts = self.lki.other_parts_of(source);
+                    std::iter::once(source)
+                        .chain(parts.into_iter().map(|(_, part)| part))
+                        .map(TargetChoice::Object)
+                        .collect()
                 } else {
                     context.current_targets.clone()
                 };
@@ -2103,7 +2108,11 @@ impl Game {
                     ..
                 } = &replacement.kind
                 {
-                    let creatures = self.creatures_to_shield(filter, source, controller);
+                    let creatures = self
+                        .creatures_to_shield(filter, source, controller)
+                        .into_iter()
+                        .flat_map(|creature| self.separate_to_shield(creature))
+                        .collect::<Vec<_>>();
                     for creature in creatures {
                         let id = self.gen_replacement_id();
                         self.shield_targets.push((id, creature));
@@ -2374,8 +2383,13 @@ impl Game {
                         self.pending_request = Some(DecisionRequest::ChooseNamed {
                             seat: controller,
                             object: context.source,
-                            options: (0..words.len())
-                                .map(|index| mtg_ir::ChosenValue::Word { index })
+                            options: words
+                                .iter()
+                                .enumerate()
+                                .map(|(index, word)| mtg_ir::ChosenValue::Word {
+                                    index,
+                                    word: word.clone(),
+                                })
                                 .collect(),
                             words,
                             choice_kind: None,
@@ -2461,11 +2475,18 @@ impl Game {
                     state.chosen = Some(mtg_ir::ChosenValue::Amount { amount: noted });
                 });
             }
-            Effect::ChooseColor => {
-                let options = self.as_enters_choice_options(
-                    &mtg_ir::replacement::AsEntersChoice::Color,
-                    controller,
-                );
+            Effect::LimitBlocksToSectors => self.blocks_limited_to_sectors = true,
+            Effect::ChooseColor | Effect::ChooseSector => {
+                let options = if *eff == Effect::ChooseSector {
+                    mtg_ir::Sector::ALL
+                        .map(|sector| mtg_ir::ChosenValue::Sector { sector })
+                        .to_vec()
+                } else {
+                    self.as_enters_choice_options(
+                        &mtg_ir::replacement::AsEntersChoice::Color,
+                        controller,
+                    )
+                };
                 let asker = self.stack_group_asker(context.source);
                 self.pending_request = Some(DecisionRequest::ChooseNamed {
                     seat: controller,
@@ -2706,6 +2727,9 @@ impl Game {
         let Some(object) = self.stack.split_off(gid, &qty, split_id) else {
             return;
         };
+        let name = self.public_object_name(&object.state);
+        self.log_events
+            .push(LogEvent::Note(format!("{name} is countered")));
         if matches!(object.state.kind, ObjectKind::Ability(_)) {
             return;
         }
@@ -2770,13 +2794,8 @@ impl Game {
             self.exile
                 .insert(state, spell.qty, crate::PilePin::Unpinned, new_gid);
         } else {
-            self.note_graveyard_entry(owner, &state, &spell.qty);
-            let landed = self.players[owner].graveyard.push_top(Group::new(
-                new_gid,
-                spell.qty.clone(),
-                state.clone(),
-            ));
-            if exit == SpellExit::Resolved {
+            let (to, landed) = self.bury_card(state.clone(), spell.qty.clone(), ZoneId::Stack);
+            if exit == SpellExit::Resolved && matches!(to, ZoneId::Graveyard(_)) {
                 self.trigger_haunt_of_spell(landed, &state, &spell.qty);
             }
         }
@@ -3016,16 +3035,12 @@ impl Game {
         });
     }
 
-    pub(crate) fn prepare_entering_state(
-        &self,
-        state: &mut ObjectState,
-        controller: usize,
-    ) -> bool {
+    pub(crate) fn prepare_entering_state(&self, state: &mut ObjectState, controller: usize) {
         let Some(def) = self.get_card_def(&state.kind) else {
-            return false;
+            return;
         };
         if state.face_down {
-            return false;
+            return;
         }
         if def.is_room() {
             let cast_half = state
@@ -3045,15 +3060,6 @@ impl Game {
             state.prepared = true;
         }
         let face = def.active_face(state);
-        if let Some(loyalty) = face.loyalty {
-            let counters = crate::keywords::compleated::loyalty_entered_with(face, state, loyalty);
-            state.counters.insert(CounterKind::Loyalty, counters);
-        }
-        if let Some(defense) = face.defense {
-            state
-                .counters
-                .insert(CounterKind::Defense, Qty::Small(defense as i64));
-        }
         if face.card_types.contains(&CardType::Battle) {
             let siege = face
                 .subtypes
@@ -3064,11 +3070,6 @@ impl Game {
                 state.protector = Some(candidates[0]);
             }
         }
-        let is_saga = face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga"));
-        if is_saga {
-            state.counters.insert(CounterKind::Lore, Qty::ONE);
-        }
-        is_saga
     }
 
     pub(crate) fn card_can_enter_battlefield(
@@ -3092,19 +3093,6 @@ impl Game {
             def.faces.first().unwrap_or(&def.face)
         };
         face.is_permanent()
-    }
-
-    pub(crate) fn push_first_saga_chapter(&mut self, saga: GroupId) {
-        if self.ask_read_ahead(saga) {
-            return;
-        }
-        self.game_events.push(GameEvent {
-            kind: GameEventKind::SagaChapter {
-                saga,
-                chapter: Some(1),
-            },
-            qty: Qty::ONE,
-        });
     }
 
     pub(crate) fn ability_context(
@@ -3744,6 +3732,17 @@ impl Game {
         Vec::new()
     }
 
+    pub(crate) fn held_off_battlefield(&self, zone: ZoneId, id: GroupId) -> Option<Qty> {
+        let group = match zone {
+            ZoneId::Graveyard(s) => self.players[s].graveyard.find(id),
+            ZoneId::Hand(s) => self.players[s].hand.find(id),
+            ZoneId::Library(s) => self.players[s].library.find(id),
+            ZoneId::Exile => self.exile.find(id),
+            _ => None,
+        };
+        group.map(|g| g.qty.clone())
+    }
+
     pub(crate) fn exile_triggering_object_from_its_new_zone(
         &mut self,
         context: &ResolutionContext,
@@ -3763,14 +3762,18 @@ impl Game {
         let Some((zone, gid)) = self.lki.moved_to(old_id) else {
             return false;
         };
-        let held = match zone {
-            ZoneId::Graveyard(s) => self.players[s].graveyard.find(gid).map(|g| g.qty.clone()),
-            ZoneId::Hand(s) => self.players[s].hand.find(gid).map(|g| g.qty.clone()),
-            ZoneId::Library(s) => self.players[s].library.find(gid).map(|g| g.qty.clone()),
-            ZoneId::Exile => self.exile.find(gid).map(|g| g.qty.clone()),
-            _ => None,
-        };
-        let Some(held) = held else {
+        for (zone, part) in self.lki.other_parts_of(old_id) {
+            if zone != ZoneId::Exile && self.held_off_battlefield(zone, part).is_some() {
+                self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    under: None,
+                    object: part,
+                    from: zone,
+                    to: ZoneId::Exile,
+                    qty: Qty::ONE,
+                });
+            }
+        }
+        let Some(held) = self.held_off_battlefield(zone, gid) else {
             return true;
         };
         let wanted = context
@@ -3849,18 +3852,7 @@ impl Game {
             .map(|g| (g.id, g.qty.clone()))
             .collect();
         if in_hand <= wanted {
-            let nonlands = self.players[seat]
-                .hand
-                .groups
-                .iter()
-                .filter(|g| {
-                    self.get_card_def(&g.state.kind)
-                        .is_some_and(|d| !d.face.card_types.contains(&CardType::Land))
-                })
-                .map(|g| g.qty.to_usize().unwrap_or(0) as u32)
-                .sum();
-            self.discard_cards(seat, &groups);
-            nonlands
+            self.discard_by_effect(seat, &groups)
         } else {
             self.pending_request = Some(DecisionRequest::DiscardToHandSize {
                 seat,
@@ -4437,6 +4429,7 @@ impl Game {
             match res.context.pending.as_ref()? {
                 PendingResolutionChoice::LearnAskDiscard { .. }
                 | PendingResolutionChoice::LearnAskLesson { .. }
+                | PendingResolutionChoice::MayShuffle(_)
                 | PendingResolutionChoice::Myriad(_) => res.context.pending.take(),
                 _ => None,
             }
@@ -4453,6 +4446,7 @@ impl Game {
             PendingResolutionChoice::LearnAskLesson { controller } => {
                 self.answer_learn_ask_lesson(controller, accept);
             }
+            PendingResolutionChoice::MayShuffle(seats) => self.answer_may_shuffle(seats, accept),
             PendingResolutionChoice::Myriad(offer) => self.answer_myriad(offer, accept),
             _ => {}
         }
@@ -4562,7 +4556,7 @@ impl Game {
 
     fn finish_apnap_discard(&mut self, chosen: Vec<(usize, Vec<(GroupId, Qty)>)>) {
         for (seat, cards) in chosen {
-            self.discard_cards(seat, &cards);
+            self.discard_by_effect(seat, &cards);
         }
     }
 
@@ -4599,8 +4593,10 @@ impl Game {
         self.advance_apnap_discard(&mut pending);
         if pending.remaining_seats.is_empty() && self.pending_request.is_none() {
             self.finish_apnap_discard(pending.chosen);
-            self.continue_resolution();
-            self.release_pins();
+            if self.pending_request.is_none() {
+                self.continue_resolution();
+                self.release_pins();
+            }
         } else {
             self.pending_apnap_discard = Some(pending);
         }

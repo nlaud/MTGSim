@@ -6,6 +6,7 @@ Cards that have more than one face or that combine: face-down permanents, transf
 
 - The Choose face dialog: cast face down, cast a half of a split card, an Adventure, a face of a modal double-faced card, a kicked spell.
 - A face-down permanent: a card back with Face-down 2/2. Its controller sees the real card in the zoom, with the cost to turn it face up. It glows, and a click turns it face up.
+  The zoom loses that note as the permanent turns face up under the pointer (`verify/table-wording.spec.ts`).
 - A transforming card: its front face, a zoom with both faces, and its back face after it transforms.
 - A modal double-faced card played as its land face.
 - A split card cast as one half. A single-faced or split card shows one image in the zoom.

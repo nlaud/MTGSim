@@ -52,3 +52,25 @@ test "a delayed trigger uses the X of the spell that created it"
     and seat 1 pays automatically
     and all pass
     then seat 1 life is 22
+
+card "Test Drummer" {0} Creature - Bear 1/1: {0}: Target creature gets +X/+0 until end of turn, where X is the number of Bears you control.
+card "Test Blighter" {0} Creature - Bear 1/1: When ~ enters, target creature gets -X/-X until end of turn, where X is the number of Bears you control.
+card "Test Giant" {0} Creature - Giant 5/5
+
+test "a pump reads the X that its text defines"
+    given seat 1 battlefield: Test Drummer x3, Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Drummer targeting seat 1 "Test Giant"
+    and all pass
+    then seat 1 "Test Giant" is 8/5
+
+test "a shrinking effect reads the X that its text defines"
+    given seat 1 battlefield: Test Drummer x1
+    and seat 1 hand: Test Blighter x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blighter
+    and all pass
+    and seat 1 targets seat 2 "Test Giant"
+    and all pass
+    then seat 2 "Test Giant" is 3/3

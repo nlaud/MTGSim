@@ -894,8 +894,14 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         } else {
             let mut targets = Vec::new();
             for part in trimmed.split(" and ") {
-                let (mut found, _) = parse_cast_args(&format!("target {}", part.trim()))?;
-                targets.append(&mut found);
+                let (named, copies) = match part.trim().rsplit_once(" x") {
+                    Some((named, copies)) if copies.parse::<u32>().is_ok() => {
+                        (named, copies.parse::<u32>().ok().map(mtg_core::Qty::from))
+                    }
+                    _ => (part.trim(), None),
+                };
+                let (found, _) = parse_cast_args(&format!("target {named}"))?;
+                targets.extend(found.into_iter().map(|target| (target, copies.clone())));
             }
             ScenarioCmd::ChooseProliferate(targets)
         }
@@ -926,6 +932,8 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         ScenarioCmd::TeamUpWith(named_copies(text)?)
     } else if let Some(text) = with_text("convokes with ") {
         ScenarioCmd::ConvokeWith(named_copies(text)?)
+    } else if let Some(text) = with_text("pays life for a symbol of ") {
+        ScenarioCmd::PaySymbolWithLife(crate::runner::parse_mana_color(text.trim())?)
     } else if verb.trim() == "chooses no hand cards" {
         ScenarioCmd::ChooseHandCards(Vec::new())
     } else if let Some(text) = with_text("chooses hand cards ") {
@@ -1693,6 +1701,10 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 let name = caps.get(2).unwrap().as_str().trim_matches('"').to_string();
                 return Ok(ScenarioCmd::ExpectCanCast { seat, name });
+            }
+            if let Some((_, color)) = rest.split_once(" cannot pay life for a symbol of ") {
+                let color = crate::runner::parse_mana_color(color.trim())?;
+                return Ok(ScenarioCmd::ExpectSymbolNeedsMana(color));
             }
             if let Some(caps) = RE_CANNOT_CAST.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;

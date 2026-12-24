@@ -17,6 +17,8 @@ test "the chosen player searches for the named card"
     and seat 2 chooses library cards Test Finn
     then seat 2 hand has Test Finn x1
     and seat 2 has 2 cards in library
+    and seat 1 log says: Test Finn
+    and seat 3 log says: Test Finn
 
 test "the player may decline"
     given seat 1 hand: Test Erin x1

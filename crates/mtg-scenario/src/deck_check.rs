@@ -168,6 +168,7 @@ pub(crate) fn check_format_deck(
                     toughness: c.toughness.clone(),
                     loyalty: c.loyalty.clone(),
                     defense: c.defense.clone(),
+                    color_indicator: color_indicators.get(f_name).cloned().unwrap_or_default(),
                 });
             }
             let mf_id = format!("scen-mf-{idx}");

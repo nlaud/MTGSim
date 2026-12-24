@@ -15,6 +15,12 @@ pub struct CopiableValues {
     pub colors: Vec<Color>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub defense: Option<i32>,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
     pub mana_cost: Option<ManaCost>,

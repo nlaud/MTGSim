@@ -1244,6 +1244,8 @@ fn apply_continuous_modification_with_copy(
             chars.colors = values.colors.clone();
             chars.power = values.power;
             chars.toughness = values.toughness;
+            chars.loyalty = values.loyalty;
+            chars.defense = values.defense;
             chars.keywords = values.keywords.clone();
             chars.set_abilities_with_copy(
                 values.abilities.clone(),
@@ -1464,6 +1466,7 @@ fn apply_continuous_modification_with_copy(
         ContinuousModification::LoseAllAbilities => {
             chars.clear_abilities();
             chars.keywords.clear();
+            chars.lost_all_abilities = true;
         }
         ContinuousModification::SetPtCda { .. }
         | ContinuousModification::SetPt { .. }
@@ -1544,6 +1547,10 @@ fn apply_continuous_modification_with_copy(
             chars.extra_land_plays += n;
         }
         ContinuousModification::RevealTopOfLibrary
+        | ContinuousModification::LookAtTopOfLibrary
+        | ContinuousModification::PlotOnLibraryTop
+        | ContinuousModification::DiscardToLibraryTop
+        | ContinuousModification::MayPlotFromLibraryTop
         | ContinuousModification::MayCastFromLibraryTop => {}
         ContinuousModification::MayBlockCreaturesWith(kind) => {
             if !chars.may_block_creatures_with.contains(kind) {
@@ -1987,6 +1994,8 @@ pub fn chars_match_filter(
         }
         Filter::Kicked => group.state.times_kicked() > 0,
         Filter::Suspected => group.state.suspected,
+        Filter::InChosenSector => false,
+        Filter::InSector(sector) => group.state.sector == Some(*sector),
         Filter::Renowned => group.state.renowned,
         Filter::Harnessed => group.state.harnessed,
         Filter::Saddled => group.state.saddled,
@@ -2346,8 +2355,11 @@ fn eval_condition_settled(
         | Condition::PaidAsEntered
         | Condition::CanMeldWith { .. }
         | Condition::WonClash
-        | Condition::WonVote { .. }
-        | Condition::ChoseWord(_) => false,
+        | Condition::WonVote { .. } => false,
+        Condition::ChoseWord(word) => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .is_some_and(|g| g.state.chose_word(word)),
         Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,
         Condition::SourceNotInZones(zones) => !zones.contains(&mtg_ir::zone::ZoneKind::Battlefield),
     }

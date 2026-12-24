@@ -13,7 +13,7 @@ Transform and meld are in [card faces](card-faces.md), scry, surveil and search 
 - Double: the doubled power and toughness show on the tile.
 - Detain, monstrosity, and exert: the permanents show Detained, Monstrous, and Exerted badges, and the title of Exerted names the seats that exerted it.
 - Exert as an attack choice: after the attack the attackers that can be exerted glow, and the pass panel offers Exert and "Don't exert".
-- Proliferate: permanents and players with counters glow, each picked one turns blue, and Proliferate confirms.
+- Proliferate: permanents and players with counters glow, each picked one turns blue, and Proliferate confirms. A pile asks how many of it, and starts with the whole pile.
 - Bolster, populate, amass, and explore with several creatures: one click on a glowing permanent.
 - Support: up to N targets on the table, with Done for fewer.
 - Convert: the tile shows the other face.

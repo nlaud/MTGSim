@@ -1,0 +1,71 @@
+rule 111.10t
+title A Junk token exiles the top card of the library, which may be played this turn
+
+card "Test Scrapper" {0} Sorcery: Create a Junk token.
+card "Test Pit" Land: {T}: Add {C}.
+card "Test Planner" {0} Sorcery: Exile the top card of your library. Until the end of your next turn, you may play that card
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Pebble" {0} Artifact
+
+test "a spell card is cast from exile"
+    given seat 1 hand: Test Scrapper x1
+    and seat 1 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scrapper
+    and all pass
+    and seat 1 activates Junk
+    then seat 1 battlefield has Junk x0
+    when all pass
+    then seat 1 exile has Test Bear x1
+    when seat 1 casts Test Bear
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 exile is empty
+
+test "a land card is played from exile and counts as the land of the turn"
+    given seat 1 hand: Test Scrapper x1
+    and seat 1 library: Test Bear x4, Test Pit x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scrapper
+    and all pass
+    and seat 1 activates Junk
+    and all pass
+    and seat 1 plays the land Test Pit
+    then seat 1 battlefield has Test Pit x1
+    and seat 1 exile is empty
+
+test "the permission ends with the turn"
+    given seat 1 hand: Test Scrapper x1
+    and seat 1 library: Test Bear x4, Test Pebble x1
+    and seat 2 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scrapper
+    and all pass
+    and seat 1 activates Junk
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 exile has Test Pebble x1
+    and seat 1 cannot cast Test Pebble
+
+test "until the end of the next turn is one turn longer"
+    given seat 1 hand: Test Planner x1
+    and seat 1 library: Test Bear x4, Test Pebble x1
+    and seat 2 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Planner
+    and all pass
+    and the game reaches turn 3 main1
+    and seat 1 casts Test Pebble
+    and all pass
+    then seat 1 battlefield has Test Pebble x1
+
+test "and it ends with that turn"
+    given seat 1 hand: Test Planner x1
+    and seat 1 library: Test Bear x4, Test Pebble x1
+    and seat 2 library: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Planner
+    and all pass
+    and the game reaches turn 5 main1
+    then seat 1 exile has Test Pebble x1
+    and seat 1 cannot cast Test Pebble

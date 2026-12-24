@@ -11,6 +11,7 @@ use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
+use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Affected;
 use mtg_ir::keyword::KeywordId;
@@ -22,6 +23,14 @@ impl Game {
             return Vec::new();
         };
         let face = def.active_face(&card.state);
+        let on_library_top = self.is_library_top(seat, card.id);
+        if on_library_top && (face.is_land() || !self.may_plot_from_library_top(seat)) {
+            return Vec::new();
+        }
+        let granted = (on_library_top
+            && self.has_library_top_ability(seat, &ContinuousModification::PlotOnLibraryTop))
+        .then(|| face.mana_cost.clone().map(|mana| vec![Cost::Mana(mana)]))
+        .flatten();
         face.abilities
             .iter()
             .filter_map(|ability| match ability {
@@ -30,11 +39,12 @@ impl Game {
                 }
                 _ => None,
             })
+            .chain(granted)
             .map(|costs| {
                 costs
                     .into_iter()
                     .map(|cost| match cost {
-                        Cost::Mana(mana) => {
+                        Cost::Mana(mana) if !on_library_top => {
                             Cost::Mana(self.keyword_mana(seat, KeywordId::Plot, mana))
                         }
                         cost => cost,
@@ -42,6 +52,29 @@ impl Game {
                     .collect()
             })
             .collect()
+    }
+
+    fn is_library_top(&self, seat: usize, card: GroupId) -> bool {
+        self.players[seat]
+            .library
+            .top()
+            .is_some_and(|top| top.id == card)
+    }
+
+    fn may_plot_from_library_top(&self, seat: usize) -> bool {
+        self.has_library_top_ability(seat, &ContinuousModification::MayPlotFromLibraryTop)
+    }
+
+    pub(crate) fn plottable_card(&self, seat: usize, card: GroupId) -> Option<(&Group, ZoneId)> {
+        let player = &self.players[seat];
+        player
+            .hand
+            .find(card)
+            .map(|held| (held, ZoneId::Hand(seat)))
+            .or_else(|| {
+                let top = player.library.top().filter(|top| top.id == card)?;
+                Some((top, ZoneId::Library(seat)))
+            })
     }
 
     pub(crate) fn plot_actions(&self, seat: usize, card: &Group) -> Vec<PriorityAction> {
@@ -66,7 +99,7 @@ impl Game {
         option: usize,
     ) -> Result<Payment, DecisionError> {
         let missing = || DecisionError::ObjectNotFound(card.0);
-        let held = self.players[seat].hand.find(card).ok_or_else(missing)?;
+        let (held, from) = self.plottable_card(seat, card).ok_or_else(missing)?;
         let costs = self
             .plot_costs(held, seat)
             .into_iter()
@@ -80,7 +113,7 @@ impl Game {
         self.apply_and_execute_event(PendingEvent::ZoneChange {
             under: None,
             object: card,
-            from: ZoneId::Hand(seat),
+            from,
             to: ZoneId::Exile,
             qty: Qty::ONE,
         });

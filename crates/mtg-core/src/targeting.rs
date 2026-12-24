@@ -271,6 +271,8 @@ impl Game {
             }
             Filter::Kicked => state.times_kicked() > 0,
             Filter::Suspected => state.suspected,
+            Filter::InChosenSector => false,
+            Filter::InSector(sector) => state.sector == Some(*sector),
             Filter::Renowned => state.renowned,
             Filter::Harnessed => state.harnessed,
             Filter::Saddled => state.saddled,

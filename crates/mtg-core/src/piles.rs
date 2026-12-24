@@ -225,18 +225,7 @@ impl Game {
                 } else {
                     let mut card = card;
                     card.become_new_object();
-                    let gid =
-                        self.players[owner]
-                            .graveyard
-                            .push_top(Group::new(gid, Qty::ONE, card));
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::ZoneChange {
-                            object: gid,
-                            from: ZoneId::Library(owner),
-                            to: ZoneId::Graveyard(owner),
-                        },
-                        qty: Qty::ONE,
-                    });
+                    self.bury_card(card, Qty::ONE, ZoneId::Library(owner));
                 }
             }
             self.keyword_action_done(mtg_ir::KeywordAction::ManifestDread, owner, None);
@@ -258,34 +247,22 @@ impl Game {
         for (i, card) in state.cards.into_iter().enumerate() {
             let in_first = first.contains(&i);
             let to_hand = (pile == 0) == in_first;
+            if !to_hand {
+                self.bury_card(card, Qty::ONE, ZoneId::Library(owner));
+                continue;
+            }
             let new_gid = self.gen_group_id();
-            let (to, qty) = (
-                if to_hand {
-                    ZoneId::Hand(owner)
-                } else {
-                    ZoneId::Graveyard(owner)
-                },
-                Qty::ONE,
-            );
-            let gid = if to_hand {
-                self.players[owner].hand.insert(
-                    card,
-                    qty.clone(),
-                    crate::PilePin::Unpinned,
-                    new_gid,
-                )
-            } else {
+            let gid =
                 self.players[owner]
-                    .graveyard
-                    .push_top(Group::new(new_gid, qty.clone(), card))
-            };
+                    .hand
+                    .insert(card, Qty::ONE, crate::PilePin::Unpinned, new_gid);
             self.game_events.push(GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: gid,
                     from: ZoneId::Library(owner),
-                    to,
+                    to: ZoneId::Hand(owner),
                 },
-                qty,
+                qty: Qty::ONE,
             });
         }
         self.pending_resolution = Some(res);

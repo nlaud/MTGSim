@@ -19,7 +19,7 @@ test "the card drawn first is revealed and cast for the miracle cost"
     then seat 1 is asked to reveal the drawn card
     when seat 1 reveals the drawn card
     then seat 1 has Test Wonder revealed on the table
-    and the stack entry from "Test Wonder" says: When you reveal ~ as drawn, cast it for {1}.
+    and the stack entry from "Test Wonder" says: Miracle: you may cast it for {1}.
     when seat 1 passes priority
     and seat 2 passes priority
     and seat 1 accepts the optional effect

@@ -1,0 +1,65 @@
+rule 701.27a
+title Only the permanents an effect names transform, also when identical permanents are in a pile
+
+card "Test Daywolf" {0} Creature - Human 2/2: {0}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Moth" {0} Creature - Insect 1/1
+card "Test Wasp" Creature - Insect 3/3
+card "Test Novice" {0} Creature - Monk 1/1: {0}: Flip ~.
+card "Test Master" Creature - Monk 3/3
+card "Test Runner" {0} Creature - Scout 1/1: Whenever ~ attacks, transform it.
+card "Test Racer" Creature - Scout 3/3
+card "Test Swap" {0} Instant: Transform target creature.
+card "Test Eclipse" {0} Sorcery: Transform all creatures.
+card "Test Watch" {0} Enchantment: Whenever a creature transforms, you gain 2 life.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+multiface transform "Test Moth // Test Wasp" = "Test Moth" + "Test Wasp"
+multiface transform "Test Runner // Test Racer" = "Test Runner" + "Test Racer"
+multiface flip "Test Novice // Test Master" = "Test Novice" + "Test Master"
+
+test "an ability of one permanent of a pile transforms only that permanent"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Daywolf ability 0
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    and seat 1 battlefield has Test Daywolf x2
+
+test "an ability of one permanent of a pile flips only that permanent"
+    given seat 1 battlefield: Test Novice // Test Master x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Novice ability 0
+    and all pass
+    then seat 1 battlefield has Test Master x1
+    and seat 1 battlefield has Test Novice x2
+
+test "an attacker that left its pile transforms alone"
+    given seat 1 battlefield: Test Runner // Test Racer x3
+    given turn 1 declare attackers, seat 1
+    when seat 1 attacks with Test Runner
+    and all pass
+    then seat 1 battlefield has Test Racer x1
+    and seat 1 battlefield has Test Runner x2
+
+test "a target of a pile transforms alone"
+    given seat 1 battlefield: Test Moth // Test Wasp x3, Test Watch x1
+    and seat 1 hand: Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Moth"
+    and all pass
+    then seat 1 battlefield has Test Wasp x1
+    and seat 1 battlefield has Test Moth x2
+    when all pass
+    then seat 1 life is 22
+
+test "each permanent of a pile that transforms triggers once"
+    given seat 1 battlefield: Test Moth // Test Wasp x3, Test Watch x1
+    and seat 1 hand: Test Eclipse x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Eclipse
+    and all pass
+    then seat 1 battlefield has Test Wasp x3
+    when all pass
+    and all pass
+    and all pass
+    then seat 1 life is 26

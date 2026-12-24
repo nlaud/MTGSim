@@ -87,6 +87,8 @@ pub enum Filter {
     Transformed,
     RingBearer,
     Suspected,
+    InChosenSector,
+    InSector(#[ts(as = "u8")] crate::sector::Sector),
     Renowned,
     Harnessed,
     Saddled,
@@ -233,6 +235,8 @@ impl Filter {
             | Self::Transformed
             | Self::RingBearer
             | Self::Suspected
+            | Self::InChosenSector
+            | Self::InSector(_)
             | Self::Renowned
             | Self::Harnessed
             | Self::Saddled

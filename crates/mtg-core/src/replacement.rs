@@ -387,8 +387,23 @@ pub(crate) fn replacement_copies(game: &Game, rec: &ReplacementEffectRecord) -> 
 }
 
 const MAX_REPLACEMENT_COPIES: usize = 1024;
+const MOST_SHIELDED_SINGLES: usize = 32;
 
 impl Game {
+    pub(crate) fn separate_to_shield(&mut self, pile: GroupId) -> Vec<GroupId> {
+        let mut shielded: Vec<GroupId> = Vec::new();
+        while shielded.len() < MOST_SHIELDED_SINGLES && !shielded.contains(&pile) {
+            let Some(single) = self.split_and_pin_one(ZoneId::Battlefield, pile) else {
+                break;
+            };
+            shielded.push(single);
+        }
+        if !shielded.contains(&pile) {
+            shielded.push(pile);
+        }
+        shielded
+    }
+
     pub(crate) fn creatures_to_shield(
         &self,
         filter: &mtg_ir::Filter,
@@ -437,6 +452,26 @@ fn replacement_condition_holds(
             &crate::events::TriggerContext::default(),
         ),
     }
+}
+
+/// Whether an effect exiles each card that would be put into a graveyard (rule 614.1a). A token
+/// or a copy of a card is not a card (rules 111.6, 108.2b).
+pub(crate) fn cards_are_exiled_instead_of_buried(game: &Game) -> bool {
+    collect_active_replacement_effects(game, None)
+        .iter()
+        .any(|rec| {
+            !rec.effect.is_self
+                && matches!(
+                    rec.effect.kind,
+                    ReplacementKind::ZoneChange {
+                        filter: None,
+                        from: None,
+                        to: ZoneKind::Graveyard,
+                        replacement_to: ZoneKind::Exile,
+                        ..
+                    }
+                )
+        })
 }
 
 /// A self-replacement effect watches only its own source (rule 614.15). Any other effect
@@ -543,20 +578,27 @@ pub fn replacement_applies_to_event(
             if ev_to.kind() != *to {
                 return false;
             }
-            watches_object(rec, *object, || {
-                filter.as_ref().is_none_or(|f| {
-                    if let Some(g) = game.battlefield.find(*object) {
-                        game.matches_static_ability_filter(g, f, rec.source, rec.controller)
-                    } else if let Some(snap) = game
-                        .snapshot_object(*object, *ev_from)
-                        .or_else(|| game.lki.get(*object).cloned())
-                    {
-                        game.snapshot_matches_filter(&snap, f, rec.source, rec.controller)
-                    } else {
-                        false
-                    }
-                })
-            })
+            if rec.effect.is_self {
+                return *object == rec.source;
+            }
+            let Some(f) = filter else {
+                return game
+                    .snapshot_object(*object, *ev_from)
+                    .is_some_and(|moved| {
+                        matches!(moved.state.kind, crate::object::ObjectKind::Card(_))
+                            && !moved.state.is_copy
+                    });
+            };
+            if let Some(g) = game.battlefield.find(*object) {
+                game.matches_static_ability_filter(g, f, rec.source, rec.controller)
+            } else if let Some(snap) = game
+                .snapshot_object(*object, *ev_from)
+                .or_else(|| game.lki.get(*object).cloned())
+            {
+                game.snapshot_matches_filter(&snap, f, rec.source, rec.controller)
+            } else {
+                false
+            }
         }
         (
             ReplacementKind::Draw { player, step, .. },
@@ -596,6 +638,7 @@ pub fn replacement_applies_to_event(
                     DamageModification::PreventAll
                         | DamageModification::PreventAllThenGainLife
                         | DamageModification::PreventNext(_)
+                        | DamageModification::Reduce(_)
                 )
             {
                 return false;
@@ -733,10 +776,13 @@ pub fn replacement_applies_to_event(
     }
 }
 
-fn change_counter_count(
+pub(crate) fn change_counter_count(
     count: &Qty,
     modification: mtg_ir::replacement::CounterModification,
 ) -> Qty {
+    if !count.is_positive() {
+        return count.clone();
+    }
     match modification {
         mtg_ir::replacement::CounterModification::Add { amount } => {
             count.clone() + Qty::from(amount as i64)
@@ -1212,6 +1258,39 @@ pub fn apply_replacement_chain(
     }
 }
 
+fn first_for_the_affected_player(
+    game: &Game,
+    candidates: &[ReplacementId],
+) -> Option<ReplacementId> {
+    let rank = |kind: &ReplacementKind| match kind {
+        ReplacementKind::Damage { modification, .. } => match modification {
+            DamageModification::PreventAll | DamageModification::PreventAllThenGainLife => 0,
+            DamageModification::Reduce(_) => 1,
+            DamageModification::RedirectToSource => 2,
+            DamageModification::PreventNext(_) => 3,
+            DamageModification::Double => 4,
+            DamageModification::Add(_) => 5,
+        },
+        ReplacementKind::LifeGain { modification, .. } => match modification {
+            LifeGainModification::Add(_) => 0,
+            LifeGainModification::Double => 1,
+            LifeGainModification::DrawThatMany => 2,
+        },
+        _ => 0,
+    };
+    let active = collect_active_replacement_effects(game, None);
+    candidates
+        .iter()
+        .min_by_key(|id| {
+            active
+                .iter()
+                .find(|record| record.id == **id)
+                .map_or(0, |record| rank(&record.effect.kind))
+        })
+        .copied()
+}
+
+/// Applies the effects without asking, in the order that is best for the affected player.
 pub fn apply_replacement_chain_in_order(game: &mut Game, event: PendingEvent) -> PendingEvent {
     let mut applied_ids = Vec::new();
     let mut event = event;
@@ -1219,9 +1298,11 @@ pub fn apply_replacement_chain_in_order(game: &mut Game, event: PendingEvent) ->
         match apply_replacement_chain(game, event, applied_ids) {
             Ok(done) => return done,
             Err(choice) => {
-                let first = choice.candidate_ids[0];
                 event = choice.event;
                 applied_ids = choice.applied_ids;
+                let Some(first) = first_for_the_affected_player(game, &choice.candidate_ids) else {
+                    return event;
+                };
                 applied_ids.push(first);
                 apply_replacement_to_event(game, first, &mut event);
             }
@@ -1385,32 +1466,7 @@ impl Game {
                 self.note_entering_aura(object);
                 self.sync_static_copy_effects();
                 for entering in counters {
-                    let counter_kind = entering.kind;
-                    if self.permanent_blocks_counters(object, counter_kind) {
-                        continue;
-                    }
-                    let count = entering.changes.iter().fold(
-                        self.eval_enters_count(&entering.count, object),
-                        |n, change| change_counter_count(&n, *change),
-                    );
-                    let count =
-                        &count * &Qty::from(self.counters_put_factor(controller, counter_kind));
-                    self.modify_battlefield_state(object, &pile, |state| {
-                        let cur = state
-                            .counters
-                            .get(&counter_kind)
-                            .cloned()
-                            .unwrap_or(Qty::ZERO);
-                        state.counters.insert(counter_kind, &cur + &count);
-                    });
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::Counters {
-                            object,
-                            counter: counter_kind,
-                            count: count.clone(),
-                        },
-                        qty: pile.clone(),
-                    });
+                    self.put_entering_counters(object, controller, &pile, &entering);
                 }
             }
             PendingEvent::ZoneChange {
@@ -1511,7 +1567,6 @@ impl Game {
                         }
                     }
                     let mut landed: Option<GroupId> = None;
-                    let mut saga_entered: Option<GroupId> = None;
                     match to {
                         ZoneId::Exile => {
                             let exile_gid = self.gen_group_id();
@@ -1607,7 +1662,7 @@ impl Game {
                             }
                             group.state.summoning_sick = true;
                             group.state.tapped = false;
-                            let is_saga = self.prepare_entering_state(&mut group.state, ctrl);
+                            self.prepare_entering_state(&mut group.state, ctrl);
                             let new_gid = self.gen_group_id();
                             let actual_gid = self.battlefield.insert(
                                 group.state,
@@ -1618,30 +1673,34 @@ impl Game {
                             self.bump_characteristics_generation();
                             landed = Some(actual_gid);
                             self.apply_enters_battlefield_replacements(actual_gid, ctrl);
-                            if is_saga {
-                                saga_entered = Some(actual_gid);
-                            }
                         }
                         _ => {}
                     }
                     if let Some(group) = landed {
                         self.lki.record_move(object, to, group);
                         self.lki.record_move(mover, to, group);
-                        if to == ZoneId::Exile {
-                            self.link_replaced_exile(object, &qty, group);
-                        }
                     }
+                    let mut other_parts: Vec<(ZoneId, GroupId)> = Vec::new();
                     if let Some(info) = melded_partner {
-                        self.place_meld_partner(&info, meld_owner, to);
+                        other_parts.extend(self.place_meld_partner(&info, meld_owner, to));
                     }
                     if !merged_components.is_empty() {
-                        self.place_merged(
+                        other_parts.extend(self.place_merged(
                             &merged_components,
                             meld_owner,
                             to,
                             merged_top_is_token,
                             landed,
-                        );
+                        ));
+                    }
+                    if !other_parts.is_empty() {
+                        self.lki.record_other_parts(object, other_parts.clone());
+                        self.lki.record_other_parts(mover, other_parts);
+                    }
+                    if to == ZoneId::Exile
+                        && let Some(group) = landed
+                    {
+                        self.link_replaced_exile(object, &qty, group);
                     }
                     if let Some(keeper) = keeper {
                         self.hold_stickers(keeper);
@@ -1654,9 +1713,6 @@ impl Game {
                         },
                         qty,
                     });
-                    if let Some(saga) = saga_entered {
-                        self.push_first_saga_chapter(saga);
-                    }
                 }
             }
             PendingEvent::Draw {
@@ -1693,6 +1749,7 @@ impl Game {
                 if amount > Qty::ZERO {
                     if let TargetChoice::Object(gid) = target
                         && self.consume_shield_counter(gid, &qty)
+                        && !is_damage_prevention_disabled(self)
                     {
                         return;
                     }
@@ -1800,14 +1857,6 @@ impl Game {
                 }
                 let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
                 state.current_face = usize::from(back_up);
-                let is_saga = definition
-                    .face_up(state.current_face)
-                    .subtypes
-                    .iter()
-                    .any(|s| s.eq_ignore_ascii_case("Saga"));
-                if is_saga {
-                    state.counters.insert(CounterKind::Lore, Qty::ONE);
-                }
                 let gid = self.gen_group_id();
                 let actual_gid =
                     self.battlefield
@@ -1847,9 +1896,6 @@ impl Game {
                     },
                     qty,
                 });
-                if is_saga {
-                    self.push_first_saga_chapter(actual_gid);
-                }
             }
             PendingEvent::PutCounters {
                 object, counter, ..
@@ -1861,26 +1907,12 @@ impl Game {
                 qty,
                 ..
             } => {
-                let old_lore = self
-                    .battlefield
-                    .find(object)
-                    .and_then(|g| g.state.counters.get(&CounterKind::Lore))
-                    .and_then(|q| q.to_i64())
-                    .unwrap_or(0);
+                let old_lore = self.lore_counters_on(object);
                 if let Some(changed) = self.modify_battlefield_state(object, &qty, |state| {
                     *state.counters.entry(counter).or_insert(Qty::ZERO) += &count;
                 }) {
                     if counter == CounterKind::Lore {
-                        let put = count.to_i64().unwrap_or(0);
-                        for chapter in (old_lore + 1)..=(old_lore + put) {
-                            self.game_events.push(GameEvent {
-                                kind: GameEventKind::SagaChapter {
-                                    saga: changed,
-                                    chapter: Some(chapter as u32),
-                                },
-                                qty: Qty::ONE,
-                            });
-                        }
+                        self.reach_chapters(changed, old_lore, &qty);
                     }
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::Counters {
@@ -2215,7 +2247,83 @@ impl Game {
         Ok(())
     }
 
+    /// The counters that a planeswalker, a battle or a Saga enters with because of its loyalty,
+    /// its defense or its subtype (rules 306.5b, 310.4b, 715.3a). They are known once it is
+    /// settled what the permanent enters as a copy of (rule 707.5).
+    pub(crate) fn counters_of_the_type_line(&self, gid: GroupId) -> Vec<EnterCounters> {
+        let Some(group) = self.battlefield.find(gid) else {
+            return Vec::new();
+        };
+        let chars = self.compute_characteristics(group);
+        let mut counters = Vec::new();
+        if let Some(loyalty) = chars.loyalty {
+            let count = crate::keywords::compleated::loyalty_entered_with(
+                &chars.keywords,
+                &group.state,
+                loyalty,
+            );
+            counters.push(EnterCounters::new(
+                CounterKind::Loyalty,
+                Value::Fixed(count),
+            ));
+        }
+        if let Some(defense) = chars.defense {
+            counters.push(EnterCounters::new(
+                CounterKind::Defense,
+                Value::Fixed(Qty::from(i64::from(defense))),
+            ));
+        }
+        if chars.subtypes.iter().any(|s| s == "Saga") {
+            counters.push(EnterCounters::new(
+                CounterKind::Lore,
+                Value::Fixed(Qty::ONE),
+            ));
+        }
+        counters
+    }
+
+    pub(crate) fn put_entering_counters(
+        &mut self,
+        object: GroupId,
+        controller: usize,
+        pile: &Qty,
+        entering: &EnterCounters,
+    ) {
+        let counter = entering.kind;
+        if self.permanent_blocks_counters(object, counter)
+            || counter == CounterKind::Lore && self.ask_read_ahead(object, &entering.changes)
+        {
+            return;
+        }
+        let count = entering.changes.iter().fold(
+            self.eval_enters_count(&entering.count, object),
+            |n, change| change_counter_count(&n, *change),
+        );
+        let count = &count * &Qty::from(self.counters_put_factor(controller, counter));
+        let before = self.lore_counters_on(object);
+        self.modify_battlefield_state(object, pile, |state| {
+            *state.counters.entry(counter).or_insert(Qty::ZERO) += &count;
+        });
+        if counter == CounterKind::Lore {
+            self.reach_chapters(object, before, pile);
+        }
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::Counters {
+                object,
+                counter,
+                count,
+            },
+            qty: pile.clone(),
+        });
+    }
+
     fn continue_enters(&mut self, mut ev: PendingEvent) {
+        if let PendingEvent::EntersBattlefield {
+            object, counters, ..
+        } = &mut ev
+        {
+            counters.extend(self.counters_of_the_type_line(*object));
+        }
         let mut active = collect_active_replacement_effects(self, None);
         active.sort_by_key(enter_tier);
         for r in active {

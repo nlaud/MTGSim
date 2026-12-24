@@ -131,6 +131,7 @@ pub enum QualifierAst {
     OfTheChosenColor,
     WithTheChosenName,
     OfTheChosenType,
+    InTheChosenSector,
     CreatedWithSource,
     AssimilatedWithSource,
     HauntedBySource,
@@ -355,6 +356,10 @@ pub enum VerbAst {
         player: SubjectAst,
         count: ValueAst,
     },
+    PlayCardIfAble {
+        player: SubjectAst,
+        from: mtg_ir::effect::CardToPlay,
+    },
     DrawRevealDiscardUnlessLand {
         player: SubjectAst,
     },
@@ -529,6 +534,8 @@ pub enum VerbAst {
         ability: Box<TriggeredAbilityAst>,
     },
     ChooseColor,
+    ChooseSector,
+    LimitBlocksToSectors,
     NoteAmount {
         value: ValueAst,
     },
@@ -709,6 +716,9 @@ pub enum VerbAst {
     PlayExiled,
     GainSuspend,
     BecomePlotted,
+    MayPlay {
+        window: mtg_ir::PlayWindow,
+    },
     BecomeForetold {
         ability: Option<KeywordAbilityAst>,
     },
@@ -747,6 +757,7 @@ pub enum VerbAst {
     },
     Shuffle {
         player: SubjectAst,
+        optional: bool,
     },
     ShuffleIntoLibrary {
         cards: Option<NounPhraseAst>,
@@ -795,7 +806,6 @@ pub enum VerbAst {
         plus_counters: u32,
         hexproof_until_next_turn: bool,
         shuffle: bool,
-        may_shuffle: bool,
     },
     DrawAndReveal {
         count: ValueAst,
@@ -1354,6 +1364,10 @@ pub enum ContinuousModificationAst {
     BlocksEachCombatIfAble,
     BlocksSourceIfAble,
     RevealTopOfLibrary,
+    LookAtTopOfLibrary,
+    PlotOnLibraryTop,
+    DiscardToLibraryTop,
+    MayPlotFromLibraryTop,
     MayCastFromLibraryTop,
     AttacksEachCombatIfAble,
     CostReduction(ManaCost),

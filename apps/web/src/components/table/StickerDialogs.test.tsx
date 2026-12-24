@@ -23,6 +23,20 @@ describe('StickerSheetDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Name sticker: Dark/ }));
     fireEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledWith(1);
+    expect(screen.queryByRole('button', { name: 'No sticker' })).not.toBeInTheDocument();
+  });
+
+  it('lets a spell be cast without a sticker', () => {
+    const onDecline = vi.fn();
+    render(
+      <StickerSheetDialog
+        options={[{ sticker: dark, affordable: true }]}
+        onConfirm={vi.fn()}
+        onDecline={onDecline}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'No sticker' }));
+    expect(onDecline).toHaveBeenCalledOnce();
   });
 });
 

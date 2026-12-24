@@ -20,6 +20,13 @@ export interface KeywordMark {
 
 const NOT_ON_THE_TILE: ReadonlySet<KeywordId> = new Set([
   'amplify',
+  'buyback',
+  'cycling',
+  'flashback',
+  'kicker',
+  'madness',
+  'multikicker',
+  'stickerKicker',
   'crew',
   'saddle',
   'station',

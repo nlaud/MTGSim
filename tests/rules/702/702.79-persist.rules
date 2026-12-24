@@ -16,7 +16,7 @@ test "it comes back with a -1/-1 counter, and stays dead the second time"
     when seat 1 casts Test Bolt targeting seat 1 "Test Husk"
     and seat 1 passes priority
     and seat 2 passes priority
-    then the stack entry from "Test Husk" says: Persist
+    then the stack entry from "Test Husk" says: Persist: return this card to the battlefield with a -1/-1 counter on it.
     when all pass
     then Test Husk has 1 -1/-1 counters
     and Test Husk is 2/2
@@ -47,7 +47,7 @@ test "it returns under the control of its owner"
     when seat 2 casts Test Bolt targeting seat 2 "Test Husk"
     and seat 2 passes priority
     and seat 1 passes priority
-    then the stack entry from "Test Husk" says: Persist
+    then the stack entry from "Test Husk" says: Persist: return this card to the battlefield with a -1/-1 counter on it.
     when all pass
     then seat 1 battlefield has Test Husk x1
     and seat 1 Test Husk has 1 -1/-1 counters
@@ -75,7 +75,7 @@ test "a second instance finds nothing left to return"
     when seat 1 casts Test Bolt targeting seat 1 "Test Twin Husk"
     and seat 1 passes priority
     and seat 2 passes priority
-    then the stack entry from "Test Twin Husk" says: Persist, persist
+    then the stack entry from "Test Twin Husk" says: Persist: return this card to the battlefield with a -1/-1 counter on it.
     when seat 1 passes priority
     and seat 2 passes priority
     then seat 1 battlefield has Test Twin Husk x1

@@ -104,3 +104,46 @@ pub(crate) fn parse_may_play_exiled(stream: &mut TokenStream) -> Option<VerbAst>
     stream.restore(end);
     Some(VerbAst::PlayExiled)
 }
+
+fn play_window(stream: &mut TokenStream) -> Option<mtg_ir::PlayWindow> {
+    if match_words(
+        stream,
+        &["until", "the", "end", "of", "your", "next", "turn"],
+    ) {
+        return Some(mtg_ir::PlayWindow::YourNextTurn);
+    }
+    (match_words(stream, &["this", "turn"]) || match_words(stream, &["until", "end", "of", "turn"]))
+        .then_some(mtg_ir::PlayWindow::ThisTurn)
+}
+
+fn may_play_those_cards(stream: &mut TokenStream) -> Option<VerbAst> {
+    let window = play_window(stream);
+    if window.is_some() && !stream.match_exact_token(&Token::Comma) {
+        return None;
+    }
+    if !match_words(stream, &["you", "may", "play"]) {
+        return None;
+    }
+    let names_them = [
+        &["that", "card"][..],
+        &["those", "cards"],
+        &["it"],
+        &["them"],
+    ]
+    .into_iter()
+    .any(|words| match_words(stream, words));
+    if !names_them {
+        return None;
+    }
+    let window = window.or_else(|| play_window(stream))?;
+    Some(VerbAst::MayPlay { window })
+}
+
+pub(crate) fn parse_may_play_those_cards(stream: &mut TokenStream) -> Option<VerbAst> {
+    let start = stream.checkpoint();
+    let verb = may_play_those_cards(stream);
+    if verb.is_none() {
+        stream.restore(start);
+    }
+    verb
+}

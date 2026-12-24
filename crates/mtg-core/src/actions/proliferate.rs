@@ -16,12 +16,12 @@ impl Game {
         context: &mut ResolutionContext,
         _step_res: &mut StepResult,
     ) {
-        let permanent_options: Vec<GroupId> = self
+        let permanent_options: Vec<(GroupId, Qty)> = self
             .battlefield
             .groups
             .iter()
             .filter(|g| g.state.has_counters())
-            .map(|g| g.id)
+            .map(|g| (g.id, g.qty.clone()))
             .collect();
         let player_options: Vec<usize> = self
             .players
@@ -50,7 +50,7 @@ impl Game {
 
     pub(crate) fn apply_choose_proliferate(
         &mut self,
-        permanents: Vec<GroupId>,
+        permanents: Vec<(GroupId, Qty)>,
         players: Vec<usize>,
     ) -> Result<(), DecisionError> {
         let Some(DecisionRequest::ChooseProliferate {
@@ -64,8 +64,12 @@ impl Game {
             ));
         };
         let mut seen_perms = HashSet::new();
-        for gid in &permanents {
-            if !permanent_options.contains(gid) || !seen_perms.insert(*gid) {
+        for (gid, qty) in &permanents {
+            let fits = qty.is_positive()
+                && permanent_options
+                    .iter()
+                    .any(|(option, pile)| option == gid && qty <= pile);
+            if !fits || !seen_perms.insert(*gid) {
                 return Err(DecisionError::InvalidDecision(
                     "Invalid permanent chosen for proliferate".into(),
                 ));
@@ -99,11 +103,11 @@ impl Game {
             permanents: permanents.clone(),
             players: players.clone(),
         });
-        for gid in permanents {
-            let Some((holder, qty, kinds)) = self.battlefield.find(gid).map(|g| {
+        for (gid, qty) in permanents {
+            let chosen = self.split_from_pile(gid, &qty);
+            let Some((holder, kinds)) = self.battlefield.find(chosen).map(|g| {
                 (
                     self.effective_controller(g),
-                    g.qty.clone(),
                     g.state.counters.keys().copied().collect::<Vec<_>>(),
                 )
             }) else {
@@ -111,7 +115,7 @@ impl Game {
             };
             for counter in kinds {
                 self.apply_and_execute_event(PendingEvent::PutCounters {
-                    object: gid,
+                    object: chosen,
                     controller: holder,
                     counter,
                     count: Qty::from(self.counters_put_factor(controller, counter)),
