@@ -206,9 +206,11 @@ export function OutsideHandArea({
         ? 'Foretold'
         : 'plotted' in group.state && group.state.plotted
           ? 'Plotted'
-          : ZONE_NAME[zone];
+          : 'warped' in group.state && group.state.warped
+            ? 'Warped'
+            : ZONE_NAME[zone];
     const placeText =
-      place === 'Foretold' || place === 'Plotted'
+      place === 'Foretold' || place === 'Plotted' || place === 'Warped'
         ? `${place.toLowerCase()} in exile`
         : `in ${place}`;
     const timeText =

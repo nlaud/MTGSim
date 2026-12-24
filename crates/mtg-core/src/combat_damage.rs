@@ -117,6 +117,7 @@ impl Game {
                     self.note_damage_taken(seat, &event.amount);
                     self.record_commander_damage(event.source, seat, &event.amount);
                     self.note_types_that_damaged_a_player(event.source);
+                    self.note_freerunning_damage(event.source);
                 }
                 CombatDamageTarget::Group(id) => {
                     let Some(kind) = self.counters_damage_removes(id) else {

@@ -477,6 +477,7 @@ mod tests {
         let crew = DecisionRequest::ChooseCrew {
             seat: 0,
             vehicle: GroupId(1),
+            keyword: mtg_ir::KeywordId::Crew,
             power: 3,
             options: Vec::new(),
             cancellable: false,

@@ -10,6 +10,7 @@ pub enum KeywordForm {
     PlainOrFrom,
     From,
     Cost,
+    OptionalCost,
     Value,
     OptionalValue,
     ValueCost,
@@ -138,6 +139,7 @@ keywords! {
     SplitSecond "702.61" "split second" Plain;
     Suspend "702.62" "suspend" ValueCost;
     Vanishing "702.63" "vanishing" OptionalValue;
+    Impending "702.176" "impending" ValueCost;
     Absorb "702.64" "absorb" Value;
     AuraSwap "702.65" "aura swap" Own;
     Delve "702.66" "delve" Plain;
@@ -151,6 +153,7 @@ keywords! {
     Evoke "702.74" "evoke" Cost;
     Hideaway "702.75" "hideaway" Value;
     Prowl "702.76" "prowl" Cost;
+    Freerunning "702.173" "freerunning" Cost;
     Reinforce "702.77" "reinforce" Own;
     Conspire "702.78" "conspire" Stacking;
     Persist "702.79" "persist" Stacking;
@@ -183,6 +186,9 @@ keywords! {
     Outlast "702.107" "outlast" Own;
     Prowess "702.108" "prowess" Stacking;
     Dash "702.109" "dash" Cost;
+    Warp "702.185" "warp" Cost;
+    WebSlinging "702.188" "web-slinging" Cost;
+    Sneak "702.190" "sneak" Cost;
     Exploit "702.110" "exploit" Stacking;
     Menace "702.111" "menace" Plain;
     Renown "702.112" "renown" Value;
@@ -205,6 +211,8 @@ keywords! {
     Afflict "702.130" "afflict" Value;
     Ascend "702.131" "ascend" Plain;
     JumpStart "702.133" "jump-start" Plain;
+    Harmonize "702.180" "harmonize" Cost;
+    BeamMeUp "702.196" "beam me up" Cost;
     Mentor "702.134" "mentor" Stacking;
     Afterlife "702.135" "afterlife" Value;
     Riot "702.136" "riot" Stacking;
@@ -214,6 +222,10 @@ keywords! {
     Encore "702.141" "encore" Own;
     Boast "702.142" "boast" Own;
     Crew "702.122" "crew" Own;
+    Saddle "702.171" "saddle" Own;
+    Station "702.184" "station" Own;
+    Exhaust "702.177" "exhaust" Own;
+    PowerUp "702.193" "power-up" Own;
     Partner "702.124" "partner" Plain;
     ChooseABackground "702.124k" "choose a background" Plain;
     DoctorsCompanion "702.124m" "doctor's companion" Plain;
@@ -222,6 +234,7 @@ keywords! {
     Daybound "702.145" "daybound" Plain;
     Nightbound "702.145e" "nightbound" Plain;
     Disturb "702.146" "disturb" Cost;
+    Mayhem "702.187" "mayhem" OptionalCost;
     Decayed "702.147" "decayed" Stacking;
     Cleave "702.148" "cleave" Cost;
     Training "702.149" "training" Stacking;
@@ -243,7 +256,16 @@ keywords! {
     Craft "702.167" "craft" Own;
     Disguise "702.168" "disguise" Own;
     Plot "702.170" "plot" Cost;
+    Gift "702.174" "gift" Own;
+    Offspring "702.175" "offspring" Cost;
     StartYourEngines "702.179" "start your engines" Own;
+    Mobilize "702.181" "mobilize" Value;
+    JobSelect "702.182" "job select" Stacking;
+    Firebending "702.189" "firebending" Value;
+    Increment "702.191" "increment" Stacking;
+    Paradigm "702.192" "paradigm" Plain;
+    Teamwork "702.194" "teamwork" Value;
+    Storied "702.195" "storied" Plain;
     EntersPrepared "723.3a" "enters prepared" Own;
 }
 
@@ -258,6 +280,40 @@ pub enum KeywordQuality {
     Opponents,
     EachColor,
     EachOfItsColors,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Gift {
+    Card,
+    TappedFish,
+    ExtraTurn,
+    Food,
+    Treasure,
+    Octopus,
+}
+
+impl Gift {
+    pub const ALL: [Self; 6] = [
+        Self::Card,
+        Self::TappedFish,
+        Self::ExtraTurn,
+        Self::Food,
+        Self::Treasure,
+        Self::Octopus,
+    ];
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Card => "a card",
+            Self::TappedFish => "a tapped fish",
+            Self::ExtraTurn => "an extra turn",
+            Self::Food => "a food",
+            Self::Treasure => "a treasure",
+            Self::Octopus => "an octopus",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]

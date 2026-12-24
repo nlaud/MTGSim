@@ -120,6 +120,10 @@ impl LkiStore {
         self.snapshots.get(&id)
     }
 
+    pub fn snapshots(&self) -> impl Iterator<Item = &ObjectSnapshot> {
+        self.snapshots.values()
+    }
+
     pub fn copy_snapshot_to_split(&mut self, pile: GroupId, split: GroupId) {
         if pile != split
             && let Some(mut snapshot) = self.snapshots.get(&pile).cloned()

@@ -136,6 +136,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .insert(CounterKind::Rad, Qty::from(i64::from(count)));
         }
         ScenarioCmd::Interchangeable { .. } => {}
+        ScenarioCmd::SetSpeed { seat, speed } => {
+            game.players[seat - 1].speed = Some(speed);
+            game.bump_characteristics_generation();
+            game.refresh_priority_request();
+        }
         ScenarioCmd::SetLife { seat, life } => {
             let s = seat - 1;
             game.players[s].life = Qty::from(life);
@@ -604,26 +609,15 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 anyhow::Error::new(e).context(format!("Failed to activate ability on '{name}'"))
             })?;
 
-            if let Some(DecisionRequest::ChooseCrew { power, options, .. }) =
-                game.pending_request.clone()
+            if let Some(DecisionRequest::ChooseCrew {
+                keyword,
+                power,
+                options,
+                ..
+            }) = game.pending_request.clone()
             {
-                let mut needed = i64::from(power);
-                let mut choices = Vec::new();
-                for (gid, qty, each) in options {
-                    if needed <= 0 {
-                        break;
-                    }
-                    let each = i64::from(each);
-                    if each <= 0 {
-                        continue;
-                    }
-                    let take = qty
-                        .to_i64()
-                        .unwrap_or(i64::MAX)
-                        .min((needed + each - 1) / each);
-                    choices.push((gid, Qty::from(take)));
-                    needed -= take * each;
-                }
+                let choices = mtg_core::keywords::crew::fewest_to_tap(keyword, power, &options)
+                    .ok_or_else(|| anyhow!("Not enough power to tap for '{name}'"))?;
                 game.submit(Decision::ChooseCrew { choices }).map_err(|e| {
                     anyhow::Error::new(e).context(format!("Failed to choose a crew for '{name}'"))
                 })?;
@@ -1923,6 +1917,26 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
             let _ = game.advance();
         }
+        ScenarioCmd::TeamUpWith(named) => {
+            let Some(DecisionRequest::ChooseCrew { options, .. }) = &game.pending_request else {
+                return Err(anyhow!("No creatures are asked for"));
+            };
+            let mut choices: Vec<(GroupId, Qty)> = Vec::new();
+            for name in named {
+                let found = options
+                    .iter()
+                    .find(|(gid, _, _)| game.group_name(*gid) == name)
+                    .map(|(gid, _, _)| *gid)
+                    .ok_or_else(|| anyhow!("Creature '{name}' cannot be tapped for this"))?;
+                match choices.iter_mut().find(|(gid, _)| *gid == found) {
+                    Some((_, qty)) => *qty += Qty::ONE,
+                    None => choices.push((found, Qty::ONE)),
+                }
+            }
+            game.submit(Decision::ChooseCrew { choices })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to tap the creatures"))?;
+            let _ = game.advance();
+        }
         ScenarioCmd::ChooseWaterbend(named) => {
             let Some(DecisionRequest::ChooseWaterbend { options, .. }) = &game.pending_request
             else {
@@ -3164,13 +3178,23 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .iter()
                 .find(|g| game.effective_controller(g) == s && group_has_name(game, g, &name))
                 .ok_or_else(|| anyhow!("Creature '{name}' not found on seat {seat} battlefield"))?;
-            if let Some(DecisionRequest::DeclareBlockers { legal_blockers, .. }) =
-                &game.pending_request
-                && legal_blockers.contains(&group.id)
-            {
-                return Err(anyhow!(
-                    "Seat {seat} can block with '{name}', expected it cannot"
-                ));
+            match &game.pending_request {
+                Some(DecisionRequest::DeclareBlockers {
+                    seat: asked,
+                    legal_blockers,
+                    ..
+                }) if *asked == s => {
+                    if legal_blockers.contains(&group.id) {
+                        return Err(anyhow!(
+                            "Seat {seat} can block with '{name}', expected it cannot"
+                        ));
+                    }
+                }
+                _ => {
+                    return Err(anyhow!(
+                        "Seat {seat} is not asked to declare blockers, so nothing shows that '{name}' cannot block"
+                    ));
+                }
             }
         }
         ScenarioCmd::ExpectStep(name) => {
@@ -3330,6 +3354,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     )
                     | ("time travel", DecisionRequest::ChooseTimeTravel { .. })
                     | ("waterbend", DecisionRequest::ChooseWaterbend { .. })
+                    | ("team up", DecisionRequest::ChooseCrew { .. })
                     | (
                         "optional costs",
                         DecisionRequest::ChooseOptionalCosts { .. }

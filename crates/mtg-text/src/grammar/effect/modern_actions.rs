@@ -232,6 +232,12 @@ pub(crate) fn parse_modern_subject_verb(stream: &mut TokenStream) -> Option<Verb
         return Some(ended);
     }
     if let Ok(target) = parse_noun_phrase(stream) {
+        if match_words(
+            stream,
+            &["becomes", "saddled", "until", "end", "of", "turn"],
+        ) {
+            return Some(VerbAst::BecomeSaddled { target });
+        }
         if stream.match_word("connives") || stream.match_word("connive") {
             let cp_val = stream.checkpoint();
             let count = parse_value(stream).unwrap_or_else(|_| {

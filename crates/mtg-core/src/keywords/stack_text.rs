@@ -12,6 +12,20 @@ pub(crate) fn explained(line: String) -> String {
         "training" => "put a +1/+1 counter on this creature.",
         "squad" => "create a copy of this creature for each time the cost was paid.",
         "ravenous" => "draw a card.",
+        "increment" => "put a +1/+1 counter on this creature.",
+        "offspring" => "create a copy of this creature that is 1/1.",
+        "impending" => "remove a time counter from this permanent.",
+        "firebending" => "add red mana that lasts until the end of combat.",
+        "mobilize" => {
+            "create Warriors that are tapped and attacking. They are sacrificed at the end step."
+        }
+        "station" => {
+            "put charge counters on this permanent, as many as the power of the creature that was tapped."
+        }
+        "saddle" => "this Mount is saddled until the end of the turn.",
+        "crew" => "this Vehicle becomes a creature until the end of the turn.",
+        "gift" => "the opponent you chose gets it.",
+        _ if words.starts_with("job select") => "create a Hero and attach this Equipment to it.",
         _ if words.starts_with("for mirrodin") => "create a Rebel and attach this Equipment to it.",
         _ => return line,
     };

@@ -159,7 +159,15 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'crew',
-    { kind: 'chooseCrew', seat: 0, vehicle: 1, power: 1, options: [], cancellable: true },
+    {
+      kind: 'chooseCrew',
+      seat: 0,
+      vehicle: 1,
+      keyword: 'crew',
+      power: 1,
+      options: [],
+      cancellable: true,
+    },
     true,
   ],
   [
@@ -287,5 +295,21 @@ describe('declineLabel', () => {
     };
     expect(declineLabel(request)).toBe(label);
     expect(canCancel(request)).toBe(label === null);
+  });
+
+  it.each([
+    [true, "Don't tap a creature"],
+    [false, null],
+  ])('for harmonize when declining is %s', (mayDecline, label) => {
+    const request: DecisionRequest = {
+      kind: 'choosePermanent',
+      seat: 0,
+      purpose: { kind: 'harmonize', mayDecline },
+      options: [1],
+      cancellable: true,
+      ...NO_TEXT,
+    };
+    expect(declineLabel(request)).toBe(label);
+    expect(canCancel(request)).toBe(!mayDecline);
   });
 });

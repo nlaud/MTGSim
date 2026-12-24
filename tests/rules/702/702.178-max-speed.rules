@@ -1,0 +1,113 @@
+rule 702.178a
+rule 702.178b
+rule 702.179e
+title A max speed ability belongs to its object only while its controller has speed 4
+
+card "Test Racer" {0} Creature - Goblin 2/2: Start your engines!\nMax speed — This creature gets +1/+2 and has menace.
+card "Test Pit" {0} Artifact: Max speed — {0}: You gain 1 life. Activate only once each turn.
+card "Test Fan" {0} Creature - Human 1/1: Max speed — Whenever a creature you control dies, you gain 2 life.
+card "Test Wreck" {0} Creature - Zombie 1/1: Max speed — {1}, Exile this card from your graveyard: Draw a card.
+card "Test Phantom" {0} Creature - Spirit 1/1: Max speed — You may cast this creature from your graveyard.
+card "Test Judge" {0} Creature - Human 3/3: This creature can't attack or block unless you have max speed.
+card "Test Radio" {0} Instant: You gain 1 life. If you have max speed, you gain 5 life instead.
+card "Test Choice" {0} Instant: Choose one. If you have max speed, choose both instead.\n* You gain 1 life.\n* You gain 2 life.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Bolt" {0} Instant: Test Bolt deals 1 damage to target player.
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "speed 3 is not max speed and speed 4 is"
+    given seat 1 battlefield: Test Racer x1
+    and seat 1 speed: 3
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    then Test Racer is 2/2
+    when seat 1 casts Test Bolt targeting seat 2
+    and all pass
+    and all pass
+    then seat 1 speed is 4
+    and Test Racer is 3/4
+
+test "each player has a speed of their own"
+    given seat 1 battlefield: Test Racer x1
+    and seat 2 battlefield: Test Racer x1
+    and seat 2 speed: 4
+    given turn 1 main1, seat 1
+    then seat 1 "Test Racer" is 2/2
+    and seat 2 "Test Racer" is 3/4
+
+test "an activated ability needs max speed"
+    given seat 1 battlefield: Test Pit x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    then seat 1 is refused activating Test Pit
+    given seat 1 speed: 4
+    when seat 1 activates Test Pit
+    and all pass
+    then seat 1 life is 11
+
+test "a triggered ability needs max speed as it triggers"
+    given seat 1 battlefield: Test Fan x1, Test Bear x2
+    and seat 1 hand: Test Zap x2
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 life is 10
+    given seat 1 speed: 4
+    when seat 1 casts Test Zap targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    then seat 1 life is 12
+
+test "an ability works in the zone it names"
+    given seat 1 graveyard: Test Wreck x1
+    and seat 1 battlefield: Test Wastes x2
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    then seat 1 is refused activating Test Wreck
+    given seat 1 speed: 4
+    when seat 1 activates Test Wreck
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 exile has Test Wreck x1
+
+test "a card can be cast from the graveyard at max speed"
+    given seat 1 graveyard: Test Phantom x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Phantom
+    given seat 1 speed: 4
+    when seat 1 casts Test Phantom
+    and all pass
+    then seat 1 battlefield has Test Phantom x1
+
+test "an effect can ask for max speed"
+    given seat 1 battlefield: Test Judge x1
+    and seat 1 hand: Test Radio x2, Test Choice x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Radio
+    and all pass
+    then seat 1 life is 11
+    given seat 1 speed: 4
+    when seat 1 casts Test Radio
+    and all pass
+    then seat 1 life is 16
+    when seat 1 casts Test Choice modes 0,1
+    and all pass
+    then seat 1 life is 19
+
+test "a creature that needs max speed to attack"
+    given seat 1 battlefield: Test Judge x1
+    given turn 3 declare attackers, seat 1
+    then seat 1 is refused attacking with Test Judge against seat 2
+
+test "a creature that needs max speed can attack at speed 4"
+    given seat 1 battlefield: Test Judge x1
+    and seat 1 speed: 4
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Judge against seat 2
+    and all pass
+    and all pass
+    then seat 2 life is 17

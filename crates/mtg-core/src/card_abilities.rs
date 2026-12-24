@@ -17,6 +17,7 @@ use mtg_ir::obj_ref::{ObjProperty, ObjRef, Value};
 use mtg_ir::replacement::ReplacementKind;
 use mtg_ir::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -31,7 +32,13 @@ pub struct KeywordCast {
 pub(crate) fn exiled_as_it_leaves_the_stack(spell: &ObjectState) -> bool {
     matches!(
         spell.cast_for,
-        Some(KeywordId::Flashback | KeywordId::JumpStart | KeywordId::Aftermath)
+        Some(
+            KeywordId::Flashback
+                | KeywordId::JumpStart
+                | KeywordId::Aftermath
+                | KeywordId::Harmonize
+                | KeywordId::BeamMeUp
+        )
     )
 }
 
@@ -41,19 +48,36 @@ impl KeywordCast {
     }
 }
 
+fn is_priced_at_own_mana_cost(cost: &Cost) -> bool {
+    matches!(
+        cost,
+        Cost::ManaCostOf(ObjRef::Source)
+            | Cost::GenericMana(Value::Property {
+                of: ObjRef::Source,
+                prop: ObjProperty::ManaValue,
+            })
+    )
+}
+
 impl Game {
-    pub(crate) fn abilities_in_zone(&self, group: &Group, zone: ZoneId) -> Vec<Ability> {
+    pub(crate) fn abilities_in_zone(&self, group: &Group, zone: ZoneId) -> Vec<Cow<'_, Ability>> {
         let ObjectKind::Card(card_id) = &group.state.kind else {
             return Vec::new();
         };
-        let mut abilities = self
+        let mut abilities: Vec<Cow<Ability>> = self
             .catalog
             .peek(card_id)
-            .map(|def| def.active_face(&group.state).abilities.clone())
+            .map(|def| {
+                let printed = &def.active_face(&group.state).abilities;
+                printed.iter().map(Cow::Borrowed).collect()
+            })
             .unwrap_or_default();
-        abilities.extend(self.abilities_granted_in_zone(group, zone));
+        self.add_abilities_granted_in_zone(group, zone, &mut abilities);
         for ability in &mut abilities {
-            if let Ability::Activated { costs, .. } = ability {
+            if let Ability::Activated { costs, .. } = ability.as_ref()
+                && costs.iter().any(is_priced_at_own_mana_cost)
+                && let Ability::Activated { costs, .. } = ability.to_mut()
+            {
                 self.price_at_own_mana_cost(group, costs);
             }
         }
@@ -82,14 +106,21 @@ impl Game {
         }
     }
 
-    fn abilities_granted_in_zone(&self, group: &Group, zone: ZoneId) -> Vec<Ability> {
-        let mut granted = Vec::new();
+    fn add_abilities_granted_in_zone<'a>(
+        &'a self,
+        group: &Group,
+        zone: ZoneId,
+        granted: &mut Vec<Cow<'a, Ability>>,
+    ) {
         for record in &self.continuous_effects {
             if group.state.applied_effects.contains(&record.id)
                 && let ContinuousModification::AddAbility(ability) = &record.modification
             {
-                granted.push((**ability).clone());
+                granted.push(Cow::Borrowed(ability));
             }
+        }
+        if zone.kind() == ZoneKind::Battlefield || !self.effect_may_give_cards_abilities() {
+            return;
         }
         for source in &self.battlefield.groups {
             let controller = self.effective_controller(source);
@@ -106,7 +137,6 @@ impl Game {
                             of_each_player,
                             abilities,
                         } if only.is_none_or(|only| only == zone.kind())
-                            && zone.kind() != ZoneKind::Battlefield
                             && (*of_each_player || group.state.owner.0 == controller) =>
                         {
                             Some(abilities)
@@ -129,10 +159,9 @@ impl Game {
                     continue;
                 }
                 self.record_static_rule_hit_by_group(source.id, index);
-                granted.extend(given.into_iter().flatten().cloned());
+                granted.extend(given.into_iter().flatten().cloned().map(Cow::Owned));
             }
         }
-        granted
     }
 
     pub(crate) fn keyword_casts(
@@ -141,12 +170,12 @@ impl Game {
         zone: ZoneId,
         keyword: KeywordId,
     ) -> Vec<KeywordCast> {
-        let own_mana_cost = self
-            .get_card_def(&group.state.kind)
-            .and_then(|def| def.face.mana_cost.clone());
+        if !self.may_have_keyword(keyword) {
+            return Vec::new();
+        }
         let mut casts: Vec<KeywordCast> = Vec::new();
         for ability in self.abilities_in_zone(group, zone) {
-            let Ability::KeywordWith(ability) = ability else {
+            let Ability::KeywordWith(ability) = ability.as_ref() else {
                 continue;
             };
             if ability.kind != keyword {
@@ -154,10 +183,13 @@ impl Game {
             }
             let cost: Option<Vec<Cost>> = ability
                 .cost
-                .into_iter()
+                .iter()
                 .map(|cost| match cost {
-                    Cost::ManaCostOf(ObjRef::Source) => own_mana_cost.clone().map(Cost::Mana),
-                    cost => Some(cost),
+                    Cost::ManaCostOf(ObjRef::Source) => self
+                        .get_card_def(&group.state.kind)
+                        .and_then(|def| def.face.mana_cost)
+                        .map(Cost::Mana),
+                    cost => Some(cost.clone()),
                 })
                 .collect();
             if let Some(cost) = cost {
@@ -194,6 +226,11 @@ impl Game {
             .chain(self.escape_casts(seat, card, face))
             .chain(self.blitz_from_graveyard(card))
             .chain(self.disturb_casts(seat, card))
+            .chain(self.harmonize_casts(seat, card))
+            .chain(self.mayhem_casts(seat, card, face))
+            .chain(self.beam_me_up_casts(seat, card, face))
+            .chain(self.warp_casts(seat, card, ZoneId::Graveyard(seat)))
+            .chain(self.sneak_from_graveyard(seat, card))
             .collect()
     }
 

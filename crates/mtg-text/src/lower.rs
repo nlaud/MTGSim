@@ -930,8 +930,9 @@ pub fn lower_event_pattern(
         EventPatternAst::Crew { vehicle } => Ok(mtg_ir::trigger::EventPattern::Crew {
             vehicle: lower_filter(vehicle)?,
         }),
-        EventPatternAst::Crews { creature } => Ok(mtg_ir::trigger::EventPattern::Crews {
+        EventPatternAst::Crews { creature, saddles } => Ok(mtg_ir::trigger::EventPattern::Crews {
             creature: lower_filter(creature)?,
+            saddles: *saddles,
         }),
         EventPatternAst::Equip { equipment } => Ok(mtg_ir::trigger::EventPattern::Equip {
             equipment: lower_filter(equipment)?,
@@ -1137,6 +1138,8 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         }
         CostAst::Loyalty(amt) => Ok(Cost::Loyalty(*amt)),
         CostAst::Crew(power) => Ok(Cost::Crew(*power)),
+        CostAst::Saddle(power) => Ok(Cost::Saddle(*power)),
+        CostAst::PromiseGift(gift) => Ok(Cost::PromiseGift(*gift)),
         CostAst::Waterbend(mc) => Ok(Cost::Waterbend(mc.clone())),
         CostAst::Craft {
             materials,
@@ -1360,6 +1363,7 @@ fn lower_combat_entry(
                 Some(subject) => DefenderSpec::Player(ctx.resolve_player(subject)?),
             },
         }),
+        CombatEntryAst::Tapped => Ok(CombatEntry::Tapped),
         CombatEntryAst::Blocking(np) => {
             if !is_targeted(np) {
                 return Err(unsupported("Blocking something that is not targeted"));
@@ -2424,6 +2428,9 @@ pub fn lower_verb(
             target: lower_affected(target, ctx)?,
         }),
         VerbAst::Harness { target } => Ok(Effect::Harness {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::BecomeSaddled { target } => Ok(Effect::BecomeSaddled {
             target: lower_affected(target, ctx)?,
         }),
         VerbAst::VillainousChoice {
@@ -3551,6 +3558,7 @@ pub fn adjective_to_string(adj: &AdjectiveAst) -> String {
         AdjectiveAst::Suspected => "suspected".to_string(),
         AdjectiveAst::Renowned => "renowned".to_string(),
         AdjectiveAst::Harnessed => "harnessed".to_string(),
+        AdjectiveAst::Saddled => "saddled".to_string(),
         AdjectiveAst::Worthy => "worthy".to_string(),
         AdjectiveAst::Commander => "commander".to_string(),
         AdjectiveAst::CardType(ct) => format!("{ct:?}").to_lowercase(),
@@ -3586,6 +3594,8 @@ pub fn qualifier_to_string(q: &QualifierAst) -> String {
         QualifierAst::BandedWithSource => "banded with ~".to_string(),
         QualifierAst::ConvokedSource => "that convoked ~".to_string(),
         QualifierAst::CrewedSource => "that crewed ~ this turn".to_string(),
+        QualifierAst::SaddledSource => "that saddled ~ this turn".to_string(),
+        QualifierAst::TougherThanPower => "with toughness greater than its power".to_string(),
         QualifierAst::DealtDamageThisTurn => "that was dealt damage this turn".to_string(),
         QualifierAst::OfTheChosenColor => "of the chosen color".to_string(),
         QualifierAst::WithTheChosenName => "with the chosen name".to_string(),
@@ -3771,6 +3781,8 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
             QualifierAst::BandedWithSource => parts.push(Filter::BandedWithSource),
             QualifierAst::ConvokedSource => parts.push(Filter::ConvokedSource),
             QualifierAst::CrewedSource => parts.push(Filter::CrewedSource),
+            QualifierAst::SaddledSource => parts.push(Filter::SaddledSource),
+            QualifierAst::TougherThanPower => parts.push(Filter::TougherThanPower),
             QualifierAst::OfTheChosenColor => parts.push(Filter::ChosenColor),
             QualifierAst::WithTheChosenName => parts.push(Filter::ChosenName),
             QualifierAst::OfTheChosenType => parts.push(Filter::ChosenType),
@@ -3832,6 +3844,7 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::Suspected => Filter::Suspected,
         AdjectiveAst::Renowned => Filter::Renowned,
         AdjectiveAst::Harnessed => Filter::Harnessed,
+        AdjectiveAst::Saddled => Filter::Saddled,
         AdjectiveAst::Worthy => Filter::Worthy,
         AdjectiveAst::CardType(ct) => Filter::HasType(*ct),
         AdjectiveAst::SuperType(st) => Filter::HasSupertype(*st),
@@ -4052,6 +4065,12 @@ fn lower_continuous_modification(
         }
         ContinuousModificationAst::CastAsThoughFlash => {
             Ok(ContinuousModification::CastAsThoughFlash)
+        }
+        ContinuousModificationAst::ActivateAgain { keyword, more } => {
+            Ok(ContinuousModification::ActivateAgain {
+                keyword: *keyword,
+                more: *more,
+            })
         }
         ContinuousModificationAst::KeywordCostChange {
             keyword,
@@ -4292,6 +4311,7 @@ fn lower_continuous_modification(
             Ok(ContinuousModification::CantBeRegenerated)
         }
         ContinuousModificationAst::CantTransform => Ok(ContinuousModification::CantTransform),
+        ContinuousModificationAst::CantBeBeamedUp => Ok(ContinuousModification::CantBeBeamedUp),
         ContinuousModificationAst::CantPhaseIn => Ok(ContinuousModification::CantPhaseIn),
         ContinuousModificationAst::StaticRegenerate => Ok(ContinuousModification::StaticRegenerate),
         ContinuousModificationAst::DoesntUntap => Ok(ContinuousModification::DoesntUntap),

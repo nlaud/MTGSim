@@ -2398,11 +2398,11 @@ fn test_keyword_cost_after_a_dash_is_not_a_flavor_word() {
 
 #[test]
 fn test_keyword_word_before_a_dash_is_not_a_flavor_word() {
-    for text in [
-        "Exhaust - {1}: Draw a card.",
-        "Power-up - {1}: Draw a card.",
-        "Forecast - {1}: Draw a card.",
-        "Max speed - {1}: Draw a card.",
+    for (text, expected) in [
+        ("Exhaust - {1}: Draw a card.", Some(KeywordId::Exhaust)),
+        ("Power-up - {1}: Draw a card.", Some(KeywordId::PowerUp)),
+        ("Forecast - {1}: Draw a card.", None),
+        ("Max speed - {1}: Draw a card.", None),
     ] {
         let faces = mtg_text::parse_card_faces(
             "Test Keyword Bearer",
@@ -2414,6 +2414,20 @@ fn test_keyword_word_before_a_dash_is_not_a_flavor_word() {
             None,
             None,
         );
-        assert!(faces.is_err(), "{text} was read without its keyword");
+        let read = faces.map(|faces| match faces[0].abilities.as_slice() {
+            [
+                Ability::Activated {
+                    restrictions,
+                    keyword,
+                    ..
+                },
+            ] => (*keyword, restrictions.is_empty()),
+            abilities => panic!("{abilities:?}"),
+        });
+        assert!(
+            !matches!(read, Ok((None, true)))
+                && read.map_or(None, |(keyword, _)| keyword) == expected,
+            "{text} was read without its keyword"
+        );
     }
 }

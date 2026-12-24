@@ -48,6 +48,7 @@ pub enum ActivationRestriction {
     YourUpkeep,
     /// "Activate only once each turn."
     OncePerTurn,
+    OnlyOnce,
     AttackedThisTurn,
     OnlyIf(Box<crate::trigger::Condition>),
     /// "Activate only during combat before blockers are declared" and the like (rule 506.8g).

@@ -7,7 +7,7 @@ card "Test Wall" {0} Creature - Wall 3/3
 card "Test Raider" {0} Creature - Human 2/2
 
 test "a detained creature cannot attack, block, or activate abilities until next turn"
-    given seat 2 battlefield: Test Bear x1
+    given seat 2 battlefield: Test Bear x1, Test Raider x1
     and seat 1 battlefield: Test Raider x1
     and seat 1 hand: Test Hold x1
     and seat 1 library: Test Wall x5

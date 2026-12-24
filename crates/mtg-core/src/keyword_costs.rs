@@ -84,6 +84,7 @@ pub(crate) fn keyword_cost(costs: &[Cost]) -> Option<&Cost> {
                 | Cost::Craft { .. }
                 | Cost::HandCard { .. }
                 | Cost::TapUntapped { .. }
+                | Cost::Teamwork(_)
                 | Cost::Optional { .. }
         )
     })
@@ -159,6 +160,7 @@ fn describe(cost: &Cost) -> String {
         Cost::Champion { .. } => "exile a permanent".to_string(),
         Cost::Craft { .. } => "exile the materials".to_string(),
         Cost::TapUntapped { .. } => "tap permanents".to_string(),
+        Cost::Teamwork(power) => format!("tap creatures with total power {power}"),
         Cost::HandCard { action, .. } => match action {
             HandCardAction::Discard => "discard a card".to_string(),
             HandCardAction::Reveal => "reveal a card".to_string(),
@@ -264,6 +266,7 @@ impl Game {
             Cost::TapUntapped { filter, count } => {
                 self.can_tap_for_cost(payer, filter, fixed_count(count))
             }
+            Cost::Teamwork(power) => self.has_the_team(payer, *power),
             Cost::PayPlayerCounters { kind, count } => {
                 self.can_pay_player_counters_cost(payer.seat, *kind, count)
             }
@@ -535,6 +538,14 @@ impl Game {
             Cost::TapUntapped { filter, count } => {
                 self.next_tap_question(payer, answers, filter, count)
             }
+            Cost::Teamwork(power) if answers.taps.is_none() => Some(DecisionRequest::ChooseCrew {
+                seat: payer.seat,
+                vehicle: payer.asking,
+                keyword: mtg_ir::KeywordId::Teamwork,
+                power: *power,
+                options: self.team_to_tap(payer),
+                cancellable: payer.cancellable,
+            }),
             Cost::HandCard { filter, action } if answers.hand_card.is_none() => {
                 self.hand_card_question(payer, answers, filter, *action)
             }
@@ -696,6 +707,7 @@ impl Game {
                     self.tap_one(*permanent);
                 }
             }
+            Cost::Teamwork(_) => self.tap_team(answers.taps.as_ref().ok_or_else(missing)?),
             Cost::HandCard { action, .. } => {
                 let cards = answers.hand_card.as_ref().ok_or_else(missing)?;
                 match action {
@@ -956,6 +968,12 @@ impl Game {
                 Some(DecisionRequest::ChooseWaterbend { .. }),
                 Decision::ChooseWaterbend { .. }
             ) | (
+                Some(DecisionRequest::ChooseCrew {
+                    keyword: mtg_ir::KeywordId::Teamwork,
+                    ..
+                }),
+                Decision::ChooseCrew { .. }
+            ) | (
                 Some(DecisionRequest::ChooseHandCards {
                     purpose: HandCardsPurpose::Discard
                         | HandCardsPurpose::Reveal
@@ -1127,6 +1145,10 @@ impl Game {
                 }
                 Ok(())
             }
+            (
+                Some(DecisionRequest::ChooseCrew { power, options, .. }),
+                Decision::ChooseCrew { choices },
+            ) => crate::keywords::crew::check_crew(choices, options, *power),
             (_, Decision::ChooseHandCards { choices }) => self.check_hand_cards(choices),
             _ => Ok(()),
         }
@@ -1143,7 +1165,9 @@ impl KeywordCostAnswers {
             Decision::ChooseEffectOption { choice } => self.by_food = Some(*choice == 1),
             Decision::ChooseGraveyardCards { choices } => self.cards = Some(choices.clone()),
             Decision::ChoosePermanent { choice } => self.permanent = Some(*choice),
-            Decision::ChooseWaterbend { choices } => self.taps = Some(choices.clone()),
+            Decision::ChooseWaterbend { choices } | Decision::ChooseCrew { choices } => {
+                self.taps = Some(choices.clone());
+            }
             Decision::ChooseSacrifice { choices } => self.sacrifices = Some(choices.clone()),
             Decision::ChooseHandCards { choices } => self.hand_card = Some(choices.clone()),
             Decision::Discard { card_ids } => self.discards = Some(card_ids.clone()),

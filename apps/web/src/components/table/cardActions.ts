@@ -78,8 +78,10 @@ function abilityBlockText(reason: AbilityBlock, label: string, sorcerySpeed: boo
       return 'Not enough loyalty';
     case 'notEnoughMana':
       return 'Not enough mana';
+    case 'alreadyUsed':
+      return 'Already activated: only once';
     case 'notEnoughCrewPower':
-      return 'Not enough untapped creature power to crew';
+      return `Not enough untapped creature power to ${label.toLowerCase()}`;
     case 'cannotPayCost':
       return 'Cannot pay cost';
     case 'noLegalTargets':
@@ -282,7 +284,10 @@ export function permanentActions(
         if (short) return 'Not enough loyalty';
         return sorceryTime ? 'Only one loyalty ability per turn' : 'Sorcery speed only';
       }
-      if (label === 'Crew') return 'Not enough untapped creature power to crew';
+      if (label === 'Crew' || label === 'Saddle') {
+        return `Not enough untapped creature power to ${label.toLowerCase()}`;
+      }
+      if (label === 'Station') return 'No other untapped creature to tap';
       if (costs.includes('tap') && state.tapped) return 'Already tapped';
       if (costs.includes('tap') && state.summoningSick && !keywords.includes('haste')) {
         return 'Summoning sick';

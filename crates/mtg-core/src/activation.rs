@@ -301,6 +301,7 @@ impl Game {
             granter: act.granter,
             copy_link: act.copy_link,
             joins_attack: None,
+            stationed_by: None,
         };
         self.pending_cast = Some(PendingCast {
             activation: Some(pending_act),
@@ -388,6 +389,12 @@ impl Game {
             .split_off_in_place(act.group_id, qty, new_split_id)
             .ok_or(DecisionError::ObjectNotFound(act.group_id.0))?;
         let source_state = split_group.state.clone();
+        self.note_only_once(
+            &act.ability,
+            act.ability_index,
+            &mut split_group.state,
+            seat,
+        );
 
         let mut sacrificed = false;
         let mut status_paid = PaidStatus::Unchanged;
@@ -439,13 +446,15 @@ impl Game {
                         ));
                     }
                 }
-                Cost::Loyalty(_) | Cost::Crew(_) => {}
+                Cost::Loyalty(_) | Cost::Crew(_) | Cost::Saddle(_) => {}
                 Cost::Waterbend(_)
                 | Cost::CollectEvidence(_)
                 | Cost::Forage
                 | Cost::ExileOthersFromGraveyard(_)
                 | Cost::Blight(_)
                 | Cost::Champion { .. }
+                | Cost::Teamwork(_)
+                | Cost::PromiseGift(_)
                 | Cost::ReturnToHand { .. }
                 | Cost::HandCard { .. }
                 | Cost::Optional { .. } => {
@@ -513,6 +522,7 @@ impl Game {
                 source: sacrificed.then_some((source_now, qty)),
             },
         );
+        self.emit_keyword_mana_ability(seat, &act.ability, source_now, qty);
         Ok(PaidActivationSource {
             source_now,
             source_state,
@@ -757,31 +767,7 @@ impl Game {
                 "Not expecting ChooseCrew".to_string(),
             ));
         };
-        let mut total = 0i64;
-        for (gid, qty) in &choices {
-            let (_, avail, each) =
-                options
-                    .iter()
-                    .find(|(ogid, _, _)| ogid == gid)
-                    .ok_or_else(|| {
-                        DecisionError::InvalidDecision("Chosen creature cannot crew".to_string())
-                    })?;
-            if qty > avail || !qty.is_positive() {
-                return Err(DecisionError::InvalidDecision(
-                    "Crewing with more creatures than there are".to_string(),
-                ));
-            }
-            total = total.saturating_add(
-                qty.to_i64()
-                    .unwrap_or(i64::MAX)
-                    .saturating_mul(*each as i64),
-            );
-        }
-        if total < power as i64 {
-            return Err(DecisionError::InvalidDecision(
-                "The creatures do not have enough power to crew".to_string(),
-            ));
-        }
+        crate::keywords::crew::check_crew(&choices, &options, power)?;
         let Some((activation, _)) = self.pending_activation.as_ref() else {
             return Err(DecisionError::InvalidDecision(
                 "No activation is waiting for a crew".to_string(),

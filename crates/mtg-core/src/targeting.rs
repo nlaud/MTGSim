@@ -9,7 +9,7 @@ use mtg_ir::{CardType, Filter};
 
 fn asks_about_the_source(filter: &Filter) -> bool {
     match filter {
-        Filter::ConvokedSource | Filter::CrewedSource => true,
+        Filter::ConvokedSource | Filter::CrewedSource | Filter::SaddledSource => true,
         Filter::PropertyCompare { value, .. } => source_property(value).is_some(),
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(asks_about_the_source),
         Filter::Not(inner) => asks_about_the_source(inner),
@@ -45,6 +45,16 @@ impl Game {
                     .cast_state(Some(source))
                     .is_some_and(|vehicle| crate::keywords::crew::crewed(&group.state, vehicle));
                 if crewed {
+                    Filter::And(Vec::new())
+                } else {
+                    Filter::Or(Vec::new())
+                }
+            }
+            Filter::SaddledSource => {
+                let saddled = self
+                    .cast_state(Some(source))
+                    .is_some_and(|mount| crate::keywords::saddle::saddled_it(&group.state, mount));
+                if saddled {
                     Filter::And(Vec::new())
                 } else {
                     Filter::Or(Vec::new())
@@ -263,6 +273,12 @@ impl Game {
             Filter::Suspected => state.suspected,
             Filter::Renowned => state.renowned,
             Filter::Harnessed => state.harnessed,
+            Filter::Saddled => state.saddled,
+            Filter::CantBeBeamedUp => false,
+            Filter::TougherThanPower => {
+                self.get_object_property(state, ObjProperty::Toughness)
+                    > self.get_object_property(state, ObjProperty::Power)
+            }
             Filter::HasKeyword(kind) => self.printed_characteristics(state).has_keyword(*kind),
             Filter::ActivatedThisTurn => state.activations_this_turn.values().any(|n| *n > 0),
             Filter::Modified => false,

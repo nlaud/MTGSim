@@ -39,7 +39,9 @@ pub(crate) fn face_cast_with<'a>(
 
 impl Game {
     pub(crate) fn disturb_casts(&self, seat: usize, card: &Group) -> Vec<KeywordCast> {
-        if !crate::multiface::is_double_faced(self, &card.state) {
+        if !self.may_have_keyword(KeywordId::Disturb)
+            || !crate::multiface::is_double_faced(self, &card.state)
+        {
             return Vec::new();
         }
         self.keyword_casts(card, ZoneId::Graveyard(seat), KeywordId::Disturb)

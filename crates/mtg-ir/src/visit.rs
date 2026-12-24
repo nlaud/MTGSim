@@ -725,6 +725,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::BecomeBlocked { target }
         | Effect::Suspect { target }
         | Effect::EndSuspected { target }
+        | Effect::BecomeSaddled { target }
         | Effect::Harness { target } => {
             v.visit_affected(target);
         }
@@ -757,8 +758,11 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             v.visit_affected(target);
             v.visit_value(count);
         }
+        Effect::SacrificeAtTheEndStep { object } => v.visit_obj_ref(object),
+        Effect::Firebend { count } => v.visit_value(count),
         Effect::GainSuspend { target }
         | Effect::BecomePlotted { target }
+        | Effect::ExileWarped { target }
         | Effect::BecomeForetold { target, .. } => {
             v.visit_affected(target);
         }
@@ -856,6 +860,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
         | Effect::SacrificeEncored(_)
         | Effect::Venture
         | Effect::NextCardText
+        | Effect::GiveGift(_)
         | Effect::VentureInto { .. }
         | Effect::ReturnExiledWith { .. }
         | Effect::TurnStructure { .. }
@@ -922,6 +927,7 @@ pub fn visit_filter_mut<V: VisitMut>(v: &mut V, node: &mut Filter) {
         | Filter::PairedWithSource
         | Filter::ConvokedSource
         | Filter::CrewedSource
+        | Filter::SaddledSource
         | Filter::DealtDamageThisTurn
         | Filter::ChosenColor
         | Filter::ChosenName
@@ -938,6 +944,9 @@ pub fn visit_filter_mut<V: VisitMut>(v: &mut V, node: &mut Filter) {
         | Filter::Suspected
         | Filter::Renowned
         | Filter::Harnessed
+        | Filter::Saddled
+        | Filter::CantBeBeamedUp
+        | Filter::TougherThanPower
         | Filter::HasKeyword(_)
         | Filter::HasAdventure
         | Filter::HasOmen
@@ -1042,6 +1051,7 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::AttacksEachCombatIfAble
         | ContinuousModification::CostReduction(_)
         | ContinuousModification::KeywordCostChange { .. }
+        | ContinuousModification::ActivateAgain { .. }
         | ContinuousModification::CostIncrease(_)
         | ContinuousModification::CantBeBlockedByMoreThanOne
         | ContinuousModification::DoesntUntap
@@ -1091,6 +1101,7 @@ pub fn visit_continuous_modification_mut<V: VisitMut>(
         | ContinuousModification::Detained
         | ContinuousModification::CantBeRegenerated
         | ContinuousModification::CantTransform
+        | ContinuousModification::CantBeBeamedUp
         | ContinuousModification::CantPhaseIn
         | ContinuousModification::StaticRegenerate
         | ContinuousModification::ExtraVillainousChoice(_)
@@ -1152,6 +1163,9 @@ pub fn visit_cost_mut<V: VisitMut>(v: &mut V, node: &mut Cost) {
         | Cost::SacrificeSelf
         | Cost::Loyalty(_)
         | Cost::Crew(_)
+        | Cost::Saddle(_)
+        | Cost::Teamwork(_)
+        | Cost::PromiseGift(_)
         | Cost::Waterbend(_)
         | Cost::CollectEvidence(_)
         | Cost::Forage
@@ -1180,7 +1194,7 @@ pub fn visit_condition_mut<V: VisitMut>(v: &mut V, node: &mut Condition) {
             v.visit_value(count);
         }
         Condition::YouControl(f) | Condition::TargetsMatch(f) => v.visit_filter(f),
-        Condition::Not(inner) => v.visit_condition(inner),
+        Condition::Not(inner) | Condition::AsItTriggers(inner) => v.visit_condition(inner),
         Condition::LifeTotal { player, value, .. } => {
             v.visit_player_ref(player);
             v.visit_value(value);
@@ -1276,7 +1290,9 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
         | EventPattern::BattleDefeated { filter }
         | EventPattern::Explore { filter }
         | EventPattern::Mentors { filter }
-        | EventPattern::Crews { creature: filter }
+        | EventPattern::Crews {
+            creature: filter, ..
+        }
         | EventPattern::Connive { filter }
         | EventPattern::BecomesMonstrous { filter }
         | EventPattern::Exert { filter, .. }
@@ -1460,12 +1476,15 @@ pub fn visit_player_stat_mut<V: VisitMut>(v: &mut V, node: &mut PlayerStat) {
         | PlayerStat::DescendedThisTurn
         | PlayerStat::DilemmasFacedThisTurn
         | PlayerStat::CrimesCommittedThisTurn
+        | PlayerStat::ExhaustAbilitiesActivatedThisTurn
+        | PlayerStat::NonlandLeftOrWarpedThisTurn
         | PlayerStat::ManaSpentOnSpellsThisTurn
         | PlayerStat::DamageToOpponentsThisTurn
         | PlayerStat::Speed
         | PlayerStat::Monarch
         | PlayerStat::Initiative
         | PlayerStat::CitysBlessing
+        | PlayerStat::EnduringStory
         | PlayerStat::ItIsDay
         | PlayerStat::ItIsNight
         | PlayerStat::LifeLostThisTurn
@@ -1523,6 +1542,9 @@ pub fn visit_mode_mut<V: VisitMut>(v: &mut V, node: &mut Mode) {
 }
 
 pub fn visit_modes_mut<V: VisitMut>(v: &mut V, node: &mut Modes) {
+    if let Some(other) = &mut node.instead {
+        v.visit_condition(&mut other.condition);
+    }
     for mode in &mut node.modes {
         v.visit_mode(mode);
     }
@@ -1709,6 +1731,7 @@ pub fn visit_trigger_cause_mut<V: VisitMut>(v: &mut V, node: &mut TriggerCause) 
 pub fn visit_combat_entry_mut<V: VisitMut>(v: &mut V, node: &mut CombatEntry) {
     match node {
         CombatEntry::Attacking { defender, .. } => v.visit_defender_spec(defender),
+        CombatEntry::Tapped => {}
         CombatEntry::Blocking { attacker } => v.visit_target_spec(attacker),
     }
 }

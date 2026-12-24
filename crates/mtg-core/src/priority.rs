@@ -8,6 +8,7 @@ use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
 use mtg_ir::CardLayout;
+use mtg_ir::KeywordId;
 use mtg_ir::cost::Cost;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{CounterKind, Value};
@@ -98,10 +99,12 @@ impl Game {
     }
 
     fn outside_hand_blocker(&self, seat: usize, cast: &OutsideHandCast) -> Option<CastBlock> {
-        self.plotted_card_waits(seat, cast.group_id).or_else(|| {
-            self.spell_blocker(seat, cast.group_id, &cast.card_id, &cast.face, &cast.costs)
-                .filter(|_| !self.can_bestow_from_outside_hand(seat, cast))
-        })
+        self.plotted_card_waits(seat, cast.group_id)
+            .or_else(|| self.warped_card_waits(seat, cast.group_id))
+            .or_else(|| {
+                self.spell_blocker(seat, cast.group_id, &cast.card_id, &cast.face, &cast.costs)
+                    .filter(|_| !self.can_bestow_from_outside_hand(seat, cast))
+            })
     }
 
     fn can_bestow_from_outside_hand(&self, seat: usize, cast: &OutsideHandCast) -> bool {
@@ -131,7 +134,12 @@ impl Game {
                 .is_none()
     }
 
-    fn face_cast_costs(&self, seat: usize, group_id: GroupId, face: &CardFace) -> Vec<ManaCost> {
+    pub(crate) fn face_cast_costs(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        face: &CardFace,
+    ) -> Vec<ManaCost> {
         let mut costs: Vec<ManaCost> = face
             .mana_cost
             .iter()
@@ -215,7 +223,18 @@ impl Game {
             return Some(CastBlock::Prohibited);
         }
         let offerings = self.permanents_to_offer(seat, group_id, face);
-        let has_timing = self.spell_has_timing(seat, face, permissions.as_though_flash);
+        let mut has_timing = self.spell_has_timing(seat, face, permissions.as_though_flash);
+        let sneaks = if has_timing {
+            Vec::new()
+        } else {
+            self.sneak_costs(seat, group_id, card_id, face)
+        };
+        let costs = if sneaks.is_empty() {
+            costs
+        } else {
+            has_timing = true;
+            &sneaks
+        };
         if !has_timing && offerings.is_empty() {
             return Some(CastBlock::WrongTiming);
         }
@@ -250,7 +269,16 @@ impl Game {
             .cloned()
             .unwrap_or_default();
         let keyword_cost = crate::keyword_costs::keyword_cost(&face.additional_costs);
-        let can_afford = costs.iter().any(|cost| {
+        let mode_costs = self.least_mode_costs(seat, group_id, face);
+        let mode_costs = if mode_costs.is_empty() {
+            vec![ManaCost::default()]
+        } else {
+            mode_costs
+        };
+        let priced = costs
+            .iter()
+            .flat_map(|cost| mode_costs.iter().map(move |mode| cost.add(mode)));
+        let can_afford = priced.into_iter().any(|cost| {
             let total_cost = self.compute_face_cost(
                 seat,
                 &cost.add(&must_pay_instead),
@@ -268,7 +296,9 @@ impl Game {
                 && (keyword_cost.is_none()
                     || self.can_pay_spell_keyword_cost(seat, group_id, face, &total_cost))
         });
-        let emerges = has_timing && self.can_emerge(seat, group_id, card_id, face);
+        let emerges = has_timing
+            && (self.can_emerge(seat, group_id, card_id, face)
+                || self.can_harmonize(seat, group_id, face));
         if costs.is_empty() && !emerges {
             return Some(CastBlock::CannotPayCost);
         }
@@ -336,6 +366,7 @@ impl Game {
         cards.extend(self.face_down_exiled_spells(seat));
         cards.extend(self.foretold_spells(seat));
         cards.extend(self.plotted_spells(seat));
+        cards.extend(self.warped_spells(seat));
         cards.extend(self.prepared_spells(seat));
         cards.extend(self.commanders_in_command_zone(seat));
         cards.extend(self.library_top_spell(seat));
@@ -659,7 +690,8 @@ impl Game {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.peek(card_id)
                 && def.is_land()
-                && self.may_play_land_from_graveyard(seat, card_id, &def.face)
+                && (self.may_play_land_from_graveyard(seat, card_id, &def.face)
+                    || self.may_play_land_with_mayhem(group))
             {
                 ids.push(group.id);
             }
@@ -796,6 +828,9 @@ impl Game {
         if restrictions.contains(&R::OncePerTurn) && used {
             return Err(AbilityBlock::OncePerTurn);
         }
+        if self.is_used_up(seat, group, idx, restrictions, keyword) {
+            return Err(AbilityBlock::AlreadyUsed);
+        }
         if is_loyalty && group.state.loyalty_activated_this_turn {
             return Err(AbilityBlock::OncePerTurn);
         }
@@ -881,7 +916,7 @@ impl Game {
                     .iter()
                     .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
                 let affordable = if uses_source {
-                    self.can_afford_without(seat, mc, group.id)
+                    self.can_afford_without(seat, mc, group.id, None)
                 } else {
                     self.can_afford(seat, mc)
                 };
@@ -890,19 +925,19 @@ impl Game {
                 }
                 true
             }
-            Cost::Station => !self.station_options(seat, group.id).is_empty(),
-            Cost::Crew(power) => {
-                if self.power_to_crew(seat, group.id) < i64::from(*power) {
-                    return Err(AbilityBlock::NotEnoughCrewPower);
-                }
-                true
-            }
+            Cost::Station => !self
+                .crew_options(seat, group.id, KeywordId::Station)
+                .is_empty(),
+            Cost::Crew(power) => self.has_the_power(seat, group.id, KeywordId::Crew, *power)?,
+            Cost::Saddle(power) => self.has_the_power(seat, group.id, KeywordId::Saddle, *power)?,
             Cost::Waterbend(_)
             | Cost::CollectEvidence(_)
             | Cost::Forage
             | Cost::ExileOthersFromGraveyard(_)
             | Cost::Blight(_)
             | Cost::Champion { .. }
+            | Cost::Teamwork(_)
+            | Cost::PromiseGift(_)
             | Cost::Craft { .. }
             | Cost::ReturnToHand { .. }
             | Cost::HandCard { .. }
@@ -1012,7 +1047,8 @@ impl Game {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
                     && let Some(def) = self.catalog.peek(card_id)
                     && def.is_land()
-                    && self.may_play_land_from_graveyard(seat, card_id, &def.face)
+                    && (self.may_play_land_from_graveyard(seat, card_id, &def.face)
+                        || self.may_play_land_with_mayhem(group))
                 {
                     actions.push(PriorityAction::PlayLand { group_id: group.id });
                 }
@@ -1138,9 +1174,11 @@ impl Game {
                         costs,
                         restrictions,
                         is_mana_ability: true,
+                        keyword,
                         ..
                     } = ab
                         && !self.activation_prohibited(group, true)
+                        && !self.is_used_up(seat, group, idx, restrictions, *keyword)
                         && self.activation_conditions_hold(seat, group.id, restrictions)
                     {
                         let mut can_pay = true;
@@ -1215,6 +1253,8 @@ impl Game {
                                 | Cost::ExileOthersFromGraveyard(_)
                                 | Cost::Blight(_)
                                 | Cost::Champion { .. }
+                                | Cost::Teamwork(_)
+                                | Cost::PromiseGift(_)
                                 | Cost::Craft { .. }
                                 | Cost::ReturnToHand { .. }
                                 | Cost::HandCard { .. }
@@ -1230,6 +1270,7 @@ impl Game {
                                 }
                                 Cost::Loyalty(_)
                                 | Cost::Crew(_)
+                                | Cost::Saddle(_)
                                 | Cost::Station
                                 | Cost::Morph(_)
                                 | Cost::Mutate(_)
@@ -1313,7 +1354,7 @@ impl Game {
                         }
                     } else {
                         for p in &mut self.players {
-                            p.mana_pool.empty();
+                            p.mana_pool.empty_as_a_step_ends();
                         }
 
                         if let Some(offer) = self.offer_step_skip() {

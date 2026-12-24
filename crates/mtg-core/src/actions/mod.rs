@@ -156,6 +156,9 @@ impl Game {
                 self.token_of_source(*kind, controller, context, step_res)
             }
             Effect::SacrificeEncored(encored) => self.sacrifice_encored(*encored, controller),
+            Effect::SacrificeAtTheEndStep { object } => {
+                self.sacrifice_at_the_end_step(object, controller, context);
+            }
             Effect::AttachToCreatedToken => self.attach_to_created_token(context),
             Effect::AttachCreatedToken { .. } => {
                 self.action_attach_created_token(eff, controller, context, step_res)
@@ -256,6 +259,8 @@ impl Game {
             Effect::Exploit => self.begin_exploit(controller, context),
             Effect::Encode => self.begin_encoding(controller, context),
             Effect::Myriad => self.begin_myriad(controller, context),
+            Effect::GiveGift(gift) => self.give_gift(*gift, controller, context),
+            Effect::Firebend { count } => self.firebend(count, controller, context),
             Effect::Bolster { .. } => self.action_bolster(eff, controller, context, step_res),
             Effect::Support { .. } => self.action_support(eff, controller, context, step_res),
             Effect::Adapt { .. } => self.action_adapt(eff, controller, context, step_res),
@@ -280,6 +285,7 @@ impl Game {
             }
             Effect::PhaseOut { .. } => self.action_phase_out(eff, controller, context, step_res),
             Effect::Suspect { .. } => self.action_suspect(eff, controller, context, step_res),
+            Effect::BecomeSaddled { target } => self.become_saddled(target, controller, context),
             Effect::Harness { .. } => self.action_harness(eff, controller, context, step_res),
             Effect::VillainousChoice { .. } => {
                 self.action_villainous_choice(eff, controller, context, step_res)
@@ -287,6 +293,7 @@ impl Game {
             Effect::Endure { .. } => self.action_endure(eff, controller, context, step_res),
             Effect::GainSuspend { target } => self.gain_suspend(target, context),
             Effect::BecomePlotted { target } => self.become_plotted(target, context),
+            Effect::ExileWarped { target } => self.exile_warped(target, controller, context),
             Effect::BecomeForetold { target, ability } => {
                 self.become_foretold(target, ability.as_deref(), context);
             }

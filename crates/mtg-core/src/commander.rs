@@ -657,6 +657,7 @@ impl Game {
         original_to: ZoneId,
         qty: Qty,
     ) {
+        self.note_left_battlefield(object);
         let new_split_id = self.gen_group_id();
         let Some(mut group) = self.battlefield.split_off(object, &qty, new_split_id) else {
             return;

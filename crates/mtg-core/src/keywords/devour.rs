@@ -121,8 +121,8 @@ impl Game {
             .filter_map(|(id, qty)| {
                 let chars = self.compute_characteristics(self.battlefield.find(*id)?);
                 Some(Devoured {
-                    card_types: chars.card_types,
-                    subtypes: chars.subtypes,
+                    card_types: chars.card_types.clone(),
+                    subtypes: chars.subtypes.clone(),
                     qty: qty.clone(),
                 })
             })

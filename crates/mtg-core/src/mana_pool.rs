@@ -21,6 +21,9 @@ pub struct ManaPool {
     /// The part of the mana above that can only be spent as a restriction says (rule 106.6).
     #[serde(default)]
     pub restricted: Vec<RestrictedMana>,
+    #[serde(default, skip_serializing_if = "Qty::is_zero")]
+    #[ts(optional, as = "Option<Qty>")]
+    pub lasting_red: Qty,
 }
 
 /// Mana in a pool that has a limit on how it can be spent (rule 106.6).
@@ -47,6 +50,25 @@ impl ManaPool {
         self.colorless = Qty::ZERO;
         self.snow = Qty::ZERO;
         self.restricted.clear();
+        self.lasting_red = Qty::ZERO;
+    }
+
+    pub fn empty_as_a_step_ends(&mut self) {
+        let restricted = self
+            .restricted
+            .iter()
+            .filter(|entry| entry.color == ManaColor::Red)
+            .fold(Qty::ZERO, |sum, entry| &sum + &entry.qty);
+        let unspent = &self.red - &restricted;
+        let kept = unspent.min(self.lasting_red.clone());
+        self.empty();
+        self.red = kept.clone();
+        self.lasting_red = kept;
+    }
+
+    pub fn add_lasting_red(&mut self, qty: &Qty) {
+        self.red += qty;
+        self.lasting_red += qty;
     }
 
     pub fn add_restricted(&mut self, color: ManaColor, qty: &Qty, restriction: &ManaRestriction) {

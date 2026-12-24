@@ -19,19 +19,44 @@ pub(super) fn block_or_crew(stream: &mut TokenStream) -> bool {
 
 pub(super) fn crews_as(stream: &mut TokenStream) -> Option<CrewPower> {
     let start = stream.checkpoint();
-    let also_saddles = match_words(stream, &["saddles", "mounts", "and"]);
-    let parsed = if match_words(stream, &["crews", "vehicles"]) {
-        power_used(stream)
-    } else {
-        None
+    let crews = |saddles, stations| CrewPower {
+        crews: true,
+        saddles,
+        stations,
+        ..CrewPower::default()
     };
+    let kinds: [(&[&str], CrewPower); 4] = [
+        (
+            &["saddles", "mounts", "and", "crews", "vehicles"],
+            crews(true, false),
+        ),
+        (
+            &["crews", "vehicles", "and", "stations", "permanents"],
+            crews(false, true),
+        ),
+        (&["crews", "vehicles"], crews(false, false)),
+        (
+            &["stations", "permanents"],
+            CrewPower {
+                stations: true,
+                ..CrewPower::default()
+            },
+        ),
+    ];
+    let parsed = kinds
+        .into_iter()
+        .find(|(words, _)| match_words(stream, words))
+        .and_then(|(_, kind)| {
+            power_used(stream).map(|power| CrewPower {
+                more: power.more,
+                uses_toughness: power.uses_toughness,
+                ..kind
+            })
+        });
     if parsed.is_none() {
         stream.restore(start);
     }
-    parsed.map(|power| CrewPower {
-        also_saddles,
-        ..power
-    })
+    parsed
 }
 
 fn power_used(stream: &mut TokenStream) -> Option<CrewPower> {

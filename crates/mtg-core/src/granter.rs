@@ -238,9 +238,8 @@ impl Game {
         let chars = self.compute_characteristics(group);
         chars
             .abilities
-            .into_iter()
-            .nth(index)
-            .map(|entry| (entry.ability, entry.granter, entry.copy_link))
+            .get(index)
+            .map(|entry| (entry.ability.clone(), entry.granter, entry.copy_link))
     }
 }
 

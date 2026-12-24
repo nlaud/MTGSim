@@ -190,6 +190,7 @@ pub struct ResolutionContext {
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
     pub joins_attack: Option<crate::combat::AttackTarget>,
+    pub stationed_by: Option<GroupId>,
     pub pending: Option<PendingResolutionChoice>,
     pub activity_branches: Vec<String>,
     pub activity_tracker: Option<Box<crate::activity::ActiveResolutionTracker>>,
@@ -232,6 +233,7 @@ impl ResolutionContext {
             granter: None,
             copy_link: None,
             joins_attack: None,
+            stationed_by: None,
             pending: None,
             activity_branches: Vec::new(),
             activity_tracker: None,
@@ -464,7 +466,7 @@ impl Game {
             if let Some(ref cond) = ta.intervening_if {
                 let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
                 if !self.evaluate_condition_from(
-                    cond,
+                    &cond.as_it_resolves(),
                     controller,
                     Some(ab.source_group_id),
                     &ctx_ref,
@@ -543,6 +545,7 @@ impl Game {
         context.granter = ab.granter;
         context.copy_link = ab.copy_link;
         context.joins_attack = ab.joins_attack;
+        context.stationed_by = ab.stationed_by;
         if self.activity.is_some()
             && let Some(ref card_id) = ab.source_card_id
             && let Some(idx) = ab.ability_index
@@ -656,8 +659,11 @@ impl Game {
         };
         state.targets.clear();
         state.spells_cast_before = 0;
+        state.mana_spent = 0;
         state.foretold = None;
         state.summoning_sick = true;
+        let sneaks_at = state.sneaks_at.take();
+        state.tapped |= crate::keywords::sneak::sneaks(&state);
         if state.is_copy
             && let Some(token) = self.token_from_spell_copy(&state)
         {
@@ -679,6 +685,8 @@ impl Game {
         self.apply_enters_battlefield_replacements(actual_gid, controller);
         self.return_dashed_at_the_end_step(actual_gid, controller);
         self.sacrifice_blitzed_at_the_end_step(actual_gid, controller);
+        self.exile_warped_at_the_end_step(actual_gid, controller);
+        self.sneak_into_combat(actual_gid, sneaks_at);
         self.push_room_entry_events(actual_gid);
         self.game_events.push(GameEvent {
             kind: GameEventKind::ZoneChange {
@@ -760,6 +768,7 @@ impl Game {
             &spell_group.state.optional_costs_paid,
             spell_group.state.cast_for,
         );
+        spell_effects.splice(0..0, crate::keywords::gift::given_first(&spell_group.state));
         spell_effects.extend(self.spliced_text(&spell_group.state.spliced));
 
         if self.activity.is_some() {
@@ -851,6 +860,7 @@ impl Game {
             self.execute_effect(eff, res.controller, &mut res.context);
             self.keep_day_and_night();
             self.check_citys_blessing();
+            self.check_enduring_story();
             if res.context.stop {
                 res.next = effects.len();
             }
@@ -2143,7 +2153,11 @@ impl Game {
                 }
                 context.target_base = outer_base;
             }
-            Effect::NextCardText => context.target_base = context.target_cursor,
+            Effect::NextCardText => {
+                context.target_base = context.target_cursor;
+                context.steps.clear();
+                return;
+            }
             Effect::Venture => self.venture(controller),
             Effect::VentureInto { subtype } => self.venture_into(controller, Some(subtype)),
             Effect::TurnStructure { change } => self.apply_turn_change(controller, *change),
@@ -2709,6 +2723,7 @@ impl Game {
         }
         if exit == SpellExit::Resolved {
             self.begin_epic(&spell);
+            self.begin_paradigm(&spell);
         }
         if spell.state.is_copy || matches!(spell.state.kind, ObjectKind::Ability(_)) {
             return;
@@ -2724,7 +2739,8 @@ impl Game {
             .filter(|_| exit == SpellExit::Resolved)
             .filter(|creature| self.battlefield.find(*creature).is_some());
         let exiled = crate::card_abilities::exiled_as_it_leaves_the_stack(&state)
-            || self.is_exiled_instead_of_buried(&state);
+            || self.is_exiled_instead_of_buried(&state)
+            || exit == SpellExit::Resolved && self.has_paradigm(&state);
         let bought_back = exit == SpellExit::Resolved && state.was_bought_back();
         let adventure = exit == SpellExit::Resolved && state.cast_as_adventure;
         state.become_new_object();
@@ -2852,6 +2868,7 @@ impl Game {
                 granter: None,
                 copy_link: None,
                 joins_attack: None,
+                stationed_by: None,
             };
             let mut state = ObjectState::new_ability(ab, PlayerId(controller));
             state.targets = vec![TargetChoice::Object(stack_object)];
@@ -3481,6 +3498,7 @@ impl Game {
                 .and_then(|q| q.to_i64())
                 .unwrap_or(0),
             ObjProperty::TimesMutated => state.times_mutated(),
+            ObjProperty::ManaSpentToCast => state.mana_spent_to_cast(),
             ObjProperty::XValue => state.x_value.as_ref().and_then(|q| q.to_i64()).unwrap_or(0),
             ObjProperty::BasePower => def
                 .as_ref()
@@ -4596,8 +4614,8 @@ fn printed_abilities(game: &Game, group: &crate::object::Group) -> Vec<mtg_ir::A
             &group.state,
             game.catalog.as_ref(),
         )
-        .into_abilities(),
-        None => game.compute_characteristics(group).into_abilities(),
+        .clone_abilities(),
+        None => game.compute_characteristics(group).clone_abilities(),
     }
 }
 

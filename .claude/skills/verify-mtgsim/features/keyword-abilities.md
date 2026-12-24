@@ -67,6 +67,12 @@ The keywords of rule 702 that a permanent or a player has, and the choices that 
 - Training and decayed: the trigger on the stack says what it does. A decayed creature is sacrificed at end of combat.
 - Toxic adds to the poison counters at the seat, next to the damage.
 - Living metal: the Vehicle is a creature on the turn of its controller.
+- Saddle works as crew does, with the button "Saddle". The Mount then has the badge "Saddled".
+- Station: one creature is a click on the table, and the badge "Charge 3/6" counts to the number that makes the Spacecraft a creature.
+- Exhaust and power-up: the creature glows until the ability was used once.
+- Speed: the seat has the tag "Speed 1" to "Speed 3" and then "Max speed" (`.seat-tag.speed`), and the trigger that raises it is on the stack.
+- Storied: at three objects of the story the seat has the tag "Enduring story" (`.seat-tag.enduring-story`).
+- Mobilize, firebending, increment, offspring and job select: the trigger on the stack says what it does. The Warriors of mobilize enter tapped and attacking, and their sacrifice is a trigger of the end step.
 - A keyword of a player (hexproof, protection, shroud) is a tag at the seat (`.seat-tag.keyword`).
 - An Aura that enchants a player shows as a tag at that seat (`.seat-tag.enchanted`), and its own tile says which seat it is on.
 
@@ -84,6 +90,7 @@ The keywords of rule 702 that a permanent or a player has, and the choices that 
 - Riot, fabricate, mentor, boast, crew, ascend, daybound and the icons of afterlife and afflict are in `verify/keyword-combatants.spec.ts`, and partner with is in `verify/keyword-together.spec.ts`. Their cards are 902 to 906 and 917 to 920.
 - Exploit, tribute, renown, outlast, extort, cipher, myriad (three seats) and the icons of evolve, extort, dethrone, prowess, ingest, skulk, melee and menace are in `verify/keyword-battle.spec.ts`. Its cards are 830 to 834, 841 and 842 of `table_ui_cards.rs`.
 - Enlist, backup, reconfigure, training, toxic, craft, living metal and decayed are in `verify/keyword-gear-and-faces.spec.ts`. Its cards are 926 to 930, 933 and 934.
+- Saddle, station and teamwork are in `verify/keyword-crews.spec.ts`, exhaust, power-up, speed and storied in `verify/keyword-once.spec.ts`, and mobilize, firebending, increment, offspring and job select in `verify/keyword-attackers.spec.ts`. Their cards are 1000 to 1011.
 - `sendDecision` with `createTokens` takes keywords and abilities, so a token can have any keyword.
 - Cards: `Synthetic Paragon` (protection, ward {2}), `Synthetic Wader` (islandwalk), `Synthetic Tyrant` and `Synthetic Haggler` (ward costs), `Synthetic Warding` (chosen color), `Synthetic Tithe` (cumulative upkeep), `Synthetic Rumor` (echo), `Synthetic Candle` (fading), `Synthetic Drifting Isle` (phasing), `Synthetic Hourglass` (phases out a target), `Synthetic Malison` (enchant player), `Synthetic Bulwark` (hexproof from red for a player).
 

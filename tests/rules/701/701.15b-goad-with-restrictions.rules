@@ -1,0 +1,88 @@
+rule 701.15b
+rule 701.15c
+title Goaded creatures that cannot attack every player
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Mouse" {0} Creature - Mouse 1/1
+card "Test Partner" {0} Creature - Soldier 2/2: This creature can't attack alone.
+card "Test Taunt" {0} Instant: Goad target creature.
+card "Test Haven" {2}{W} Enchantment: Creatures can't attack you.
+card "Test Bridge" {3} Artifact: Creatures with power 2 or greater can't attack.
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+
+test "a goaded creature attacks its goader when it can attack nobody else"
+    given seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Haven x1
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused declaring no attackers
+    when seat 2 attacks with Test Bear against seat 1
+    then Test Bear is attacking seat 1
+
+test "a goaded creature that cannot attack stays home"
+    given seat 2 battlefield: Test Bear x1
+    and seat 3 life: 20
+    and seat 1 battlefield: Test Bridge x1
+    and seat 1 hand: Test Taunt x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 beginningofcombat, seat 2
+    when all pass
+    then Test Bear is untapped
+    and seat 1 life is 20
+    and seat 3 life is 20
+
+test "only the goaded creature that can attack has to attack"
+    given seat 2 battlefield: Test Bear x1, Test Mouse x1
+    and seat 3 life: 20
+    and seat 1 battlefield: Test Bridge x1
+    and seat 1 hand: Test Taunt x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Mouse"
+    and all pass
+    given turn 2 declareattackers, seat 2
+    then seat 2 is refused declaring no attackers
+    and seat 2 is refused attacking with Test Bear against seat 3 and Test Mouse against seat 3
+    when seat 2 attacks with Test Mouse against seat 3
+    then Test Mouse is attacking seat 3
+
+test "a goaded creature that cannot attack alone stays home when it is alone"
+    given seat 2 battlefield: Test Partner x1
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Partner"
+    and all pass
+    given turn 2 declareattackers, seat 2
+    when seat 2 declares no attackers
+    then Test Partner is untapped
+
+test "a goaded creature attacks another player before a planeswalker of that player"
+    given seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declareattackers, seat 2
+    then seat 2 is refused attacking with Test Bear against seat 3 "Test Sage"
+
+test "a creature goaded by both opponents attacks one of them and not a planeswalker"
+    given seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Taunt x1
+    and seat 3 hand: Test Taunt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Taunt targeting seat 2 "Test Bear"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 casts Test Taunt targeting seat 2 "Test Bear"
+    and all pass
+    given turn 2 declare attackers, seat 2
+    then seat 2 is refused declaring no attackers
+    and seat 2 is refused attacking with Test Bear against seat 3 "Test Sage"
+    when seat 2 attacks with Test Bear against seat 1
+    then Test Bear is attacking seat 1

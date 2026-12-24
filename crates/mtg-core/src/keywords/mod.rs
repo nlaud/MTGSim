@@ -15,6 +15,7 @@ mod backup;
 mod banding;
 pub(crate) mod bargain;
 mod battle_cry;
+mod beam_me_up;
 mod bestow;
 pub(crate) mod blitz;
 mod bloodthirst;
@@ -28,7 +29,7 @@ pub(crate) mod compleated;
 pub(crate) mod conspire;
 mod convoke;
 mod craft;
-pub(crate) mod crew;
+pub mod crew;
 mod cumulative_upkeep;
 mod dash;
 pub(crate) mod daybound;
@@ -55,37 +56,49 @@ mod extort;
 mod fabricate;
 mod fading;
 mod fear;
+mod firebending;
 mod first_strike;
 mod flanking;
 mod flying;
 mod for_mirrodin;
 pub(crate) mod foretell;
+mod freerunning;
 mod frenzy;
+pub(crate) mod gift;
 mod graft;
 mod gravestorm;
+pub(crate) mod harmonize;
 mod haste;
 mod haunt;
 mod hexproof;
 mod hideaway;
 mod horsemanship;
+mod impending;
+mod increment;
 mod indestructible;
 mod infect;
 mod ingest;
 mod intimidate;
+mod job_select;
 mod jump_start;
 mod landwalk;
 mod lifelink;
 mod living_metal;
 mod living_weapon;
 mod madness;
+mod mayhem;
 mod melee;
 mod menace;
 mod mentor;
 mod miracle;
+mod mobilize;
 mod modular;
 mod morph;
 pub(crate) mod myriad;
 mod offering;
+mod offspring;
+mod only_once;
+mod paradigm;
 mod partner;
 mod persist;
 pub(crate) mod plot;
@@ -105,9 +118,11 @@ pub(crate) mod replicate;
 mod retrace;
 mod riot;
 mod ripple;
+pub(crate) mod saddle;
 mod shadow;
 mod shorthand;
 mod skulk;
+pub(crate) mod sneak;
 pub(crate) mod soulbond;
 mod soulshift;
 mod spectacle;
@@ -115,9 +130,11 @@ pub mod splice;
 mod split_second;
 pub(crate) mod squad;
 pub(crate) mod stack_text;
+mod storied;
 mod storm;
 mod sunburst;
 pub(crate) mod suspend;
+pub(crate) mod teamwork;
 mod token_of_card;
 mod toxic;
 mod training;
@@ -129,6 +146,8 @@ mod unearth;
 mod unleash;
 mod vanishing;
 mod vigilance;
+mod warp;
+pub(crate) mod web_slinging;
 
 pub use as_though::can_be_ignored;
 pub use banding::BandRule;
@@ -184,8 +203,17 @@ pub(crate) fn unprinted_trigger_text(ability: &Ability) -> Option<String> {
         Ability::Triggered(trigger) if dash::returns(trigger) => {
             "Dash: this creature returns to its owner's hand."
         }
+        Ability::Triggered(trigger) if paradigm::casts_a_copy(trigger) => {
+            "Paradigm: you may cast a free copy of this exiled spell."
+        }
+        Ability::Triggered(trigger) if warp::exiles(trigger) => {
+            "Warp: exile this permanent. Its owner may cast it on a later turn."
+        }
         Ability::Triggered(trigger) if blitz::text_of(trigger).is_some() => {
             blitz::text_of(trigger)?
+        }
+        Ability::Triggered(trigger) if token_of_card::sacrifices_the_tokens(trigger) => {
+            "Sacrifice the tokens that this card made."
         }
         Ability::Triggered(trigger) if decayed::sacrifices(trigger) => {
             "Decayed: sacrifice this creature."

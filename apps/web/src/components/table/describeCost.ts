@@ -1,4 +1,5 @@
 import type { Cost } from '../../generated/Cost';
+import type { Gift } from '../../generated/Gift';
 import type { Value } from '../../generated/Value';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
@@ -33,6 +34,17 @@ export function describeCost(cost: Cost[]): string {
     .filter((text) => text !== null)
     .join(' and ');
 }
+
+const GIFTS: Record<Gift, string> = {
+  card: 'a card',
+  tappedFish: 'a tapped Fish',
+  extraTurn: 'an extra turn',
+  food: 'a Food',
+  treasure: 'a Treasure',
+  octopus: 'an Octopus',
+};
+
+export const describeGift = (gift: Gift): string => GIFTS[gift];
 
 function describeDeed(cost: Cost): string | null {
   if (cost === 'forage') return 'forage';
@@ -73,6 +85,10 @@ function describeDeed(cost: Cost): string | null {
         return `discard ${what}`;
     }
   }
+  if ('teamwork' in cost) {
+    return `tap creatures you control with total power ${cost.teamwork.toString()} or more`;
+  }
+  if ('promiseGift' in cost) return `promise an opponent ${describeGift(cost.promiseGift)}`;
   if ('craft' in cost) {
     const { materials, min, max } = cost.craft;
     const isAnything = typeof materials === 'object' && 'and' in materials && !materials.and.length;

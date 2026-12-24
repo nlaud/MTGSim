@@ -1,0 +1,68 @@
+rule 702.196a
+rule 702.196b
+title An instant or sorcery is cast from the graveyard while a creature goes back to its owner's hand
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Orders" {4} Sorcery: You gain 3 life.\nBeam me up {1}
+card "Test Signal" {4} Instant: ~ deals 2 damage to target player.\nBeam me up {1}
+card "Test Clamp" {0} Enchantment - Aura: Enchant creature\nEnchanted creature can't be beamed up.
+card "Test Deny" {0} Instant: Counter target spell.
+
+test "a creature returns and the spell is exiled as it leaves the stack"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x1
+    and seat 1 graveyard: Test Orders x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Orders (Beam me up)"
+    then seat 1 hand has Test Bear x1
+    when all pass
+    then seat 1 life is 23
+    and seat 1 exile has Test Orders x1
+
+test "without a creature it cannot be cast"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 graveyard: Test Orders x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Orders
+
+test "the player picks the creature, one of a pile, tapped or not"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x2, Test Ogre x1
+    and seat 1 graveyard: Test Signal x1
+    and seat 2 hand: Test Deny x1
+    given turn 1 upkeep, seat 1
+    when seat 1 casts "Test Signal (Beam me up)" targeting seat 2
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Signal"
+    and all pass
+    then seat 1 battlefield has Test Bear x1, Test Ogre x1
+    and seat 1 exile has Test Signal x1
+    and seat 2 life is 20
+
+test "a creature that can't be beamed up stays"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x1
+    and seat 1 hand: Test Clamp x1, Test Ogre x1
+    and seat 1 graveyard: Test Orders x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Orders
+    when seat 1 casts Test Clamp targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 cannot cast Test Orders
+    when seat 1 casts Test Ogre
+    and all pass
+    and seat 1 casts "Test Orders (Beam me up)"
+    then seat 1 hand has Test Ogre x1
+    and seat 1 battlefield has Test Bear x1
+
+test "from the hand it costs its mana cost and no creature returns"
+    given seat 1 battlefield: Test Wastes x4, Test Bear x1
+    and seat 1 hand: Test Orders x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Orders
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Orders x1

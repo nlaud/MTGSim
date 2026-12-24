@@ -1,0 +1,108 @@
+rule 702.189a
+rule 702.189b
+title Firebending adds red mana that lasts until the end of combat
+
+card "Test Bender" {0} Creature - Human 2/2: Firebending 2
+card "Test Sage" {0} Creature - Human 1/1: Firebending X, where X is this creature's toughness.\nWhenever you firebend, you gain 1 life.
+card "Test Zero" {0} Creature - Human 0/3: Firebending X, where X is the number of artifacts you control.
+card "Test Listener" {0} Creature - Human 0/3: Whenever you waterbend, earthbend, firebend, or airbend, you gain 1 life.
+card "Test Flare" {R}{R} Instant: Test Flare deals 3 damage to target player.
+card "Test Mountain" Land - Mountain
+card "Test Ember" {0} Instant: Add {R}.
+card "Test Lesson" {0} Instant: Target creature gains firebending 3 until end of turn.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "the mana lasts through the steps of combat and no longer"
+    given seat 1 battlefield: Test Bender x1
+    and seat 1 hand: Test Flare x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bender against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 2 red mana
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 2 red mana
+    when seat 1 casts Test Flare targeting seat 2
+    and all pass
+    then seat 2 life is 15
+    and seat 1 has 0 red mana
+
+test "the mana is lost as combat ends"
+    given seat 1 battlefield: Test Bender x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bender against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and the game reaches turn 3 combatdamage
+    then seat 1 has 2 red mana
+    when the game reaches turn 3 main2
+    then seat 1 has 0 red mana
+
+test "other mana is lost at the end of the step"
+    given seat 1 battlefield: Test Bender x1
+    and seat 1 hand: Test Ember x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bender against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Ember
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 3 red mana
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 2 red mana
+
+test "each creature of a pile adds its mana"
+    given seat 1 battlefield: Test Bender x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bender x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 2 red mana
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 4 red mana
+
+test "whenever you firebend"
+    given seat 1 battlefield: Test Sage x1, Test Listener x1
+    and seat 1 life: 10
+    and seat 2 battlefield: Test Listener x1
+    and seat 2 life: 10
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Sage against seat 2
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 9
+
+test "firebending for no mana is still firebending"
+    given seat 1 battlefield: Test Zero x1, Test Listener x1
+    and seat 1 life: 10
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Zero against seat 2
+    and all pass
+    and all pass
+    then seat 1 has 0 red mana
+    and seat 1 life is 11
+
+test "a creature can gain firebending"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lesson x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 1 "Test Bear"
+    and all pass
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 has 3 red mana
+
+test "each attacker of a pile firebends"
+    given seat 1 battlefield: Test Bender x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Bender x2 against seat 2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 4 red mana

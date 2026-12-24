@@ -212,6 +212,7 @@ fn build_game<'a>(
     for cmd in steps.clone() {
         match cmd {
             ScenarioCmd::SetLife { seat, .. }
+            | ScenarioCmd::SetSpeed { seat, .. }
             | ScenarioCmd::SetMana { seat, .. }
             | ScenarioCmd::ZoneSetup { seat, .. }
             | ScenarioCmd::CircleColors { seat, .. }

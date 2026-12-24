@@ -40,6 +40,7 @@ import { BlockAssignDialog } from './table/BlockAssignDialog';
 import { DamageAssignDialog } from './table/DamageAssignDialog';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
+import { KEYWORD_NAMES } from './table/keywordNames';
 import { playLifeFloats } from './table/lifeFloat';
 import {
   findTapChanges,
@@ -268,7 +269,9 @@ function choiceText(
         ? `${name} chooses what to sacrifice`
         : `${name} chooses the materials to exile`;
     case 'chooseCrew':
-      return `${name} chooses creatures to crew`;
+      return request.keyword === 'station'
+        ? `${name} chooses a creature to station with`
+        : `${name} chooses creatures to tap for ${KEYWORD_NAMES[request.keyword].toLowerCase()}`;
     case 'chooseOptionalCosts':
       return `${name} chooses additional costs`;
     case 'chooseWaterbend':
@@ -286,7 +289,7 @@ function choiceText(
       }
       return request.options.every((option) => option.isArrangement)
         ? `${name} orders the cards`
-        : `${name} chooses a face`;
+        : `${name} chooses how to cast the card`;
     case 'chooseOutsideGameCard':
       return `${name} chooses a card from outside the game`;
     case 'revealDrawnCard':
@@ -1942,6 +1945,10 @@ function ActiveGameScreen({
       sendDecision({ action: 'chooseStickerTarget', target: group.id });
       return;
     }
+    if (boardPick.kind === 'crew' && boardPick.keyword === 'station') {
+      setPicked(new Map(picked.has(group.id) ? [] : [[group.id, '1']]));
+      return;
+    }
     const next = new Map(picked);
     if (next.has(group.id)) {
       next.delete(group.id);
@@ -2008,7 +2015,7 @@ function ActiveGameScreen({
   };
   const boardPickConfirmLabel =
     boardPick?.kind === 'crew'
-      ? 'Crew'
+      ? KEYWORD_NAMES[boardPick.keyword]
       : boardPick?.kind === 'waterbend'
         ? 'Waterbend'
         : boardPick?.kind === 'party'
@@ -2693,7 +2700,7 @@ function ActiveGameScreen({
           <PileQuantityDialog
             verb={
               boardPick.kind === 'crew'
-                ? 'Crew'
+                ? KEYWORD_NAMES[boardPick.keyword]
                 : boardPick.kind === 'waterbend'
                   ? 'Waterbend'
                   : boardPick.kind === 'materials'

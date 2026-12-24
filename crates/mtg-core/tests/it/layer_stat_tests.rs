@@ -18,6 +18,7 @@ fn every_stat() -> Vec<PlayerStat> {
         PlayerStat::Initiative,
         PlayerStat::RadCounters,
         PlayerStat::CitysBlessing,
+        PlayerStat::EnduringStory,
         PlayerStat::ItIsDay,
         PlayerStat::ItIsNight,
         PlayerStat::LifeLostThisTurn,
@@ -29,6 +30,8 @@ fn every_stat() -> Vec<PlayerStat> {
             | PlayerStat::DescendedThisTurn
             | PlayerStat::DilemmasFacedThisTurn
             | PlayerStat::CrimesCommittedThisTurn
+            | PlayerStat::ExhaustAbilitiesActivatedThisTurn
+            | PlayerStat::NonlandLeftOrWarpedThisTurn
             | PlayerStat::ManaSpentOnSpellsThisTurn
             | PlayerStat::DamageToOpponentsThisTurn
             | PlayerStat::Speed
@@ -36,6 +39,7 @@ fn every_stat() -> Vec<PlayerStat> {
             | PlayerStat::Initiative
             | PlayerStat::RadCounters
             | PlayerStat::CitysBlessing
+            | PlayerStat::EnduringStory
             | PlayerStat::ItIsDay
             | PlayerStat::ItIsNight
             | PlayerStat::LifeLostThisTurn => {}

@@ -45,6 +45,7 @@ impl Game {
                 text: format!("Tribute {tribute}"),
                 cancellable: false,
                 assists: false,
+                gift: None,
             },
         });
         Asked::Candidates(Vec::new())

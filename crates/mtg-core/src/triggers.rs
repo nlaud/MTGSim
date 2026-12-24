@@ -239,6 +239,7 @@ impl Game {
         }
 
         let events = std::mem::take(&mut self.game_events);
+        self.note_permanents_entered(&events);
         for event in &events {
             debug_assert!(
                 self.event_object_known(event),
@@ -1042,7 +1043,7 @@ impl Game {
                     .collect()
             } else {
                 let group = Group::new(object, Qty::ONE, state.clone());
-                self.compute_characteristics(&group).abilities
+                self.compute_characteristics(&group).abilities.clone()
             };
         if !state.face_down && state.applied_effects.is_empty() {
             for part in &state.merged {
@@ -1163,7 +1164,7 @@ impl Game {
         if let Some(existing) = self.pending_triggers.iter_mut().find(|pt| {
             pt.source_group_id == source_group_id
                 && pt.ability_index == ability_index
-                && pt.ability.trigger == ability.trigger
+                && pt.ability == ability
                 && pt.controller == controller
                 && pt.granter == granter
                 && pt.copy_link == copy_link
@@ -2481,15 +2482,22 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::Crews { creature } => {
+            EventPattern::Crews { creature, saddles } => {
                 let GameEventKind::Crews {
                     creature: crewing,
                     vehicle,
+                    saddles: saddling,
                 } = &event.kind
                 else {
                     return None;
                 };
-                if !self.object_matches_event_filter(*crewing, creature, source, source_controller)
+                if saddles != saddling
+                    || !self.object_matches_event_filter(
+                        *crewing,
+                        creature,
+                        source,
+                        source_controller,
+                    )
                 {
                     return None;
                 }
@@ -3016,6 +3024,9 @@ impl Game {
                 .and_then(|id| self.battlefield.find(id))
                 .is_some_and(|g| g.state.solved),
             Condition::EchoDue => source.is_some_and(|id| self.echo_is_due(id)),
+            Condition::AsItTriggers(inner) => {
+                self.evaluate_condition_from(inner, controller, asked_by, ctx)
+            }
             Condition::Paired => source
                 .and_then(|id| self.battlefield.find(id)?.state.paired)
                 .is_some_and(|pair| self.battlefield.find(pair.with).is_some()),
@@ -3309,14 +3320,14 @@ impl Game {
 
     pub fn types_in_play(&self, id: GroupId) -> Option<crate::zone::SnapshotTypes> {
         let group = self.battlefield.find(id)?;
-        Some(self.snapshot_types(id, &group.state, self.compute_characteristics(group)))
+        Some(self.snapshot_types(id, &group.state, &self.compute_characteristics(group)))
     }
 
     pub(crate) fn snapshot_types(
         &self,
         id: GroupId,
         state: &ObjectState,
-        chars: crate::continuous::ComputedCharacteristics,
+        chars: &crate::continuous::ComputedCharacteristics,
     ) -> crate::zone::SnapshotTypes {
         let mut keywords = chars.keywords.clone();
         for ability in chars.iter_abilities() {
@@ -3328,10 +3339,10 @@ impl Game {
         }
         crate::zone::SnapshotTypes {
             modified: state.has_counters() || chars.modified_by_attachment,
-            card_types: chars.card_types,
-            supertypes: chars.supertypes,
-            subtypes: chars.subtypes,
-            colors: chars.colors,
+            card_types: chars.card_types.clone(),
+            supertypes: chars.supertypes.clone(),
+            subtypes: chars.subtypes.clone(),
+            colors: chars.colors.clone(),
             power: chars.power,
             toughness: chars.toughness,
             attachments: self
@@ -3344,9 +3355,10 @@ impl Game {
             keywords,
             triggers: chars
                 .abilities
-                .into_iter()
+                .iter()
                 .enumerate()
                 .filter(|(_, entry)| triggered_abilities(&entry.ability).next().is_some())
+                .map(|(index, entry)| (index, entry.clone()))
                 .collect(),
         }
     }
@@ -3540,6 +3552,10 @@ impl Game {
                 };
                 cmp.compare_i64(i64::from(actual), wanted.to_i64().unwrap_or(0))
             }
+            Filter::TougherThanPower if snapshot.types.is_some() => snapshot
+                .types
+                .as_ref()
+                .is_some_and(|types| types.toughness > types.power),
             Filter::HasKeyword(kind) if snapshot.types.is_some() => snapshot
                 .types
                 .as_ref()
@@ -3552,6 +3568,7 @@ impl Game {
             | Filter::PairedWithSource
             | Filter::ConvokedSource
             | Filter::CrewedSource
+            | Filter::SaddledSource
             | Filter::Stickered
             | Filter::SameNameAsSelf
             | Filter::DifferentNameThanSelf
@@ -3567,6 +3584,9 @@ impl Game {
             | Filter::Renowned
             | Filter::Kicked
             | Filter::Harnessed
+            | Filter::Saddled
+            | Filter::CantBeBeamedUp
+            | Filter::TougherThanPower
             | Filter::HasKeyword(_)
             | Filter::ActivatedThisTurn => self.state_matches_filter(
                 &snapshot.state,
@@ -3821,6 +3841,7 @@ impl Game {
             granter,
             copy_link: pt.copy_link,
             joins_attack: None,
+            stationed_by: None,
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(pt.controller));

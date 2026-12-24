@@ -117,16 +117,18 @@ impl Game {
     }
 
     pub(crate) fn may_cast_from_graveyard_for(&self, card: &Group, keyword: KeywordId) -> bool {
-        self.abilities_in_zone(card, ZoneId::Graveyard(card.state.owner.0))
-            .iter()
-            .any(|ability| {
-                matches!(ability, Ability::Static(permission)
-                if permission.modifications.contains(
-                    &ContinuousModification::CastableFromGraveyardFor(keyword)
-                ) && permission.condition.as_ref().is_none_or(|condition| {
-                    self.eval_condition(condition, card.state.owner.0)
-                }))
-            })
+        self.may_have_keyword(keyword)
+            && self
+                .abilities_in_zone(card, ZoneId::Graveyard(card.state.owner.0))
+                .iter()
+                .any(|ability| {
+                    matches!(ability.as_ref(), Ability::Static(permission)
+                    if permission.modifications.contains(
+                        &ContinuousModification::CastableFromGraveyardFor(keyword)
+                    ) && permission.condition.as_ref().is_none_or(|condition| {
+                        self.eval_condition(condition, card.state.owner.0)
+                    }))
+                })
     }
 
     pub(crate) fn bestow_from_graveyard(&self, card: &Group, face: &CardFace) -> Vec<KeywordCast> {

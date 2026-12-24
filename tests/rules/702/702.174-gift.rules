@@ -1,0 +1,217 @@
+rule 702.174a
+rule 702.174b
+rule 702.174c
+rule 702.174d
+rule 702.174e
+rule 702.174f
+rule 702.174g
+rule 702.174h
+rule 702.174i
+rule 702.174j
+rule 702.174k
+rule 702.174m
+title Gift promises an opponent something for a better spell
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Treat" {0} Sorcery: Gift a card\n~ deals 2 damage to target player. If the gift was promised, you gain 4 life.
+card "Test Snack" {0} Sorcery: Gift a Food\nYou gain 1 life.
+card "Test Pond" {0} Sorcery: Gift a tapped Fish\nYou gain 1 life.
+card "Test Coin" {0} Instant: Gift a Treasure\nYou gain 1 life.
+card "Test Hour" {0} Sorcery: Gift an extra turn\nYou gain 1 life.
+card "Test Host" {0} Creature - Raccoon 2/3: Gift a card\nWhen this creature enters, if the gift was promised, you gain 6 life.
+card "Test Keeper" {0} Creature - Druid 1/1: Gift an Octopus
+card "Test Chef" {0} Creature - Druid 1/1: Gift a Food
+card "Test Frost" {0} Sorcery: Gift a card\nYou gain 1 life. If the gift was promised, tap target creature an opponent controls.
+card "Test Purge" {0} Sorcery: Gift a card\nDestroy target creature. If the gift wasn't promised, you lose 3 life.
+card "Test Upgrade" {0} Sorcery: Gift a card\nDestroy target artifact. If the gift was promised, instead destroy target creature.
+card "Test Count" {0} Sorcery: Gift a card\nTarget opponent discards a card.
+card "Test Joy" {0} Enchantment: Whenever you give a gift, you gain 10 life.
+card "Test Envy" {0} Enchantment: Whenever a creature becomes tapped, you gain 100 life.
+card "Test Deny" {0} Instant: Counter target spell.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Echo" {0} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+
+test "the opponent gets a card and the spell does more"
+    given seat 1 hand: Test Treat x1
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Treat (Paying 1)" targeting seat 2
+    and all pass
+    then seat 2 hand has Test Bear x1
+    and seat 2 life is 18
+    and seat 1 life is 24
+
+test "without the promise nobody gets anything"
+    given seat 1 hand: Test Treat x1, Test Host x1
+    and seat 1 battlefield: Test Joy x1
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Treat (Paying 0)" targeting seat 2
+    and all pass
+    and seat 1 casts "Test Host (Paying 0)"
+    and all pass
+    then seat 2 hand is empty
+    and seat 2 life is 18
+    and seat 1 life is 20
+
+test "the caster picks the opponent among several"
+    given seat 1 hand: Test Treat x1
+    and seat 2 library: Test Bear x3
+    and seat 3 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Treat (Paying 1)"
+    then seat 1 is asked to choose a player
+    when seat 1 chooses the player seat 3
+    and seat 1 targets seat 2
+    and all pass
+    then seat 3 hand has Test Bear x1
+    and seat 2 hand is empty
+    and seat 2 life is 18
+
+test "a permanent gives the gift with a trigger as it enters"
+    given seat 1 hand: Test Host x1
+    and seat 2 library: Test Bear x3
+    and seat 3 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Host (Paying 1)"
+    and seat 1 chooses the player seat 3
+    and all pass
+    then seat 3 hand has Test Bear x1
+    and seat 2 hand is empty
+    and seat 1 life is 26
+
+test "the trigger gives the gift also when the permanent is gone"
+    given seat 1 hand: Test Chef x1, Test Zap x1
+    and seat 3 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Chef (Paying 1)"
+    and seat 1 chooses the player seat 3
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then the stack entry from "Test Chef" says: Gift a Food: the opponent you chose gets it.
+    and seat 3 battlefield is empty
+    when seat 1 casts Test Zap targeting seat 1 "Test Chef"
+    and all pass
+    then seat 3 battlefield has Food x1
+
+test "a Food, a Treasure and an Octopus"
+    given seat 1 hand: Test Snack x1, Test Coin x1, Test Keeper x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Snack (Paying 1)"
+    and all pass
+    and seat 1 casts "Test Coin (Paying 1)"
+    and all pass
+    and seat 1 casts "Test Keeper (Paying 1)"
+    and all pass
+    then seat 2 battlefield has Food x1
+    and seat 2 battlefield has Treasure x1
+    and seat 2 "Octopus" is 8/8
+    and seat 1 life is 22
+
+test "the Fish enters tapped and does not become tapped"
+    given seat 1 hand: Test Pond x1
+    and seat 2 battlefield: Test Envy x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Pond (Paying 1)"
+    and all pass
+    then seat 2 "Fish" is 1/1
+    and seat 2 battlefield has Fish x1 tapped
+    and seat 2 life is 20
+
+test "the opponent takes the extra turn after this one"
+    given seat 1 hand: Test Hour x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    and seat 3 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hour (Paying 1)"
+    and seat 1 chooses the player seat 3
+    and all pass
+    and the game reaches turn 2 main1
+    then seat 3 hand has Test Bear x1
+    and seat 2 hand is empty
+    when the game reaches turn 3 main1
+    then seat 2 hand has Test Bear x1
+    and seat 3 hand has Test Bear x1
+
+test "the gift comes before the rest of the spell"
+    given seat 1 hand: Test Count x1
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Count (Paying 1)" targeting seat 2
+    and all pass
+    then seat 2 hand is empty
+    and seat 2 graveyard has Test Bear x1
+
+test "a countered spell gives no gift"
+    given seat 1 hand: Test Treat x1
+    and seat 1 battlefield: Test Joy x1
+    and seat 2 hand: Test Deny x1
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Treat (Paying 1)" targeting seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Treat"
+    and all pass
+    then seat 2 hand is empty
+    and seat 1 life is 20
+
+test "each gift that is given triggers once"
+    given seat 1 hand: Test Snack x1, Test Host x1
+    and seat 1 battlefield: Test Joy x1
+    and seat 2 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Snack (Paying 1)"
+    and all pass
+    then seat 1 life is 31
+    when seat 1 casts "Test Host (Paying 1)"
+    and all pass
+    then seat 1 life is 47
+
+test "the extra target is chosen only for a promised gift"
+    given seat 1 hand: Test Frost x2
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Frost (Paying 0)"
+    and all pass
+    then seat 1 life is 21
+    and Test Bear is untapped
+    when seat 1 casts "Test Frost (Paying 1)" targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 life is 22
+    and Test Bear is tapped
+
+test "with a promise the other target is chosen instead"
+    given seat 1 hand: Test Upgrade x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Upgrade (Paying 1)" targeting seat 2 "Test Bear"
+    and all pass
+    then seat 2 battlefield is empty
+
+test "a spell can cost its caster something without the promise"
+    given seat 1 hand: Test Purge x2
+    and seat 2 battlefield: Test Bear x1, Test Ogre x1
+    and seat 2 library: Test Ogre x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Purge (Paying 1)" targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts "Test Purge (Paying 0)" targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 1 life is 17
+
+test "a copy of the spell gives the same opponent a gift too"
+    given seat 1 hand: Test Snack x1, Test Echo x1
+    and seat 3 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Snack (Paying 1)"
+    and seat 1 chooses the player seat 3
+    and seat 1 casts Test Echo targeting seat 1 "Test Snack"
+    and all pass
+    then seat 3 battlefield has Food x2
+    and seat 1 life is 22

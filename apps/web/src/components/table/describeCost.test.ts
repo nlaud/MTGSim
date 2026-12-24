@@ -10,6 +10,10 @@ describe('costAction', () => {
       'Exile 2 other cards from your graveyard',
     );
     expect(costAction([{ blight: 1 }])).toBe('Blight 1');
+    expect(costAction([{ teamwork: 3 }])).toBe(
+      'Tap creatures you control with total power 3 or more',
+    );
+    expect(costAction([{ promiseGift: 'extraTurn' }])).toBe('Promise an opponent an extra turn');
   });
 
   it('names other costs by what is paid', () => {

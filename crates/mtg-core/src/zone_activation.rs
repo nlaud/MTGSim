@@ -3,7 +3,7 @@ use crate::events::{GameEvent, GameEventKind};
 use crate::game::{DecisionOutcome, Game, PendingActivation, PendingCast};
 use crate::keyword_costs::queued_costs;
 use crate::keywords::Source;
-use crate::object::{GroupId, ObjectKind, ObjectState, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::ability::{Ability, ActivationRestriction};
@@ -13,6 +13,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{ObjProperty, Value};
 use mtg_ir::zone::ZoneKind;
+use std::borrow::Cow;
 
 impl Game {
     pub(crate) fn ability_functions_in_zone(ability: &Ability, zone: ZoneKind) -> bool {
@@ -82,19 +83,14 @@ impl Game {
             && seat == self.active_player
             && self.stack.is_empty();
         let zone_kind = zone.kind();
-        let groups: Vec<_> = match zone {
-            ZoneId::Graveyard(s) => self.players[s]
-                .graveyard
-                .iter_top_to_bottom()
-                .cloned()
-                .collect(),
-            ZoneId::Hand(s) => self.players[s].hand.groups.clone(),
+        let groups: Vec<&Group> = match zone {
+            ZoneId::Graveyard(s) => self.players[s].graveyard.iter_top_to_bottom().collect(),
+            ZoneId::Hand(s) => self.players[s].hand.groups.iter().collect(),
             ZoneId::Command => self
                 .command
                 .groups
                 .iter()
                 .filter(|g| g.state.owner.0 == seat)
-                .cloned()
                 .collect(),
             _ => return Vec::new(),
         };
@@ -103,26 +99,26 @@ impl Game {
             if !matches!(run.state.kind, ObjectKind::Card(_)) {
                 continue;
             }
-            let card = ObjectSnapshot {
-                old_group_id: run.id,
-                state: run.state.clone(),
-                zone,
-                types: None,
-            };
-            for (index, ability) in self.abilities_in_zone(&run, zone).iter().enumerate() {
+            for (index, ability) in self.abilities_in_zone(run, zone).iter().enumerate() {
                 let Ability::Activated {
                     costs,
                     effects,
                     restrictions,
                     keyword,
                     ..
-                } = ability
+                } = ability.as_ref()
                 else {
                     continue;
                 };
                 if !Self::ability_functions_in_zone(ability, zone_kind) {
                     continue;
                 }
+                let card = ObjectSnapshot {
+                    old_group_id: run.id,
+                    state: run.state.clone(),
+                    zone,
+                    types: None,
+                };
                 if self.activation_prohibited_off_battlefield(&card, *keyword) {
                     continue;
                 }
@@ -137,7 +133,7 @@ impl Game {
                 }
                 let mut mana = ManaCost::default();
                 let mut can_pay = true;
-                let costs = self.activation_costs(&run, costs, false, *keyword);
+                let costs = self.activation_costs(run, costs, false, *keyword);
                 for cost in &costs {
                     match cost {
                         Cost::Mana(mc) => mana = mana.add(mc),
@@ -207,6 +203,7 @@ impl Game {
             .abilities_in_zone(&group, zone)
             .into_iter()
             .nth(ability_index)
+            .map(Cow::into_owned)
             .filter(|a| Self::ability_functions_in_zone(a, zone.kind()))
             .ok_or_else(|| {
                 DecisionError::InvalidDecision("Not an activatable ability in this zone".into())
@@ -224,7 +221,11 @@ impl Game {
         let types = crate::zone::SnapshotTypes {
             power: self.stat_off_battlefield(&group, ObjProperty::Power),
             toughness: self.stat_off_battlefield(&group, ObjProperty::Toughness),
-            ..self.snapshot_types(group_id, &group.state, self.compute_characteristics(&group))
+            ..self.snapshot_types(
+                group_id,
+                &group.state,
+                &self.compute_characteristics(&group),
+            )
         };
         let activation = PendingActivation {
             source_group_id: group_id,
@@ -242,6 +243,7 @@ impl Game {
             granter: None,
             copy_link: None,
             joins_attack: None,
+            stationed_by: None,
         };
         self.pending_cast = Some(PendingCast {
             activation: Some(activation),
@@ -293,7 +295,7 @@ impl Game {
                 .enumerate()
                 .any(|(index, ability)| {
                     matches!(
-                        ability,
+                        ability.as_ref(),
                         Ability::Activated {
                             keyword: Some(KeywordId::Forecast),
                             ..

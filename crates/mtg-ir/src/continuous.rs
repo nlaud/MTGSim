@@ -63,7 +63,9 @@ pub enum EffectDuration {
 pub struct CrewPower {
     pub more: i32,
     pub uses_toughness: bool,
-    pub also_saddles: bool,
+    pub crews: bool,
+    pub saddles: bool,
+    pub stations: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -135,6 +137,7 @@ pub enum ContinuousModification {
     CantBeBlocked,
     CantBeRegenerated,
     CantTransform,
+    CantBeBeamedUp,
     StaticRegenerate,
     CantPhaseIn,
     AttacksEachCombatIfAble,
@@ -212,6 +215,10 @@ pub enum ContinuousModification {
         generic: u32,
         increase: bool,
         payer: crate::trigger::PlayerFilter,
+    },
+    ActivateAgain {
+        keyword: KeywordId,
+        more: Option<u32>,
     },
     /// Rules: the activated abilities of the permanents the filter matches cost this much
     /// generic mana more or less to activate (rules 602.1e and 602.4). A reduction never takes
@@ -423,6 +430,7 @@ impl ContinuousModification {
             | Self::CantBeBlocked
             | Self::CantBeRegenerated
             | Self::CantTransform
+            | Self::CantBeBeamedUp
             | Self::StaticRegenerate
             | Self::CantPhaseIn
             | Self::CantBeBlockedByMoreThanOne
@@ -436,6 +444,7 @@ impl ContinuousModification {
             | Self::DelayedWhenCastFromFaceDownExile(_)
             | Self::CardsHave { .. }
             | Self::KeywordCostChange { .. }
+            | Self::ActivateAgain { .. }
             | Self::CantActivateAbilities { .. }
             | Self::ActivationCostChange { .. }
             | Self::TriggersAdditionalTime { .. }

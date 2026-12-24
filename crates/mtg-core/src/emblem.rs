@@ -42,7 +42,7 @@ impl Game {
         let seat = self.effective_controller(group);
         let copies = group.copies();
         let mut emblems = Vec::new();
-        for ability in self.abilities_in_play(group) {
+        for ability in &self.abilities_in_play(group) {
             if let Ability::Static(sa) = ability
                 && let Some(replacement) = &sa.replacement
                 && let ReplacementKind::AsTransformsGetEmblem { abilities } = &replacement.kind

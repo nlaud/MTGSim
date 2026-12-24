@@ -1,10 +1,13 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
-use crate::game::Game;
+use crate::game::{Game, PendingCast};
 use crate::keywords::Source;
 use crate::object::GroupId;
 use crate::triggers::PendingTrigger;
+use mtg_ir::card_face::CardFace;
 use mtg_ir::effect::Effect;
+use mtg_ir::mana::ManaCost;
 use mtg_ir::mode::{ModeChooser, ModeSelection, Modes};
+use mtg_ir::trigger::Condition;
 
 #[allow(clippy::too_many_arguments)]
 pub fn mode_choice_error(
@@ -82,16 +85,12 @@ impl Game {
         seat: usize,
         spell_group_id: GroupId,
         modes: &Modes,
-        kicked: bool,
+        instead: bool,
         cancellable: bool,
         source: Option<Source>,
     ) -> DecisionRequest {
-        let (min_modes, max_modes) = modes.min_max_for(kicked);
-        let selection = match (kicked, modes.kicked_selection) {
-            (true, Some(k)) => k,
-            _ => modes.selection,
-        };
-        let pawprint_budget = match selection {
+        let (min_modes, max_modes) = modes.min_max_for(instead);
+        let pawprint_budget = match modes.selection_for(instead) {
             ModeSelection::Pawprints(n) => Some(n),
             _ => None,
         };
@@ -133,6 +132,22 @@ impl Game {
         }
     }
 
+    pub(crate) fn chooses_other_modes(&self, modes: &Modes, pending: &PendingCast) -> bool {
+        modes
+            .instead
+            .as_ref()
+            .is_some_and(|other| match &other.condition {
+                Condition::WasKicked { times, .. } => pending.times_kicked() >= *times,
+                Condition::WasCastFor(keyword) => pending.was_cast_for(*keyword),
+                condition => self.evaluate_condition_from(
+                    condition,
+                    pending.seat,
+                    Some(pending.spell_group_id),
+                    &crate::events::TriggerContext::default(),
+                ),
+            })
+    }
+
     pub(crate) fn chosen_mode_costs(
         modes: &Modes,
         chosen: &[usize],
@@ -152,6 +167,45 @@ impl Game {
             }
         }
         total
+    }
+
+    pub(crate) fn with_payable_modes(
+        &self,
+        mut request: DecisionRequest,
+        pending: &PendingCast,
+        modes: &Modes,
+    ) -> DecisionRequest {
+        if let DecisionRequest::ChooseModes { legal_modes, .. } = &mut request {
+            legal_modes.retain(|mode| {
+                let form = PendingCast {
+                    chosen_modes: vec![*mode],
+                    ..pending.clone()
+                };
+                Self::chosen_mode_costs(modes, &[*mode]).is_none()
+                    || self
+                        .pending_spell_cost(&form, 0)
+                        .is_some_and(|cost| self.can_afford_pending(&form, &cost))
+            });
+        }
+        request
+    }
+
+    pub(crate) fn least_mode_costs(
+        &self,
+        seat: usize,
+        card: GroupId,
+        face: &CardFace,
+    ) -> Vec<ManaCost> {
+        let priced = face
+            .modal_modes()
+            .filter(|modes| modes.modes.iter().any(|mode| !mode.costs.is_empty()));
+        let Some(modes) = priced else {
+            return vec![ManaCost::default()];
+        };
+        self.legal_mode_indices(seat, modes, Some(Source::spell(card, face)))
+            .into_iter()
+            .map(|mode| Self::chosen_mode_costs(modes, &[mode]).unwrap_or_default())
+            .collect()
     }
 
     fn mode_chooser_seat(&self, controller: usize, chooser: ModeChooser) -> usize {
@@ -178,7 +232,16 @@ impl Game {
             return self.process_pending_triggers_apnap();
         }
         let chooser = self.mode_chooser_seat(pt.controller, modes.chooser);
-        let mut req = self.mode_request(chooser, pt.source_group_id, &modes, false, false, source);
+        let instead = modes.instead.as_ref().is_some_and(|other| {
+            self.evaluate_condition_from(
+                &other.condition,
+                pt.controller,
+                Some(pt.source_group_id),
+                &pt.trigger_context,
+            )
+        });
+        let mut req =
+            self.mode_request(chooser, pt.source_group_id, &modes, instead, false, source);
         if let DecisionRequest::ChooseModes { legal_modes, .. } = &mut req {
             *legal_modes = legal;
         }

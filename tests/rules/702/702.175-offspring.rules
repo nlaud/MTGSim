@@ -1,0 +1,80 @@
+rule 702.175a
+rule 702.175b
+title Offspring creates a 1/1 copy when its cost was paid
+
+card "Test Mouse" {0} Creature - Mouse 3/4: Offspring {2}\nLifelink
+card "Test Twin Mouse" {0} Creature - Mouse 3/4: Offspring {1}\nOffspring {2}
+card "Test Queen" {0} Creature - Mouse 1/1: Creature spells you cast gain offspring {1} as you cast them.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Herald" {0} Creature - Mouse 2/2: Offspring {2}\nWhen this creature enters, if its offspring cost was paid, you gain 4 life.
+
+test "the paid cost makes one small copy"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Mouse x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Mouse (Paying 1)"
+    and all pass
+    then seat 1 battlefield has Test Mouse x2
+    and seat 1 has 2 piles of Test Mouse
+
+test "the cost can be paid only once"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Mouse x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting "Test Mouse (Paying 2)"
+
+test "without the payment nothing triggers"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Mouse x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Mouse (Paying 0)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and seat 1 battlefield has Test Mouse x1
+
+test "each instance is paid and triggers on its own"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Twin Mouse x2
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Twin Mouse (Paying 1,1)"
+    and all pass
+    then seat 1 battlefield has Test Twin Mouse x3
+    when seat 1 casts "Test Twin Mouse (Paying 1,0)"
+    and all pass
+    then seat 1 battlefield has Test Twin Mouse x5
+
+test "a creature that left is still copied"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Mouse x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Mouse (Paying 1)"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 casts Test Zap targeting seat 1 "Test Mouse"
+    and all pass
+    then seat 1 "Test Mouse" is 1/1
+
+test "a spell can gain offspring"
+    given seat 1 battlefield: Test Queen x1, Test Wastes x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Bear (Paying 1)"
+    and all pass
+    then seat 1 battlefield has Test Bear x2
+    and seat 1 has 2 piles of Test Bear
+
+test "an ability can ask for the payment"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Herald x2
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Herald (Paying 0)"
+    and all pass
+    then seat 1 life is 10
+    when seat 1 casts "Test Herald (Paying 1)"
+    and all pass
+    and all pass
+    then seat 1 life is 14

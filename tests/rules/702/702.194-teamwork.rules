@@ -1,0 +1,158 @@
+rule 702.194a
+rule 702.194b
+rule 702.194c
+title Teamwork lets the player tap creatures with enough total power for a better spell
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Elf" {0} Creature - Elf 1/1: {T}: Add {G}.
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Giant" {0} Creature - Giant 3/3: {T}: Add {G}.
+card "Test Dreg" {0} Creature - Spirit 0/3
+card "Test Chains" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +3/+0 and can't attack, block, or crew Vehicles.
+card "Test Strike" {1} Sorcery: Teamwork 3\n~ deals 2 damage to target player. If this spell was cast using teamwork, draw two cards.
+card "Test Pair" {0} Sorcery: Teamwork 3\nChoose one. If this spell was cast using teamwork, choose two instead.\n• You gain 4 life.\n• Destroy target creature.
+card "Test Snare" {0} Sorcery: Teamwork 2\nYou gain 1 life. If this spell was cast using teamwork, destroy target Ogre an opponent controls.
+card "Test Watch" {0} Enchantment: Whenever a creature you control becomes tapped, you gain 1 life.
+card "Test Echo" {0} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+
+test "the creatures are tapped and the spell does more"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x3, Test Watch x1
+    and seat 1 hand: Test Strike x1
+    and seat 1 library: Test Ogre x4
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Strike (Paying 1)" targeting seat 2
+    then seat 1 is asked to team up
+    when seat 1 teams up with Test Bear x2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 22
+    and seat 1 hand has Test Ogre x2
+    and seat 1 battlefield has Test Bear x2 tapped, Test Bear x1 untapped
+
+test "without teamwork it is the smaller spell"
+    given seat 1 battlefield: Test Wastes x1, Test Ogre x1
+    and seat 1 hand: Test Strike x1
+    and seat 1 library: Test Ogre x4
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Strike (Paying 0)" targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 hand is empty
+    and Test Ogre is untapped
+
+test "the total power must be enough"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x2, Test Dreg x1
+    and seat 1 hand: Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Strike (Paying 1)" targeting seat 2
+    then seat 1 is refused teaming up with Test Bear x1
+    and seat 1 is refused teaming up with Test Bear x1, Test Dreg x1
+    when seat 1 teams up with Test Bear x2, Test Dreg x1
+    and seat 1 pays automatically
+    then the stack has Test Strike
+    and Test Dreg is tapped
+
+test "too little power, tapped creatures and those of an opponent do not count"
+    given seat 1 battlefield: Test Wastes x1, Test Bear x1, Test Ogre x1 tapped
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Strike targeting seat 2
+    then the stack has Test Strike
+
+test "a creature that can't crew can still team up"
+    given seat 1 battlefield: Test Wastes x1, Test Dreg x1
+    and seat 1 hand: Test Strike x1, Test Chains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chains targeting seat 1 "Test Dreg"
+    and all pass
+    and seat 1 casts "Test Strike (Paying 1)" targeting seat 2
+    and seat 1 teams up with Test Dreg
+    and seat 1 pays automatically
+    then the stack has Test Strike
+
+test "a creature tapped for the team cannot also pay the mana"
+    given seat 1 battlefield: Test Elf x4
+    and seat 1 hand: Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Strike (Paying 1)" targeting seat 2
+    and seat 1 teams up with Test Elf x3
+    and seat 1 pays automatically
+    then the stack has Test Strike
+    and seat 1 battlefield has Test Elf x4 tapped
+
+test "the weaker of two creatures pays the mana so that the team is strong enough"
+    given seat 1 battlefield: Test Elf x1, Test Giant x1
+    and seat 1 hand: Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Strike (Paying 1)" targeting seat 2
+    and seat 1 teams up with Test Giant
+    and seat 1 pays automatically
+    then the stack has Test Strike
+    and seat 1 battlefield has Test Elf x1 tapped
+
+test "with no creature left for the mana nobody is asked to team up"
+    given seat 1 battlefield: Test Elf x3
+    and seat 1 hand: Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Strike targeting seat 2
+    then the stack has Test Strike
+    and seat 1 battlefield has Test Elf x2 untapped, Test Elf x1 tapped
+
+test "both modes are chosen when the cost was paid"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Pair x2
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting "Test Pair (Paying 0)" modes 0,1 targeting seat 2 "Test Bear"
+    and seat 1 is refused casting "Test Pair (Paying 1)" modes 0
+    when seat 1 casts "Test Pair (Paying 0)" modes 0
+    and all pass
+    then seat 1 life is 24
+    when seat 1 casts "Test Pair (Paying 1)" modes 0,1 targeting seat 2 "Test Bear"
+    and seat 1 teams up with Test Ogre
+    and all pass
+    then seat 1 life is 28
+    and seat 2 battlefield is empty
+
+test "the target is chosen only with teamwork"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Snare x2
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Snare (Paying 0)"
+    and all pass
+    then seat 1 life is 21
+    and seat 2 battlefield has Test Ogre x1
+    when seat 1 casts "Test Snare (Paying 1)" targeting seat 2 "Test Ogre"
+    and seat 1 teams up with Test Bear
+    and all pass
+    then seat 1 life is 22
+    and seat 2 battlefield is empty
+
+test "without a target only the smaller spell can be cast"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Snare x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Snare
+    and all pass
+    then seat 1 life is 21
+
+test "a copy was cast using teamwork too"
+    given seat 1 battlefield: Test Wastes x1, Test Ogre x1
+    and seat 1 hand: Test Strike x1, Test Echo x1
+    and seat 1 library: Test Bear x6
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Strike (Paying 1)" targeting seat 2
+    and seat 1 teams up with Test Ogre
+    and seat 1 pays automatically
+    and seat 1 casts Test Echo targeting seat 1 "Test Strike"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 hand has Test Bear x4

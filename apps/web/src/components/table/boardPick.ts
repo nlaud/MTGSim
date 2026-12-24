@@ -2,11 +2,15 @@ import type { AttackTarget } from '../../generated/AttackTarget';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Filter } from '../../generated/Filter';
 import type { Group } from '../../generated/Group';
+import type { Gift } from '../../generated/Gift';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
+import type { KeywordId } from '../../generated/KeywordId';
 import type { PermanentPickPurpose } from '../../generated/PermanentPickPurpose';
 import type { Qty } from '../../generated/Qty';
 import { formatQty } from '../cardStackUtils';
+import { describeGift } from './describeCost';
+import { KEYWORD_NAMES } from './keywordNames';
 import { formatManaCost } from './manaCost';
 import { describeSticker } from './stickerText';
 import { describeFilter } from './targetPrompt';
@@ -55,6 +59,7 @@ export type BoardPick =
       candidates: GroupId[];
       seats: number[];
       assists: boolean;
+      gift: Gift | null;
       alone: number | null;
     }
   | { kind: 'timeTravel'; candidates: GroupId[] }
@@ -79,6 +84,7 @@ export type BoardPick =
     }
   | {
       kind: 'crew';
+      keyword: KeywordId;
       candidates: GroupId[];
       max: Map<GroupId, Qty>;
       powerOf: Map<GroupId, number>;
@@ -153,6 +159,7 @@ export function boardPickOf(
           ? request.options.filter((seat) => seat !== request.seat)
           : request.options,
         assists: request.assists,
+        gift: request.gift,
         alone: request.assists && request.options.includes(request.seat) ? request.seat : null,
       };
     case 'chooseExert':
@@ -228,6 +235,7 @@ export function boardPickOf(
     case 'chooseCrew':
       return {
         kind: 'crew',
+        keyword: request.keyword,
         candidates: request.options.map(([id]) => id),
         max: new Map(request.options.map(([id, qty]) => [id, qty])),
         powerOf: new Map(request.options.map(([id, , power]) => [id, power])),
@@ -314,11 +322,13 @@ function describeMaterials(filter: Filter): string {
 
 export function pickReady(pick: BoardPick, picked: Picked): boolean {
   if (pick.kind === 'sacrifice') return sum(picked) === BigInt(pick.count);
+  if (pick.kind === 'crew') {
+    return picked.size > 0 && crewPower(pick, picked) >= BigInt(pick.power);
+  }
   if (pick.kind === 'materials') {
     const chosen = sum(picked);
     return chosen > 0n && chosen >= BigInt(pick.atLeast) && chosen <= BigInt(pick.count);
   }
-  if (pick.kind === 'crew') return crewPower(pick, picked) >= BigInt(pick.power);
   if (pick.kind === 'waterbend') return sum(picked) <= BigInt(pick.generic);
   if (pick.kind === 'party' || pick.kind === 'proliferate' || pick.kind === 'timeTravel') {
     return true;
@@ -351,6 +361,14 @@ export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bi
   }
   if (wanted < 1n) wanted = 1n;
   return wanted < max ? wanted : max;
+}
+
+function crewStatus(pick: Extract<BoardPick, { kind: 'crew' }>, chosen: string): string {
+  if (pick.keyword === 'station') {
+    return `Station: tap another creature you control. Its power is the number of charge counters (power ${chosen} chosen)`;
+  }
+  const power = pick.power.toString();
+  return `${KEYWORD_NAMES[pick.keyword]} ${power}: tap creatures with total power ${power} or more (power ${chosen} chosen)`;
 }
 
 export function pickStatus(
@@ -402,6 +420,8 @@ export function pickStatus(
           return 'Offering: click the permanent to sacrifice. Its mana cost lowers the cost of the spell';
         case 'emerge':
           return 'Emerge: click the permanent to sacrifice. Its mana value lowers the cost of the spell';
+        case 'harmonize':
+          return `Harmonize: click an untapped creature you control to tap. Its power lowers the cost of the spell${pick.purpose.mayDecline ? ', or decline' : ''}`;
         case 'returnToHand':
           return pick.purpose.count === 1
             ? `${sourceName || 'The cost'}: click a permanent to return to its owner's hand`
@@ -414,6 +434,9 @@ export function pickStatus(
           return `Empower Jace ${pick.purpose.count.toString()}: click a Jace planeswalker token you control`;
       }
     case 'player':
+      if (pick.gift !== null) {
+        return `Gift for ${sourceName || 'the spell'}: click the opponent who gets ${describeGift(pick.gift)}`;
+      }
       return pick.assists
         ? `Assist: click a player who may pay for ${sourceName || 'the spell'}`
         : `Choose a player for ${sourceName || 'it'}: click a seat`;
@@ -444,7 +467,7 @@ export function pickStatus(
     case 'devour':
       return `${sourceName || 'Devour'}: click each ${pick.what} to devour (${formatQty(sum(picked).toString())} chosen)`;
     case 'crew':
-      return `Crew ${pick.power.toString()}: tap creatures with power ${pick.power.toString()} or more (power ${formatQty(crewPower(pick, picked).toString())} chosen)`;
+      return crewStatus(pick, formatQty(crewPower(pick, picked).toString()));
     case 'waterbend':
       return `Waterbend: tap up to ${pick.generic.toString()} untapped artifacts or creatures to pay {1} each (${formatQty(sum(picked).toString())}/${pick.generic.toString()} chosen)`;
     case 'party':

@@ -405,6 +405,7 @@ pub fn condition_label(cond: &Condition) -> String {
         Condition::Attached => "attached".to_string(),
         Condition::CanPair(_) => "can_pair".to_string(),
         Condition::EchoDue => "echo_due".to_string(),
+        Condition::AsItTriggers(inner) => condition_label(inner),
         Condition::All(parts) => parts
             .iter()
             .map(condition_label)
@@ -542,6 +543,7 @@ fn is_self_cast_or_stack_only(sa: &StaticAbility) -> bool {
         | ContinuousModification::CastAsThoughFlash
         | ContinuousModification::CostReduction(_)
         | ContinuousModification::KeywordCostChange { .. }
+        | ContinuousModification::ActivateAgain { .. }
         | ContinuousModification::CostIncrease(_)
         | ContinuousModification::CostReductionGeneric(_) => sa.filter == mtg_ir::Filter::SelfRef,
         _ => false,
@@ -835,6 +837,7 @@ impl StateFingerprint {
         feed!(game.granted_triggers.len());
         feed!(game.pending_triggers.len());
         feed!(game.turn_plan.extra_turns.len());
+        feed!(game.turn_plan.turn_order_from);
         feed!(game.turn_plan.skips.len());
         feed!(game.turn_plan.added.len());
         feed!(game.turn_plan.detours.len());
@@ -867,6 +870,7 @@ impl StateFingerprint {
             feed!(p.mana_pool.green);
             feed!(p.mana_pool.colorless);
             feed!(p.mana_pool.snow);
+            feed!(p.mana_pool.lasting_red);
             feed!(p.mana_pool.restricted.len());
             for r in &p.mana_pool.restricted {
                 feed!(r.color);
@@ -889,6 +893,7 @@ impl StateFingerprint {
             feed!(p.drew_from_empty);
             feed!(p.casts_no_more_spells);
             feed!(p.citys_blessing);
+            feed!(p.enduring_story);
             feed!(p.won_game);
             feed!(p.spells_cast_this_turn);
             feed!(p.cards_drawn_this_turn);
@@ -897,6 +902,9 @@ impl StateFingerprint {
             feed!(p.tally.descended);
             feed!(p.tally.dilemmas);
             feed!(p.tally.crimes);
+            feed!(p.tally.exhaust_abilities);
+            feed!(p.tally.nonland_left_or_warped);
+            feed!(p.tally.freerunning);
             feed!(p.tally.spell_mana);
             feed!(p.tally.damage_taken);
             feed!(p.tally.life_lost);
@@ -928,6 +936,9 @@ impl StateFingerprint {
             feed!(g.state.chosen);
             feed!(g.state.chosen_copy.is_some());
             feed!(g.state.solved);
+            feed!(g.state.saddled);
+            feed!(g.state.only_once_used);
+            feed!(g.state.entered_this_turn);
             feed!(g.state.class_level);
             feed!(g.state.room);
             feed!(g.state.prepared);

@@ -165,11 +165,17 @@ describe('tileBadges for keyword actions', () => {
 
   it('shows detained, monstrous, and exerted badges', () => {
     const perm = makeGroupView(1, {
-      state: makeObjectViewState({ detained: true, monstrous: true, exertedBy: [1] }),
+      state: makeObjectViewState({
+        detained: true,
+        monstrous: true,
+        saddled: true,
+        exertedBy: [1],
+      }),
     });
     const kinds = tileBadges(perm).map((b) => b.kind);
     expect(kinds).toContain('detained');
     expect(kinds).toContain('monstrous');
+    expect(kinds).toContain('saddled');
     expect(kinds).toContain('exerted');
     expect(tileBadges(perm).find((b) => b.kind === 'exerted')?.title).toBe(
       "This permanent does not untap during Seat 2's next untap step.",

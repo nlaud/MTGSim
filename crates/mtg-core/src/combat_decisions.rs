@@ -104,67 +104,6 @@ impl Game {
             }
         }
 
-        for (gid, needed, wanted) in self.required_attacks(&legal_attackers, &defenders) {
-            let required = self
-                .battlefield
-                .find(gid)
-                .is_some_and(|g| self.compute_characteristics(g).attacks_each_combat_if_able);
-            let used = declared_by_group.get(&gid).cloned().unwrap_or(Qty::ZERO);
-            let names_player = matches!(wanted, crate::combat::AttackTarget::Player(seat)
-            if self.battlefield.find(gid).is_some_and(|group| {
-                self.compute_characteristics(group)
-                    .attacks_players_if_able
-                    .contains(&seat)
-            }));
-            let at_the_player = attacks
-                .iter()
-                .filter(|(attacker, _, target)| *attacker == gid && *target == wanted)
-                .fold(Qty::ZERO, |sum, (_, qty, _)| &sum + qty);
-            if names_player && at_the_player < needed {
-                return Err(DecisionError::InvalidDecision(
-                    "A creature that must attack a player did not attack that player".to_string(),
-                ));
-            }
-            if required && used < needed {
-                return Err(DecisionError::InvalidDecision(
-                    "A creature that must attack each combat did not attack".to_string(),
-                ));
-            }
-        }
-
-        let had_to_attack: Vec<GroupId> = legal_attackers
-            .iter()
-            .filter(|gid| {
-                self.battlefield.find(**gid).is_some_and(|group| {
-                    let chars = self.compute_characteristics(group);
-                    chars.attacks_each_combat_if_able || !chars.attacks_players_if_able.is_empty()
-                })
-            })
-            .copied()
-            .collect();
-
-        for (gid, _qty, target) in &attacks {
-            if let Some(group) = self.battlefield.find(*gid) {
-                let goaded_by = self.compute_characteristics(group).goaded_by;
-                if !goaded_by.is_empty() {
-                    let def_seat = self.attack_target_defender(*target);
-                    if goaded_by.contains(&def_seat) {
-                        let other_player_exists = defenders.iter().any(|d| {
-                            let s = self.attack_target_defender(*d);
-                            matches!(d, crate::combat::AttackTarget::Player(_))
-                                && !goaded_by.contains(&s)
-                        });
-                        if other_player_exists {
-                            return Err(DecisionError::InvalidDecision(
-                                "A goaded creature must attack a player other than the player who goaded it if able"
-                                    .to_string(),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-
         if !self.config.attack_multiple_players && !attacks.is_empty() {
             let mut chosen_defender: Option<usize> = None;
             for (_gid, _qty, target) in &attacks {
@@ -180,6 +119,19 @@ impl Game {
                 }
             }
         }
+
+        self.check_attack_requirements(&attacks, &legal_attackers, &defenders)?;
+
+        let had_to_attack: Vec<GroupId> = legal_attackers
+            .iter()
+            .filter(|gid| {
+                self.battlefield.find(**gid).is_some_and(|group| {
+                    let chars = self.compute_characteristics(group);
+                    chars.attacks_each_combat_if_able || !chars.attacks_players_if_able.is_empty()
+                })
+            })
+            .copied()
+            .collect();
 
         if self.pay_attack_costs(&attacks, &bands)? == Payment::ByHand {
             return Ok(());

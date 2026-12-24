@@ -172,6 +172,7 @@ impl Game {
         }
         self.keep_day_and_night();
         self.check_citys_blessing();
+        self.check_enduring_story();
         self.collect_triggers();
         self.release_pins();
         loop {
@@ -525,6 +526,9 @@ impl Game {
     /// A player who controls a permanent with "Start your engines!" and has no speed gets
     /// speed 1 (rule 702.179c).
     fn start_engines(&mut self) -> bool {
+        if !self.may_have_keyword(mtg_ir::keyword::KeywordId::StartYourEngines) {
+            return false;
+        }
         let mut engines = vec![false; self.players.len()];
         for g in &self.battlefield.groups {
             if self.with_characteristics(g, |c| {
@@ -543,6 +547,9 @@ impl Game {
                 self.players[seat].speed = Some(1);
                 changed = true;
             }
+        }
+        if changed {
+            self.bump_characteristics_generation();
         }
         changed
     }
@@ -1020,6 +1027,7 @@ impl Game {
             g.state.blocking = None;
         }
         self.bump_characteristics_generation();
+        self.end_lasting_mana();
         self.attacks.clear();
         self.combat_defenders_by_attacker.clear();
         self.players_attacked_this_combat.clear();

@@ -104,6 +104,22 @@ pub fn crew_ability(n: u32, restrictions: Vec<mtg_ir::ActivationRestriction>) ->
     }
 }
 
+pub fn saddle_ability(n: u32) -> AbilityAst {
+    AbilityAst::Activated {
+        costs: vec![CostAst::Saddle(n)],
+        effects: vec![SentenceAst {
+            verbs: vec![VerbAst::BecomeSaddled {
+                target: NounPhraseAst::self_ref(),
+            }],
+            for_each: None,
+            where_x: None,
+        }],
+        is_mana_ability: false,
+        restrictions: vec![mtg_ir::ActivationRestriction::SorcerySpeed],
+        keyword: Some(KeywordId::Saddle),
+    }
+}
+
 pub fn parse_embedded_ability(text: &str) -> Result<AbilityAst, ParseError> {
     let text = text.trim().trim_end_matches(',').trim();
     let tokens = crate::tokenize::tokenize(text);
@@ -227,6 +243,37 @@ fn parse_boast(
     Ok(None)
 }
 
+fn parse_only_once(
+    stream: &mut TokenStream,
+    additional_costs: &mut Vec<CostAst>,
+) -> Result<Option<AbilityAst>, ParseError> {
+    let start = stream.checkpoint();
+    let keyword = [KeywordId::Exhaust, KeywordId::PowerUp]
+        .into_iter()
+        .find(|keyword| stream.match_word(keyword.name()));
+    if let Some(keyword) = keyword
+        && stream.match_exact_token(&Token::Minus)
+        && let Some(AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            mut restrictions,
+            ..
+        }) = parse_line(stream, additional_costs)?
+    {
+        restrictions.push(mtg_ir::ActivationRestriction::OnlyOnce);
+        return Ok(Some(AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            restrictions,
+            keyword: Some(keyword),
+        }));
+    }
+    stream.restore(start);
+    Ok(None)
+}
+
 fn parse_forecast(
     stream: &mut TokenStream,
     additional_costs: &mut Vec<CostAst>,
@@ -276,6 +323,9 @@ pub fn parse_line(
 
     if let Some(forecast) = parse_forecast(stream, additional_costs)? {
         return Ok(Some(forecast));
+    }
+    if let Some(once) = parse_only_once(stream, additional_costs)? {
+        return Ok(Some(once));
     }
     if let Some(boast) = parse_boast(stream, additional_costs)? {
         return Ok(Some(boast));
@@ -339,7 +389,8 @@ pub fn parse_line(
     }
 
     let cp_crew = stream.checkpoint();
-    if stream.match_word("crew") {
+    let saddles = stream.match_word("saddle");
+    if saddles || stream.match_word("crew") {
         let n_opt = match stream.peek_token() {
             Some(Token::Number(n)) => Some(*n as u32),
             Some(Token::Word(w)) => w.parse::<u32>().ok(),
@@ -348,12 +399,15 @@ pub fn parse_line(
         if let Some(n) = n_opt {
             stream.next();
             let _ = stream.match_exact_token(&Token::Period);
+            if saddles && !stream.has_more() {
+                return Ok(Some(saddle_ability(n)));
+            }
             let mut restrictions = Vec::new();
             if match_words(stream, &["activate", "only", "once", "each", "turn"]) {
                 restrictions.push(mtg_ir::ActivationRestriction::OncePerTurn);
                 let _ = stream.match_exact_token(&Token::Period);
             }
-            if !stream.has_more() {
+            if !saddles && !stream.has_more() {
                 return Ok(Some(crew_ability(n, restrictions)));
             }
         }

@@ -20,7 +20,7 @@ pub(crate) const fn copies_when_paid(keyword: KeywordId) -> bool {
 }
 
 pub(crate) const fn is_paid_for_each_instance(keyword: KeywordId) -> bool {
-    copies_when_paid(keyword) || matches!(keyword, KeywordId::Squad)
+    copies_when_paid(keyword) || super::squad::makes_copies_when_paid(keyword)
 }
 
 pub(crate) fn times_paid(spell: &ObjectState, keyword: KeywordId, instance: usize) -> u32 {

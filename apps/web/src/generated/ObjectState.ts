@@ -35,7 +35,7 @@ defeated: boolean, activationsThisTurn: { [key in number]: number }, loyaltyActi
  * How a spell's divided amount is split among its targets, one part per target
  * (rule 601.2d).
  */
-division: Array<number>, castFor: KeywordId | null, castFromHand: boolean, optionalCostsPaid: Array<PaidCost>, spliced: Array<SplicedCard>, additionalCostPaid: KeywordAction | null, monstrous: boolean, renowned: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearerFor: number | null, suspected: boolean, unearthed: boolean, harnessed: boolean, isFused: boolean, unlocked: number, 
+division: Array<number>, castFor: KeywordId | null, castFromHand: boolean, optionalCostsPaid: Array<PaidCost>, spliced: Array<SplicedCard>, additionalCostPaid: KeywordAction | null, saddled: boolean, monstrous: boolean, renowned: boolean, paired: Paired | null, exertedBy: Array<number>, ringBearerFor: number | null, suspected: boolean, unearthed: boolean, harnessed: boolean, isFused: boolean, unlocked: number, 
 /**
  * The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
  * level counts as level 1 (rule 717.2d).

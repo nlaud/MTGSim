@@ -3,6 +3,7 @@ title Multiple instances of defender are redundant
 
 card "Test Plains" Land - Plains
 card "Test Fortress" {2}{W} Creature - Wall 2/5: Defender. Defender.
+card "Test Squire" {W} Creature - Human 1/1
 card "Test Free" {W} Instant: Target creature loses defender until end of turn.
 card "Test Gate" {1}{W} Creature - Wall 1/4: Defender\n{0}: ~ can attack this turn as though it didn't have defender.
 card "Test Tower" {1}{W} Creature - Wall 1/4: Defender\n{0}: ~ gets +2/-1 until end of turn and can attack this turn as though it didn't have defender.
@@ -11,9 +12,11 @@ card "Test Raze" {B} Instant: Destroy target creature with defender.
 card "Test Pit" Land - Swamp
 
 test "multiple instances of defender are redundant"
-    given seat 1 battlefield: Test Fortress x1, Test Plains x1
+    given seat 1 battlefield: Test Fortress x1, Test Squire x1, Test Plains x1
     and seat 1 hand: Test Free x1
     and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Fortress against seat 2
     given turn 1 main1, seat 1
     when seat 1 casts Test Free targeting seat 1 "Test Fortress"
     and seat 1 pays automatically

@@ -1,6 +1,8 @@
 use crate::catalog::CardCatalog;
 use crate::combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, DamageAssignment};
-use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
+use crate::continuous::{
+    AbilitiesInPlay, ComputedCharacteristics, ContinuousEffectRecord, EffectId,
+};
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
 use crate::events::GameEvent;
 use crate::mana_pool::ManaPool;
@@ -62,6 +64,7 @@ pub struct PendingActivation {
     pub granter: Option<crate::granter::Granter>,
     pub copy_link: Option<u64>,
     pub joins_attack: Option<crate::combat::AttackTarget>,
+    pub stationed_by: Option<GroupId>,
 }
 
 #[derive(Clone, Debug)]
@@ -92,8 +95,11 @@ pub struct PendingCast {
     pub colors_spent: std::collections::BTreeSet<mtg_ir::mana::Color>,
     pub convoke_mark: Option<GroupId>,
     pub phyrexian_paid_with_life: u32,
+    pub mana_spent: u64,
     pub offered: Option<GroupId>,
     pub emerged_from: Option<GroupId>,
+    pub harmonized: Option<crate::keywords::harmonize::Harmonized>,
+    pub gift_to: Option<usize>,
     pub escalated: Vec<mtg_ir::cost::Cost>,
     pub assist: Option<crate::keywords::assist::Assist>,
     pub spliced: Option<Vec<crate::keywords::splice::SplicedCard>>,
@@ -132,8 +138,11 @@ impl PendingCast {
             colors_spent: std::collections::BTreeSet::new(),
             convoke_mark: None,
             phyrexian_paid_with_life: 0,
+            mana_spent: 0,
             offered: None,
             emerged_from: None,
+            harmonized: None,
+            gift_to: None,
             escalated: Vec::new(),
             assist: None,
             spliced: None,
@@ -240,6 +249,7 @@ pub struct PlayerState {
     pub drew_from_empty: bool,
     pub casts_no_more_spells: bool,
     pub citys_blessing: bool,
+    pub enduring_story: bool,
     pub declared_keep: bool,
     pub mulligan_count: u32,
     pub mulligan_pending: bool,
@@ -278,6 +288,7 @@ impl PlayerState {
             drew_from_empty: false,
             casts_no_more_spells: false,
             citys_blessing: false,
+            enduring_story: false,
             declared_keep: false,
             mulligan_count: 0,
             mulligan_pending: false,
@@ -325,11 +336,11 @@ pub struct CharacteristicsCache {
     pub zone_fingerprint: u64,
     /// Whether an ability on the battlefield read the cards of another zone.
     pub zones_read: bool,
-    pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
+    pub entries: std::collections::HashMap<GroupId, Arc<ComputedCharacteristics>>,
 }
 
 impl std::ops::Deref for CharacteristicsCache {
-    type Target = std::collections::HashMap<GroupId, ComputedCharacteristics>;
+    type Target = std::collections::HashMap<GroupId, Arc<ComputedCharacteristics>>;
 
     fn deref(&self) -> &Self::Target {
         &self.entries
@@ -390,11 +401,13 @@ pub struct Game {
     pub turn_events: (u32, Vec<GameEvent>),
     pub controllers_seen: std::collections::HashMap<GroupId, usize>,
     pub exile_hold: Option<GroupId>,
+    pub discarding: Option<u32>,
     pub enters_with_counter: Option<mtg_ir::CounterKind>,
     pub enters_transformed: bool,
     pub umbra_armor_choices: Vec<GroupId>,
     pub enlisters: Vec<crate::keywords::enlist::Enlister>,
     pub refused_assists: Vec<(u32, Step, GroupId)>,
+    pub text_of_added_tokens: crate::catalog::RulesText,
     pub next_spell_effects: Vec<(usize, crate::continuous::EffectId)>,
     pub ability_resolutions_this_turn: (u32, std::collections::HashMap<(GroupId, usize), u32>),
     pub declared_attackers_this_step: bool,
@@ -568,11 +581,13 @@ impl Clone for Game {
             turn_events: self.turn_events.clone(),
             controllers_seen: self.controllers_seen.clone(),
             exile_hold: self.exile_hold,
+            discarding: self.discarding,
             enters_with_counter: self.enters_with_counter,
             enters_transformed: self.enters_transformed,
             umbra_armor_choices: self.umbra_armor_choices.clone(),
             enlisters: self.enlisters.clone(),
             refused_assists: self.refused_assists.clone(),
+            text_of_added_tokens: self.text_of_added_tokens.clone(),
             next_spell_effects: self.next_spell_effects.clone(),
             ability_resolutions_this_turn: self.ability_resolutions_this_turn.clone(),
             declared_attackers_this_step: self.declared_attackers_this_step,
@@ -836,11 +851,13 @@ impl Game {
             turn_events: (0, Vec::new()),
             controllers_seen: std::collections::HashMap::new(),
             exile_hold: None,
+            discarding: None,
             enters_with_counter: None,
             enters_transformed: false,
             umbra_armor_choices: Vec::new(),
             enlisters: Vec::new(),
             refused_assists: Vec::new(),
+            text_of_added_tokens: crate::catalog::RulesText::default(),
             next_spell_effects: Vec::new(),
             ability_resolutions_this_turn: (0, std::collections::HashMap::new()),
             declared_attackers_this_step: false,
@@ -1157,22 +1174,22 @@ impl Game {
             })
     }
 
-    pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
-        self.with_characteristics(group, ComputedCharacteristics::clone)
-    }
-
     pub(crate) fn with_characteristics<R>(
         &self,
         group: &Group,
         read: impl FnOnce(&ComputedCharacteristics) -> R,
     ) -> R {
+        read(&self.compute_characteristics(group))
+    }
+
+    pub fn compute_characteristics(&self, group: &Group) -> Arc<ComputedCharacteristics> {
         if self.battlefield.groups.iter().any(|g| g.id == group.id) {
             if self.zone_statics_are_current()
                 && let Ok(cache) = self.characteristics_cache.try_borrow()
                 && self.cache_is_current(&cache)
                 && let Some(cached) = cache.entries.get(&group.id)
             {
-                return read(cached);
+                return Arc::clone(cached);
             }
 
             let tops: Vec<Option<ComputedCharacteristics>> = self
@@ -1212,8 +1229,15 @@ impl Game {
                     &facts,
                 )
             };
-            let result = all.get(&group.id).cloned().unwrap_or_else(|| {
-                ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
+            let entries: std::collections::HashMap<GroupId, Arc<ComputedCharacteristics>> = all
+                .into_iter()
+                .map(|(id, computed)| (id, Arc::new(computed)))
+                .collect();
+            let result = entries.get(&group.id).cloned().unwrap_or_else(|| {
+                Arc::new(ComputedCharacteristics::from_base(
+                    &group.state,
+                    self.catalog.as_ref(),
+                ))
             });
 
             if let Ok(mut cache_mut) = self.characteristics_cache.try_borrow_mut() {
@@ -1226,12 +1250,12 @@ impl Game {
                 cache_mut.zone_statics = self.zone_static_sources();
                 cache_mut.zone_fingerprint = self.zone_fingerprint();
                 cache_mut.zones_read = facts.reads.zones.get();
-                cache_mut.entries = all;
+                cache_mut.entries = entries;
             }
 
-            read(&result)
+            result
         } else {
-            read(&crate::layers::compute_characteristics(
+            Arc::new(crate::layers::compute_characteristics(
                 group,
                 &self.battlefield.groups,
                 &self.continuous_effects,
@@ -1284,7 +1308,15 @@ impl Game {
     ) -> Option<Vec<crate::continuous::LayerTraceStep>> {
         self.battlefield
             .find(group_id)
-            .map(|g| self.compute_characteristics(g).trace)
+            .map(|g| self.compute_characteristics(g).trace.clone())
+    }
+
+    pub fn may_have_keyword(&self, kind: KeywordId) -> bool {
+        self.catalog.may_have_keyword(kind) || self.text_of_added_tokens.has_keyword(kind)
+    }
+
+    pub(crate) fn effect_may_give_cards_abilities(&self) -> bool {
+        self.catalog.may_give_cards_abilities() || self.text_of_added_tokens.gives_cards_abilities()
     }
 
     pub fn effective_controller(&self, group: &Group) -> usize {
@@ -1294,8 +1326,8 @@ impl Game {
     /// The abilities a permanent has now: its printed abilities in order, as a copy effect
     /// sets them, then the abilities effects grant it, and none after it loses all abilities
     /// (rules 613.1a, 613.1f). An activated ability is named by its index in this list.
-    pub fn abilities_in_play(&self, group: &Group) -> Vec<Ability> {
-        self.compute_characteristics(group).into_abilities()
+    pub fn abilities_in_play(&self, group: &Group) -> AbilitiesInPlay {
+        AbilitiesInPlay(self.compute_characteristics(group))
     }
 
     /// The state of a permanent as it is in play, with the player who controls it now: an
@@ -1347,10 +1379,10 @@ impl Game {
 
     pub fn keywords_of(&self, state: &ObjectState) -> Vec<KeywordId> {
         if let Some(g) = self.battlefield.groups.iter().find(|g| &g.state == state) {
-            return self.compute_characteristics(g).keywords;
+            return self.compute_characteristics(g).keywords.clone();
         }
         let dummy = Group::new(GroupId(0), Qty::ONE, state.clone());
-        self.compute_characteristics(&dummy).keywords
+        self.compute_characteristics(&dummy).keywords.clone()
     }
 
     pub fn has_keyword(&self, state: &ObjectState, keyword: KeywordId) -> bool {
@@ -1715,6 +1747,7 @@ impl Game {
             Decision::LondonMulliganBottom { card_ids } => {
                 clear_answered_if_unchanged(self.apply_london_mulligan_bottom(card_ids))
             }
+            Decision::CancelCast if self.may_harmonize_alone() => self.apply_harmonize(None),
             Decision::CancelCast => self.apply_cancel_cast(),
             Decision::PassPriority => clear_answered_if_unchanged(self.apply_pass_priority()),
             Decision::PlayLand { group_id } => {
@@ -1813,6 +1846,9 @@ impl Game {
             Decision::ChoosePermanent { choice } if self.is_choosing_a_sacrifice_to_cast() => {
                 self.apply_offering(choice)
             }
+            Decision::ChoosePermanent { choice } if self.is_choosing_what_harmonizes() => {
+                self.apply_harmonize(Some(choice))
+            }
             Decision::ChoosePermanent { choice } => handled(self.apply_choose_permanent(choice)),
             Decision::ChooseExert { chosen } => handled(self.apply_choose_exert(chosen)),
             Decision::ChoosePlayer { choice }
@@ -1822,6 +1858,14 @@ impl Game {
                 ) =>
             {
                 self.choose_assistant(choice)
+            }
+            Decision::ChoosePlayer { choice }
+                if matches!(
+                    self.pending_request,
+                    Some(DecisionRequest::ChoosePlayer { gift: Some(_), .. })
+                ) =>
+            {
+                self.promise_gift_to(choice)
             }
             Decision::ChoosePlayer { choice } => handled(self.apply_choose_player(choice)),
             Decision::ChooseVote { choice } => handled(self.apply_choose_vote(choice)),

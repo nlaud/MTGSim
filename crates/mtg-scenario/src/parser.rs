@@ -220,6 +220,14 @@ fn cast_keyword(name: &str) -> Option<KeywordId> {
         KeywordId::Blitz,
         KeywordId::MoreThanMeetsTheEye,
         KeywordId::Plot,
+        KeywordId::Freerunning,
+        KeywordId::Impending,
+        KeywordId::Harmonize,
+        KeywordId::Warp,
+        KeywordId::Mayhem,
+        KeywordId::WebSlinging,
+        KeywordId::Sneak,
+        KeywordId::BeamMeUp,
     ]
     .into_iter()
     .find(|keyword| keyword.name().eq_ignore_ascii_case(name))
@@ -294,6 +302,10 @@ pub enum ScenarioCmd {
         layout: String,
         name: String,
         faces: Vec<String>,
+    },
+    SetSpeed {
+        seat: usize,
+        speed: u32,
     },
     SetLife {
         seat: usize,
@@ -441,6 +453,7 @@ pub enum ScenarioCmd {
     ChooseEffectOption(usize),
     ChooseTimeTravel(Vec<(String, bool)>),
     ChooseWaterbend(Vec<String>),
+    TeamUpWith(Vec<String>),
     ChooseOptionalCosts(Vec<u32>),
     ChooseExert(Vec<(String, u32)>),
     ChoosePlayer(usize),
@@ -843,6 +856,17 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             cmds.push(ScenarioCmd::Interchangeable {
                 a: caps[1].to_string(),
                 b: caps[2].to_string(),
+            });
+            continue;
+        }
+
+        if let Some((seat, speed)) = line
+            .strip_prefix("seat ")
+            .and_then(|rest| rest.split_once(" speed: "))
+        {
+            cmds.push(ScenarioCmd::SetSpeed {
+                seat: seat.trim().parse()?,
+                speed: speed.trim().parse()?,
             });
             continue;
         }

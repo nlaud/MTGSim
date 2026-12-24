@@ -6,7 +6,7 @@ use crate::tokenize::Token;
 use mtg_ir::KeywordAction;
 use mtg_ir::mana::ManaCost;
 
-const ACTION_EVENTS: [(&[&str], KeywordAction); 9] = [
+const ACTION_EVENTS: [(&[&str], KeywordAction); 11] = [
     (&["open", "an", "attraction"], KeywordAction::OpenAttraction),
     (&["manifest", "dread"], KeywordAction::ManifestDread),
     (&["collect", "evidence"], KeywordAction::CollectEvidence),
@@ -16,6 +16,8 @@ const ACTION_EVENTS: [(&[&str], KeywordAction); 9] = [
     (&["airbend"], KeywordAction::Airbend),
     (&["earthbend"], KeywordAction::Earthbend),
     (&["waterbend"], KeywordAction::Waterbend),
+    (&["firebend"], KeywordAction::Firebend),
+    (&["give", "a", "gift"], KeywordAction::GiveGift),
 ];
 
 pub(crate) fn parse_keyword_action_event(stream: &mut TokenStream) -> Option<KeywordAction> {

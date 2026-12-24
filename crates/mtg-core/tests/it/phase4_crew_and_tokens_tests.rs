@@ -227,3 +227,28 @@ fn a_token_has_the_abilities_it_is_created_with() {
         )
     );
 }
+
+#[test]
+fn a_sandbox_token_brings_a_keyword_that_no_card_of_the_game_has() {
+    let mut game = make_game(Vec::new());
+    game.advance();
+    game.submit(Decision::CreateTokens {
+        seat: 0,
+        definition: serde_json::from_value(serde_json::json!({
+            "name": "Test Racer",
+            "cardTypes": ["artifact"],
+            "supertypes": [],
+            "subtypes": [],
+            "colors": [],
+            "power": null,
+            "toughness": null,
+            "keywords": [],
+            "abilities": [{ "keyword": "startYourEngines" }]
+        }))
+        .unwrap(),
+        qty: Qty::ONE,
+    })
+    .unwrap();
+    game.advance();
+    assert_eq!(game.players[0].speed, Some(1));
+}

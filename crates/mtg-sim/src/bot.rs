@@ -5,6 +5,7 @@ use mtg_core::decision::{
     SpecialActionKind,
 };
 use mtg_core::game::Game;
+use mtg_core::keywords::crew::fewest_to_tap;
 use mtg_core::object::GroupId;
 use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
@@ -628,6 +629,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             }
         }
         DecisionRequest::ChooseCrew {
+            keyword,
             power,
             options,
             cancellable,
@@ -636,23 +638,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             if *cancellable {
                 raw.push(Decision::CancelCast);
             }
-            let mut choices = Vec::new();
-            let mut total = 0i64;
-            for (gid, qty, p) in options {
-                if total >= i64::from(*power) {
-                    break;
-                }
-                let per = i64::from(*p);
-                if per <= 0 {
-                    continue;
-                }
-                let have = qty.to_i64().unwrap_or(1);
-                let need = (i64::from(*power) - total + per - 1) / per;
-                let take = need.min(have);
-                choices.push((*gid, Qty::from(take)));
-                total += take * i64::from(*p);
-            }
-            if total >= i64::from(*power) {
+            if let Some(choices) = fewest_to_tap(*keyword, *power, options) {
                 raw.push(Decision::ChooseCrew { choices });
             }
         }
@@ -1428,6 +1414,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             Box::new(list.into_iter())
         }
         DecisionRequest::ChooseCrew {
+            keyword,
             power,
             options,
             cancellable,
@@ -1437,23 +1424,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             if *cancellable {
                 list.push(Decision::CancelCast);
             }
-            let mut choices = Vec::new();
-            let mut total = 0i64;
-            for (gid, qty, p) in options {
-                if total >= i64::from(*power) {
-                    break;
-                }
-                let per = i64::from(*p);
-                if per <= 0 {
-                    continue;
-                }
-                let have = qty.to_i64().unwrap_or(1);
-                let need = (i64::from(*power) - total + per - 1) / per;
-                let take = need.min(have);
-                choices.push((*gid, Qty::from(take)));
-                total += take * i64::from(*p);
-            }
-            if total >= i64::from(*power) {
+            if let Some(choices) = fewest_to_tap(*keyword, *power, options) {
                 list.push(Decision::ChooseCrew { choices });
             }
             Box::new(list.into_iter())
@@ -1933,6 +1904,7 @@ fn permanent_choices(
         PermanentPickPurpose::Exploit
             | PermanentPickPurpose::Encode
             | PermanentPickPurpose::Enlist { .. }
+            | PermanentPickPurpose::Harmonize { may_decline: true }
     )
     .then_some(Decision::CancelCast);
     let options = options.to_vec();

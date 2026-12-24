@@ -987,6 +987,9 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_top);
     }
 
+    if let Some(ability) = activate_again(stream) {
+        return Ok(Some(ability));
+    }
     if let Some(ability) = plotting_costs(stream) {
         return Ok(Some(ability));
     }
@@ -1850,7 +1853,11 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     {
         let mut condition = None;
         let mut permission = ContinuousModificationAst::CastableFromGraveyard;
-        for keyword in [mtg_ir::KeywordId::Bestow, mtg_ir::KeywordId::Blitz] {
+        for keyword in [
+            mtg_ir::KeywordId::Bestow,
+            mtg_ir::KeywordId::Blitz,
+            mtg_ir::KeywordId::Warp,
+        ] {
             if match_words(stream, &["using", "its", keyword.name(), "ability"]) {
                 permission = ContinuousModificationAst::CastableFromGraveyardFor(keyword);
             }
@@ -2452,6 +2459,10 @@ pub(crate) fn parse_static_clause(
             && stream.match_word("step")
         {
             modifications.push(ContinuousModificationAst::DoesntUntap);
+            if condition.is_none() && stream.match_word("unless") {
+                let unless = crate::grammar::condition::parse_condition(stream)?;
+                *condition = Some(ConditionAst::Not(Box::new(unless)));
+            }
             return Ok(true);
         }
         stream.restore(cp);
@@ -2491,6 +2502,10 @@ pub(crate) fn parse_static_clause(
         }
         if stream.match_word("transform") {
             modifications.push(ContinuousModificationAst::CantTransform);
+            return Ok(true);
+        }
+        if match_words(stream, &["be", "beamed", "up"]) {
+            modifications.push(ContinuousModificationAst::CantBeBeamedUp);
             return Ok(true);
         }
         if stream.match_word("enter") {
@@ -2867,6 +2882,77 @@ pub(crate) fn parse_static_clause(
     Ok(false)
 }
 
+const ONLY_ONCE: [mtg_ir::KeywordId; 2] = [mtg_ir::KeywordId::Exhaust, mtg_ir::KeywordId::PowerUp];
+
+fn activate_again(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    let parsed = more_activations(stream);
+    if parsed.is_none() {
+        stream.restore(start);
+    }
+    parsed
+}
+
+fn more_activations(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let mut conditions = Vec::new();
+    if match_words(stream, &["during", "your", "turn"]) {
+        conditions.push(ConditionAst::YourTurn);
+        stream.match_exact_token(&Token::Comma).then_some(())?;
+    }
+    if match_words(stream, &["as", "long", "as"]) {
+        conditions.push(crate::grammar::condition::parse_condition(stream).ok()?);
+        stream.match_exact_token(&Token::Comma).then_some(())?;
+    }
+    let as_unused = match_words(stream, &["you", "may", "activate"]);
+    if !as_unused && !stream.match_word("each") {
+        return None;
+    }
+    let keyword = ONLY_ONCE
+        .into_iter()
+        .find(|keyword| stream.match_word(keyword.name()))?;
+    let rest: &[&str] = if as_unused {
+        &[
+            "abilities",
+            "as",
+            "though",
+            "they",
+            "haven't",
+            "been",
+            "activated",
+        ]
+    } else {
+        &[
+            "ability",
+            "of",
+            "permanents",
+            "you",
+            "control",
+            "can",
+            "be",
+            "activated",
+            "an",
+            "additional",
+            "time",
+        ]
+    };
+    match_words(stream, rest).then_some(())?;
+    let _ = stream.match_exact_token(&Token::Period);
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head: HeadNounAst::Permanent,
+            qualifiers: vec![QualifierAst::YouControl],
+        },
+        modifications: vec![ContinuousModificationAst::ActivateAgain {
+            keyword,
+            more: (!as_unused).then_some(1),
+        }],
+        condition: (!conditions.is_empty()).then_some(ConditionAst::All(conditions)),
+        replacement: None,
+    }))
+}
+
 fn plotting_costs(stream: &mut TokenStream) -> Option<AbilityAst> {
     let start = stream.checkpoint();
     let named = match_words(
@@ -3007,9 +3093,10 @@ fn parse_cast_permission(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp);
     if let Some(np) = crate::grammar::cards_have::spells_you_cast(stream)
-        && (stream.match_word("have") || stream.match_word("has"))
+        && (stream.match_word("have") || stream.match_word("has") || stream.match_word("gain"))
         && let Some(gains) = crate::grammar::keyword_ability::spell_gains(stream)
     {
+        let _ = match_words(stream, &["as", "you", "cast", "them"]);
         let _ = stream.match_exact_token(&Token::Period);
         return Ok(Some(AbilityAst::Static(StaticAbilityAst {
             filter: np,
@@ -3199,7 +3286,17 @@ fn parse_activation_cost_clause(
             && !cycling
             && match_words(stream, &["ninjutsu", "abilities", "you", "activate"]);
         let from_hand = cycling || ninjutsu;
-        if !equip && !from_hand && !match_words(stream, &["activated", "abilities"]) {
+        let once = ONLY_ONCE
+            .into_iter()
+            .find(|once| stream.match_word(once.name()));
+        if once.is_some() && !stream.match_word("abilities") {
+            return None;
+        }
+        if !equip
+            && !from_hand
+            && once.is_none()
+            && !match_words(stream, &["activated", "abilities"])
+        {
             return None;
         }
         let filter = if equip {
@@ -3293,7 +3390,8 @@ fn parse_activation_cost_clause(
                     (ninjutsu, mtg_ir::KeywordId::Ninjutsu),
                 ]
                 .into_iter()
-                .find_map(|(named, keyword)| named.then_some(keyword)),
+                .find_map(|(named, keyword)| named.then_some(keyword))
+                .or(once),
             },
             this_turn,
         ))

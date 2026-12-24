@@ -169,7 +169,7 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::ChooseX { x_value } => format!("Choose X = {x_value}"),
         Decision::ChooseDivision { .. } => "Divide among targets".to_string(),
         Decision::ChooseSacrifice { .. } => "Sacrifice permanents".to_string(),
-        Decision::ChooseCrew { .. } => "Crew vehicle".to_string(),
+        Decision::ChooseCrew { .. } => "Tap creatures".to_string(),
         Decision::ChooseSticker { .. } => "Choose a sticker".to_string(),
         Decision::ChooseStickerTarget { .. } => "Put the sticker on a permanent".to_string(),
         Decision::ChooseStickerPosition { .. } => {

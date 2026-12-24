@@ -10,6 +10,7 @@ card "Test Soarer" {2} Creature - Bird 2/2: As long as you have seven or more ca
 card "Test Raider" {1}{R} Creature - Warrior 2/2
 card "Test Study" {0} Sorcery: Draw a card.
 card "Test Sort" {0} Sorcery: Discard a card.
+card "Test Lookout" {1}{W} Creature - Bird 0/1: Flying
 
 test "the bonus applies while the hand is small and ends when the hand grows"
     given seat 1 battlefield: Test Hungry Ogre x1
@@ -54,7 +55,7 @@ test "a bonus for a full hand is lost when a card leaves the hand and comes back
 test "an ability granted for a full hand lets the creature dodge a blocker"
     given seat 1 battlefield: Test Soarer x1
     and seat 1 hand: Test Card x7
-    and seat 2 battlefield: Test Raider x1
+    and seat 2 battlefield: Test Raider x1, Test Lookout x1
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Soarer against seat 2
     given turn 1 declareblockers, seat 2

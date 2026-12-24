@@ -162,6 +162,9 @@ pub struct AbilityOnStack {
     #[ts(skip)]
     pub joins_attack: Option<crate::combat::AttackTarget>,
     #[serde(default)]
+    #[ts(skip)]
+    pub stationed_by: Option<GroupId>,
+    #[serde(default)]
     pub effects: Vec<mtg_ir::Effect>,
     #[serde(default)]
     pub trigger_context: Option<crate::events::TriggerContext>,
@@ -345,6 +348,9 @@ pub struct ObjectState {
     pub phyrexian_paid_with_life: u32,
     #[serde(default)]
     #[ts(skip)]
+    pub mana_spent: u64,
+    #[serde(default)]
+    #[ts(skip)]
     pub convoked: BTreeSet<GroupId>,
     #[serde(default)]
     #[ts(skip)]
@@ -352,6 +358,17 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub crewed_as: BTreeSet<GroupId>,
+    #[serde(default)]
+    pub saddled: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub saddled_as: BTreeSet<GroupId>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub only_once_used: BTreeMap<usize, u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub entered_this_turn: bool,
     #[serde(default)]
     #[ts(skip)]
     pub current_face: usize,
@@ -397,6 +414,15 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub plotted: Option<u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub warped: Option<u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub discarded: Option<u32>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub sneaks_at: Option<crate::combat::AttackTarget>,
     #[serde(default)]
     pub is_fused: bool,
     /// A split card on the stack was cast as one half (rule 709.3); off the stack it has both halves.
@@ -580,6 +606,10 @@ impl ObjectState {
         i64::try_from(self.merged.len()).unwrap_or(i64::MAX)
     }
 
+    pub fn mana_spent_to_cast(&self) -> i64 {
+        i64::try_from(self.mana_spent).unwrap_or(i64::MAX)
+    }
+
     pub fn commander_id(&self) -> Option<CommanderId> {
         self.commander
             .or_else(|| self.melded.as_ref().and_then(|m| m.other_commander))
@@ -654,9 +684,14 @@ impl ObjectState {
             spells_cast_before: 0,
             convoke_mark: None,
             phyrexian_paid_with_life: 0,
+            mana_spent: 0,
             convoked: BTreeSet::new(),
             crewed: BTreeSet::new(),
             crewed_as: BTreeSet::new(),
+            saddled: false,
+            saddled_as: BTreeSet::new(),
+            only_once_used: BTreeMap::new(),
+            entered_this_turn: false,
             current_face: 0,
             monstrous: false,
             renowned: false,
@@ -675,6 +710,9 @@ impl ObjectState {
             on_an_adventure: false,
             foretold: None,
             plotted: None,
+            warped: None,
+            discarded: None,
+            sneaks_at: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -758,9 +796,14 @@ impl ObjectState {
             spells_cast_before: 0,
             convoke_mark: None,
             phyrexian_paid_with_life: 0,
+            mana_spent: 0,
             convoked: BTreeSet::new(),
             crewed: BTreeSet::new(),
             crewed_as: BTreeSet::new(),
+            saddled: false,
+            saddled_as: BTreeSet::new(),
+            only_once_used: BTreeMap::new(),
+            entered_this_turn: false,
             current_face: 0,
             monstrous: false,
             renowned: false,
@@ -779,6 +822,9 @@ impl ObjectState {
             on_an_adventure: false,
             foretold: None,
             plotted: None,
+            warped: None,
+            discarded: None,
+            sneaks_at: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -862,9 +908,14 @@ impl ObjectState {
             spells_cast_before: 0,
             convoke_mark: None,
             phyrexian_paid_with_life: 0,
+            mana_spent: 0,
             convoked: BTreeSet::new(),
             crewed: BTreeSet::new(),
             crewed_as: BTreeSet::new(),
+            saddled: false,
+            saddled_as: BTreeSet::new(),
+            only_once_used: BTreeMap::new(),
+            entered_this_turn: false,
             current_face: 0,
             monstrous: false,
             renowned: false,
@@ -883,6 +934,9 @@ impl ObjectState {
             on_an_adventure: false,
             foretold: None,
             plotted: None,
+            warped: None,
+            discarded: None,
+            sneaks_at: None,
             is_fused: false,
             half_chosen: false,
             chosen: None,
@@ -1018,7 +1072,7 @@ impl crate::game::Game {
             }
             let chars = self.compute_characteristics(g);
             let mut cols: Vec<mtg_ir::mana::Color> = Vec::new();
-            for c in chars.colors {
+            for &c in &chars.colors {
                 if !cols.contains(&c) {
                     cols.push(c);
                 }

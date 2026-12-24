@@ -1,4 +1,5 @@
 use crate::filter::Filter;
+use crate::keyword::Gift;
 use crate::mana::ManaCost;
 use crate::obj_ref::{CounterKind, Value};
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,9 @@ pub enum Cost {
     Loyalty(i64),
     /// Crew N: Tap any number of untapped creatures you control with total power N or more (rule 702.122).
     Crew(u32),
+    Saddle(u32),
+    Teamwork(u32),
+    PromiseGift(Gift),
     DiscardCard(Value),
     ReturnToHand {
         filter: Filter,

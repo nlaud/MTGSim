@@ -53,7 +53,22 @@ pub(crate) fn parse_cost_paid(stream: &mut TokenStream) -> Option<KeywordId> {
         }
     }
     stream.restore(start);
-    if stream.match_word("its")
+    if (stream.match_exact_token(&Token::SelfRef)
+        || match_words(stream, &["this", "spell"])
+        || stream.match_word("it"))
+        && stream.match_word("was")
+        || match_words(stream, &["they", "were"])
+    {
+        for kind in [KeywordId::WebSlinging, KeywordId::Teamwork] {
+            if match_words(stream, &["cast", "using", kind.name()]) {
+                return Some(kind);
+            }
+        }
+    }
+    stream.restore(start);
+    if ["its", "his", "her", "their"]
+        .iter()
+        .any(|word| stream.match_word(word))
         || stream.match_exact_token(&Token::SelfRef) && stream.match_word("'s")
     {
         for kind in [
@@ -69,11 +84,20 @@ pub(crate) fn parse_cost_paid(stream: &mut TokenStream) -> Option<KeywordId> {
             KeywordId::Cleave,
             KeywordId::Disturb,
             KeywordId::Squad,
+            KeywordId::Offspring,
             KeywordId::Awaken,
             KeywordId::Surge,
             KeywordId::Emerge,
             KeywordId::Spectacle,
             KeywordId::Miracle,
+            KeywordId::Freerunning,
+            KeywordId::Impending,
+            KeywordId::Harmonize,
+            KeywordId::Warp,
+            KeywordId::Mayhem,
+            KeywordId::WebSlinging,
+            KeywordId::Sneak,
+            KeywordId::Gift,
         ] {
             if match_words(stream, &[kind.name(), "cost", "was", "paid"]) {
                 return Some(kind);

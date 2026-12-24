@@ -34,7 +34,15 @@ import type { DivisionControl } from './DivisionStepper';
 
 export interface SeatTag {
   kind:
-    'controlled' | 'monarch' | 'initiative' | 'epic' | 'citys-blessing' | 'keyword' | 'enchanted';
+    | 'controlled'
+    | 'monarch'
+    | 'initiative'
+    | 'epic'
+    | 'citys-blessing'
+    | 'enduring-story'
+    | 'speed'
+    | 'keyword'
+    | 'enchanted';
   text: string;
   title: string;
 }

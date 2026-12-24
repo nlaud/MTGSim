@@ -577,12 +577,14 @@ impl Game {
                     effects,
                     restrictions,
                     is_mana_ability: true,
-                    ..
+                    keyword,
                 } = ability
                 else {
                     continue;
                 };
-                if !self.activation_conditions_hold(seat, group.id, restrictions) {
+                if !self.activation_conditions_hold(seat, group.id, restrictions)
+                    || self.is_used_up(seat, group, index, restrictions, *keyword)
+                {
                     continue;
                 }
                 let costs = self.activation_costs(group, costs, true, None);

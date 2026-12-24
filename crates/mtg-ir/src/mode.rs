@@ -1,6 +1,7 @@
 use crate::cost::Cost;
 use crate::effect::Effect;
 use crate::target::TargetSpec;
+use crate::trigger::Condition;
 use serde::{Deserialize, Serialize};
 
 fn is_zero_u32(v: &u32) -> bool {
@@ -46,10 +47,18 @@ pub struct Mode {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
+pub struct OtherSelection {
+    pub condition: Condition,
+    pub selection: ModeSelection,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
 pub struct Modes {
     pub selection: ModeSelection,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kicked_selection: Option<ModeSelection>,
+    pub instead: Option<OtherSelection>,
     #[serde(default)]
     pub allow_repeat: bool,
     #[serde(default)]
@@ -78,13 +87,16 @@ impl Modes {
         self.min_max_for(false)
     }
 
-    pub fn min_max_for(&self, kicked: bool) -> (usize, usize) {
-        let selection = match (kicked, self.kicked_selection) {
-            (true, Some(k)) => k,
+    pub fn selection_for(&self, instead: bool) -> ModeSelection {
+        match &self.instead {
+            Some(other) if instead => other.selection,
             _ => self.selection,
-        };
+        }
+    }
+
+    pub fn min_max_for(&self, instead: bool) -> (usize, usize) {
         let count = self.modes.len();
-        match selection {
+        match self.selection_for(instead) {
             ModeSelection::Exact(n) => (n, n),
             ModeSelection::UpTo(n) => (0, if self.allow_repeat { n } else { n.min(count) }),
             ModeSelection::AtLeast(n) => (n, count),

@@ -131,6 +131,7 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
         KeywordId::Echo => super::echo::trigger(&keyword.cost),
         KeywordId::Recover => super::recover::trigger(&keyword.cost),
         KeywordId::Fading => super::fading::trigger(),
+        KeywordId::Impending => super::impending::trigger(),
         KeywordId::Evolve => super::evolve::trigger(),
         KeywordId::Extort => super::extort::trigger(),
         KeywordId::Dethrone => super::dethrone::trigger(),
@@ -158,6 +159,12 @@ fn triggers_of(keyword: &KeywordAbility) -> Vec<TriggeredAbility> {
         KeywordId::Training => super::training::trigger(),
         KeywordId::Ravenous => super::ravenous::trigger(),
         KeywordId::Squad => super::squad::trigger(),
+        KeywordId::Offspring => super::offspring::trigger(),
+        KeywordId::Mobilize => super::mobilize::trigger(number(keyword)),
+        KeywordId::JobSelect => super::job_select::trigger(),
+        KeywordId::Firebending => super::firebending::trigger(number(keyword)),
+        KeywordId::Increment => super::increment::trigger(),
+        KeywordId::Gift => return super::gift::trigger(keyword).into_iter().collect(),
         KeywordId::Champion => return super::champion::triggers(keyword),
         KeywordId::Partner => return super::partner::triggers(keyword),
         KeywordId::Suspend => return super::suspend::triggers(),
@@ -174,6 +181,7 @@ pub(crate) fn continuous_ability(ability: &Ability) -> Option<Cow<'_, StaticAbil
         Ability::KeywordWith(keyword) => match keyword.kind {
             KeywordId::Dash => Some(super::dash::haste()),
             KeywordId::Decayed => Some(super::decayed::cant_block()),
+            KeywordId::Impending => Some(super::impending::is_no_creature()),
             KeywordId::LivingMetal => Some(super::living_metal::creature_in_your_turn()),
             _ => None,
         }
@@ -187,6 +195,7 @@ pub(crate) fn static_ability(ability: &Ability) -> Option<Cow<'_, StaticAbility>
         Ability::Static(ability) => Some(Cow::Borrowed(ability)),
         Ability::KeywordWith(keyword) => match keyword.kind {
             KeywordId::Fading => Some(super::fading::enters_with(number(keyword))),
+            KeywordId::Impending => Some(super::impending::enters_with(number(keyword))),
             KeywordId::Vanishing => {
                 return keyword
                     .value

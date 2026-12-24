@@ -223,6 +223,7 @@ impl Game {
             }
         }
         let mut out = costs.to_vec();
+        self.reduce_power_up(target, keyword, &mut out);
         if is_loyalty {
             let sum: i64 = out
                 .iter()
@@ -431,7 +432,7 @@ impl Game {
             if controller != seat {
                 continue;
             }
-            for ability in self.abilities_in_play(group) {
+            for ability in &self.abilities_in_play(group) {
                 let Ability::Static(sa) = ability else {
                     continue;
                 };

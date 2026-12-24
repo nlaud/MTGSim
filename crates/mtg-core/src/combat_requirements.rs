@@ -1,4 +1,5 @@
 use crate::combat::AttackTarget;
+use crate::continuous::ComputedCharacteristics;
 use crate::decision::{BlockAssignment, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::keywords::{
@@ -7,6 +8,16 @@ use crate::keywords::{
 };
 use crate::object::{Group, GroupId};
 use crate::qty::Qty;
+
+fn requirements_obeyed(chars: &ComputedCharacteristics, target: AttackTarget) -> usize {
+    let attacks = usize::from(chars.attacks_each_combat_if_able);
+    let AttackTarget::Player(seat) = target else {
+        return attacks;
+    };
+    let away_from_goaders = chars.goaded_by.iter().filter(|by| **by != seat).count();
+    let at_named_player = chars.attacks_players_if_able.contains(&seat);
+    attacks + away_from_goaders + usize::from(at_named_player)
+}
 
 impl Game {
     fn can_attack_target(&self, attacker: &Group, target: AttackTarget) -> bool {
@@ -30,18 +41,60 @@ impl Game {
             .collect()
     }
 
-    fn may_also_attack(
+    fn best_free_target(
         &self,
-        target: AttackTarget,
-        others: &[(GroupId, Qty, AttackTarget)],
-    ) -> bool {
-        self.config.attack_multiple_players
-            || others.iter().all(|(_, _, other)| {
-                self.attack_target_defender(*other) == self.attack_target_defender(target)
-            })
+        attacker: &Group,
+        defenders: &[AttackTarget],
+    ) -> Option<(usize, AttackTarget)> {
+        let chars = self.compute_characteristics(attacker);
+        let mut best: Option<(usize, AttackTarget)> = None;
+        for target in self.free_attack_targets(attacker.id, defenders) {
+            let obeyed = requirements_obeyed(&chars, target);
+            if obeyed > best.map_or(0, |(most, _)| most) {
+                best = Some((obeyed, target));
+            }
+        }
+        best
+    }
+
+    fn requirements_obeyed_by(&self, attacks: &[(GroupId, Qty, AttackTarget)]) -> Qty {
+        attacks.iter().fold(Qty::ZERO, |sum, (id, qty, target)| {
+            let each = self.battlefield.find(*id).map_or(0, |group| {
+                requirements_obeyed(&self.compute_characteristics(group), *target)
+            });
+            &sum + &(qty * &Qty::from(each))
+        })
+    }
+
+    fn targets_of_defender(&self, defenders: &[AttackTarget], seat: usize) -> Vec<AttackTarget> {
+        defenders
+            .iter()
+            .copied()
+            .filter(|target| self.attack_target_defender(*target) == seat)
+            .collect()
     }
 
     pub(crate) fn required_attacks(
+        &self,
+        legal_attackers: &[GroupId],
+        defenders: &[AttackTarget],
+    ) -> Vec<(GroupId, Qty, AttackTarget)> {
+        if self.config.attack_multiple_players {
+            return self.required_attacks_among(legal_attackers, defenders);
+        }
+        let mut best = (Qty::ZERO, Vec::new());
+        for seat in 0..self.players.len() {
+            let targets = self.targets_of_defender(defenders, seat);
+            let attacks = self.required_attacks_among(legal_attackers, &targets);
+            let obeyed = self.requirements_obeyed_by(&attacks);
+            if obeyed > best.0 {
+                best = (obeyed, attacks);
+            }
+        }
+        best.1
+    }
+
+    fn required_attacks_among(
         &self,
         legal_attackers: &[GroupId],
         defenders: &[AttackTarget],
@@ -52,19 +105,9 @@ impl Game {
             let Some(group) = self.battlefield.find(id) else {
                 continue;
             };
-            let chars = self.compute_characteristics(group);
-            let targets = self.free_attack_targets(id, defenders);
-            let named = targets.iter().find(|target| {
-                matches!(target, AttackTarget::Player(seat)
-                    if chars.attacks_players_if_able.contains(seat))
-            });
-            let target = match named {
-                Some(target) if self.may_also_attack(*target, &attacks) => Some(target),
-                _ if chars.attacks_each_combat_if_able => targets.first(),
-                _ => None,
-            };
-            if let Some(&target) = target {
-                alone = chars.cant_attack_alone && group.qty == Qty::ONE;
+            if let Some((_, target)) = self.best_free_target(group, defenders) {
+                alone =
+                    group.qty == Qty::ONE && self.compute_characteristics(group).cant_attack_alone;
                 attacks.push((id, group.qty.clone(), target));
             }
         }
@@ -83,6 +126,61 @@ impl Game {
             }
         }
         attacks
+    }
+
+    pub(crate) fn check_attack_requirements(
+        &self,
+        attacks: &[(GroupId, Qty, AttackTarget)],
+        legal_attackers: &[GroupId],
+        defenders: &[AttackTarget],
+    ) -> Result<(), DecisionError> {
+        let mut defenders = defenders.to_vec();
+        if !self.config.attack_multiple_players {
+            let required = self.required_attacks(legal_attackers, &defenders);
+            if self.requirements_obeyed_by(attacks) < self.requirements_obeyed_by(&required) {
+                return Err(DecisionError::InvalidDecision(
+                    "More creatures could attack as they must".to_string(),
+                ));
+            }
+            if let Some((_, _, target)) = attacks.first() {
+                defenders =
+                    self.targets_of_defender(&defenders, self.attack_target_defender(*target));
+            }
+        }
+        let must_attack = self.required_attacks_among(legal_attackers, &defenders);
+        for &id in legal_attackers {
+            let Some(group) = self.battlefield.find(id) else {
+                continue;
+            };
+            let Some((most, _)) = self.best_free_target(group, &defenders) else {
+                continue;
+            };
+            let chars = self.compute_characteristics(group);
+            let mut attacking = Qty::ZERO;
+            for (_, qty, target) in attacks.iter().filter(|(attacker, _, _)| *attacker == id) {
+                if requirements_obeyed(&chars, *target) < most {
+                    return Err(DecisionError::InvalidDecision(
+                        if chars.goaded_by.is_empty() {
+                            "A creature that must attack a player did not attack that player"
+                        } else {
+                            "A goaded creature must attack a player other than the player who goaded it if able"
+                        }
+                        .to_string(),
+                    ));
+                }
+                attacking += qty;
+            }
+            let needed = must_attack
+                .iter()
+                .find(|(attacker, _, _)| *attacker == id)
+                .map_or(&Qty::ZERO, |(_, qty, _)| qty);
+            if attacking < *needed {
+                return Err(DecisionError::InvalidDecision(
+                    "A creature that must attack each combat did not attack".to_string(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn can_block_attacker(&self, blocker: &Group, attacker: &Group) -> bool {
@@ -265,7 +363,7 @@ impl Game {
     fn named_attackers(&self, blocker: GroupId) -> Vec<GroupId> {
         self.battlefield
             .find(blocker)
-            .map(|g| self.compute_characteristics(g).must_block)
+            .map(|g| self.compute_characteristics(g).must_block.clone())
             .unwrap_or_default()
     }
 

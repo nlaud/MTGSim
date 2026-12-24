@@ -1,0 +1,20 @@
+rule 508.1c
+title Restrictions count only as attackers are declared
+
+card "Test Mouse" {0} Creature - Mouse 1/1
+card "Test Taunt" {0} Instant: Goad target creature.
+card "Test Grow" {0} Instant: Target creature gets +3/+5 until end of turn.
+card "Test Bridge" {3} Artifact: Creatures with power 2 or greater can't attack.
+
+test "a creature that grows after it attacked stays in combat"
+    given seat 2 battlefield: Test Mouse x1
+    and seat 2 hand: Test Grow x1
+    and seat 1 life: 20
+    and seat 1 battlefield: Test Bridge x1
+    and seat 1 hand: Test Taunt x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Mouse against seat 1
+    and seat 2 casts Test Grow targeting seat 2 "Test Mouse"
+    and all pass
+    and all pass
+    then seat 1 life is 16

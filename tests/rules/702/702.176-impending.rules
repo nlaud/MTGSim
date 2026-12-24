@@ -1,0 +1,89 @@
+rule 702.176a
+title An impending permanent waits with time counters before it is a creature
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Omen" {6} Enchantment Creature - Avatar 6/5: Impending 2—{2}\nWhen this creature enters, you gain 1 life.
+card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Twin" {0} Sorcery: Create a token that's a copy of target enchantment.
+card "Test Clean" {0} Instant: Remove two time counters from target permanent.
+card "Test Hush" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Strike" {0} Instant: Destroy target creature.
+card "Test Wipe" {0} Sorcery: Destroy all creatures.
+card "Test Theft" {0} Creature - Rogue 1/1: When this creature enters, gain control of target enchantment for as long as you control this creature.
+
+test "it enters with the counters and is no creature until they are gone"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Omen x1, Test Strike x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Omen (Impending)"
+    and all pass
+    then seat 1 life is 21
+    and Test Omen has 2 time counters
+    and seat 1 cannot cast Test Strike
+    when the game reaches turn 2 main1
+    then Test Omen has 1 time counters
+    when the game reaches turn 3 main1
+    then Test Omen has 1 time counters
+    and seat 1 cannot cast Test Strike
+    when the game reaches turn 4 main1
+    then Test Omen has 0 time counters
+    and Test Omen is 6/5
+    and seat 1 can cast Test Strike
+
+test "cast for its mana cost it is a creature at once"
+    given seat 1 battlefield: Test Wastes x6
+    and seat 1 hand: Test Omen x1, Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Omen
+    and all pass
+    then Test Omen has 0 time counters
+    and Test Omen is 6/5
+    and seat 1 can cast Test Strike
+    given turn 1 end, seat 1
+    then the stack is empty
+
+test "without its counters it is a creature"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Omen x1, Test Clean x1, Test Strike x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Omen (Impending)"
+    and all pass
+    and seat 1 casts Test Clean targeting seat 1 "Test Omen"
+    and all pass
+    then seat 1 can cast Test Strike
+
+test "a token copy was not cast for its impending cost"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Omen x1, Test Twin x1, Test Wipe x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Omen (Impending)"
+    and all pass
+    and seat 1 casts Test Twin targeting seat 1 "Test Omen"
+    and all pass
+    then seat 1 has 2 piles of Test Omen
+    and seat 1 life is 22
+    when seat 1 casts Test Wipe
+    and all pass
+    then seat 1 has 1 pile of Test Omen
+    and Test Omen has 2 time counters
+
+test "only the end step of its controller takes a counter"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Omen x2
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Omen (Impending)"
+    and all pass
+    and seat 1 casts "Test Omen (Impending)"
+    and all pass
+    then seat 1 has 1 pile of Test Omen
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 battlefield has Test Omen x2
+    and Test Omen has 1 time counters
+    when the game reaches turn 3 main1
+    then Test Omen has 1 time counters

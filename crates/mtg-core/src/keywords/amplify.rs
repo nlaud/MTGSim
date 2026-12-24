@@ -30,7 +30,7 @@ impl Game {
         let Some(group) = self.battlefield.find(entering) else {
             return Vec::new();
         };
-        let types = self.compute_characteristics(group).subtypes;
+        let types = self.compute_characteristics(group).subtypes.clone();
         self.players[seat]
             .hand
             .groups

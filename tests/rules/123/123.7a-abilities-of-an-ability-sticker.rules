@@ -6,10 +6,11 @@ card "Test Raider" {0} Creature - Warrior 2/2
 card "Test Dullard" {0} Creature - Wizard 1/1: Bear creatures you control lose all abilities.
 card "Test Chameleon" {0} Creature - Shapeshifter 1/1: ~ has all abilities of ability stickers on other permanents you own.
 card "Test Ability Rite" {0} Sorcery: Put an ability sticker on a creature you own.
+card "Test Lookout" {1}{W} Creature - Bird 0/1: Flying
 
 test "the creature that lost the sticker ability does not fly but the other creature gets it"
     given seat 1 battlefield: Test Bear x1, Test Dullard x1, Test Chameleon x1
-    and seat 2 battlefield: Test Raider x1
+    and seat 2 battlefield: Test Raider x1, Test Lookout x1
     and seat 1 hand: Test Ability Rite x1
     and seat 1 stickers: ability flying
     given turn 1 main1, seat 1

@@ -36,6 +36,8 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   bandedWithSource: ['suffixes', 'banded with this creature'],
   pairedWithSource: ['suffixes', 'paired with this creature'],
   crewedSource: ['suffixes', 'that crewed this Vehicle this turn'],
+  saddledSource: ['suffixes', 'that saddled this Mount this turn'],
+  tougherThanPower: ['suffixes', 'with toughness greater than its power'],
   convokedSource: ['suffixes', 'that convoked this spell'],
   attacking: ['adjectives', 'attacking'],
   chosenColor: ['suffixes', 'of the chosen color'],
@@ -66,6 +68,8 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   suspected: ['adjectives', 'suspected'],
   renowned: ['adjectives', 'renowned'],
   harnessed: ['adjectives', 'harnessed'],
+  saddled: ['adjectives', 'saddled'],
+  cantBeBeamedUp: ['suffixes', "that can't be beamed up"],
   kicked: ['adjectives', 'kicked'],
 };
 
