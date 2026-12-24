@@ -166,6 +166,7 @@ Videos go to `pr-<number>/videos/`, one file for each mechanic, so a new recordi
 `pr-<number>/videos/index.json` lists all of them, and `pr-videos.md` in the run folder has the Markdown for the whole list.
 `--describe-videos` writes that Markdown in the description between `<!-- videos:start -->` and `<!-- videos:end -->`, and changes nothing outside these lines.
 It adds the lines at the end when the description does not have them.
+Each video takes about 185 of the 65,536 characters that GitHub allows in a description, so keep titles and captions short.
 
 Put the other Markdown under a `### Screenshots` heading in the Verification section of the description.
 

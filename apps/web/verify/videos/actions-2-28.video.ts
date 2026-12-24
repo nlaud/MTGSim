@@ -509,3 +509,24 @@ film(
     await expect(t.handCard('Wyrm')).toBeVisible();
   },
 );
+
+film(
+  {
+    rule: '303.4f',
+    title: 'Aura without a target',
+    caption: 'An Aura from the library can go on a creature with shroud.',
+    me: { hand: ['binder'], battlefield: ['recluse'], rest: ['rampart'] },
+    opp: { tokens: [token('Plain Ox', 3, 3)] },
+  },
+  async (t) => {
+    await t.step('The Recluse has shroud, so nothing can target it', () => t.my('Recluse').hover());
+    await t.step('Search for an Aura', () => t.cast('Binder'));
+    await t.until('chooseLibraryCards');
+    await t.step('Pick the Rampart', () => t.choose(/Synthetic Rampart/));
+    await t.step('It enters without a target: pick any creature', () => t.confirm());
+    await t.step('Put it on the Recluse', () => t.my('Recluse').click());
+    await expect(
+      t.page.locator('.viewer-seat-area .bf-attach', { hasText: 'Synthetic Rampart' }),
+    ).toBeVisible();
+  },
+);

@@ -152,8 +152,9 @@ function videosMarkdown(videos: PublishedVideo[], url: (file: string) => string)
     const titles = [...new Set(list.map((v) => v.title))].join(', ');
     lines.push(`<details><summary><b>${group}</b>: ${titles}</summary>`, '');
     for (const video of list) {
-      lines.push(`**${video.rule} ${video.title}.** ${video.caption}`, '');
-      lines.push(`![${video.title}](${url(video.path)})`, '');
+      // The line above the image names it, so the image has no text of its own.
+      lines.push(`**${video.rule} ${video.title}.** ${video.caption}`);
+      lines.push(`![](${url(video.path)})`, '');
     }
     lines.push('</details>', '');
   }
@@ -240,9 +241,7 @@ if (features.length === 0) fail(`${runDir} has no captures`);
 
 const folder = `pr-${args.pr.toString()}`;
 const repoPath = (feature: string, file: string) =>
-  file.endsWith(VIDEO_SUFFIX)
-    ? `${folder}/videos/${feature}/${file}`
-    : `${folder}/${run}/${feature}/${file}`;
+  file.endsWith(VIDEO_SUFFIX) ? `${folder}/videos/${file}` : `${folder}/${run}/${feature}/${file}`;
 const recorded = features.flatMap(({ feature, videos }) =>
   videos.map(({ file, rule, title, caption }) => ({
     rule,
@@ -276,8 +275,8 @@ if (!dryRun) {
     files,
     `Evidence for pull request #${args.pr.toString()} (${run})`,
   );
-  // GitHub limits the length of a description, so the links have a short commit name.
-  const base = `https://raw.githubusercontent.com/${repoSlug()}/${commit.slice(0, 12)}`;
+  // GitHub limits the length of a description, so the links are as short as possible.
+  const base = `https://github.com/${repoSlug()}/raw/${commit.slice(0, 10)}`;
   link = (file) => `${base}/${file}`;
   console.error(`Published ${files.length.toString()} files to ${BRANCH} at ${commit}`);
 }
