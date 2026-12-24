@@ -39,6 +39,15 @@ pub fn is_transformed_permanent(
     }
 }
 
+pub(crate) fn is_double_faced(game: &Game, state: &ObjectState) -> bool {
+    match &state.kind {
+        ObjectKind::Token(t) => t.back.is_some(),
+        kind => game
+            .get_card_def(kind)
+            .is_some_and(|def| can_transform(&def, state)),
+    }
+}
+
 fn face_is_instant_or_sorcery(face: &CardFace) -> bool {
     face.card_types
         .iter()
@@ -72,6 +81,19 @@ pub(crate) fn destination_is_instant_or_sorcery(
 }
 
 pub fn transform_permanent(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
+    let group = game
+        .battlefield
+        .find(group_id)
+        .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+    if game.with_characteristics(group, |c| {
+        crate::keywords::daybound::turns_with_the_day(&c.keywords)
+    }) {
+        return Ok(());
+    }
+    turn_over(game, group_id)
+}
+
+pub(crate) fn turn_over(game: &mut Game, group_id: GroupId) -> Result<(), DecisionError> {
     let group = game
         .battlefield
         .find(group_id)

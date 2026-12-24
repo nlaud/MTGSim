@@ -587,6 +587,11 @@ impl Game {
             && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
                 || enchant_spec.is_some());
 
+        if self.would_enter_as_a_spell_face(&spell_group) {
+            self.stack.pop_top_group();
+            self.put_away_spell(spell_group, SpellExit::DidNotResolve);
+            return;
+        }
         if is_aura {
             let target = spell_group.state.targets.first().cloned();
             let still_targetable = !self
@@ -847,6 +852,7 @@ impl Game {
             };
             res.next += 1;
             self.execute_effect(eff, res.controller, &mut res.context);
+            self.keep_day_and_night();
             self.check_citys_blessing();
             if res.context.stop {
                 res.next = effects.len();
@@ -3480,6 +3486,7 @@ impl Game {
                 .get(&counter)
                 .and_then(|q| q.to_i64())
                 .unwrap_or(0),
+            ObjProperty::TimesMutated => state.times_mutated(),
             ObjProperty::XValue => state.x_value.as_ref().and_then(|q| q.to_i64()).unwrap_or(0),
             ObjProperty::BasePower => def
                 .as_ref()

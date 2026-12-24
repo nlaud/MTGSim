@@ -1,0 +1,42 @@
+rule 702.140f
+title An effect on a mutating creature spell stays on the permanent it merges with
+
+card "Test Crypt" {1} Enchantment: You may cast creature spells from your graveyard. If you cast a spell this way, it gains "When this creature dies, you gain 11 life."
+card "Test Elk" {4}{G} Creature - Elk 5/4: Mutate {1}{G}
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Forest" Land - Forest
+card "Test Doom" {1}{B} Sorcery: Destroy target creature.
+card "Test Archer" {1}{G} Creature - Bear Archer 2/2: {0}: ~ deals 4 damage to target player.
+card "Test Peace" {0} Instant: Prevent all damage that would be dealt this turn by target creature spell.
+card "Test Swamp" Land - Swamp
+
+test "the ability the spell gained is an ability of the merged permanent"
+    given seat 1 battlefield: Test Forest x2, Test Swamp x2, Test Bear x1, Test Crypt x1
+    and seat 1 graveyard: Test Elk x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Under
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Test Bear
+    and all pass
+    then seat 1 life is 31
+
+test "damage that the spell would deal stays prevented for the merged permanent"
+    given seat 1 battlefield: Test Forest x2, Test Archer x2
+    and seat 1 hand: Test Elk x1, Test Peace x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Archer"
+    and seat 1 casts Test Peace targeting seat 1 "Test Elk"
+    and all pass
+    and all pass
+    and seat 1 chooses the face Over
+    then seat 1 battlefield has Test Elk x1
+    when seat 1 activates Test Elk targeting seat 2
+    and all pass
+    then seat 2 life is 20
+    when seat 1 activates Test Archer targeting seat 2
+    and all pass
+    then seat 2 life is 16

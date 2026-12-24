@@ -7,6 +7,7 @@ card "Test Nightwolf" Creature - Werewolf 4/4
 card "Test Island" Land - Island
 card "Test Forest" Land - Forest
 card "Test Mirror" {1}{U} Sorcery: Create a token that's a copy of target creature you control, except it has vigilance.
+card "Test Flip" {0} Sorcery: Transform all creatures you control.\nYou gain 1 life for each creature you control with vigilance.
 multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
 
 test "a token copy of the transformed permanent has the back face characteristics"
@@ -19,3 +20,20 @@ test "a token copy of the transformed permanent has the back face characteristic
     and seat 1 pays automatically
     and all pass
     then seat 1 battlefield has Test Nightwolf x2
+
+test "the token has both faces and enters with the same face up"
+    given seat 1 battlefield: Test Island x3, Test Forest x3, Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Mirror x1, Test Flip x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Daywolf
+    and all pass
+    and seat 1 casts Test Mirror targeting seat 1 "Test Nightwolf"
+    and all pass
+    and seat 1 casts Test Flip
+    and all pass
+    then seat 1 battlefield has Test Daywolf x2
+    and seat 1 life is 21
+    when seat 1 casts Test Flip
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x2
+    and seat 1 life is 22

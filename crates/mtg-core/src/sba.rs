@@ -170,6 +170,7 @@ impl Game {
         if self.copy_choice_holds_entering_permanent() {
             return None;
         }
+        self.keep_day_and_night();
         self.check_citys_blessing();
         self.collect_triggers();
         self.release_pins();

@@ -869,6 +869,7 @@ pub fn lower_event_pattern(
                 filter: lower_filter(filter)?,
             })
         }
+        EventPatternAst::DayNightChanges => Ok(mtg_ir::trigger::EventPattern::DayNightChanges),
         EventPatternAst::Foretells { player } => Ok(mtg_ir::trigger::EventPattern::Foretells {
             player: player.clone(),
         }),
@@ -2854,6 +2855,7 @@ pub fn lower_replacement(
                 choice: choice.clone(),
             }
         }
+        ReplacementKindAst::BecomesDay => mtg_ir::replacement::ReplacementKind::BecomesDay,
         ReplacementKindAst::AsEntersExileFromGraveyard { cards } => {
             mtg_ir::replacement::ReplacementKind::AsEntersChoose {
                 choice: mtg_ir::replacement::AsEntersChoice::ExileFromGraveyard {

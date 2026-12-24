@@ -45,6 +45,13 @@ The keywords of rule 702 that a permanent or a player has, and the choices that 
 - Level up: the badge "Level 1" counts the level counters, and the size and the icons are those of the level.
 - Annihilator: the defending player clicks the permanents to sacrifice.
 - Living weapon: the Equipment enters under its Germ token.
+- Riot and fabricate ask as the creature enters: a dialog with the counters and with haste or the Servos.
+- Mentor: the attacker with less power is a click on the table.
+- Boast: the creature glows once it attacked, and it stops after the ability was used.
+- Crew: the creatures are clicks on the table, and the button "Crew" works once their power is enough.
+- Ascend: at ten permanents the seat has the tag "City's blessing" (`.seat-tag.citys-blessing`).
+- Daybound and nightbound have a sun and a moon as icons. The permanent turns over with the designation of the turn bar, and a card with daybound enters with its back face up at night.
+- Partner with: the player who may search is a click on a seat.
 - Unearth: the returned creature has the badge "Unearthed" until it is exiled.
 - Exploit: the creature to sacrifice is a click on the table, and the button "Don't exploit" declines.
 - Tribute: a dialog asks the opponent for the counters as the creature enters.
@@ -67,6 +74,7 @@ The keywords of rule 702 that a permanent or a player has, and the choices that 
 
 - `verify/keyword-abilities.spec.ts` has most states. Phasing is in `verify/phasing.spec.ts`, and amplify, provoke, modular, sunburst, bushido and soulshift are in `verify/keyword-creatures.spec.ts`. Splice, storm, entwine, offering and convoke are in `verify/keyword-spells.spec.ts`. Ninjutsu, transmute, morph costs, dredge, haunt and epic are in `verify/keyword-zones.spec.ts`. Graft, vanishing, poisonous, aura swap and fortify are in `verify/keyword-counters.spec.ts`, and champion and hideaway are in `verify/keyword-exile.spec.ts`.
 - Soulbond, devour, unleash, living weapon, level up, umbra armor, annihilator and the icons of exalted, battle cry, persist, undying, wither and infect are in `verify/keyword-partners.spec.ts`. Its cards are 779, 780 and 787 to 797 of `table_ui_cards.rs`.
+- Riot, fabricate, mentor, boast, crew, ascend, daybound and the icons of afterlife and afflict are in `verify/keyword-combatants.spec.ts`, and partner with is in `verify/keyword-together.spec.ts`. Their cards are 902 to 906 and 917 to 920.
 - Exploit, tribute, renown, outlast, extort, cipher, myriad (three seats) and the icons of evolve, extort, dethrone, prowess, ingest, skulk, melee and menace are in `verify/keyword-battle.spec.ts`. Its cards are 830 to 834, 841 and 842 of `table_ui_cards.rs`.
 - `sendDecision` with `createTokens` takes keywords and abilities, so a token can have any keyword.
 - Cards: `Synthetic Paragon` (protection, ward {2}), `Synthetic Wader` (islandwalk), `Synthetic Tyrant` and `Synthetic Haggler` (ward costs), `Synthetic Warding` (chosen color), `Synthetic Tithe` (cumulative upkeep), `Synthetic Rumor` (echo), `Synthetic Candle` (fading), `Synthetic Drifting Isle` (phasing), `Synthetic Hourglass` (phases out a target), `Synthetic Malison` (enchant player), `Synthetic Bulwark` (hexproof from red for a player).

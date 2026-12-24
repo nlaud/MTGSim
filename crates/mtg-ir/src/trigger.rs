@@ -381,6 +381,7 @@ pub enum EventPattern {
     BattleDefeated {
         filter: Filter,
     },
+    DayNightChanges,
     Foretells {
         player: PlayerFilter,
     },

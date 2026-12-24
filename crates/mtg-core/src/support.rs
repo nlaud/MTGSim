@@ -511,6 +511,7 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::BattleDefeated")?;
             check_filter(filter)?;
         }
+        EventPattern::DayNightChanges => check_variant("EventPattern::DayNightChanges")?,
         EventPattern::Foretells { player } => {
             check_variant("EventPattern::Foretells")?;
             check_player_filter(player)?;
@@ -2056,6 +2057,7 @@ fn check_value(val: &Value) -> Result<(), Unsupported> {
 fn check_obj_property(prop: &ObjProperty) -> Result<(), Unsupported> {
     match prop {
         ObjProperty::Power => check_variant("ObjProperty::Power"),
+        ObjProperty::TimesMutated => check_variant("ObjProperty::TimesMutated"),
         ObjProperty::Toughness => check_variant("ObjProperty::Toughness"),
         ObjProperty::ManaValue => check_variant("ObjProperty::ManaValue"),
         ObjProperty::Controller => check_variant("ObjProperty::Controller"),
@@ -2484,6 +2486,7 @@ fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
             check_value(count)?;
         }
         ReplacementKind::Sunburst => check_variant("ReplacementKind::Sunburst")?,
+        ReplacementKind::BecomesDay => check_variant("ReplacementKind::BecomesDay")?,
         ReplacementKind::AsTransformsGetEmblem { .. } => {
             check_variant("ReplacementKind::AsTransformsGetEmblem")?;
         }
@@ -3318,6 +3321,7 @@ mod tests {
                 },
                 true,
             ),
+            (EventPattern::DayNightChanges, true),
             (
                 EventPattern::Foretells {
                     player: PlayerFilter::You,
@@ -3490,6 +3494,7 @@ mod tests {
                     EventPattern::SpellResolved => "EventPattern::SpellResolved",
                     EventPattern::SagaChapter { .. } => "EventPattern::SagaChapter",
                     EventPattern::BattleDefeated { .. } => "EventPattern::BattleDefeated",
+                    EventPattern::DayNightChanges => "EventPattern::DayNightChanges",
                     EventPattern::Foretells { .. } => "EventPattern::Foretells",
                     EventPattern::Scry { .. } => "EventPattern::Scry",
                     EventPattern::TakeInitiative { .. } => "EventPattern::TakeInitiative",
@@ -3611,6 +3616,7 @@ mod tests {
         let props = [
             (ObjProperty::Power, true),
             (ObjProperty::Toughness, true),
+            (ObjProperty::TimesMutated, true),
             (ObjProperty::ManaValue, true),
             (ObjProperty::Controller, false),
             (ObjProperty::Owner, false),
@@ -3627,6 +3633,7 @@ mod tests {
             .map(|(pr, implemented)| {
                 let name = match pr {
                     ObjProperty::Power => "ObjProperty::Power",
+                    ObjProperty::TimesMutated => "ObjProperty::TimesMutated",
                     ObjProperty::Toughness => "ObjProperty::Toughness",
                     ObjProperty::ManaValue => "ObjProperty::ManaValue",
                     ObjProperty::Controller => "ObjProperty::Controller",

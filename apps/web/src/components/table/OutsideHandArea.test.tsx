@@ -94,6 +94,31 @@ describe('OutsideHandArea', () => {
     expect(onCastSpell).toHaveBeenCalledWith(7);
   });
 
+  it('closes the zoom of a card that leaves by a click', () => {
+    const onLeaveCard = vi.fn();
+    render(
+      <OutsideHandArea
+        seat={0}
+        cards={[
+          {
+            group: makeGroupView(4, {
+              state: makeObjectViewState({ kind: { kind: 'card', value: 'test-flare-id' } }),
+            }),
+            zone: 'graveyard',
+          },
+        ]}
+        cardCache={cardCache}
+        decisionRequest={priority({ actions: [{ kind: 'castSpell', groupId: 4 }] })}
+        canAct
+        onPlayLand={vi.fn()}
+        onCastSpell={vi.fn()}
+        onLeaveCard={onLeaveCard}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Test Flare/ }));
+    expect(onLeaveCard).toHaveBeenCalled();
+  });
+
   it('says why a card cannot be cast now', () => {
     const { onCastSpell, onNotice } = renderArea(
       priority({ blocked: [{ groupId: 4, reason: 'notEnoughMana' }] }),

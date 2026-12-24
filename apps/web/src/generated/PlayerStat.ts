@@ -4,4 +4,4 @@ import type { Color } from "./Color";
 /**
  * A number the game works out about a player, such as devotion or the size of the party.
  */
-export type PlayerStat = { "devotion": Array<Color> } | "partySize" | "descendedThisTurn" | "dilemmasFacedThisTurn" | "crimesCommittedThisTurn" | "manaSpentOnSpellsThisTurn" | "damageToOpponentsThisTurn" | "speed" | "monarch" | "initiative" | "citysBlessing" | "lifeLostThisTurn" | "radCounters";
+export type PlayerStat = { "devotion": Array<Color> } | "partySize" | "descendedThisTurn" | "dilemmasFacedThisTurn" | "crimesCommittedThisTurn" | "manaSpentOnSpellsThisTurn" | "damageToOpponentsThisTurn" | "speed" | "monarch" | "initiative" | "citysBlessing" | "itIsDay" | "itIsNight" | "lifeLostThisTurn" | "radCounters";

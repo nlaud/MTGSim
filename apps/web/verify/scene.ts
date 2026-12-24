@@ -22,6 +22,7 @@ export interface SceneCards {
   creatures?: string[];
   otherHand?: CardKey[];
   otherBattlefield?: CardKey[];
+  seats?: 2 | 3;
 }
 
 function needsOf(keys: readonly CardKey[]): Need[] {
@@ -39,8 +40,8 @@ async function placeFromHand(
 
 export async function startScene(page: Page, deck: string, cards: SceneCards) {
   const { hand = [], battlefield = [], graveyard = [], creatures = [] } = cards;
-  const { otherHand = [], otherBattlefield = [] } = cards;
-  const { me, opp } = await startSandboxGame(page, [deck, deck], {
+  const { otherHand = [], otherBattlefield = [], seats = 2 } = cards;
+  const { me, opp, third } = await startSandboxGame(page, Array<string>(seats).fill(deck), {
     needs: needsOf([...hand, ...battlefield, ...graveyard]),
     otherNeeds: needsOf([...otherHand, ...otherBattlefield]),
   });
@@ -58,7 +59,7 @@ export async function startScene(page: Page, deck: string, cards: SceneCards) {
   }
   await takeSeat(page, me);
   for (const name of creatures) await tile(page, 'viewer', name).waitFor();
-  return { me, opp };
+  return { me, opp, third };
 }
 
 export async function castAndResolve(page: Page, seat: number, name: string) {

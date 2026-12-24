@@ -6,6 +6,7 @@ pub mod cost;
 pub(crate) mod counted;
 pub(crate) mod crews;
 mod cycling;
+pub(crate) mod daybound;
 pub mod effect;
 pub(crate) mod escapes_with;
 pub(crate) mod exert;

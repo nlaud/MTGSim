@@ -236,4 +236,19 @@ describe('keepSingleChoices', () => {
   it('asks every slot of a question that is not about a copy', () => {
     expect(keepSingleChoices([spec], [[old]], [], [])).toEqual([]);
   });
+
+  it('names the power that mentor compares with', () => {
+    expect(
+      describeFilter(
+        {
+          propertyCompare: {
+            prop: 'power',
+            cmp: 'less',
+            value: { property: { of: 'source', prop: 'power' } },
+          },
+        },
+        [],
+      ),
+    ).toContain("with power less than this permanent's power");
+  });
 });

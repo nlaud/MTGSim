@@ -567,6 +567,10 @@ impl ObjectState {
         ids
     }
 
+    pub fn times_mutated(&self) -> i64 {
+        i64::try_from(self.merged.len()).unwrap_or(i64::MAX)
+    }
+
     pub fn commander_id(&self) -> Option<CommanderId> {
         self.commander
             .or_else(|| self.melded.as_ref().and_then(|m| m.other_commander))

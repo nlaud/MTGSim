@@ -2061,6 +2061,7 @@ pub fn chars_match_filter(
                     chars.base_toughness.or(chars.toughness).unwrap_or(0) as i64
                 }
                 ObjProperty::ManaValue => chars.mana_value as i64,
+                ObjProperty::TimesMutated => group.state.times_mutated(),
                 ObjProperty::Controller
                 | ObjProperty::Owner
                 | ObjProperty::Colors
@@ -2350,6 +2351,7 @@ fn source_property(
         ObjProperty::BasePower => c.base_power.or(c.power).unwrap_or(0) as i64,
         ObjProperty::BaseToughness => c.base_toughness.or(c.toughness).unwrap_or(0) as i64,
         ObjProperty::ManaValue => c.mana_value as i64,
+        ObjProperty::TimesMutated => state.map_or(0, |s| s.times_mutated()),
         ObjProperty::CounterCount(kind) => state
             .and_then(|s| s.counters.get(kind))
             .and_then(|q| q.to_i64())

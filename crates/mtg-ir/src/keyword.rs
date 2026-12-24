@@ -210,6 +210,7 @@ keywords! {
     Riot "702.136" "riot" Stacking;
     Spectacle "702.137" "spectacle" Cost;
     Escape "702.138" "escape" Cost;
+    Mutate "702.140" "mutate" Own;
     Encore "702.141" "encore" Own;
     Boast "702.142" "boast" Own;
     Crew "702.122" "crew" Own;
@@ -218,6 +219,8 @@ keywords! {
     DoctorsCompanion "702.124m" "doctor's companion" Plain;
     Foretell "702.143" "foretell" Cost;
     Demonstrate "702.144" "demonstrate" Stacking;
+    Daybound "702.145" "daybound" Plain;
+    Nightbound "702.145e" "nightbound" Plain;
     ReadAhead "702.155" "read ahead" Own;
     SpaceSculptor "702.158" "space sculptor" Own;
     StartYourEngines "702.179" "start your engines" Own;

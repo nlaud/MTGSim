@@ -1241,7 +1241,7 @@ fn parse_sticker_stat(stream: &mut TokenStream) -> Option<mtg_ir::sticker::Stick
 }
 
 fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
-    if let Some(value) = crate::grammar::counted::parse_number_of_counters(stream) {
+    if let Some(value) = crate::grammar::counted::parse_number_of(stream) {
         return Ok(value);
     }
     let cp = stream.checkpoint();

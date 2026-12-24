@@ -245,6 +245,7 @@ pub enum ObjProperty {
     /// The toughness after setting effects and before modifying ones and counters
     /// (rule 208.4b).
     BaseToughness,
+    TimesMutated,
 }
 
 #[derive(

@@ -25,6 +25,7 @@ mod convoke;
 pub(crate) mod crew;
 mod cumulative_upkeep;
 mod dash;
+pub(crate) mod daybound;
 mod deathtouch;
 pub(crate) mod delve;
 mod demonstrate;

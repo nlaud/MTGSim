@@ -1,0 +1,191 @@
+rule 702.145a
+rule 702.145b
+rule 702.145c
+rule 702.145d
+rule 702.145e
+rule 702.145f
+rule 702.145g
+title Permanents with daybound and nightbound turn over with day and night, and with nothing else
+
+card "Test Villager" {1}{G} Creature - Human Werewolf 2/2: Daybound
+card "Test Prowler" Creature - Werewolf 5/4: Trample\nNightbound
+multiface transform "Test Villager // Test Prowler" = "Test Villager" + "Test Prowler"
+card "Test Farmer" {1}{G} Creature - Human Werewolf 1/1: When ~ enters, you gain 3 life.\nWhenever ~ transforms into Test Farmer, you gain 100 life.\nDaybound
+card "Test Howler" Creature - Werewolf 4/4: When ~ enters, you gain 50 life.\nWhenever ~ transforms into Test Howler, you gain 7 life.\nNightbound
+multiface transform "Test Farmer // Test Howler" = "Test Farmer" + "Test Howler"
+card "Test Sunrise" {0} Instant: It becomes day.
+card "Test Nightfall" {0} Instant: It becomes night.
+card "Test Eclipse" {0} Sorcery: It becomes night. You gain 1 life for each creature you control with power 5.
+card "Test Swap" {0} Instant: Transform target creature.
+card "Test Copy" {0} Sorcery: Create a token that's a copy of target Werewolf.
+card "Test Hush" {0} Sorcery: Target creature loses all abilities until end of turn.
+card "Test Doom" {0} Instant: Destroy target creature.
+card "Test Lecture" {0} Instant: Target creature gains daybound until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Forest" Land - Forest
+
+test "it becomes day as soon as a player controls a permanent with daybound"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Villager // Test Prowler x1
+    given turn 1 main1, seat 1
+    then the designation is neither
+    when seat 1 casts Test Villager
+    and all pass
+    then the designation is day
+    and seat 1 battlefield has Test Villager x1
+
+test "a permanent of either player turns over when it becomes night, and back when it becomes day"
+    given seat 1 battlefield: Test Villager // Test Prowler x3
+    and seat 2 battlefield: Test Villager // Test Prowler x1
+    and seat 1 hand: Test Nightfall x1, Test Sunrise x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nightfall
+    and all pass
+    then the designation is night
+    and seat 1 battlefield has Test Prowler x3
+    and seat 2 battlefield has Test Prowler x1
+    and seat 1 battlefield has Test Villager x0
+    when seat 1 casts Test Sunrise
+    and all pass
+    then the designation is day
+    and seat 1 battlefield has Test Villager x3
+    and seat 2 battlefield has Test Villager x1
+
+test "the permanent turns over before the next instruction of the same spell"
+    given seat 1 battlefield: Test Villager // Test Prowler x2
+    and seat 1 hand: Test Eclipse x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Eclipse
+    and all pass
+    then seat 1 life is 22
+
+test "a creature with daybound enters with its back face up at night"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Farmer // Test Howler x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Farmer
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Howler x1
+    and seat 1 life is 70
+
+test "a creature that turns over at night transforms and does not enter"
+    given seat 1 battlefield: Test Farmer // Test Howler x1
+    and seat 1 hand: Test Nightfall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Nightfall
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Howler x1
+    and seat 1 life is 27
+
+test "a token copy of a double-faced permanent has both faces"
+    given seat 1 battlefield: Test Villager // Test Prowler x1
+    and seat 1 hand: Test Copy x1, Test Nightfall x1, Test Sunrise x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Copy targeting seat 1 "Test Villager"
+    and all pass
+    then seat 1 battlefield has Test Villager x2
+    when seat 1 casts Test Nightfall
+    and all pass
+    then seat 1 battlefield has Test Prowler x2
+    when seat 1 casts Test Sunrise
+    and all pass
+    then seat 1 battlefield has Test Villager x2
+
+test "a token copy made at night enters with its back face up"
+    given seat 1 battlefield: Test Farmer // Test Howler x1
+    and seat 1 hand: Test Copy x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    then seat 1 battlefield has Test Howler x1
+    when all pass
+    then seat 1 life is 27
+
+test "no other effect transforms a permanent with daybound or nightbound"
+    given seat 1 battlefield: Test Villager // Test Prowler x1
+    and seat 1 hand: Test Swap x2, Test Nightfall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Villager"
+    and all pass
+    then seat 1 battlefield has Test Villager x1
+    when seat 1 casts Test Nightfall
+    and all pass
+    and seat 1 casts Test Swap targeting seat 1 "Test Prowler"
+    and all pass
+    then seat 1 battlefield has Test Prowler x1
+
+test "another effect does not transform it even for a moment"
+    given seat 1 battlefield: Test Farmer // Test Howler x1
+    and seat 1 hand: Test Swap x2, Test Nightfall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Farmer"
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty
+    when seat 1 casts Test Nightfall
+    and all pass
+    and all pass
+    then seat 1 life is 27
+    when seat 1 casts Test Swap targeting seat 1 "Test Howler"
+    and all pass
+    then seat 1 life is 27
+    and the stack is empty
+
+test "a permanent that lost daybound stays with its front face up, and another effect can transform it"
+    given seat 1 battlefield: Test Villager // Test Prowler x2
+    and seat 1 hand: Test Hush x1, Test Nightfall x1, Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hush targeting seat 1 "Test Villager"
+    and all pass
+    and seat 1 casts Test Nightfall
+    and all pass
+    then seat 1 battlefield has Test Villager x1
+    and seat 1 battlefield has Test Prowler x1
+    when seat 1 casts Test Swap targeting seat 1 "Test Villager"
+    and all pass
+    then seat 1 battlefield has Test Prowler x2
+
+test "a permanent with one face that gains daybound makes it day and never turns over"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Lecture x1, Test Nightfall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lecture targeting seat 1 "Test Bear"
+    and all pass
+    then the designation is day
+    when seat 1 casts Test Nightfall
+    and all pass
+    then the designation is night
+    and Test Bear is 3/3
+
+test "it becomes night when the only such permanent has nightbound"
+    given seat 1 battlefield: Test Prowler x1
+    given turn 1 main1, seat 1
+    then the designation is night
+
+test "daybound goes before nightbound when it is neither day nor night"
+    given seat 1 battlefield: Test Prowler x1
+    and seat 2 battlefield: Test Villager // Test Prowler x1
+    given turn 1 main1, seat 1
+    then the designation is day
+    and seat 2 battlefield has Test Villager x1
+
+test "the designation stays when the last such permanent leaves"
+    given seat 1 battlefield: Test Villager // Test Prowler x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Villager"
+    and all pass
+    then the designation is day
+    and seat 1 graveyard has Test Villager x1
+
+test "a turn with no spells turns the permanents over in the next untap step"
+    given seat 1 battlefield: Test Villager // Test Prowler x1
+    and seat 1 library: Test Forest x9
+    and seat 2 library: Test Forest x9
+    given turn 1 main1, seat 1
+    then the designation is day
+    when the game reaches turn 2 main1
+    then the designation is night
+    and seat 1 battlefield has Test Prowler x1

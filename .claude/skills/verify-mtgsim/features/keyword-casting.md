@@ -25,6 +25,13 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - Rebound: the spell waits face up in exile, and its trigger in the next upkeep of its owner asks to cast it.
 - Retrace, unearth and scavenge: the card is in the second hand with the tag "Graveyard". The land for retrace is a pick in the hand.
 - Reinforce is in the menu of the hand card.
+- Improvise: artifacts glow while the cost is paid, and a click taps one and pays for {1}.
+- Assist: the helper is a click on a seat, "Cast without help" is a button, and the helper then chooses an amount.
+- Demonstrate: a dialog asks to copy the spell, and the opponent is a click on a seat.
+- Spectacle is a second cost in the dialog "Cast <card>" once an opponent lost life.
+- Jump-start, aftermath, escape, embalm, eternalize and encore: the card is in the second hand with the tag "Graveyard". The cards that escape exiles are picks from the graveyard.
+- Foretell: the hand card has the tag "Foretell". The foretold card is in the second hand of its owner with the tag "Foretold", and other players see a face-down card in exile.
+- A companion is in the second hand until {3} puts it into the hand.
 - Dash, surge, awaken, emerge and bestow are costs in the dialog "Cast <card>", each with a line that says what follows. The stack entry has the name of the keyword as its note.
 - Emerge: the creature to sacrifice is a click on the table, and its mana value is off the cost before the mana is paid.
 - Awaken and bestow: the land or the creature is a click on the table.
@@ -42,6 +49,7 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 ## Driving it with Playwright
 
 - `verify/keyword-casting.spec.ts` has the first states. Replicate, gravestorm, split second, forecast, transfigure, evoke and prowl are in `verify/keyword-costs.spec.ts`. Suspend, champion, hideaway, delve, recover and ripple are in `verify/keyword-exile.spec.ts`. Overload, conspire, miracle, cascade, rebound, retrace, unearth, scavenge and reinforce are in `verify/keyword-recast.spec.ts`, with the cards 781 to 786 and 789 to 791 of `table_ui_cards.rs`.
+- Improvise is in `verify/keyword-combatants.spec.ts`. Assist, demonstrate and spectacle are in `verify/keyword-together.spec.ts`. The cards used from the graveyard, foretell and the companion are in `verify/keyword-second-hand.spec.ts`. Their cards are 900 to 921.
 - Dash, emerge, bestow, surge, awaken, escalate and fuse are in `verify/keyword-ways.spec.ts`. Its cards are 835 to 840 of `table_ui_cards.rs` and the split card `Synthetic Ebb // Synthetic Flow`.
 - Cards: `Synthetic Drifter` (cycling), `Synthetic Legate` (two kickers), `Synthetic Swarm` (multikicker), `Synthetic Refrain` (buyback), `Synthetic Feast` (a kicker that sacrifices), `Synthetic Frenzy` (madness), `Synthetic Fling` (discards).
 

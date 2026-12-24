@@ -1,0 +1,27 @@
+rule 616.1d
+title An effect that makes a card enter with its back face up applies before effects that look at the permanent
+
+card "Test Villager" {1}{G} Creature - Human 2/2: Daybound
+card "Test Prowler" Creature - Wolf 5/4: Nightbound
+multiface transform "Test Villager // Test Prowler" = "Test Villager" + "Test Prowler"
+card "Test Den" {2} Enchantment: Each other Wolf you control enters with an additional +1/+1 counter on it.
+card "Test Hamlet" {2} Enchantment: Each other Human you control enters with an additional +1/+1 counter on it.\nEach other Human you control enters with an additional +1/+1 counter on it.
+card "Test Forest" Land - Forest
+
+test "at night the counters are those of the back face"
+    given seat 1 battlefield: Test Forest x2, Test Den x1, Test Hamlet x1
+    and seat 1 hand: Test Villager // Test Prowler x1
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Villager
+    and all pass
+    then Test Prowler is 6/5
+
+test "by day they are those of the front face"
+    given seat 1 battlefield: Test Forest x2, Test Den x1, Test Hamlet x1
+    and seat 1 hand: Test Villager // Test Prowler x1
+    and the designation: day
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Villager
+    and all pass
+    then Test Villager is 4/4

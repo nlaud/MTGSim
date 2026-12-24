@@ -26,6 +26,7 @@ const NOT_ON_THE_TILE: ReadonlySet<KeywordId> = new Set([
   'doctorsCompanion',
   'assist',
   'foretell',
+  'mutate',
   'bloodthirst',
   'sunburst',
   'splice',

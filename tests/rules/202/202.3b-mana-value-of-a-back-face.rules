@@ -9,6 +9,7 @@ card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
 card "Test Nightwolf" Creature - Werewolf 4/4: Trample
 card "Test Weed" {B} Sorcery: Destroy all creatures with mana value 1 or less.
 card "Test Smasher" {R} Sorcery: Destroy all creatures with mana value 0 or less.
+card "Test Double" {U} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature you control with power 4.
 card "Test Mirror" {U} Sorcery: Create a token that's a copy of target creature, except it has haste.
 multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
 
@@ -27,6 +28,24 @@ test "the back face has no mana cost but counts as the front face"
 
 test "a copy of the back face has mana value 0"
     given seat 1 battlefield: Test Daywolf // Test Nightwolf x1, Test Forest x1, Test Island x1, Test Mountain x1
+    and seat 1 hand: Test Double x1, Test Smasher x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Daywolf
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Double
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 1 "Test Nightwolf"
+    then Test Double is 4/4
+    when seat 1 casts Test Smasher
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    and seat 1 battlefield has Test Double x0
+
+test "a token copy of a transformed permanent has the mana cost of its own front face"
+    given seat 1 battlefield: Test Daywolf // Test Nightwolf x1, Test Forest x1, Test Island x1, Test Mountain x1
     and seat 1 hand: Test Mirror x1, Test Smasher x1
     given turn 1 main1, seat 1
     when seat 1 activates Test Daywolf
@@ -39,4 +58,4 @@ test "a copy of the back face has mana value 0"
     when seat 1 casts Test Smasher
     and seat 1 pays automatically
     and all pass
-    then seat 1 battlefield has Test Nightwolf x1
+    then seat 1 battlefield has Test Nightwolf x2

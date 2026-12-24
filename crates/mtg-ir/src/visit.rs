@@ -1346,7 +1346,8 @@ pub fn visit_event_pattern_mut<V: VisitMut>(v: &mut V, node: &mut EventPattern) 
         }
         EventPattern::ClassLevelUp { .. }
         | EventPattern::SpellResolved
-        | EventPattern::UnlocksDoor { .. } => {}
+        | EventPattern::UnlocksDoor { .. }
+        | EventPattern::DayNightChanges => {}
     }
 }
 
@@ -1438,6 +1439,8 @@ pub fn visit_player_stat_mut<V: VisitMut>(v: &mut V, node: &mut PlayerStat) {
         | PlayerStat::Monarch
         | PlayerStat::Initiative
         | PlayerStat::CitysBlessing
+        | PlayerStat::ItIsDay
+        | PlayerStat::ItIsNight
         | PlayerStat::LifeLostThisTurn
         | PlayerStat::RadCounters => {}
     }
@@ -1534,7 +1537,7 @@ pub fn visit_replacement_kind_mut<V: VisitMut>(v: &mut V, node: &mut Replacement
             v.visit_filter(filter);
             v.visit_value(count);
         }
-        ReplacementKind::Sunburst => {}
+        ReplacementKind::Sunburst | ReplacementKind::BecomesDay => {}
         ReplacementKind::AsTransformsGetEmblem { abilities } => {
             for ability in abilities {
                 v.visit_ability(ability);

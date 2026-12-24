@@ -643,11 +643,11 @@ fn can_turn_over(game: &Game, gid: GroupId, before: &PermanentEffectState) -> bo
     if before.face_down || before.merged {
         return false;
     }
-    if game
-        .battlefield
-        .find(gid)
-        .is_some_and(|g| game.with_characteristics(g, |c| c.cant_transform))
-    {
+    if game.battlefield.find(gid).is_some_and(|g| {
+        game.with_characteristics(g, |c| {
+            c.cant_transform || crate::keywords::daybound::turns_with_the_day(&c.keywords)
+        })
+    }) {
         return false;
     }
     if crate::multiface::destination_is_instant_or_sorcery(

@@ -132,6 +132,7 @@ fn test_enters_tapped_replacement() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 1,
         definition: tok_def.clone(),
+        back_up: false,
         qty: Qty::ONE,
     });
 
@@ -149,6 +150,7 @@ fn test_enters_tapped_replacement() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 0,
         definition: tok_def.clone(),
+        back_up: false,
         qty: Qty::ONE,
     });
     let own_creature = game
@@ -543,6 +545,7 @@ fn test_token_batch_doubling_counted() {
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 0,
         definition: tok_def,
+        back_up: false,
         qty: Qty::from(1000),
     });
 

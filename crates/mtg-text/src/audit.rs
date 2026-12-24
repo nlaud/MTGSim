@@ -172,6 +172,7 @@ fn prop_word(p: &ObjProperty) -> String {
     match p {
         ObjProperty::Power => "power".into(),
         ObjProperty::Toughness => "toughness".into(),
+        ObjProperty::TimesMutated => "times mutated".into(),
         ObjProperty::ManaValue => "mana value".into(),
         ObjProperty::Controller => "controller".into(),
         ObjProperty::Owner => "owner".into(),
@@ -2469,6 +2470,7 @@ fn render_event(e: &EventPattern) -> String {
         EventPattern::BattleDefeated { filter } => {
             format!("{} is defeated", render_filter(filter))
         }
+        EventPattern::DayNightChanges => "day becomes night or night becomes day".into(),
         EventPattern::Foretells { player } => {
             format!("{} foretell a card", render_player_filter(player))
         }
@@ -2684,6 +2686,9 @@ fn render_replacement(r: &ReplacementEffect) -> String {
         }
         ReplacementKind::Amplify { count } => format!("amplify {}", render_value(count)),
         ReplacementKind::Sunburst => "sunburst".into(),
+        ReplacementKind::BecomesDay => {
+            "if it's neither day nor night, it becomes day as ~ enters".into()
+        }
         ReplacementKind::AsTurnedFaceUp { counter, count } => format!(
             "as ~ is turned face up put {} {} counter on it",
             render_value(count),

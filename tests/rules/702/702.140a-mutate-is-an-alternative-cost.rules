@@ -1,0 +1,45 @@
+rule 702.140a
+title A spell with mutate may be cast for its mutate cost with a non-Human creature of the same owner as its target
+
+card "Test Elk" {4}{G} Creature - Elk 5/4: Mutate {1}{G}
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Squire" {W} Creature - Human Soldier 1/1
+card "Test Forest" Land - Forest
+card "Test Grab" {1}{U} Sorcery: Gain control of target creature.
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Swamp" Land - Swamp
+card "Test Finder" {3}{B} Sorcery: Return target creature card with mutate from your graveyard to your hand.
+
+test "the mutate cost is paid rather than the mana cost"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1
+    and seat 1 hand: Test Elk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 1 "Test Bear"
+    then seat 1 battlefield has Test Forest tapped x2
+    and the stack has Test Elk
+
+test "without a creature to merge with it cannot be cast for the mutate cost"
+    given seat 1 battlefield: Test Forest x2, Test Squire x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Elk x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Elk
+
+test "the owner counts, not the controller"
+    given seat 1 battlefield: Test Forest x2
+    and seat 2 battlefield: Test Bear x1 owned by seat 1
+    and seat 1 hand: Test Elk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Elk (Mutate) targeting seat 2 "Test Bear"
+    and all pass
+    and seat 1 chooses the face Over
+    then seat 2 battlefield has Test Elk x1
+    and seat 1 battlefield has Test Elk x0
+
+test "a card with mutate can be looked for"
+    given seat 1 battlefield: Test Swamp x4
+    and seat 1 hand: Test Finder x1
+    and seat 1 graveyard: Test Elk x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Finder
+    then the legal targets for target 1 are seat 1 "Test Elk"

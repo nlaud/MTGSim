@@ -27,6 +27,8 @@ pub enum PlayerStat {
     /// One when the player has the initiative, else zero (rule 727.1).
     Initiative,
     CitysBlessing,
+    ItIsDay,
+    ItIsNight,
     LifeLostThisTurn,
     /// The rad counters the player has (rule 729.1).
     RadCounters,

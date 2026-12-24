@@ -869,6 +869,10 @@ fn parse_whenever_body(
         }
     };
 
+    if let Some(event) = crate::grammar::daybound::day_night_changes(stream) {
+        return Ok(Some((event, one_or_more)));
+    }
+
     let cp_prevented = stream.checkpoint();
     if stream.match_word("damage")
         && stream.match_word("that")

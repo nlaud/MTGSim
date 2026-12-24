@@ -34548,6 +34548,109 @@
       "rooms": []
     }
   ],
+  "0718ea67-ced3-46bc-9164-8841e6bd73ae": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Knight"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "haste"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "keyword": "haste"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "becomesDay"
+              }
+            }
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": "dayNightChanges",
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "072288da-5ba0-4176-b0e6-b3e43ecab2ec": [
     {
       "name": "",
@@ -74166,6 +74269,85 @@
             "restrictions": [],
             "keyword": null
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "10be1b27-bc9f-4c6e-ac85-f1fa8b2a34d6": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "menace",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "menace"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "menace",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "menace"
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -172296,6 +172478,134 @@
       "rooms": []
     }
   ],
+  "2788cc1e-18b6-4506-be4c-f4056600e33c": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Soldier"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "keywordWith": {
+            "kind": "ward",
+            "quality": null,
+            "value": null,
+            "cost": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "becomesDay"
+              }
+            }
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": "dayNightChanges",
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "lookAtTop": {
+                  "player": "you",
+                  "count": {
+                    "fixed": "4"
+                  },
+                  "pick_count": {
+                    "fixed": "1"
+                  },
+                  "up_to": false,
+                  "filter": {
+                    "and": [
+                      {
+                        "hasType": "creature"
+                      },
+                      {
+                        "propertyCompare": {
+                          "prop": "manaValue",
+                          "cmp": "lessOrEqual",
+                          "value": {
+                            "fixed": "3"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "reveal": true,
+                  "reveal_all": false,
+                  "chosen_to": "hand",
+                  "rest_to": "bottomAnyOrder",
+                  "tapped": false,
+                  "plus_counters": 0,
+                  "hexproof_until_next_turn": false,
+                  "shuffle": false,
+                  "may_shuffle": false
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "278ea996-3094-4a76-b6e1-db1d002e5502": [
     {
       "name": "",
@@ -248757,6 +249067,99 @@
       "rooms": []
     }
   ],
+  "38f5e6bf-18a3-4ff3-9726-a25a9715a2d9": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [
+        {
+          "mutate": {
+            "generic": 2,
+            "white": 1,
+            "blue": 0,
+            "black": 0,
+            "red": 0,
+            "green": 0,
+            "colorless": 0,
+            "hybrid": [],
+            "phyrexian": [],
+            "snow": 0,
+            "x": 0
+          }
+        }
+      ],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Cat"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "mutates": {
+                    "filter": "selfRef"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "pumpByValue": {
+                  "affected": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "not": "selfRef"
+                        },
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "power": "x",
+                  "toughness": "x"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "38f66ef9-6afc-478b-a1d4-a9d42c31dfc9": [
     {
       "name": "",
@@ -285156,6 +285559,97 @@
       "rooms": []
     }
   ],
+  "40a41774-fe50-438d-85e4-7f2beb29fb82": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "costReduction": {
+                  "generic": 2,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "condition": {
+              "compare": {
+                "lhs": {
+                  "playerStat": {
+                    "stat": "itIsNight",
+                    "player": "you"
+                  }
+                },
+                "cmp": "greaterOrEqual",
+                "rhs": {
+                  "fixed": "1"
+                }
+              }
+            },
+            "replacement": null
+          }
+        },
+        {
+          "spell": [
+            {
+              "dealDamage": {
+                "target": {
+                  "target": {
+                    "filter": "anyTarget",
+                    "count": 1,
+                    "chooser": "controller",
+                    "upTo": false
+                  }
+                },
+                "amount": {
+                  "fixed": "3"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "40abba38-533b-4f51-99e9-a2b337d65171": [
     {
       "name": "",
@@ -312212,6 +312706,109 @@
               }
             }
           ]
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "46bfdcec-7cdc-413e-aa77-ed98b64f147b": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [
+        {
+          "mutate": {
+            "generic": 2,
+            "white": 0,
+            "blue": 0,
+            "black": 1,
+            "red": 0,
+            "green": 0,
+            "colorless": 0,
+            "hybrid": [],
+            "phyrexian": [],
+            "snow": 0,
+            "x": 0
+          }
+        }
+      ],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Nightmare"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "deathtouch"
+      ],
+      "abilities": [
+        {
+          "keyword": "deathtouch"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "mutates": {
+                    "filter": "selfRef"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "loseLife": {
+                  "amount": {
+                    "property": {
+                      "of": "source",
+                      "prop": "timesMutated"
+                    }
+                  },
+                  "player": {
+                    "each": {
+                      "controller": "opponent"
+                    }
+                  }
+                }
+              },
+              {
+                "gainLife": {
+                  "amount": {
+                    "property": {
+                      "of": "source",
+                      "prop": "timesMutated"
+                    }
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
         }
       ],
       "abilityTexts": [],
@@ -339520,6 +340117,125 @@
       "rooms": []
     }
   ],
+  "4cbfb898-e1ca-4e34-9cb2-11ba50272984": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 2,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 6,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keywordWith": {
+            "kind": "ward",
+            "quality": null,
+            "value": null,
+            "cost": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 8,
+      "toughness": 7,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keywordWith": {
+            "kind": "ward",
+            "quality": null,
+            "value": null,
+            "cost": [
+              {
+                "mana": {
+                  "generic": 3,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "4cc014f3-05e0-442e-9dee-03eab1aa65a3": [
     {
       "name": "",
@@ -352689,6 +353405,160 @@
             "interveningIf": null,
             "limit": null
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "4ff8c359-430f-434e-ac1e-822abdc28360": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Shaman",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "spellCast": {
+                    "filter": {
+                      "or": [
+                        {
+                          "hasType": "instant"
+                        },
+                        {
+                          "hasType": "sorcery"
+                        }
+                      ]
+                    },
+                    "caster": "you",
+                    "order": null,
+                    "from_zone": null
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "ref": "source"
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 1,
+                  "keywords": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "spellCast": {
+                    "filter": {
+                      "or": [
+                        {
+                          "hasType": "instant"
+                        },
+                        {
+                          "hasType": "sorcery"
+                        }
+                      ]
+                    },
+                    "caster": "you",
+                    "order": null,
+                    "from_zone": null
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "ref": "source"
+                  },
+                  "power_mod": 2,
+                  "toughness_mod": 2,
+                  "keywords": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -384869,6 +385739,81 @@
       "rooms": []
     }
   ],
+  "57163ade-fe89-4ba0-98a9-daeeed5badb9": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Wizard"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "becomesDay"
+              }
+            }
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": "dayNightChanges",
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "571c1923-790f-48b7-86d2-70c3e79fdba3": [
     {
       "name": "",
@@ -391739,6 +392684,86 @@
             "restrictions": [],
             "keyword": null
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "58bd02ae-2676-4c9c-b24e-2bd51be8bde7": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Archer",
+        "Werewolf"
+      ],
+      "power": 1,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "reach",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "reach"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "reach",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "reach"
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -423081,6 +424106,85 @@
               }
             }
           ]
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "5fd09dbc-8bcd-4fe0-91b5-b00e721fa7eb": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "menace",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "menace"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "menace",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "menace"
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -463729,6 +464833,95 @@
               }
             ],
             "optional": true,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "6885aa03-fbfe-4c2e-a785-0865788574b4": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Cleric"
+      ],
+      "power": 3,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "becomesDay"
+              }
+            }
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": "dayNightChanges",
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "lookAtTop": {
+                  "player": "you",
+                  "count": {
+                    "fixed": "2"
+                  },
+                  "pick_count": {
+                    "fixed": "1"
+                  },
+                  "up_to": false,
+                  "filter": null,
+                  "reveal": false,
+                  "reveal_all": false,
+                  "chosen_to": "graveyard",
+                  "rest_to": "topAnyOrder",
+                  "tapped": false,
+                  "plus_counters": 0,
+                  "hexproof_until_next_turn": false,
+                  "shuffle": false,
+                  "may_shuffle": false
+                }
+              }
+            ],
+            "optional": false,
             "interveningIf": null,
             "limit": null
           }
@@ -513169,6 +514362,186 @@
       "rooms": []
     }
   ],
+  "730be0d6-2612-44d6-9d36-e1fc6510c6bd": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 2,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "hexproof",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "hexproof"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfCombat",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "not": "selfRef"
+                            },
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 6,
+      "toughness": 6,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "hexproof",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "hexproof"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "not": "selfRef"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "hexproof"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfCombat",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "730fbd6a-096c-4d25-9372-c05f90088f83": [
     {
       "name": "",
@@ -516389,6 +517762,78 @@
             "restrictions": [],
             "keyword": null
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "73a3b9a1-37a0-469a-9557-8c118a1ee78f": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Warrior",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 6,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -546363,6 +547808,91 @@
                   },
                   "counter": "p1P1",
                   "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "7af23925-6d32-407d-9a99-a57b2ebb63ac": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Devil"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "menace"
+      ],
+      "abilities": [
+        {
+          "keyword": "menace"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "becomesDay"
+              }
+            }
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": "dayNightChanges",
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "controller": "opponent"
+                      }
+                    }
+                  },
+                  "amount": {
                     "fixed": "1"
                   }
                 }
@@ -599059,6 +600589,85 @@
               }
             ]
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "8669f2e1-3e98-4fa5-ba4f-a0860b92c609": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -740351,6 +741960,141 @@
       "rooms": []
     }
   ],
+  "a64ecae7-0b09-48e1-8108-89442547ffda": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "flexible": {
+                      "amount": {
+                        "fixed": "1"
+                      },
+                      "options": [
+                        "white",
+                        "blue",
+                        "black",
+                        "red",
+                        "green"
+                      ],
+                      "mode": "anyCombination"
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "flexible": {
+                      "amount": {
+                        "fixed": "2"
+                      },
+                      "options": [
+                        "white",
+                        "blue",
+                        "black",
+                        "red",
+                        "green"
+                      ],
+                      "mode": "same"
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "a653ac26-e9c9-4319-88f6-c83cc64d3bdb": [
     {
       "name": "",
@@ -756244,6 +757988,157 @@
             "condition": null,
             "replacement": null
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "a9c5b155-7c09-4100-9679-8fca2b5e9222": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 2,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 1,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "createToken": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "power": 2,
+                  "toughness": 2,
+                  "colors": [
+                    "green"
+                  ],
+                  "subtypes": [
+                    "Wolf"
+                  ],
+                  "card_types": [
+                    "creature"
+                  ],
+                  "keywords": [],
+                  "abilities": [],
+                  "player": "you",
+                  "name": null,
+                  "supertypes": []
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 5,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "not": "selfRef"
+                },
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "modifyPt": {
+                  "power": 1,
+                  "toughness": 0
+                }
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -795904,6 +797799,109 @@
               }
             ]
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "b2ecaae4-41ee-4c61-b5ce-db4364b307fc": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "haste",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "haste"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 5,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "or": [
+                    {
+                      "hasSubtype": "Wolf"
+                    },
+                    {
+                      "hasSubtype": "Werewolf"
+                    }
+                  ]
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "haste"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -843809,6 +845807,91 @@
       "rooms": []
     }
   ],
+  "bdcf0af3-3976-400d-a8b7-15e959e2b255": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 6,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "defender",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "defender"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 6,
+      "toughness": 6,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              "attacksEachCombatIfAble"
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "bddb6b9b-5120-48d2-a57f-eb5d46d38cec": [
     {
       "name": "",
@@ -869766,6 +871849,85 @@
       "rooms": []
     }
   ],
+  "c31e9db3-5d9d-470a-871a-b4b5b0536db5": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "vigilance",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "vigilance"
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 6,
+      "toughness": 6,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "vigilance",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "vigilance"
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "c3319f74-1771-4679-bdad-0ab4b34e9106": [
     {
       "name": "",
@@ -877155,6 +879317,113 @@
                   "player": "you",
                   "name": null,
                   "supertypes": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "c5054364-2a19-4b70-869b-94d48b7b12c0": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 1,
+        "black": 1,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [
+        {
+          "mutate": {
+            "generic": 1,
+            "white": 0,
+            "blue": 1,
+            "black": 1,
+            "red": 0,
+            "green": 1,
+            "colorless": 0,
+            "hybrid": [],
+            "phyrexian": [],
+            "snow": 0,
+            "x": 0
+          }
+        }
+      ],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [
+        "legendary"
+      ],
+      "subtypes": [
+        "Nightmare",
+        "Beast"
+      ],
+      "power": 6,
+      "toughness": 6,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "dealsDamage": {
+                    "source": "selfRef",
+                    "target": {
+                      "player": "any"
+                    },
+                    "combat_only": true
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "returnCard": {
+                  "target": {
+                    "filter": {
+                      "cardInYourGraveyard": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "hasKeyword": "mutate"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1,
+                    "chooser": "controller",
+                    "upTo": false
+                  },
+                  "to": "hand",
+                  "transformed": false
                 }
               }
             ],
@@ -979518,6 +981787,198 @@
       "rooms": []
     }
   ],
+  "dbd22a65-4ccb-4435-ae27-03a47a86d630": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "ref": "source"
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "firstStrike"
+                  ]
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "ref": "source"
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "firstStrike"
+                  ]
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 4,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "power_mod": 2,
+                  "toughness_mod": 0,
+                  "keywords": []
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "dbdd0963-b395-4cb8-ad9a-ed85a3e9f2e5": [
     {
       "name": "",
@@ -1006768,6 +1009229,90 @@
               }
             }
           ]
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "e1efd99f-d918-4cd1-b85f-b90b106c3c88": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [
+        {
+          "mutate": {
+            "generic": 2,
+            "white": 0,
+            "blue": 0,
+            "black": 0,
+            "red": 1,
+            "green": 0,
+            "colorless": 0,
+            "hybrid": [],
+            "phyrexian": [],
+            "snow": 0,
+            "x": 0
+          }
+        }
+      ],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Bird",
+        "Beast"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "target": {
+                      "filter": "anyTarget",
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "amount": {
+                    "property": {
+                      "of": "source",
+                      "prop": "timesMutated"
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
         }
       ],
       "abilityTexts": [],
@@ -1039799,6 +1042344,208 @@
       "rooms": []
     }
   ],
+  "e9208fc2-616d-4c32-bd66-76a8bf85a6b5": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 3,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 1,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "hasType": "creature"
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "not": "selfRef"
+                },
+                {
+                  "or": [
+                    {
+                      "hasSubtype": "Wolf"
+                    },
+                    {
+                      "hasSubtype": "Werewolf"
+                    }
+                  ]
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "trample"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 3,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 1,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "phyrexian": [],
+                  "snow": 0,
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "hasType": "creature"
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [],
+            "keyword": null
+          }
+        },
+        {
+          "keyword": "nightbound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
   "e920c955-66f5-4c6e-a2a8-8b282f9e456e": [
     {
       "name": "",
@@ -1045382,6 +1048129,164 @@
             },
             "cost": []
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "ea5fd21a-c23a-49ee-aab8-0a9618d65c11": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfCombat",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "haste"
+                  ]
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfCombat",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1,
+                      "chooser": "controller",
+                      "upTo": false
+                    }
+                  },
+                  "power_mod": 2,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "trample",
+                    "haste"
+                  ]
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],
@@ -1091508,6 +1094413,157 @@
             "restrictions": [],
             "keyword": "cycling"
           }
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    }
+  ],
+  "f3c104e2-470b-429f-a047-a21edc2adb3b": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "phyrexian": [],
+        "snow": 0,
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Werewolf"
+      ],
+      "power": 2,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "daybound"
+      ],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "spellCast": {
+                    "filter": {
+                      "not": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "caster": "you",
+                    "order": null,
+                    "from_zone": null
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "controller": "opponent"
+                      }
+                    }
+                  },
+                  "amount": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "daybound"
+        }
+      ],
+      "abilityTexts": [],
+      "rooms": []
+    },
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Werewolf"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "nightbound"
+      ],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "spellCast": {
+                    "filter": {
+                      "not": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "caster": "you",
+                    "order": null,
+                    "from_zone": null
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "dealDamage": {
+                  "target": {
+                    "players": {
+                      "each": {
+                        "controller": "opponent"
+                      }
+                    }
+                  },
+                  "amount": {
+                    "fixed": "2"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "keyword": "nightbound"
         }
       ],
       "abilityTexts": [],

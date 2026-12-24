@@ -18,6 +18,8 @@ fn every_stat() -> Vec<PlayerStat> {
         PlayerStat::Initiative,
         PlayerStat::RadCounters,
         PlayerStat::CitysBlessing,
+        PlayerStat::ItIsDay,
+        PlayerStat::ItIsNight,
         PlayerStat::LifeLostThisTurn,
     ];
     for stat in &stats {
@@ -34,6 +36,8 @@ fn every_stat() -> Vec<PlayerStat> {
             | PlayerStat::Initiative
             | PlayerStat::RadCounters
             | PlayerStat::CitysBlessing
+            | PlayerStat::ItIsDay
+            | PlayerStat::ItIsNight
             | PlayerStat::LifeLostThisTurn => {}
         }
     }

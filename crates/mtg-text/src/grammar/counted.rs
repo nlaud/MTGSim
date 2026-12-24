@@ -62,6 +62,17 @@ fn colors_spent(stream: &mut TokenStream) -> Option<ValueAst> {
     Some(ValueAst::ColorsSpentToCast)
 }
 
+fn times_mutated(stream: &mut TokenStream) -> Option<ValueAst> {
+    (stream.match_word("time") || stream.match_word("times")).then_some(())?;
+    if !match_words(stream, &["this", "creature"]) {
+        itself(stream)?;
+    }
+    match_words(stream, &["has", "mutated"]).then(|| ValueAst::Property {
+        of: Box::new(NounPhraseAst::self_ref()),
+        prop: ObjProperty::TimesMutated,
+    })
+}
+
 pub(crate) fn skip_devoured(stream: &mut TokenStream) -> bool {
     attempt(stream, |stream| {
         itself(stream)?;
@@ -108,13 +119,14 @@ pub(crate) fn parse_counted(stream: &mut TokenStream) -> Option<ValueAst> {
         .or_else(|| attempt(stream, colors_spent))
         .or_else(|| attempt(stream, creatures_blocking))
         .or_else(|| attempt(stream, crate::grammar::kicker::parse_time_kicked))
+        .or_else(|| attempt(stream, times_mutated))
         .or_else(|| attempt(stream, devoured))
 }
 
-pub(crate) fn parse_number_of_counters(stream: &mut TokenStream) -> Option<ValueAst> {
+pub(crate) fn parse_number_of(stream: &mut TokenStream) -> Option<ValueAst> {
     attempt(stream, |stream| {
         match_words(stream, &["the", "number", "of"]).then_some(())?;
-        counters_on(stream)
+        attempt(stream, counters_on).or_else(|| times_mutated(stream))
     })
 }
 
