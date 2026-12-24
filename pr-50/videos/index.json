@@ -1,5 +1,11 @@
 [
   {
+    "rule": "401.4",
+    "title": "Any order",
+    "caption": "Cards that go back on the library together are arranged with a drag.",
+    "path": "pr-50/videos/rule-401/401.4-any-order.avif"
+  },
+  {
     "rule": "701.2",
     "title": "Activate",
     "caption": "Click a permanent to pay for its ability and put it on the stack.",
