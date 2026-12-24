@@ -27,8 +27,7 @@ impl Game {
         card: &Group,
         face: &CardFace,
     ) -> Vec<KeywordCast> {
-        if !(face.is_instant() || face.is_sorcery())
-            || !self.may_have_keyword(KeywordId::BeamMeUp)
+        if !(face.is_instant() || face.is_sorcery()) || !self.may_have_keyword(KeywordId::BeamMeUp)
         {
             return Vec::new();
         }
