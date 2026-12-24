@@ -6,7 +6,7 @@ export function deckTiles(page: Page): Locator {
 }
 
 export async function openMore(page: Page): Promise<void> {
-  const more = page.getByRole('button', { name: 'More' });
+  const more = page.getByRole('button', { name: 'More', exact: true });
   if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
 }
 

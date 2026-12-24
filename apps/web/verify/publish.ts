@@ -271,7 +271,8 @@ if (!dryRun) {
     files,
     `Evidence for pull request #${args.pr.toString()} (${run})`,
   );
-  const base = `https://raw.githubusercontent.com/${repoSlug()}/${commit}`;
+  // GitHub limits the length of a description, so the links have a short commit name.
+  const base = `https://raw.githubusercontent.com/${repoSlug()}/${commit.slice(0, 12)}`;
   link = (file) => `${base}/${file}`;
   console.error(`Published ${files.length.toString()} files to ${BRANCH} at ${commit}`);
 }

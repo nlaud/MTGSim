@@ -129,7 +129,8 @@ export async function video(
 ): Promise<void> {
   const { rule, title, caption } = subject;
   const feature = `rule-${rule.split('.')[0] ?? rule}`;
-  const name = `${rule}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const words = title.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const name = [rule, ...words].join('-');
   const captions: Caption[] = [];
   const step: Step = async (text, action) => {
     captions.push({ text, moment: Date.now() });

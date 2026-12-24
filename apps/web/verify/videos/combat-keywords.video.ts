@@ -383,6 +383,26 @@ const FIGHTS: Fight[] = [
     life: [20, 18],
     mine: { 'Cruel Jackal': null },
   },
+  {
+    rule: '702.149',
+    title: 'Training',
+    caption: 'It gets a +1/+1 counter when it attacks with a stronger creature.',
+    attackers: [token('Young Trainee', 1, 1, [{ kind: 'training' }]), ogre],
+    attack: 'The 1/1 with training attacks with a 3/3',
+    onAttack: 'Training triggers: a +1/+1 counter',
+    result: 'They deal 2 and 3 damage to Seat 2',
+    life: [20, 15],
+    mine: { 'Young Trainee': '2/2' },
+  },
+  {
+    rule: '702.164',
+    title: 'Toxic',
+    caption: 'Its combat damage to a player also gives poison counters.',
+    attackers: [token('Venom Adder', 1, 1, [counted('toxic', 2)])],
+    attack: 'The 1/1 with toxic 2 attacks',
+    result: 'Seat 2 loses 1 life and gets 2 poison counters',
+    life: [20, 19],
+  },
 ];
 
 async function record(page: Page, fight: Fight) {
