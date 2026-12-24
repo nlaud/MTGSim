@@ -1,0 +1,49 @@
+rule 602.2b
+rule 118.3
+title The permanents of a pile that pay a cost are all different ones, also when one of them is the target
+
+card "Test Choir" {0} Creature - Human Monk 1/1: Tap two untapped Monks you control: Target creature gets +7/+0 until end of turn.
+card "Test Ghoul" {0} Creature - Zombie 2/2: {T}, Sacrifice a creature: You gain 3 life.
+card "Test Cook" {0} Creature - Zombie 2/2: {T}, Sacrifice a creature: Add {G}{G}.
+card "Test Imp" {0} Creature - Imp 1/1: Sacrifice two Imps: Target creature gets +7/+0 until end of turn.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Drum" {0} Artifact: Tap an untapped creature you control: You gain 1 life.
+card "Test Song" {0} Sorcery: As an additional cost to cast this spell, tap two untapped creatures you control.\nTarget creature gets +7/+0 until end of turn.
+
+test "both creatures of a pile are tapped when one of them is the target"
+    given seat 1 battlefield: Test Choir x2, Test Drum x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Choir targeting seat 1 "Test Choir"
+    then seat 1 cannot activate Test Drum
+
+test "a tapped source that sacrifices itself is gone"
+    given seat 1 battlefield: Test Ghoul x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ghoul sacrificing "Test Bear"
+    and all pass
+    and seat 1 activates Test Ghoul sacrificing "Test Ghoul"
+    and all pass
+    then seat 1 life is 26
+    and seat 1 battlefield has Test Ghoul x1
+
+test "a tapped source that sacrifices itself for mana is gone"
+    given seat 1 battlefield: Test Cook x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cook sacrificing "Test Bear"
+    and seat 1 activates Test Cook sacrificing "Test Cook"
+    then seat 1 battlefield has Test Cook x1
+
+test "both creatures of a pile are sacrificed when one of them is the target"
+    given seat 1 battlefield: Test Imp x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Imp targeting seat 1 "Test Imp"
+    then seat 1 battlefield has Test Imp x0
+    and seat 1 graveyard has Test Imp x2
+
+test "a spell taps both creatures of a pile when one of them is its target"
+    given seat 1 battlefield: Test Bear x2, Test Drum x1
+    and seat 1 hand: Test Song x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Song targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 cannot activate Test Drum

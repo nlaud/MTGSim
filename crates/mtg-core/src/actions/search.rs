@@ -100,10 +100,7 @@ impl Game {
             .map(|filter| self.with_known_values(filter, context));
         let searchers = self.apnap_order(self.eval_context_player(searcher, controller, context));
         let owners = self.eval_context_player(library_owner, controller, context);
-        let max_want = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(1);
+        let max_want = self.eval_amount(count, context).to_usize().unwrap_or(1);
         let source = context.source_permanent();
         let undefined_quality = *undefined_quality
             || filter.as_ref().is_some_and(|f| {
@@ -152,6 +149,7 @@ impl Game {
                         .as_ref()
                         .map(|_| "matching card".to_string())
                         .unwrap_or_else(|| "card".to_string()),
+                    tapped: *tapped,
                     plus_counters: 0,
                     hexproof_until_next_turn: false,
                     shuffle_after: false,
@@ -241,6 +239,7 @@ impl Game {
                 } else {
                     "card".to_string()
                 },
+                tapped: *tapped,
                 plus_counters: 0,
                 hexproof_until_next_turn: false,
                 shuffle_after: *shuffle,

@@ -77,6 +77,8 @@ export const CARD = {
   scryer: 616,
   surveiler: 617,
   searcher: 618,
+  binder: 1231,
+  recluse: 1232,
   looker: 619,
   vault: 620,
   courier: 621,
@@ -368,6 +370,15 @@ export const CARD = {
   archive: 1109,
   mishap: 1110,
   harvest: 1111,
+  regent: 1200,
+  breakwater: 1201,
+  enticement: 1202,
+  mimeograph: 1203,
+  orator: 1204,
+  glutton: 1205,
+  rehearsal: 1206,
+  pallbearer: 1207,
+  rootcaller: 1208,
 } as const;
 
 export function printingOf(number: number): string {

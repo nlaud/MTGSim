@@ -15,7 +15,7 @@ impl Game {
         let Effect::Fateseal { count, player } = eff else {
             return;
         };
-        let total = &self.eval_context_value(count, context) * &context.batch_qty;
+        let total = &self.eval_amount(count, context) * &context.batch_qty;
         let n = total.to_usize().unwrap_or(0);
         if n == 0 {
             return;

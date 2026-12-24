@@ -552,7 +552,7 @@ impl Game {
     }
 
     /// Of the Roles one player controls on one permanent, all but the newest go to the
-    /// graveyard (rule 704.5y).
+    /// graveyard (rule 704.5z).
     fn older_roles(&self) -> Vec<Doomed> {
         let roles: Vec<(&Group, GroupId, usize)> = self
             .battlefield
@@ -561,16 +561,19 @@ impl Game {
             .filter(|g| self.with_characteristics(g, |c| has_subtype(c, "Role")))
             .filter_map(|g| Some((g, g.state.attached_to?, self.effective_controller(g))))
             .collect();
+        let age = |role: &Group| (role.timestamps.object, role.id);
         roles
             .iter()
-            .filter(|(role, host, controller)| {
-                roles.iter().any(|(other, other_host, other_controller)| {
-                    other_host == host
-                        && other_controller == controller
-                        && other.timestamps.object > role.timestamps.object
-                })
+            .filter_map(|(role, host, controller)| {
+                let newest = roles.iter().all(|(other, other_host, other_controller)| {
+                    other_host != host || other_controller != controller || age(other) <= age(role)
+                });
+                let mut older = Doomed::of(role);
+                if newest {
+                    older.qty = &older.qty - &Qty::ONE;
+                }
+                (!older.qty.is_zero()).then_some(older)
             })
-            .map(|(role, _, _)| Doomed::of(role))
             .collect()
     }
 

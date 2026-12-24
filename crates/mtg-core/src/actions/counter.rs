@@ -79,8 +79,10 @@ impl Game {
         let Effect::CounterSpell { target: _ } = eff else {
             return;
         };
-        if let Some(TargetChoice::Object(gid)) = context.current_targets.first().copied() {
-            self.counter_stack_object(gid, &Qty::ONE);
+        for target in context.current_targets.clone() {
+            if let TargetChoice::Object(gid) = target {
+                self.counter_stack_object(gid, &Qty::ONE);
+            }
         }
     }
 }

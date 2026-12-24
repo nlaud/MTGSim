@@ -1,0 +1,65 @@
+rule 603.10a
+title When one permanent of a pile is sacrificed, it and the others see it
+
+card "Test Mourner" {0} Creature - Zombie 2/2: Whenever you sacrifice a creature, you gain 1 life.
+card "Test Altar" {0} Artifact: Sacrifice a creature: You gain 5 life.
+card "Test Pit" {0} Artifact: Sacrifice two creatures: You gain 5 life.
+card "Test Widow" {0} Creature - Zombie 2/2: Whenever you sacrifice another creature, you gain 1 life.
+card "Test Martyr" {0} Creature - Zombie 2/2: When you sacrifice ~, you gain 2 life.
+card "Test Toll" {0} Sorcery: Sacrifice a creature.
+card "Test Eater" {0} Creature - Zombie 2/2: Whenever you sacrifice a creature, you gain 1 life.\nAt the beginning of your upkeep, sacrifice a creature or land.
+
+test "both creatures of a pile see one of them sacrificed for a cost"
+    given seat 1 battlefield: Test Mourner x2, Test Altar x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar sacrificing "Test Mourner"
+    and all pass
+    then seat 1 life is 27
+
+test "both creatures of a pile see one of them sacrificed for an effect"
+    given seat 1 battlefield: Test Mourner x2
+    and seat 1 hand: Test Toll x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toll
+    and all pass
+    and seat 1 sacrifices "Test Mourner"
+    and all pass
+    and all pass
+    then seat 1 life is 22
+
+test "a creature sees its own sacrifice"
+    given seat 1 battlefield: Test Eater x1
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    and all pass
+    then seat 1 life is 21
+
+test "two creatures see each sacrifice"
+    given seat 1 battlefield: Test Eater x2
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 upkeep
+    and all pass
+    and seat 1 sacrifices "Test Eater"
+    and all pass
+    then seat 1 life is 23
+
+test "three creatures see two of them sacrificed together"
+    given seat 1 battlefield: Test Mourner x3, Test Pit x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pit sacrificing "Test Mourner", "Test Mourner"
+    and all pass
+    then seat 1 life is 31
+
+test "the others of a pile see another creature sacrificed"
+    given seat 1 battlefield: Test Widow x3, Test Altar x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar sacrificing "Test Widow"
+    and all pass
+    then seat 1 life is 27
+
+test "only the sacrificed creature of a pile sees its own sacrifice"
+    given seat 1 battlefield: Test Martyr x3, Test Altar x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar sacrificing "Test Martyr"
+    and all pass
+    then seat 1 life is 27

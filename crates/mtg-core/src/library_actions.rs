@@ -5,16 +5,16 @@ use crate::decision::{
 };
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
-use crate::replacement::PendingEvent;
+use crate::replacement::{EnterCounters, PendingEvent};
 use crate::resolution::{PendingResolutionChoice, ResolutionContext};
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::{LibraryCardDest, LibraryRestDest};
 use mtg_ir::keyword::KeywordId;
-use mtg_ir::obj_ref::CounterKind;
+use mtg_ir::obj_ref::{CounterKind, Value};
 
 #[derive(Clone, Debug)]
 pub struct PendingArrange {
@@ -35,6 +35,7 @@ pub struct PendingPick {
     pub min: usize,
     pub max: usize,
     pub description: String,
+    pub tapped: bool,
     pub plus_counters: u32,
     pub hexproof_until_next_turn: bool,
     pub shuffle_after: bool,
@@ -366,7 +367,9 @@ impl Game {
                 text: batch.text.clone(),
             });
             context.pending = Some(PendingResolutionChoice::Library(batch.clone()));
+            return;
         }
+        self.resume_entering();
     }
 
     fn finish_arrange(&mut self, arr: PendingArrange) {
@@ -507,14 +510,10 @@ impl Game {
         spec: LibraryMoveSpec,
     ) -> GroupId {
         let LibraryMoveSpec {
-            controller,
             library_owner,
             dest,
-            tapped,
-            plus_counters,
-            hexproof_until_next_turn,
-            source,
             from,
+            ..
         } = spec;
         state.become_new_object();
         let gid = self.gen_group_id();
@@ -536,45 +535,7 @@ impl Game {
                 });
                 landed
             }
-            LibraryCardDest::Battlefield => {
-                state.controller = PlayerId(controller);
-                state.tapped = tapped;
-                state.summoning_sick = true;
-                if plus_counters > 0 {
-                    *state.counters.entry(CounterKind::P1P1).or_insert(Qty::ZERO) +=
-                        Qty::from(plus_counters);
-                }
-                let eid = hexproof_until_next_turn.then(|| self.gen_effect_id());
-                if let Some(eid) = eid {
-                    state.applied_effects.push(eid);
-                }
-                let landed =
-                    self.battlefield
-                        .insert(state, Qty::ONE, crate::PilePin::Unpinned, gid);
-                if let Some(eid) = eid {
-                    let timestamp = self.gen_timestamp();
-                    self.continuous_effects.push(ContinuousEffectRecord {
-                        id: eid,
-                        timestamp,
-                        source,
-                        controller,
-                        duration: EffectDuration::UntilYourNextTurn,
-                        modification: ContinuousModification::AddKeyword(KeywordId::Hexproof),
-                        filter: EffectFilter::AppliedObjects,
-                        condition: None,
-                    });
-                    self.bump_characteristics_generation();
-                }
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::ZoneChange {
-                        object: landed,
-                        from,
-                        to: ZoneId::Battlefield,
-                    },
-                    qty: Qty::ONE,
-                });
-                landed
-            }
+            LibraryCardDest::Battlefield => self.put_found_card_onto_battlefield(gid, state, spec),
             LibraryCardDest::TopOfLibrary => {
                 self.players[library_owner]
                     .library
@@ -597,6 +558,67 @@ impl Game {
                 landed
             }
         }
+    }
+
+    fn put_found_card_onto_battlefield(
+        &mut self,
+        card: GroupId,
+        state: ObjectState,
+        spec: LibraryMoveSpec,
+    ) -> GroupId {
+        let group = Group::new(card, Qty::ONE, state);
+        match spec.from {
+            ZoneId::Library(seat) => self.players[seat].library.push_top_unmerged(group),
+            ZoneId::Graveyard(seat) => self.players[seat].graveyard.push_top_unmerged(group),
+            _ => {
+                self.command.insert_group(group, crate::PilePin::Pinned);
+            }
+        }
+        if self.pending_enter_copy.is_none() && self.enter_queue.is_empty() {
+            self.entering_together.clear();
+        }
+        let already_waiting = self.enter_queue.len();
+        let held = std::mem::replace(&mut self.enter_hold, true);
+        self.apply_and_execute_event(PendingEvent::ZoneChange {
+            object: card,
+            from: spec.from,
+            to: ZoneId::Battlefield,
+            qty: Qty::ONE,
+            under: Some(spec.controller),
+        });
+        self.enter_hold = held;
+        let Some(landed) = self.enter_queue.get(already_waiting).map(|entry| entry.0) else {
+            return card;
+        };
+        if spec.tapped {
+            self.modify_battlefield_state(landed, &Qty::ONE, |state| state.tapped = true);
+        }
+        if spec.plus_counters > 0 {
+            let counters = EnterCounters::new(
+                CounterKind::P1P1,
+                Value::Fixed(Qty::from(spec.plus_counters)),
+            );
+            self.put_entering_counters(landed, spec.controller, &Qty::ONE, &counters);
+        }
+        if spec.hexproof_until_next_turn {
+            let id = self.gen_effect_id();
+            let timestamp = self.gen_timestamp();
+            self.modify_battlefield_state(landed, &Qty::ONE, |state| {
+                state.applied_effects.push(id);
+            });
+            self.continuous_effects.push(ContinuousEffectRecord {
+                id,
+                timestamp,
+                source: spec.source,
+                controller: spec.controller,
+                duration: EffectDuration::UntilYourNextTurn,
+                modification: ContinuousModification::AddKeyword(KeywordId::Hexproof),
+                filter: EffectFilter::AppliedObjects,
+                condition: None,
+            });
+            self.bump_characteristics_generation();
+        }
+        landed
     }
 
     fn zone_kind_to_dest(zone: mtg_ir::zone::ZoneKind) -> LibraryCardDest {
@@ -654,9 +676,9 @@ impl Game {
         match pick.purpose {
             LibraryPickPurpose::Search {
                 dest,
-                tapped,
                 reveal,
                 shuffle,
+                ..
             } => {
                 let target_dest = Self::zone_kind_to_dest(dest);
                 let mut found_from_lib = Vec::new();
@@ -687,7 +709,7 @@ impl Game {
                             controller: pick.seat,
                             library_owner: owner,
                             dest: target_dest,
-                            tapped,
+                            tapped: pick.tapped,
                             plus_counters: pick.plus_counters,
                             hexproof_until_next_turn: pick.hexproof_until_next_turn,
                             source: pick.source,
@@ -702,7 +724,7 @@ impl Game {
                             controller: pick.seat,
                             library_owner: pick.seat,
                             dest: target_dest,
-                            tapped,
+                            tapped: pick.tapped,
                             plus_counters: pick.plus_counters,
                             hexproof_until_next_turn: pick.hexproof_until_next_turn,
                             source: pick.source,
@@ -745,7 +767,7 @@ impl Game {
                                 controller: pick.seat,
                                 library_owner: owner,
                                 dest,
-                                tapped: false,
+                                tapped: pick.tapped,
                                 plus_counters: pick.plus_counters,
                                 hexproof_until_next_turn: pick.hexproof_until_next_turn,
                                 source: pick.source,

@@ -29,18 +29,19 @@ impl Game {
                     context,
                 )
                 .into_iter()
-                .map(|(gid, _, _)| gid)
+                .map(|(gid, qty, _)| (gid, qty))
                 .collect(),
-            None => vec![context.source_permanent()],
+            None => vec![(context.source_permanent(), mtg_ir::Qty::ONE)],
         };
-        for becomer in becomer_list {
-            self.become_copy_of(becomer, target, controller, *duration);
+        for (becomer, qty) in becomer_list {
+            self.become_copy_of(becomer, &qty, target, controller, *duration);
         }
     }
 
     fn become_copy_of(
         &mut self,
         becomer: crate::object::GroupId,
+        qty: &mtg_ir::Qty,
         target: crate::object::GroupId,
         controller: usize,
         duration: mtg_ir::continuous::EffectDuration,
@@ -70,7 +71,7 @@ impl Game {
         if let Some(art) = art {
             self.copy_art.push((eid, art));
         }
-        self.modify_battlefield_state(becomer, &mtg_ir::Qty::ONE, |state| {
+        self.modify_battlefield_state(becomer, qty, |state| {
             state.applied_effects.push(eid);
         });
         self.bump_characteristics_generation();

@@ -27,10 +27,7 @@ impl Game {
         let Effect::Connive { target, count } = eff else {
             return;
         };
-        let n = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(0);
+        let n = self.eval_amount(count, context).to_usize().unwrap_or(0);
         let mut connivers = Vec::new();
         for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
             let Some(seat) = self

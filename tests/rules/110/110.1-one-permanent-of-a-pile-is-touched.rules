@@ -5,6 +5,7 @@ title An effect that touches one permanent of a pile of identical ones leaves th
 
 card "Test Hill" Land - Mountain
 card "Test Bear" {0} Creature - Bear 2/2
+card "Test Herald" {0} Enchantment: At the beginning of your end step, put a +1/+1 counter on target Bear you control.
 card "Test Ox" {0} Creature - Ox 1/4
 card "Test Giant" {0} Creature - Giant 5/5
 card "Test Growth" {0} Instant: Target creature gets +3/+4 until end of turn.
@@ -250,3 +251,9 @@ test "the tokens that must go are sacrificed and not the older ones like them"
     and seat 2 life is 14
     when the game reaches turn 4 main1
     then seat 1 battlefield has Warrior x2
+
+test "two triggers of a pile can touch two creatures of another pile"
+    given seat 1 battlefield: Test Herald x2, Test Bear x2
+    given turn 1 main1, seat 1
+    when the game reaches turn 1 endstep
+    then seat 1 is asked to choose targets

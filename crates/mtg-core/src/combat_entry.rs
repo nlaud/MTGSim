@@ -366,10 +366,20 @@ impl Game {
         settling
     }
 
+    /// An attacked planeswalker or battle is one permanent of its pile.
+    pub(crate) fn hold_attacked(&mut self, target: AttackTarget) -> AttackTarget {
+        match target {
+            AttackTarget::Player(_) => target,
+            AttackTarget::Planeswalker(id) => AttackTarget::Planeswalker(self.hold_one(id)),
+            AttackTarget::Battle(id) => AttackTarget::Battle(self.hold_one(id)),
+        }
+    }
+
     fn apply_attack_target(&mut self, entry: PendingCombatEntry, target: AttackTarget) {
         let Some(defender_seat) = self.defender_seat_of(target) else {
             return;
         };
+        let target = self.hold_attacked(target);
         let enters = !matches!(entry.kind, PendingCombat::Reselect);
         let enters_unblocked = enters && self.blocks_are_declared();
         let Some(new_gid) = self.modify_battlefield_state(entry.group, &entry.qty, |s| {

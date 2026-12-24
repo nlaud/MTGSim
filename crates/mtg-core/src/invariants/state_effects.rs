@@ -2,7 +2,7 @@ use super::{EffectCheck, PermanentEffectState, check_player_ref_resolved};
 use crate::day_night::DayNight;
 use crate::events::GameEventKind;
 use crate::game::{Game, LogEvent};
-use crate::object::{GroupId, ObjectKind, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::turn::{Phase, Step};
@@ -800,12 +800,21 @@ fn verify_set_class_level(check: &EffectCheck, level: u32) -> Result<(), String>
     }
 }
 
+fn another_of_its_pile_is_solved(game: &Game, case: &Group) -> bool {
+    game.battlefield
+        .groups
+        .iter()
+        .any(|other| other.state.solved && other.state.kind == case.state.kind)
+}
+
 fn verify_become_solved(check: &EffectCheck) -> Result<(), String> {
     let Some(source) = source_permanent(check) else {
         return Ok(());
     };
     match check.game.battlefield.find(source) {
-        Some(g) if !g.state.solved => Err(format!("BecomeSolved: case {source} is not solved")),
+        Some(g) if !g.state.solved && !another_of_its_pile_is_solved(check.game, g) => {
+            Err(format!("BecomeSolved: case {source} is not solved"))
+        }
         _ => Ok(()),
     }
 }

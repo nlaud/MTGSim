@@ -36,7 +36,12 @@ impl Game {
                 .iter()
                 .filter(|g| {
                     self.effective_controller(g) == controller
-                        && self.matches_filter_static(g, filter, controller)
+                        && self.matches_static_ability_filter(
+                            g,
+                            filter,
+                            context.source_permanent(),
+                            controller,
+                        )
                 })
                 .map(|g| (g.id, g.qty.clone(), g.state.clone()))
                 .collect(),

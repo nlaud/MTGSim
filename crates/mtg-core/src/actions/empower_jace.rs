@@ -27,7 +27,7 @@ impl Game {
         };
         let seats = self.eval_context_player(player, controller, context);
         let amount = self
-            .eval_context_value(count, context)
+            .eval_amount(count, context)
             .to_i64()
             .unwrap_or(0)
             .max(0) as u32;

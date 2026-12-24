@@ -23,7 +23,7 @@ impl Game {
         let Effect::Incubate { count, player } = eff else {
             return;
         };
-        let n = self.eval_context_value(count, context);
+        let n = self.eval_amount(count, context);
         let recipients = self.eval_context_player(player, controller, context);
         let source = context
             .source_snapshot

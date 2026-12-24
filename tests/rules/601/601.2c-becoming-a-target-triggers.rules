@@ -94,7 +94,7 @@ test "targeting one creature of a pile of three triggers the ability once"
     when all pass
     and all pass
     then seat 1 life is 21
-    and seat 1 has 2 piles of Test Skittish Elf
+    and seat 1 has 1 piles of Test Skittish Elf
 
 test "a spell that targets the same creature twice triggers the ability once"
     given seat 1 battlefield: Test Skittish Elf x1

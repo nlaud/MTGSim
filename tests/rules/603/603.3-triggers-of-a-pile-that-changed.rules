@@ -1,0 +1,44 @@
+rule 603.3
+title Each trigger of a pile acts on its own source, also when one of the pile was tapped meanwhile
+
+card "Test Wire" {0} Creature - Weird 0/1: {T}: You gain 1 life.\nWhenever you cast an instant or sorcery spell, you may untap ~.
+card "Test Drum" {0} Artifact: Tap two untapped Weirds you control: You gain 4 life.
+card "Test Spark" {0} Instant: You gain 1 life.
+
+test "one of the pile is tapped with the triggers on the stack"
+    given seat 1 battlefield: Test Wire x2, Test Drum x1
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 activates Test Wire
+    and all pass
+    then seat 1 is asked to choose optional
+    when seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 22
+    and Test Wire is untapped
+    when seat 1 activates Test Drum
+    and all pass
+    then seat 1 life is 26
+
+test "both of the pile are tapped with the triggers on the stack"
+    given seat 1 battlefield: Test Wire x2
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 activates Test Wire
+    and seat 1 activates Test Wire
+    and all pass
+    then seat 1 is asked to choose optional
+    when seat 1 accepts the optional effect
+    and all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 life is 23
+    and Test Wire is untapped
+    when seat 1 activates Test Wire
+    and seat 1 activates Test Wire
+    and all pass
+    then seat 1 cannot activate Test Wire

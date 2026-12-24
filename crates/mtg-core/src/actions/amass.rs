@@ -23,7 +23,7 @@ impl Game {
         let Effect::Amass { subtype, count } = eff else {
             return;
         };
-        let amount = self.eval_context_value(count, context);
+        let amount = self.eval_amount(count, context);
         let mut armies = self.armies_controlled_by(controller);
         if armies.is_empty() {
             let token_def = TokenDef {

@@ -1,0 +1,16 @@
+rule 115.6
+title Each target that may be none is left out by itself
+
+card "Test Wave" {0} Sorcery: For each opponent, destroy up to one target artifact that player controls.
+card "Test Gear" {0} Artifact
+
+test "a player leaves out the first opponent and takes a target of the second"
+    pending "the targets of one spell are answered in order, and a player cannot skip one of them"
+    given seat 1 hand: Test Wave x1
+    and seat 2 battlefield: Test Gear x1
+    and seat 3 battlefield: Test Gear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wave targeting seat 3 "Test Gear"
+    and all pass
+    then seat 3 graveyard has Test Gear x1
+    and seat 2 battlefield has Test Gear x1

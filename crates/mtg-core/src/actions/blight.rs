@@ -22,10 +22,7 @@ impl Game {
         let Effect::Blight { player, count } = eff else {
             return;
         };
-        let count = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(0) as u32;
+        let count = self.eval_amount(count, context).to_usize().unwrap_or(0) as u32;
         step_res.action = Some(KeywordAction::Blight);
         let seats = self.eval_context_player(player, controller, context);
         for seat in self.apnap_order(seats) {

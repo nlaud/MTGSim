@@ -137,7 +137,17 @@ impl Game {
             return Ok(());
         }
 
-        for (index, (gid, qty, target)) in attacks.iter().enumerate() {
+        let mut attacked: Vec<(AttackTarget, AttackTarget)> = Vec::new();
+        for (index, (gid, qty, named)) in attacks.iter().enumerate() {
+            let target = match attacked.iter().find(|(from, _)| from == named) {
+                Some((_, one)) => *one,
+                None => {
+                    let one = self.hold_attacked(*named);
+                    attacked.push((*named, one));
+                    one
+                }
+            };
+            let target = &target;
             let def_seat = self.attack_target_defender(*target);
             let new_split_id = self.gen_group_id();
             let (mut split, place) = self
@@ -580,6 +590,7 @@ impl Game {
             .find(|group| group.id == attacker)
         {
             group.state.unblocked = unblocked;
+            self.bump_characteristics_generation();
         }
     }
 

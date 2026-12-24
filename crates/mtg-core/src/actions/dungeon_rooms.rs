@@ -19,10 +19,7 @@ impl Game {
         else {
             return;
         };
-        let n = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(0);
+        let n = self.eval_amount(count, context).to_usize().unwrap_or(0);
         let seats = self.eval_context_player(player, controller, context);
         for seat in seats {
             let before: Vec<_> = self.players[seat]
@@ -68,7 +65,7 @@ impl Game {
         else {
             return;
         };
-        let loss = self.eval_context_value(life, context);
+        let loss = self.eval_amount(life, context);
         let seats: Vec<usize> = (0..self.players.len())
             .filter(|s| !self.players[*s].lost)
             .collect();
@@ -82,7 +79,7 @@ impl Game {
                         .push(QueuedChoice::Discard { seat, count: 1 });
                 }
             } else if let Some(filter) = sacrifice_filter {
-                let opts = self.sacrifice_options(seat, context.source, filter);
+                let opts = self.sacrifice_options(seat, context.source_permanent(), filter);
                 if opts.is_empty() {
                     self.lose_life(seat, &loss, crate::qty::Qty::ONE);
                 } else {

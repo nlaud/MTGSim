@@ -255,12 +255,7 @@ impl Game {
             Cost::Forage => {
                 self.has_cost_cards(payer, FORAGE_CARDS) || !self.food_options(payer).is_empty()
             }
-            Cost::Blight(count) => !self
-                .blight_options(payer.seat, *count)
-                .into_iter()
-                .filter(|id| !(payer.spends_source && payer.source == Some(*id)))
-                .collect::<Vec<_>>()
-                .is_empty(),
+            Cost::Blight(count) => !self.blight_options(payer.seat, *count).is_empty(),
             Cost::Waterbend(mana) => self.can_pay_waterbend(payer, mana),
             Cost::ReturnToHand { filter, count } => {
                 self.can_pay_sacrifice(payer.seat, payer.asking, filter, count)
@@ -464,11 +459,7 @@ impl Game {
                 Some(self.graveyard_request(payer, 0, Some(*count)))
             }
             Cost::Blight(count) if answers.permanent.is_none() => {
-                let options: Vec<GroupId> = self
-                    .blight_options(payer.seat, *count)
-                    .into_iter()
-                    .filter(|id| !(payer.spends_source && payer.source == Some(*id)))
-                    .collect();
+                let options = self.blight_options(payer.seat, *count);
                 if let [only] = options.as_slice() {
                     answers.permanent = Some(*only);
                     None
@@ -809,6 +800,21 @@ impl Game {
         let answers = std::mem::take(&mut self.activation_keyword_cost);
         self.pay_keyword_cost(cost, seat, &answers)
             .map(|paid| paid.mana)
+    }
+
+    /// A source that is tapped or sacrificed for the same cost can be blighted too, so its
+    /// controller blights while it is still on the battlefield (rule 601.2h).
+    pub(crate) fn pay_blight_before_the_source_acts(
+        &mut self,
+        seat: usize,
+        costs: &[Cost],
+    ) -> Result<ManaCost, DecisionError> {
+        costs
+            .iter()
+            .filter(|cost| matches!(cost, Cost::Blight(_)))
+            .try_fold(ManaCost::default(), |total, cost| {
+                Ok(total.add(&self.pay_activation_keyword_cost(seat, cost)?))
+            })
     }
 
     pub(crate) fn settle_cast_keyword_cost(

@@ -32,7 +32,7 @@ impl Game {
             return;
         };
         let max_mana_value = self
-            .eval_context_value(value, context)
+            .eval_amount(value, context)
             .to_usize()
             .map_or(u32::MAX, |n| u32::try_from(n).unwrap_or(u32::MAX));
         let seats = self.eval_context_player(player, controller, context);

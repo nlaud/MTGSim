@@ -388,6 +388,31 @@ pub struct TokenDef {
 }
 
 impl TokenDef {
+    pub(crate) fn copying(values: mtg_ir::CopiableValues) -> Self {
+        Self {
+            name: values.name,
+            card_types: values.card_types,
+            supertypes: values.supertypes,
+            subtypes: values.subtypes,
+            colors: values.colors,
+            power: values.power,
+            toughness: values.toughness,
+            loyalty: values.loyalty,
+            defense: values.defense,
+            keywords: values.keywords,
+            abilities: values.abilities,
+            mana_cost: values.mana_cost,
+            enchant: values.enchant,
+            source: None,
+            copy_art: None,
+            back: None,
+            room: None,
+            interchangeable_key: values.interchangeable_key,
+            granter: values.granter.map(crate::object::GroupId),
+            is_emblem: false,
+        }
+    }
+
     pub(crate) fn face_up(&self, face: usize) -> &TokenDef {
         match &self.back {
             Some(back) if face == 1 => back,

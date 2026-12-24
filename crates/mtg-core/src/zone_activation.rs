@@ -106,7 +106,8 @@ impl Game {
             if !matches!(run.state.kind, ObjectKind::Card(_)) {
                 continue;
             }
-            for (index, ability) in self.abilities_in_zone(run, zone).iter().enumerate() {
+            let abilities = self.abilities_in_zone(run, zone);
+            for (index, ability) in abilities.iter().enumerate() {
                 let Ability::Activated {
                     costs,
                     effects,
@@ -117,6 +118,11 @@ impl Game {
                 else {
                     continue;
                 };
+                if abilities[..index].contains(ability)
+                    && !restrictions.contains(&ActivationRestriction::OncePerTurn)
+                {
+                    continue;
+                }
                 if !Self::ability_functions_in_zone(ability, zone_kind) {
                     continue;
                 }

@@ -19,6 +19,13 @@ card "Test Token Sage" {0} Planeswalker - Sage loyalty 5: +1: You gain 1 life.\n
 card "Test Copy" {0} Sorcery: Create a token that's a copy of target nonland permanent.
 card "Test Hush" {0} Instant: Target creature loses all abilities until end of turn.
 card "Test Glider" {0} Creature - Bird 1/1: Flying\nWhen ~ leaves the battlefield, you gain 5 life.
+card "Test Ghoul" {0} Creature - Zombie 2/2: {0}, Sacrifice another creature: You gain 2 life.
+card "Test Brute" {0} Creature - Ogre 5/5: When ~ enters, sacrifice another creature.
+card "Test Partner" {0} Creature - Elf 1/1: {T}, Tap another untapped creature you control: You gain 5 life.
+card "Test Hydra" {0} Creature - Hydra 2/2: {0}: Monstrosity 3.
+card "Test Newt" {0} Creature - Newt 2/2: {0}: Adapt 2.
+card "Test Mirror" {0} Artifact: {0}: ~ becomes a copy of target creature until end of turn.
+card "Test Charger" {0} Creature - Ogre 5/5: Whenever ~ attacks, sacrifice another creature.
 
 test "one land of a pile becomes a creature"
     given seat 1 battlefield: Test Hill x3
@@ -119,3 +126,78 @@ test "a creature that lost its abilities leaves without its trigger"
     and seat 1 casts Test Quake
     and all pass
     then seat 1 life is 25
+
+test "one creature of a pile is sacrificed for the ability of the other"
+    given seat 1 battlefield: Test Ghoul x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ghoul
+    and all pass
+    then seat 1 life is 22
+    and seat 1 battlefield has Test Ghoul x1
+    and seat 1 graveyard has Test Ghoul x1
+    and seat 1 cannot activate Test Ghoul
+
+test "each creature of a pile that enters asks for another creature"
+    given seat 1 battlefield: Test Hill x1
+    and seat 1 hand: Test Brute x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brute
+    and all pass
+    then seat 1 battlefield has Test Brute x1
+    when seat 1 casts Test Brute
+    and all pass
+    then seat 1 battlefield has Test Brute x1
+    and seat 1 graveyard has Test Brute x1
+
+test "attackers of a pile that each ask for another creature take each other"
+    given seat 1 battlefield: Test Charger x2
+    given turn 3 main1, seat 1
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Charger x2 against seat 2
+    and all pass
+    then seat 1 battlefield has Test Charger x0
+    and seat 1 graveyard has Test Charger x2
+
+test "a lone attacker that asks for another creature stays"
+    given seat 1 battlefield: Test Charger x1
+    given turn 3 main1, seat 1
+    when the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Charger x1 against seat 2
+    and all pass
+    then seat 1 battlefield has Test Charger x1
+
+test "one creature of a pile becomes monstrous"
+    given seat 1 battlefield: Test Hydra x2, Test Hill x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hydra
+    and all pass
+    then seat 1 has 2 piles of Test Hydra
+    and Test Hydra has 0 p1p1 counters
+    and Test Hydra #2 has 3 p1p1 counters
+    when seat 1 activates Test Hydra
+    and all pass
+    then seat 1 has 1 piles of Test Hydra
+    and Test Hydra has 3 p1p1 counters
+
+test "one creature of a pile adapts"
+    given seat 1 battlefield: Test Newt x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Newt
+    and all pass
+    then seat 1 has 2 piles of Test Newt
+
+test "two mirrors of a pile become copies of different permanents"
+    given seat 1 battlefield: Test Mirror x2, Test Bear x1, Test Ox x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mirror targeting seat 1 "Test Bear"
+    and seat 1 activates Test Mirror targeting seat 1 "Test Ox"
+    and all pass
+    then seat 1 has 2 piles of Test Mirror
+
+test "one creature of a pile is tapped with the other for a cost"
+    given seat 1 battlefield: Test Partner x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Partner
+    and all pass
+    then seat 1 life is 25
+    and seat 1 battlefield has Test Partner tapped x2

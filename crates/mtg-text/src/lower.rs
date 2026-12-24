@@ -4403,7 +4403,7 @@ fn lower_continuous_modification(
 }
 
 /// Names the player that "that player controls" means where no trigger names one. In a spell or
-/// an activated ability it is the controller of its one target. In a static ability it is the
+/// an activated ability it is its one target, or the controller of that target. In a static ability it is the
 /// opponent the permanent chose as it entered (rule 607.2d).
 pub fn name_that_player(abilities: &mut [Ability]) -> Result<(), ParseError> {
     let chose_player = abilities.iter().any(chooses_player_as_it_enters);
@@ -4418,13 +4418,11 @@ pub fn name_that_player(abilities: &mut [Ability]) -> Result<(), ParseError> {
                         rename_that_player(player, named.as_ref(), &mut unnamed)
                     });
                 }
-                if let Some(controller) = &named {
+                if named.is_some() || has_one_player_target(effects) {
+                    let player = PlayerRef::Controller(ObjRef::Target(0));
                     for effect in effects.iter_mut().skip(1) {
-                        if matches!(
-                            effect,
-                            Effect::Draw { .. } | Effect::Discard { .. } | Effect::LoseLife { .. }
-                        ) {
-                            replace_that_player(std::slice::from_mut(effect), controller);
+                        if acts_on_a_player_only(effect) {
+                            replace_that_player(std::slice::from_mut(effect), &player);
                         }
                     }
                 }
@@ -4454,6 +4452,26 @@ fn rename_that_player(
     }
     *unnamed |= named.is_none();
     named.map(|named| Filter::ControlledBy(Box::new(named.clone())))
+}
+
+fn acts_on_a_player_only(effect: &Effect) -> bool {
+    match effect {
+        Effect::Draw { .. } | Effect::Discard { .. } | Effect::LoseLife { .. } => true,
+        Effect::Conditional { effects, .. } => effects.iter().all(acts_on_a_player_only),
+        _ => false,
+    }
+}
+
+fn has_one_player_target(effects: &[Effect]) -> bool {
+    let specs: Vec<&TargetSpec> = effects.iter().filter_map(Effect::target_spec).collect();
+    matches!(
+        specs[..],
+        [TargetSpec {
+            filter: TargetFilter::Player | TargetFilter::Opponent,
+            count: 1,
+            ..
+        }]
+    )
 }
 
 fn has_one_object_target(effects: &[Effect]) -> bool {

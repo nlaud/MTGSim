@@ -1,0 +1,165 @@
+rule 303.4f
+rule 303.4g
+rule 702.11b
+rule 702.18a
+rule 702.21a
+title An Aura that enters without being cast targets nothing, so only what makes the attachment illegal stops it
+
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Moth" {1}{G} Creature - Insect 3/3: Shroud
+card "Test Sprite" {1}{G} Creature - Faerie 3/3: Hexproof
+card "Test Warden" {1}{G} Creature - Human 3/3: Ward {2}
+card "Test Paladin" {1}{B} Creature - Human 3/3: Protection from white
+card "Test Chain" {W} Enchantment - Aura: Enchant creature\nEnchanted creature gets -1/-1.
+card "Test Revive" {0} Sorcery: Return target Aura card from your graveyard to the battlefield.
+card "Test Flicker" {0} Instant: Exile target enchantment, then return it to the battlefield under its owner's control.
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target enchantment.
+card "Test Watcher" {0} Artifact: Whenever an enchantment you control enters, you gain 1 life.
+card "Test Loom" {0} Sorcery: Search your library for an Aura card, put it onto the battlefield, then shuffle.
+card "Test Sash" {W} Enchantment - Aura: Enchant creature you control\nEnchanted creature gets +1/+1.
+card "Test Hex" {B} Enchantment - Aura: Enchant opponent.\nCreatures enchanted player controls get -1/-0.
+card "Test Aegis" {W} Enchantment: You have protection from everything.
+card "Test Mist" {0} Instant: Target creature gains shroud and haste until end of turn.
+card "Test Plains" Land - Plains
+
+test "the Aura spell cannot target creatures with shroud or hexproof"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Chain x1
+    and seat 2 battlefield: Test Bear x1, Test Moth x1, Test Sprite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chain
+    then the legal targets for target 1 are seat 2 "Test Bear"
+
+test "the same Aura returned from the graveyard enchants a creature with shroud"
+    given seat 1 graveyard: Test Chain x1
+    and seat 1 hand: Test Revive x1
+    and seat 2 battlefield: Test Bear x1, Test Moth x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Chain"
+    and all pass
+    then seat 1 is asked to attachment
+    when seat 1 enchants seat 2 "Test Moth"
+    then Test Chain is attached to Test Moth
+    and Test Moth is 2/2
+    when all pass
+    then Test Chain is attached to Test Moth
+
+test "it enchants a creature of an opponent with hexproof"
+    given seat 1 graveyard: Test Chain x1
+    and seat 1 hand: Test Revive x1
+    and seat 2 battlefield: Test Bear x1, Test Sprite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Chain"
+    and all pass
+    and seat 1 enchants seat 2 "Test Sprite"
+    then Test Chain is attached to Test Sprite
+    and Test Sprite is 2/2
+
+test "ward does not trigger"
+    given seat 1 graveyard: Test Chain x1
+    and seat 1 hand: Test Revive x1
+    and seat 2 battlefield: Test Bear x1, Test Warden x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Chain"
+    and all pass
+    and seat 1 enchants seat 2 "Test Warden"
+    then the stack is empty
+    and Test Warden is 2/2
+
+test "protection stops it, so the other creature is the only choice"
+    given seat 1 graveyard: Test Chain x1
+    and seat 1 hand: Test Revive x1
+    and seat 2 battlefield: Test Bear x1, Test Paladin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Chain"
+    and all pass
+    then Test Chain is attached to Test Bear
+    and Test Paladin is 3/3
+
+test "with only a protected creature it never enters"
+    given seat 1 graveyard: Test Chain x1
+    and seat 1 battlefield: Test Watcher x1
+    and seat 1 hand: Test Revive x1
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Paladin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Chain"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack is empty
+    and seat 1 graveyard has Test Chain x1
+    when all pass
+    then seat 1 life is 20
+
+test "an Aura that is exiled and returned can move to a creature with hexproof"
+    given seat 1 battlefield: Test Chain x1
+    and seat 1 hand: Test Flicker x1
+    and seat 2 battlefield: Test Bear x1, Test Sprite x1
+    given turn 1 main1, seat 1
+    when seat 1 enchants seat 2 "Test Bear"
+    and seat 1 casts Test Flicker targeting seat 1 "Test Chain"
+    and all pass
+    and seat 1 enchants seat 2 "Test Sprite"
+    then Test Chain is attached to Test Sprite
+    and Test Bear is 3/3
+
+test "an Aura found in the library stays there when it can enchant nothing"
+    given seat 1 hand: Test Loom x1
+    and seat 1 library: Test Chain x1, Test Bear x2
+    and seat 1 battlefield: Test Watcher x1
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Paladin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Loom
+    and all pass
+    and seat 1 chooses library cards Test Chain
+    and all pass
+    then seat 1 graveyard has Test Loom x1
+    and seat 1 library has Test Chain x1
+    and seat 1 life is 20
+
+test "a token copy of an Aura enchants a creature with shroud"
+    given seat 1 battlefield: Test Chain x1
+    and seat 1 hand: Test Mirror x1
+    and seat 2 battlefield: Test Moth x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 1 "Test Chain"
+    and all pass
+    then Test Moth is 1/1
+
+test "an Aura stays when its creature gains shroud"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Chain x1, Test Mist x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chain targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mist targeting seat 2 "Test Bear"
+    and all pass
+    then Test Chain is attached to Test Bear
+    and Test Bear is 2/2
+
+test "a token copy of an Aura is not created when it can enchant nothing"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 2 battlefield: Test Sash x1, Test Bear x1
+    and seat 1 hand: Test Mirror x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 2 "Test Sash"
+    and all pass
+    then Test Sash is attached to Test Bear
+    and seat 1 graveyard has Test Mirror x1
+    and seat 1 life is 20
+
+test "an Aura returned for an opponent of a protected player stays in the graveyard"
+    given seat 1 graveyard: Test Hex x1
+    and seat 1 battlefield: Test Watcher x1
+    and seat 1 hand: Test Revive x1
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Aegis x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revive targeting seat 1 "Test Hex"
+    and all pass
+    then seat 1 graveyard has Test Hex x1
+    and seat 1 life is 20

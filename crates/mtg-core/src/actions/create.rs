@@ -138,7 +138,7 @@ impl Game {
         else {
             return;
         };
-        let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
+        let cnt = &self.eval_amount(count, context) * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
         let predefined = predefined_token_ability(subtypes);
         let creator = self.granter_of_source(context.source_permanent());
@@ -319,7 +319,7 @@ impl Game {
             } => (count, exceptions, player),
             _ => return,
         };
-        let cnt = self.eval_context_value(count, context);
+        let cnt = self.eval_amount(count, context);
         let total_cnt = &cnt * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
         let chosen = if matches!(eff, Effect::CreateTokenCopyOfLastTarget { .. }) {
@@ -483,26 +483,10 @@ impl Game {
         } = copied;
         let as_token = |values: mtg_ir::CopiableValues, art: Option<crate::copy::ArtSource>| {
             crate::catalog::TokenDef {
-                name: values.name,
-                card_types: values.card_types,
-                supertypes: values.supertypes,
-                subtypes: values.subtypes,
-                colors: values.colors,
-                power: values.power,
-                toughness: values.toughness,
-                loyalty: values.loyalty,
-                defense: values.defense,
-                keywords: values.keywords,
-                abilities: values.abilities,
-                mana_cost: values.mana_cost,
-                enchant: values.enchant,
                 source: source.clone(),
                 copy_art: art.map(Box::new),
-                back: None,
                 room: room.clone(),
-                interchangeable_key: values.interchangeable_key,
-                granter: values.granter.map(crate::object::GroupId),
-                is_emblem: false,
+                ..crate::catalog::TokenDef::copying(values)
             }
         };
         let mut token_def = as_token(copiable, art);

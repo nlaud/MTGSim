@@ -11,6 +11,7 @@ card "Test Relic" {0} Artifact: {0}, Blight 1: You gain 4 life.
 card "Test Bird" {0} Creature - Bird 2/2: Reach
 card "Test Hawk" {0} Creature - Bird 2/2: Reach
 card "Test Watch" {0} Enchantment: Whenever you blight, you gain 3 life.
+card "Test Slinger" {0} Creature - Goblin 2/2: {T}, Blight 1: You gain 4 life.
 card "Test Bear" {0} Creature - Bear 3/3
 card "Test Elf" {0} Creature - Elf 2/2
 card "Test Barren" {0} Creature - Bear 2/2: ~ can't have counters put on it.
@@ -107,3 +108,20 @@ test "the active player blights first"
     when seat 2 casts Test Blight All
     and all pass
     then seat 2 is asked to choose permanent
+
+test "a creature that is tapped for the same cost can be the blighted one"
+    given seat 1 battlefield: Test Slinger x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Slinger
+    and all pass
+    then seat 1 life is 24
+    and Test Slinger has 1 -1/-1 counters
+    and seat 1 battlefield has Test Slinger tapped x1
+
+test "one creature of a pile blights the other"
+    given seat 1 battlefield: Test Slinger x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Slinger
+    and all pass
+    then seat 1 life is 24
+    and seat 1 has 2 piles of Test Slinger

@@ -1,0 +1,19 @@
+rule 701.6a
+title A spell with more than one target counters each of them
+
+card "Test Nix" {0} Instant: Counter up to two target spells.
+card "Test Jab" {0} Instant: Target creature gets +2/+5 until end of turn. Put a flying counter on it.
+card "Test Hop" {0} Instant: Target creature gets +11/+13 until end of turn.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Fay" {0} Creature - Faerie 2/2: When ~ dies, each opponent loses X life and you gain X life, where X is its power.
+
+test "a spell counters each of its targets"
+    given seat 1 hand: Test Nix x1, Test Jab x1, Test Hop x1
+    and seat 1 battlefield: Test Bear x1, Test Fay x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jab targeting seat 1 "Test Bear"
+    and seat 1 casts Test Hop targeting seat 1 "Test Fay"
+    and seat 1 casts Test Nix targeting seat 1 "Test Jab" and seat 1 "Test Hop"
+    and all pass
+    then Test Bear is 2/2
+    and Test Fay is 2/2

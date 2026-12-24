@@ -27,7 +27,7 @@ impl Game {
             self.modify_battlefield_state(object, &Qty::ONE, |state| state.renowned = true);
             self.bump_characteristics_generation();
         }
-        let amount = &self.eval_context_value(count, context)
+        let amount = &self.eval_amount(count, context)
             * &Qty::from(self.counters_put_factor(controller, CounterKind::P1P1));
         let events_before = self.game_events.len();
         if amount > Qty::ZERO {

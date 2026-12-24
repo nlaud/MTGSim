@@ -804705,7 +804705,11 @@
                 "count": {
                   "fixed": "2"
                 },
-                "player": "triggeringPlayer"
+                "player": {
+                  "controller": {
+                    "target": 0
+                  }
+                }
               }
             }
           ]
@@ -944843,7 +944847,11 @@
                         "amount": {
                           "fixed": "3"
                         },
-                        "player": "triggeringPlayer"
+                        "player": {
+                          "controller": {
+                            "target": 0
+                          }
+                        }
                       }
                     }
                   ]

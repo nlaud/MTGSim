@@ -1,0 +1,28 @@
+rule 603.6c
+rule 400.7
+title The trigger of each creature that left a pile finds its own card in the graveyard
+
+card "Test Pup" {0} Creature - Dog 1/1: When ~ dies, return ~ to its owner's hand.\n{0}, Sacrifice ~: You gain 1 life.
+card "Test Husk" {0} Creature - Spirit 2/2: Persist\n{0}, Sacrifice ~: You gain 1 life.
+
+test "two creatures of a pile that die one after the other both return to the hand"
+    given seat 1 battlefield: Test Pup x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pup ability 1
+    and seat 1 activates Test Pup ability 1
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 hand has Test Pup x2
+    and seat 1 life is 22
+
+test "two creatures of a pile with persist both return to the battlefield"
+    given seat 1 battlefield: Test Husk x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Husk
+    and seat 1 activates Test Husk
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Husk x3
+    and seat 1 life is 22

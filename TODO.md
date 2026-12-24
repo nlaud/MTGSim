@@ -17,7 +17,7 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
 ## Phase 7 - Coverage growth and new releases
 
-- [ ] Wave 2 (keywords): K1 (701 actions), K2 (702.1-702.98 abilities), K3 (702.99+ abilities).
+- [x] Wave 2 (keywords): K1 (701 actions), K2 (702.1-702.98 abilities), K3 (702.99+ abilities).
 - [x] The rooms of the Undercity and of the three regular dungeons that do nothing yet get their effects (Wave 2).
 - [x] Searching a library, looking at the top cards of a library and choosing among them, with table UI (Wave 2).
 - [ ] The rooms of the dungeon whose card text names no exits get the exits that its card shows.

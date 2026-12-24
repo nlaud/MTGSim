@@ -58,7 +58,7 @@ impl Game {
                 controller,
             );
         }
-        let amount = self.eval_context_value(count, context);
+        let amount = self.eval_amount(count, context);
         if amount > Qty::ZERO {
             let scaled = &amount * &Qty::from(self.counters_put_factor(holder, CounterKind::P1P1));
             self.apply_and_execute_event(PendingEvent::PutCounters {

@@ -1120,14 +1120,14 @@ impl crate::game::Game {
                     })
                 }
                 mtg_ir::cost::Cost::PayLife(value) => mtg_ir::cost::Cost::PayLife(
-                    mtg_ir::obj_ref::Value::Fixed(self.cost_amount(value, context)),
+                    mtg_ir::obj_ref::Value::Fixed(self.eval_amount(value, context)),
                 ),
                 mtg_ir::cost::Cost::DiscardCard(value) => mtg_ir::cost::Cost::DiscardCard(
-                    mtg_ir::obj_ref::Value::Fixed(self.cost_amount(value, context)),
+                    mtg_ir::obj_ref::Value::Fixed(self.eval_amount(value, context)),
                 ),
                 mtg_ir::cost::Cost::Sacrifice { filter, count } => mtg_ir::cost::Cost::Sacrifice {
                     filter: filter.clone(),
-                    count: mtg_ir::obj_ref::Value::Fixed(self.cost_amount(count, context)),
+                    count: mtg_ir::obj_ref::Value::Fixed(self.eval_amount(count, context)),
                 },
                 mtg_ir::cost::Cost::PerCounter { counter, cost } => {
                     let count = self
@@ -1142,7 +1142,8 @@ impl crate::game::Game {
             .collect()
     }
 
-    fn cost_amount(
+    /// An amount that an effect or a cost uses: a negative result counts as zero (rule 107.1b).
+    pub(crate) fn eval_amount(
         &self,
         value: &mtg_ir::obj_ref::Value,
         context: &crate::resolution::ResolutionContext,

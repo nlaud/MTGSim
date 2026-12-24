@@ -1666,17 +1666,18 @@ fn eval_val(
             let mut count = 0i32;
             for g in battlefield {
                 if let Some(gc) = current_chars.get(&g.id) {
-                    if chars_match_filter(
-                        gc,
-                        g,
-                        filter,
-                        source,
-                        src_key.as_deref(),
-                        controller,
-                        battlefield,
-                    ) {
-                        count += g.qty.to_i64().unwrap_or(1) as i32;
-                    }
+                    let matching = FilterSource::count_in(g, source, |seen_from| {
+                        chars_match_filter(
+                            gc,
+                            g,
+                            filter,
+                            seen_from,
+                            src_key.as_deref(),
+                            controller,
+                            battlefield,
+                        )
+                    });
+                    count += matching.to_i64().unwrap_or(1) as i32;
                 }
             }
             count
@@ -1686,15 +1687,18 @@ fn eval_val(
             let mut best = 0i32;
             for g in battlefield {
                 if let Some(gc) = current_chars.get(&g.id)
-                    && chars_match_filter(
-                        gc,
-                        g,
-                        filter,
-                        source,
-                        src_key.as_deref(),
-                        controller,
-                        battlefield,
-                    )
+                    && FilterSource::count_in(g, source, |seen_from| {
+                        chars_match_filter(
+                            gc,
+                            g,
+                            filter,
+                            seen_from,
+                            src_key.as_deref(),
+                            controller,
+                            battlefield,
+                        )
+                    })
+                    .is_positive()
                 {
                     best = best.max(gc.power.unwrap_or(0));
                 }
@@ -1868,6 +1872,21 @@ impl FilterSource {
     pub fn group(self) -> GroupId {
         match self {
             Self::Object(id) | Self::OtherOfPile(id) => id,
+        }
+    }
+
+    /// How many members of `group` match, seen from one member of the pile `source`. The pile of
+    /// the source itself holds that member and the others, which "another" tells apart.
+    pub(crate) fn count_in(group: &Group, source: GroupId, matches: impl Fn(Self) -> bool) -> Qty {
+        let itself = matches(Self::Object(source));
+        if group.id != source || group.qty <= Qty::ONE {
+            return if itself { group.qty.clone() } else { Qty::ZERO };
+        }
+        match (itself, matches(Self::OtherOfPile(source))) {
+            (true, true) => group.qty.clone(),
+            (true, false) => Qty::ONE,
+            (false, true) => &group.qty - &Qty::ONE,
+            (false, false) => Qty::ZERO,
         }
     }
 }
@@ -2154,7 +2173,7 @@ fn controlled_matches(
     let source_name = current_chars
         .get(&source)
         .and_then(ComputedCharacteristics::name_key);
-    let matches = |seen_from: FilterSource| {
+    FilterSource::count_in(group, source, |seen_from| {
         chars_match_filter(
             chars,
             group,
@@ -2164,18 +2183,7 @@ fn controlled_matches(
             controller,
             battlefield,
         )
-    };
-    let itself = matches(FilterSource::Object(source));
-    if group.id != source || group.qty == Qty::ONE {
-        return if itself { group.qty.clone() } else { Qty::ZERO };
-    }
-    let others = &group.qty - &Qty::ONE;
-    match (itself, matches(FilterSource::OtherOfPile(source))) {
-        (true, true) => group.qty.clone(),
-        (true, false) => Qty::ONE,
-        (false, true) => others,
-        (false, false) => Qty::ZERO,
-    }
+    })
 }
 
 /// `settled` holds the characteristics a property of an object is read from, when they are not

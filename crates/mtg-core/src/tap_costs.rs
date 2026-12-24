@@ -85,10 +85,11 @@ impl Game {
                     .iter()
                     .find(|(pile, _)| *pile == id)
                     .map_or(0, |(_, taken)| taken.to_usize().unwrap_or(usize::MAX));
+                let still_untapped = group.qty.to_usize().unwrap_or(usize::MAX) - own;
                 let left = qty
                     .to_usize()
                     .unwrap_or(usize::MAX)
-                    .saturating_sub(own)
+                    .min(still_untapped)
                     .saturating_sub(taken);
                 (!group.state.tapped && left > 0).then_some((id, left))
             })
@@ -201,6 +202,30 @@ impl Game {
                     .find(source)
                     .is_none_or(|group| group.state.tapped);
             self.tap_one(if left_pile { source_now } else { permanent });
+        }
+    }
+
+    /// The costs of an activation were chosen before its targets. When the pile `pile` lost
+    /// `target` and is now too small for the permanents named from it, the target pays for one.
+    pub(crate) fn pay_with_target_that_left(&mut self, pile: GroupId, target: GroupId) {
+        let left = self
+            .battlefield
+            .find(pile)
+            .map_or(Qty::ZERO, |group| group.qty.clone());
+        if let Some(sacrifices) = &mut self.activation_sacrifice
+            && let Some((_, named)) = sacrifices.iter_mut().find(|(id, _)| *id == pile)
+            && *named > left
+        {
+            *named -= &Qty::ONE;
+            sacrifices.push((target, Qty::ONE));
+            sacrifices.retain(|(_, qty)| qty.is_positive());
+        }
+        let returns = &mut self.activation_keyword_cost.returns;
+        let named = returns.iter().filter(|id| **id == pile).count();
+        if Qty::from(named as u64) > left
+            && let Some(last) = returns.iter().rposition(|id| *id == pile)
+        {
+            returns[last] = target;
         }
     }
 }

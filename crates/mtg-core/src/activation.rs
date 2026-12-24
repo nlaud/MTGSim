@@ -388,6 +388,8 @@ impl Game {
         act: &BattlefieldActivation,
         qty: &Qty,
     ) -> Result<PaidActivationSource, DecisionError> {
+        let mana = self.pay_blight_before_the_source_acts(seat, &act.costs)?;
+        self.auto_pay_mana(seat, &mana, &[])?;
         let new_split_id = self.gen_group_id();
         let (mut split_group, place) = self
             .battlefield
@@ -456,7 +458,6 @@ impl Game {
                 | Cost::CollectEvidence(_)
                 | Cost::Forage
                 | Cost::ExileOthersFromGraveyard(_)
-                | Cost::Blight(_)
                 | Cost::Champion { .. }
                 | Cost::Teamwork(_)
                 | Cost::PromiseGift(_)
@@ -497,6 +498,7 @@ impl Game {
                 | Cost::Megamorph(_)
                 | Cost::Disguise(_)
                 | Cost::Station
+                | Cost::Blight(_)
                 | Cost::Craft { .. }
                 | Cost::MayExileFromGraveyard { .. }
                 | Cost::Behold { .. }
@@ -509,7 +511,8 @@ impl Game {
             }
         }
 
-        let source_now = self.return_paying_source(split_group, place, qty, status_paid);
+        let source_now =
+            self.return_paying_source(act.group_id, split_group, place, qty, status_paid);
         self.emit_counters_removed(source_now, qty, counters_removed);
         self.tap_for_cost(tapped, act.group_id, source_now);
         let mut granter = match act.granter {
@@ -519,6 +522,7 @@ impl Game {
             }),
             other => self.pin_granter_if_needed(other, &act.effects),
         };
+        self.name_moved_source(&mut sacrifices, act.group_id, source_now);
         self.sacrifice_for_costs(
             &mut granter,
             CostSacrifices {

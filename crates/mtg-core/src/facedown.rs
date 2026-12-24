@@ -562,7 +562,7 @@ impl Game {
                 kind,
                 count,
             } => {
-                let count = self.eval_context_value(count, context);
+                let count = self.eval_amount(count, context);
                 let seats = self.eval_context_player(player, controller, context);
                 for seat in self.apnap_order(seats) {
                     if *kind == ManifestKind::ManifestDread {

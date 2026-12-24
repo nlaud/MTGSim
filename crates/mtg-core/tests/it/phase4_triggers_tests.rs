@@ -308,9 +308,9 @@ fn test_rule_605_1b_mana_triggers() {
         ability_index: 0,
         ability: TriggeredAbility {
             trigger: Trigger::Event {
-                event: EventPattern::AbilityActivated {
+                event: EventPattern::TappedForMana {
                     filter: Filter::HasType(CardType::Land),
-                    not_mana: false,
+                    player: mtg_ir::trigger::PlayerFilter::You,
                 },
                 one_or_more: false,
             },

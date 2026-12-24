@@ -31,7 +31,7 @@ impl Game {
         if has_p1p1 {
             return;
         }
-        let amount = self.eval_context_value(count, context)
+        let amount = self.eval_amount(count, context)
             * Qty::from(self.counters_put_factor(controller, CounterKind::P1P1));
         if amount <= Qty::ZERO {
             return;

@@ -29,7 +29,7 @@ impl Game {
         let Effect::Surveil { count, player } = eff else {
             return;
         };
-        let total = &self.eval_context_value(count, context) * &context.batch_qty;
+        let total = &self.eval_amount(count, context) * &context.batch_qty;
         let base_n = total.to_usize().unwrap_or(0);
         if base_n == 0 {
             return;
