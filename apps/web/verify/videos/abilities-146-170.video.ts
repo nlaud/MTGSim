@@ -153,13 +153,16 @@ film(
     rule: '702.150',
     title: 'Compleated',
     caption: 'It enters with two fewer loyalty counters for each Phyrexian mana paid with life.',
-    me: { hand: ['mindbender'], battlefield: ['swamp', 'forest'] },
+    me: { hand: ['mindbender'], battlefield: ['forest', 'forest', 'forest'] },
   },
   async (t) => {
     await t.step('Cast a planeswalker for {1}{G/P}{G/P}. Its loyalty is 6', () =>
       t.cast('Mindbender'),
     );
-    await t.step('The two lands pay {1}{G}, and 2 life pays the rest', () => t.pay());
+    await t.step('Three lands can pay it all. Pay 2 life for one {G/P} instead', () =>
+      t.press('Pay 2 life for {G/P}'),
+    );
+    await t.step('Two lands pay the rest', () => t.pay());
     await t.step('It enters with 4 loyalty counters', () => t.resolve());
     await t.lives(18, 20);
     await t.shows(t.my('Synthetic Mindbender'), '4');
@@ -352,11 +355,11 @@ film(
     rule: '702.158',
     title: 'Space sculptor',
     caption: 'Each creature is in the alpha, beta or gamma sector.',
-    me: { hand: ['cartographer'], tokens: [elf] },
+    me: { hand: ['chartist'], tokens: [elf] },
     opp: { tokens: [ogre] },
   },
   async (t) => {
-    await t.step('Cast a creature with space sculptor', () => t.cast('Cartographer'));
+    await t.step('Cast a creature with space sculptor', () => t.cast('Chartist'));
     await t.step('It enters, and each player chooses sectors', () => t.until('chooseSector'));
     await t.see(t.opp);
     await t.step('Seat 2 clicks its Ogre once for Alpha', async () => {
@@ -367,13 +370,13 @@ film(
     await t.step('Seat 1: one click for Alpha, two clicks for Beta', async () => {
       await t.asked('chooseSector');
       await t.my('Plain Elf').click();
-      await t.my('Synthetic Cartographer').click();
-      await t.my('Synthetic Cartographer').click();
+      await t.my('Synthetic Chartist').click();
+      await t.my('Synthetic Chartist').click();
       await t.press('Confirm sectors');
     });
     await t.step('Each creature shows its sector');
     await t.shows(t.my('Plain Elf'), 'Alpha');
-    await t.shows(t.my('Synthetic Cartographer'), 'Beta');
+    await t.shows(t.my('Synthetic Chartist'), 'Beta');
     await t.shows(t.their('Plain Ogre'), 'Alpha');
   },
 );

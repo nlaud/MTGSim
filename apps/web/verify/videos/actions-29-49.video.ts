@@ -18,7 +18,7 @@ film(
   async (t) => {
     await t.step('Cast a spell with fateseal 2', () => t.cast('Gaze'));
     await t.step('The top two cards of Seat 2 show', () => t.until('arrangeLibraryTop'));
-    await t.step('Put the Wyrm on the bottom', () => t.choose(/Synthetic Wyrm.*on bottom/));
+    await t.step('Drag the Wyrm to the bottom side', () => t.dragToOtherSide('Wyrm'));
     await t.step('Seat 2 will draw the Forest', () => t.confirm());
   },
 );
@@ -50,25 +50,31 @@ film(
     rule: '701.34',
     title: 'Proliferate',
     caption: 'Pick permanents and players with counters: each gets one more.',
-    me: { hand: ['seed', 'venom', 'pulse'], tokens: [ogre] },
+    me: { hand: ['venom', 'harvest'], tokens: [ogre, ogre, ogre] },
     before: async (t) => {
-      await t.cast('Seed');
-      await t.my('Plain Ogre').click();
-      await t.resolve();
       await t.cast('Venom');
       await t.clickOpponent();
       await t.resolve();
     },
   },
   async (t) => {
-    await t.step('The Ogre has a +1/+1 counter, Seat 2 has 5 poison', () => t.cast('Pulse'));
-    await t.step('The spell asks what to proliferate', () => t.until('chooseProliferate'));
-    await t.step('Pick the Ogre and Seat 2', async () => {
+    await t.step('Seat 2 has 5 poison counters. The spell puts 9 counters on each Ogre', () =>
+      t.cast('Harvest'),
+    );
+    await t.step('Then it asks what to proliferate', () => t.until('chooseProliferate'));
+    await t.step('Pick two of the three Ogres in the pile', async () => {
       await t.my('Plain Ogre').click();
-      await t.clickOpponent();
+      const many = t.dialog();
+      await many.getByRole('textbox').click();
+      await many.getByRole('textbox').fill('2');
+      await many.getByRole('button', { name: 'Proliferate 2' }).click();
     });
-    await t.step('Each gets one more counter', () => t.press(/^Proliferate/));
-    await t.shows(t.my('Plain Ogre'), '5/5');
+    await t.step('Pick Seat 2 too', () => t.clickOpponent());
+    await t.step('Each gets one more counter, and the third Ogre does not', () =>
+      t.press(/^Proliferate/),
+    );
+    await t.shows(t.my('13/13'), 'Plain Ogre');
+    await t.shows(t.my('12/12'), 'Plain Ogre');
   },
 );
 

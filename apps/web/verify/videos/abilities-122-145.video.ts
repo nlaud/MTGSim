@@ -147,6 +147,7 @@ film(
     await t.step('Pay {G}, and the card is exiled', () => t.pay());
     await t.step('A token copy of the 2/2 enters', () => t.resolve());
     await t.shows(t.my('Synthetic Anointed'), '2/2');
+    await t.step('The token is white, and a Zombie', () => t.my('Synthetic Anointed').hover());
   },
 );
 
@@ -164,6 +165,7 @@ film(
     await t.step('Pay {G}, and the card is exiled', () => t.pay());
     await t.step('The token copy is a 4/4', () => t.resolve());
     await t.shows(t.my('Synthetic Evermore'), '4/4');
+    await t.step('It is black, and a Zombie', () => t.my('Synthetic Evermore').hover());
   },
 );
 

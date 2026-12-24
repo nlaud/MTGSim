@@ -69,10 +69,10 @@ film(
     rule: '702.101',
     title: 'Extort',
     caption: 'Pay {W/B} with each spell, and each opponent loses 1 life that you gain.',
-    me: { hand: ['shuffler'], battlefield: ['levier', 'swamp'] },
+    me: { hand: ['riffle'], battlefield: ['levier', 'swamp'] },
   },
   async (t) => {
-    await t.step('Cast any spell. The Levier has extort', () => t.cast('Shuffler'));
+    await t.step('Cast any spell. The Levier has extort', () => t.cast('Riffle'));
     await t.step('Extort triggers and asks for its cost', () => t.until('payUnless'));
     await t.step('Pay {W/B} with the Swamp', async () => {
       await t.press(/^(Yes|Pay)/);
@@ -181,16 +181,16 @@ film(
     title: 'Prowess',
     caption: 'It gets +1/+1 until end of turn with each noncreature spell you cast.',
     me: {
-      hand: ['shuffler', 'shuffler'],
+      hand: ['riffle', 'riffle'],
       tokens: [token('Quiet Monk', 2, 2, [{ kind: 'prowess' }])],
     },
   },
   async (t) => {
-    await t.step('Cast a noncreature spell. The Monk has prowess', () => t.cast('Shuffler'));
+    await t.step('Cast a noncreature spell. The Monk has prowess', () => t.cast('Riffle'));
     await t.step('Prowess resolves before the spell: the Monk is a 3/3', () => t.pass());
     await t.shows(t.my('Quiet Monk'), '3/3');
     await t.step('The spell resolves', () => t.resolve());
-    await t.step('Cast a second one', () => t.cast('Shuffler'));
+    await t.step('Cast a second one', () => t.cast('Riffle'));
     await t.step('The Monk is a 4/4 until end of turn', () => t.resolve());
     await t.shows(t.my('Quiet Monk'), '4/4');
   },
@@ -391,11 +391,11 @@ film(
     rule: '702.117',
     title: 'Surge',
     caption: 'The spell costs less when you cast another spell this turn.',
-    me: { hand: ['shuffler', 'onrush'], battlefield: ['forest'] },
+    me: { hand: ['riffle', 'onrush'], battlefield: ['forest'] },
   },
   async (t) => {
     await t.step('Cast another spell first', async () => {
-      await t.cast('Shuffler');
+      await t.cast('Riffle');
       await t.resolve();
     });
     await t.step('Now cast a {3}{G} spell with surge {G}', () => t.cast('Onrush'));

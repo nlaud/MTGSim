@@ -374,8 +374,9 @@ film(
   async (t) => {
     await t.step('Cast a spell with scry 2', () => t.cast('Scryer'));
     await t.step('The top two cards show', () => t.until('arrangeLibraryTop'));
-    await t.step('Put the Forest on the bottom', () => t.choose(/Synthetic Forest.*on bottom/));
-    await t.step('Keep the Wyrm on top', () => t.confirm());
+    await t.step('Drag the Forest to the bottom side', () => t.dragToOtherSide('Forest'));
+    await expect(t.cardToArrange('Forest')).toHaveAttribute('aria-label', /, Bottom$/);
+    await t.step('The Wyrm stays on top', () => t.confirm());
   },
 );
 
@@ -406,10 +407,10 @@ film(
     rule: '701.24',
     title: 'Shuffle',
     caption: 'The library is put in a random order.',
-    me: { hand: ['shuffler'] },
+    me: { hand: ['riffle'] },
   },
   async (t) => {
-    await t.step('Cast a spell that shuffles your library', () => t.cast('Shuffler'));
+    await t.step('Cast a spell that shuffles your library', () => t.cast('Riffle'));
     await t.step('The library is in a new random order. The spell also gives 1 life', () =>
       t.resolve(),
     );
@@ -427,10 +428,9 @@ film(
   async (t) => {
     await t.step('Cast a spell with surveil 2', () => t.cast('Surveiler'));
     await t.step('The top two cards show', () => t.until('arrangeLibraryTop'));
-    await t.step('Put the Forest into the graveyard', () =>
-      t.choose(/Synthetic Forest.*on graveyard/),
-    );
-    await t.step('Keep the Wyrm on top', () => t.confirm());
+    await t.step('Drag the Forest to the graveyard side', () => t.dragToOtherSide('Forest'));
+    await expect(t.cardToArrange('Forest')).toHaveAttribute('aria-label', /, Graveyard$/);
+    await t.step('The Wyrm stays on top', () => t.confirm());
   },
 );
 
@@ -480,5 +480,32 @@ film(
     await t.step('Pick Dawn, a 2/2', () => t.my('Dawn').click());
     await t.step('It is Dusk now, a 4/4', () => t.resolve());
     await t.shows(t.my('Dusk'), '4/4');
+  },
+);
+
+film(
+  {
+    rule: '401.4',
+    title: 'Any order',
+    caption: 'Cards that go back on the library together are arranged with a drag.',
+    me: { hand: ['shuffler'], library: ['forest', 'cub', 'wyrm'] },
+  },
+  async (t) => {
+    await t.step('Look at the top six cards, and put them back in any order', () =>
+      t.cast('Shuffler'),
+    );
+    await t.step('The leftmost card is the top of the library', () => t.until('arrangeLibraryTop'));
+    await t.step('Drag the Wyrm to the top', () =>
+      t.drag(t.cardToArrange('Wyrm').first(), t.cardToArrange('Forest').first()),
+    );
+    await expect(t.cardToArrange('Wyrm').first()).toHaveAttribute('aria-label', /, Top 1$/);
+    await t.step('Put them back in this order', () => t.confirm());
+    await t.step('This spell also offers a shuffle. Say no', async () => {
+      await t.asked('chooseOptional');
+      await t.press(/^No/);
+    });
+    await t.nextTurn('draw');
+    await t.step('Next turn, you draw the Wyrm', () => t.pointToHand());
+    await expect(t.handCard('Wyrm')).toBeVisible();
   },
 );

@@ -136,7 +136,7 @@ pub(crate) fn build_video_cards(base_url: &str) -> Vec<serde_json::Value> {
         ),
         card(
             966,
-            "Synthetic Shuffler",
+            "Synthetic Riffle",
             "{0}",
             "Sorcery",
             "Shuffle your library. You gain 1 life.",
@@ -209,7 +209,7 @@ You gain 6 life.",
         ),
         card(
             975,
-            "Synthetic Cartographer",
+            "Synthetic Chartist",
             "{0}",
             "Creature - Synthetic Human",
             "Space sculptor",

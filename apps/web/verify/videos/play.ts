@@ -270,6 +270,34 @@ export class Table {
     await this.see(this.me);
   }
 
+  cardToArrange(name: string): Locator {
+    return this.dialog().locator(`.library-card-slot[aria-label^="Synthetic ${name}"]`);
+  }
+
+  /** Drags slowly, so a viewer sees the card move. */
+  async drag(from: Locator, to: Locator): Promise<void> {
+    await from.hover();
+    const start = await from.boundingBox();
+    const end = await to.boundingBox();
+    if (!start || !end) throw new Error('A card to drag is not on the screen');
+    const [x, y] = [start.x + start.width / 2, start.y + start.height / 3];
+    const [dx, dy] = [end.x + end.width / 2 - x, end.y + end.height / 3 - y];
+    await this.page.mouse.move(x, y, { steps: 5 });
+    await this.page.waitForTimeout(300);
+    await this.page.mouse.down();
+    const moves = 30;
+    for (let i = 1; i <= moves; i++) {
+      await this.page.mouse.move(x + (dx * i) / moves, y + (dy * i) / moves);
+      await this.page.waitForTimeout(25);
+    }
+    await this.page.waitForTimeout(300);
+    await this.page.mouse.up();
+  }
+
+  async dragToOtherSide(name: string): Promise<void> {
+    await this.drag(this.cardToArrange(name), this.dialog().locator('.library-drop-place'));
+  }
+
   async pointToHand(): Promise<void> {
     await openHand(this.page);
   }
