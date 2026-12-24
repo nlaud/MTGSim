@@ -128,13 +128,18 @@ function byRule(a: PublishedVideo, b: PublishedVideo): number {
   );
 }
 
-/** The video section of the description, with the videos folded in groups of 20 rules. */
+// A phone gets slow when one open group plays many videos.
+const RULES_IN_A_GROUP = 10;
+
+/** The video section of the description, with the videos folded in groups of rules. */
 function videosMarkdown(videos: PublishedVideo[], url: (file: string) => string): string {
   const groups = new Map<string, PublishedVideo[]>();
   for (const video of videos) {
     const [chapter = '', section = '0'] = video.rule.split('.');
-    const first = Math.floor((Number.parseInt(section, 10) - 1) / 20) * 20 + 1;
-    const group = `Rules ${chapter}.${first.toString()} to ${chapter}.${(first + 19).toString()}`;
+    const place = (Number.parseInt(section, 10) - 1) % RULES_IN_A_GROUP;
+    const first = Number.parseInt(section, 10) - place;
+    const last = first + RULES_IN_A_GROUP - 1;
+    const group = `Rules ${chapter}.${first.toString()} to ${chapter}.${last.toString()}`;
     groups.set(group, [...(groups.get(group) ?? []), video]);
   }
   const lines = [
