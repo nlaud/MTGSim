@@ -2059,7 +2059,7 @@ fn render_payment(c: &Cost) -> String {
     }
 }
 
-fn render_costs(costs: &[Cost]) -> String {
+pub fn render_costs(costs: &[Cost]) -> String {
     let costs: Vec<_> = costs.iter().map(render_cost).collect();
     costs.join(", ")
 }

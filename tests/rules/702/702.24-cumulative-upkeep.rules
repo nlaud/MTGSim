@@ -31,7 +31,7 @@ test "a player may decline to pay"
     given seat 1 battlefield: Test Costly Bear x1, Test Forest x1
     given turn 1 upkeep, seat 1
     when all pass
-    then the question from "Test Costly Bear" says: Cumulative upkeep {1}: put an age counter on this permanent. Pay the upkeep for each age counter or sacrifice it.
+    then the question from "Test Costly Bear" says: Cumulative upkeep {1}: add an age counter, then pay for each one or sacrifice this permanent.
     when seat 1 declines to pay the cost
     then seat 1 graveyard has Test Costly Bear x1
 

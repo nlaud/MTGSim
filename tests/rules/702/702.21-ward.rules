@@ -284,3 +284,15 @@ test "ward uses the last power of a permanent that left the battlefield"
     and all pass
     when seat 2 pays the cost
     then seat 2 life is 18
+
+test "the trigger says on the stack what it costs and does"
+    given seat 1 battlefield: Test Mana Warden x1, Test Discard Warden x1
+    and seat 2 battlefield: Test Swamp x2
+    and seat 2 hand: Test Doom x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Mana Warden"
+    and seat 2 pays automatically
+    then the stack entry from "Test Mana Warden" says: Ward {2}: counter the spell or ability unless its controller pays.
+    when seat 2 casts Test Doom targeting seat 1 "Test Discard Warden"
+    and seat 2 pays automatically
+    then the stack entry from "Test Discard Warden" says: Ward - Discard a card: counter the spell or ability unless its controller pays.

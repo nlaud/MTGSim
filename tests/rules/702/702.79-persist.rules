@@ -22,7 +22,8 @@ test "it comes back with a -1/-1 counter, and stays dead the second time"
     and Test Husk is 2/2
     and seat 1 graveyard has Test Bolt x1
     when seat 1 casts Test Bolt targeting seat 1 "Test Husk"
-    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
     then the stack is empty
     and seat 1 battlefield is empty
 

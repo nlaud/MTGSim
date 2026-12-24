@@ -987,7 +987,10 @@ impl Game {
                                 ctrl,
                                 &snapshot.state,
                                 event,
-                            ) && once_key(ta, snapshot.old_group_id, ab_idx, event)
+                            ) && ta.intervening_if.as_ref().is_none_or(|cond| {
+                                let source = Some(snapshot.old_group_id);
+                                self.evaluate_condition_from(cond, ctrl, source, &ctx)
+                            }) && once_key(ta, snapshot.old_group_id, ab_idx, event)
                                 .is_none_or(|key| once.insert(key))
                             {
                                 let extra =
