@@ -1,4 +1,5 @@
 use mtg_ir::Ability;
+use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::keyword::{KeywordAbility, KeywordId};
 use mtg_ir::obj_ref::Value;
@@ -12,12 +13,34 @@ pub(crate) fn of_printed(printed: &Ability, line: &str, wanted: &Ability) -> Opt
         return None;
     };
     let nth = super::triggered_abilities(printed).position(|own| *own == *trigger)?;
-    let label = if line.is_empty() || line.contains([':', '.', ',']) {
-        label_of(keyword)
-    } else {
-        line.to_string()
+    Some(format!(
+        "{}: {}",
+        label(keyword, line),
+        meaning(keyword, nth)?
+    ))
+}
+
+pub(crate) fn of_ward<'a>(
+    cost: &[Cost],
+    printed: impl Iterator<Item = (&'a Ability, &'a String)>,
+) -> String {
+    let ward = KeywordAbility {
+        kind: KeywordId::Ward,
+        quality: None,
+        value: None,
+        cost: cost.to_vec(),
     };
-    Some(format!("{label}: {}", meaning(keyword, nth)?))
+    let line = printed
+        .filter(|(ability, _)| {
+            matches!(ability, Ability::KeywordWith(own) if own.kind == ward.kind && own.cost == cost)
+        })
+        .map(|(_, line)| line.as_str())
+        .next()
+        .unwrap_or_default();
+    format!(
+        "{}: counter the spell or ability unless its controller pays.",
+        label(&ward, line)
+    )
 }
 
 pub(crate) fn of_unprinted(trigger: &TriggeredAbility) -> Option<String> {
@@ -71,8 +94,29 @@ fn known_triggers() -> Vec<(TriggeredAbility, String)> {
     known
 }
 
+fn label(keyword: &KeywordAbility, line: &str) -> String {
+    let line = line.trim_end_matches('.');
+    if line.is_empty() || line.contains([':', '.', ',']) {
+        return label_of(keyword);
+    }
+    line.to_string()
+}
+
 fn label_of(keyword: &KeywordAbility) -> String {
-    let words = mtg_text::audit::render_keyword_ability(keyword);
+    let only_mana = keyword
+        .cost
+        .iter()
+        .all(|cost| matches!(cost, Cost::Mana(_)));
+    let words = if only_mana {
+        mtg_text::audit::render_keyword_ability(keyword)
+    } else {
+        let free = KeywordAbility {
+            cost: Vec::new(),
+            ..keyword.clone()
+        };
+        let name = mtg_text::audit::render_keyword_ability(&free);
+        format!("{name} - {}", mtg_text::audit::render_costs(&keyword.cost))
+    };
     let mut letters = words.chars();
     letters
         .next()
@@ -83,7 +127,26 @@ fn label_of(keyword: &KeywordAbility) -> String {
 fn some(count: &str, thing: &str) -> String {
     match count {
         "1" => format!("a {thing}"),
-        _ => format!("{count} {thing}s"),
+        _ => format!("{} {thing}s", in_words(count)),
+    }
+}
+
+fn in_words(count: &str) -> &str {
+    const WORDS: [&str; 9] = [
+        "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    count
+        .parse::<usize>()
+        .ok()
+        .and_then(|n| WORDS.get(n.checked_sub(2)?))
+        .copied()
+        .unwrap_or(count)
+}
+
+fn red_mana(count: &str) -> String {
+    match count.parse::<usize>() {
+        Ok(n @ 1..=5) => "{R}".repeat(n),
+        _ => format!("{count} {{R}}"),
     }
 }
 
@@ -134,7 +197,7 @@ fn meaning(keyword: &KeywordAbility, nth: usize) -> Option<String> {
             ));
         }
         KeywordId::CumulativeUpkeep => {
-            "put an age counter on this permanent. Pay the upkeep for each age counter or sacrifice it."
+            "add an age counter, then pay for each one or sacrifice this permanent."
         }
         KeywordId::Echo => "pay the echo cost or sacrifice this permanent.",
         KeywordId::Recover => "pay the recover cost to return this card to your hand, or exile it.",
@@ -168,13 +231,14 @@ fn meaning(keyword: &KeywordAbility, nth: usize) -> Option<String> {
                 "you may reveal {} of your library and cast those with the same name for free.",
                 match n.as_str() {
                     "1" => "the top card".to_string(),
-                    _ => format!("the top {n} cards"),
+                    _ => format!("the top {} cards", in_words(&n)),
                 }
             ));
         }
         KeywordId::Hideaway => {
             return Some(format!(
-                "look at the top {n} cards of your library and exile one of them face down."
+                "look at the top {} cards of your library and exile one of them face down.",
+                in_words(&n)
             ));
         }
         KeywordId::Persist => "return this card to the battlefield with a -1/-1 counter on it.",
@@ -224,7 +288,8 @@ fn meaning(keyword: &KeywordAbility, nth: usize) -> Option<String> {
         }
         KeywordId::Firebending => {
             return Some(format!(
-                "add {n} {{R}}. The mana lasts until end of combat."
+                "add {}. The mana lasts until end of combat.",
+                red_mana(&n)
             ));
         }
         KeywordId::Champion if nth == 0 => {
@@ -337,6 +402,50 @@ mod tests {
             Some("Afflict 3: the defending player loses 3 life.")
         );
         assert_eq!(text(KeywordId::Conspire, None), None);
+    }
+
+    #[test]
+    fn counts_and_mana_read_like_a_card() {
+        let text = |kind, value| {
+            let printed = keyword(kind, Some(value));
+            let wanted = Ability::Triggered(trigger_of(&printed));
+            of_printed(&printed, "", &wanted).expect("a text")
+        };
+        assert_eq!(
+            text(KeywordId::Afterlife, 2),
+            "Afterlife 2: create two 1/1 white and black Spirit tokens with flying."
+        );
+        assert_eq!(
+            text(KeywordId::Afterlife, 11),
+            "Afterlife 11: create 11 1/1 white and black Spirit tokens with flying."
+        );
+        assert_eq!(
+            text(KeywordId::Firebending, 2),
+            "Firebending 2: add {R}{R}. The mana lasts until end of combat."
+        );
+    }
+
+    #[test]
+    fn a_dash_parts_the_label_from_a_cost_that_is_no_mana() {
+        let echo = |cost| {
+            Ability::KeywordWith(KeywordAbility {
+                kind: KeywordId::Echo,
+                quality: None,
+                value: None,
+                cost,
+            })
+        };
+        let life = echo(vec![Cost::PayLife(Value::Fixed(crate::qty::Qty::ONE))]);
+        let wanted = Ability::Triggered(trigger_of(&life));
+        let meaning = "pay the echo cost or sacrifice this permanent.";
+        assert_eq!(
+            of_printed(&life, "", &wanted),
+            Some(format!("Echo - pay 1 life: {meaning}"))
+        );
+        assert_eq!(
+            of_printed(&life, "Echo-Pay 1 life.", &wanted),
+            Some(format!("Echo-Pay 1 life: {meaning}"))
+        );
     }
 
     #[test]

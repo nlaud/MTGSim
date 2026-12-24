@@ -19,7 +19,8 @@ test "it comes back with a +1/+1 counter, and stays dead the second time"
     then Test Revenant has 1 +1/+1 counters
     and Test Revenant is 3/3
     when seat 1 casts Test Bolt targeting seat 1 "Test Revenant"
-    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
     then the stack is empty
     and seat 1 graveyard has Test Bolt x2, Test Revenant x1
 

@@ -312,6 +312,17 @@ impl Game {
                     Some((name, _)) => name,
                     None => self.public_object_name(state),
                 };
+                let ward_text = match (&ab.ability, ab.effects.as_slice()) {
+                    (None, [mtg_ir::effect::Effect::CounterUnlessPays { cost }]) => {
+                        let printed = source.iter().flat_map(|def| {
+                            def.faces
+                                .iter()
+                                .flat_map(|face| face.abilities.iter().zip(&face.ability_texts))
+                        });
+                        Some(crate::keywords::stack_text::of_ward(cost, printed))
+                    }
+                    _ => None,
+                };
                 let text = ab
                     .ability
                     .as_ref()
@@ -325,6 +336,7 @@ impl Game {
                             )
                         })
                     })
+                    .or(ward_text)
                     .unwrap_or_default();
                 Asker { source_name, text }
             }
