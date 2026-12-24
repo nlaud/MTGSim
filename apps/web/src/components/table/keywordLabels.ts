@@ -21,6 +21,12 @@ export interface KeywordMark {
 const NOT_ON_THE_TILE: ReadonlySet<KeywordId> = new Set([
   'amplify',
   'crew',
+  'saddle',
+  'station',
+  'exhaust',
+  'powerUp',
+  'offspring',
+  'jobSelect',
   'partner',
   'chooseABackground',
   'doctorsCompanion',
@@ -117,6 +123,17 @@ const NOT_ON_THE_TILE: ReadonlySet<KeywordId> = new Set([
   'entersPrepared',
   'spaceSculptor',
   'startYourEngines',
+  'freerunning',
+  'impending',
+  'harmonize',
+  'warp',
+  'mayhem',
+  'webSlinging',
+  'sneak',
+  'beamMeUp',
+  'gift',
+  'paradigm',
+  'teamwork',
 ]);
 
 const PLURAL_TYPES: Partial<Record<string, string>> = {

@@ -4,9 +4,8 @@ use crate::monarch::SPEED_SOURCE;
 use crate::resolution::ResolutionContext;
 use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::PlayerRef;
+use mtg_ir::player_stat::MAX_SPEED;
 use mtg_ir::trigger::{EventPattern, PlayerFilter, Trigger};
-
-pub const MAX_SPEED: u32 = 4;
 
 impl Game {
     pub(crate) fn collect_speed_trigger(&mut self, event: &GameEvent) {
@@ -60,6 +59,7 @@ impl Game {
         for p in self.eval_context_player(player, controller, context) {
             let speed = &mut self.players[p].speed;
             *speed = Some(speed.map_or(1, |s| (s + 1).min(MAX_SPEED)));
+            self.bump_characteristics_generation();
         }
     }
 }

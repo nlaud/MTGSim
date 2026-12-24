@@ -24,7 +24,7 @@ test "its controller chooses as it enters"
     then seat 1 has 2 piles of Test Brawler
 
 test "with a +1/+1 counter it cannot block"
-    given seat 2 battlefield: Test Brawler x1 counters +1/+1: 1
+    given seat 2 battlefield: Test Brawler x1 counters +1/+1: 1, Test Ox x1
     and seat 1 battlefield: Test Bear x1
     given turn 3 declare attackers, seat 1
     when seat 1 attacks with Test Bear against seat 2
@@ -49,7 +49,7 @@ test "without the counter it can block until it gets one"
     then the stack is empty
 
 test "a creature that is given unleash cannot block with its counter"
-    given seat 2 battlefield: Test Riot x1, Test Ox x1 counters +1/+1: 1
+    given seat 2 battlefield: Test Riot x1, Test Ox x1 counters +1/+1: 1, Test Bear x1
     and seat 1 battlefield: Test Bear x1
     given turn 3 declare attackers, seat 1
     when seat 1 attacks with Test Bear against seat 2

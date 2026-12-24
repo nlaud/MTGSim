@@ -355,7 +355,7 @@ fn kicked_modal_spell_chooses_one_or_both() {
     .expect("parse");
     let modes = face.modal_modes().expect("modes");
     assert_eq!(
-        modes.kicked_selection,
+        modes.instead.as_ref().map(|other| other.selection),
         Some(mtg_ir::ModeSelection::OneOrBoth)
     );
     assert_eq!(modes.modes.len(), 2);

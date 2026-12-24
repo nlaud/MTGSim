@@ -7,6 +7,7 @@ use crate::tokenize::Token;
 use mtg_ir::PlayerStat;
 use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::obj_ref::{Cmp, PlayerRef};
+use mtg_ir::player_stat::MAX_SPEED;
 
 pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseError> {
     if let Some(condition) = crate::grammar::crews::crewed_by(stream) {
@@ -129,6 +130,7 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
             [
                 ("suspected", AdjectiveAst::Suspected),
                 ("renowned", AdjectiveAst::Renowned),
+                ("saddled", AdjectiveAst::Saddled),
             ]
             .into_iter()
             .find_map(|(word, designation)| stream.match_word(word).then_some(designation))
@@ -275,6 +277,17 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     if let Some(devoured) = crate::grammar::counted::parse_devoured_one(stream) {
         return Ok(devoured);
     }
+
+    if crate::grammar::trigger::match_words(stream, &["the", "gift"]) {
+        let promised = ConditionAst::WasCastFor(mtg_ir::KeywordId::Gift);
+        if crate::grammar::trigger::match_words(stream, &["was", "promised"]) {
+            return Ok(promised);
+        }
+        if crate::grammar::trigger::match_words(stream, &["wasn't", "promised"]) {
+            return Ok(ConditionAst::Not(Box::new(promised)));
+        }
+    }
+    stream.restore(cp);
 
     if let Some(keyword) = crate::grammar::kicker::parse_cost_paid(stream) {
         return Ok(ConditionAst::WasCastFor(keyword));
@@ -437,8 +450,26 @@ fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst>
         return Some(at_least_one(PlayerStat::Initiative));
     }
     stream.restore(cp);
+    if match_words(stream, &["a", "nonland", "permanent", "left"])
+        && match_words(stream, &["the", "battlefield", "this", "turn"])
+        && match_words(stream, &["or", "a", "spell", "was", "warped"])
+        && match_words(stream, &["this", "turn"])
+    {
+        return Some(at_least_one(PlayerStat::NonlandLeftOrWarpedThisTurn));
+    }
+    stream.restore(cp);
     if match_words(stream, &["you", "have", "the", "city's", "blessing"]) {
         return Some(at_least_one(PlayerStat::CitysBlessing));
+    }
+    if match_words(stream, &["you", "have", "an", "enduring", "story"]) {
+        return Some(at_least_one(PlayerStat::EnduringStory));
+    }
+    if match_words(stream, &["you", "have", "max", "speed"]) {
+        return Some(ConditionAst::Compare {
+            lhs: ValueAst::PlayerStat(PlayerStat::Speed),
+            cmp: Cmp::GreaterOrEqual,
+            rhs: ValueAst::Fixed(i64::from(MAX_SPEED)),
+        });
     }
     if stream.match_word("you're") || (stream.match_word("you") && stream.match_word("are")) {
         if stream.match_word("the") && stream.match_word("monarch") {
@@ -448,6 +479,23 @@ fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst>
         return None;
     }
     stream.restore(cp);
+    if match_words(
+        stream,
+        &[
+            "you",
+            "haven't",
+            "activated",
+            "an",
+            "exhaust",
+            "ability",
+            "this",
+            "turn",
+        ],
+    ) {
+        return Some(ConditionAst::Not(Box::new(at_least_one(
+            PlayerStat::ExhaustAbilitiesActivatedThisTurn,
+        ))));
+    }
     if !stream.match_word("you've") {
         if !stream.match_word("you") {
             stream.restore(cp);
@@ -466,6 +514,11 @@ fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst>
         && stream.match_word("turn")
     {
         Some(at_least_one(PlayerStat::CrimesCommittedThisTurn))
+    } else if match_words(
+        stream,
+        &["activated", "an", "exhaust", "ability", "this", "turn"],
+    ) {
+        Some(at_least_one(PlayerStat::ExhaustAbilitiesActivatedThisTurn))
     } else if stream.match_word("faced")
         && stream.match_word("a")
         && stream.match_word("dilemma")

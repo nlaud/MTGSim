@@ -1,0 +1,56 @@
+rule 702.186a
+rule 702.186b
+title An infinity ability belongs to its permanent only while the permanent is harnessed
+
+card "Test Stone" {0} Artifact: {0}: Harness this artifact.\n∞ — At the beginning of your upkeep, you gain 3 life.
+card "Test Shard" {0} Artifact: {0}: Harness this artifact.\n∞ — {0}: You gain 1 life. Activate only once each turn.
+card "Test Gem" {0} Artifact: {0}: Harness this artifact.\n∞ — Creatures you control get +1/+1.
+card "Test Shatter" {0} Instant: Destroy target artifact.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "a triggered ability works once the permanent is harnessed"
+    given seat 1 battlefield: Test Stone x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 main1
+    then seat 1 life is 10
+    when seat 1 activates Test Stone
+    and all pass
+    and the game reaches turn 5 main1
+    then seat 1 life is 13
+
+test "an ability that triggered resolves after its source left"
+    given seat 1 battlefield: Test Stone x1
+    and seat 1 hand: Test Shatter x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Stone
+    and all pass
+    and the game reaches turn 3 upkeep
+    and seat 1 casts Test Shatter targeting seat 1 "Test Stone"
+    and all pass
+    then seat 1 graveyard has Test Stone x1
+    and seat 1 life is 13
+
+test "an activated ability works once the permanent is harnessed"
+    given seat 1 battlefield: Test Shard x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    then seat 1 is refused activating Test Shard ability 1
+    when seat 1 activates Test Shard ability 0
+    and all pass
+    and seat 1 activates Test Shard ability 1
+    and all pass
+    then seat 1 life is 11
+
+test "a static ability works once its own permanent is harnessed"
+    given seat 1 battlefield: Test Gem x2, Test Bear x1
+    given turn 1 main1, seat 1
+    then Test Bear is 2/2
+    when seat 1 activates Test Gem
+    and all pass
+    then Test Bear is 3/3

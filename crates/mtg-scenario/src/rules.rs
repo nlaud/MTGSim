@@ -922,6 +922,8 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     } else if let Some(text) = with_text("waterbends with ") {
         let names = named_copies(text)?;
         ScenarioCmd::ChooseWaterbend(names)
+    } else if let Some(text) = with_text("teams up with ") {
+        ScenarioCmd::TeamUpWith(named_copies(text)?)
     } else if let Some(text) = with_text("convokes with ") {
         ScenarioCmd::ConvokeWith(named_copies(text)?)
     } else if verb.trim() == "chooses no hand cards" {
@@ -1287,6 +1289,8 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             seat,
             ScenarioCmd::ChooseGraveyardCards(named_copies(cards)?),
         ))
+    } else if let Some(names) = verb.strip_prefix("teaming up with ") {
+        Some(as_seat(seat, ScenarioCmd::TeamUpWith(named_copies(names)?)))
     } else if let Some(text) = verb.strip_prefix("time traveling ") {
         Some(as_seat(seat, parse_time_travel(text)))
     } else if let Some(name) = verb.strip_prefix("beholding ") {

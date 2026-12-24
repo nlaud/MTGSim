@@ -1793,6 +1793,14 @@ impl mtg_core::CardCatalog for DbCatalog {
         self.inner.peek(card_id)
     }
 
+    fn may_have_keyword(&self, kind: mtg_ir::KeywordId) -> bool {
+        self.inner.may_have_keyword(kind)
+    }
+
+    fn may_give_cards_abilities(&self) -> bool {
+        self.inner.may_give_cards_abilities()
+    }
+
     fn get_by_name(&self, name: &str) -> Option<mtg_core::CardDef> {
         if let Some(def) = self.inner.get_by_name(name) {
             return Some(def);

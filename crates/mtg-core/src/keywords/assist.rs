@@ -120,6 +120,7 @@ impl Game {
             seat,
             options,
             assists: true,
+            gift: None,
             cancellable,
             source_name: asker.source_name,
             text: asker.text,

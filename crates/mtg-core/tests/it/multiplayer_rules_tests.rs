@@ -533,6 +533,7 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
         granter: None,
         copy_link: None,
         joins_attack: None,
+        stationed_by: None,
     });
     game.stack
         .push_top(Group::new(ability_id, Qty::ONE, ability_state));

@@ -17,4 +17,6 @@ pub enum KeywordAction {
     Airbend,
     Earthbend,
     Waterbend,
+    Firebend,
+    GiveGift,
 }

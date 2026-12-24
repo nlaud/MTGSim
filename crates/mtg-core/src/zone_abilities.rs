@@ -81,7 +81,7 @@ impl Game {
             let face_abilities = if state.applied_effects.is_empty() {
                 &def.active_face(state).abilities
             } else {
-                gained = self.compute_characteristics(run).into_abilities();
+                gained = self.compute_characteristics(run).clone_abilities();
                 &gained
             };
             if face_abilities.is_empty() {

@@ -88,7 +88,12 @@ pub(crate) fn parse_create_token(
     if token_name.is_some() && stream.match_word("legendary") {
         supertypes.push(mtg_ir::card_type::SuperType::Legendary);
     }
-    let leading_combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
+    let leading_combat =
+        crate::grammar::effect::combat_entry::parse_combat_entry(stream).or_else(|| {
+            stream
+                .match_word("tapped")
+                .then_some(crate::ast::CombatEntryAst::Tapped)
+        });
 
     let cp_token_copy = stream.checkpoint();
     let is_tokens = stream.match_word("token") || stream.match_word("tokens");

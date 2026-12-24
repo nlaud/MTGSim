@@ -16,6 +16,9 @@ const WHAT_IT_DOES: Partial<Record<KeywordId, string>> = {
   bestow: 'It becomes an Aura on a creature. When that creature is gone, it is a creature.',
   blitz: 'It has haste, draws you a card when it dies, and is sacrificed at the next end step.',
   dash: 'It has haste and returns to your hand at the next end step.',
+  impending: 'It is not a creature until its last time counter is gone.',
+  sneak: 'A creature enters tapped and attacking.',
+  warp: 'It is exiled at the next end step, and you may cast it again on a later turn.',
   emerge: 'The mana value of that permanent lowers this cost.',
 };
 

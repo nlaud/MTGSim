@@ -470,6 +470,7 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "transformed" => return Some(AdjectiveAst::Transformed),
         "suspected" => return Some(AdjectiveAst::Suspected),
         "renowned" => return Some(AdjectiveAst::Renowned),
+        "saddled" => return Some(AdjectiveAst::Saddled),
         "ring-bearer" | "ring-bearers" => return Some(AdjectiveAst::RingBearer),
         "harnessed" => return Some(AdjectiveAst::Harnessed),
         "worthy" => return Some(AdjectiveAst::Worthy),
@@ -763,6 +764,14 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
             continue;
         }
         stream.restore(cp_dealt);
+        if match_words(stream, &["that", "saddled"])
+            && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("it"))
+            && match_words(stream, &["this", "turn"])
+        {
+            qualifiers.push(QualifierAst::SaddledSource);
+            continue;
+        }
+        stream.restore(cp_dealt);
         let cp_chosen = stream.checkpoint();
         if stream.match_word("of") && stream.match_word("the") && stream.match_word("chosen") {
             if stream.match_word("color") {
@@ -896,6 +905,7 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
             continue;
         }
 
+        let cp_with = stream.checkpoint();
         if stream.match_word("with") {
             if stream.match_word("mana") && stream.match_word("value") {
                 let cmp_val = parse_comparison_value(stream)?;
@@ -907,6 +917,11 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
                 continue;
             }
             let cp_base = stream.checkpoint();
+            if match_words(stream, &["toughness", "greater", "than", "its", "power"]) {
+                qualifiers.push(QualifierAst::TougherThanPower);
+                continue;
+            }
+            stream.restore(cp_base);
             if stream.match_word("base") {
                 let prop = if stream.match_word("power") {
                     Some(ObjProperty::BasePower)
@@ -948,12 +963,17 @@ pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<Qualifier
                 qualifiers.push(QualifierAst::WithKeyword(kinds));
                 continue;
             }
+            stream.restore(cp_with);
         }
 
         if match_words(stream, &["with", "a", "morph", "ability"])
             || match_words(stream, &["with", "morph", "abilities"])
         {
             qualifiers.push(QualifierAst::WithKeyword(vec![KeywordId::Morph]));
+            continue;
+        }
+        if match_words(stream, &["with", "an", "exhaust", "ability"]) {
+            qualifiers.push(QualifierAst::WithKeyword(vec![KeywordId::Exhaust]));
             continue;
         }
         if stream.match_word("without") {
@@ -1173,6 +1193,10 @@ pub fn parse_player_stat_value(stream: &mut TokenStream) -> Option<ValueAst> {
         if !colors.is_empty() {
             return Some(ValueAst::PlayerStat(PlayerStat::Devotion(colors)));
         }
+    }
+    stream.restore(cp);
+    if stream.match_word("your") && stream.match_word("speed") {
+        return Some(ValueAst::PlayerStat(PlayerStat::Speed));
     }
     stream.restore(cp);
     if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {

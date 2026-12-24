@@ -166,6 +166,13 @@ describe('castNotes', () => {
     ]);
     expect(castNotes(permanent(1, 'host'))).toEqual([]);
   });
+
+  it('names the opponent who gets the gift of a spell', () => {
+    const optionalCostsPaid = [{ keyword: 'gift' as const, cost: [], times: 1 }];
+    const state = makeObjectViewState({ optionalCostsPaid, chosenText: 'Seat 3' });
+    expect(castNotes(makeGroupView(1, { state }))).toEqual(['Gift for Seat 3']);
+    expect(castNotes(permanent(1, 'host', { optionalCostsPaid }))).toEqual(['Gift promised']);
+  });
 });
 
 describe('BattlefieldTile activatable glow', () => {

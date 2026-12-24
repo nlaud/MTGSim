@@ -1,4 +1,4 @@
-use crate::ast::{EventPatternAst, NounPhraseAst, ValueAst};
+use crate::ast::{AdjectiveAst, EventPatternAst, NounPhraseAst, ValueAst};
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::match_words;
@@ -47,6 +47,17 @@ pub(crate) fn parse_keyword_event(
     };
     if stream.match_word("evolves") {
         return Some(done(KeywordId::Evolve, None));
+    }
+    if match_words(stream, &["becomes", "saddled"]) {
+        return Some(done(KeywordId::Saddle, None));
+    }
+    if match_words(stream, &["attacks", "while", "saddled"]) {
+        let mut mount = by.clone();
+        mount.adjectives.push(AdjectiveAst::Saddled);
+        return Some(EventPatternAst::Attacks {
+            filter: mount,
+            alone: false,
+        });
     }
     if match_words(stream, &["becomes", "renowned"]) {
         return Some(done(KeywordId::Renown, None));

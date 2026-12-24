@@ -293,7 +293,8 @@ pub fn property_is_read(prop: &ObjProperty) -> bool {
         | ObjProperty::ManaValue
         | ObjProperty::CounterCount(_)
         | ObjProperty::XValue
-        | ObjProperty::TimesMutated => true,
+        | ObjProperty::TimesMutated
+        | ObjProperty::ManaSpentToCast => true,
         ObjProperty::Controller
         | ObjProperty::Owner
         | ObjProperty::Colors
@@ -368,6 +369,7 @@ pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static st
         | Condition::YouControl(_)
         | Condition::TargetsMatch(_)
         | Condition::Not(_)
+        | Condition::AsItTriggers(_)
         | Condition::WasKicked { .. }
         | Condition::WasCastFor(_)
         | Condition::AdditionalCostPaid { .. }
@@ -414,6 +416,7 @@ pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
         | Cost::Sacrifice { .. }
         | Cost::Loyalty(_)
         | Cost::Crew(_)
+        | Cost::Saddle(_)
         | Cost::Waterbend(_)
         | Cost::PerCounter { .. }
         | Cost::RemoveCounters { .. }
@@ -423,6 +426,8 @@ pub fn graveyard_activation_pays(cost: &mtg_ir::Cost) -> bool {
         | Cost::Blight(_)
         | Cost::Optional { .. }
         | Cost::Champion { .. }
+        | Cost::Teamwork(_)
+        | Cost::PromiseGift(_)
         | Cost::Craft { .. }
         | Cost::ReturnToHand { .. }
         | Cost::HandCard { .. }
@@ -448,6 +453,7 @@ pub fn graveyard_activation_honors(restriction: &mtg_ir::ActivationRestriction) 
     match restriction {
         ActivationRestriction::SorcerySpeed | ActivationRestriction::OnlyIf(_) => true,
         ActivationRestriction::OncePerTurn
+        | ActivationRestriction::OnlyOnce
         | ActivationRestriction::YourUpkeep
         | ActivationRestriction::CombatTiming(_)
         | ActivationRestriction::AsInstant

@@ -71,6 +71,7 @@ fn map_groups(
         s.attacked_this_turn = false;
         s.crewed.clear();
         s.crewed_as.clear();
+        s.saddled_as.clear();
         s
     };
     let now: Vec<(GroupId, ObjectState)> = group_states(game)
@@ -334,11 +335,12 @@ impl Census {
         for p in &game.players {
             let _ = write!(
                 shape,
-                "|{}{}{}{}",
+                "|{}{}{}{}{}",
                 p.lost as u8,
                 p.drew_from_empty as u8,
                 p.casts_no_more_spells as u8,
-                p.citys_blessing as u8
+                p.citys_blessing as u8,
+                p.enduring_story as u8
             );
         }
         Self {
@@ -1027,13 +1029,14 @@ pub fn state_hash(game: &Game) -> u64 {
     for p in &game.players {
         let _ = write!(
             text,
-            "|{}:{:?}:{}:{}:{}:{}:{}:{}",
+            "|{}:{:?}:{}:{}:{}:{}:{}:{}:{}",
             p.life,
             p.mana_pool,
             p.lost,
             p.drew_from_empty,
             p.casts_no_more_spells,
             p.citys_blessing,
+            p.enduring_story,
             p.spells_cast_this_turn,
             p.cards_drawn_this_turn
         );

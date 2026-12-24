@@ -73,6 +73,9 @@ export function formatCost(cost: Cost): string {
     if ('crew' in cost) {
       return `Crew ${cost.crew.toString()}`;
     }
+    if ('saddle' in cost) {
+      return `Saddle ${cost.saddle.toString()}`;
+    }
     if ('discardCard' in cost) {
       const c = formatValue(cost.discardCard);
       return `Discard ${c} card${c === '1' ? '' : 's'}`;

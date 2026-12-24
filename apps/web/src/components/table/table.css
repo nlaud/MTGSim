@@ -3854,6 +3854,7 @@ button.band-chip:focus-visible {
   color: var(--t-text);
 }
 
+.badge-saddled,
 .badge-renowned {
   background: color-mix(in srgb, var(--t-accent) 28%, var(--t-surface));
   color: var(--t-text);
@@ -5906,6 +5907,8 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
 .seat-tag.initiative {
   background: #14587a;
 }
+.seat-tag.enduring-story,
+.seat-tag.speed,
 .seat-tag.citys-blessing {
   background: #6b4a1f;
 }

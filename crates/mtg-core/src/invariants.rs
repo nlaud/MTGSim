@@ -427,7 +427,7 @@ fn check_artifact_tokens_are_not_creatures(game: &Game) -> Result<(), InvariantE
         {
             return Err(InvariantError::ArtifactTokenIsCreature {
                 id: g.id,
-                name: chars.name,
+                name: chars.name.clone(),
             });
         }
     }
@@ -1429,29 +1429,13 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 })
             }
         }
-        DecisionRequest::ChooseCrew { power, options, .. } => {
-            let mut choices = Vec::new();
-            let mut total = 0i64;
-            for (gid, qty, p) in options {
-                if total >= i64::from(*power) {
-                    break;
-                }
-                let per = i64::from(*p);
-                if per <= 0 {
-                    continue;
-                }
-                let have = qty.to_i64().unwrap_or(1);
-                let need = (i64::from(*power) - total + per - 1) / per;
-                let take = need.min(have);
-                choices.push((*gid, Qty::from(take)));
-                total += take * i64::from(*p);
-            }
-            if total < i64::from(*power) {
-                None
-            } else {
-                Some(Decision::ChooseCrew { choices })
-            }
-        }
+        DecisionRequest::ChooseCrew {
+            keyword,
+            power,
+            options,
+            ..
+        } => crate::keywords::crew::fewest_to_tap(*keyword, *power, options)
+            .map(|choices| Decision::ChooseCrew { choices }),
         DecisionRequest::ChooseOptional { .. } => Some(Decision::ChooseOptional {
             accept: rng.next_bounded(2) == 0,
         }),

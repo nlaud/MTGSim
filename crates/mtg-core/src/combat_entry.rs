@@ -10,6 +10,8 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, CombatEntry, DefenderSpec};
 use mtg_ir::obj_ref::{ObjRef, PlayerRef};
 
+const MOST_ASKED_ONE_BY_ONE: u32 = 10;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PendingCombat {
     Attack { fixed: Option<AttackTarget> },
@@ -115,7 +117,7 @@ impl Game {
         }
     }
 
-    fn can_be_attacked(&self, target: AttackTarget) -> bool {
+    pub(crate) fn can_be_attacked(&self, target: AttackTarget) -> bool {
         let is = |gid, card_type| {
             self.battlefield.find(gid).is_some_and(|group| {
                 self.with_characteristics(group, |c| c.card_types.contains(&card_type))
@@ -179,14 +181,8 @@ impl Game {
             match entry {
                 CombatEntry::Attacking { tapped, defender } => {
                     let gid = if *tapped {
-                        let taps = !group.state.tapped;
-                        let now = self
-                            .modify_battlefield_state(gid, &qty, |s| s.tapped = true)
-                            .unwrap_or(gid);
-                        if taps {
-                            self.emit_becomes_tapped(now, qty.clone());
-                        }
-                        now
+                        self.modify_battlefield_state(gid, &qty, |s| s.tapped = true)
+                            .unwrap_or(gid)
                     } else {
                         gid
                     };
@@ -222,6 +218,9 @@ impl Game {
                         qty,
                         kind: PendingCombat::Attack { fixed },
                     });
+                }
+                CombatEntry::Tapped => {
+                    self.modify_battlefield_state(gid, &qty, |s| s.tapped = true);
                 }
                 CombatEntry::Blocking { attacker } => {
                     let _ = attacker;
@@ -398,8 +397,13 @@ impl Game {
                 }
                 let name = self.group_name(new_gid);
                 self.log_events.push(LogEvent::Note(format!(
-                    "{} enters attacking Seat {}",
+                    "{} {} attacking Seat {}",
                     self.pile_text(&name, &entry.qty),
+                    if entry.qty == Qty::ONE {
+                        "enters"
+                    } else {
+                        "enter"
+                    },
                     defender_seat + 1
                 )));
             }
@@ -434,7 +438,13 @@ impl Game {
         }
         self.pending_request = None;
         if !self.pending_combat_entries.is_empty() {
-            let entry = self.pending_combat_entries.remove(0);
+            let mut entry = self.pending_combat_entries.remove(0);
+            if entry.qty > Qty::ONE && entry.qty <= Qty::from(MOST_ASKED_ONE_BY_ONE) {
+                let mut others = entry.clone();
+                others.qty -= Qty::ONE;
+                entry.qty = Qty::ONE;
+                self.pending_combat_entries.insert(0, others);
+            }
             self.apply_attack_target(entry, target);
         }
         self.decision_log

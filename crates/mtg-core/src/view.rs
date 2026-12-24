@@ -99,6 +99,8 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub plotted: bool,
     #[serde(default)]
+    pub warped: bool,
+    #[serde(default)]
     pub commander: Option<CommanderId>,
     /// For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
     /// (rule 709.5c).
@@ -159,6 +161,8 @@ pub struct ObjectViewState {
     pub unearthed: bool,
     #[serde(default)]
     pub harnessed: bool,
+    #[serde(default)]
+    pub saddled: bool,
     #[serde(default)]
     pub haunted_by: Vec<GroupId>,
     #[serde(default)]
@@ -259,6 +263,7 @@ impl GroupView {
                 cast_for: g.state.cast_for,
                 foretold: g.state.foretold.is_some(),
                 plotted: g.state.plotted.is_some(),
+                warped: g.state.warped.is_some(),
                 commander: g.state.commander_id(),
                 unlocked: g.state.room.unlocked_bits(),
                 class_level: chars
@@ -298,6 +303,7 @@ impl GroupView {
                 suspected: g.state.suspected,
                 unearthed: g.state.unearthed,
                 harnessed: g.state.harnessed,
+                saddled: g.state.saddled,
                 haunted_by: g.state.haunted_by.clone(),
                 encoded_by: g.state.encoded_by.clone(),
                 regeneration_shields: g.state.regeneration_shields,
@@ -353,6 +359,10 @@ pub struct PlayerSeatView {
     pub casts_no_more_spells: bool,
     #[serde(default)]
     pub citys_blessing: bool,
+    #[serde(default)]
+    pub enduring_story: bool,
+    #[serde(default)]
+    pub speed: Option<u32>,
     #[serde(default)]
     pub controlled_by: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -474,6 +484,10 @@ pub struct PlayerFullView {
     pub casts_no_more_spells: bool,
     #[serde(default)]
     pub citys_blessing: bool,
+    #[serde(default)]
+    pub enduring_story: bool,
+    #[serde(default)]
+    pub speed: Option<u32>,
     #[serde(default)]
     pub controlled_by: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -670,6 +684,8 @@ impl Game {
                 has_left: p.lost,
                 casts_no_more_spells: p.casts_no_more_spells,
                 citys_blessing: p.citys_blessing,
+                enduring_story: p.enduring_story,
+                speed: p.speed,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
                 counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
                 revealed_hand_cards: self.revealed_hand_cards(p),
@@ -710,6 +726,7 @@ impl Game {
                 .map(|g| {
                     let mut view = GroupView::from_group(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
+                    view.state.chosen_text = self.chosen_text(&g.state);
                     if let ObjectKind::Ability(ab) = &g.state.kind
                         && let Some((name, art)) = self.ability_source_look(ab)
                     {
@@ -841,6 +858,8 @@ impl Game {
                 has_left: p.lost,
                 casts_no_more_spells: p.casts_no_more_spells,
                 citys_blessing: p.citys_blessing,
+                enduring_story: p.enduring_story,
+                speed: p.speed,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
                 counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
                 revealed_hand_cards: self.revealed_hand_cards(p),
@@ -872,18 +891,18 @@ impl Game {
                 .map(|g| {
                     let c = self.compute_characteristics(g);
                     let current_name = self.changed_name(g, &c.name);
-                    let abilities = c.abilities.into_iter().map(|entry| entry.ability).collect();
+                    let abilities = c.clone_abilities();
                     BattlefieldCharacteristics {
                         group_id: g.id,
-                        card_types: c.card_types,
-                        supertypes: c.supertypes,
-                        subtypes: c.subtypes,
-                        colors: c.colors,
+                        card_types: c.card_types.clone(),
+                        supertypes: c.supertypes.clone(),
+                        subtypes: c.subtypes.clone(),
+                        colors: c.colors.clone(),
                         effective_power: c.power,
                         effective_toughness: c.toughness,
-                        effective_keywords: c.keywords,
+                        effective_keywords: c.keywords.clone(),
                         abilities,
-                        trace: c.trace,
+                        trace: c.trace.clone(),
                         end_aura_effect_cost: self.end_aura_effect_cost(g),
                         current_name,
                         chosen_text: self.chosen_text(&g.state),

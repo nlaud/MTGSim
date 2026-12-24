@@ -97,6 +97,7 @@ pub enum PermanentPickPurpose {
     ForageFood,
     Offering,
     Emerge,
+    Harmonize { may_decline: bool },
     Champion,
     UmbraArmor,
     Soulbond,
@@ -189,6 +190,7 @@ pub enum CastBlock {
     WrongTiming,
     ForetoldThisTurn,
     PlottedThisTurn,
+    WarpedThisTurn,
     LandAlreadyPlayed,
     NeedsLegend,
     NotEnoughMana,
@@ -205,6 +207,7 @@ pub enum AbilityBlock {
     Prohibited,
     WrongTiming,
     OncePerTurn,
+    AlreadyUsed,
     ConditionNotMet,
     Tapped,
     SummoningSick,
@@ -462,6 +465,7 @@ pub enum DecisionRequest {
     ChooseCrew {
         seat: usize,
         vehicle: GroupId,
+        keyword: mtg_ir::KeywordId,
         power: u32,
         options: Vec<(GroupId, Qty, i32)>,
         #[serde(default)]
@@ -688,6 +692,8 @@ pub enum DecisionRequest {
         options: Vec<usize>,
         #[serde(default)]
         assists: bool,
+        #[serde(default)]
+        gift: Option<mtg_ir::Gift>,
         #[serde(default)]
         cancellable: bool,
         #[serde(default)]
@@ -1483,6 +1489,7 @@ mod tests {
             DecisionRequest::ChooseCrew {
                 seat: 0,
                 vehicle: gid(1),
+                keyword: mtg_ir::KeywordId::Crew,
                 power: 1,
                 options: Vec::new(),
                 cancellable: true,

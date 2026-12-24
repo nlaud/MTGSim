@@ -2,4 +2,4 @@
 import type { DefenderSpec } from "./DefenderSpec";
 import type { TargetSpec } from "./TargetSpec";
 
-export type CombatEntry = { "attacking": { tapped: boolean, defender: DefenderSpec, } } | { "blocking": { attacker: TargetSpec, } };
+export type CombatEntry = { "attacking": { tapped: boolean, defender: DefenderSpec, } } | "tapped" | { "blocking": { attacker: TargetSpec, } };

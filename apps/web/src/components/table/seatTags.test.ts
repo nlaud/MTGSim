@@ -27,6 +27,19 @@ describe('seatTagsOf', () => {
     expect(seatTagsOf(blessed, 0, ['Ann']).map((t) => t.text)).toEqual(["City's blessing"]);
   });
 
+  it('shows who has an enduring story', () => {
+    const storied = { players: [{ controlledBy: null, enduringStory: true }] };
+    expect(seatTagsOf(storied, 0, ['Ann']).map((t) => t.text)).toEqual(['Enduring story']);
+  });
+
+  it('shows the speed of a player who has one', () => {
+    const texts = (speed: number | null) =>
+      seatTagsOf({ players: [{ controlledBy: null, speed }] }, 0, ['Ann']).map((t) => t.text);
+    expect(texts(null)).toEqual([]);
+    expect(texts(1)).toEqual(['Speed 1']);
+    expect(texts(4)).toEqual(['Max speed']);
+  });
+
   it('tells that a player casts no more spells', () => {
     const silenced = { players: [{ controlledBy: null, castsNoMoreSpells: true }] };
     expect(seatTagsOf(silenced, 0, ['Ann']).map((t) => t.text)).toEqual(['Casts no spells']);

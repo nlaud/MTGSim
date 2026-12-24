@@ -3,6 +3,7 @@ use crate::game::Game;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use crate::triggers::DelayedTrigger;
+use crate::zone::ZoneId;
 use mtg_ir::CopiableValues;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::{Effect, TokenOfSource};
@@ -32,6 +33,10 @@ fn sacrifice_at_the_end_step(encored: EffectId) -> TriggeredAbility {
         limit: None,
         functions_in: None,
     }
+}
+
+pub(super) fn sacrifices_the_tokens(trigger: &TriggeredAbility) -> bool {
+    matches!(trigger.effects.as_slice(), [Effect::SacrificeEncored(_)])
 }
 
 impl Game {
@@ -107,13 +112,25 @@ impl Game {
         ) else {
             return;
         };
+        self.sacrifice_marked_at_the_end_step(encored, controller, context);
+    }
+
+    pub(crate) fn sacrifice_marked_at_the_end_step(
+        &mut self,
+        mark: EffectId,
+        controller: usize,
+        context: &ResolutionContext,
+    ) {
         let id = self.gen_group_id().0;
         self.delayed_triggers.push(DelayedTrigger {
-            object: None,
+            object: self
+                .snapshot_object(context.source_permanent(), ZoneId::Battlefield)
+                .map(Box::new)
+                .or_else(|| context.source_snapshot.clone().map(Box::new)),
             id,
-            source: context.source,
+            source: context.source_permanent(),
             controller,
-            ability: sacrifice_at_the_end_step(encored),
+            ability: sacrifice_at_the_end_step(mark),
             one_shot: true,
             until_end_of_turn: false,
             x_value: None,

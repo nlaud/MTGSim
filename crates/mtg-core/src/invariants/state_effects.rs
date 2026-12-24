@@ -75,7 +75,8 @@ impl StateSnapshot {
                     let target_group = game.battlefield.find(target)?;
                     let source_chars = game
                         .compute_characteristics(game.battlefield.find(source)?)
-                        .subtypes;
+                        .subtypes
+                        .clone();
                     let fortification = source_chars
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Fortification"));
@@ -359,7 +360,7 @@ fn verify_increase_speed(check: &EffectCheck, player: &PlayerRef) -> Result<(), 
     check_player_ref_resolved(player, &seats, "IncreaseSpeed")?;
     for seat in seats {
         let before = check.snap.state.speed[seat];
-        let expected = Some(before.map_or(1, |s| (s + 1).min(crate::speed::MAX_SPEED)));
+        let expected = Some(before.map_or(1, |s| (s + 1).min(mtg_ir::player_stat::MAX_SPEED)));
         let after = check.game.players[seat].speed;
         if after != expected {
             return Err(format!(

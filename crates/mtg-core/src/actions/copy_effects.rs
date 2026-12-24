@@ -299,6 +299,13 @@ impl Game {
                             states.push(o.snapshot.state.clone());
                         }
                     }
+                    Affected::Ref(ObjRef::Triggering) => states.extend(
+                        context
+                            .trigger_context
+                            .as_ref()
+                            .and_then(|trigger| trigger.triggering_object.as_ref())
+                            .map(|object| object.state.clone()),
+                    ),
                     Affected::Ref(ObjRef::Granter) => {
                         states.extend(
                             context
@@ -403,7 +410,7 @@ impl Game {
             only_playable: matches!(
                 eff,
                 Effect::CastCopy {
-                    cards: Affected::Ref(ObjRef::Granter),
+                    cards: Affected::Ref(ObjRef::Granter | ObjRef::Triggering),
                     ..
                 }
             ),

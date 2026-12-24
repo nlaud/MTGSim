@@ -173,6 +173,7 @@ fn prop_word(p: &ObjProperty) -> String {
         ObjProperty::Power => "power".into(),
         ObjProperty::Toughness => "toughness".into(),
         ObjProperty::TimesMutated => "times mutated".into(),
+        ObjProperty::ManaSpentToCast => "mana spent to cast".into(),
         ObjProperty::ManaValue => "mana value".into(),
         ObjProperty::Controller => "controller".into(),
         ObjProperty::Owner => "owner".into(),
@@ -244,6 +245,7 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::BandedWithSource => "banded with ~".into(),
         Filter::ConvokedSource => "that convoked ~".into(),
         Filter::CrewedSource => "that crewed ~ this turn".into(),
+        Filter::SaddledSource => "that saddled ~ this turn".into(),
         Filter::DealtDamageThisTurn => "that was dealt damage this turn".into(),
         Filter::ChosenColor => "of the chosen color".into(),
         Filter::ChosenName => "with the chosen name".into(),
@@ -260,6 +262,9 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Suspected => "suspected".into(),
         Filter::Renowned => "renowned".into(),
         Filter::Harnessed => "harnessed".into(),
+        Filter::Saddled => "saddled".into(),
+        Filter::CantBeBeamedUp => "that can't be beamed up".into(),
+        Filter::TougherThanPower => "with toughness greater than its power".into(),
         Filter::HasKeyword(kind) => format!("with {}", kind.name()),
         Filter::HasAdventure => "that has an Adventure".into(),
         Filter::HasOmen => "that has an Omen".into(),
@@ -593,8 +598,12 @@ fn render_modes(modes: &Modes) -> String {
         ModeSelection::Pawprints(n) => format!("choose up to {n} pawprints"),
     };
     let mut out = sel(modes.selection);
-    if let Some(k) = modes.kicked_selection {
-        out.push_str(&format!(". if ~ was kicked, {} instead", sel(k)));
+    if let Some(other) = &modes.instead {
+        out.push_str(&format!(
+            ". if {}, {} instead",
+            render_condition(&other.condition),
+            sel(other.selection)
+        ));
     }
     for mode in &modes.modes {
         out.push_str(&format!(". {}", render_effects(&mode.effects)));
@@ -1222,6 +1231,9 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::EndSuspected { target } => {
             format!("{} is no longer suspected", render_affected(target))
         }
+        Effect::BecomeSaddled { target } => {
+            format!("{} becomes saddled until end of turn", render_affected(target))
+        }
         Effect::Harness { target } => format!("harness {}", render_affected(target)),
         Effect::VillainousChoice {
             option_a, option_b, ..
@@ -1230,6 +1242,9 @@ pub fn render_effect(e: &Effect) -> String {
             format!("{} endures {}", render_affected(target), render_value(count))
         }
         Effect::TimeTravel { .. } => "time travel".into(),
+        Effect::ExileWarped { target } => {
+            format!("exile {} as a warped card", render_affected(target))
+        }
         Effect::BecomePlotted { target } => {
             format!("{} becomes plotted", render_affected(target))
         }
@@ -1305,6 +1320,9 @@ pub fn render_effect(e: &Effect) -> String {
                 render_affected(object),
                 if *tapped { "tapped and " } else { "" }
             ),
+            mtg_ir::effect::CombatEntry::Tapped => {
+                format!("{} enters tapped", render_affected(object))
+            }
             mtg_ir::effect::CombatEntry::Blocking { attacker } => format!(
                 "put {} onto the battlefield blocking {}",
                 render_affected(object),
@@ -1341,6 +1359,11 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::TokenOfSource(TokenOfSource::Eternalized) => "eternalize ~".into(),
         Effect::TokenOfSource(TokenOfSource::Encored) => "encore ~".into(),
         Effect::SacrificeEncored(_) => "sacrifice the encored tokens".into(),
+        Effect::SacrificeAtTheEndStep { .. } => {
+            "sacrifice them at the beginning of the next end step".into()
+        }
+        Effect::Firebend { count } => format!("add {} {{r}}", render_value(count)),
+        Effect::GiveGift(gift) => format!("give {}", gift.words()),
         Effect::AttachToCreatedToken => "attach ~ to the token".into(),
         Effect::Unattach => "unattach ~".into(),
         Effect::Transform { target } => format!("transform {}", render_affected(target)),
@@ -1821,6 +1844,17 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::CantCastSpells(_) => "can't cast".into(),
         ContinuousModification::CastAsThoughFlash => "may be cast as though it had flash".into(),
         ContinuousModification::CastOnlyDuring(_) => "can be cast only at some times".into(),
+        ContinuousModification::ActivateAgain {
+            keyword,
+            more: Some(_),
+        } => format!(
+            "{} ability of permanents you control can be activated an additional time",
+            keyword.name()
+        ),
+        ContinuousModification::ActivateAgain { keyword, .. } => format!(
+            "you may activate {} abilities as though they haven't been activated",
+            keyword.name()
+        ),
         ContinuousModification::KeywordCostChange {
             keyword,
             generic,
@@ -1891,6 +1925,7 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::Detained => "is detained".into(),
         ContinuousModification::CantBeRegenerated => "can't be regenerated".into(),
         ContinuousModification::CantTransform => "can't transform".into(),
+        ContinuousModification::CantBeBeamedUp => "can't be beamed up".into(),
         ContinuousModification::CantPhaseIn => "permanents can't phase in".into(),
         ContinuousModification::StaticRegenerate => {
             "if it would be destroyed, regenerate it".into()
@@ -1957,6 +1992,8 @@ fn keyword_action_words(action: mtg_ir::KeywordAction) -> &'static str {
         Action::Airbend => "airbend",
         Action::Earthbend => "earthbend",
         Action::Waterbend => "waterbend",
+        Action::Firebend => "firebend",
+        Action::GiveGift => "give a gift",
     }
 }
 
@@ -2024,6 +2061,7 @@ fn render_cost(c: &Cost) -> String {
             }
         }
         Cost::Crew(n) => format!("crew {n}"),
+        Cost::Saddle(n) => format!("saddle {n}"),
         Cost::Waterbend(mc) => format!("waterbend {}", render_mana(mc)),
         Cost::RemoveCounters { counter, count } => format!(
             "remove {} {} counters from this",
@@ -2086,6 +2124,8 @@ fn render_cost(c: &Cost) -> String {
         Cost::Megamorph(costs) => format!("megamorph {}", render_costs(costs)),
         Cost::Disguise(costs) => format!("disguise {}", render_costs(costs)),
         Cost::Mutate(mc) => format!("mutate {}", render_mana(mc)),
+        Cost::Teamwork(power) => format!("tap creatures with total power {power} or more"),
+        Cost::PromiseGift(gift) => gift.words().into(),
         Cost::Station => "tap another untapped creature you control".into(),
         Cost::Untap => "{Q}".into(),
         Cost::ExertSelf => "exert this permanent".into(),
@@ -2192,6 +2232,7 @@ fn render_condition(c: &Condition) -> String {
         Condition::Paired => "this creature is paired with another creature".into(),
         Condition::CanPair(_) => "both are unpaired".into(),
         Condition::Monstrous => "this creature is monstrous".into(),
+        Condition::AsItTriggers(inner) => render_condition(inner),
         Condition::EchoDue => {
             "this permanent came under your control since your last upkeep began".into()
         }
@@ -2545,8 +2586,13 @@ fn render_event(e: &EventPattern) -> String {
             render_player_filter(player),
             render_filter(filter)
         ),
-        EventPattern::Crews { creature } => {
-            format!("{} crews a vehicle", render_filter(creature))
+        EventPattern::Crews { creature, saddles } => {
+            let done = if *saddles {
+                "saddles a mount"
+            } else {
+                "crews a vehicle"
+            };
+            format!("{} {done}", render_filter(creature))
         }
         EventPattern::Crew { vehicle } => format!("{} becomes crewed", render_filter(vehicle)),
         EventPattern::Equip { equipment } => {
@@ -3139,6 +3185,9 @@ pub fn render_ability(a: &Ability) -> String {
             restrictions,
             ..
         } => {
+            if let [Cost::Saddle(n)] = costs.as_slice() {
+                return format!("saddle {n}");
+            }
             if let [Cost::Crew(n)] = costs.as_slice() {
                 if restrictions.contains(&ActivationRestriction::OncePerTurn) {
                     return format!("crew {n}. activate only once each turn");
@@ -3177,6 +3226,7 @@ pub fn render_ability(a: &Ability) -> String {
                     let words = match r {
                         ActivationRestriction::SorcerySpeed => " as a sorcery".to_string(),
                         ActivationRestriction::OncePerTurn => " once each turn".to_string(),
+                        ActivationRestriction::OnlyOnce => " once".to_string(),
                         ActivationRestriction::YourUpkeep => " during your upkeep".to_string(),
                         ActivationRestriction::AsInstant => " as an instant".to_string(),
                         ActivationRestriction::ClassLevelIs(_) => {
@@ -3665,11 +3715,15 @@ pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec
 }
 
 fn render_crews_as(power: &mtg_ir::continuous::CrewPower) -> String {
-    let what = if power.also_saddles {
-        "saddles mounts and crews vehicles"
-    } else {
-        "crews vehicles"
-    };
+    let what = [
+        (power.saddles, "saddles mounts"),
+        (power.crews, "crews vehicles"),
+        (power.stations, "stations permanents"),
+    ]
+    .into_iter()
+    .filter_map(|(counts, what)| counts.then_some(what))
+    .collect::<Vec<_>>()
+    .join(" and ");
     if power.uses_toughness {
         format!("{what} using its toughness rather than its power")
     } else {

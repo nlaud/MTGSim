@@ -149,6 +149,8 @@ pub(crate) fn parse_hand_event(
             KeywordId::Cycling,
             KeywordId::Equip,
             KeywordId::Boast,
+            KeywordId::Exhaust,
+            KeywordId::PowerUp,
         ]
         .into_iter()
         .find(|keyword| stream.match_word(keyword.name()))

@@ -687,6 +687,9 @@ pub enum Effect {
     ReturnCrafted,
     TokenOfSource(TokenOfSource),
     SacrificeEncored(u64),
+    SacrificeAtTheEndStep {
+        object: crate::obj_ref::ObjRef,
+    },
     /// Returns the source card itself from the zone it is in ("return this card from your
     /// graveyard to your hand"). An ability with this effect works only in that zone
     /// (rule 113.6m).
@@ -916,6 +919,10 @@ pub enum Effect {
     Exploit,
     Encode,
     Myriad,
+    Firebend {
+        count: Value,
+    },
+    GiveGift(crate::keyword::Gift),
     Bolster {
         count: Value,
     },
@@ -972,6 +979,9 @@ pub enum Effect {
     Suspect {
         target: Affected,
     },
+    BecomeSaddled {
+        target: Affected,
+    },
     Harness {
         target: Affected,
     },
@@ -990,6 +1000,9 @@ pub enum Effect {
         target: Affected,
     },
     BecomePlotted {
+        target: Affected,
+    },
+    ExileWarped {
         target: Affected,
     },
     BecomeForetold {
@@ -1093,6 +1106,7 @@ pub enum CombatEntry {
         tapped: bool,
         defender: DefenderSpec,
     },
+    Tapped,
     Blocking {
         attacker: TargetSpec,
     },
@@ -1304,6 +1318,7 @@ impl Effect {
             | Self::Suspect { target }
             | Self::EndSuspected { target }
             | Self::Harness { target }
+            | Self::BecomeSaddled { target }
             | Self::Endure { target, .. }
             | Self::Airbend { target }
             | Self::Assimilate { target }
@@ -1443,6 +1458,7 @@ impl Effect {
             | Self::Suspect { target }
             | Self::EndSuspected { target }
             | Self::Harness { target }
+            | Self::BecomeSaddled { target }
             | Self::Endure { target, .. }
             | Self::Airbend { target }
             | Self::Assimilate { target }

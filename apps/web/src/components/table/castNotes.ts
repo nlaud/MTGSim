@@ -33,6 +33,12 @@ export function castNotes(group: GroupView | Group): string[] {
     if (paidFor('offering')) notes.push('Offering');
     if (paidFor('bargain')) notes.push('Bargained');
     if (paidFor('casualty')) notes.push('Casualty');
+    if (paidFor('teamwork')) notes.push('Teamwork');
+    if (paidFor('offspring')) notes.push('Offspring');
+    if (paidFor('gift')) {
+      const recipient = 'chosenText' in s ? s.chosenText : undefined;
+      notes.push(recipient ? `Gift for ${recipient}` : 'Gift promised');
+    }
     const squads = s.optionalCostsPaid
       .filter((paid) => paid.keyword === 'squad')
       .reduce((sum, paid) => sum + paid.times, 0);

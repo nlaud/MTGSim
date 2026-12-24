@@ -1,0 +1,32 @@
+rule 608.3g
+title A static ability of the spell creates its delayed trigger as the permanent enters
+
+card "Test Dasher" {5} Creature - Goblin 3/1: Dash {0}
+card "Test Berserker" {5} Creature - Ogre 3/1: Blitz {0}
+card "Test Drifter" {5} Creature - Drone 3/1: Warp {0}
+card "Test Hush" {0} Instant: Target creature loses all abilities until end of turn.
+card "Test Filler" {9} Artifact
+
+test "the trigger stays when the permanent loses the ability"
+    given seat 1 hand: Test Dasher x1, Test Berserker x1, Test Drifter x1, Test Hush x3
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Dasher (Dash)"
+    and all pass
+    and seat 1 casts Test Hush targeting seat 1 "Test Dasher"
+    and all pass
+    and seat 1 casts "Test Berserker (Blitz)"
+    and all pass
+    and seat 1 casts Test Hush targeting seat 1 "Test Berserker"
+    and all pass
+    and seat 1 casts "Test Drifter (Warp)"
+    and all pass
+    and seat 1 casts Test Hush targeting seat 1 "Test Drifter"
+    and all pass
+    and the game reaches turn 1 end
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 hand has Test Dasher x1
+    and seat 1 graveyard has Test Berserker x1
+    and seat 1 exile has Test Drifter x1
+    and seat 1 battlefield is empty

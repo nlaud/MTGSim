@@ -111,13 +111,26 @@ test "the active player who leaves ends nothing: the turn finishes and the next 
     then seat 2 is the active player
 
 test "an effect that lasts until the next turn of a player who left lasts until that turn would have begun"
-    given seat 1 battlefield: Test Wall x1
+    given seat 1 battlefield: Test Wall x1, Test Bear x1
     and seat 2 hand: Test Chill x1
     and seat 2 battlefield: Test Island x1
-    and seat 3 life: 20
+    and seat 3 battlefield: Test Bear x1
+    and seat 1 library: Test Wall x5
+    and seat 3 library: Test Wall x5
     given turn 2 main1, seat 2
     when seat 2 casts Test Chill targeting seat 1 "Test Wall"
     and seat 2 pays automatically
     and all pass
     and seat 2 concedes
+    when the game reaches turn 3 declareattackers
+    when seat 3 attacks with Test Bear against seat 1
+    and seat 3 passes priority
+    and seat 1 passes priority
     then seat 1 cannot block with Test Wall
+    when seat 1 declares no blockers
+    and the game reaches turn 5 declareattackers
+    when seat 3 attacks with Test Bear against seat 1
+    and seat 3 passes priority
+    and seat 1 passes priority
+    and seat 1 blocks Test Bear with Test Wall
+    then Test Wall is blocking

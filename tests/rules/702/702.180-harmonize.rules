@@ -1,0 +1,147 @@
+rule 702.180a
+rule 702.180b
+title A harmonized card is cast from the graveyard, and the power of a tapped creature lowers its cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Isle" Land: {T}: Add {U}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Dreg" {0} Creature - Spirit 0/3
+card "Test Elf" {0} Creature - Elf 1/1: {T}: Add {U}.
+card "Test Song" {1}{U} Sorcery: You gain 3 life.\nHarmonize {4}{U}
+card "Test Hymn" {1} Sorcery: ~ deals 2 damage to target player.\nHarmonize {5}
+card "Test Tutor" {0} Creature - Bard 1/1: When this creature enters, target sorcery card in your graveyard gains harmonize until end of turn. The harmonize cost is equal to that card's mana cost.
+card "Test Chant" {3}{U} Sorcery: You gain 2 life.
+card "Test Deny" {0} Instant: Counter target spell.
+card "Test Growth" {0} Instant: Target creature gets +2/+13 until end of turn.
+card "Test Toll" {0} Enchantment: Sorcery spells cost {1} more to cast.
+card "Test Watch" {0} Enchantment: Whenever a creature you control becomes tapped, you gain 1 life.
+
+test "the power of the tapped creature lowers the generic part of the cost"
+    given seat 1 battlefield: Test Isle x1, Test Wastes x2, Test Bear x1, Test Watch x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Song
+    when seat 1 casts "Test Song (Harmonize)"
+    then seat 1 is asked to choose permanent
+    when seat 1 chooses permanent seat 1 "Test Bear"
+    and seat 1 pays automatically
+    then Test Bear is tapped
+    and Test Wastes is tapped
+    and Test Isle is tapped
+    when all pass
+    then seat 1 life is 24
+    and seat 1 exile has Test Song x1
+
+test "it can be cast without a creature"
+    given seat 1 battlefield: Test Isle x1, Test Wastes x4, Test Bear x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Song (Harmonize)"
+    and seat 1 cancels the cast
+    and seat 1 pays automatically
+    then the stack has Test Song
+    and Test Bear is untapped
+    and Test Wastes is tapped
+    when all pass
+    then seat 1 life is 23
+    and seat 1 exile has Test Song x1
+
+test "without enough mana or power it cannot be cast"
+    given seat 1 battlefield: Test Isle x1, Test Wastes x1, Test Bear x1, Test Dreg x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Song
+
+test "a creature whose power is too low to pay for the spell cannot be tapped"
+    given seat 1 battlefield: Test Isle x1, Test Wastes x2, Test Bear x1, Test Dreg x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Song (Harmonize)"
+    then seat 1 is refused choosing permanent seat 1 "Test Dreg"
+
+test "only an untapped creature you control can be tapped, and only one"
+    given seat 1 battlefield: Test Isle x1, Test Bear x2
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Song
+
+test "a creature that is tapped already cannot be tapped for it"
+    given seat 1 battlefield: Test Isle x1, Test Ogre x1 tapped
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Song
+
+test "one creature of a pile is tapped"
+    given seat 1 battlefield: Test Isle x1, Test Ogre x3
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Song (Harmonize)"
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 1 has 2 piles of Test Ogre
+
+test "colored mana of the cost is still paid"
+    given seat 1 battlefield: Test Wastes x4, Test Ogre x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Song
+
+test "a creature tapped for the spell cannot also tap for mana"
+    given seat 1 battlefield: Test Wastes x3, Test Elf x1
+    and seat 1 graveyard: Test Song x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Song
+    given seat 1 battlefield: Test Wastes x1
+    then seat 1 can cast Test Song
+
+test "a harmonized spell that is countered is exiled too"
+    given seat 1 battlefield: Test Wastes x1, Test Ogre x1
+    and seat 2 hand: Test Deny x1
+    and seat 1 graveyard: Test Hymn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Hymn (Harmonize)"
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 targets seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Hymn"
+    and all pass
+    then seat 1 exile has Test Hymn x1
+    and seat 2 life is 20
+
+test "cast from the hand it costs its mana cost and goes to the graveyard"
+    given seat 1 battlefield: Test Isle x1, Test Wastes x1, Test Ogre x1
+    and seat 1 hand: Test Song x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Song
+    and all pass
+    then seat 1 graveyard has Test Song x1
+    and Test Ogre is untapped
+
+test "a cost increase is paid before the power is taken off"
+    given seat 1 battlefield: Test Wastes x1, Test Ogre x1
+    and seat 2 battlefield: Test Toll x1
+    and seat 1 graveyard: Test Hymn x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Hymn
+    given seat 1 battlefield: Test Wastes x1
+    then seat 1 can cast Test Hymn
+
+test "another card can gain harmonize for its mana cost"
+    given seat 1 battlefield: Test Isle x1, Test Ogre x1
+    and seat 1 hand: Test Tutor x1
+    and seat 1 graveyard: Test Chant x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Chant
+    when seat 1 casts Test Tutor
+    and all pass
+    and seat 1 casts "Test Chant (Harmonize)"
+    and seat 1 chooses permanent seat 1 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    and seat 1 exile has Test Chant x1

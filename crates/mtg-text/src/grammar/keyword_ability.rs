@@ -1,12 +1,12 @@
 use crate::ast::{CostAst, KeywordAbilityAst, KeywordQualityAst, ValueAst};
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
-use mtg_ir::PlayerStat;
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::filter::Filter;
 use mtg_ir::keyword::{KeywordForm, KeywordId, KeywordQuality};
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::obj_ref::PlayerRef;
+use mtg_ir::{Gift, PlayerStat};
 
 fn known(filter: Filter) -> KeywordQualityAst {
     KeywordQualityAst::Known(KeywordQuality::Filter(filter))
@@ -30,6 +30,21 @@ fn offering(stream: &mut TokenStream) -> Option<KeywordAbilityAst> {
     stream
         .match_word("offering")
         .then(|| KeywordAbilityAst::with_quality(KeywordId::Offering, known(sacrificed)))
+}
+
+fn gift(stream: &mut TokenStream) -> Option<KeywordAbilityAst> {
+    if !stream.match_word("gift") {
+        return None;
+    }
+    let promised = Gift::ALL
+        .into_iter()
+        .find(|gift| match_phrase(stream, gift.words()))?;
+    Some(KeywordAbilityAst {
+        kind: KeywordId::Gift,
+        quality: None,
+        value: None,
+        cost: vec![CostAst::PromiseGift(promised)],
+    })
 }
 
 fn either_kind(stream: &mut TokenStream) -> Option<Filter> {
@@ -247,6 +262,11 @@ fn parameters(
             );
         }
         KeywordForm::Cost => {}
+        KeywordForm::OptionalCost => {
+            if !stream.has_more() {
+                return Some(vec![ability]);
+            }
+        }
         KeywordForm::OptionalValue => {
             let start = stream.checkpoint();
             ability.value = keyword_value(stream, kind);
@@ -410,6 +430,10 @@ pub(crate) fn parse_keyword_abilities(stream: &mut TokenStream) -> Option<Vec<Ke
     }
     stream.restore(start);
     if let Some(ability) = offering(stream) {
+        return Some(vec![ability]);
+    }
+    stream.restore(start);
+    if let Some(ability) = gift(stream) {
         return Some(vec![ability]);
     }
     stream.restore(start);

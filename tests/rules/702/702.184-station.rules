@@ -1,0 +1,71 @@
+rule 702.184a
+rule 702.184b
+rule 702.184c
+title Station counts the power of the tapped creature, or what another ability says
+
+card "Test Dock" {0} Artifact - Spacecraft 4/4: Station\n10+ | Flying
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Egg" {0} Creature - Egg 0/3
+card "Test Turtle" {0} Creature - Turtle 1/5: Each Turtle you control with toughness greater than its power stations permanents using its toughness rather than its power.
+card "Test Crew" {0} Creature - Human 1/1: Each creature you control crews Vehicles and stations permanents as though its power were 3 greater.
+card "Test Growth" {0} Instant: Target creature gets +2/+5 until end of turn.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Rig" {0} Artifact - Vehicle 5/5: Crew 3
+
+test "the power counts as the ability resolves"
+    given seat 1 battlefield: Test Dock x1, Test Ogre x1
+    and seat 1 hand: Test Growth x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and seat 1 casts Test Growth targeting seat 1 "Test Ogre"
+    and all pass
+    then Test Dock has 5 charge counters
+
+test "a creature that left counts with its last power"
+    given seat 1 battlefield: Test Dock x1, Test Ogre x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and seat 1 casts Test Zap targeting seat 1 "Test Ogre"
+    and all pass
+    then Test Dock has 3 charge counters
+
+test "a creature with no power can be tapped"
+    given seat 1 battlefield: Test Dock x1, Test Egg x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and all pass
+    then seat 1 battlefield has Test Egg tapped x1
+    and Test Dock has 0 charge counters
+
+test "one creature of a pile is tapped each time"
+    given seat 1 battlefield: Test Dock x1, Test Ogre x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and all pass
+    then Test Dock has 3 charge counters
+    and seat 1 battlefield has Test Ogre tapped x1
+    when seat 1 activates Test Dock
+    and all pass
+    then Test Dock has 6 charge counters
+
+test "a creature that stations with its toughness"
+    given seat 1 battlefield: Test Dock x1, Test Turtle x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and all pass
+    then Test Dock has 5 charge counters
+
+test "a creature that stations with more power"
+    given seat 1 battlefield: Test Dock x1, Test Crew x1, Test Rig x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and all pass
+    then Test Dock has 4 charge counters
+
+test "the same creature crews with more power"
+    given seat 1 battlefield: Test Crew x1, Test Rig x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rig
+    and all pass
+    then seat 1 battlefield has Test Crew tapped x1

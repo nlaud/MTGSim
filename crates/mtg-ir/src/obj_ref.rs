@@ -246,6 +246,7 @@ pub enum ObjProperty {
     /// (rule 208.4b).
     BaseToughness,
     TimesMutated,
+    ManaSpentToCast,
 }
 
 #[derive(

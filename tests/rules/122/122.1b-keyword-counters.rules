@@ -5,11 +5,12 @@ card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Flyer" {0} Sorcery: Put a flying counter on target creature.
 card "Test Ward" {0} Sorcery: Put a lifelink counter on target creature.
 card "Test Raider" {1}{R} Creature - Warrior 2/2
+card "Test Lookout" {1}{W} Creature - Bird 0/1: Flying
 
 test "a flying counter lets a creature dodge a blocker without flying"
     given seat 1 battlefield: Test Bear x1
     and seat 1 hand: Test Flyer x1
-    and seat 2 battlefield: Test Raider x1
+    and seat 2 battlefield: Test Raider x1, Test Lookout x1
     given turn 1 main1, seat 1
     when seat 1 casts Test Flyer targeting seat 1 "Test Bear"
     and all pass

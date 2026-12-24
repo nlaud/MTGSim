@@ -1,0 +1,78 @@
+rule 702.193a
+rule 702.193b
+title Power-up is activated only once and costs less on the turn the permanent entered
+
+card "Test Hero" {1}{W} Creature - Hero 2/2: Power-up — {3}{W}: Put two +1/+1 counters on this creature.
+card "Test Odd" {2}{G} Creature - Hero 2/2: Power-up — {3}{W}: Put two +1/+1 counters on this creature.
+card "Test Fan" {0} Creature - Human 1/1: Whenever you activate a power-up ability, you gain 1 life.
+card "Test Tutor" {0} Creature - Human 1/1: Power-up abilities of other creatures you control cost {1} less to activate.
+card "Test Copy" {0} Sorcery: Create a token that's a copy of target creature an opponent controls.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+
+test "the turn it enters its mana cost comes off"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Hero x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hero
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Hero
+    and seat 1 pays automatically
+    and all pass
+    then Test Hero is 4/4
+    and seat 1 battlefield has Test Plains tapped x4
+    and seat 1 is refused activating Test Hero
+
+test "a permanent of an earlier turn pays the whole cost"
+    given seat 1 battlefield: Test Plains x3, Test Hero x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused activating Test Hero
+
+test "the discount ends with the turn"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Hero x1
+    and seat 1 library: Test Bear x5
+    and seat 2 library: Test Bear x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hero
+    and seat 1 pays automatically
+    and all pass
+    and the game reaches turn 3 main1
+    then seat 1 is refused activating Test Hero
+
+test "colored mana that does not match takes off generic mana"
+    given seat 1 battlefield: Test Plains x3, Test Forest x1
+    and seat 1 hand: Test Odd x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Odd
+    and all pass
+    and seat 1 activates Test Odd
+    and seat 1 pays automatically
+    and all pass
+    then Test Odd is 4/4
+    and seat 1 battlefield has Test Plains tapped x3
+
+test "a token copy has the mana cost of the creature"
+    given seat 1 battlefield: Test Plains x2
+    and seat 2 battlefield: Test Hero x1
+    and seat 1 hand: Test Copy x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Copy targeting seat 2 "Test Hero"
+    and all pass
+    and seat 1 activates Test Hero
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Hero" is 4/4
+
+test "whenever you activate a power-up ability, and a cost reduction"
+    given seat 1 battlefield: Test Plains x3, Test Hero x1, Test Fan x1, Test Tutor x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hero
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 11
+    and Test Hero is 4/4

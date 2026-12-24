@@ -26,7 +26,7 @@ impl Game {
         let mut limit: Option<usize> = None;
         for g in &self.battlefield.groups {
             let ctrl = self.effective_controller(g);
-            for ab in self.abilities_in_play(g) {
+            for ab in &self.abilities_in_play(g) {
                 let mtg_ir::Ability::Static(sa) = ab else {
                     continue;
                 };

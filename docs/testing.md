@@ -73,6 +73,7 @@ Steps use BDD-style keywords:
 #### Given (Setup)
 
 - `given seat 1 life: 20`
+- `given seat 1 speed: 4`
 - `given seat 1 mana G: 2`
 - `given seat 1 battlefield: Test Bear`
 - `given seat 1 hand: Test Bolt`
@@ -129,6 +130,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 plots Test Bolt` and `then seat 1 cannot plot Test Bolt` (the special action of a card with plot in the hand)
 - `when seat 1 exiles graveyard Test Bear x2, Test Elf` (collects evidence, forages)
 - `when seat 1 waterbends with Test Bear x2, Test Rock` (or `with nothing`)
+- `when seat 1 teams up with Test Bear x2, Test Elf` (the creatures tapped for a teamwork cost)
 - `when seat 1 chooses option 0` (villainous choice, endure, forage, discover, optional additional cost)
 - `when seat 1 time travels +Test Clock, -Test Hour`
 - `when seat 1 copies seat 1 "Test Bear"`
@@ -183,7 +185,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then the most X seat 1 can pay is 2` (while seat 1 chooses X for a spell or an ability)
 - `then seat 1 cannot turn Test Morpher face up`
 - `then seat 1 cannot suspend Test Bolt`
-- `then seat 2 cannot block with Test Wall`
+- `then seat 2 cannot block with Test Wall` (while seat 2 declares blockers; give the seat another creature that can block, or the game never asks)
 - `then seat 1 is asked to <kind>`
 - `then seat 2 has lost`
 - `then the game is a draw`

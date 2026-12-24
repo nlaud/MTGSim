@@ -271,6 +271,7 @@ pub enum GameEventKind {
     Crews {
         creature: GroupId,
         vehicle: GroupId,
+        saddles: bool,
     },
     Equip {
         equipment: GroupId,

@@ -466,6 +466,7 @@ impl Game {
 
         for g in self.permanents_even_phased_out() {
             g.state.marked_damage = 0;
+            g.state.saddled = false;
             g.state.convoked.clear();
             g.state.convoke_mark = None;
             g.state.phyrexian_paid_with_life = 0;
@@ -539,18 +540,9 @@ impl Game {
     /// players whose turn came or was skipped end.
     fn start_next_turn(&mut self) {
         let old_active = self.active_player;
-        let new_active = self.seat_of_next_turn(old_active);
+        let (new_active, mut expired_seats) = self.seat_of_next_turn(old_active);
         self.active_player = new_active;
 
-        let mut expired_seats = Vec::new();
-        let player_count = self.players.len();
-        let mut curr = (old_active + 1) % player_count;
-        while curr != new_active {
-            if self.players[curr].lost {
-                expired_seats.push(curr);
-            }
-            curr = (curr + 1) % player_count;
-        }
         self.hand_over_phased_out(&expired_seats, new_active);
         expired_seats.push(new_active);
 
@@ -595,6 +587,8 @@ impl Game {
             g.state.attacked_this_turn = false;
             g.state.crewed.clear();
             g.state.crewed_as.clear();
+            g.state.saddled_as.clear();
+            g.state.entered_this_turn = false;
             g.state.triggers_this_turn.clear();
         }
         self.log_events.push(LogEvent::TurnStart {

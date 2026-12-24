@@ -1,0 +1,49 @@
+rule 702.183a
+title Tiered lets the player choose one mode and adds its cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Peak" Land: {T}: Add {R}.
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Ember" {1} Instant: Tiered\n• Spark — {0} — ~ deals 1 damage to target player.\n• Flame — {2} — ~ deals 4 damage to target player.\n• Inferno — {4}{R} — ~ deals 9 damage to target player.
+card "Test Echo" {0} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+
+test "the first mode costs nothing more"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Ember x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ember modes 0 targeting seat 2
+    and all pass
+    then seat 2 life is 19
+
+test "a higher mode adds its cost"
+    given seat 1 battlefield: Test Wastes x4, Test Peak x1
+    and seat 1 hand: Test Ember x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ember modes 1 targeting seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 is refused casting Test Ember modes 1 targeting seat 2
+
+test "the cost of the last mode needs its color"
+    given seat 1 battlefield: Test Wastes x6
+    and seat 1 hand: Test Ember x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Ember modes 2 targeting seat 2
+
+test "exactly one mode is chosen"
+    given seat 1 battlefield: Test Wastes x9
+    and seat 1 hand: Test Ember x1
+    given turn 1 main1, seat 1
+    then seat 1 is refused casting Test Ember modes 0,1 targeting seat 2, seat 2
+
+test "a copy has the same mode"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Ember x1, Test Echo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ember modes 1 targeting seat 2
+    and seat 1 casts Test Echo targeting seat 1 "Test Ember"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 12

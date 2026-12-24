@@ -914,7 +914,7 @@ impl Game {
                     .iter()
                     .any(|keyword| chars.keywords.contains(keyword))
                     .then_some(chars.controller),
-                keywords: chars.keywords,
+                keywords: chars.keywords.clone(),
                 marked_damage: g.state.marked_damage,
                 struck_first: g.state.struck_first,
             })

@@ -15,6 +15,8 @@ export function declineLabel(request: DecisionRequest | null | undefined): strin
       return "Don't enlist";
     case 'encode':
       return "Don't encode";
+    case 'harmonize':
+      return request.purpose.mayDecline ? "Don't tap a creature" : null;
     default:
       return null;
   }

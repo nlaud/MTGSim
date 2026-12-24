@@ -37,11 +37,16 @@ pub fn try_parse_granted_ability(
         )?));
     }
     let cp = stream.checkpoint();
-    if stream.match_word("crew") {
+    let saddles = stream.match_word("saddle");
+    if saddles || stream.match_word("crew") {
         if let Some(Token::Number(n)) = stream.peek_token() {
             let n = *n as u32;
             stream.next();
-            return Ok(Some(crate::grammar::sentence::crew_ability(n, Vec::new())));
+            return Ok(Some(if saddles {
+                crate::grammar::sentence::saddle_ability(n)
+            } else {
+                crate::grammar::sentence::crew_ability(n, Vec::new())
+            }));
         }
         stream.restore(cp);
     }
@@ -86,7 +91,7 @@ pub(crate) fn has_grant_ahead(stream: &mut TokenStream) -> bool {
         || parse_activated_keyword(stream).is_some()
         || try_parse_next_keyword(stream).is_some()
         || stream.peek_token() == Some(&Token::Symbol('"'))
-        || stream.peek_word() == Some("crew");
+        || matches!(stream.peek_word(), Some("crew" | "saddle"));
     stream.restore(cp);
     found
 }

@@ -207,12 +207,34 @@ pub enum Condition {
     Attached,
     CanPair(crate::keyword::SoulbondPartner),
     EchoDue,
+    AsItTriggers(Box<Condition>),
     All(Vec<Condition>),
     /// The source of the ability is in this zone, as in "if this card is in your graveyard". An
     /// ability that says so works in that zone (rule 113.6b).
     SourceInZone(ZoneKind),
     /// The source of the ability is in any zone other than the listed zones (rule 113.6c).
     SourceNotInZones(Vec<ZoneKind>),
+}
+
+impl Condition {
+    pub fn max_speed() -> Self {
+        Self::Compare {
+            lhs: Value::PlayerStat {
+                stat: crate::player_stat::PlayerStat::Speed,
+                player: PlayerRef::You,
+            },
+            cmp: Cmp::GreaterOrEqual,
+            rhs: Value::Fixed(crate::player_stat::MAX_SPEED.into()),
+        }
+    }
+
+    pub fn as_it_resolves(&self) -> Self {
+        match self {
+            Self::AsItTriggers(_) => Self::All(Vec::new()),
+            Self::All(parts) => Self::All(parts.iter().map(Self::as_it_resolves).collect()),
+            other => other.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -431,6 +453,8 @@ pub enum EventPattern {
     },
     Crews {
         creature: Filter,
+        #[serde(default)]
+        saddles: bool,
     },
     Equip {
         equipment: Filter,

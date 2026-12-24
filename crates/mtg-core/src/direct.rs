@@ -17,6 +17,7 @@ impl Game {
         if !qty.is_positive() {
             return Err(DecisionError::InsufficientQuantity);
         }
+        self.text_of_added_tokens.read(&definition);
         let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
         state.summoning_sick = false;
         let gid = self.gen_group_id();
@@ -84,7 +85,7 @@ impl Game {
         let lki_types = (from_zone == ZoneId::Battlefield).then(|| {
             let chars = self.compute_characteristics(&group);
             lki_state.controller = PlayerId(chars.controller);
-            self.snapshot_types(group_id, &group.state, chars)
+            self.snapshot_types(group_id, &group.state, &chars)
         });
         self.lki
             .record_with_types(group_id, lki_state, from_zone, lki_types);

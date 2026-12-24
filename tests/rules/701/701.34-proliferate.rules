@@ -10,6 +10,12 @@ card "Test Doubler" {0} Enchantment: If you would put one or more +1/+1 counters
 card "Test Watch" {0} Creature - Observer 1/1: Whenever you proliferate, you gain 2 life.
 card "Test Token" {0} Instant: Put a -1/-1 counter on target creature.
 card "Test Charge" {0} Artifact: ~ enters with 1 charge counter on it.
+card "Test Cloaked" {0} Creature - Bear 2/2: Hexproof
+card "Test Shroud" {0} Creature - Bear 2/2: Shroud
+card "Test Guard" {0} Creature - Bear 2/2: Protection from blue
+card "Test Veil" {0} Enchantment: You have hexproof.
+card "Test Venom" {0} Sorcery: Each player gets a poison counter.
+card "Test Island" Land - Island
 
 test "proliferating adds one counter of each kind to chosen permanents and players"
     given seat 1 battlefield: Test Bear x1
@@ -78,3 +84,20 @@ test "a second proliferate asks again even when the first one chose nothing"
     then seat 1 is asked to proliferate
     when seat 1 proliferates seat 1 "Test Bear"
     then Test Bear has 2 +1/+1 counters
+
+test "proliferate reaches permanents and players that nobody can target"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Boost x1, Test Venom x1
+    and seat 2 battlefield: Test Cloaked x1 counters -1/-1: 1, Test Shroud x1 counters -1/-1: 1, Test Guard x1 counters +1/+1: 1, Test Veil x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Venom
+    and all pass
+    when seat 1 casts Test Boost
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to proliferate
+    when seat 1 proliferates seat 2 "Test Cloaked" and seat 2 "Test Shroud" and seat 2 "Test Guard" and seat 2
+    then Test Guard has 2 +1/+1 counters
+    and seat 2 graveyard has Test Cloaked
+    and seat 2 graveyard has Test Shroud
+    and seat 2 has 2 poison counters

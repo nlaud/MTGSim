@@ -43,8 +43,8 @@ pub(crate) fn is_double_faced(game: &Game, state: &ObjectState) -> bool {
     match &state.kind {
         ObjectKind::Token(t) => t.back.is_some(),
         kind => game
-            .get_card_def(kind)
-            .is_some_and(|def| can_transform(&def, state)),
+            .with_card_def(kind, |def| can_transform(def, state))
+            .unwrap_or(false),
     }
 }
 

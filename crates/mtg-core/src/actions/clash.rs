@@ -28,6 +28,7 @@ impl Game {
                     seat: controller,
                     options: opponents,
                     assists: false,
+                    gift: None,
                     cancellable: false,
                     source_name: asker.source_name,
                     text: asker.text,

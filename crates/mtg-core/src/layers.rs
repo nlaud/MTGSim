@@ -1005,6 +1005,9 @@ fn filter_inspects_property(
 ) -> bool {
     match filter {
         Filter::PropertyCompare { prop, .. } => prop_check(prop),
+        Filter::TougherThanPower => {
+            prop_check(&ObjProperty::Power) || prop_check(&ObjProperty::Toughness)
+        }
         Filter::And(list) | Filter::Or(list) => {
             list.iter().any(|f| filter_inspects_property(f, prop_check))
         }
@@ -1512,8 +1515,7 @@ fn apply_continuous_modification_with_copy(
             chars.crewing.cant = true;
         }
         ContinuousModification::CrewsAs(power) => {
-            chars.crewing.more = chars.crewing.more.saturating_add(power.more);
-            chars.crewing.uses_toughness |= power.uses_toughness;
+            chars.crewing.count_as(power);
         }
         ContinuousModification::CantBlock => {
             chars.cant_block = true;
@@ -1580,6 +1582,9 @@ fn apply_continuous_modification_with_copy(
         ContinuousModification::CantTransform => {
             chars.cant_transform = true;
         }
+        ContinuousModification::CantBeBeamedUp => {
+            chars.cant_be_beamed_up = true;
+        }
         ContinuousModification::StaticRegenerate => {
             chars.static_regenerate = true;
         }
@@ -1599,6 +1604,7 @@ fn apply_continuous_modification_with_copy(
         | ContinuousModification::TriggersAdditionalTime { .. }
         | ContinuousModification::CardsHave { .. }
         | ContinuousModification::KeywordCostChange { .. }
+        | ContinuousModification::ActivateAgain { .. }
         | ContinuousModification::CantActivateAbilities { .. } => {}
         ContinuousModification::CounterLimit { .. } => {}
         ContinuousModification::EntersWithCounters { .. }
@@ -1928,6 +1934,10 @@ pub fn chars_match_filter(
             .iter()
             .find(|g| g.id == source_id)
             .is_some_and(|source| crate::keywords::crew::crewed(&group.state, &source.state)),
+        Filter::SaddledSource => battlefield
+            .iter()
+            .find(|g| g.id == source_id)
+            .is_some_and(|source| crate::keywords::saddle::saddled_it(&group.state, &source.state)),
         Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
         Filter::ChosenColor => match battlefield
             .iter()
@@ -1979,6 +1989,9 @@ pub fn chars_match_filter(
         Filter::Suspected => group.state.suspected,
         Filter::Renowned => group.state.renowned,
         Filter::Harnessed => group.state.harnessed,
+        Filter::Saddled => group.state.saddled,
+        Filter::CantBeBeamedUp => chars.cant_be_beamed_up,
+        Filter::TougherThanPower => chars.toughness.unwrap_or(0) > chars.power.unwrap_or(0),
         Filter::HasKeyword(kind) => chars.has_keyword(*kind),
         Filter::Named(name) => chars.name.eq_ignore_ascii_case(name),
         Filter::HasAdventure | Filter::HasOmen | Filter::HasPrepareSpell => false,
@@ -2066,6 +2079,7 @@ pub fn chars_match_filter(
                 }
                 ObjProperty::ManaValue => chars.mana_value as i64,
                 ObjProperty::TimesMutated => group.state.times_mutated(),
+                ObjProperty::ManaSpentToCast => group.state.mana_spent_to_cast(),
                 ObjProperty::Controller
                 | ObjProperty::Owner
                 | ObjProperty::Colors
@@ -2260,6 +2274,15 @@ fn eval_condition_settled(
             .find(|g| g.id == source)
             .is_some_and(|g| g.state.solved),
         Condition::EchoDue => false,
+        Condition::AsItTriggers(inner) => eval_condition_settled(
+            inner,
+            controller,
+            source,
+            players,
+            battlefield,
+            current_chars,
+            settled,
+        ),
         Condition::Paired => battlefield
             .iter()
             .find(|g| g.id == source)
@@ -2360,6 +2383,7 @@ fn source_property(
         ObjProperty::BaseToughness => c.base_toughness.or(c.toughness).unwrap_or(0) as i64,
         ObjProperty::ManaValue => c.mana_value as i64,
         ObjProperty::TimesMutated => state.map_or(0, |s| s.times_mutated()),
+        ObjProperty::ManaSpentToCast => state.map_or(0, |s| s.mana_spent_to_cast()),
         ObjProperty::CounterCount(kind) => state
             .and_then(|s| s.counters.get(kind))
             .and_then(|q| q.to_i64())

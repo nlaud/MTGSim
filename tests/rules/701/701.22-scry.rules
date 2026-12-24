@@ -11,6 +11,9 @@ card "Test Glass" {0} Sorcery: Scry 2.
 card "Test Zero Glass" {0} Sorcery: Scry 0.
 card "Test Shared Glass" {0} Sorcery: Each player scries 1.
 card "Test Scry Watcher" {0} Creature - Spirit 1/1: Whenever you scry, you gain 1 life.
+card "Test Delta" {0} Artifact
+card "Test Scry" {0} Sorcery: Scry 3.
+card "Test Draw" {0} Sorcery: Draw a card.
 
 test "scry 2 puts chosen cards on the bottom and the rest on top in chosen order"
     given seat 1 battlefield: Test Scry Watcher x1
@@ -60,3 +63,36 @@ test "scry on an empty library still triggers scry abilities"
     when seat 1 casts Test Glass
     and all pass
     then seat 1 life is 21
+
+test "the player puts the cards back on top in any order"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1
+    and seat 1 hand: Test Scry x1, Test Draw x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scry
+    and all pass
+    and seat 1 arranges top Test Gamma, Test Alpha, Test Beta
+    then the top card of seat 1 library is Test Gamma
+    when seat 1 casts Test Draw
+    and all pass
+    then the top card of seat 1 library is Test Alpha
+    when seat 1 casts Test Draw
+    and all pass
+    then the top card of seat 1 library is Test Beta
+
+test "the first of two cards for the bottom goes above the second"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1
+    and seat 1 hand: Test Scry x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scry
+    and all pass
+    and seat 1 arranges top Test Gamma and other Test Alpha, Test Beta
+    then the bottom card of seat 1 library is Test Beta
+
+test "the player chooses the order of the cards on the bottom"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1
+    and seat 1 hand: Test Scry x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scry
+    and all pass
+    and seat 1 arranges top Test Gamma and other Test Beta, Test Alpha
+    then the bottom card of seat 1 library is Test Alpha

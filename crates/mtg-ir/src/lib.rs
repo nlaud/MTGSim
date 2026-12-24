@@ -41,7 +41,7 @@ pub use effect::{
 };
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
 pub use keyword::{
-    KeywordAbility, KeywordForm, KeywordId, KeywordQuality, is_deckbuilding_keyword,
+    Gift, KeywordAbility, KeywordForm, KeywordId, KeywordQuality, is_deckbuilding_keyword,
 };
 pub use keyword_action::KeywordAction;
 pub use layout::CardLayout;

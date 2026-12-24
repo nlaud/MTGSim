@@ -49,6 +49,7 @@ pub enum AdjectiveAst {
     Suspected,
     Renowned,
     Harnessed,
+    Saddled,
     Worthy,
     Commander,
     CardType(CardType),
@@ -125,6 +126,8 @@ pub enum QualifierAst {
     BandedWithSource,
     ConvokedSource,
     CrewedSource,
+    SaddledSource,
+    TougherThanPower,
     OfTheChosenColor,
     WithTheChosenName,
     OfTheChosenType,
@@ -203,6 +206,7 @@ pub enum CombatEntryAst {
         tapped: bool,
         defender: Option<SubjectAst>,
     },
+    Tapped,
     Blocking(NounPhraseAst),
 }
 
@@ -837,6 +841,9 @@ pub enum VerbAst {
     EndSuspected {
         target: NounPhraseAst,
     },
+    BecomeSaddled {
+        target: NounPhraseAst,
+    },
     Harness {
         target: NounPhraseAst,
     },
@@ -957,6 +964,7 @@ pub enum GraveyardOwnerAst {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CostAst {
+    PromiseGift(mtg_ir::Gift),
     Tap,
     Untap,
     ExertSelf,
@@ -975,6 +983,7 @@ pub enum CostAst {
     PayLife(ValueAst),
     Loyalty(i64),
     Crew(u32),
+    Saddle(u32),
     Waterbend(ManaCost),
     CollectEvidence(u32),
     Craft {
@@ -1323,6 +1332,7 @@ pub enum ContinuousModificationAst {
     CantBeBlocked,
     CantBeRegenerated,
     CantTransform,
+    CantBeBeamedUp,
     StaticRegenerate,
     CantPhaseIn,
     DoesntUntap,
@@ -1368,6 +1378,10 @@ pub enum ContinuousModificationAst {
     CastOnlyDuring(mtg_ir::continuous::CastTiming),
     CastFromFaceDownExile,
     DelayedWhenCastFromFaceDownExile(Box<TriggeredAbilityAst>),
+    ActivateAgain {
+        keyword: mtg_ir::KeywordId,
+        more: Option<u32>,
+    },
     KeywordCostChange {
         keyword: mtg_ir::KeywordId,
         generic: u32,
@@ -1742,6 +1756,7 @@ pub enum EventPatternAst {
     },
     Crews {
         creature: NounPhraseAst,
+        saddles: bool,
     },
     Equip {
         equipment: NounPhraseAst,

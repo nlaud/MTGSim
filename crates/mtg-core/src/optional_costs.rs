@@ -69,11 +69,19 @@ impl PendingCast {
         times_kicked(self.optional.as_deref().unwrap_or_default(), None)
     }
 
+    pub(crate) fn was_cast_for(&self, keyword: KeywordId) -> bool {
+        self.keyword_cast
+            .as_ref()
+            .is_some_and(|cast| cast.keyword == keyword)
+            || self
+                .optional
+                .iter()
+                .flatten()
+                .any(|paid| paid.keyword == keyword)
+    }
+
     pub(crate) fn was_entwined(&self) -> bool {
-        self.optional
-            .iter()
-            .flatten()
-            .any(|paid| paid.keyword == KeywordId::Entwine)
+        self.was_cast_for(KeywordId::Entwine)
     }
 
     pub(crate) fn chosen_queued_costs(&self) -> Vec<Cost> {
@@ -131,7 +139,12 @@ fn printed_options(face: &CardFace) -> Vec<(KeywordId, Vec<Cost>)> {
 fn sets_the_targets(keyword: KeywordId) -> bool {
     matches!(
         keyword,
-        KeywordId::Overload | KeywordId::Awaken | KeywordId::Cleave | KeywordId::Bargain
+        KeywordId::Overload
+            | KeywordId::Awaken
+            | KeywordId::Cleave
+            | KeywordId::Bargain
+            | KeywordId::Gift
+            | KeywordId::Teamwork
     )
 }
 
@@ -249,12 +262,18 @@ impl Game {
         if let Some(card_id) = self.spell_card_id(seat, card) {
             for ability in self.all_keyword_abilities_of_spell(seat, &card_id, face) {
                 let cost = match ability.kind {
-                    KeywordId::Replicate | KeywordId::Squad => costs_of_card(&ability.cost, face),
+                    KeywordId::Replicate | KeywordId::Squad | KeywordId::Offspring => {
+                        costs_of_card(&ability.cost, face)
+                    }
                     KeywordId::Conspire => Some(crate::keywords::conspire::cost(face)),
                     KeywordId::Casualty => {
                         Some(crate::keywords::casualty::cost(ability.value.as_ref()))
                     }
                     KeywordId::Bargain => Some(crate::keywords::bargain::cost()),
+                    KeywordId::Gift => Some(ability.cost.clone()),
+                    KeywordId::Teamwork => {
+                        Some(crate::keywords::teamwork::cost(ability.value.as_ref()))
+                    }
                     _ => None,
                 };
                 options.extend(cost.map(|cost| (ability.kind, cost)));
@@ -561,6 +580,7 @@ impl Game {
             return wrong("Those additional costs cannot be paid together");
         }
         self.pending_cast = Some(PendingCast {
+            gift_to: self.only_opponent_to_gift(seat, &chosen),
             optional: Some(chosen),
             ..pending
         });

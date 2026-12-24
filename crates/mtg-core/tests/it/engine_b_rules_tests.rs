@@ -276,7 +276,7 @@ fn modal_catalog() -> SimpleCatalog {
             mana_cost: Some(ManaCost::default()),
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
-                kicked_selection: None,
+                instead: None,
                 allow_repeat: false,
                 chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![
@@ -332,7 +332,13 @@ fn kicker_modal_catalog() -> SimpleCatalog {
                 }),
                 Ability::Spell(vec![Effect::Modal(Modes {
                     selection: ModeSelection::Exact(1),
-                    kicked_selection: Some(ModeSelection::AnyNumber),
+                    instead: Some(mtg_ir::mode::OtherSelection {
+                        condition: mtg_ir::trigger::Condition::WasKicked {
+                            with: None,
+                            times: 1,
+                        },
+                        selection: ModeSelection::AnyNumber,
+                    }),
                     allow_repeat: false,
                     chooser: mtg_ir::mode::ModeChooser::Controller,
                     modes: vec![mode("You gain 1 life.", 1), mode("You gain 2 life.", 2)],
@@ -401,6 +407,46 @@ fn rule_700_2a_mode_without_legal_target_is_not_choosable() {
         .expect("the life mode");
     pass_until_stack_empty(&mut game);
     assert_eq!(game.players[0].life, Qty::from(23));
+}
+
+#[test]
+fn rule_702_172a_a_mode_that_cannot_be_paid_is_not_choosable() {
+    let mut cat = SimpleCatalog::new();
+    let mode = |generic: u32| Mode {
+        description: "You gain 1 life.".into(),
+        effects: vec![Effect::GainLife {
+            amount: Value::Fixed(Qty::ONE),
+            player: PlayerRef::You,
+        }],
+        costs: vec![Cost::Mana(ManaCost {
+            generic,
+            ..Default::default()
+        })],
+        pawprints: 0,
+    };
+    cat.add(CardDef::from_face(
+        "test-spree",
+        CardFace {
+            name: "Test Spree".into(),
+            card_types: vec![CardType::Instant],
+            mana_cost: Some(ManaCost::default()),
+            abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
+                selection: ModeSelection::AtLeast(1),
+                instead: None,
+                allow_repeat: false,
+                chooser: mtg_ir::mode::ModeChooser::Controller,
+                modes: vec![mode(1), mode(0)],
+            })])],
+            ..Default::default()
+        },
+    ));
+    let mut game = new_game(cat, 7);
+    let spree = put_in_hand(&mut game, "test-spree", 0);
+    game.submit_priority_cast(spree);
+    let DecisionRequest::ChooseModes { legal_modes, .. } = game.advance() else {
+        panic!("expected modes");
+    };
+    assert_eq!(legal_modes, vec![1]);
 }
 
 #[test]
@@ -906,6 +952,7 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
             granter: None,
             copy_link: None,
             joins_attack: None,
+            stationed_by: None,
         };
         game.stack.push_top(Group::new(
             id,

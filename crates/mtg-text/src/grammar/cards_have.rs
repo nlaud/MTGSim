@@ -22,11 +22,55 @@ struct CardsAst {
 
 pub(crate) fn parse_static(stream: &mut TokenStream) -> Option<AbilityAst> {
     let start = stream.checkpoint();
-    let parsed = static_grant(stream);
+    let parsed = castable_with_keyword(stream).or_else(|| {
+        stream.restore(start);
+        static_grant(stream)
+    });
     if parsed.is_none() {
         stream.restore(start);
     }
     parsed
+}
+
+fn castable_with_keyword(stream: &mut TokenStream) -> Option<AbilityAst> {
+    if !match_words(stream, &["you", "may", "cast"]) {
+        return None;
+    }
+    let mut spells = parse_noun_phrase(stream).ok()?;
+    if spells.head != HeadNounAst::Spell
+        || spells.determiner.is_some()
+        || !match_words(stream, &["from", "your", "graveyard", "using", "their"])
+    {
+        return None;
+    }
+    let keyword = [KeywordId::Sneak, KeywordId::Warp, KeywordId::Blitz]
+        .into_iter()
+        .find(|keyword| stream.match_word(keyword.name()))?;
+    if !stream.match_word("abilities") {
+        return None;
+    }
+    let _ = stream.match_exact_token(&Token::Period);
+    if stream.has_more() {
+        return None;
+    }
+    spells.head = HeadNounAst::Card;
+    spells.determiner = Some(DeterminerAst::Each);
+    let permission = AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst::self_ref(),
+        modifications: vec![ContinuousModificationAst::CastableFromGraveyardFor(keyword)],
+        condition: None,
+        replacement: None,
+    });
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: spells,
+        modifications: vec![ContinuousModificationAst::CardsHave {
+            zone: Some(ZoneKind::Graveyard),
+            of_each_player: false,
+            abilities: vec![permission],
+        }],
+        condition: None,
+        replacement: None,
+    }))
 }
 
 fn static_grant(stream: &mut TokenStream) -> Option<AbilityAst> {
@@ -214,8 +258,17 @@ fn granted(
         return Some(vec![AbilityAst::Keyword(escape)]);
     }
     stream.restore(before);
-    for kind in [KeywordId::Flashback, KeywordId::Madness, KeywordId::Miracle] {
-        if !stream.match_word(kind.name()) {
+    for kind in [
+        KeywordId::Flashback,
+        KeywordId::Madness,
+        KeywordId::Miracle,
+        KeywordId::Harmonize,
+        KeywordId::Mayhem,
+        KeywordId::Warp,
+        KeywordId::Sneak,
+        KeywordId::BeamMeUp,
+    ] {
+        if !name_of(stream, kind) {
             continue;
         }
         let priced = stream.checkpoint();
@@ -278,12 +331,17 @@ fn escape_for_mana_cost_and_cards(
     Some(escape)
 }
 
+fn name_of(stream: &mut TokenStream, kind: KeywordId) -> bool {
+    match_words(stream, &kind.name().split(' ').collect::<Vec<_>>())
+}
+
 fn costs_its_mana_cost(stream: &mut TokenStream, kind: KeywordId) -> bool {
     (stream.match_word("the") || stream.match_word("its"))
-        && stream.match_word(kind.name())
+        && name_of(stream, kind)
         && match_words(stream, &["cost", "is", "equal", "to"])
         && (stream.match_word("its")
             || match_words(stream, &["that", "card's"])
+            || match_words(stream, &["that", "spell's"])
             || match_words(stream, &["the", "card's"]))
         && match_words(stream, &["mana", "cost"])
 }

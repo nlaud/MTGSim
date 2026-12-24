@@ -43,6 +43,13 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - Blitz is a cost in the dialog "Cast <card>". The creature has haste, and its sacrifice is a trigger of the end step.
 - Plot is in the menu of the hand card. The plotted card is in the second hand with the tag "Plotted", a click on it in the same turn says to wait, and on a later turn it glows and is cast without a payment.
 - Disturb and More Than Meets the Eye put the back face on the stack. A card with disturb is in the second hand with the tag "Graveyard".
+- Teamwork is an additional cost. The team is picked on the table with the button "Teamwork", and the status counts its power.
+- Gift is an additional cost that names the gift. With more than one opponent, the one who gets it is a click on a seat. The stack entry says "Gift for Seat 3".
+- Spree and tiered: the dialog of the modes says what each mode adds to the cost, and a mode that cannot be paid is disabled.
+- Impending, warp, web-slinging, sneak and freerunning are costs in the dialog "Cast <card>". The creature that web-slinging, sneak or beam me up returns is a click on the table.
+- A permanent cast for impending has the badge "Time 2" and is in the lane of the enchantments.
+- Harmonize, mayhem and beam me up cast a card from the second hand with the tag "Graveyard". A warped card in exile is there too. Harmonize asks for a creature to tap, which lowers the cost.
+- Paradigm: the spell goes to exile, and a trigger of each later main phase asks whether to cast a copy.
 - A card with flashback is in the second hand next to the hand (see [hand-and-zones.md](hand-and-zones.md)).
 
 ## How to get to it (user POV)
@@ -57,6 +64,7 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - Improvise is in `verify/keyword-combatants.spec.ts`. Assist, demonstrate and spectacle are in `verify/keyword-together.spec.ts`. The cards used from the graveyard, foretell and the companion are in `verify/keyword-second-hand.spec.ts`. Their cards are 900 to 921.
 - Dash, emerge, bestow, surge, awaken, escalate and fuse are in `verify/keyword-ways.spec.ts`. Its cards are 835 to 840 of `table_ui_cards.rs` and the split card `Synthetic Ebb // Synthetic Flow`.
 - Casualty, bargain, squad, blitz, plot and disturb are in `verify/keyword-extra-costs.spec.ts`. Its cards are 922 to 925, 931 and 932 of `table_ui_cards.rs`.
+- Teamwork is in `verify/keyword-crews.spec.ts`. Spree, tiered, paradigm and gift (three seats) are in `verify/keyword-modes-and-gifts.spec.ts`. Impending, warp, web-slinging, sneak, freerunning, harmonize, mayhem and beam me up are in `verify/keyword-more-ways.spec.ts`. Their cards are 1012 to 1024.
 - Cards: `Synthetic Drifter` (cycling), `Synthetic Legate` (two kickers), `Synthetic Swarm` (multikicker), `Synthetic Refrain` (buyback), `Synthetic Feast` (a kicker that sacrifices), `Synthetic Frenzy` (madness), `Synthetic Fling` (discards).
 
 ## Gotchas

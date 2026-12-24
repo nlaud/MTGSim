@@ -163,6 +163,7 @@ impl Game {
                             seat,
                             options,
                             assists: false,
+                            gift: None,
                             cancellable: false,
                             source_name: self.permanent_name(&group.state),
                             text: "Choose the player it enchants".to_string(),

@@ -49,7 +49,7 @@ impl Game {
                 continue;
             }
             let copies = usize::try_from(group.copies()).unwrap_or(0);
-            for ability in self.abilities_in_play(group) {
+            for ability in &self.abilities_in_play(group) {
                 if let Ability::Static(sa) = ability
                     && sa
                         .condition

@@ -1,0 +1,143 @@
+rule 702.192a
+title A paradigm spell is exiled and gives a free copy in each of your later precombat main phases
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Lesson" {2} Sorcery: ~ deals 2 damage to target player.\nParadigm
+card "Test Study" {0} Sorcery: Destroy target creature.\nParadigm
+card "Test Deny" {0} Instant: Counter target spell.
+card "Test Echo" {0} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+
+test "it is exiled and copied in each of your main phases"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Lesson x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 exile has Test Lesson x1
+    and seat 1 graveyard is empty
+    when the game reaches turn 3 main1
+    then the stack entry from "Test Lesson" says: Paradigm: you may cast a free copy of this exiled spell.
+    when all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 exile has Test Lesson x1
+    when the game reaches turn 5 main1
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 2 life is 16
+    and seat 1 exile has Test Lesson x1
+    when the game reaches turn 7 main1
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 14
+
+test "nothing happens in the turn of the opponent"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Lesson x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and all pass
+    and the game reaches turn 2 main1
+    then the stack is empty
+
+test "a second spell with the same name is exiled but gives no second copy"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 hand: Test Lesson x2
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and all pass
+    and seat 1 casts Test Lesson targeting seat 2
+    and all pass
+    then seat 1 exile has Test Lesson x2
+    when the game reaches turn 3 main1
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 14
+    and the stack is empty
+
+test "each player has their own first time"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 2 battlefield: Test Wastes x2
+    and seat 1 hand: Test Lesson x1
+    and seat 2 hand: Test Lesson x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and all pass
+    and the game reaches turn 2 main1
+    and seat 2 casts Test Lesson targeting seat 1
+    and all pass
+    and the game reaches turn 3 main1
+    and all pass
+    and seat 1 declines the optional effect
+    and the game reaches turn 4 main1
+    and all pass
+    and seat 2 accepts the optional effect
+    and seat 2 targets seat 1
+    and all pass
+    then seat 1 life is 16
+
+test "a countered spell goes to the graveyard and gives nothing"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Lesson x1
+    and seat 2 hand: Test Deny x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Deny targeting seat 1 "Test Lesson"
+    and all pass
+    then seat 1 graveyard has Test Lesson x1
+    when the game reaches turn 3 main1
+    then the stack is empty
+
+test "a copy with no legal target is not offered"
+    given seat 1 hand: Test Study x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 library: Test Wastes x9
+    and seat 2 library: Test Wastes x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study targeting seat 2 "Test Bear"
+    and all pass
+    and the game reaches turn 3 main1
+    and all pass
+    then the stack is empty
+    and seat 1 exile has Test Study x1
+
+test "a copy that resolves first counts as the first time"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Lesson x1, Test Echo x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lesson targeting seat 2
+    and seat 1 casts Test Echo targeting seat 1 "Test Lesson"
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 1 exile has Test Lesson x1
+    when the game reaches turn 3 main1
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 targets seat 2
+    and all pass
+    then seat 2 life is 14
+    and the stack is empty

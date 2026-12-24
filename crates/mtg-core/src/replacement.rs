@@ -287,7 +287,10 @@ pub fn collect_active_replacement_effects(
                 if let Some(ref repl) = sa.replacement {
                     if let Some(ref cond) = sa.condition {
                         let mut temp_chars = std::collections::HashMap::new();
-                        temp_chars.insert(group.id, chars.clone());
+                        temp_chars.insert(
+                            group.id,
+                            crate::continuous::ComputedCharacteristics::clone(&chars),
+                        );
                         if !crate::layers::eval_condition(
                             cond,
                             chars.controller,
@@ -459,7 +462,7 @@ fn entering_matches(
     filter: &Filter,
 ) -> bool {
     game.battlefield.find(object).is_some_and(|g| {
-        let mut chars = game.compute_characteristics(g);
+        let mut chars = std::sync::Arc::unwrap_or_clone(game.compute_characteristics(g));
         chars.controller = controller;
         game.chars_match(&chars, g, filter, rec.source, rec.controller)
     })
@@ -1420,6 +1423,7 @@ impl Game {
                 let mut mover = object;
                 let moved_group = match from {
                     ZoneId::Battlefield => {
+                        self.note_left_battlefield(object);
                         let new_split_id = self.gen_group_id();
                         let g = self.battlefield.split_off(object, &qty, new_split_id);
                         if let Some(split) = &g {
@@ -1531,6 +1535,7 @@ impl Game {
                         }
                         ZoneId::Graveyard(owner) => {
                             self.note_graveyard_entry(owner, &group.state, &group.qty);
+                            group.state.discarded = self.discarding;
                             self.players[owner].graveyard.push_top(group);
                             landed = self.players[owner].graveyard.top().map(|r| r.id);
                         }
@@ -1705,6 +1710,7 @@ impl Game {
                                 self.give_toxic_poison(source, p.0, &Qty::ONE);
                                 self.record_commander_damage(source, p.0, &amount);
                                 self.note_types_that_damaged_a_player(source);
+                                self.note_freerunning_damage(source);
                             }
                             self.game_events.push(GameEvent {
                                 kind: GameEventKind::Damage {

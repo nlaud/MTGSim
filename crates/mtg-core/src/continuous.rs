@@ -8,6 +8,7 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::Color;
 use mtg_ir::trigger::Condition;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
@@ -173,6 +174,7 @@ pub struct ComputedCharacteristics {
     pub cant_be_regenerated: bool,
     #[serde(default)]
     pub cant_transform: bool,
+    pub cant_be_beamed_up: bool,
     #[serde(default)]
     pub is_transformed: bool,
     #[serde(default)]
@@ -186,20 +188,46 @@ pub struct ComputedCharacteristics {
     pub trace: Vec<LayerTraceStep>,
 }
 
+#[derive(Clone, Debug)]
+pub struct AbilitiesInPlay(pub(crate) Arc<ComputedCharacteristics>);
+
+impl AbilitiesInPlay {
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &Ability> {
+        self.0.iter_abilities()
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Ability> {
+        self.0.abilities.get(index).map(|entry| &entry.ability)
+    }
+}
+
+impl<'a> IntoIterator for &'a AbilitiesInPlay {
+    type Item = &'a Ability;
+    type IntoIter = std::iter::Map<
+        std::slice::Iter<'a, ComputedAbility>,
+        fn(&'a ComputedAbility) -> &'a Ability,
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.abilities.iter().map(|entry| &entry.ability)
+    }
+}
+
+impl std::ops::Index<usize> for AbilitiesInPlay {
+    type Output = Ability;
+
+    fn index(&self, index: usize) -> &Ability {
+        &self.0.abilities[index].ability
+    }
+}
+
 impl ComputedCharacteristics {
-    pub fn iter_abilities(&self) -> impl Iterator<Item = &Ability> {
+    pub fn iter_abilities(&self) -> impl ExactSizeIterator<Item = &Ability> {
         self.abilities.iter().map(|entry| &entry.ability)
     }
 
     pub fn clone_abilities(&self) -> Vec<Ability> {
         self.iter_abilities().cloned().collect()
-    }
-
-    pub fn into_abilities(self) -> Vec<Ability> {
-        self.abilities
-            .into_iter()
-            .map(|entry| entry.ability)
-            .collect()
     }
 
     pub fn ability_granter(&self, index: usize) -> Option<GroupId> {
@@ -339,6 +367,7 @@ impl ComputedCharacteristics {
                 detained: false,
                 cant_be_regenerated: false,
                 cant_transform: false,
+                cant_be_beamed_up: false,
                 is_transformed: false,
                 static_regenerate: false,
                 all_creature_names: false,
@@ -504,6 +533,7 @@ impl ComputedCharacteristics {
                         detained: false,
                         cant_be_regenerated: false,
                         cant_transform: false,
+                        cant_be_beamed_up: false,
                         is_transformed: crate::multiface::is_transformed_permanent(catalog, state),
                         static_regenerate: false,
                         all_creature_names: false,
@@ -581,6 +611,7 @@ impl ComputedCharacteristics {
                     detained: false,
                     cant_be_regenerated: false,
                     cant_transform: false,
+                    cant_be_beamed_up: false,
                     is_transformed: crate::multiface::is_transformed_permanent(catalog, state),
                     static_regenerate: false,
                     all_creature_names: false,
@@ -628,6 +659,7 @@ impl ComputedCharacteristics {
                 detained: false,
                 cant_be_regenerated: false,
                 cant_transform: false,
+                cant_be_beamed_up: false,
                 is_transformed: false,
                 static_regenerate: false,
                 all_creature_names: false,
@@ -678,6 +710,7 @@ impl ComputedCharacteristics {
             detained: false,
             cant_be_regenerated: false,
             cant_transform: false,
+            cant_be_beamed_up: false,
             is_transformed: false,
             static_regenerate: false,
             all_creature_names: false,

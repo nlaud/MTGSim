@@ -10,18 +10,20 @@ card "Test Ground" {U} Instant: Target creature loses all abilities until end of
 card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Drake" {2}{U} Creature - Drake 2/2: Flying
 card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Lookout" {1}{W} Creature - Bird 0/1: Flying
 
 test "an effect that gives flying lets a creature evade a creature without flying or reach"
     given seat 1 battlefield: Test Island x1, Test Bear x1
     and seat 1 hand: Test Lift x1
-    and seat 2 battlefield: Test Wall x1
+    and seat 2 battlefield: Test Wall x1, Test Lookout x1
     given turn 1 main1, seat 1
     when seat 1 casts Test Lift targeting seat 1 "Test Bear"
     and seat 1 pays automatically
     and all pass
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Bear against seat 2
-    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
     then seat 2 cannot block with Test Wall
 
 test "an effect that removes flying lets the creature be blocked"

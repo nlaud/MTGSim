@@ -41,6 +41,10 @@ impl Game {
             self.lki
                 .record(card, group.state.clone(), ZoneId::Hand(seat));
         }
+        self.discarding = self
+            .catalog
+            .may_have_keyword(mtg_ir::KeywordId::Mayhem)
+            .then_some(self.turn_number);
         self.apply_and_execute_event(PendingEvent::ZoneChange {
             under: None,
             object: card,
@@ -48,6 +52,7 @@ impl Game {
             to,
             qty: qty.clone(),
         });
+        self.discarding = None;
         let landed = self.lki.moved_to(card).map_or(card, |(_, id)| id);
         self.game_events.push(GameEvent {
             kind: GameEventKind::Discard {

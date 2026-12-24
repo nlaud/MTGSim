@@ -156,7 +156,7 @@ impl Game {
             if group.state.face_down {
                 return None;
             }
-            let name = self.compute_characteristics(group).name;
+            let name = self.compute_characteristics(group).name.clone();
             return Some((name, self.art_source_of_object(group.id)));
         }
         let snap = ab.source_snapshot.as_deref()?;
@@ -199,14 +199,14 @@ impl Game {
     ) -> Asker {
         let text = chosen_mode_text(ability, chosen_modes).unwrap_or_else(|| {
             self.ability_rules_text(self.get_card_def(&source.kind), ability)
-                .map(|text| explained_if_triggered(ability, text))
+                .map(|text| explained_on_the_stack(ability, text))
                 .unwrap_or_default()
         });
         let source_name = self
             .battlefield
             .find(source_group)
             .filter(|group| !group.state.face_down)
-            .map(|group| self.compute_characteristics(group).name)
+            .map(|group| self.compute_characteristics(group).name.clone())
             .unwrap_or_else(|| self.permanent_name(source));
         Asker { source_name, text }
     }
@@ -326,15 +326,17 @@ impl Game {
             return text;
         }
         self.ability_rules_text(source, ability)
-            .map(|text| explained_if_triggered(ability, text))
+            .map(|text| explained_on_the_stack(ability, text))
             .or_else(|| crate::keywords::unprinted_trigger_text(ability))
             .unwrap_or_else(|| describe_ability(ability))
     }
 }
 
-fn explained_if_triggered(ability: &Ability, text: String) -> String {
+fn explained_on_the_stack(ability: &Ability, text: String) -> String {
     match ability {
-        Ability::Triggered(_) => crate::keywords::stack_text::explained(text),
+        Ability::Triggered(_) | Ability::Activated { .. } => {
+            crate::keywords::stack_text::explained(text)
+        }
         _ => text,
     }
 }
@@ -510,7 +512,7 @@ mod tests {
                 mode("Scry 2."),
             ],
             selection: mtg_ir::mode::ModeSelection::Exact(2),
-            kicked_selection: None,
+            instead: None,
             allow_repeat: false,
             chooser: mtg_ir::mode::ModeChooser::Controller,
         })]);

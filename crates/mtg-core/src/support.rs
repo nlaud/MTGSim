@@ -191,6 +191,7 @@ fn check_activation_restriction(r: &ActivationRestriction) -> Result<(), Unsuppo
         ActivationRestriction::SorcerySpeed => "ActivationRestriction::SorcerySpeed",
         ActivationRestriction::YourUpkeep => "ActivationRestriction::YourUpkeep",
         ActivationRestriction::OncePerTurn => "ActivationRestriction::OncePerTurn",
+        ActivationRestriction::OnlyOnce => "ActivationRestriction::OnlyOnce",
         ActivationRestriction::CombatTiming(_) => "ActivationRestriction::CombatTiming",
         ActivationRestriction::AsInstant => "ActivationRestriction::AsInstant",
         ActivationRestriction::ClassLevelIs(_) => "ActivationRestriction::ClassLevelIs",
@@ -565,7 +566,7 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_player_filter(player)?;
             check_filter(filter)?;
         }
-        EventPattern::Crews { creature } => {
+        EventPattern::Crews { creature, .. } => {
             check_variant("EventPattern::Crews")?;
             check_filter(creature)?;
         }
@@ -721,6 +722,9 @@ fn check_cost(cost: &Cost) -> Result<(), Unsupported> {
         }
         Cost::Loyalty(_) => check_variant("Cost::Loyalty"),
         Cost::Crew(_) => check_variant("Cost::Crew"),
+        Cost::Saddle(_) => check_variant("Cost::Saddle"),
+        Cost::Teamwork(_) => check_variant("Cost::Teamwork"),
+        Cost::PromiseGift(_) => check_variant("Cost::PromiseGift"),
         Cost::Waterbend(_) => check_variant("Cost::Waterbend"),
         Cost::RemoveCounters { count, .. } => {
             check_variant("Cost::RemoveCounters")?;
@@ -1258,6 +1262,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::ReturnCrafted => check_variant("Effect::ReturnCrafted")?,
         Effect::TokenOfSource(_) => check_variant("Effect::TokenOfSource")?,
         Effect::SacrificeEncored(_) => check_variant("Effect::SacrificeEncored")?,
+        Effect::SacrificeAtTheEndStep { object } => {
+            check_variant("Effect::SacrificeAtTheEndStep")?;
+            check_obj_ref(object)?;
+        }
         Effect::AttachToCreatedToken => {
             check_variant("Effect::AttachToCreatedToken")?;
         }
@@ -1467,6 +1475,7 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
                         check_player_ref(player)?;
                     }
                 }
+                mtg_ir::effect::CombatEntry::Tapped => {}
                 mtg_ir::effect::CombatEntry::Blocking { attacker } => {
                     check_target_spec(attacker)?;
                 }
@@ -1628,6 +1637,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::Harness")?;
             check_affected(target)?;
         }
+        Effect::BecomeSaddled { target } => {
+            check_variant("Effect::BecomeSaddled")?;
+            check_affected(target)?;
+        }
         Effect::VillainousChoice {
             player,
             effects_a,
@@ -1651,6 +1664,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         }
         Effect::BecomePlotted { target } => {
             check_variant("Effect::BecomePlotted")?;
+            check_affected(target)?;
+        }
+        Effect::ExileWarped { target } => {
+            check_variant("Effect::ExileWarped")?;
             check_affected(target)?;
         }
         Effect::BecomeForetold { target, .. } => {
@@ -1730,6 +1747,11 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::Exploit => check_variant("Effect::Exploit")?,
         Effect::Encode => check_variant("Effect::Encode")?,
         Effect::Myriad => check_variant("Effect::Myriad")?,
+        Effect::Firebend { count } => {
+            check_variant("Effect::Firebend")?;
+            check_value(count)?;
+        }
+        Effect::GiveGift(_) => check_variant("Effect::GiveGift")?,
         Effect::Bolster { count } => {
             check_variant("Effect::Bolster")?;
             check_value(count)?;
@@ -1972,6 +1994,10 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
         Condition::Attached => check_variant("Condition::Attached")?,
         Condition::CanPair(_) => check_variant("Condition::CanPair")?,
         Condition::EchoDue => check_variant("Condition::EchoDue")?,
+        Condition::AsItTriggers(inner) => {
+            check_variant("Condition::AsItTriggers")?;
+            check_condition(inner)?;
+        }
         Condition::WonClash => {
             check_variant("Condition::WonClash")?;
         }
@@ -2088,6 +2114,7 @@ fn check_obj_property(prop: &ObjProperty) -> Result<(), Unsupported> {
     match prop {
         ObjProperty::Power => check_variant("ObjProperty::Power"),
         ObjProperty::TimesMutated => check_variant("ObjProperty::TimesMutated"),
+        ObjProperty::ManaSpentToCast => check_variant("ObjProperty::ManaSpentToCast"),
         ObjProperty::Toughness => check_variant("ObjProperty::Toughness"),
         ObjProperty::ManaValue => check_variant("ObjProperty::ManaValue"),
         ObjProperty::Controller => check_variant("ObjProperty::Controller"),
@@ -2380,6 +2407,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         ContinuousModification::CantTransform => {
             check_variant("ContinuousModification::CantTransform")?;
         }
+        ContinuousModification::CantBeBeamedUp => {
+            check_variant("ContinuousModification::CantBeBeamedUp")?;
+        }
         ContinuousModification::CantPhaseIn => {
             check_variant("ContinuousModification::CantPhaseIn")?
         }
@@ -2449,6 +2479,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::ActivationCostChange { .. } => {
             check_variant("ContinuousModification::ActivationCostChange")?;
+        }
+        ContinuousModification::ActivateAgain { .. } => {
+            check_variant("ContinuousModification::ActivateAgain")?;
         }
         ContinuousModification::LoyaltyCostChange { .. } => {
             check_variant("ContinuousModification::LoyaltyCostChange")?;
@@ -2770,6 +2803,7 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::PairedWithSource => check_variant("Filter::PairedWithSource"),
         Filter::ConvokedSource => check_variant("Filter::ConvokedSource"),
         Filter::CrewedSource => check_variant("Filter::CrewedSource"),
+        Filter::SaddledSource => check_variant("Filter::SaddledSource"),
         Filter::DealtDamageThisTurn => check_variant("Filter::DealtDamageThisTurn"),
         Filter::ChosenColor => check_variant("Filter::ChosenColor"),
         Filter::ChosenName => check_variant("Filter::ChosenName"),
@@ -2786,6 +2820,9 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::Suspected => check_variant("Filter::Suspected"),
         Filter::Renowned => check_variant("Filter::Renowned"),
         Filter::Harnessed => check_variant("Filter::Harnessed"),
+        Filter::Saddled => check_variant("Filter::Saddled"),
+        Filter::CantBeBeamedUp => check_variant("Filter::CantBeBeamedUp"),
+        Filter::TougherThanPower => check_variant("Filter::TougherThanPower"),
         Filter::HasKeyword(kind) => {
             check_variant("Filter::HasKeyword")?;
             check_keyword(*kind)
@@ -2913,6 +2950,9 @@ mod tests {
             (Cost::PayLife(dummy_val.clone()), true),
             (Cost::Loyalty(1), true),
             (Cost::Crew(1), true),
+            (Cost::Saddle(1), true),
+            (Cost::Teamwork(1), true),
+            (Cost::PromiseGift(mtg_ir::Gift::Card), true),
             (Cost::Waterbend(mtg_ir::mana::ManaCost::default()), true),
             (
                 Cost::RemoveCounters {
@@ -3011,6 +3051,9 @@ mod tests {
                     Cost::PayLife(_) => "Cost::PayLife",
                     Cost::Loyalty(_) => "Cost::Loyalty",
                     Cost::Crew(_) => "Cost::Crew",
+                    Cost::Saddle(_) => "Cost::Saddle",
+                    Cost::Teamwork(_) => "Cost::Teamwork",
+                    Cost::PromiseGift(_) => "Cost::PromiseGift",
                     Cost::Waterbend(_) => "Cost::Waterbend",
                     Cost::RemoveCounters { .. } => "Cost::RemoveCounters",
                     Cost::PerCounter { .. } => "Cost::PerCounter",
@@ -3440,6 +3483,7 @@ mod tests {
             (
                 EventPattern::Crews {
                     creature: dummy_filter.clone(),
+                    saddles: false,
                 },
                 true,
             ),
@@ -3657,6 +3701,7 @@ mod tests {
             (ObjProperty::Power, true),
             (ObjProperty::Toughness, true),
             (ObjProperty::TimesMutated, true),
+            (ObjProperty::ManaSpentToCast, true),
             (ObjProperty::ManaValue, true),
             (ObjProperty::Controller, false),
             (ObjProperty::Owner, false),
@@ -3674,6 +3719,7 @@ mod tests {
                 let name = match pr {
                     ObjProperty::Power => "ObjProperty::Power",
                     ObjProperty::TimesMutated => "ObjProperty::TimesMutated",
+                    ObjProperty::ManaSpentToCast => "ObjProperty::ManaSpentToCast",
                     ObjProperty::Toughness => "ObjProperty::Toughness",
                     ObjProperty::ManaValue => "ObjProperty::ManaValue",
                     ObjProperty::Controller => "ObjProperty::Controller",

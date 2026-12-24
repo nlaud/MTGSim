@@ -816,11 +816,49 @@ pub(crate) fn parse_triggered_body(
 }
 
 pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
+    if let Some(ability) = first_time_each_turn(stream) {
+        return Ok(Some(ability));
+    }
     let Some((trigger, intervening_if)) = parse_trigger_head(stream, true)? else {
         return Ok(None);
     };
     let ability = parse_triggered_body(stream, trigger, intervening_if)?;
     Ok(Some(split_cycle_and_dies(ability)))
+}
+
+fn first_time_each_turn(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    let ability = self_event_once_each_turn(stream);
+    if ability.is_none() {
+        stream.restore(start);
+    }
+    ability
+}
+
+fn self_event_once_each_turn(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let start = stream.checkpoint();
+    if !stream.match_word("whenever") || !stream.match_exact_token(&Token::SelfRef) {
+        return None;
+    }
+    stream.restore(start);
+    let (trigger, None) = parse_trigger_head(stream, false).ok()?? else {
+        return None;
+    };
+    let first = match_words(stream, &["for", "the", "first", "time", "each", "turn"])
+        && stream.match_exact_token(&Token::Comma)
+        && stream.peek_word() != Some("if");
+    if !first {
+        return None;
+    }
+    let AbilityAst::Triggered(mut ability) = parse_triggered_body(stream, trigger, None).ok()?
+    else {
+        return None;
+    };
+    if ability.limit.is_some() {
+        return None;
+    }
+    ability.limit = Some(mtg_ir::trigger::TriggerLimit::OnceEachTurn);
+    Some(AbilityAst::Triggered(ability))
 }
 
 fn split_cycle_and_dies(ability: AbilityAst) -> AbilityAst {
@@ -1070,6 +1108,12 @@ fn parse_whenever_body(
         } else if attempt(stream, |s| match_words(s, &["crews", "a", "vehicle"])) {
             EventPatternAst::Crews {
                 creature: NounPhraseAst::self_ref(),
+                saddles: false,
+            }
+        } else if attempt(stream, |s| match_words(s, &["saddles", "a", "mount"])) {
+            EventPatternAst::Crews {
+                creature: NounPhraseAst::self_ref(),
+                saddles: true,
             }
         } else if stream.match_word("connives") {
             EventPatternAst::Connive {
@@ -1353,10 +1397,7 @@ fn parse_whenever_body(
         } else if let Some(action) =
             crate::grammar::keyword_cost::parse_keyword_action_event(stream)
         {
-            EventPatternAst::KeywordAction {
-                action,
-                player: mtg_ir::trigger::PlayerFilter::You,
-            }
+            one_of_the_actions(stream, action)
         } else if stream.match_word("commit")
             && stream.match_word("a")
             && stream.match_word("crime")
@@ -1569,7 +1610,15 @@ fn parse_whenever_body(
         } else if attempt(stream, |s| match_words(s, &["mentors", "a", "creature"])) {
             EventPatternAst::Mentors { filter: np }
         } else if attempt(stream, |s| match_words(s, &["crews", "a", "vehicle"])) {
-            EventPatternAst::Crews { creature: np }
+            EventPatternAst::Crews {
+                creature: np,
+                saddles: false,
+            }
+        } else if attempt(stream, |s| match_words(s, &["saddles", "a", "mount"])) {
+            EventPatternAst::Crews {
+                creature: np,
+                saddles: true,
+            }
         } else if stream.match_word("connives") {
             EventPatternAst::Connive { filter: np }
         } else if stream.match_word("fights") {
@@ -1583,4 +1632,32 @@ fn parse_whenever_body(
         }
     };
     Ok(Some((pattern, one_or_more)))
+}
+
+fn one_of_the_actions(stream: &mut TokenStream, first: mtg_ir::KeywordAction) -> EventPatternAst {
+    let mut actions = vec![first];
+    loop {
+        let start = stream.checkpoint();
+        let comma = stream.match_exact_token(&Token::Comma);
+        if (stream.match_word("or") || comma)
+            && let Some(action) = crate::grammar::keyword_cost::parse_keyword_action_event(stream)
+        {
+            actions.push(action);
+            continue;
+        }
+        stream.restore(start);
+        break;
+    }
+    let mut events: Vec<EventPatternAst> = actions
+        .into_iter()
+        .map(|action| EventPatternAst::KeywordAction {
+            action,
+            player: mtg_ir::trigger::PlayerFilter::You,
+        })
+        .collect();
+    if events.len() == 1 {
+        events.remove(0)
+    } else {
+        EventPatternAst::AnyOf(events)
+    }
 }

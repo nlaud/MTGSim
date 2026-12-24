@@ -1,0 +1,79 @@
+rule 702.181a
+title Mobilize makes attacking Warriors that are sacrificed at the next end step
+
+card "Test Captain" {0} Creature - Human 2/2: Mobilize 2
+card "Test Twin Captain" {0} Creature - Human 2/2: Mobilize 1\nMobilize 2
+card "Test General" {0} Creature - Human 2/2: Mobilize X, where X is the number of artifacts you control.
+card "Test Relic" {0} Artifact
+card "Test Smash" {0} Instant: Destroy target artifact.
+card "Test Banner" {0} Enchantment: Whenever you attack, create a 1/1 red Warrior creature token.
+card "Test Zap" {0} Instant: Destroy target creature.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "the Warriors attack and leave at the end step"
+    given seat 1 battlefield: Test Captain x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2
+    and all pass
+    then seat 1 battlefield has Test Captain x1 tapped, Warrior x2 tapped
+    when all pass
+    and all pass
+    then seat 2 life is 16
+    and seat 1 battlefield has Warrior x2
+    when the game reaches turn 3 end
+    then the stack entry from "Test Captain" says: Sacrifice the tokens that this card made.
+    when the game reaches turn 4 upkeep
+    then seat 1 battlefield has Test Captain x1, Warrior x0
+
+test "a Warrior made in another way stays"
+    given seat 1 battlefield: Test Captain x1, Test Banner x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2
+    and all pass
+    and all pass
+    then seat 1 battlefield has Warrior x3
+    when the game reaches turn 4 upkeep
+    then seat 1 battlefield has Test Captain x1, Warrior x1
+
+test "each instance and each attacker of a pile makes its own Warriors"
+    given seat 1 battlefield: Test Twin Captain x2
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Twin Captain x2 against seat 2
+    and all pass
+    then seat 1 battlefield has Test Twin Captain x2, Warrior x6
+    when the game reaches turn 4 upkeep
+    then seat 1 battlefield has Warrior x0
+
+test "the Warriors leave when their captain left first"
+    given seat 1 battlefield: Test Captain x1
+    and seat 1 hand: Test Zap x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2
+    and all pass
+    and seat 1 casts Test Zap targeting seat 1 "Test Captain"
+    and all pass
+    then seat 1 battlefield has Warrior x2
+    when the game reaches turn 4 upkeep
+    then seat 1 battlefield has Warrior x0
+
+test "the number is worked out as the ability resolves"
+    given seat 1 battlefield: Test General x1, Test Relic x3
+    and seat 1 hand: Test Smash x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test General against seat 2
+    and seat 1 casts Test Smash targeting seat 1 "Test Relic"
+    and all pass
+    then seat 1 battlefield has Warrior x2
+
+test "each Warrior attacks a player of its own"
+    given seat 1 battlefield: Test Captain x1
+    and seat 3 life: 20
+    given turn 4 declare attackers, seat 1
+    when seat 1 attacks with Test Captain against seat 2
+    and all pass
+    and seat 1 chooses to attack seat 2
+    and seat 1 chooses to attack seat 3
+    and all pass
+    and all pass
+    then seat 2 life is 17
+    and seat 3 life is 19

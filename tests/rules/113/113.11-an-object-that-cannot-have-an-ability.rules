@@ -7,13 +7,15 @@ card "Test Smog" {1}{W} Enchantment: Creatures your opponents control lose reach
 card "Test Spider" {2}{G} Creature - Spider 1/3: Reach
 card "Test Drake" {2}{U} Creature - Drake 2/2: Flying
 card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Lookout" {1}{W} Creature - Bird 0/1: Flying
 
 test "a creature that loses reach and cannot have it cannot block a creature with flying"
     given seat 1 battlefield: Test Smog x1, Test Drake x1
-    and seat 2 battlefield: Test Spider x1
+    and seat 2 battlefield: Test Spider x1, Test Lookout x1
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Drake against seat 2
-    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
     then seat 2 cannot block with Test Spider
 
 test "a creature that is not affected keeps reach and can block"
@@ -27,7 +29,7 @@ test "a creature that is not affected keeps reach and can block"
     then Test Spider has 2 damage
 
 test "an effect that would give the ability does not apply to such a creature"
-    given seat 2 battlefield: Test Island x1, Test Bear x1
+    given seat 2 battlefield: Test Island x1, Test Bear x1, Test Lookout x1
     and seat 2 hand: Test Reach Charm x1
     and seat 1 battlefield: Test Smog x1, Test Drake x1
     given turn 2 main1, seat 2
@@ -36,5 +38,6 @@ test "an effect that would give the ability does not apply to such a creature"
     and all pass
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Drake against seat 2
-    and all pass
+    and seat 1 passes priority
+    and seat 2 passes priority
     then seat 2 cannot block with Test Bear

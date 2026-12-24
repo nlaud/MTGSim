@@ -5,4 +5,4 @@ import type { Condition } from "./Condition";
 /**
  * Restrictions on when an activated ability can be activated.
  */
-export type ActivationRestriction = "sorcerySpeed" | "yourUpkeep" | "oncePerTurn" | "attackedThisTurn" | { "onlyIf": Condition } | { "combatTiming": CombatTiming } | "asInstant" | { "classLevelIs": number } | { "classLevelAtLeast": number } | "solved" | { "chargeAtLeast": number };
+export type ActivationRestriction = "sorcerySpeed" | "yourUpkeep" | "oncePerTurn" | "onlyOnce" | "attackedThisTurn" | { "onlyIf": Condition } | { "combatTiming": CombatTiming } | "asInstant" | { "classLevelIs": number } | { "classLevelAtLeast": number } | "solved" | { "chargeAtLeast": number };

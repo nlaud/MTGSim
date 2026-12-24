@@ -28,17 +28,18 @@ pub(crate) fn times_paid(
     abilities: &[ComputedAbility],
     index: usize,
 ) -> Option<u32> {
-    let is_squad = |entry: &ComputedAbility| matches!(&entry.ability, Ability::KeywordWith(keyword) if keyword.kind == KeywordId::Squad);
-    if !abilities.get(index).is_some_and(is_squad) {
-        return None;
-    }
+    let paid_kind = |entry: &ComputedAbility| match &entry.ability {
+        Ability::KeywordWith(keyword) if makes_copies_when_paid(keyword.kind) => Some(keyword.kind),
+        _ => None,
+    };
+    let kind = paid_kind(abilities.get(index)?)?;
     let instance = abilities[..index]
         .iter()
-        .filter(|entry| is_squad(entry))
+        .filter(|entry| paid_kind(entry) == Some(kind))
         .count();
-    Some(super::replicate::times_paid(
-        permanent,
-        KeywordId::Squad,
-        instance,
-    ))
+    Some(super::replicate::times_paid(permanent, kind, instance))
+}
+
+pub(crate) const fn makes_copies_when_paid(keyword: KeywordId) -> bool {
+    matches!(keyword, KeywordId::Squad | KeywordId::Offspring)
 }

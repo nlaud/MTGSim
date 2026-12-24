@@ -1,0 +1,120 @@
+rule 702.187a
+rule 702.187b
+rule 702.187c
+title A card discarded this turn can be cast from the graveyard for its mayhem cost
+
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Imp" {5} Creature - Imp 3/3: Mayhem {2}
+card "Test Prank" {4} Instant: You gain 2 life. If this spell's mayhem cost was paid, you gain 4 life instead.\nMayhem {1}
+card "Test Lair" Land: Mayhem\n{T}: Add {C}{C}.
+card "Test Trinket" {1} Artifact: Mayhem
+card "Test Purge" {0} Sorcery: Target player discards a card.
+card "Test Mill" {0} Sorcery: Target player mills a card.
+card "Test Formula" {0} Enchantment: Each nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost.
+card "Test Ogre" {2} Creature - Ogre 4/4
+
+test "it is cast from the graveyard in the turn it was discarded"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Imp x1, Test Purge x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 1
+    and all pass
+    then seat 1 graveyard has Test Imp x1
+    when seat 1 casts "Test Imp (Mayhem)"
+    and all pass
+    then seat 1 battlefield has Test Imp x1
+
+test "on a later turn it can no longer be cast"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Imp x1, Test Purge x1
+    and seat 1 library: Test Bear x9
+    and seat 2 library: Test Bear x9
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 1
+    and all pass
+    then seat 1 can cast Test Imp
+    when the game reaches turn 3 main1
+    then seat 1 cannot cast Test Imp
+
+test "a card that was milled was not discarded"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 hand: Test Mill x1
+    and seat 1 library: Test Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mill targeting seat 1
+    and all pass
+    then seat 1 graveyard has Test Imp x1
+    and seat 1 cannot cast Test Imp
+
+test "of two copies only the discarded one can be cast"
+    given seat 1 battlefield: Test Wastes x4
+    and seat 1 graveyard: Test Imp x1
+    and seat 1 hand: Test Imp x1, Test Purge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 1
+    and all pass
+    then seat 1 graveyard has Test Imp x2
+    when seat 1 casts "Test Imp (Mayhem)"
+    and all pass
+    then seat 1 battlefield has Test Imp x1
+    and seat 1 graveyard has Test Imp x1
+    and seat 1 cannot cast Test Imp
+
+test "an instant is cast at instant speed, also in the turn of the player who caused the discard"
+    given seat 2 battlefield: Test Wastes x1
+    and seat 1 hand: Test Purge x1
+    and seat 2 hand: Test Prank x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 2
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts "Test Prank (Mayhem)"
+    and all pass
+    then seat 2 life is 24
+    and seat 2 graveyard has Test Prank x1
+    and seat 2 cannot cast Test Prank
+
+test "a creature with mayhem still needs its own main phase"
+    given seat 2 battlefield: Test Wastes x2
+    and seat 1 hand: Test Purge x1
+    and seat 2 hand: Test Imp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 2
+    and all pass
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Imp
+
+test "mayhem without a cost lets a land be played"
+    given seat 1 hand: Test Lair x1, Test Purge x1
+    and seat 1 graveyard: Test Lair x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 1
+    and all pass
+    and seat 1 plays the land Test Lair
+    then seat 1 battlefield has Test Lair x1
+    and seat 1 graveyard has Test Lair x1
+
+test "mayhem without a cost lets a spell be cast for its mana cost"
+    given seat 1 battlefield: Test Wastes x1
+    and seat 1 hand: Test Trinket x1, Test Purge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 1
+    and all pass
+    and seat 1 casts "Test Trinket (Mayhem)"
+    and all pass
+    then seat 1 battlefield has Test Trinket x1
+
+test "an effect can give mayhem to the cards of a graveyard"
+    given seat 1 battlefield: Test Wastes x4, Test Formula x1
+    and seat 1 graveyard: Test Ogre x1
+    and seat 1 hand: Test Ogre x1, Test Purge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge targeting seat 1
+    and all pass
+    and seat 1 casts "Test Ogre (Mayhem)"
+    and all pass
+    then seat 1 battlefield has Test Ogre x1
+    and seat 1 cannot cast Test Ogre

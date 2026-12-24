@@ -34,6 +34,7 @@ export interface TileBadge {
     | 'regen'
     | 'detained'
     | 'monstrous'
+    | 'saddled'
     | 'renowned'
     | 'exerted'
     | 'ring-bearer'
@@ -180,7 +181,9 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       title: 'Prepared: its controller may cast a copy of its prepare spell',
     });
   }
-  if ('chosenText' in state && state.chosenText) {
+  const chosenForGift =
+    'optionalCostsPaid' in state && state.optionalCostsPaid.some((paid) => paid.keyword === 'gift');
+  if ('chosenText' in state && state.chosenText && !chosenForGift) {
     const text = `Chosen: ${state.chosenText}`;
     badges.push({ kind: 'chosen', text, title: text });
   }
@@ -319,6 +322,13 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       kind: 'monstrous',
       text: 'Monstrous',
       title: 'This permanent is monstrous and stays monstrous until it leaves the battlefield.',
+    });
+  }
+  if ('saddled' in state && state.saddled) {
+    badges.push({
+      kind: 'saddled',
+      text: 'Saddled',
+      title: 'This permanent is saddled until end of turn.',
     });
   }
   if ('renowned' in state && state.renowned) {

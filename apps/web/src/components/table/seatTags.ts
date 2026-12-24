@@ -2,11 +2,15 @@ import type { KeywordAbility } from '../../generated/KeywordAbility';
 import { keywordLabel } from './keywordLabels';
 import type { SeatTag } from './SeatBattlefield';
 
+const MAX_SPEED = 4;
+
 interface TagView {
   players: readonly {
     controlledBy: number | null;
     castsNoMoreSpells?: boolean;
     citysBlessing?: boolean;
+    enduringStory?: boolean;
+    speed?: number | null;
   }[];
   monarch?: number | null;
   initiative?: number | null;
@@ -48,6 +52,24 @@ export function seatTagsOf(
       kind: 'citys-blessing',
       text: "City's blessing",
       title: `${nameOf(seat)} has the city's blessing for the rest of the game`,
+    });
+  }
+  if (view.players[seat]?.enduringStory) {
+    tags.push({
+      kind: 'enduring-story',
+      text: 'Enduring story',
+      title: `${nameOf(seat)} has an enduring story for the rest of the game`,
+    });
+  }
+  const speed = view.players[seat]?.speed ?? null;
+  if (speed !== null) {
+    tags.push({
+      kind: 'speed',
+      text: speed >= MAX_SPEED ? 'Max speed' : `Speed ${speed.toString()}`,
+      title:
+        speed >= MAX_SPEED
+          ? `${nameOf(seat)} has max speed`
+          : `${nameOf(seat)} has speed ${speed.toString()}. It goes up by 1, once in each of their turns, when an opponent loses life`,
     });
   }
   if (view.players[seat]?.castsNoMoreSpells) {

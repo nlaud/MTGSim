@@ -114,7 +114,7 @@ fn parse_name_choice_line(line: &str) -> Option<(Option<String>, Effect)> {
         prefix,
         Effect::Modal(mtg_ir::mode::Modes {
             selection: mtg_ir::mode::ModeSelection::Exact(1),
-            kicked_selection: None,
+            instead: None,
             allow_repeat: false,
             chooser: mtg_ir::mode::ModeChooser::Controller,
             modes,
@@ -171,20 +171,72 @@ fn parse_pile_line(line: &str) -> Option<Effect> {
 
 struct ModalHeader {
     selection: mtg_ir::mode::ModeSelection,
-    kicked_selection: Option<mtg_ir::mode::ModeSelection>,
+    instead: Option<mtg_ir::mode::OtherSelection>,
     inline: String,
     allow_repeat: bool,
     chooser: mtg_ir::mode::ModeChooser,
     trigger_prefix: Option<String>,
+    named_costs: bool,
 }
 
-fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
+fn parse_other_selection(
+    text: &str,
+    selection: mtg_ir::mode::ModeSelection,
+    scope: lower::LowerScope,
+    is_triggered: bool,
+) -> Result<mtg_ir::mode::OtherSelection, ParseError> {
+    use mtg_ir::mode::ModeSelection;
+    let unparsed = || ParseError::Unparsed(text.to_string());
+    let body = text
+        .trim_end_matches('.')
+        .strip_suffix(" instead")
+        .unwrap_or(text);
+    let (condition, choice, may) = match body.split_once(", you may choose ") {
+        Some((condition, choice)) => (condition, choice, true),
+        None => body
+            .split_once(", choose ")
+            .map(|(condition, choice)| (condition, choice, false))
+            .ok_or_else(unparsed)?,
+    };
+    let words: Vec<&str> = choice.split_whitespace().collect();
+    let chosen = match (words.as_slice(), may, selection) {
+        (["both"] | ["two"], true, ModeSelection::Exact(1)) => ModeSelection::OneOrBoth,
+        (["both"], false, _) => ModeSelection::Exact(2),
+        (words, false, _) => parse_mode_selection(words).ok_or_else(unparsed)?,
+        _ => return Err(unparsed()),
+    };
+    let condition = condition
+        .strip_suffix(" as you cast ~")
+        .unwrap_or(condition);
+    let tokens = tokenize::tokenize(condition);
+    let mut stream = grammar::TokenStream::new(&tokens, condition);
+    let parsed = grammar::condition::parse_condition(&mut stream)?;
+    ensure_line_consumed(&mut stream)?;
+    let mut ctx = lower::LoweringContext::with_scope(scope);
+    ctx.is_triggered = is_triggered;
+    Ok(mtg_ir::mode::OtherSelection {
+        condition: lower::lower_condition(&parsed, &mut ctx)?,
+        selection: chosen,
+    })
+}
+
+fn parse_modal_header(
+    line: &str,
+    scope: lower::LowerScope,
+) -> Result<Option<ModalHeader>, ParseError> {
     use mtg_ir::mode::{ModeChooser, ModeSelection};
     let lower = line.to_lowercase();
-    if lower.trim_end_matches(['.', ' ']) == "spree" {
+    let keyword = lower.trim_end_matches(['.', ' ']);
+    if matches!(keyword, "spree" | "tiered") {
+        let tiered = keyword == "tiered";
         return Ok(Some(ModalHeader {
-            selection: ModeSelection::OneOrMore,
-            kicked_selection: None,
+            named_costs: tiered,
+            selection: if tiered {
+                ModeSelection::Exact(1)
+            } else {
+                ModeSelection::OneOrMore
+            },
+            instead: None,
             inline: String::new(),
             allow_repeat: false,
             chooser: ModeChooser::Controller,
@@ -229,31 +281,25 @@ fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
         head = h;
         allow_repeat = true;
     }
-    let (main, kicked) = match head.split_once(". if ~ was kicked, choose ") {
-        Some((m, k)) => (
-            m,
-            Some(k.trim_end_matches('.').trim_end_matches(" instead")),
-        ),
+    let (main, other) = match head.split_once(". if ") {
+        Some((main, other)) => (main, Some(other)),
         None => (head.trim_end_matches('.'), None),
     };
     let words: Vec<&str> = main.split_whitespace().collect();
     let Some(selection) = parse_mode_selection(&words) else {
         return Ok(None);
     };
-    let kicked_selection = match kicked {
-        Some(k) => {
-            let kw: Vec<&str> = k.split_whitespace().collect();
-            Some(parse_mode_selection(&kw).ok_or_else(|| ParseError::Unparsed(line.to_string()))?)
-        }
-        None => None,
-    };
+    let instead = other
+        .map(|other| parse_other_selection(other, selection, scope, trigger_prefix.is_some()))
+        .transpose()?;
     Ok(Some(ModalHeader {
         selection,
-        kicked_selection,
+        instead,
         inline,
         allow_repeat,
         chooser,
         trigger_prefix,
+        named_costs: false,
     }))
 }
 
@@ -441,7 +487,15 @@ fn parse_trigger_header(
 enum LineGate {
     Solved,
     Charge(u32),
+    Harnessed,
+    MaxSpeed,
 }
+
+const GATE_WORDS: [(&str, LineGate); 3] = [
+    ("solved - ", LineGate::Solved),
+    ("\u{221e} - ", LineGate::Harnessed),
+    ("max speed - ", LineGate::MaxSpeed),
+];
 
 impl LineGate {
     fn condition(self) -> mtg_ir::trigger::Condition {
@@ -452,6 +506,21 @@ impl LineGate {
                 min,
                 max: None,
             },
+            Self::Harnessed => mtg_ir::trigger::Condition::YouControl(mtg_ir::Filter::And(vec![
+                mtg_ir::Filter::SelfRef,
+                mtg_ir::Filter::Harnessed,
+            ])),
+            Self::MaxSpeed => mtg_ir::trigger::Condition::max_speed(),
+        }
+    }
+
+    fn restriction(self) -> mtg_ir::ability::ActivationRestriction {
+        match self {
+            Self::Solved => mtg_ir::ability::ActivationRestriction::Solved,
+            Self::Charge(min) => mtg_ir::ability::ActivationRestriction::ChargeAtLeast(min),
+            Self::Harnessed | Self::MaxSpeed => {
+                mtg_ir::ability::ActivationRestriction::OnlyIf(Box::new(self.condition()))
+            }
         }
     }
 }
@@ -460,6 +529,14 @@ fn parse_station_line(line: &str) -> Option<(u32, &str)> {
     let (head, rest) = line.split_once('|')?;
     let min = head.trim().strip_suffix('+')?.trim().parse().ok()?;
     Some((min, rest.trim()))
+}
+
+fn gate_trigger(trigger: &mut mtg_ir::trigger::TriggeredAbility, gate: Condition) {
+    let gate = Condition::AsItTriggers(Box::new(gate));
+    trigger.intervening_if = Some(match trigger.intervening_if.take() {
+        Some(printed) => Condition::All(vec![gate, printed]),
+        None => gate,
+    });
 }
 
 fn apply_line_gates(
@@ -481,19 +558,9 @@ fn apply_line_gates(
                         None => gate,
                     });
                 }
-                Ability::Triggered(t) => {
-                    t.intervening_if = Some(match t.intervening_if.take() {
-                        Some(cond) => mtg_ir::trigger::Condition::All(vec![gate, cond]),
-                        None => gate,
-                    });
-                }
+                Ability::Triggered(t) => gate_trigger(t, gate),
                 Ability::Activated { restrictions, .. } => {
-                    restrictions.push(match line_gate {
-                        LineGate::Solved => mtg_ir::ability::ActivationRestriction::Solved,
-                        LineGate::Charge(min) => {
-                            mtg_ir::ability::ActivationRestriction::ChargeAtLeast(min)
-                        }
-                    });
+                    restrictions.push(line_gate.restriction());
                 }
                 _ => return Err(ParseError::Unparsed(line.clone())),
             }
@@ -528,9 +595,7 @@ fn apply_class_levels(
             let gate = mtg_ir::trigger::Condition::ClassLevel { min: level };
             match ability {
                 Ability::Static(sa) if sa.condition.is_none() => sa.condition = Some(gate),
-                Ability::Triggered(t) if t.intervening_if.is_none() => {
-                    t.intervening_if = Some(gate);
-                }
+                Ability::Triggered(t) => gate_trigger(t, gate),
                 Ability::Activated { restrictions, .. } => restrictions.push(
                     mtg_ir::ability::ActivationRestriction::ClassLevelAtLeast(level),
                 ),
@@ -613,6 +678,22 @@ fn parse_mode(full_text: &str, scope: lower::LowerScope) -> Result<mtg_ir::mode:
         effects,
         costs,
         pawprints,
+    })
+}
+
+fn parse_named_mode(
+    text: &str,
+    scope: lower::LowerScope,
+) -> Result<mtg_ir::mode::Mode, ParseError> {
+    let unparsed = || ParseError::Unparsed(text.to_string());
+    let (name, rest) = text.split_once(" - ").ok_or_else(unparsed)?;
+    let mode = parse_mode(&format!("+ {rest}"), scope)?;
+    if mode.costs.is_empty() {
+        return Err(unparsed());
+    }
+    Ok(mtg_ir::mode::Mode {
+        description: format!("{name} - {}", mode.description),
+        ..mode
     })
 }
 
@@ -1119,10 +1200,13 @@ pub fn parse_single_face(
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {
             let mut line = raw_line.trim();
-            let mut solved_line = false;
-            if let Some(rest) = strip_prefix_ignore_case(line, "solved - ") {
+            let mut word_gate = None;
+            if let Some((rest, gate)) = GATE_WORDS
+                .into_iter()
+                .find_map(|(words, gate)| Some((strip_prefix_ignore_case(line, words)?, gate)))
+            {
                 line = rest.trim();
-                solved_line = true;
+                word_gate = Some(gate);
             }
             if let Some((min, rest)) = parse_station_line(line) {
                 station_min = Some(min);
@@ -1165,8 +1249,8 @@ pub fn parse_single_face(
                 continue;
             }
             line_starts.push((abilities.len(), line.to_string()));
-            if solved_line {
-                gated_lines.push((line_starts.len() - 1, LineGate::Solved));
+            if let Some(gate) = word_gate {
+                gated_lines.push((line_starts.len() - 1, gate));
             }
 
             if let Some(counts) = backup::parse_backup_line(line) {
@@ -1180,7 +1264,7 @@ pub fn parse_single_face(
                     effects: vec![Effect::StationCounters],
                     is_mana_ability: false,
                     restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
-                    keyword: None,
+                    keyword: Some(mtg_ir::KeywordId::Station),
                 });
                 continue;
             }
@@ -1290,7 +1374,7 @@ pub fn parse_single_face(
                 continue;
             }
 
-            if let Some(header) = parse_modal_header(line)? {
+            if let Some(header) = parse_modal_header(line, scope)? {
                 let mut mode_texts: Vec<String> = Vec::new();
                 for part in header.inline.split("; or ") {
                     let p = part.trim().trim_start_matches(['•', '*', '-', ' ']);
@@ -1324,11 +1408,15 @@ pub fn parse_single_face(
                 }
                 let mut modes = Vec::new();
                 for m_text in mode_texts {
-                    modes.push(parse_mode(&m_text, scope)?);
+                    modes.push(if header.named_costs {
+                        parse_named_mode(&m_text, scope)?
+                    } else {
+                        parse_mode(&m_text, scope)?
+                    });
                 }
                 let modal = Effect::Modal(mtg_ir::mode::Modes {
                     selection: header.selection,
-                    kicked_selection: header.kicked_selection,
+                    instead: header.instead,
                     allow_repeat: header.allow_repeat,
                     chooser: header.chooser,
                     modes,

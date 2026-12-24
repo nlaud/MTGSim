@@ -65,14 +65,14 @@ impl Game {
 
     pub(crate) fn suspend_options(&self, card: &Group, seat: usize) -> Vec<SuspendOption> {
         self.abilities_in_zone(card, ZoneId::Hand(seat))
-            .into_iter()
-            .filter_map(|ability| match ability {
+            .iter()
+            .filter_map(|ability| match ability.as_ref() {
                 Ability::KeywordWith(keyword)
                     if keyword.kind == KeywordId::Suspend && !keyword.cost.is_empty() =>
                 {
                     Some(SuspendOption {
-                        cost: keyword.cost,
-                        count: keyword.value?,
+                        cost: keyword.cost.clone(),
+                        count: keyword.value.clone()?,
                     })
                 }
                 _ => None,

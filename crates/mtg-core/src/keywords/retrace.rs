@@ -8,6 +8,7 @@ use mtg_ir::card_type::CardType;
 use mtg_ir::cost::{Cost, HandCardAction};
 use mtg_ir::filter::Filter;
 use mtg_ir::keyword::KeywordId;
+use std::borrow::Cow;
 
 impl Game {
     pub(crate) fn retrace_cast(
@@ -16,9 +17,10 @@ impl Game {
         card: &Group,
         face: &CardFace,
     ) -> Option<KeywordCast> {
-        if !self
-            .abilities_in_zone(card, ZoneId::Graveyard(seat))
-            .contains(&Ability::Keyword(KeywordId::Retrace))
+        if !self.may_have_keyword(KeywordId::Retrace)
+            || !self
+                .abilities_in_zone(card, ZoneId::Graveyard(seat))
+                .contains(&Cow::Owned(Ability::Keyword(KeywordId::Retrace)))
         {
             return None;
         }

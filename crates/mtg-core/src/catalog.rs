@@ -1,11 +1,13 @@
 use crate::keywords::with_every_creature_type;
 pub use mtg_ir::card_type::{CardType, SuperType};
+use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::keyword::KeywordId;
 pub use mtg_ir::layout::CardLayout;
 use mtg_ir::mana::{Color, ManaCost};
+use mtg_ir::mentions::Variant;
 use mtg_ir::{Ability, CardFace};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -469,7 +471,8 @@ pub fn oracle_filter_supported(filter: &mtg_ir::Filter) -> bool {
         | Filter::Worthy
         | Filter::HasAdventure
         | Filter::HasOmen
-        | Filter::HasPrepareSpell => true,
+        | Filter::HasPrepareSpell
+        | Filter::TougherThanPower => true,
         Filter::PropertyCompare { prop, value, .. } => {
             matches!(value.as_ref(), Value::Fixed(_))
                 && matches!(
@@ -525,6 +528,7 @@ pub fn face_matches_oracle_filter(
                     .any(|s| s.eq_ignore_ascii_case("Villain"))
                 && (colors.contains(&Color::Red) || colors.contains(&Color::White))
         }
+        Filter::TougherThanPower => face.toughness.unwrap_or(0) > face.power.unwrap_or(0),
         Filter::HasAdventure => def.has_adventure(),
         Filter::HasOmen => def.has_omen(),
         Filter::HasPrepareSpell => def.layout == CardLayout::Prepare,
@@ -695,11 +699,50 @@ pub trait CardCatalog: Send + Sync {
     fn all_cards(&self) -> Vec<&CardDef> {
         Vec::new()
     }
+
+    fn may_have_keyword(&self, _kind: KeywordId) -> bool {
+        true
+    }
+
+    fn may_give_cards_abilities(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct RulesText {
+    keywords: BTreeSet<KeywordId>,
+    gives_cards_abilities: bool,
+}
+
+impl RulesText {
+    pub fn read<T: Serialize>(&mut self, printed: &T) {
+        mtg_ir::mentions::keywords_in(printed, |kind| {
+            self.keywords.insert(kind);
+        });
+        self.gives_cards_abilities |= mtg_ir::mentions::mentions(
+            printed,
+            &[Variant::of(&ContinuousModification::CardsHave {
+                zone: None,
+                of_each_player: false,
+                abilities: Vec::new(),
+            })],
+        );
+    }
+
+    pub fn has_keyword(&self, kind: KeywordId) -> bool {
+        self.keywords.contains(&kind)
+    }
+
+    pub fn gives_cards_abilities(&self) -> bool {
+        self.gives_cards_abilities
+    }
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct SimpleCatalog {
     cards: HashMap<String, CardDef>,
+    text: RulesText,
 }
 
 impl SimpleCatalog {
@@ -708,6 +751,9 @@ impl SimpleCatalog {
     }
 
     pub fn add(&mut self, def: CardDef) {
+        for face in std::iter::once(&def.face).chain(&def.faces) {
+            self.text.read(face);
+        }
         self.cards.insert(def.card_id.clone(), def);
     }
 
@@ -732,6 +778,14 @@ impl CardCatalog for SimpleCatalog {
 
     fn peek(&self, card_id: &str) -> Option<&CardDef> {
         self.cards.get(card_id)
+    }
+
+    fn may_have_keyword(&self, kind: KeywordId) -> bool {
+        self.text.has_keyword(kind)
+    }
+
+    fn may_give_cards_abilities(&self) -> bool {
+        self.text.gives_cards_abilities()
     }
 
     fn all_cards(&self) -> Vec<&CardDef> {

@@ -41,6 +41,7 @@ pub struct SkipOffer {
 #[derive(Clone, Debug, Default)]
 pub struct TurnPlan {
     pub extra_turns: Vec<usize>,
+    pub turn_order_from: Option<usize>,
     pub skips: Vec<(usize, SkipKind)>,
     pub added: Vec<AddedPart>,
     pub detours: Vec<Detour>,
@@ -312,31 +313,36 @@ impl Game {
         self.priority_player = next_step.receives_priority().then_some(self.active_player);
     }
 
-    pub(crate) fn seat_of_next_turn(&mut self, old_active: usize) -> usize {
+    pub(crate) fn seat_of_next_turn(&mut self, old_active: usize) -> (usize, Vec<usize>) {
         self.turn_plan.upkeep_ended = false;
         self.turn_plan.main_phases = 0;
-        let mut next = None;
-        while let Some(seat) = self.turn_plan.extra_turns.pop() {
-            if !self.players[seat].lost {
-                next = Some(seat);
-                break;
-            }
+        let mut left_seats = Vec::new();
+        loop {
+            let seat = match self.turn_plan.extra_turns.pop() {
+                Some(seat) if self.players[seat].lost => continue,
+                Some(seat) => {
+                    self.turn_plan.turn_order_from.get_or_insert(old_active);
+                    seat
+                }
+                None => {
+                    let from = self.turn_plan.turn_order_from.take().unwrap_or(old_active);
+                    let seat = self.next_alive(from);
+                    let player_count = self.players.len();
+                    let steps = (seat + player_count - from - 1) % player_count;
+                    left_seats.extend((1..=steps).map(|step| (from + step) % player_count));
+                    seat
+                }
+            };
+            let skip = self
+                .turn_plan
+                .skips
+                .iter()
+                .position(|(s, kind)| *s == seat && *kind == SkipKind::Turn);
+            let Some(skip) = skip else {
+                return (seat, left_seats);
+            };
+            self.turn_plan.skips.remove(skip);
+            self.turn_plan.turn_order_from.get_or_insert(seat);
         }
-        let mut seat = next.unwrap_or_else(|| self.next_alive(old_active));
-        let mut guard = 0;
-        while let Some(i) = self
-            .turn_plan
-            .skips
-            .iter()
-            .position(|(s, kind)| *s == seat && *kind == SkipKind::Turn)
-        {
-            self.turn_plan.skips.remove(i);
-            seat = self.next_alive(seat);
-            guard += 1;
-            if guard > 64 {
-                break;
-            }
-        }
-        seat
     }
 }

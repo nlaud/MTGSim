@@ -16,4 +16,4 @@ libraryTop: GroupView | null, graveyard: Array<GroupView>,
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
  * can cast them now or not. Each names a group of the graveyard or exile.
  */
-castableOutsideHand: Array<GroupId>, suspended: Array<GroupId>, hasLeft: boolean, castsNoMoreSpells: boolean, citysBlessing: boolean, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedHandCards?: Array<GroupView>, };
+castableOutsideHand: Array<GroupId>, suspended: Array<GroupId>, hasLeft: boolean, castsNoMoreSpells: boolean, citysBlessing: boolean, enduringStory: boolean, speed: number | null, controlledBy: number | null, counters?: { [key in CounterKind]?: Qty }, revealedHandCards?: Array<GroupView>, };

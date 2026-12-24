@@ -23,8 +23,10 @@ test "a card that says creatures can't be blocked overrides the rule that lets a
     and all pass
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Attacker against seat 2
-    and all pass
-    then seat 2 cannot block with Test Wall
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the step is declareblockers
+    and seat 1 is asked to pass priority
 
 test "an effect that says a creature can't attack wins over one that says it attacks if able"
     given seat 1 battlefield: Test Conflicted x1

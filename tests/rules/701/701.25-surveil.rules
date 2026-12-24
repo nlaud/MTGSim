@@ -11,6 +11,9 @@ card "Test Zero Lens" {0} Sorcery: Surveil 0.
 card "Test Surveil Watcher" {0} Creature - Spirit 1/1: Whenever you surveil, you gain 1 life.
 card "Test Gamma" {0} Artifact
 card "Test Far Sight" {0} Enchantment: You may look at an additional card each time you surveil.
+card "Test Delta" {0} Artifact
+card "Test Surveil" {0} Sorcery: Surveil 3.
+card "Test Draw" {0} Sorcery: Draw a card.
 
 test "surveil puts chosen cards into the graveyard and keeps the rest on top"
     given seat 1 battlefield: Test Surveil Watcher x1
@@ -72,3 +75,13 @@ test "a static ability adding cards to surveil does not trigger on surveil 0"
     and all pass
     then the top card of seat 1 library is Test Alpha
     and seat 1 life is 20
+
+test "the player puts the cards that stay back on top in any order"
+    given seat 1 library: Test Delta x1, Test Alpha x1, Test Beta x1, Test Gamma x1
+    and seat 1 hand: Test Surveil x1, Test Draw x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surveil
+    and all pass
+    and seat 1 arranges top Test Gamma, Test Alpha and other Test Beta
+    then seat 1 graveyard has Test Beta
+    and the top card of seat 1 library is Test Gamma

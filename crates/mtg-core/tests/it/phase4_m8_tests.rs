@@ -76,7 +76,7 @@ fn test_modal_spell_choose_mode_and_resolve() {
             keywords: Vec::new(),
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
-                kicked_selection: None,
+                instead: None,
                 allow_repeat: false,
                 chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![

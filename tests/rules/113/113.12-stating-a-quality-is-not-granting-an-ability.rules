@@ -22,8 +22,10 @@ test "a creature that was made unblockable stays unblockable after it loses all 
     and all pass
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Bear against seat 2
-    and all pass
-    then seat 2 cannot block with Test Wall
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the step is declareblockers
+    and seat 1 is asked to pass priority
 
 test "a creature that was granted flying loses it when it loses all abilities"
     given seat 1 battlefield: Test Island x2, Test Bear x1

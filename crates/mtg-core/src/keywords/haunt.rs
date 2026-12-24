@@ -4,7 +4,6 @@ use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
-use mtg_ir::Ability;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::Filter;
@@ -76,22 +75,25 @@ impl Game {
         };
         let zone = ZoneId::Graveyard(state.owner.0);
         let group = crate::object::Group::new(card, qty.clone(), state.clone());
-        let haunts = self.abilities_in_zone(&group, zone);
-        for (index, ability) in haunts.iter().enumerate() {
-            if matches!(ability, Ability::KeywordWith(keyword) if keyword.kind == KeywordId::Haunt)
-            {
-                self.try_add_pending_trigger(
-                    card,
-                    Some(card_id.clone()),
-                    index,
-                    trigger(),
-                    state.owner.0,
-                    crate::events::TriggerContext::default(),
-                    qty.clone(),
-                    None,
-                    None,
-                );
-            }
+        let haunts: Vec<usize> = self
+            .abilities_in_zone(&group, zone)
+            .iter()
+            .enumerate()
+            .filter(|(_, ability)| crate::keywords::is_keyword(ability, KeywordId::Haunt))
+            .map(|(index, _)| index)
+            .collect();
+        for index in haunts {
+            self.try_add_pending_trigger(
+                card,
+                Some(card_id.clone()),
+                index,
+                trigger(),
+                state.owner.0,
+                crate::events::TriggerContext::default(),
+                qty.clone(),
+                None,
+                None,
+            );
         }
     }
 }

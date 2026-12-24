@@ -17,6 +17,7 @@ use crate::qty::Qty;
 use crate::turn::Step;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Ability;
+use mtg_ir::KeywordId;
 use mtg_ir::card_face::CardFace;
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::cost::Cost;
@@ -559,7 +560,14 @@ impl Game {
         let base = self
             .spell_base_cost(def, active_face, pending)
             .add(&self.commander_tax_cost(group_id));
-        let kicker = Some(self.optional_mana(pending).apply_x(x));
+        let mut kicker = self.optional_mana(pending).apply_x(x);
+        if let Some(extra) = active_face
+            .modal_modes()
+            .and_then(|modes| Self::chosen_mode_costs(modes, &pending.chosen_modes))
+        {
+            kicker = kicker.add(&extra);
+        }
+        let kicker = Some(kicker);
         let cost = self.compute_face_cost(
             seat,
             &base,
@@ -569,6 +577,7 @@ impl Game {
             None,
         );
         let cost = self.less_the_bargain(pending, active_face, cost);
+        let cost = self.less_the_harmonized(pending, cost);
         Some(self.less_the_sacrifice(pending, cost))
     }
 
@@ -696,7 +705,15 @@ impl Game {
             return Ok(DecisionOutcome::Ask(req));
         }
         let asker = Self::spell_asker(def, printed_face, pending.is_fused, &pending.chosen_modes);
+        if let Some(req) = self.harmonize_request(pending, asker) {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        let asker = Self::spell_asker(def, printed_face, pending.is_fused, &pending.chosen_modes);
         if let Some(req) = self.optional_costs_request(pending, printed_face, asker, cancellable) {
+            return Ok(DecisionOutcome::Ask(req));
+        }
+        let asker = Self::spell_asker(def, printed_face, pending.is_fused, &pending.chosen_modes);
+        if let Some(req) = self.gift_request(pending, asker, cancellable) {
             return Ok(DecisionOutcome::Ask(req));
         }
         let asker = Self::spell_asker(def, printed_face, pending.is_fused, &pending.chosen_modes);
@@ -802,6 +819,7 @@ impl Game {
         if let Some(request) = question {
             return Ok(DecisionOutcome::Ask(request));
         }
+        self.tap_to_harmonize();
         self.set_pending_spell_cost(seat, group_id, &card_id, def, active_face);
         let asker = Self::spell_asker(
             def,
@@ -1142,7 +1160,10 @@ impl Game {
             return !self.permanents_to_emerge_from(&form).is_empty();
         }
         match &opt.keyword_cast {
-            Some(cast) => self.can_pay_keyword_form(&form, cast),
+            Some(cast) => {
+                self.can_pay_keyword_form(&form, cast)
+                    || !self.creatures_to_harmonize(&form).is_empty()
+            }
             None => self
                 .pending_spell_cost(&form, 0)
                 .is_some_and(|cost| self.can_afford_pending(&form, &cost)),
@@ -1412,16 +1433,18 @@ impl Game {
         if pending.modes_chosen {
             return None;
         }
-        let (_, max_m) = modes.min_max_for(pending.times_kicked() > 0);
+        let instead = self.chooses_other_modes(modes, pending);
+        let (_, max_m) = modes.min_max_for(instead);
         (max_m > 0).then(|| {
             let request = self.mode_request(
                 seat,
                 group_id,
                 modes,
-                pending.times_kicked() > 0,
+                instead,
                 cancellable,
                 Some(Source::spell(group_id, active_face)),
             );
+            let request = self.with_payable_modes(request, pending, modes);
             self.with_escalate(request, pending, active_face)
         })
     }
@@ -1696,6 +1719,7 @@ impl Game {
             Some(&pending.chosen_targets),
         );
         let total_cost = self.less_the_bargain(pending, active_face, total_cost);
+        let total_cost = self.less_the_harmonized(pending, total_cost);
         let total_cost = self.less_the_sacrifice(pending, total_cost);
         let total_cost = crate::keywords::delve::less_the_delve(pending, total_cost);
         let total_cost = crate::keywords::assist::less_the_assist(pending, total_cost);
@@ -1795,6 +1819,12 @@ impl Game {
             state,
         });
         self.can_afford_for(pending.seat, cost, spell)
+            && match pending.harmonized {
+                Some(crate::keywords::harmonize::Harmonized::With(creature)) => {
+                    self.can_afford_without(pending.seat, cost, creature, spell)
+                }
+                _ => true,
+            }
     }
 
     fn can_afford_for(&self, seat: usize, cost: &ManaCost, spell: Option<SpellToPay>) -> bool {
@@ -1827,17 +1857,27 @@ impl Game {
         })
     }
 
-    pub(crate) fn can_afford_without(&self, seat: usize, cost: &ManaCost, used: GroupId) -> bool {
-        let mut sources = self.mana_sources(seat, &[], None);
+    pub(crate) fn can_afford_without(
+        &self,
+        seat: usize,
+        cost: &ManaCost,
+        used: GroupId,
+        spell: Option<SpellToPay>,
+    ) -> bool {
+        let state = spell.map(|spell| spell.state);
+        let mut sources = self.mana_sources(seat, &[], state);
+        if spell.is_some() && sources.iter().all(|source| source.group != used) {
+            return true;
+        }
         for source in &mut sources {
             if source.group == used {
                 source.qty = &source.qty - &Qty::ONE;
             }
         }
         sources.retain(|s| s.qty.is_positive());
-        let pool = self.spendable_pool(seat, None);
+        let pool = self.spendable_pool(seat, state);
         self.plan_affordable(seat, &pool, &sources, cost)
-            || self.payable_by_hand(seat, cost, None, Some(used))
+            || self.payable_by_hand(seat, cost, spell, Some(used))
     }
 
     pub(crate) fn can_auto_pay(
@@ -1879,6 +1919,7 @@ impl Game {
                 };
                 if costs.as_slice() != [Cost::Tap]
                     || effects.len() != 1
+                    || restrictions.contains(&mtg_ir::ActivationRestriction::OnlyOnce)
                     || !self.activation_conditions_hold(seat, g.id, restrictions)
                 {
                     continue;
@@ -2190,9 +2231,13 @@ impl Game {
             stack_state.colors_spent = pending.colors_spent.clone();
             stack_state.convoke_mark = pending.convoke_mark;
             stack_state.phyrexian_paid_with_life = pending.phyrexian_paid_with_life;
+            stack_state.mana_spent = pending.mana_spent;
             stack_state.spells_cast_before = self.spells_cast_this_turn();
             stack_state.cast_for = pending.keyword_cast.as_ref().map(|cast| cast.keyword);
             stack_state.optional_costs_paid = pending.optional.clone().unwrap_or_default();
+            if let Some(seat) = pending.gift_to {
+                stack_state.chosen = Some(mtg_ir::ChosenValue::Player { seat });
+            }
             stack_state.spliced = pending.spliced.clone().unwrap_or_default();
             stack_state.additional_cost_paid = if matches!(pending.behold, Some(Some(_))) {
                 Some(KeywordAction::Behold)
@@ -2201,6 +2246,12 @@ impl Game {
             };
             self.set_cast_form(&mut stack_state, pending, &card_id);
             stack_state.plotted = None;
+            stack_state.warped = None;
+            stack_state.discarded = None;
+            stack_state.sneaks_at = pending
+                .keyword_cost
+                .joins_attack
+                .filter(|_| crate::keywords::sneak::sneaks(&stack_state));
             stack_state.on_an_adventure = false;
             stack_state.face_down_viewers.clear();
             stack_state.mutating = pending.mutate;
@@ -2221,6 +2272,9 @@ impl Game {
                 .peek(&card_id)
                 .is_some_and(|def| !def.active_face(&stack_state).is_permanent());
 
+        if stack_state.cast_for == Some(mtg_ir::KeywordId::Warp) {
+            self.tally_mut(seat).nonland_left_or_warped = true;
+        }
         if cast_from_face_down_exile && stack_state.cast_for != Some(mtg_ir::KeywordId::Foretell) {
             self.create_delayed_triggers_for_face_down_cast(seat);
         }
@@ -2366,12 +2420,15 @@ impl Game {
         let mut counters_removed = Vec::new();
         let mut status_paid = PaidStatus::Unchanged;
         let mut station = false;
+        let mut saddles = false;
+        let mut stationed_by = None;
 
         *split_group
             .state
             .activations_this_turn
             .entry(ability_index)
             .or_insert(0) += 1;
+        self.note_only_once(&ability, ability_index, &mut split_group.state, seat);
 
         for cost in &costs {
             match cost {
@@ -2445,6 +2502,12 @@ impl Game {
                     split_group.state.crewed_as.insert(mark);
                     crew_mark = Some(mark);
                 }
+                Cost::Saddle(_) => {
+                    let mark = self.gen_group_id();
+                    split_group.state.saddled_as.insert(mark);
+                    crew_mark = Some(mark);
+                    saddles = true;
+                }
                 Cost::Waterbend(_)
                 | Cost::CollectEvidence(_)
                 | Cost::Forage
@@ -2452,6 +2515,8 @@ impl Game {
                 | Cost::Blight(_)
                 | Cost::HandCard { .. }
                 | Cost::Champion { .. }
+                | Cost::Teamwork(_)
+                | Cost::PromiseGift(_)
                 | Cost::Optional { .. } => {
                     mana_cost = mana_cost.add(&self.pay_activation_keyword_cost(seat, cost)?);
                 }
@@ -2515,14 +2580,9 @@ impl Game {
         };
         let mut crew_value = None;
         if let Some(mark) = crew_mark {
-            crew_value = Some(self.tap_crew(actual, mark, crew));
+            crew_value = Some(self.tap_crew(actual, mark, crew, saddles));
         } else if let Some((creature, _)) = crew.first() {
-            let options = self.station_options(seat, actual);
-            crew_value = options
-                .iter()
-                .find(|(option, ..)| option == creature)
-                .map(|(.., power)| Qty::from(i64::from(*power)));
-            self.tap_for_station(*creature);
+            stationed_by = Some(self.tap_for_station(*creature));
         }
         self.float_mana_of_sacrificed(seat, &mana_cost, &sacrifices);
         self.float_mana_of_sacrificed(seat, &mana_cost, &one_of_each(&returned));
@@ -2580,6 +2640,7 @@ impl Game {
             granter,
             copy_link,
             joins_attack: None,
+            stationed_by,
         };
 
         if let Some(ref mut pending) = self.pending_cast {
@@ -2765,22 +2826,18 @@ impl Game {
         if self.activation_crew.is_some() {
             return Ok(CostChoice::Settled);
         }
-        let Some(power) = costs.iter().find_map(|c| match c {
-            Cost::Crew(p) => Some(*p),
-            Cost::Station => Some(1),
+        let Some((keyword, power)) = costs.iter().find_map(|c| match c {
+            Cost::Crew(p) => Some((KeywordId::Crew, *p)),
+            Cost::Saddle(p) => Some((KeywordId::Saddle, *p)),
+            Cost::Station => Some((KeywordId::Station, 0)),
             _ => None,
         }) else {
             return Ok(CostChoice::Settled);
         };
-        let station = costs.contains(&Cost::Station);
-        let options = if station {
-            self.station_options(seat, vehicle)
-        } else {
-            self.crew_options(seat, vehicle)
-        };
-        if options.is_empty() || !station && self.power_to_crew(seat, vehicle) < i64::from(power) {
+        let options = self.crew_options(seat, vehicle, keyword);
+        if options.is_empty() || crate::keywords::crew::total_power(&options) < i64::from(power) {
             return Err(DecisionError::InvalidDecision(
-                "Not enough power to crew".to_string(),
+                "Not enough power to tap for this".to_string(),
             ));
         }
         let prior = self
@@ -2791,6 +2848,7 @@ impl Game {
         Ok(CostChoice::Asked(DecisionRequest::ChooseCrew {
             seat,
             vehicle,
+            keyword,
             power,
             options,
             cancellable: true,
@@ -2938,13 +2996,23 @@ impl Game {
             granter: activation.granter,
             copy_link: activation.copy_link,
             joins_attack: activation.joins_attack,
+            stationed_by: activation.stationed_by,
         };
 
+        let taps_a_crew = matches!(
+            ab_on_stack.ability,
+            Some(Ability::Activated {
+                keyword: Some(KeywordId::Crew | KeywordId::Saddle | KeywordId::Station),
+                ..
+            })
+        );
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(seat));
         self.note_crime_if_committed(seat, &targets);
         stack_state.targets = targets;
         stack_state.chosen_modes = activation.chosen_modes;
-        stack_state.x_value = activation.x_value;
+        if !taps_a_crew {
+            stack_state.x_value = activation.x_value;
+        }
 
         let ability_name = self.public_object_name(&stack_state);
         self.log_events.push(crate::game::LogEvent::Note(format!(
@@ -3069,6 +3137,7 @@ impl Game {
                                 && (g.state.on_an_adventure
                                     || g.state.prepare_copy
                                     || g.state.plotted.is_some()
+                                    || g.state.warped.is_some()
                                     || g.state.face_down_viewers.contains(&PlayerId(seat))))
                     })
                 })

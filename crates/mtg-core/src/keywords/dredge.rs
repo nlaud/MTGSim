@@ -24,14 +24,17 @@ impl Game {
         let library = self.players[seat].library.total_count();
         let zone = ZoneId::Graveyard(seat);
         let mut cards = Vec::new();
+        if !self.may_have_keyword(KeywordId::Dredge) {
+            return cards;
+        }
         for group in self.players[seat].graveyard.iter_top_to_bottom() {
             let most = self
                 .abilities_in_zone(group, zone)
-                .into_iter()
-                .filter_map(|ability| match ability {
+                .iter()
+                .filter_map(|ability| match ability.as_ref() {
                     Ability::KeywordWith(keyword) if keyword.kind == KeywordId::Dredge => {
-                        match keyword.value {
-                            Some(Value::Fixed(mills)) if mills <= library => mills.to_usize(),
+                        match &keyword.value {
+                            Some(Value::Fixed(mills)) if *mills <= library => mills.to_usize(),
                             _ => None,
                         }
                     }

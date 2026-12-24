@@ -31,6 +31,7 @@ const crew: DecisionRequest = {
   kind: 'chooseCrew',
   seat: 0,
   vehicle: 9,
+  keyword: 'crew',
   power: 5,
   options: [
     [1, '4', 2],
@@ -206,8 +207,29 @@ describe('a crew cost picked on the board', () => {
     expect(pickReady(pick, new Map([[1, '3']]))).toBe(true);
     expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(2n);
     expect(pickStatus(pick, new Map([[1, '1']]))).toBe(
-      'Crew 5: tap creatures with power 5 or more (power 2 chosen)',
+      'Crew 5: tap creatures with total power 5 or more (power 2 chosen)',
     );
+  });
+
+  it('names saddle', () => {
+    const saddle = boardPickOf({ ...crew, keyword: 'saddle' });
+    if (!saddle) throw new Error('no pick');
+    expect(pickStatus(saddle, new Map())).toBe(
+      'Saddle 5: tap creatures with total power 5 or more (power 0 chosen)',
+    );
+  });
+
+  it('needs a creature to station, even one with power 0', () => {
+    const station = boardPickOf({
+      ...crew,
+      keyword: 'station',
+      power: 0,
+      options: [[1, '1', 0]],
+    });
+    if (!station) throw new Error('no pick');
+    expect(pickReady(station, new Map())).toBe(false);
+    expect(pickReady(station, new Map([[1, '1']]))).toBe(true);
+    expect(pickStatus(station, new Map([[1, '1']]))).toContain('power 0 chosen');
   });
 });
 
@@ -427,6 +449,24 @@ describe('boardPickOf for proliferate and permanent picks', () => {
     expect(exploit && pickStatus(exploit, new Map())).toBe(
       'Exploit: click a creature you control to sacrifice, or decline',
     );
+    const harmonize = (mayDecline: boolean) => {
+      const pick = boardPickOf({
+        kind: 'choosePermanent',
+        seat: 0,
+        cancellable: true,
+        purpose: { kind: 'harmonize', mayDecline },
+        options: [2, 4],
+        sourceName: 'Test Song',
+        text: '',
+      });
+      return pick && pickStatus(pick, new Map());
+    };
+    expect(harmonize(true)).toBe(
+      'Harmonize: click an untapped creature you control to tap. Its power lowers the cost of the spell, or decline',
+    );
+    expect(harmonize(false)).toBe(
+      'Harmonize: click an untapped creature you control to tap. Its power lowers the cost of the spell',
+    );
     const bolster = boardPickOf({
       kind: 'choosePermanent',
       seat: 0,
@@ -473,6 +513,7 @@ describe('exert, player and explore picks', () => {
       seat: 0,
       options: [1, 2],
       assists: false,
+      gift: null,
       cancellable: false,
       sourceName: 'Test Duel',
       text: 'Choose an opponent to clash with.',
@@ -483,12 +524,29 @@ describe('exert, player and explore picks', () => {
     );
   });
 
+  it('names the gift that the chosen opponent gets', () => {
+    const pick = boardPickOf({
+      kind: 'choosePlayer',
+      seat: 0,
+      options: [1, 2],
+      assists: false,
+      gift: 'tappedFish',
+      cancellable: true,
+      sourceName: 'Test Pond',
+      text: '',
+    });
+    expect(pick && pickStatus(pick, new Map(), 'Test Pond')).toBe(
+      'Gift for Test Pond: click the opponent who gets a tapped Fish',
+    );
+  });
+
   it('offers the helpers of a spell with assist, and the caster only as a button', () => {
     const pick = boardPickOf({
       kind: 'choosePlayer',
       seat: 0,
       options: [0, 2],
       assists: true,
+      gift: null,
       cancellable: true,
       sourceName: 'Test Bridge',
       text: '',

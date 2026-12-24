@@ -1,0 +1,86 @@
+rule 702.195a
+rule 702.195b
+rule 702.195c
+title Storied gives an enduring story to a player with three artifacts, Sagas or legendary permanents
+
+card "Test Bard" {0} Creature - Dwarf 1/1: Storied
+card "Test Hearer" {0} Creature - Dwarf 1/1: As long as you have an enduring story, this creature gets +2/+2.
+card "Test Ring" {0} Artifact
+card "Test Crown" {0} Legendary Artifact
+card "Test Queen" {0} Legendary Creature - Dwarf 1/1
+card "Test Tale" {0} Enchantment - Saga: I, II, III — You gain 1 life.
+card "Test Shatter" {0} Instant: Destroy all artifacts.
+card "Test Watcher" {0} Creature - Human 1/1: Whenever a creature with power 3 or greater enters, you gain 5 life.
+card "Test Page" {0} Artifact Creature - Dwarf 1/1: As long as you have an enduring story, creatures you control get +2/+2.
+card "Test Sleeper" {0} Creature - Dwarf 3/3: This creature doesn't untap during your untap step unless you have an enduring story.
+
+test "three permanents of these kinds are enough"
+    given seat 1 battlefield: Test Bard x1, Test Hearer x1, Test Ring x1, Test Tale x1
+    and seat 1 hand: Test Crown x1
+    given turn 1 main1, seat 1
+    then Test Hearer is 1/1
+    when seat 1 casts Test Crown
+    and all pass
+    then Test Hearer is 3/3
+
+test "a permanent counts only once"
+    given seat 1 battlefield: Test Bard x1, Test Hearer x1, Test Crown x1, Test Ring x1
+    given turn 1 main1, seat 1
+    then Test Hearer is 1/1
+
+test "a pile counts each permanent"
+    given seat 1 battlefield: Test Bard x1, Test Hearer x1, Test Ring x3
+    given turn 1 main1, seat 1
+    then Test Hearer is 3/3
+
+test "it lasts for the rest of the game and belongs to one player"
+    given seat 1 battlefield: Test Bard x1, Test Hearer x1, Test Ring x3
+    and seat 1 hand: Test Shatter x1
+    and seat 2 battlefield: Test Hearer x1, Test Ring x3
+    given turn 1 main1, seat 1
+    then seat 2 "Test Hearer" is 1/1
+    when seat 1 casts Test Shatter
+    and all pass
+    then seat 1 battlefield has Test Ring x0
+    and seat 1 "Test Hearer" is 3/3
+    and seat 2 "Test Hearer" is 1/1
+
+test "both players can have one"
+    given seat 1 battlefield: Test Bard x1, Test Hearer x1, Test Ring x3
+    and seat 2 battlefield: Test Bard x1, Test Hearer x1, Test Ring x3
+    given turn 1 main1, seat 1
+    then seat 1 "Test Hearer" is 3/3
+    and seat 2 "Test Hearer" is 3/3
+
+test "nobody gets one without a storied permanent"
+    given seat 1 battlefield: Test Hearer x1, Test Ring x3
+    given turn 1 main1, seat 1
+    then Test Hearer is 1/1
+
+test "the story counts before the triggers look at the game"
+    given seat 1 battlefield: Test Bard x1, Test Ring x2, Test Watcher x1
+    and seat 1 hand: Test Page x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Page
+    and all pass
+    and all pass
+    then Test Page is 3/3
+    and seat 1 life is 15
+
+test "a creature that untaps only with a story"
+    given seat 1 battlefield: Test Sleeper x1 tapped
+    and seat 1 library: Test Sleeper x5
+    and seat 2 library: Test Sleeper x5
+    given turn 2 main1, seat 2
+    when the game reaches turn 3 main1
+    then Test Sleeper is tapped
+
+test "a legendary creature counts"
+    given seat 1 battlefield: Test Bard x1, Test Hearer x1, Test Ring x2
+    and seat 1 hand: Test Queen x1
+    given turn 1 main1, seat 1
+    then Test Hearer is 1/1
+    when seat 1 casts Test Queen
+    and all pass
+    then Test Hearer is 3/3

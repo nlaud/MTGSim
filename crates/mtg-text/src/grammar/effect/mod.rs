@@ -296,11 +296,14 @@ pub(crate) fn parse_restrictions(
                 } else if as_sorcery {
                     restrictions.push(mtg_ir::ability::ActivationRestriction::SorcerySpeed);
                     matched_any = true;
-                } else if stream.match_word("once")
-                    && (stream.match_word("each") || stream.match_word("a"))
-                    && stream.match_word("turn")
-                {
-                    restrictions.push(mtg_ir::ability::ActivationRestriction::OncePerTurn);
+                } else if stream.match_word("once") {
+                    let each_turn = (stream.match_word("each") || stream.match_word("a"))
+                        && stream.match_word("turn");
+                    restrictions.push(if each_turn {
+                        mtg_ir::ability::ActivationRestriction::OncePerTurn
+                    } else {
+                        mtg_ir::ability::ActivationRestriction::OnlyOnce
+                    });
                     matched_any = true;
                 } else if stream.match_word("if")
                     && let Some(condition) = activation_condition(stream)

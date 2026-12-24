@@ -52,6 +52,8 @@ pub enum Filter {
     PairedWithSource,
     ConvokedSource,
     CrewedSource,
+    SaddledSource,
+    TougherThanPower,
     DealtDamageThisTurn,
     /// Has the color the source of this ability chose as it entered (rule 607.2d). It matches
     /// nothing when no color was chosen (rule 607.5a).
@@ -87,6 +89,8 @@ pub enum Filter {
     Suspected,
     Renowned,
     Harnessed,
+    Saddled,
+    CantBeBeamedUp,
     HasKeyword(crate::keyword::KeywordId),
     HasAdventure,
     HasOmen,
@@ -203,6 +207,7 @@ impl Filter {
             | Self::PairedWithSource
             | Self::ConvokedSource
             | Self::CrewedSource
+            | Self::SaddledSource
             | Self::ChosenColor
             | Self::ChosenName
             | Self::ChosenType
@@ -230,6 +235,9 @@ impl Filter {
             | Self::Suspected
             | Self::Renowned
             | Self::Harnessed
+            | Self::Saddled
+            | Self::CantBeBeamedUp
+            | Self::TougherThanPower
             | Self::HasKeyword(_)
             | Self::HasAdventure
             | Self::HasOmen
