@@ -47,7 +47,7 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
-        let count = self.eval_context_value(count, context);
+        let count = self.eval_amount(count, context);
         if !count.is_positive() {
             return;
         }

@@ -35,7 +35,7 @@ impl Game {
             reveal_all,
             chosen_to,
             rest_to,
-            tapped: _,
+            tapped,
             plus_counters,
             hexproof_until_next_turn,
             shuffle,
@@ -43,15 +43,12 @@ impl Game {
         else {
             return;
         };
-        let total_look = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(0);
+        let total_look = self.eval_amount(count, context).to_usize().unwrap_or(0);
         if total_look == 0 {
             return;
         }
         let pick_max = self
-            .eval_context_value(pick_count, context)
+            .eval_amount(pick_count, context)
             .to_usize()
             .unwrap_or(0);
         let source = context.source_permanent();
@@ -128,6 +125,7 @@ impl Game {
                 } else {
                     "card".to_string()
                 },
+                tapped: *tapped,
                 plus_counters: *plus_counters,
                 hexproof_until_next_turn: *hexproof_until_next_turn,
                 shuffle_after: *shuffle,

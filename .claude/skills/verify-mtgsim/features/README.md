@@ -58,3 +58,4 @@ Each feature file has an H1 with the feature name and a short paragraph, then th
 - [Keyword actions](keyword-actions.md): beholding on the table and in the hand, the Goaded and Regen badges, Clue tokens, fight and exchange targets, doubling, the picks of proliferate, bolster, support, populate and amass, exerting an attacker, revealed cards, and the choices of vote, explore, clash, learn and manifest.
 - [Keyword abilities](keyword-abilities.md): the keyword icons of a tile, protection, ward costs, and the keywords and Auras of a player.
 - [Keywords that change how a card is cast](keyword-casting.md): cycling, kicker, multikicker, buyback and madness.
+- [Combinations of mechanics](combinations.md): a commander cast in other ways, damage that a creature takes instead, an attacker that changes sides, piles that sacrifice their own members, a second Role, a copy of a planeswalker.

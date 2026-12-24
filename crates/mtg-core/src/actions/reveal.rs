@@ -25,7 +25,7 @@ impl Game {
         };
         let seats = self.eval_context_player(player, controller, context);
         let n = self
-            .eval_context_value(count, context)
+            .eval_amount(count, context)
             .to_usize()
             .unwrap_or(usize::MAX);
         match zone {
@@ -75,10 +75,7 @@ impl Game {
         else {
             return;
         };
-        let target_count = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(1);
+        let target_count = self.eval_amount(count, context).to_usize().unwrap_or(1);
         let seats = self.eval_context_player(player, controller, context);
         let source = context.source_permanent();
         let mut arranges = Vec::new();
@@ -213,5 +210,8 @@ impl Game {
             }
         }
         self.start_arrange_batch(arranges, context);
+        if self.pending_request.is_none() {
+            self.resume_entering();
+        }
     }
 }

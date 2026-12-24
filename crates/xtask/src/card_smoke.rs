@@ -639,6 +639,17 @@ fn run_smoke_steps(
                 .iter_top_to_bottom()
                 .map(|r| format!("{}:{:?}", r.id.0, r.state.targets))
                 .collect();
+            let field: Vec<String> = game
+                .battlefield
+                .groups
+                .iter()
+                .map(|g| {
+                    let name = game.compute_characteristics(g).name.clone();
+                    let tapped = if g.state.tapped { " tapped" } else { "" };
+                    format!("{}:{}x{name}{tapped}", g.id.0, g.qty)
+                })
+                .collect();
+            eprintln!("  battlefield {field:?}");
             eprintln!(
                 "#{step_idx} {:?} active {} stack {stack:?}\n  {asked}\n    -> {decision:?}",
                 game.step, game.active_player
@@ -821,7 +832,7 @@ pub fn run_card_smoke(
             Connection::open_with_flags(&resolved_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         for target in card_names {
             let mut stmt = conn.prepare(
-                "SELECT oracle_id, name, layout FROM cards WHERE name = ?1 COLLATE NOCASE",
+                "SELECT oracle_id, name, layout FROM cards WHERE name = ?1 COLLATE NOCASE OR name LIKE ?1 || ' // %'",
             )?;
             let rows = stmt.query_map([target.as_str()], |r| {
                 Ok((

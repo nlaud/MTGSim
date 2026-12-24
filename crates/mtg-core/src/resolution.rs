@@ -13,7 +13,8 @@ use mtg_ir::Filter;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::{Affected, Effect};
-use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::mana::ManaColor;
+use mtg_ir::mana_production::{ChoiceMode, ManaProduction, ManaRestriction};
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 use serde::{Deserialize, Serialize};
 
@@ -971,7 +972,7 @@ impl Game {
             Effect::Discard { count, player } => {
                 let seats = self.eval_context_player(player, controller, context);
                 if seats.len() > 1 {
-                    let total = &self.eval_context_value(count, context) * &context.batch_qty;
+                    let total = &self.eval_amount(count, context) * &context.batch_qty;
                     let wanted = total.to_usize().unwrap_or(usize::MAX);
                     self.discard_apnap(seats, wanted);
                     true
@@ -1023,7 +1024,7 @@ impl Game {
             _ if handled_special => {}
             Effect::DealDamage { target, amount } => {
                 if !self.has_undefined_commander_quality(amount, controller) {
-                    let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
+                    let amt = &self.eval_amount(amount, context) * &context.batch_qty;
                     let source = context.source_permanent();
                     let deathtouch = self.source_has_deathtouch(source);
                     context.excess_damage = Qty::ZERO;
@@ -1080,7 +1081,7 @@ impl Game {
                     _ => Some(context.source_permanent()),
                 };
                 let Some(source) = source else { return };
-                let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
+                let amt = &self.eval_amount(amount, context) * &context.batch_qty;
                 for (target, qty) in self.damage_recipients(target, controller, context) {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                         source,
@@ -1154,7 +1155,7 @@ impl Game {
                 }
             }
             Effect::DealDamageExcessToController { target, amount } => {
-                let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
+                let amt = &self.eval_amount(amount, context) * &context.batch_qty;
                 let source = context.source_permanent();
                 let deathtouch = self.source_has_deathtouch(source);
                 context.excess_damage = Qty::ZERO;
@@ -1191,10 +1192,7 @@ impl Game {
             }
             Effect::Draw { count, player } => {
                 if !self.has_undefined_commander_quality(count, controller) {
-                    let cnt = self
-                        .eval_context_value(count, context)
-                        .to_usize()
-                        .unwrap_or(1);
+                    let cnt = self.eval_amount(count, context).to_usize().unwrap_or(1);
                     let total_cnt = cnt * context.batch_qty.to_usize().unwrap_or(1);
                     let targets = self.eval_context_player(player, controller, context);
                     let targets = self.apnap_order(targets);
@@ -1209,7 +1207,7 @@ impl Game {
             }
             Effect::GainLife { amount, player } => {
                 if !self.has_undefined_commander_quality(amount, controller) {
-                    let amt = self.eval_context_value(amount, context);
+                    let amt = self.eval_amount(amount, context);
                     let total_amt = &amt * &context.batch_qty;
                     let targets = self.eval_context_player(player, controller, context);
                     for p in targets {
@@ -1282,7 +1280,11 @@ impl Game {
                 let moved = if matches!(eff, Effect::ReturnSource { .. }) {
                     let source = context.source_permanent();
                     let parts = self.lki.other_parts_of(source);
-                    std::iter::once(source)
+                    let card = match self.lki.moved_to(source) {
+                        Some((ZoneId::Graveyard(_), landed)) => landed,
+                        _ => source,
+                    };
+                    std::iter::once(card)
                         .chain(parts.into_iter().map(|(_, part)| part))
                         .map(TargetChoice::Object)
                         .collect()
@@ -1428,7 +1430,7 @@ impl Game {
             }
             Effect::LoseLife { amount, player } => {
                 if !self.has_undefined_commander_quality(amount, controller) {
-                    let amt = self.eval_context_value(amount, context);
+                    let amt = self.eval_amount(amount, context);
                     let total_amt = &amt * &context.batch_qty;
                     let targets = self.eval_context_player(player, controller, context);
                     for p in targets {
@@ -1447,7 +1449,7 @@ impl Game {
                 counter,
                 count,
             } => {
-                let amt = &self.eval_context_value(count, context) * &context.batch_qty;
+                let amt = &self.eval_amount(count, context) * &context.batch_qty;
                 for p in self.eval_context_player(player, controller, context) {
                     self.give_player_counters(p, *counter, &amt);
                 }
@@ -1497,7 +1499,7 @@ impl Game {
                 counter,
                 count,
             } => {
-                let cnt = &self.eval_context_value(count, context)
+                let cnt = &self.eval_amount(count, context)
                     * &Qty::from(self.counters_put_factor(controller, *counter));
                 for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
                     let holder = self
@@ -1513,7 +1515,7 @@ impl Game {
                         qty,
                     });
                 }
-                let on_cards = self.eval_context_value(count, context);
+                let on_cards = self.eval_amount(count, context);
                 for (card, qty) in self.exiled_cards(target, context) {
                     self.put_counters_on_exiled(card, &qty, *counter, &on_cards);
                 }
@@ -1643,7 +1645,7 @@ impl Game {
                 counter,
                 count,
             } => {
-                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
+                let cnt = &self.eval_amount(count, context) * &context.batch_qty;
                 for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
                     self.remove_counters_from(gid, &qty, *counter, &cnt);
                 }
@@ -1683,7 +1685,7 @@ impl Game {
                 counter,
                 count,
             } => {
-                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
+                let cnt = &self.eval_amount(count, context) * &context.batch_qty;
                 let sources = self.get_affected_groups(from, controller, context);
                 let destinations = self.get_affected_groups(to, controller, context);
                 if let ([(from_gid, from_qty, _)], [(to_gid, to_qty, _)]) =
@@ -1892,8 +1894,7 @@ impl Game {
                             if let Some(mtg_ir::ChosenValue::Color { color }) = chosen.as_ref()
                                 && let Some(mana_color) = color.to_mana_color()
                             {
-                                let total =
-                                    &self.eval_context_value(amount, context) * &context.batch_qty;
+                                let total = &self.eval_amount(amount, context) * &context.batch_qty;
                                 self.players[p].mana_pool.add_limited(
                                     mana_color,
                                     &total,
@@ -1903,78 +1904,26 @@ impl Game {
                         }
                         ManaProduction::Circled => {
                             let options = self.circled_colors(context.source);
-                            match options.as_slice() {
-                                [] => {}
-                                [only] => self.players[p].mana_pool.add_limited(
-                                    *only,
-                                    &Qty::ONE,
-                                    restriction,
-                                ),
-                                _ => {
-                                    self.color_choice_restriction = restriction.cloned();
-                                    self.pending_request =
-                                        Some(DecisionRequest::ChooseColorChoice {
-                                            seat: p,
-                                            options,
-                                            amount: Qty::ONE,
-                                            mode: mtg_ir::mana_production::ChoiceMode::Same,
-                                        });
-                                }
-                            }
+                            self.offer_mana(p, options, Qty::ONE, ChoiceMode::Same, restriction);
                         }
                         ManaProduction::CouldProduce { filter, any_type } => {
                             let options =
                                 self.mana_types_could_produce(p, context.source, filter, *any_type);
-                            match options.as_slice() {
-                                [] => {}
-                                [only] => self.players[p].mana_pool.add_limited(
-                                    *only,
-                                    &Qty::ONE,
-                                    restriction,
-                                ),
-                                _ => {
-                                    self.color_choice_restriction = restriction.cloned();
-                                    self.pending_request =
-                                        Some(DecisionRequest::ChooseColorChoice {
-                                            seat: p,
-                                            options,
-                                            amount: Qty::ONE,
-                                            mode: mtg_ir::mana_production::ChoiceMode::Same,
-                                        });
-                                }
-                            }
+                            self.offer_mana(p, options, Qty::ONE, ChoiceMode::Same, restriction);
                         }
                         ManaProduction::Flexible {
                             amount,
                             options,
                             mode,
                         } => {
-                            let amt = self.eval_context_value(amount, context);
-                            if amt > Qty::ZERO {
-                                self.color_choice_restriction = restriction.cloned();
-                                self.pending_request = Some(DecisionRequest::ChooseColorChoice {
-                                    seat: p,
-                                    options: options.iter().copied().collect(),
-                                    amount: amt,
-                                    mode: *mode,
-                                });
-                            }
+                            let amount = self.eval_amount(amount, context);
+                            let options = options.iter().copied().collect();
+                            self.offer_mana(p, options, amount, *mode, restriction);
                         }
                         ManaProduction::CommanderColorIdentity { amount, mode } => {
                             let options = self.commander_mana_options(p);
-                            if !options.is_empty() {
-                                let amt = self.eval_context_value(amount, context);
-                                if amt > Qty::ZERO {
-                                    self.color_choice_restriction = restriction.cloned();
-                                    self.pending_request =
-                                        Some(DecisionRequest::ChooseColorChoice {
-                                            seat: p,
-                                            options,
-                                            amount: amt,
-                                            mode: *mode,
-                                        });
-                                }
-                            }
+                            let amount = self.eval_amount(amount, context);
+                            self.offer_mana(p, options, amount, *mode, restriction);
                         }
                     }
                 }
@@ -2086,7 +2035,7 @@ impl Game {
                     mtg_ir::replacement::ReplacementKind::Damage {
                         modification: mtg_ir::replacement::DamageModification::PreventNext(val),
                         ..
-                    } => Some(self.eval_context_value(val, context)),
+                    } => Some(self.eval_amount(val, context)),
                     _ => None,
                 };
                 let src_name = context
@@ -2201,10 +2150,7 @@ impl Game {
                 face_down,
                 look,
             } => {
-                let cnt = self
-                    .eval_context_value(count, context)
-                    .to_usize()
-                    .unwrap_or(1);
+                let cnt = self.eval_amount(count, context).to_usize().unwrap_or(1);
                 let total = cnt * context.batch_qty.to_usize().unwrap_or(1);
                 for p in self.eval_context_player(player, controller, context) {
                     let mut next_gid = self.next_group_id;
@@ -3128,6 +3074,34 @@ impl Game {
         0
     }
 
+    fn offer_mana(
+        &mut self,
+        seat: usize,
+        options: Vec<ManaColor>,
+        amount: Qty,
+        mode: ChoiceMode,
+        restriction: Option<&ManaRestriction>,
+    ) {
+        if !amount.is_positive() {
+            return;
+        }
+        match options.as_slice() {
+            [] => {}
+            [only] => self.players[seat]
+                .mana_pool
+                .add_limited(*only, &amount, restriction),
+            _ => {
+                self.color_choice_restriction = restriction.cloned();
+                self.pending_request = Some(DecisionRequest::ChooseColorChoice {
+                    seat,
+                    options,
+                    amount,
+                    mode,
+                });
+            }
+        }
+    }
+
     pub(crate) fn eval_context_value(&self, val: &Value, context: &ResolutionContext) -> Qty {
         match val {
             Value::CountMatching(filter) => {
@@ -3330,7 +3304,10 @@ impl Game {
             .battlefield
             .groups
             .iter()
-            .filter(|g| self.matches_static_ability_filter(g, filter, source, viewer))
+            .filter(|g| {
+                self.matching_in_group(g, filter, source, viewer)
+                    .is_positive()
+            })
             .filter_map(|g| self.effective_power(g))
             .max()
             .unwrap_or(0);
@@ -3449,9 +3426,7 @@ impl Game {
     pub(crate) fn count_matching(&self, filter: &Filter, viewer: usize, source: GroupId) -> Qty {
         let mut total = Qty::ZERO;
         for g in &self.battlefield.groups {
-            if self.matches_static_ability_filter(g, filter, source, viewer) {
-                total += &g.qty;
-            }
+            total += &self.matching_in_group(g, filter, source, viewer);
         }
         total
     }

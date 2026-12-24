@@ -1,3 +1,4 @@
+use crate::combat::AttackTarget;
 use crate::game::Game;
 use crate::object::{GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
@@ -21,6 +22,7 @@ pub enum ReferenceKind {
     DelayedTrigger,
     Assimilator,
     Ghost,
+    Attacked,
 }
 
 impl Game {
@@ -95,6 +97,16 @@ impl Game {
             let object = trigger.object.as_ref()?;
             Some((ReferenceKind::DelayedTrigger, object.old_group_id))
         }));
+        held.extend(
+            self.attacks
+                .iter()
+                .filter_map(|attack| match attack.target {
+                    AttackTarget::Player(_) => None,
+                    AttackTarget::Planeswalker(id) | AttackTarget::Battle(id) => {
+                        Some((ReferenceKind::Attacked, id))
+                    }
+                }),
+        );
         held
     }
 
@@ -171,7 +183,13 @@ impl Game {
         targets
             .into_iter()
             .map(|target| match target {
-                TargetChoice::Object(id) => TargetChoice::Object(self.hold_one(id)),
+                TargetChoice::Object(id) => {
+                    let held = self.hold_one(id);
+                    if held != id {
+                        self.pay_with_target_that_left(id, held);
+                    }
+                    TargetChoice::Object(held)
+                }
                 other => other,
             })
             .collect()

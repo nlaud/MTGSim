@@ -84,7 +84,7 @@ pub struct InvariantsChecker {
     pub last_step: Option<Step>,
     pub last_turn: Option<u32>,
     pub last_stack_size: usize,
-    pub last_stack_top: Option<GroupId>,
+    pub last_stack_top: Option<(GroupId, Qty)>,
     pub seen_pass_trigger_fingerprints: HashMap<String, usize>,
     pub prev_attachments: HashMap<GroupId, GroupId>,
     pub prev_traits: HashMap<GroupId, (bool, bool)>,
@@ -164,7 +164,9 @@ impl InvariantsChecker {
                             &context,
                         )
                     });
-                    if t.optional && does_something {
+                    let illegal = game.illegal_target_flags(g);
+                    let has_target = illegal.is_empty() || illegal.contains(&false);
+                    if t.optional && does_something && has_target {
                         let name = game
                             .get_card_def(&crate::object::ObjectKind::Card(
                                 a.source_card_id.clone().unwrap_or_default(),
@@ -322,9 +324,9 @@ impl InvariantsChecker {
 
             let stack_progressed = game.pending_resolution.is_some()
                 || current_stack_size < self.last_stack_size
-                || self
-                    .last_stack_top
-                    .is_some_and(|top| game.stack.find(top).is_none());
+                || self.last_stack_top.as_ref().is_some_and(|(top, qty)| {
+                    game.stack.find(*top).is_none_or(|group| group.qty < *qty)
+                });
 
             if step_changed || stack_progressed {
                 self.consecutive_priority_passes = 1;
@@ -340,7 +342,7 @@ impl InvariantsChecker {
         self.last_step = Some(game.step);
         self.last_turn = Some(game.turn_number);
         self.last_stack_size = current_stack_size;
-        self.last_stack_top = game.stack.top().map(|r| r.id);
+        self.last_stack_top = game.stack.top().map(|run| (run.id, run.qty.clone()));
 
         Ok(())
     }
@@ -1196,9 +1198,23 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 }
                 let fresh: Vec<_> = legal_choices[i]
                     .iter()
-                    .filter(|c| !chosen.contains(*c))
+                    .filter(|c| {
+                        let picked = chosen.iter().filter(|other| other == c).count();
+                        let copies = match c {
+                            TargetChoice::Object(id) => game
+                                .battlefield
+                                .find(*id)
+                                .and_then(|group| group.qty.to_usize())
+                                .unwrap_or(1),
+                            TargetChoice::Player(_) => 1,
+                        };
+                        picked < copies
+                    })
                     .copied()
                     .collect();
+                if fresh.is_empty() && spec.up_to {
+                    break;
+                }
                 let pool = if fresh.is_empty() {
                     &legal_choices[i]
                 } else {
@@ -1999,10 +2015,10 @@ impl EffectSnapshot {
                     TargetChoice::Object(gid) => game.copiable_values_of(*gid),
                     _ => None,
                 })
-                .is_some(),
+                .is_some_and(|copied| !game.token_copy_would_enchant_nothing(copied, controller)),
             Effect::CreateTokenCopyOfSource { .. } => game
                 .last_copiable_values_of(context.source_permanent())
-                .is_some(),
+                .is_some_and(|copied| !game.token_copy_would_enchant_nothing(copied, controller)),
             Effect::CreateTokenCopyOfLastTarget { .. } => context
                 .targets
                 .get(context.claimed_from(1))
@@ -2010,7 +2026,7 @@ impl EffectSnapshot {
                     TargetChoice::Object(gid) => game.copiable_values_of(*gid),
                     _ => None,
                 })
-                .is_some(),
+                .is_some_and(|copied| !game.token_copy_would_enchant_nothing(copied, controller)),
             _ => true,
         };
 
@@ -2324,7 +2340,7 @@ impl EffectSnapshot {
                             controller,
                         )
                         && (*to != ZoneKind::Battlefield
-                            || !game.card_cannot_enter_battlefield(&g.state))
+                            || !game.card_must_stay_off_the_battlefield(g))
                 })
                 .map(|g| g.id)
                 .collect(),
@@ -2340,7 +2356,7 @@ impl EffectSnapshot {
                         .map(|(gid, _, owner)| {
                             let can_enter = game.exile.find(gid).is_none_or(|g| {
                                 *to != ZoneKind::Battlefield
-                                    || !game.card_cannot_enter_battlefield(&g.state)
+                                    || !game.card_must_stay_off_the_battlefield(g)
                             });
                             (gid, owner, can_enter)
                         })
@@ -2354,7 +2370,12 @@ impl EffectSnapshot {
             Effect::SacrificeChoice { player, filter, .. } => game
                 .eval_context_player(player, controller, context)
                 .into_iter()
-                .map(|seat| (seat, game.sacrifice_options(seat, context.source, filter)))
+                .map(|seat| {
+                    (
+                        seat,
+                        game.sacrifice_options(seat, context.source_permanent(), filter),
+                    )
+                })
                 .collect(),
             _ => Vec::new(),
         };
@@ -2408,7 +2429,8 @@ impl EffectSnapshot {
                 game.players.iter().enumerate().find_map(|(seat, p)| {
                     p.graveyard.find(gid).and_then(|g| {
                         (*to != ZoneKind::Battlefield
-                            || game.card_can_enter_battlefield(&g.state, false))
+                            || (game.card_can_enter_battlefield(&g.state, false)
+                                && !game.card_must_stay_off_the_battlefield(g)))
                         .then(|| (seat, g.qty.clone()))
                     })
                 })
@@ -2423,9 +2445,10 @@ impl EffectSnapshot {
                     .flatten()
                     .and_then(|group| {
                         let can_enter = *to != ZoneKind::Battlefield
-                            || game
+                            || (game
                                 .get_card_def(&group.state.kind)
-                                .is_some_and(|d| d.active_face(&group.state).is_permanent());
+                                .is_some_and(|d| d.active_face(&group.state).is_permanent())
+                                && !game.card_must_stay_off_the_battlefield(group));
                         can_enter.then_some((
                             granter.zone,
                             granter.group,
@@ -4682,7 +4705,7 @@ fn verify_return_card(check: &EffectCheck, to: &ZoneKind, transformed: bool) -> 
                         .filter_map(|p| p.graveyard.find(*gid))
                         .chain(game.exile.find(*gid))
                         .any(|g| {
-                            game.card_cannot_enter_battlefield(&g.state)
+                            game.card_must_stay_off_the_battlefield(g)
                                 || !game.card_can_enter_battlefield(&g.state, transformed)
                         });
                     let is_permanent_card = game
@@ -4995,7 +5018,7 @@ fn verify_put_top_onto_battlefield(check: &EffectCheck, player: &PlayerRef) -> R
         let cannot_enter = game.players[seat]
             .library
             .top()
-            .is_some_and(|g| game.card_cannot_enter_battlefield(&g.state));
+            .is_some_and(|g| game.card_must_stay_off_the_battlefield(g));
         let actual_lib = game.players[seat]
             .library
             .total_count()

@@ -15,6 +15,4 @@ test "when nobody pays for the unless effect the loop continues as if it were ma
     and all pass
     and seat 1 declines to pay the cost
     and all pass
-    and seat 1 declines to pay the cost
-    and all pass
     then the game is a draw

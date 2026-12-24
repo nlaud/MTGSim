@@ -46,9 +46,22 @@ impl Game {
         {
             return true;
         }
+        let token = Self::token_about_to_enter(definition, seat);
+        self.aura_would_enchant_nothing(&token) || self.cant_enter_battlefield(&token, seat)
+    }
+
+    fn token_about_to_enter(definition: &crate::catalog::TokenDef, seat: usize) -> Group {
         let state = ObjectState::new_token(definition.clone(), crate::object::PlayerId(seat));
-        let token = Group::new(GroupId(0), crate::qty::Qty::ONE, state);
-        self.cant_enter_battlefield(&token, seat)
+        Group::new(GroupId(0), crate::qty::Qty::ONE, state)
+    }
+
+    pub(crate) fn token_copy_would_enchant_nothing(
+        &self,
+        copied: mtg_ir::CopiableValues,
+        seat: usize,
+    ) -> bool {
+        let definition = crate::catalog::TokenDef::copying(copied);
+        self.aura_would_enchant_nothing(&Self::token_about_to_enter(&definition, seat))
     }
 
     pub(crate) fn cant_enter_battlefield(&self, entering: &Group, seat: usize) -> bool {

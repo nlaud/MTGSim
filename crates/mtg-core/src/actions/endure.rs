@@ -21,10 +21,7 @@ impl Game {
         let Effect::Endure { target, count } = eff else {
             return;
         };
-        let n = self
-            .eval_context_value(count, context)
-            .to_usize()
-            .unwrap_or(0) as u32;
+        let n = self.eval_amount(count, context).to_usize().unwrap_or(0) as u32;
         if n == 0 {
             return;
         }

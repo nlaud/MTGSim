@@ -78,9 +78,16 @@ impl PendingTrigger {
         effects
     }
 
-    /// A triggered ability that only adds mana and has no targets is a mana ability (rule 605.1b).
+    /// A triggered ability is a mana ability when mana triggers it, it only adds mana, and it has
+    /// no targets (rule 605.1b).
     pub(crate) fn is_mana_ability(&self) -> bool {
-        !self.ability.effects.is_empty()
+        matches!(
+            self.ability.trigger,
+            Trigger::Event {
+                event: EventPattern::TappedForMana { .. },
+                ..
+            }
+        ) && !self.ability.effects.is_empty()
             && self
                 .ability
                 .effects
@@ -722,6 +729,20 @@ impl Game {
         }
     }
 
+    /// Notes a trigger that is limited to once each turn on the members of the pile that triggered.
+    fn note_triggered(&mut self, source: GroupId, ability_index: usize, qty: &Qty) {
+        let Some(pile) = self.battlefield.find(source) else {
+            return;
+        };
+        if pile.state.triggers_this_turn.contains_key(&ability_index) {
+            return;
+        }
+        let triggered = pile.qty.clone().min(qty.clone());
+        self.modify_battlefield_state(source, &triggered, |state| {
+            state.triggers_this_turn.insert(ability_index, 1);
+        });
+    }
+
     fn granted_step_triggers(&mut self, patterns: StepPatterns) {
         let mut fired_granted = Vec::new();
         for gt in &self.granted_triggers {
@@ -814,6 +835,7 @@ impl Game {
         absent: &[GroupId],
         once: &mut HashSet<OnceKey>,
     ) {
+        let mut limited: Vec<(GroupId, usize, Qty)> = Vec::new();
         for g_idx in 0..self.battlefield.groups.len() {
             if absent.contains(&self.battlefield.groups[g_idx].id) {
                 continue;
@@ -847,6 +869,9 @@ impl Game {
                         &state,
                         event,
                     );
+                    if ta.limit.is_some_and(|l| l.is_once_each_turn()) {
+                        limited.push((gid, ab_idx, trigger_qty.clone()));
+                    }
                     let trigger_qty = &trigger_qty
                         * &Qty::from(i64::from(1 + extra))
                         * Qty::from(i64::from(trigger.copies));
@@ -871,6 +896,9 @@ impl Game {
                     }
                 }
             }
+        }
+        for (source, ability_index, qty) in limited {
+            self.note_triggered(source, ability_index, &qty);
         }
     }
 
@@ -1153,15 +1181,6 @@ impl Game {
 
         if self.players[controller].lost {
             return;
-        }
-
-        if let Some(g) = self.battlefield.find_mut(source_group_id) {
-            let each = qty
-                .div_whole(&g.qty)
-                .and_then(|n| n.to_usize())
-                .unwrap_or(1);
-            let times = g.state.triggers_this_turn.entry(ability_index).or_insert(0);
-            *times = times.saturating_add(u32::try_from(each).unwrap_or(u32::MAX));
         }
 
         if let Some(existing) = self.pending_triggers.iter_mut().find(|pt| {
@@ -2941,17 +2960,14 @@ impl Game {
         self.evaluate_condition_from(cond, controller, None, ctx)
     }
 
-    fn matches_condition_filter(
+    fn matching_for_condition(
         &self,
         group: &Group,
         filter: &Filter,
         controller: usize,
         source: Option<GroupId>,
-    ) -> bool {
-        match source {
-            Some(src) => self.matches_static_ability_filter(group, filter, src, controller),
-            None => self.matches_filter_static(group, filter, controller),
-        }
+    ) -> Qty {
+        self.matching_in_group(group, filter, source.unwrap_or(group.id), controller)
     }
 
     pub(crate) fn source_of_ability(&self, id: GroupId) -> GroupId {
@@ -2985,23 +3001,21 @@ impl Game {
                 let opponents = names_opponent(filter);
                 self.battlefield.groups.iter().any(|g| {
                     (g.state.controller.0 == controller) != opponents
-                        && self.matches_condition_filter(g, filter, controller, source)
+                        && self
+                            .matching_for_condition(g, filter, controller, source)
+                            .is_positive()
                 })
             }
             Condition::ControlCount { filter, cmp, count } => {
                 let opponents = names_opponent(filter);
-                let mut total = 0i64;
+                let mut total = Qty::ZERO;
                 for g in &self.battlefield.groups {
-                    if (g.state.controller.0 == controller) != opponents
-                        && self.matches_condition_filter(g, filter, controller, source)
-                    {
-                        if let Some(n) = g.qty.to_i64() {
-                            total += n;
-                        }
+                    if (g.state.controller.0 == controller) != opponents {
+                        total += &self.matching_for_condition(g, filter, controller, source);
                     }
                 }
                 let rhs_val = self.eval_simple_value(count, controller, source, ctx);
-                cmp.compare_i64(total, rhs_val)
+                cmp.compare_i64(total.to_i64().unwrap_or(i64::MAX), rhs_val)
             }
             Condition::Compare { lhs, cmp, rhs } => {
                 let l_val = self.eval_simple_value(lhs, controller, source, ctx);
@@ -3187,15 +3201,11 @@ impl Game {
                 i64::from(self.source_times_kicked(source, with.as_deref()))
             }
             Value::CountMatching(filter) => {
-                let mut count = 0i64;
+                let mut count = Qty::ZERO;
                 for g in &self.battlefield.groups {
-                    if self.matches_filter_static(g, filter, controller) {
-                        if let Some(n) = g.qty.to_i64() {
-                            count += n;
-                        }
-                    }
+                    count += &self.matching_for_condition(g, filter, controller, source);
                 }
-                count
+                count.to_i64().unwrap_or(i64::MAX)
             }
             Value::Sum(a, b) => {
                 self.eval_simple_value(a, controller, source, ctx)
@@ -3731,7 +3741,11 @@ impl Game {
                 Some(Source::ability_of(pt.source_group_id)),
                 &target_specs,
             );
-            let target_specs = self.expand_target_slots(pt.controller, target_specs);
+            let target_specs = self.target_slots_to_ask(
+                pt.controller,
+                target_specs,
+                Source::ability_of(pt.source_group_id),
+            );
             if target_specs.is_empty() {
                 self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
                 return self.process_pending_triggers_apnap();
@@ -3745,7 +3759,7 @@ impl Game {
                     &spec.filter,
                     Some(Source::ability_of(pt.source_group_id)),
                 );
-                if choices.is_empty() {
+                if choices.is_empty() && !spec.up_to {
                     no_legal = true;
                     break;
                 }
@@ -3755,21 +3769,23 @@ impl Game {
             if no_legal || !choosable {
                 return self.process_pending_triggers_apnap();
             }
-
-            let opponent_picks = target_specs
-                .iter()
-                .any(|s| s.chooser != mtg_ir::target::TargetChooser::Controller);
-            if !opponent_picks && !pt.ability.optional && legal_choices.iter().all(|c| c.len() == 1)
-            {
-                let chosen_targets: Vec<TargetChoice> =
-                    legal_choices.into_iter().map(|c| c[0]).collect();
-                self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
+            if legal_choices.iter().all(Vec::is_empty) {
+                self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
                 return self.process_pending_triggers_apnap();
             }
 
             let mut pt = pt;
-            let separate = pt.qty > Qty::ONE && pt.qty <= MAX_SEPARATE_TARGET_CHOICES;
-            if separate && legal_choices.iter().any(|c| c.len() > 1) {
+            let may_decline = target_specs.iter().any(|spec| spec.up_to);
+            let opponent_picks = target_specs
+                .iter()
+                .any(|s| s.chooser != mtg_ir::target::TargetChooser::Controller);
+            let has_a_choice = legal_choices.iter().any(|c| match c[..] {
+                [TargetChoice::Object(id)] => {
+                    self.battlefield.find(id).is_some_and(|g| g.qty > Qty::ONE)
+                }
+                _ => c.len() > 1,
+            });
+            if has_a_choice && pt.qty > Qty::ONE && pt.qty <= MAX_SEPARATE_TARGET_CHOICES {
                 let rest = PendingTrigger {
                     qty: &pt.qty - &Qty::ONE,
                     ordered: true,
@@ -3777,6 +3793,16 @@ impl Game {
                 };
                 pt.qty = Qty::ONE;
                 self.pending_triggers.insert(pt_idx, rest);
+            }
+            if !opponent_picks
+                && !may_decline
+                && !pt.ability.optional
+                && legal_choices.iter().all(|c| c.len() == 1)
+            {
+                let chosen_targets: Vec<TargetChoice> =
+                    legal_choices.into_iter().map(|c| c[0]).collect();
+                self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
+                return self.process_pending_triggers_apnap();
             }
 
             let asker = crate::target_choice::Asker {
@@ -3884,10 +3910,11 @@ impl Game {
                     &spec.filter,
                     Some(Source::ability_of(pt.source_group_id)),
                 );
-                if choices.is_empty() {
-                    return;
+                match choices.first() {
+                    Some(choice) => chosen_targets.push(*choice),
+                    None if spec.up_to => {}
+                    None => return,
                 }
-                chosen_targets.push(choices[0]);
             }
         }
         self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);

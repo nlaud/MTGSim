@@ -123,19 +123,47 @@ impl Game {
                     if other_seat == seat {
                         continue;
                     }
-                    slots.push(TargetSpec::single(match &**inner {
+                    let filter = match &**inner {
                         TargetFilter::Permanent(f) => TargetFilter::Permanent(Filter::And(vec![
                             f.clone(),
                             Filter::ControlledByPlayer(other_seat),
                         ])),
                         other => other.clone(),
-                    }));
+                    };
+                    slots.push(TargetSpec {
+                        up_to: spec.up_to,
+                        ..TargetSpec::single(filter)
+                    });
                 }
             } else {
                 slots.push(spec);
             }
         }
         slots
+    }
+
+    /// The targets a player is asked for. "For each opponent" asks for none from an opponent who
+    /// has no legal target (rule 601.2c).
+    pub(crate) fn target_slots_to_ask(
+        &self,
+        seat: usize,
+        specs: Vec<TargetSpec>,
+        source: Source,
+    ) -> Vec<TargetSpec> {
+        specs
+            .into_iter()
+            .flat_map(|spec| {
+                let per_opponent = matches!(spec.filter, TargetFilter::PerOpponent(_));
+                let mut slots = self.expand_target_slots(seat, vec![spec]);
+                slots.retain(|slot| {
+                    !per_opponent
+                        || !self
+                            .get_legal_target_choices(seat, &slot.filter, Some(source))
+                            .is_empty()
+                });
+                slots
+            })
+            .collect()
     }
 
     pub(crate) fn targets_choosable(
@@ -180,7 +208,7 @@ impl Game {
         times
             <= match target {
                 TargetChoice::Player(_) => 1,
-                TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
+                TargetChoice::Object(gid) => self.objects_in_pile(*gid, times).max(1),
             }
     }
 
@@ -969,9 +997,10 @@ impl Game {
         let (spell_group_id, targets, asker) = {
             let pending = self.pending_cast.as_ref()?;
             let activation = pending.activation.as_ref()?;
-            let targets = self.expand_target_slots(
+            let targets = self.target_slots_to_ask(
                 seat,
                 activation.ability.targets_for_modes(&pending.chosen_modes),
+                Source::ability_of(pending.spell_group_id),
             );
             if pending.targets_chosen
                 || targets.is_empty()
@@ -1578,7 +1607,8 @@ impl Game {
         } else {
             active_face.targets_for_modes(&pending.chosen_modes)
         };
-        self.expand_target_slots(seat, raw_targets)
+        let source = Source::spell(pending.spell_group_id, active_face);
+        self.target_slots_to_ask(seat, raw_targets, source)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2471,6 +2501,7 @@ impl Game {
         };
 
         let costs = self.activation_costs(group, &costs, is_mana_ability, keyword);
+        let mut mana_cost = self.pay_blight_before_the_source_acts(seat, &costs)?;
 
         let new_split_id = self.gen_group_id();
         let (mut split_group, place) = self
@@ -2484,7 +2515,6 @@ impl Game {
             types: None,
         };
 
-        let mut mana_cost = ManaCost::default();
         let mut sacrificed = false;
         let mut sacrifices_granter = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
@@ -2588,7 +2618,6 @@ impl Game {
                 | Cost::CollectEvidence(_)
                 | Cost::Forage
                 | Cost::ExileOthersFromGraveyard(_)
-                | Cost::Blight(_)
                 | Cost::HandCard { .. }
                 | Cost::Champion { .. }
                 | Cost::Teamwork(_)
@@ -2634,6 +2663,7 @@ impl Game {
                 | Cost::GenericMana(_)
                 | Cost::PerCounter { .. }
                 | Cost::ManaCostOf(_)
+                | Cost::Blight(_)
                 | Cost::MayExileFromGraveyard { .. }
                 | Cost::Behold { .. }
                 | Cost::ExileSelfFromGraveyard
@@ -2646,7 +2676,7 @@ impl Game {
             }
         }
 
-        let actual = self.return_paying_source(split_group, place, &qty, status_paid);
+        let actual = self.return_paying_source(group_id, split_group, place, &qty, status_paid);
         self.emit_counters_removed(actual, &qty, counters_removed);
         self.tap_for_cost(tapped, group_id, actual);
         let crew = if station || crew_mark.is_some() {
@@ -2685,6 +2715,7 @@ impl Game {
             };
             self.return_permanent_for_cost(permanent);
         }
+        self.name_moved_source(&mut sacrifices, group_id, actual);
         self.sacrifice_for_costs(
             &mut granter,
             CostSacrifices {
@@ -2737,12 +2768,20 @@ impl Game {
 
     pub(crate) fn return_paying_source(
         &mut self,
+        pile: GroupId,
         source: crate::object::Group,
         place: crate::zone::TableSlot,
         qty: &Qty,
         status_paid: PaidStatus,
     ) -> GroupId {
+        let others = self
+            .battlefield
+            .find(pile)
+            .map_or(Qty::ZERO, |group| group.qty.clone());
         let returned = self.battlefield.put_back(place, source);
+        if returned != pile {
+            self.move_waiting_abilities(pile, returned, qty, &(&others + qty));
+        }
         // The cost changed the source in place: its tapped status, counters or activations.
         self.bump_characteristics_generation();
         match status_paid {
@@ -2751,6 +2790,22 @@ impl Game {
             PaidStatus::Untapped => self.emit_becomes_untapped(returned, qty.clone()),
         }
         returned
+    }
+
+    /// A source that paid part of the cost can have joined another pile, such as the tapped ones.
+    pub(crate) fn name_moved_source(
+        &self,
+        sacrifices: &mut [(GroupId, Qty)],
+        source: GroupId,
+        source_now: GroupId,
+    ) {
+        if self.battlefield.find(source).is_none() {
+            for (named, _) in sacrifices {
+                if *named == source {
+                    *named = source_now;
+                }
+            }
+        }
     }
 
     pub(crate) fn sacrifice_for_costs(
@@ -2785,11 +2840,11 @@ impl Game {
         self.battlefield
             .groups
             .iter()
-            .filter(|g| {
-                self.effective_controller(g) == seat
-                    && self.matches_static_ability_filter(g, filter, source, seat)
+            .filter(|g| self.effective_controller(g) == seat)
+            .filter_map(|g| {
+                let qty = self.matching_in_group(g, filter, source, seat);
+                qty.is_positive().then_some((g.id, qty))
             })
-            .map(|g| (g.id, g.qty.clone()))
             .collect()
     }
 
@@ -3023,10 +3078,7 @@ impl Game {
         let state = group.state.clone();
         let owner = state.owner.0;
         self.record_battlefield_lki(gid, state);
-        self.game_events.push(crate::events::GameEvent {
-            kind: crate::events::GameEventKind::Sacrificed { object: gid },
-            qty: qty.clone(),
-        });
+        let earlier = self.game_events.len();
         self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
             under: None,
             object: gid,
@@ -3034,6 +3086,25 @@ impl Game {
             to: ZoneId::Graveyard(owner),
             qty: qty.clone(),
         });
+        let left_as = self.game_events[earlier..]
+            .iter()
+            .find_map(|event| match event.kind {
+                crate::events::GameEventKind::ZoneChange {
+                    object,
+                    from: ZoneId::Battlefield,
+                    ..
+                } => Some(object),
+                _ => None,
+            });
+        self.game_events.insert(
+            earlier,
+            crate::events::GameEvent {
+                kind: crate::events::GameEventKind::Sacrificed {
+                    object: left_as.unwrap_or(gid),
+                },
+                qty: qty.clone(),
+            },
+        );
     }
 
     pub(crate) fn put_ability_on_stack(

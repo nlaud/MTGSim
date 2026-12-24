@@ -23,7 +23,7 @@ impl Game {
         controller: usize,
         context: &ResolutionContext,
     ) {
-        let each = self.eval_context_value(count, context);
+        let each = self.eval_amount(count, context);
         if each.is_positive() {
             let red = &each * &context.batch_qty;
             let lasts = self.combat_in_progress();

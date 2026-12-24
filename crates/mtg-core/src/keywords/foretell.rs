@@ -48,15 +48,16 @@ fn foretell_cost(ability: &KeywordAbility, face: &CardFace) -> Option<Vec<Cost>>
 
 impl Game {
     fn foretell_abilities(&self, card: &Group, zone: ZoneId) -> Vec<KeywordAbility> {
-        self.abilities_in_zone(card, zone)
-            .iter()
-            .filter_map(|ability| match ability.as_ref() {
-                Ability::KeywordWith(keyword) if keyword.kind == KeywordId::Foretell => {
-                    Some(keyword.clone())
-                }
-                _ => None,
-            })
-            .collect()
+        let mut different = Vec::new();
+        for ability in self.abilities_in_zone(card, zone) {
+            if let Ability::KeywordWith(keyword) = ability.as_ref()
+                && keyword.kind == KeywordId::Foretell
+                && !different.contains(keyword)
+            {
+                different.push(keyword.clone());
+            }
+        }
+        different
     }
 
     fn cost_to_foretell() -> ManaCost {

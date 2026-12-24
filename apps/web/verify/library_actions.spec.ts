@@ -3,17 +3,21 @@ import { expect, test } from '../e2e/fixtures';
 import {
   CARD,
   clickHandCard,
+  makeTokens,
+  moveCard,
   passToOwnMain,
   passUntilRequest,
   seedDeck,
   startSandboxGame,
   syncCards,
   takeSeat,
+  tile,
 } from '../e2e/table_helpers';
 import { clip, hoverShot, shot } from './evidence';
 
 const FEATURE = 'library-actions';
 const DECK = 'Verify Library Actions Deck';
+const AURA_DECK = 'Verify Library Aura Deck';
 const DUNGEON_DECK = 'Verify Vault Dungeon Deck';
 
 async function castAndWaitForDialog(page: Page, cardName: string, kind: string) {
@@ -46,6 +50,16 @@ test.beforeAll(async ({ request }) => {
       '10 Synthetic Shuffler',
       '10 Synthetic Sifter',
       '20 Synthetic Forest',
+    ].join('\n'),
+  );
+  await seedDeck(
+    request,
+    AURA_DECK,
+    [
+      '10 Synthetic Binder',
+      '10 Synthetic Recluse',
+      '10 Synthetic Rampart',
+      '30 Synthetic Forest',
     ].join('\n'),
   );
   await seedDeck(
@@ -119,6 +133,46 @@ test('search dialog: opens clean, filters, and lets a player choose cards', asyn
   );
   await dialog.getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog).toBeHidden();
+});
+
+test('an Aura found in the library goes on a creature with shroud that is clicked on the table', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const { me } = await startSandboxGame(page, [AURA_DECK, AURA_DECK], {
+    needs: [
+      [CARD.binder, 1],
+      [CARD.recluse, 1],
+    ],
+  });
+  await moveCard(page, CARD.recluse, 'hand', 'battlefield', me);
+  await makeTokens(page, 'Synthetic Ox', 1 - me, '1');
+  await takeSeat(page, me);
+  await passToOwnMain(page, me);
+  await castAndWaitForDialog(page, 'Synthetic Binder', 'chooseLibraryCards');
+  const dialog = page.getByRole('dialog', { name: 'Search the library' });
+  await dialog
+    .getByRole('button', { name: /Synthetic Rampart/ })
+    .first()
+    .click();
+  await dialog.getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog).toBeHidden();
+  await page.mouse.move(5, 5);
+  const host = tile(page, 'viewer', 'Synthetic Recluse');
+  await expect(host).toBeVisible();
+  await shot(
+    page,
+    FEATURE,
+    'aura-host',
+    'The Aura asks for a creature on the table, also one with shroud.',
+  );
+  await hoverShot(page, FEATURE, 'aura-host-hover', 'Hover on the creature with shroud.', host);
+  await host.click();
+  await expect(
+    page.locator('.viewer-seat-area .bf-attach', { hasText: 'Synthetic Rampart' }),
+  ).toBeVisible();
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'aura-attached', 'The Aura is on the creature with shroud.');
 });
 
 test('surveil dialog: opens clean with Graveyard buttons', async ({ page }) => {

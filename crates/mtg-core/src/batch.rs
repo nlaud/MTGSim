@@ -63,10 +63,6 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         Effect::AddMana {
             mana: ManaProduction::Fixed(_),
             ..
-        }
-        | Effect::AddMana {
-            mana: ManaProduction::CommanderColorIdentity { .. },
-            ..
         } => Some(BatchClass::AddMana),
         _ => None,
     }
@@ -101,25 +97,17 @@ fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
     }
 }
 
+/// Permanent spells of a pile resolve one at a time: the abilities of the first one that enters are
+/// on the stack before the next one enters (rule 608.3a).
 fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
     match &group.state.kind {
         ObjectKind::Ability(ab) => Some(ab.effects.clone()),
         ObjectKind::Card(card_id) => {
             let def = game.catalog.peek(card_id)?;
-            let is_aura = def.face.enchant_filter.is_some()
-                || def
-                    .face
-                    .subtypes
-                    .iter()
-                    .any(|s| s.eq_ignore_ascii_case("Aura"));
-            if is_aura {
+            if def.is_permanent() {
                 return None;
             }
-            if def.is_permanent() {
-                Some(Vec::new())
-            } else {
-                Some(def.face.spell_effects().into_iter().cloned().collect())
-            }
+            Some(def.face.spell_effects().into_iter().cloned().collect())
         }
         ObjectKind::Token(_) => None,
     }

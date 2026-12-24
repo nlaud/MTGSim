@@ -162,7 +162,7 @@ impl Game {
     }
 
     pub(crate) fn lose_life(&mut self, seat: usize, amount: &Qty, event_qty: Qty) {
-        if self.player_cant_lose_life(seat) {
+        if amount.is_zero() || self.player_cant_lose_life(seat) {
             return;
         }
         self.players[seat].life -= amount;

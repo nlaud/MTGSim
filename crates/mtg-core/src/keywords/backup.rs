@@ -30,7 +30,7 @@ impl Game {
         else {
             return;
         };
-        let count = self.eval_context_value(count, context);
+        let count = self.eval_amount(count, context);
         if count > Qty::ZERO {
             let factor = Qty::from(self.counters_put_factor(controller, CounterKind::P1P1));
             self.apply_and_execute_event(PendingEvent::PutCounters {

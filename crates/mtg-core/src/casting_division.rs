@@ -26,7 +26,7 @@ impl Game {
         let mut context = ResolutionContext::new(pending.spell_group_id, Vec::new());
         context.x_value = pending.x_value.clone();
         let total = self
-            .eval_context_value(amount, &context)
+            .eval_amount(amount, &context)
             .to_i64()
             .unwrap_or(0)
             .max(0) as u32;

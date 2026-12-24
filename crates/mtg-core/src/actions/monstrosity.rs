@@ -28,12 +28,12 @@ impl Game {
         if already_monstrous {
             return;
         }
-        let raw_amount = self.eval_context_value(count, context);
+        let raw_amount = self.eval_amount(count, context);
         let amount =
             &raw_amount * &Qty::from(self.counters_put_factor(controller, CounterKind::P1P1));
-        if let Some(g) = self.battlefield.find_mut(source) {
-            g.state.monstrous = true;
-        }
+        let source = self
+            .modify_battlefield_state(source, &Qty::ONE, |state| state.monstrous = true)
+            .unwrap_or(source);
         if amount > Qty::ZERO {
             self.apply_and_execute_event(PendingEvent::PutCounters {
                 object: source,

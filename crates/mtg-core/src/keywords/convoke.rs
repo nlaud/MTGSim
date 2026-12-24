@@ -144,6 +144,9 @@ impl Game {
 
     pub(crate) fn next_convoke_decision(&self) -> Option<Decision> {
         let pending = self.pending_cast.as_ref()?;
+        if !self.can_afford_pending(pending, &pending.cost) {
+            return None;
+        }
         let spell = self.pending_cast_spell_state(pending);
         self.cost_after_convoke_without_mana_sources(pending.seat, spell.as_ref(), &pending.cost)
             .map(|(group_id, _)| Decision::ConvokeWith { group_id })

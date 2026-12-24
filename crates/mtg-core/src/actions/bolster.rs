@@ -19,7 +19,7 @@ impl Game {
         let Effect::Bolster { count } = eff else {
             return;
         };
-        let amount = self.eval_context_value(count, context);
+        let amount = self.eval_amount(count, context);
         if amount <= Qty::ZERO {
             return;
         }

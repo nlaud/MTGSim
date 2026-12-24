@@ -120,7 +120,7 @@ impl Game {
         let Some(state) = self.copied_spell_state(target, context) else {
             return;
         };
-        let times = self.eval_context_value(count, context);
+        let times = self.eval_amount(count, context);
         if !times.is_positive() || self.stack_object_cant_be_copied(&state) {
             return;
         }

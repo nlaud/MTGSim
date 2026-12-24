@@ -26,7 +26,14 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
         Variant::of(&Effect::ExileHaunting {
             target: mtg_ir::effect::Affected::Target(any.clone()),
         }),
-        Variant::of(&Effect::Attach { target: any }),
+        Variant::of(&Effect::Attach {
+            target: any.clone(),
+        }),
+        Variant::of(&Effect::BecomeCopy {
+            target: any,
+            duration: EffectDuration::default(),
+            becomers: None,
+        }),
         Variant::of(&Effect::Unattach),
         Variant::of(&Effect::ReturnCrafted),
         Variant::of(&Effect::KeywordCounters {
@@ -38,6 +45,12 @@ static NAMES_SOURCE: LazyLock<Vec<Variant>> = LazyLock::new(|| {
             count: Value::X,
             abilities: Vec::new(),
         }),
+        Variant::of(&Effect::Monstrosity { count: Value::X }),
+        Variant::of(&Effect::Adapt { count: Value::X }),
+        Variant::of(&Effect::SetClassLevel { level: 0 }),
+        Variant::of(&Effect::BecomeSolved),
+        Variant::of(&Effect::Fabricate { count: Value::X }),
+        Variant::of(&Effect::Pair(mtg_ir::keyword::SoulbondPartner::Entering)),
         Variant::of(&Effect::Exploit),
         Variant::of(&Effect::Encode),
         Variant::of(&Effect::Myriad),
@@ -129,9 +142,17 @@ fn reads_event(ability: &TriggeredAbility) -> bool {
     mentions(&ability.effects, &*READS_EVENT) || mentions(&ability.intervening_if, &*READS_EVENT)
 }
 
-pub(crate) fn as_one_of_equal_triggers(state: &ObjectState) -> ObjectState {
+pub(crate) fn as_one_of_equal_abilities(state: &ObjectState) -> ObjectState {
     let mut state = state.clone();
     if let ObjectKind::Ability(ability) = &mut state.kind {
+        if !names_source(&ability.effects) {
+            const ANY_OF_THE_PILE: GroupId = GroupId(0);
+            ability.source_group_id = ANY_OF_THE_PILE;
+            if let Some(snapshot) = &mut ability.source_snapshot {
+                snapshot.old_group_id = ANY_OF_THE_PILE;
+                snapshot.state.activations_this_turn.clear();
+            }
+        }
         if let Some(snapshot) = &mut ability.source_snapshot {
             snapshot.state.triggers_this_turn.clear();
         }
@@ -142,6 +163,27 @@ pub(crate) fn as_one_of_equal_triggers(state: &ObjectState) -> ObjectState {
         }
     }
     state
+}
+
+pub(crate) fn spread_over_members(
+    state: &mut ObjectState,
+    member_of: impl Fn(GroupId) -> Option<GroupId>,
+) {
+    let ObjectKind::Ability(ability) = &state.kind else {
+        return;
+    };
+    let triggering = ability
+        .trigger_context
+        .as_ref()
+        .and_then(|context| context.triggering_object.as_deref())
+        .map(|object| object.old_group_id);
+    let mut piles = vec![ability.source_group_id];
+    piles.extend(triggering.filter(|id| *id != ability.source_group_id));
+    for pile in piles {
+        if let Some(member) = member_of(pile) {
+            rename_stack_ability(state, pile, member);
+        }
+    }
 }
 
 pub(crate) fn same_event_for(

@@ -13,6 +13,7 @@ pub struct Source<'a> {
     pub id: GroupId,
     is_ability: bool,
     face: Option<&'a CardFace>,
+    entering: Option<&'a ObjectState>,
 }
 
 impl<'a> Source<'a> {
@@ -21,6 +22,14 @@ impl<'a> Source<'a> {
             id,
             is_ability: false,
             face: None,
+            entering: None,
+        }
+    }
+
+    pub fn entering(group: &'a Group) -> Self {
+        Self {
+            entering: Some(&group.state),
+            ..Self::object(group.id)
         }
     }
 
@@ -136,6 +145,9 @@ impl Game {
     }
 
     fn state_off_battlefield(&self, source: Source, seat: usize) -> Option<ObjectState> {
+        if let Some(state) = source.entering {
+            return Some(state.clone());
+        }
         let group = self
             .stack
             .find(source.id)
@@ -217,26 +229,34 @@ impl Game {
     }
 
     pub(crate) fn permanent_protected_from(&self, group: &Group, source: GroupId) -> bool {
+        self.permanent_protected_from_source(group, Source::object(source))
+    }
+
+    pub(crate) fn permanent_protected_from_source(&self, group: &Group, source: Source) -> bool {
         self.with_characteristics(group, |chars| {
             let holder = Holder::permanent(group.id, chars);
             holder.entries(KeywordId::Protection).next().is_some()
                 && self.holds(
                     KeywordId::Protection,
                     &holder,
-                    Source::object(source),
-                    self.source_seat(source),
+                    source,
+                    self.source_seat(source.id),
                 )
         })
     }
 
     pub(crate) fn player_protected_from(&self, player: usize, source: GroupId) -> bool {
+        self.player_protected_from_source(player, Source::object(source))
+    }
+
+    pub(crate) fn player_protected_from_source(&self, player: usize, source: Source) -> bool {
         let abilities = self.player_keyword_abilities(player);
         !abilities.is_empty()
             && self.holds(
                 KeywordId::Protection,
                 &Holder::player(player, &abilities),
-                Source::object(source),
-                self.source_seat(source),
+                source,
+                self.source_seat(source.id),
             )
     }
 

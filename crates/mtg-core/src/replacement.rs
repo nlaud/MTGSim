@@ -1476,6 +1476,11 @@ impl Game {
                 to,
                 qty,
             } => {
+                if to == ZoneId::Battlefield
+                    && self.stays_as_an_aura_without_a_host(object, from, under)
+                {
+                    return;
+                }
                 let mut mover = object;
                 let moved_group = match from {
                     ZoneId::Battlefield => {
@@ -1567,6 +1572,9 @@ impl Game {
                         }
                     }
                     let mut landed: Option<GroupId> = None;
+                    if matches!(to, ZoneId::Graveyard(_) | ZoneId::Library(_)) {
+                        group.id = self.gen_group_id();
+                    }
                     match to {
                         ZoneId::Exile => {
                             let exile_gid = self.gen_group_id();
@@ -2552,7 +2560,7 @@ impl Game {
             .iter()
             .filter(|g| g.id != entering && !self.entering_together.contains(&g.id))
             .filter(|g| match filter {
-                Some(f) => self.matches_filter_static(g, f, controller),
+                Some(f) => self.matches_static_ability_filter(g, f, entering, controller),
                 None => true,
             })
             .map(|g| g.id)

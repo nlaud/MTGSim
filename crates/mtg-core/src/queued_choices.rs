@@ -185,7 +185,7 @@ impl Game {
         count: Qty,
         context: &ResolutionContext,
     ) {
-        let options = self.sacrifice_options(seat, context.source, filter);
+        let options = self.sacrifice_options(seat, context.source_permanent(), filter);
         let mut available = Qty::ZERO;
         for (_, q) in &options {
             available += q;
@@ -226,7 +226,7 @@ impl Game {
         else {
             return;
         };
-        let total = &self.eval_context_value(count, context) * &context.batch_qty;
+        let total = &self.eval_amount(count, context) * &context.batch_qty;
         let seats = self.eval_context_player(player, controller, context);
         for seat in self.apnap_order(seats) {
             context.queued_choices.push(QueuedChoice::Sacrifice {

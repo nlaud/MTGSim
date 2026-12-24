@@ -21,7 +21,7 @@ impl Game {
         context: &mut ResolutionContext,
     ) {
         let count = self
-            .eval_context_value(count, context)
+            .eval_amount(count, context)
             .to_usize()
             .unwrap_or(usize::MAX)
             .min(self.library_size(controller));

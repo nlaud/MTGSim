@@ -1,8 +1,9 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
+use crate::keywords::Source;
 use crate::keywords::keyword_abilities;
-use crate::object::{Group, GroupId};
+use crate::object::{Group, GroupId, PlayerId};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::Filter;
@@ -32,7 +33,59 @@ impl Game {
         });
         allowed
             && self.players.get(seat).is_some_and(|p| !p.lost)
-            && !self.player_protected_from(seat, aura.id)
+            && !self.player_protected_from_source(seat, Source::entering(aura))
+    }
+
+    pub(crate) fn card_must_stay_off_the_battlefield(&self, card: &Group) -> bool {
+        self.card_cannot_enter_battlefield(&card.state)
+            || self.card_would_enchant_nothing(card, card.state.controller.0)
+    }
+
+    pub(crate) fn card_would_enchant_nothing(&self, card: &Group, seat: usize) -> bool {
+        let mut entering = card.clone();
+        entering.state.become_new_object();
+        entering.state.controller = PlayerId(seat);
+        self.aura_would_enchant_nothing(&entering)
+    }
+
+    pub(crate) fn stays_as_an_aura_without_a_host(
+        &self,
+        card: GroupId,
+        from: ZoneId,
+        under: Option<usize>,
+    ) -> bool {
+        let card = match from {
+            ZoneId::Hand(seat) => self.players[seat].hand.find(card),
+            ZoneId::Graveyard(seat) => self.players[seat].graveyard.find(card),
+            ZoneId::Library(seat) => self.players[seat].library.find(card),
+            ZoneId::Exile => self.exile.find(card),
+            ZoneId::Command => self.command.find(card),
+            ZoneId::Stack | ZoneId::Battlefield => None,
+        };
+        card.is_some_and(|group| {
+            self.card_would_enchant_nothing(group, under.unwrap_or(group.state.controller.0))
+        })
+    }
+
+    pub(crate) fn aura_would_enchant_nothing(&self, aura: &Group) -> bool {
+        let is_aura = self.with_characteristics(aura, |c| {
+            c.subtypes.iter().any(|s| s == "Aura")
+                && !c
+                    .card_types
+                    .contains(&mtg_ir::card_type::CardType::Creature)
+        });
+        if !is_aura {
+            return false;
+        }
+        if let Some(filter) = self.enchant_filter_of(aura) {
+            let controller = aura.state.controller.0;
+            return !self.battlefield.groups.iter().any(|host| {
+                self.matches_filter_static(host, &filter, controller)
+                    && !self.permanent_protected_from_source(host, Source::entering(aura))
+            });
+        }
+        self.enchants_players(aura)
+            && !(0..self.players.len()).any(|player| self.can_enchant_player(aura, player))
     }
 
     pub(crate) fn set_attachment(&mut self, attachment: GroupId, qty: &Qty, to: Option<GroupId>) {

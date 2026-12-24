@@ -1,0 +1,23 @@
+rule 603.2
+rule 110.1
+title A limit of once each turn counts for each permanent of a pile by itself
+
+card "Test Pup" {0} Creature - Dog 1/1: Whenever ~ becomes tapped, you gain 1 life. This ability triggers only once each turn.\n{0}: Tap ~.\n{0}: Untap ~.
+
+test "the trigger of one creature leaves the trigger of the other for later"
+    given seat 1 battlefield: Test Pup x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Pup ability 1
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 1 has 2 piles of Test Pup
+    when seat 1 activates Test Pup #2 ability 2
+    and all pass
+    and seat 1 activates Test Pup #2 ability 1
+    and all pass
+    then seat 1 life is 21
+    when seat 1 activates Test Pup #1 ability 1
+    and all pass
+    and all pass
+    then seat 1 life is 22

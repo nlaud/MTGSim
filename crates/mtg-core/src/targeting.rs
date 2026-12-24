@@ -152,6 +152,19 @@ impl Game {
         self.chars_match(&chars, group, filter, source, viewer)
     }
 
+    /// How many permanents of `group` match, seen from one member of the pile `source`.
+    pub(crate) fn matching_in_group(
+        &self,
+        group: &Group,
+        filter: &Filter,
+        source: GroupId,
+        viewer: usize,
+    ) -> Qty {
+        FilterSource::count_in(group, source, |from| {
+            self.matches_static_ability_filter(group, filter, from, viewer)
+        })
+    }
+
     pub(crate) fn static_copies_on(
         &self,
         group: &Group,
@@ -419,7 +432,10 @@ impl Game {
             }
             TargetFilter::Permanent(f) => {
                 for g in &self.battlefield.groups {
-                    if self.matches_static_ability_filter(g, f, source.unwrap_or(g.id), seat) {
+                    if self
+                        .matching_in_group(g, f, source.unwrap_or(g.id), seat)
+                        .is_positive()
+                    {
                         choices.push(TargetChoice::Object(g.id));
                     }
                 }

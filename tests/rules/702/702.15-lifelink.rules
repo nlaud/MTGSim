@@ -47,3 +47,16 @@ test "multiple instances of lifelink are redundant"
     and all pass
     then seat 1 life is 22
     and seat 2 life is 18
+
+card "Test Banner" {0} Enchantment: Unblocked creatures you control have lifelink.
+card "Test Lancer" {0} Creature - Knight 3/3
+
+test "an unblocked creature has lifelink as soon as it is unblocked"
+    given seat 1 battlefield: Test Banner x1, Test Lancer x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Lancer
+    and the game reaches turn 1 main2
+    then seat 2 life is 17
+    and seat 1 life is 23
