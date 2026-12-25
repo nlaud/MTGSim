@@ -3,6 +3,8 @@ rule 603.3
 rule 603.10a
 title Identical permanents each trigger on their own, and each ability acts on its own object
 
+card "Test Griever" {0} Creature - Elf 1/1: Whenever one or more other creatures you control die, you gain 3 life. This ability triggers only once each turn.
+card "Test Leveler" {0} Sorcery: Destroy all creatures.
 card "Test Forest" Land - Forest
 card "Test Ox" {1} Creature - Ox 2/4
 card "Test Cub" {1} Creature - Cat 1/1
@@ -176,3 +178,39 @@ test "an activated ability of one creature of a pile acts on one creature"
     when seat 1 activates Test Trainee
     and all pass
     then seat 1 has 2 piles of Test Trainee
+
+test "each creature of a pile that dies as a whole sees the others die"
+    given seat 1 battlefield: Test Griever x3
+    and seat 1 hand: Test Leveler x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Leveler
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 29
+    and the stack is empty
+
+test "each creature of two piles that die together triggers once"
+    given seat 1 battlefield: Test Griever x2, Test Griever x2 counters +1/+1: 1
+    and seat 1 hand: Test Leveler x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Leveler
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 life is 32
+    and the stack is empty
+
+test "a creature that dies alone does not see another die"
+    given seat 1 battlefield: Test Griever x1
+    and seat 1 hand: Test Leveler x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Leveler
+    and all pass
+    then seat 1 life is 20
+    and the stack is empty

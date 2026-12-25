@@ -402,7 +402,12 @@ impl Game {
         let (context, sources) = if always_itself || *pile <= Qty::ONE {
             (for_itself?, Qty::ONE)
         } else if mentions(pattern, &*SELF_REF) {
-            let others = pile - &Qty::ONE;
+            let each_sees_another = is_one_or_more(ability) && event.qty > Qty::ONE;
+            let others = if each_sees_another {
+                pile.clone()
+            } else {
+                pile - &Qty::ONE
+            };
             match (for_itself, matches(FilterSource::OtherOfPile(source))) {
                 (Some(context), Some(_)) => (context, pile.clone()),
                 (Some(context), None) => (context, Qty::ONE),

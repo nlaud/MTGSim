@@ -11,6 +11,7 @@ use crate::turn::Step;
 use crate::zone::ZoneId;
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::obj_ref::CounterKind;
+use std::collections::BTreeMap;
 
 /// A permanent that a state-based action puts into its owner's graveyard.
 struct Doomed {
@@ -812,7 +813,8 @@ impl Game {
     }
 
     /// A Saga with as many lore counters as its last chapter number goes to the graveyard once
-    /// no chapter ability of it waits to trigger or resolve (rule 714.4).
+    /// no chapter ability of it waits to trigger or resolve (rule 714.4). In a pile, each waiting
+    /// ability keeps one Saga.
     fn finished_sagas(&self) -> Vec<Doomed> {
         let mut dying = Vec::new();
         for group in &self.battlefield.groups {
@@ -829,9 +831,15 @@ impl Game {
             if max_chapter == 0 || lore < Qty::Small(max_chapter as i64) {
                 continue;
             }
-            let has_stack = self.stack.iter_top_to_bottom().any(|item| {
-                matches!(&item.state.kind, ObjectKind::Ability(a) if a.source_group_id == group.id)
-            });
+            let mut waiting: BTreeMap<Option<usize>, Qty> = BTreeMap::new();
+            for item in self.stack.iter_top_to_bottom() {
+                if let ObjectKind::Ability(ability) = &item.state.kind
+                    && ability.source_group_id == group.id
+                {
+                    *waiting.entry(ability.ability_index).or_insert(Qty::ZERO) += item.qty.clone();
+                }
+            }
+            let kept = waiting.into_values().max().unwrap_or(Qty::ZERO);
             let has_pending = self
                 .pending_triggers
                 .iter()
@@ -842,8 +850,11 @@ impl Game {
                     GameEventKind::SagaChapter { saga, .. } if *saga == group.id
                 )
             });
-            if !has_stack && !has_pending && !has_event {
-                dying.push(Doomed::of(group));
+            if kept < group.qty && !has_pending && !has_event {
+                dying.push(Doomed {
+                    qty: &group.qty - &kept,
+                    ..Doomed::of(group)
+                });
             }
         }
         dying

@@ -409,6 +409,9 @@ impl InvariantsChecker {
 }
 
 fn check_animated_permanents_have_toughness(game: &Game) -> Result<(), InvariantError> {
+    if state_based_actions_wait(game) {
+        return Ok(());
+    }
     for g in &game.battlefield.groups {
         let is_creature_in_def = game.get_card_def(&g.state.kind).is_some_and(|d| {
             d.faces
@@ -591,7 +594,7 @@ fn check_left_players_hold_nothing(
 pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
     let all = all_groups_with_locations(game);
     check_group_ids_unique(&all)?;
-    if !state_based_actions_wait_for_casting(game) {
+    if !state_based_actions_wait(game) {
         check_attachments_on_battlefield(game, &all)?;
     }
     check_characteristics_compute(game)?;
@@ -619,8 +622,12 @@ fn check_references_are_pinned(game: &Game) -> Result<(), InvariantError> {
     Ok(())
 }
 
-fn state_based_actions_wait_for_casting(game: &Game) -> bool {
-    game.pending_cast.is_some()
+fn state_based_actions_wait(game: &Game) -> bool {
+    let choosing_mana = matches!(
+        game.pending_request,
+        Some(DecisionRequest::ChooseColorChoice { .. })
+    );
+    game.pending_cast.is_some() || game.pending_resolution.is_some() || choosing_mana
 }
 
 fn check_group_ids_unique(all: &[(&Group, String)]) -> Result<(), InvariantError> {
@@ -641,10 +648,6 @@ fn check_attachments_on_battlefield(
     game: &Game,
     all: &[(&Group, String)],
 ) -> Result<(), InvariantError> {
-    let state_based_actions_wait = game.pending_resolution.is_some();
-    if state_based_actions_wait {
-        return Ok(());
-    }
     let battlefield_ids: HashSet<GroupId> = game.battlefield.groups.iter().map(|g| g.id).collect();
     for (g, _) in all.iter().filter(|(_, place)| place != PHASED_OUT) {
         if let Some(target_id) = g.state.attached_to
