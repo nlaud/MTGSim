@@ -130,16 +130,23 @@ function byRule(a: PublishedVideo, b: PublishedVideo): number {
 
 // A phone gets slow when one open group plays many videos.
 const RULES_IN_A_GROUP = 10;
+const KEYWORD_CHAPTERS = ['701', '702'];
+
+/** Only the chapters of the keywords have enough videos for groups of their own. */
+function groupOf(rule: string): string {
+  const [chapter = '', section = '0'] = rule.split('.');
+  if (!KEYWORD_CHAPTERS.includes(chapter)) return 'Other rules';
+  const place = (Number.parseInt(section, 10) - 1) % RULES_IN_A_GROUP;
+  const first = Number.parseInt(section, 10) - place;
+  const last = first + RULES_IN_A_GROUP - 1;
+  return `Rules ${chapter}.${first.toString()} to ${chapter}.${last.toString()}`;
+}
 
 /** The video section of the description, with the videos folded in groups of rules. */
 function videosMarkdown(videos: PublishedVideo[], url: (file: string) => string): string {
   const groups = new Map<string, PublishedVideo[]>();
   for (const video of videos) {
-    const [chapter = '', section = '0'] = video.rule.split('.');
-    const place = (Number.parseInt(section, 10) - 1) % RULES_IN_A_GROUP;
-    const first = Number.parseInt(section, 10) - place;
-    const last = first + RULES_IN_A_GROUP - 1;
-    const group = `Rules ${chapter}.${first.toString()} to ${chapter}.${last.toString()}`;
+    const group = groupOf(video.rule);
     groups.set(group, [...(groups.get(group) ?? []), video]);
   }
   const lines = [

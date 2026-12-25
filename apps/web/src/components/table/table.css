@@ -6029,7 +6029,7 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   background: #7a4f2b;
   color: #fff;
 }
-.badge-chosen {
+.bf-badges .badge-chosen {
   display: -webkit-box;
   box-sizing: border-box;
   max-width: 100%;
@@ -6038,6 +6038,7 @@ html[data-input='keyboard'] .bf-door.pickable:focus-visible {
   color: #fff;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .seat-tag {
