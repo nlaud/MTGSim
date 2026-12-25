@@ -2,6 +2,7 @@ rule 704.5s
 title A Saga is sacrificed once its last chapter ability has left the stack
 
 card "Test Tale" {1}{U} Enchantment - Saga: I - You gain 1 life.\nII - You gain 2 life.
+card "Test Epic" {0} Enchantment - Saga: I - You gain 1 life.\nII - Put X +1/+1 counters on target creature you control, where X is the number of Bears you control.
 card "Test Island" Land - Island
 card "Test Bear" {1}{G} Creature - Bear 2/2
 
@@ -23,3 +24,20 @@ test "a Saga stays while its final chapter ability is on the stack and goes afte
     when all pass
     then seat 1 life is 13
     and seat 1 graveyard has Test Tale x1
+
+test "each Saga of a pile goes after its own final chapter ability"
+    given seat 1 battlefield: Test Epic x2 counters lore: 1, Test Bear x1
+    and seat 1 library: Test Bear x4
+    given turn 3 draw, seat 1
+    when all pass
+    then the stack has Test Epic
+    and seat 1 battlefield has Test Epic x2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 "Test Bear" is 3/3
+    and seat 1 battlefield has Test Epic x1
+    and seat 1 graveyard has Test Epic x1
+    when all pass
+    then seat 1 "Test Bear" is 4/4
+    and seat 1 graveyard has Test Epic x2
+    and the stack is empty

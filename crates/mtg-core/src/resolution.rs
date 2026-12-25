@@ -856,24 +856,23 @@ impl Game {
         } else {
             return;
         };
-        if res.context.pending.is_some() && self.pending_request.is_some() {
+        if self.pending_request.is_some() {
             self.pending_resolution = Some(res);
             return;
         }
-        let asked = self.pending_request.clone();
         if res.context.stop {
             res.next = effects.len();
         }
         loop {
             self.ask_exile_order(res.controller);
-            if self.pending_request != asked {
+            if self.pending_request.is_some() {
                 self.pending_resolution = Some(res);
                 return;
             }
             if !res.context.queued_choices.is_empty() {
                 self.run_queued_choices(&mut res.context);
                 res.context.record_late_objects();
-                if self.pending_request != asked {
+                if self.pending_request.is_some() {
                     self.pending_resolution = Some(res);
                     return;
                 }
@@ -884,7 +883,7 @@ impl Game {
             }
             if self.verify_effects
                 && !res.context.deferred_checks.is_empty()
-                && self.pending_request == asked
+                && self.pending_request.is_none()
                 && !self.has_pending_effect_wait(&res.context)
             {
                 self.flush_deferred_effect_checks(&mut res.context);
@@ -900,7 +899,7 @@ impl Game {
             if res.context.stop {
                 res.next = effects.len();
             }
-            if self.pending_request != asked {
+            if self.pending_request.is_some() {
                 self.pending_resolution = Some(res);
                 self.start_required_cast();
                 return;

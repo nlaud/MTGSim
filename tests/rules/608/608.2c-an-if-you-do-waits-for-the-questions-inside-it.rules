@@ -1,0 +1,50 @@
+rule 608.2c
+rule 702.52a
+title A question inside an "if you do" is answered before the next part of the effect happens
+
+card "Test Scholar" {0} Creature - Human 1/1: At the beginning of your upkeep, you may pay 3 life. If you do, draw a card and put a +1/+1 counter on ~.
+card "Test Digger" {0} Creature - Shaman 1/1: Dredge 2
+card "Test Tyrant" {0} Creature - Ogre 3/3: When ~ enters, you may pay 1 life. If you do, each opponent discards a card and you gain 5 life.
+card "Test Stone" {0} Artifact
+card "Test Twig" {0} Artifact
+
+test "a draw that dredge replaces"
+    given seat 1 battlefield: Test Scholar x1
+    and seat 1 graveyard: Test Digger x1
+    and seat 1 library: Test Stone x5
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 is asked to choose graveyard cards
+    and seat 1 "Test Scholar" is 1/1
+    when seat 1 chooses the cards Test Digger
+    then seat 1 hand has Test Digger x1
+    and seat 1 graveyard has Test Stone x2
+    and seat 1 "Test Scholar" is 2/2
+    and the stack is empty
+
+test "a draw that dredge could replace"
+    given seat 1 battlefield: Test Scholar x1
+    and seat 1 graveyard: Test Digger x1
+    and seat 1 library: Test Stone x5
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    and seat 1 chooses no cards
+    then seat 1 hand has Test Stone x1
+    and seat 1 "Test Scholar" is 2/2
+    and the stack is empty
+
+test "an opponent who chooses a discard"
+    given seat 1 hand: Test Tyrant x1
+    and seat 2 hand: Test Stone x1, Test Twig x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tyrant
+    and all pass
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 life is 19
+    when seat 2 discards Test Twig
+    then seat 1 life is 24
+    and seat 2 hand has Test Stone x1
+    and the stack is empty
