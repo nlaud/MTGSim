@@ -1,5 +1,17 @@
 [
   {
+    "rule": "115.6",
+    "title": "Target for each opponent",
+    "caption": "An opponent can be left out.",
+    "path": "pr-50/videos/115.6-target-for-each-opponent.avif"
+  },
+  {
+    "rule": "201.4",
+    "title": "Name a card",
+    "caption": "The search finds a double-faced card by its front face.",
+    "path": "pr-50/videos/201.4-name-a-card.avif"
+  },
+  {
     "rule": "303.4f",
     "title": "Aura without a target",
     "caption": "An Aura from the library can go on a creature with shroud.",
@@ -10,6 +22,24 @@
     "title": "Any order",
     "caption": "Cards that go back on the library together are arranged with a drag.",
     "path": "pr-50/videos/401.4-any-order.avif"
+  },
+  {
+    "rule": "601.2h",
+    "title": "Pay from a pile",
+    "caption": "One click takes one creature of a pile.",
+    "path": "pr-50/videos/601.2h-pay-from-a-pile.avif"
+  },
+  {
+    "rule": "605.4a",
+    "title": "Mana trigger with a color",
+    "caption": "The color is asked at once, without the stack.",
+    "path": "pr-50/videos/605.4a-mana-trigger-with-a-color.avif"
+  },
+  {
+    "rule": "616.1",
+    "title": "Order of damage effects",
+    "caption": "The player who is hit picks the effect that applies first.",
+    "path": "pr-50/videos/616.1-order-of-damage-effects.avif"
   },
   {
     "rule": "701.2",
