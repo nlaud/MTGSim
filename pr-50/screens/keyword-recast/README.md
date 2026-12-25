@@ -88,6 +88,18 @@ The card may be cast for its miracle cost.
 
 ![miracle-cast.png](miracle-cast.png)
 
+The miracle cost is paid, and the cast can be canceled.
+
+![miracle-pay.png](miracle-pay.png)
+
+Hover on canceling.
+
+![miracle-pay-cancel-hover.png](miracle-pay-cancel-hover.png)
+
+A canceled cast goes back to the question.
+
+![miracle-cast-again.png](miracle-cast-again.png)
+
 The cascade trigger is above the spell.
 
 ![cascade-stack.png](cascade-stack.png)
