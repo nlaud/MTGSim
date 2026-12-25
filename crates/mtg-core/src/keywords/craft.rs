@@ -178,6 +178,7 @@ impl Game {
                 qty,
             });
         }
+        self.release_held_replacements();
     }
 
     pub(crate) fn return_crafted(&mut self, context: &ResolutionContext) {

@@ -7,34 +7,15 @@ use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::ability::Ability;
 use mtg_ir::card_face::CardFace;
-use mtg_ir::card_type::CardType;
+use mtg_ir::card_type::{CardType, subtype_fits};
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::filter::Filter;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaCost;
 
-const ENCHANTMENT_TYPES: [&str; 12] = [
-    "Aura",
-    "Background",
-    "Cartouche",
-    "Case",
-    "Class",
-    "Curse",
-    "Role",
-    "Room",
-    "Rune",
-    "Saga",
-    "Shard",
-    "Shrine",
-];
-
 fn become_aura(card_types: &mut Vec<CardType>, subtypes: &mut Vec<String>) {
     *card_types = vec![CardType::Enchantment];
-    subtypes.retain(|subtype| {
-        ENCHANTMENT_TYPES
-            .iter()
-            .any(|kept| kept.eq_ignore_ascii_case(subtype))
-    });
+    subtypes.retain(|subtype| subtype_fits(subtype, &[CardType::Enchantment]));
     if !subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura")) {
         subtypes.push("Aura".to_string());
     }

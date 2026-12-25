@@ -9,13 +9,14 @@ use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetCho
 use crate::optional_costs::{def_as_cast, effects_as_cast};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
-use mtg_ir::Filter;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction, ManaRestriction};
+use mtg_ir::mentions::{Variant, mentions};
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+use mtg_ir::{Condition, Filter};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +58,7 @@ pub struct CastCopyState {
     pub max_mana_value: Option<u32>,
     pub keyword_cast: Option<crate::card_abilities::KeywordCast>,
     pub only_playable: bool,
+    pub only_one: bool,
     pub must_cast_as: Option<usize>,
     pub gives_haste: bool,
 }
@@ -91,6 +93,7 @@ pub enum PendingResolutionChoice {
     Populate {
         controller: usize,
     },
+    Affect(Box<Effect>),
     Exploit,
     Encode,
     Myriad(crate::keywords::myriad::MyriadOffer),
@@ -180,7 +183,10 @@ pub struct ResolutionContext {
     pub whole_pile: Option<crate::ability_piles::WholePile>,
     pub target_cursor: usize,
     pub target_base: usize,
+    pub last_step: Option<usize>,
+    pub acted_on_late: Vec<StepResultItem>,
     pub current_targets: Vec<TargetChoice>,
+    pub chosen_permanent: Option<GroupId>,
     pub stop: bool,
     pub last_die_result: Option<i64>,
     pub excess_damage: Qty,
@@ -223,7 +229,10 @@ impl ResolutionContext {
             whole_pile: None,
             target_cursor: 0,
             target_base: 0,
+            last_step: None,
+            acted_on_late: Vec::new(),
             current_targets: Vec::new(),
+            chosen_permanent: None,
             stop: false,
             last_die_result: None,
             excess_damage: Qty::ZERO,
@@ -304,6 +313,7 @@ impl ResolutionContext {
         self.current_targets = (start..end)
             .filter(|position| !self.is_illegal_target(*position))
             .map(|position| self.targets[position])
+            .filter(TargetChoice::is_chosen)
             .collect();
         self.target_cursor += slots;
     }
@@ -329,7 +339,24 @@ impl ResolutionContext {
         if self.is_illegal_target(position) {
             return None;
         }
-        self.targets.get(position)
+        self.targets
+            .get(position)
+            .filter(|target| target.is_chosen())
+    }
+
+    pub(crate) fn source_card(&self) -> Option<String> {
+        match &self.source_snapshot.as_ref()?.state.kind {
+            ObjectKind::Card(card_id) => Some(card_id.clone()),
+            ObjectKind::Token(token) => token.card(),
+            ObjectKind::Ability(ability) => {
+                ability.source_card_id.clone().or_else(|| {
+                    match &ability.source_snapshot.as_ref()?.state.kind {
+                        ObjectKind::Token(token) => token.card(),
+                        _ => None,
+                    }
+                })
+            }
+        }
     }
 
     pub fn source_permanent(&self) -> GroupId {
@@ -337,6 +364,12 @@ impl ResolutionContext {
             .as_ref()
             .map(|s| s.old_group_id)
             .unwrap_or(self.source)
+    }
+
+    pub(crate) fn record_late_objects(&mut self) {
+        if let Some(step) = self.last_step.and_then(|step| self.steps.get_mut(step)) {
+            step.objects.append(&mut self.acted_on_late);
+        }
     }
 
     pub fn result_objects(&self, obj_ref: &ObjRef) -> &[StepResultItem] {
@@ -655,7 +688,7 @@ impl Game {
                     None,
                 ),
                 Some(TargetChoice::Player(p)) => (None, Some(p.0)),
-                None => (None, None),
+                Some(TargetChoice::Skipped) | None => (None, None),
             }
         } else {
             (None, None)
@@ -808,9 +841,6 @@ impl Game {
         self.release_pins();
         if self.pending_request.is_none() && self.pending_resolution.is_none() {
             self.collect_triggers();
-            if let Some(req) = self.process_pending_triggers_apnap() {
-                self.pending_request = Some(req);
-            }
             self.priority_player = Some(self.active_player);
         }
     }
@@ -826,6 +856,10 @@ impl Game {
         } else {
             return;
         };
+        if res.context.pending.is_some() && self.pending_request.is_some() {
+            self.pending_resolution = Some(res);
+            return;
+        }
         let asked = self.pending_request.clone();
         if res.context.stop {
             res.next = effects.len();
@@ -838,6 +872,7 @@ impl Game {
             }
             if !res.context.queued_choices.is_empty() {
                 self.run_queued_choices(&mut res.context);
+                res.context.record_late_objects();
                 if self.pending_request != asked {
                     self.pending_resolution = Some(res);
                     return;
@@ -849,6 +884,7 @@ impl Game {
             }
             if self.verify_effects
                 && !res.context.deferred_checks.is_empty()
+                && self.pending_request == asked
                 && !self.has_pending_effect_wait(&res.context)
             {
                 self.flush_deferred_effect_checks(&mut res.context);
@@ -958,7 +994,11 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
+        if self.asks_which_permanent(eff, controller, context) {
+            return;
+        }
         let mut step_res = StepResult::default();
+        context.last_step = None;
 
         if !sub_effects_claim_targets(eff) {
             context.claim_targets(effect_target_slots(eff, self.players.len()));
@@ -967,6 +1007,11 @@ impl Game {
         let snap = (self.verify_effects && !crate::invariants::is_control_flow_effect(eff))
             .then(|| crate::invariants::EffectSnapshot::take(self, eff, controller, context));
         let wait_before = snap.as_ref().map(|_| self.effect_wait_marker(context));
+
+        let acted_on = self.permanents_acted_on(eff, controller, context);
+        if acted_on.len() > 1 {
+            self.pin_piles(&acted_on);
+        }
 
         let handled_special = match eff {
             Effect::Discard { count, player } => {
@@ -1167,7 +1212,7 @@ impl Game {
                             .battlefield
                             .find(gid)
                             .map(|g| self.effective_controller(g)),
-                        TargetChoice::Player(_) => None,
+                        TargetChoice::Player(_) | TargetChoice::Skipped => None,
                     };
                     let main = &amt - &excess;
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
@@ -1604,7 +1649,34 @@ impl Game {
             Effect::Conditional { condition, effects } => {
                 let tc = context.trigger_context.clone().unwrap_or_default();
                 let track = context.activity_tracker.is_some();
-                if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
+                let holds = match condition {
+                    Condition::Compare { lhs, cmp, rhs } if names_a_target(condition) => cmp
+                        .compare_i64(
+                            self.eval_context_value(lhs, context).to_i64().unwrap_or(0),
+                            self.eval_context_value(rhs, context).to_i64().unwrap_or(0),
+                        ),
+                    Condition::ObjectMatches { object, filter } => {
+                        self.object_named(object, context).is_some_and(|id| {
+                            let source = context.source_permanent();
+                            self.object_matches_or_did(id, filter, source, controller)
+                        })
+                    }
+                    Condition::HasCounter { target, counter } if names_a_target(condition) => self
+                        .object_named(target, context)
+                        .and_then(|id| {
+                            let now = self.battlefield.find(id).map(|group| &group.state);
+                            now.or_else(|| self.lki.get(id).map(|before| &before.state))
+                        })
+                        .and_then(|state| state.counters.get(counter))
+                        .is_some_and(Qty::is_positive),
+                    _ => self.evaluate_condition_from(
+                        condition,
+                        controller,
+                        Some(context.source),
+                        &tc,
+                    ),
+                };
+                if holds {
                     if track {
                         context.activity_branches.push(format!(
                             "if({})",
@@ -1938,7 +2010,7 @@ impl Game {
                     TargetChoice::Object(gid) => self
                         .snapshot_object(*gid, ZoneId::Battlefield)
                         .map(Box::new),
-                    TargetChoice::Player(_) => None,
+                    TargetChoice::Player(_) | TargetChoice::Skipped => None,
                 });
                 let object = object.or_else(|| self.pinned_triggering_object(context));
                 self.delayed_triggers.push(crate::triggers::DelayedTrigger {
@@ -2010,6 +2082,10 @@ impl Game {
                             context.source_snapshot.clone().map(Box::new),
                         ),
                     };
+                let mut trigger_context = context.trigger_context.clone().unwrap_or_default();
+                if trigger_context.triggering_object.is_none() {
+                    trigger_context.triggering_object = self.object_of_last_step(context);
+                }
                 self.pending_triggers.push(crate::triggers::PendingTrigger {
                     source_group_id,
                     source_card_id,
@@ -2017,7 +2093,7 @@ impl Game {
                     ability_index: 0,
                     ability: (**ability).clone(),
                     controller,
-                    trigger_context: context.trigger_context.clone().unwrap_or_default(),
+                    trigger_context,
                     qty: Qty::ONE,
                     ordered: false,
                     x_value: None,
@@ -2088,28 +2164,23 @@ impl Game {
                 }
             }
             Effect::Modal(modes) => {
-                let outer_base = context.target_base;
-                let track = context.activity_tracker.is_some();
-                for mode_idx in &context.chosen_modes.clone() {
-                    if let Some(m) = modes.modes.get(*mode_idx) {
-                        context.target_base = context.target_cursor;
-                        if track {
-                            context.activity_branches.push(format!("mode({mode_idx})"));
-                            let full = crate::activity::join_branch(&context.activity_branches);
-                            self.record_tracker_branch_chance(
-                                context.activity_tracker.as_deref_mut(),
-                                &full,
-                            );
-                        }
-                        for sub_eff in &m.effects {
-                            self.execute_effect(sub_eff, controller, context);
-                        }
-                        if track {
-                            context.activity_branches.pop();
-                        }
-                    }
-                }
-                context.target_base = outer_base;
+                let parts = context
+                    .chosen_modes
+                    .iter()
+                    .filter_map(|index| {
+                        Some(crate::queued_choices::Part {
+                            effects: modes.modes.get(*index)?.effects.clone(),
+                            label: format!("mode({index})"),
+                        })
+                    })
+                    .collect();
+                let run = crate::queued_choices::PartsToRun {
+                    parts,
+                    controller,
+                    outer_base: Some(context.target_base),
+                    activity_branches: context.activity_branches.clone(),
+                };
+                self.run_parts(run, context);
             }
             Effect::NextCardText => {
                 context.target_base = context.target_cursor;
@@ -2412,6 +2483,7 @@ impl Game {
                 };
                 context.unclaim_targets(effect_target_slots(&fixed, self.players.len()));
                 self.execute_effect(&fixed, controller, context);
+                context.steps.pop();
             }
             Effect::NoteAmount { value } => {
                 let amount = self.eval_context_value(value, context);
@@ -2504,7 +2576,12 @@ impl Game {
             _ => debug_assert!(handled, "an effect has no resolver"),
         }
 
+        if step_res.objects.is_empty() {
+            step_res.objects = acted_on;
+        }
+        step_res.objects.append(&mut context.acted_on_late);
         context.steps.push(step_res);
+        context.last_step.get_or_insert(context.steps.len() - 1);
         if let (Some(snap), Some(before)) = (snap, wait_before) {
             if self.effect_started_wait(&before, context) {
                 let mut check_ctx = context.clone();
@@ -2523,6 +2600,7 @@ impl Game {
                 self.effect_mismatches.push(mismatch);
             }
         }
+        context.chosen_permanent = None;
     }
 
     fn effect_wait_marker(&self, context: &ResolutionContext) -> EffectWaitMarker {
@@ -2565,9 +2643,8 @@ impl Game {
             || (!before.has_cast && self.pending_cast.is_some())
     }
 
-    fn has_pending_effect_wait(&self, context: &ResolutionContext) -> bool {
-        self.pending_request.is_some()
-            || !context.queued_choices.is_empty()
+    pub(crate) fn has_pending_effect_wait(&self, context: &ResolutionContext) -> bool {
+        !context.queued_choices.is_empty()
             || context.pending.is_some()
             || self.pending_apnap_discard.is_some()
             || self.pending_resolution_cast.is_some()
@@ -2584,7 +2661,7 @@ impl Game {
             || self.pending_cast.is_some()
     }
 
-    fn flush_deferred_effect_checks(&mut self, context: &mut ResolutionContext) {
+    pub(crate) fn flush_deferred_effect_checks(&mut self, context: &mut ResolutionContext) {
         let checks = std::mem::take(&mut context.deferred_checks);
         for mut deferred in checks {
             deferred.context.stop = context.stop;
@@ -2674,8 +2751,7 @@ impl Game {
             return;
         };
         let name = self.public_object_name(&object.state);
-        self.log_events
-            .push(LogEvent::Note(format!("{name} is countered")));
+        self.log_events.push(LogEvent::countered(&name));
         if matches!(object.state.kind, ObjectKind::Ability(_)) {
             return;
         }
@@ -2895,6 +2971,9 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(i, target)| {
+                if !target.is_chosen() {
+                    return true;
+                }
                 if slots.len() == targets.len() {
                     return !self
                         .get_legal_target_choices(controller, &slots[i].filter, Some(source))
@@ -2907,6 +2986,7 @@ impl Game {
                             || self.players.iter().any(|p| p.graveyard.find(gid).is_some()))
                     }
                     TargetChoice::Player(p) => self.players[p.0].lost,
+                    TargetChoice::Skipped => true,
                 }
             })
             .collect()
@@ -2939,6 +3019,9 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(i, spec)| {
+                if !original_targets[i].is_chosen() {
+                    return vec![TargetChoice::Skipped];
+                }
                 let mut choices =
                     self.get_legal_target_choices(controller, &spec.filter, Some(source));
                 if let Some(orig) = original_targets.get(i) {
@@ -3492,7 +3575,7 @@ impl Game {
                 .iter()
                 .filter_map(|t| match t {
                     TargetChoice::Player(p) => Some(p.0),
-                    TargetChoice::Object(_) => None,
+                    TargetChoice::Object(_) | TargetChoice::Skipped => None,
                 })
                 .collect(),
             PlayerRef::TriggeringPlayer => context
@@ -3542,6 +3625,30 @@ impl Game {
                     .collect()
             }
         }
+    }
+
+    fn object_of_last_step(&self, context: &ResolutionContext) -> Option<Box<ObjectSnapshot>> {
+        let aimed_at = context
+            .targets
+            .iter()
+            .take(context.target_cursor)
+            .rev()
+            .find_map(|target| match target {
+                TargetChoice::Object(chosen) => Some(*chosen),
+                _ => None,
+            });
+        let acted_on = || {
+            let step = context.steps.iter().rev().find(|s| !s.objects.is_empty())?;
+            step.objects.first().map(|item| item.group_id)
+        };
+        let object = aimed_at.or_else(acted_on)?;
+        let now = match self.lki.moved_to(object) {
+            Some((ZoneId::Battlefield, now)) if self.battlefield.find(object).is_none() => now,
+            _ => object,
+        };
+        self.snapshot_object(now, ZoneId::Battlefield)
+            .or_else(|| self.lki.get(object).cloned())
+            .map(Box::new)
     }
 
     fn context_controllers(
@@ -3890,7 +3997,7 @@ impl Game {
                 .into_iter()
                 .map(|seat| (TargetChoice::Player(PlayerId(seat)), Qty::ONE))
                 .collect(),
-            Affected::Filtered(_) | Affected::Ref(_) => self
+            Affected::Filtered(_) | Affected::Chosen(_) | Affected::Ref(_) => self
                 .get_affected_groups(target, controller, context)
                 .into_iter()
                 .map(|(gid, qty, _)| (TargetChoice::Object(gid), qty))
@@ -3927,39 +4034,26 @@ impl Game {
         match affected {
             Affected::Target(_) => self.targeted_objects(&context.current_targets),
             Affected::Ref(obj_ref) => {
-                let named: Vec<GroupId> = match obj_ref {
-                    mtg_ir::obj_ref::ObjRef::Target(i) => match context.target_at(*i) {
-                        Some(TargetChoice::Object(gid)) => vec![*gid],
-                        _ => Vec::new(),
-                    },
-                    mtg_ir::obj_ref::ObjRef::Source => vec![context.source_permanent()],
-                    mtg_ir::obj_ref::ObjRef::Result(_) | mtg_ir::obj_ref::ObjRef::ActedOn(_) => {
-                        let mut objects = Vec::new();
+                let named: Vec<(GroupId, Option<Qty>)> = match obj_ref {
+                    ObjRef::Result(_) | ObjRef::ActedOn(_) => {
+                        let mut objects: Vec<(GroupId, Option<Qty>)> = Vec::new();
                         for item in context.result_objects(obj_ref) {
-                            if !objects.contains(&item.group_id) {
-                                objects.push(item.group_id);
+                            match objects.iter_mut().find(|(gid, _)| *gid == item.group_id) {
+                                Some((_, Some(qty))) => *qty = &*qty + &item.qty,
+                                _ => objects.push((item.group_id, Some(item.qty.clone()))),
                             }
                         }
                         objects
                     }
-                    mtg_ir::obj_ref::ObjRef::Triggering => context
-                        .trigger_context
-                        .as_ref()
-                        .and_then(|tc| tc.triggering_object.as_ref())
-                        .map(|snap| snap.old_group_id)
-                        .into_iter()
-                        .collect(),
-                    mtg_ir::obj_ref::ObjRef::AttachedTo => {
-                        self.attached_object(context).into_iter().collect()
-                    }
-                    mtg_ir::obj_ref::ObjRef::Granter => self
-                        .granter_permanent(context.granter)
+                    _ => self
+                        .object_named(obj_ref, context)
+                        .map(|gid| (gid, None))
                         .into_iter()
                         .collect(),
                 };
                 named
                     .into_iter()
-                    .filter_map(|gid| {
+                    .filter_map(|(gid, acted_on)| {
                         let now = match self.lki.moved_to(gid) {
                             Some((ZoneId::Battlefield, now))
                                 if self.battlefield.find(gid).is_none() =>
@@ -3970,12 +4064,24 @@ impl Game {
                         };
                         self.battlefield
                             .find(now)
-                            .map(|g| (g.id, context.meant_objects(g.id), g.state.clone()))
+                            .map(|g| {
+                                let qty = match acted_on {
+                                    Some(qty) => qty.min(g.qty.clone()),
+                                    None => context.meant_objects(g.id),
+                                };
+                                (g.id, qty, g.state.clone())
+                            })
                             .or_else(|| self.get_stack_target_group(now))
                     })
                     .collect()
             }
             Affected::Players(_) => Vec::new(),
+            Affected::Chosen(_) => context
+                .chosen_permanent
+                .and_then(|id| self.battlefield.find(id))
+                .map(|group| (group.id, group.qty.clone(), group.state.clone()))
+                .into_iter()
+                .collect(),
             Affected::Filtered(filter) => {
                 let mut list = Vec::new();
                 for g in &self.battlefield.groups {
@@ -4006,6 +4112,16 @@ fn sub_effects_claim_targets(effect: &Effect) -> bool {
     matches!(
         effect,
         Effect::Modal(_) | Effect::UnlessPays { .. } | Effect::Conditional { .. }
+    )
+}
+
+fn names_a_target(condition: &Condition) -> bool {
+    mentions(
+        condition,
+        &[
+            Variant::of(&ObjRef::Target(0)),
+            Variant::of(&ObjRef::Result(0)),
+        ],
     )
 }
 
@@ -4335,6 +4451,9 @@ impl Game {
                 "Not expecting ChooseOptional".to_string(),
             ));
         };
+        if accept && (self.pending_resolution_cast.is_some() || self.cast_copy_asked().is_some()) {
+            self.keep_cast_checkpoint();
+        }
         if let Some((seat, exiled_gid, without_paying)) = self.pending_resolution_cast.take() {
             self.pending_request = None;
             self.decision_log.push(Decision::ChooseOptional { accept });
@@ -4555,14 +4674,14 @@ impl Game {
         if pending.remaining_seats.first().copied() == Some(seat) {
             pending.remaining_seats.remove(0);
         }
-        let mut counts: std::collections::HashMap<GroupId, Qty> = std::collections::HashMap::new();
+        let mut chosen: Vec<(GroupId, Qty)> = Vec::new();
         for gid in &card_ids {
-            let entry = counts.entry(*gid).or_insert(Qty::ZERO);
-            *entry += &Qty::ONE;
+            match chosen.iter_mut().find(|(id, _)| id == gid) {
+                Some((_, qty)) => *qty += &Qty::ONE,
+                None => chosen.push((*gid, Qty::ONE)),
+            }
         }
-        pending
-            .chosen
-            .push((seat, counts.into_iter().collect::<Vec<_>>()));
+        pending.chosen.push((seat, chosen));
         self.decision_log.push(Decision::Discard { card_ids });
         self.pending_request = None;
         self.advance_apnap_discard(&mut pending);

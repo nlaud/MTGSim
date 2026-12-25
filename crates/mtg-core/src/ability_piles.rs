@@ -99,7 +99,8 @@ static MAKES_TOKENS: LazyLock<Vec<Variant>> = LazyLock::new(|| {
             exceptions: Vec::new(),
             player: PlayerRef::You,
         }),
-        Variant::of(&Effect::CreateTokenCopyOfLastTarget {
+        Variant::of(&Effect::CreateTokenCopyOf {
+            object: ObjRef::Source,
             count: Value::X,
             exceptions: Vec::new(),
             player: PlayerRef::You,
@@ -109,6 +110,9 @@ static MAKES_TOKENS: LazyLock<Vec<Variant>> = LazyLock::new(|| {
 
 static NAMES_TRIGGERING_OBJECT: LazyLock<[Variant; 1]> =
     LazyLock::new(|| [Variant::of(&ObjRef::Triggering)]);
+
+static NAMES_EVENT_AMOUNT: LazyLock<[Variant; 1]> =
+    LazyLock::new(|| [Variant::of(&Value::EventAmount)]);
 
 static READS_EVENT: LazyLock<[Variant; 5]> = LazyLock::new(|| {
     [
@@ -130,23 +134,31 @@ fn makes_tokens(effects: &[Effect]) -> bool {
     mentions(effects, &MAKES_TOKENS)
 }
 
-fn makes_linked_tokens(state: &ObjectState) -> bool {
-    matches!(&state.kind, ObjectKind::Ability(ability) if makes_tokens(&ability.effects))
-}
-
 fn names_triggering_object(effects: &[Effect]) -> bool {
     mentions(effects, &*NAMES_TRIGGERING_OBJECT)
 }
 
+fn mentions_in(ability: &TriggeredAbility, variants: &[Variant]) -> bool {
+    mentions(&ability.effects, variants) || mentions(&ability.intervening_if, variants)
+}
+
 fn reads_event(ability: &TriggeredAbility) -> bool {
-    mentions(&ability.effects, &*READS_EVENT) || mentions(&ability.intervening_if, &*READS_EVENT)
+    mentions_in(ability, &*READS_EVENT)
 }
 
 pub(crate) fn as_one_of_equal_abilities(state: &ObjectState) -> ObjectState {
+    const ANY_OF_THE_PILE: GroupId = GroupId(0);
     let mut state = state.clone();
     if let ObjectKind::Ability(ability) = &mut state.kind {
+        if !names_triggering_object(&ability.effects)
+            && let Some(object) = ability
+                .trigger_context
+                .as_mut()
+                .and_then(|context| context.triggering_object.as_mut())
+        {
+            object.old_group_id = ANY_OF_THE_PILE;
+        }
         if !names_source(&ability.effects) {
-            const ANY_OF_THE_PILE: GroupId = GroupId(0);
             ability.source_group_id = ANY_OF_THE_PILE;
             if let Some(snapshot) = &mut ability.source_snapshot {
                 snapshot.old_group_id = ANY_OF_THE_PILE;
@@ -156,10 +168,14 @@ pub(crate) fn as_one_of_equal_abilities(state: &ObjectState) -> ObjectState {
         if let Some(snapshot) = &mut ability.source_snapshot {
             snapshot.state.triggers_this_turn.clear();
         }
-        if let Some(Ability::Triggered(triggered)) = &ability.ability
-            && !reads_event(triggered)
-        {
-            ability.trigger_context = None;
+        if let Some(Ability::Triggered(triggered)) = &ability.ability {
+            if !reads_event(triggered) {
+                ability.trigger_context = None;
+            } else if !mentions_in(triggered, &*NAMES_EVENT_AMOUNT)
+                && let Some(context) = &mut ability.trigger_context
+            {
+                context.amount = None;
+            }
         }
     }
     state
@@ -507,6 +523,13 @@ impl Game {
             .collect()
     }
 
+    fn makes_linked_tokens(&self, run: &Group) -> bool {
+        matches!(&run.state.kind, ObjectKind::Ability(ability)
+            if makes_tokens(&ability.effects)
+                && (crate::granter::needs_granter(&ability.effects)
+                    || self.finds_what_it_created(ability.source_group_id)))
+    }
+
     pub(crate) fn ready_top_of_stack(&mut self) -> Option<WholePile> {
         while let Some(top) = self.stack.top().cloned() {
             let piles = self.piles_acted_on(&top);
@@ -516,7 +539,7 @@ impl Game {
             let spread = share(&top.qty, &qty, &qty) == top.qty;
             if piles.len() == 1
                 && spread
-                && !makes_linked_tokens(&top.state)
+                && !self.makes_linked_tokens(&top)
                 && crate::batch::can_batch_effects(self, &top)
             {
                 return Some(WholePile { group: pile, qty });

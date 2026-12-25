@@ -7,6 +7,10 @@ import {
   describeFilter,
   describeTargetFilter,
   keepSingleChoices,
+  allMandatoryChosen,
+  chooseForSlot,
+  endOfGroup,
+  openSlots,
   slotChoices,
   targetPromptText,
   targetRequestText,
@@ -127,16 +131,16 @@ describe('targetPromptText', () => {
   ];
 
   it('asks for one target per opponent, bound to that opponent', () => {
-    expect(targetPromptText(specs, 0, ['Seat 1', 'Seat 2', 'Seat 3'])).toBe(
+    expect(targetPromptText(specs, [0], ['Seat 1', 'Seat 2', 'Seat 3'])).toBe(
       'Choose target (1/2): a creature controlled by Seat 2',
     );
-    expect(targetPromptText(specs, 1, ['Seat 1', 'Seat 2', 'Seat 3'])).toBe(
+    expect(targetPromptText(specs, [1], ['Seat 1', 'Seat 2', 'Seat 3'])).toBe(
       'Choose target (2/2): a creature controlled by Seat 3',
     );
   });
 
   it('leaves out the count for a single target', () => {
-    expect(targetPromptText([{ filter: 'anyTarget', count: 1, chooser: 'controller' }], 0)).toBe(
+    expect(targetPromptText([{ filter: 'anyTarget', count: 1, chooser: 'controller' }], [0])).toBe(
       'Choose target: any target',
     );
   });
@@ -151,7 +155,7 @@ describe('targetPromptText for an opponent who picks', () => {
         chooser: 'opponent',
       },
     ];
-    expect(targetPromptText(specs, 0, [], { askedFor: 'Seat 1' })).toBe(
+    expect(targetPromptText(specs, [0], [], { askedFor: 'Seat 1' })).toBe(
       'Choose target for Seat 1: a creature',
     );
   });
@@ -178,11 +182,11 @@ describe('targetRequestText for new targets', () => {
       text: '',
       askedFor: null,
     };
-    expect(targetRequestText(request, 1, [])).toBe(
+    expect(targetRequestText(request, [1], [{ kind: 'player', value: 0 }], [])).toBe(
       'Choose a new target for Synthetic Bolt (2/2): a player. Choose the current target to keep it',
     );
     const mustChange = { ...request, legalChoices: [[], [{ kind: 'player' as const, value: 0 }]] };
-    expect(targetRequestText(mustChange, 1, [])).toBe(
+    expect(targetRequestText(mustChange, [1], [{ kind: 'player', value: 1 }], [])).toBe(
       'Choose a new target for Synthetic Bolt (2/2): a player',
     );
   });
@@ -260,8 +264,96 @@ describe('another target', () => {
   });
 
   it('is named as another one in the prompt', () => {
-    expect(targetPromptText(specs, 0)).toBe('Choose target (1/2): a creature');
-    expect(targetPromptText(specs, 1)).toBe('Choose target (2/2): another creature');
+    expect(targetPromptText(specs, [0])).toBe('Choose target (1/2): a creature');
+    expect(targetPromptText(specs, [1])).toBe('Choose target (2/2): another creature');
+  });
+});
+
+describe('targets that may be left out', () => {
+  const artifactOf = (seat: number): TargetSpec => ({
+    filter: { permanent: { and: [{ hasType: 'artifact' }, { controlledByPlayer: seat }] } },
+    count: 1,
+    chooser: 'controller',
+    upTo: true,
+  });
+  const first: TargetChoice = { kind: 'object', value: 4 };
+  const second: TargetChoice = { kind: 'object', value: 5 };
+  const skipped: TargetChoice = { kind: 'skipped' };
+  const names = ['Seat 1', 'Seat 2', 'Seat 3'];
+  const request = {
+    kind: 'chooseTargets' as const,
+    seat: 0,
+    spellGroupId: 3,
+    targets: [artifactOf(1), artifactOf(2)],
+    legalChoices: [[first], [second]],
+    current: [],
+    cancellable: true,
+    sourceName: 'Synthetic Wave',
+    text: '',
+    askedFor: null,
+  };
+
+  it('asks for the target of every opponent at once', () => {
+    expect(openSlots(request, [])).toEqual([0, 1]);
+    expect(targetRequestText(request, [0, 1], [], names)).toBe(
+      'Choose target (1/2): an artifact controlled by Seat 2 or an artifact controlled by Seat 3',
+    );
+  });
+
+  it('still asks for the first opponent after the second one was chosen', () => {
+    const chosen = chooseForSlot([], 1, second);
+    expect(chosen).toEqual([skipped, second]);
+    expect(openSlots(request, chosen)).toEqual([0]);
+    expect(targetRequestText(request, [0], chosen, names)).toBe(
+      'Choose target (2/2): an artifact controlled by Seat 2',
+    );
+    expect(openSlots(request, chooseForSlot(chosen, 0, first))).toEqual([]);
+  });
+
+  it('does not ask for an opponent without a legal target', () => {
+    const one = { ...request, legalChoices: [[], [second]] };
+    expect(openSlots(one, [])).toEqual([1]);
+    expect(targetRequestText(one, [1], [], names)).toBe(
+      'Choose target: an artifact controlled by Seat 3',
+    );
+  });
+
+  it('asks up to the next target that must be chosen, and past a group that was closed', () => {
+    const creature: TargetSpec = {
+      filter: { permanent: { hasType: 'creature' } },
+      count: 1,
+      chooser: 'controller',
+    };
+    const targets = [artifactOf(1), creature, artifactOf(2)];
+    const mixed = { ...request, targets, legalChoices: [[first], [first, second], [second]] };
+    expect(openSlots(mixed, [])).toEqual([0, 1]);
+    expect(allMandatoryChosen(targets, [first])).toBe(false);
+    expect(openSlots(mixed, [], endOfGroup(targets, 0))).toEqual([1]);
+    const chosen = chooseForSlot([], 1, first);
+    expect(allMandatoryChosen(targets, chosen)).toBe(true);
+    expect(openSlots(mixed, chosen, 1)).toEqual([2]);
+  });
+
+  it('does not offer the target of a later "another target" to the slot before it', () => {
+    const creature: TargetSpec = {
+      filter: { permanent: { hasType: 'creature' } },
+      count: 1,
+      chooser: 'controller',
+      upTo: true,
+    };
+    const targets = [creature, { ...creature, differsFrom: 1 }];
+    const legal = [
+      [first, second],
+      [first, second],
+    ];
+    expect(slotChoices(targets, legal, [skipped, first], 0)).toEqual([second]);
+  });
+
+  it('asks for new targets one after the other', () => {
+    const copy = { ...request, current: [first, second] };
+    expect(openSlots(copy, [])).toEqual([0]);
+    expect(openSlots(copy, [first])).toEqual([1]);
+    expect(openSlots(copy, [first, second])).toEqual([]);
   });
 });
 

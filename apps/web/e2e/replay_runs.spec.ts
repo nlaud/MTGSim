@@ -125,6 +125,12 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.locator('.replay-perspective-select').selectOption('full');
     await shot(page, 'runs-05-deep-link-3-seats.png');
 
+    const scrubber = page.locator('.replay-scrubber');
+    const last = Number((await scrubber.getAttribute('max')) ?? '0');
+    await scrubber.fill((last - 5).toString());
+    await expect(page.locator('.replay-step-info')).toContainText(
+      `Step ${(last - 5).toString()} /`,
+    );
     await page.getByRole('button', { name: 'Take over here' }).click();
     await expect(page).toHaveURL(/\/\?game=/);
     await expect(page.locator('.table-screen[data-seats="3"]')).toBeVisible({ timeout: 10000 });

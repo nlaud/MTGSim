@@ -1372,7 +1372,12 @@ fn parse_whenever_body(
                 player: mtg_ir::trigger::PlayerFilter::You,
             }
         } else if stream.match_word("sacrifice") || stream.match_word("sacrifices") {
-            let np = parse_noun_phrase(stream)?;
+            let mut np = parse_noun_phrase(stream)?;
+            if np.head != HeadNounAst::SelfToken
+                && !np.qualifiers.contains(&QualifierAst::YouControl)
+            {
+                np.qualifiers.push(QualifierAst::YouControl);
+            }
             EventPatternAst::Sacrificed { filter: np }
         } else if stream.match_word("play") || stream.match_word("plays") {
             let _ = stream.match_word("a");

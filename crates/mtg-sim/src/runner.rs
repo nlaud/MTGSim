@@ -230,6 +230,14 @@ pub fn play_game_with_activity(
             match accepted {
                 Some(choice) => {
                     guard.record(seat, &choice, &req);
+                    if let DecisionRequest::ChooseX {
+                        assists: Some(caster),
+                        ..
+                    } = &req
+                        && game.pending_cast.is_none()
+                    {
+                        guard.give_up_last_cast(*caster);
+                    }
                     decisions += 1;
                     decision_list.push(choice);
                 }
@@ -327,6 +335,7 @@ struct LoopGuard {
     window: Option<(u32, Phase, Step)>,
     last_cast: Vec<Option<GroupId>>,
     cancelled: Vec<Vec<GroupId>>,
+    just_cancelled: Vec<bool>,
     step_decisions: Vec<u32>,
     seat_decisions_per_step_before_pass: u32,
     bot_loops: u32,
@@ -339,6 +348,7 @@ impl LoopGuard {
             window: None,
             last_cast: vec![None; seats],
             cancelled: vec![Vec::new(); seats],
+            just_cancelled: vec![false; seats],
             step_decisions: vec![0; seats],
             seat_decisions_per_step_before_pass,
             bot_loops: 0,
@@ -376,6 +386,9 @@ impl LoopGuard {
             {
                 Decision::PassPriority
             }
+            Decision::ChooseOptional { accept: true } if self.just_cancelled[seat] => {
+                Decision::ChooseOptional { accept: false }
+            }
             _ => decision,
         }
     }
@@ -389,16 +402,23 @@ impl LoopGuard {
         }
     }
 
+    /// The helper paid too little for the spell of the caster, so the cast was taken back
+    /// (rule 702.132a): the bot does not try it again before it does something else.
+    fn give_up_last_cast(&mut self, caster: usize) {
+        if let Some(group) = self.last_cast[caster].take()
+            && !self.cancelled[caster].contains(&group)
+        {
+            self.cancelled[caster].push(group);
+        }
+    }
+
     fn record(&mut self, seat: usize, decision: &Decision, req: &DecisionRequest) {
         self.step_decisions[seat] += 1;
+        self.just_cancelled[seat] = matches!(decision, Decision::CancelCast);
         match decision {
             Decision::CastSpell { group_id } => self.last_cast[seat] = Some(*group_id),
             Decision::CancelCast => {
-                if let Some(group) = self.last_cast[seat].take()
-                    && !self.cancelled[seat].contains(&group)
-                {
-                    self.cancelled[seat].push(group);
-                }
+                self.give_up_last_cast(seat);
             }
             _ => {
                 if matches!(req, DecisionRequest::Priority { .. }) {

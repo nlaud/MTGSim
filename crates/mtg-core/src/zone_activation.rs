@@ -224,10 +224,7 @@ impl Game {
         if let Ability::Activated { costs, keyword, .. } = &mut ability {
             *costs = self.activation_costs(&group, costs, false, *keyword);
         }
-        let mut checkpoint = self.clone();
-        checkpoint.cast_checkpoint = None;
-        checkpoint.decision_log = Vec::new();
-        self.cast_checkpoint = Some(Box::new(checkpoint));
+        self.keep_cast_checkpoint();
         if matches!(zone, ZoneId::Hand(_)) {
             self.reveal_object_state(seat, &group.state);
         }

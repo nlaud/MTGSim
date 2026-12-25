@@ -2,7 +2,7 @@ use crate::ZoneId;
 use crate::ability_text::Asker;
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::object::{Group, GroupId, ObjectState};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
@@ -44,7 +44,45 @@ impl Game {
     }
 }
 
+const MOST_SUGGESTED_NAMES: usize = 32;
+
 impl Game {
+    /// The names of the cards that every player sees come first. A name out of a hidden zone must
+    /// not be in the list only because the card is in the game.
+    fn suggested_card_names(
+        &self,
+        filter: Option<&mtg_ir::Filter>,
+    ) -> Vec<crate::catalog::CardNameMatch> {
+        let graveyards = self
+            .players
+            .iter()
+            .flat_map(|player| player.graveyard.iter_top_to_bottom());
+        let seen = self
+            .battlefield
+            .groups
+            .iter()
+            .chain(self.stack.iter_top_to_bottom())
+            .chain(graveyards)
+            .chain(&self.exile.groups)
+            .chain(&self.command.groups)
+            .filter(|group| !group.state.face_down);
+        let mut names: Vec<crate::catalog::CardNameMatch> = Vec::new();
+        for group in seen {
+            let ObjectKind::Card(card_id) = &group.state.kind else {
+                continue;
+            };
+            let Some(def) = self.catalog.peek(card_id) else {
+                continue;
+            };
+            names.extend(crate::catalog::choosable_names_of_def(def, filter));
+        }
+        names.extend(self.catalog.sample_card_names(filter, MOST_SUGGESTED_NAMES));
+        let mut known = std::collections::HashSet::new();
+        names.retain(|name| known.insert(name.canonical_name.to_lowercase()));
+        names.truncate(MOST_SUGGESTED_NAMES);
+        names
+    }
+
     pub(crate) fn as_enters_choice_options(
         &self,
         choice: &AsEntersChoice,
@@ -81,8 +119,7 @@ impl Game {
                 .map(|creature_type| ChosenValue::CreatureType { creature_type })
                 .collect(),
             AsEntersChoice::CardName { filter } => self
-                .catalog
-                .sample_card_names(filter.as_ref(), 32)
+                .suggested_card_names(filter.as_ref())
                 .into_iter()
                 .map(|m| ChosenValue::CardName {
                     name: m.canonical_name,
@@ -301,7 +338,8 @@ impl Game {
                 let value = options.get(choice).cloned().ok_or_else(|| {
                     DecisionError::InvalidDecision("That is not one of the options".to_string())
                 })?;
-                (value, None)
+                let name = crate::decision::name_to_record(&value, choice_kind.as_ref());
+                (value, name)
             }
         };
         if let Some(battle) = self.pending_protector.take()
@@ -521,5 +559,64 @@ impl Game {
             },
             qty: Qty::ONE,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        CardDef, Decision, FormatConfig, Game, PilePin, PlayerId, SeatDeck, SimpleCatalog,
+    };
+    use mtg_ir::replacement::AsEntersChoice;
+    use mtg_ir::{CardFace, ChosenValue, NamedChoiceKind};
+
+    #[test]
+    fn a_card_on_the_battlefield_is_the_first_suggested_name_and_the_answer_records_it() {
+        let mut catalog = SimpleCatalog::new();
+        for (id, name) in [("a", "Test Hidden Card"), ("b", "Test Seen Card")] {
+            catalog.add(CardDef::from_face(
+                id,
+                CardFace {
+                    name: name.to_string(),
+                    ..Default::default()
+                },
+            ));
+        }
+        let mut game = Game::new(
+            FormatConfig::default(),
+            SeatDeck::from_mains(vec![vec!["a".to_string(); 40]; 2]),
+            1,
+            std::sync::Arc::new(catalog),
+        )
+        .unwrap();
+        let id = game.gen_group_id();
+        game.battlefield.insert(
+            crate::object::ObjectState::new_card("b", PlayerId(1)),
+            crate::Qty::ONE,
+            PilePin::Unpinned,
+            id,
+        );
+
+        let options = game.as_enters_choice_options(&AsEntersChoice::CardName { filter: None }, 0);
+        assert!(
+            matches!(&options[0], ChosenValue::CardName { name, .. } if name == "Test Seen Card")
+        );
+
+        let request = crate::DecisionRequest::ChooseNamed {
+            seat: 0,
+            object: id,
+            options,
+            words: Vec::new(),
+            choice_kind: Some(NamedChoiceKind::CardName { filter: None }),
+            source_name: String::new(),
+            text: String::new(),
+        };
+        assert_eq!(
+            request.named_choices()[0],
+            Decision::ChooseNamed {
+                choice: 0,
+                name: Some("Test Seen Card".to_string()),
+            }
+        );
     }
 }

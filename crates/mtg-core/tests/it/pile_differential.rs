@@ -309,7 +309,9 @@ fn a_token_keeps_naming_its_creator_when_the_creator_joins_a_pile() {
         "Test Totem",
         Some("{0}"),
         "Artifact",
-        Some("{T}: Create a 1/1 green Insect creature token."),
+        Some(
+            "{T}: Create a 1/1 green Insect creature token.\nWhen this artifact leaves the battlefield, exile each token created with this artifact.",
+        ),
         None,
     );
     let mut game = table(catalog);

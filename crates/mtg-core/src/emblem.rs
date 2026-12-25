@@ -18,14 +18,7 @@ impl Game {
         let Effect::CreateEmblem { player, abilities } = eff else {
             return;
         };
-        let source = context
-            .source_snapshot
-            .as_ref()
-            .and_then(|snap| match &snap.state.kind {
-                ObjectKind::Card(card_id) => Some(card_id.clone()),
-                ObjectKind::Token(_) => None,
-                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-            });
+        let source = context.source_card();
         for seat in self.eval_context_player(player, controller, context) {
             self.put_emblem_in_command_zone(seat, abilities.clone(), source.clone());
         }

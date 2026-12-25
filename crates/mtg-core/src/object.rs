@@ -200,6 +200,13 @@ pub enum ObjectKind {
 pub enum TargetChoice {
     Object(GroupId),
     Player(PlayerId),
+    Skipped,
+}
+
+impl TargetChoice {
+    pub fn is_chosen(&self) -> bool {
+        *self != Self::Skipped
+    }
 }
 
 #[derive(

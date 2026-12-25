@@ -1,0 +1,14 @@
+rule 603.3b
+title An ability that triggers because another ability was put on the stack is on the stack before a player gets priority
+card "Test Coward" {1} Enchantment: Whenever a Bear becomes the target of a spell or ability, return it to its owner's hand.
+card "Test Rig" {1} Enchantment: At the beginning of combat on your turn, put a +1/+1 counter on target Bear you control.
+card "Test Bear" {1} Creature - Bear 2/2
+test "the creature leaves before the counter is put on it"
+    given seat 1 battlefield: Test Rig x1, Test Coward x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when the game reaches turn 1 beginningofcombat
+    then the stack has Test Coward
+    when all pass
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and the stack is empty

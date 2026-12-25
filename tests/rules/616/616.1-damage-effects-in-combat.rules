@@ -140,7 +140,17 @@ test "the player who is hit prevents one damage before the rest is doubled"
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Ogre against seat 2
     and all pass
+    and seat 2 applies first the effect of Test Mail
     then seat 2 life is 16
+
+test "the player who is hit may double the damage before one is prevented"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Curse x1, Test Mail x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and all pass
+    and seat 2 applies first the effect of Test Curse
+    then seat 2 life is 15
 
 test "the player who is hit doubles the damage before two more are added"
     given seat 1 battlefield: Test Ogre x1
@@ -148,7 +158,25 @@ test "the player who is hit doubles the damage before two more are added"
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Ogre against seat 2
     and all pass
+    and seat 2 applies first the effect of Test Curse
     then seat 2 life is 12
+
+test "one answer counts for every attacker that hits the same player"
+    given seat 1 battlefield: Test Ogre x2, Test Bear x1
+    and seat 2 battlefield: Test Spite x1, Test Curse x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x2 against seat 2 and Test Bear against seat 2
+    and all pass
+    and seat 2 applies first the effect of Test Spite
+    then seat 2 life is -8
+
+test "two effects that both double the damage ask for no order"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Curse x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and all pass
+    then seat 2 life is 8
 
 test "when damage cannot be prevented the doubling stays"
     given seat 1 battlefield: Test Ogre x1, Test Fury x1

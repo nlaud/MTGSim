@@ -29,6 +29,12 @@ impl Doomed {
     }
 }
 
+struct ProtectorQuestion {
+    battle: GroupId,
+    controller: usize,
+    candidates: Vec<usize>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SbaOutcome {
     Unchanged,
@@ -179,13 +185,14 @@ impl Game {
                 SbaOutcome::Unchanged => break,
             }
         }
+        self.release_held_replacements();
         self.release_pins();
         self.game_result()
     }
 
     /// While a permanent waits to learn what it enters as a copy of, it is not on the
     /// battlefield yet, so no state-based action looks at the game (rule 707.4).
-    fn copy_choice_holds_entering_permanent(&self) -> bool {
+    pub(crate) fn copy_choice_holds_entering_permanent(&self) -> bool {
         self.pending_enter_copy.is_some()
     }
 
@@ -199,6 +206,9 @@ impl Game {
         changed |= self.sync_static_copy_effects();
         changed |= self.sync_prepare_copies();
         changed |= self.lose_players_out_of_life_or_cards();
+        if self.game_result().is_some() {
+            return SbaOutcome::Unchanged;
+        }
         self.remove_tokens_outside_the_battlefield();
         changed |= self.cancel_plus_and_minus_counters();
         changed |= self.trim_counters_over_their_limit();
@@ -252,11 +262,8 @@ impl Game {
         }
         changed |= self.unattach_illegal_attachments();
         changed |= self.defeat_battles(&mut dying);
-        match self.reassign_protectors(&mut dying) {
-            SbaOutcome::Asked => return SbaOutcome::Asked,
-            SbaOutcome::Changed => changed = true,
-            SbaOutcome::Unchanged => {}
-        }
+        let (protected, protector_question) = self.reassign_protectors(&mut dying);
+        changed |= protected;
         dying.extend(self.finished_sagas());
         match self.put_into_graveyards(dying) {
             SbaOutcome::Asked => return SbaOutcome::Asked,
@@ -265,6 +272,10 @@ impl Game {
         }
         if changed {
             return SbaOutcome::Changed;
+        }
+        if let Some(question) = protector_question {
+            self.ask_protector(question.battle, question.controller, &question.candidates);
+            return SbaOutcome::Asked;
         }
         if self.ask_command_zone_for_moved_commander() {
             return SbaOutcome::Asked;
@@ -743,7 +754,12 @@ impl Game {
 
     /// A battle that is not attacked and has no legal protector gets a new one, or goes to the
     /// graveyard when no player can protect it (rule 704.5w).
-    fn reassign_protectors(&mut self, dying: &mut Vec<Doomed>) -> SbaOutcome {
+    /// Returns whether a battle got its only possible protector or none, and the first battle
+    /// whose controller has to choose one.
+    fn reassign_protectors(
+        &mut self,
+        dying: &mut Vec<Doomed>,
+    ) -> (bool, Option<ProtectorQuestion>) {
         let mut reprotect: Vec<(GroupId, usize, Vec<usize>)> = Vec::new();
         for group in &self.battlefield.groups {
             let (battle, siege) = self.with_characteristics(group, |c| {
@@ -769,26 +785,30 @@ impl Game {
                 _ => reprotect.push((group.id, controller, candidates)),
             }
         }
-        let mut outcome = SbaOutcome::Unchanged;
+        let mut changed = false;
+        let mut question = None;
         for (gid, controller, candidates) in reprotect {
             match candidates[..] {
                 [] => {
                     if let Some(g) = self.battlefield.find(gid) {
                         dying.push(Doomed::of(g));
                     }
-                    outcome = SbaOutcome::Changed;
+                    changed = true;
                 }
                 [only] => {
                     self.set_protector(gid, only);
-                    outcome = SbaOutcome::Changed;
+                    changed = true;
                 }
                 _ => {
-                    self.ask_protector(gid, controller, &candidates);
-                    return SbaOutcome::Asked;
+                    question.get_or_insert(ProtectorQuestion {
+                        battle: gid,
+                        controller,
+                        candidates,
+                    });
                 }
             }
         }
-        outcome
+        (changed, question)
     }
 
     /// A Saga with as many lore counters as its last chapter number goes to the graveyard once
@@ -834,6 +854,8 @@ impl Game {
         for doomed in &dying {
             self.record_battlefield_lki(doomed.gid, doomed.state.clone());
         }
+        let ids: Vec<_> = dying.iter().map(|doomed| doomed.gid).collect();
+        self.hold_replacements_of(&ids);
         let mut outcome = SbaOutcome::Unchanged;
         for doomed in dying {
             outcome = SbaOutcome::Changed;
@@ -848,6 +870,7 @@ impl Game {
                 return SbaOutcome::Asked;
             }
         }
+        self.release_held_replacements();
         outcome
     }
 
@@ -1325,6 +1348,8 @@ impl Game {
         self.pending_arrangements.retain(|a| a.chooser != seat);
         self.pending_sticker_keepers.retain(|k| k.owner != seat);
         self.drop_replacement_choices(seat);
+        self.color_questions
+            .retain(|q| q.request.as_ref().and_then(DecisionRequest::seat) != Some(seat));
         if let Some((_, ref req)) = self.pending_activation {
             if req.seat() == Some(seat) {
                 self.pending_activation = None;

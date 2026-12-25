@@ -220,9 +220,9 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
                 && stream.match_word("play")
                 && (stream.match_word("them") || stream.match_word("it"))
             {
-                sentence.verbs.push(VerbAst::MayCastResult {
-                    without_paying: false,
-                });
+                let window =
+                    suspended::play_window(stream).unwrap_or(mtg_ir::PlayWindow::WhileExiled);
+                sentence.verbs.push(VerbAst::MayPlay { window });
             } else {
                 stream.restore(cp_play);
             }
@@ -232,26 +232,7 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             may_cast_one_free, ..
         }) = sentence.verbs.last_mut()
         {
-            let cp_cast = stream.checkpoint();
-            while stream.peek_token() == Some(&Token::Period) {
-                stream.next();
-            }
-            if stream.match_word("you")
-                && stream.match_word("may")
-                && stream.match_word("cast")
-                && (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
-                && stream.match_word("of")
-                && stream.match_word("them")
-                && stream.match_word("without")
-                && stream.match_word("paying")
-                && stream.match_word("its")
-                && stream.match_word("mana")
-                && stream.match_word("cost")
-            {
-                *may_cast_one_free = true;
-            } else {
-                stream.restore(cp_cast);
-            }
+            *may_cast_one_free |= library::may_cast_one_of_them_free(stream);
         }
 
         sentences.push(sentence);

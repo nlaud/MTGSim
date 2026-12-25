@@ -6,6 +6,7 @@ title Station counts the power of the tapped creature, or what another ability s
 card "Test Dock" {0} Artifact - Spacecraft 4/4: Station\n10+ | Flying
 card "Test Ogre" {0} Creature - Ogre 3/3
 card "Test Egg" {0} Creature - Egg 0/3
+card "Test Husk" {0} Creature - Egg -1/3
 card "Test Turtle" {0} Creature - Turtle 1/5: Each Turtle you control with toughness greater than its power stations permanents using its toughness rather than its power.
 card "Test Crew" {0} Creature - Human 1/1: Each creature you control crews Vehicles and stations permanents as though its power were 3 greater.
 card "Test Growth" {0} Instant: Target creature gets +2/+5 until end of turn.
@@ -29,6 +30,14 @@ test "a creature that left counts with its last power"
     and seat 1 casts Test Zap targeting seat 1 "Test Ogre"
     and all pass
     then Test Dock has 3 charge counters
+
+test "a creature with less than no power can be tapped"
+    given seat 1 battlefield: Test Dock x1, Test Husk x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dock
+    and all pass
+    then seat 1 battlefield has Test Husk tapped x1
+    and Test Dock has 0 charge counters
 
 test "a creature with no power can be tapped"
     given seat 1 battlefield: Test Dock x1, Test Egg x1

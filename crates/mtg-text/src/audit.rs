@@ -489,6 +489,7 @@ fn render_affected(a: &Affected) -> String {
     match a {
         Affected::Target(spec) => render_target_spec(spec),
         Affected::Filtered(f) => format!("each {}", render_filter(f)),
+        Affected::Chosen(f) => format!("a {}", render_filter(f)),
         Affected::Ref(r) => render_obj_ref(r),
         Affected::Players(p) => render_player(p),
     }
@@ -866,7 +867,7 @@ pub fn render_effect(e: &Effect) -> String {
             "create {} token copies of this permanent",
             render_value(count)
         ),
-        Effect::CreateTokenCopyOfLastTarget { .. } => "create a token that's a copy of it".into(),
+        Effect::CreateTokenCopyOf { .. } => "create a token that's a copy of it".into(),
         Effect::CreateNamedToken { name, .. } => format!("create {name}"),
         Effect::TakeFromOutsideGame { player, .. } => format!(
             "{} reveal that from outside the game and put it into hand",
@@ -1260,6 +1261,7 @@ pub fn render_effect(e: &Effect) -> String {
             let card = render_affected(target);
             match window {
                 mtg_ir::PlayWindow::ThisTurn => format!("you may play {card} this turn"),
+                mtg_ir::PlayWindow::WhileExiled => format!("you may play {card}"),
                 mtg_ir::PlayWindow::YourNextTurn => {
                     format!("until the end of your next turn, you may play {card}")
                 }
@@ -2216,6 +2218,7 @@ fn render_condition(c: &Condition) -> String {
         Condition::YourTurn => "it's your turn".into(),
         Condition::YouControl(f) => format!("you control {}", render_filter(f)),
         Condition::TargetsMatch(f) => format!("that targets {}", render_filter(f)),
+        Condition::ObjectMatches { filter, .. } => format!("that is {}", render_filter(filter)),
         Condition::Not(inner) => format!("not {}", render_condition(inner)),
         Condition::LifeTotal { player, cmp, value } => format!(
             "{} have {} life",

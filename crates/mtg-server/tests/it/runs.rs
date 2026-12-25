@@ -54,7 +54,7 @@ fn meta(game: u64, seats: usize, winner: Option<usize>, turns: u32, capped: bool
 }
 
 fn header(seats: usize) -> PackHeader {
-    let deck = vec!["synthetic-plains".to_string(); 40];
+    let deck = vec!["00000000-0000-0000-0000-000000000002".to_string(); 40];
     PackHeader::new(
         ENGINE_VERSION.to_string(),
         config(seats),
@@ -306,7 +306,7 @@ async fn uploads_take_json_mtgr_and_mtgpack() {
         format_version: 1,
         engine_version: ENGINE_VERSION.to_string(),
         config: config(2),
-        decks: vec![vec!["synthetic-plains".to_string(); 40]; 2],
+        decks: vec![vec!["00000000-0000-0000-0000-000000000002".to_string(); 40]; 2],
         commanders: Vec::new(),
         companions: Vec::new(),
         sideboards: Vec::new(),

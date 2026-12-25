@@ -10,6 +10,7 @@ use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::mentions::{Variant, mentions};
 use mtg_ir::obj_ref::{ObjRef, PlayerRef, Value};
 use mtg_ir::qty::Qty;
 use mtg_ir::replacement::{AsEntersChoice, ReplacementEffect, ReplacementKind};
@@ -112,8 +113,13 @@ pub(crate) fn infer_trigger_zones(
         }
         _ => {}
     }
-    effects.iter().find_map(|e| match e {
-        Effect::ReturnSource { from, .. } => Some(TriggerZones::Only(*from)),
+    zone_the_source_returns_from(effects).map(TriggerZones::Only)
+}
+
+fn zone_the_source_returns_from(effects: &[Effect]) -> Option<mtg_ir::ZoneKind> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::ReturnSource { from, .. } => Some(*from),
+        Effect::UnlessPays { effects, .. } => zone_the_source_returns_from(effects),
         _ => None,
     })
 }
@@ -183,11 +189,46 @@ pub struct LoweringContext {
     pub triggered_by_step: bool,
     pub x_is_chosen: bool,
     pub its_is_source: bool,
+    /// The target of the instruction that an "instead" sentence replaces: "that creature" there
+    /// is that target.
+    replaced_target: Option<ObjRef>,
+    player_targets: usize,
     /// "its" in a condition names the object the source is attached to: the ability is about
     /// "enchanted creature" or "equipped creature" and not about the Aura or Equipment itself.
     pub its_is_attached: bool,
     pub scope: LowerScope,
     pub paid_from: Option<usize>,
+}
+
+fn makes_an_object(effect: &Effect) -> bool {
+    matches!(
+        effect,
+        Effect::CreateToken { .. }
+            | Effect::CreateNamedToken { .. }
+            | Effect::CreateTokenCopy { .. }
+            | Effect::CreateTokenCopyOfSource { .. }
+            | Effect::CreateTokenCopyOf { .. }
+            | Effect::Manifest { .. }
+    )
+}
+
+fn names_no_object(effect: &Effect) -> bool {
+    matches!(
+        effect,
+        Effect::GainLife { .. }
+            | Effect::LoseLife { .. }
+            | Effect::Draw { .. }
+            | Effect::Discard { .. }
+            | Effect::Scry { .. }
+            | Effect::Surveil { .. }
+            | Effect::AddMana { .. }
+            | Effect::ChooseColor
+            | Effect::Shuffle { .. }
+            | Effect::GivePlayerCounters { .. }
+            | Effect::BecomeMonarch { .. }
+            | Effect::TakeInitiative { .. }
+            | Effect::RingTempts { .. }
+    )
 }
 
 impl LoweringContext {
@@ -210,6 +251,57 @@ impl LoweringContext {
     fn result_of_step(&self, step: usize) -> ObjRef {
         let after_payment = self.paid_from.is_some_and(|from| step >= from);
         ObjRef::Result(step + usize::from(after_payment))
+    }
+
+    fn named_object(&self, head: &HeadNounAst) -> Option<ObjRef> {
+        let made = self.steps.iter().rposition(makes_an_object);
+        let mut slot = 0;
+        let mut targets = 0;
+        let mut player_targets = 0;
+        let mut aimed = None;
+        for (step, effect) in self.steps.iter().enumerate() {
+            for spec in effect.targets_for_modes(&[]) {
+                targets += 1;
+                if matches!(spec.filter, TargetFilter::Player | TargetFilter::Opponent) {
+                    player_targets += 1;
+                } else {
+                    aimed = Some((step, slot, spec));
+                }
+                slot += spec.count.max(1) as usize;
+            }
+        }
+        if let Some(made) = made
+            && aimed.is_none_or(|(step, _, _)| step < made)
+        {
+            return Some(self.result_of_step(made));
+        }
+        if let Some((step, slot, spec)) = aimed {
+            let several = spec.count > 1 || matches!(spec.filter, TargetFilter::PerOpponent(_));
+            return Some(if several && *head == HeadNounAst::ThoseCreatures {
+                self.result_of_step(step)
+            } else {
+                ObjRef::Target(slot)
+            });
+        }
+        let being_named = self.target_count.saturating_sub(targets);
+        if being_named > self.player_targets.saturating_sub(player_targets) {
+            return Some(ObjRef::Target(slot));
+        }
+        let acted = self.steps.iter().rposition(|step| !names_no_object(step))?;
+        Some(self.result_of_step(acted))
+    }
+
+    fn just_counted(&self, np: &NounPhraseAst) -> Option<Filter> {
+        if np.head != HeadNounAst::ThoseCreatures || !is_reference(np) {
+            return None;
+        }
+        match self.steps.last()? {
+            Effect::Draw {
+                count: Value::CountMatching(filter),
+                ..
+            } => Some(filter.clone()),
+            _ => None,
+        }
     }
 
     fn exile_step(&self) -> Option<usize> {
@@ -247,10 +339,11 @@ impl LoweringContext {
             | HeadNounAst::ThatPermanent
             | HeadNounAst::ThatSpell
             | HeadNounAst::ThoseCreatures => {
-                if self.target_count > 0 {
-                    Ok(ObjRef::Target(0))
-                } else if !self.steps.is_empty() {
-                    Ok(self.result_of_step(self.steps.len() - 1))
+                if let Some(named) = self
+                    .named_object(head)
+                    .or_else(|| self.replaced_target.clone())
+                {
+                    Ok(named)
                 } else if self.triggered_by_step {
                     match head {
                         HeadNounAst::It | HeadNounAst::Its => Ok(ObjRef::Source),
@@ -296,10 +389,12 @@ impl LoweringContext {
             })),
             SubjectAst::TargetPlayer(_) => {
                 self.target_count += 1;
+                self.player_targets += 1;
                 Ok(PlayerRef::Target(TargetSpec::single(TargetFilter::Player)))
             }
             SubjectAst::TargetOpponent => {
                 self.target_count += 1;
+                self.player_targets += 1;
                 Ok(PlayerRef::Target(TargetSpec::single(
                     TargetFilter::Opponent,
                 )))
@@ -342,10 +437,14 @@ fn lower_triggered_ability(
         lower_sentence(sentence, &mut ctx)?;
     }
     let trigger = lower_trigger(&ta.trigger, &mut ctx)?;
+    let mut of_condition = LoweringContext::with_scope(scope);
+    of_condition.is_triggered = true;
+    of_condition.trigger_x = ctx.trigger_x.clone();
+    of_condition.its_is_attached = mentions(&trigger, &[Variant::of(&Filter::AttachedToSelf)]);
     let intervening_if = ta
         .intervening_if
         .as_ref()
-        .map(|c| lower_condition(c, &mut ctx))
+        .map(|c| lower_condition(c, &mut of_condition))
         .transpose()?;
     let functions_in = if infer_zones {
         infer_trigger_zones(&trigger, &ctx.steps, intervening_if.as_ref())
@@ -1019,6 +1118,17 @@ pub fn lower_condition(
 ) -> Result<mtg_ir::trigger::Condition, ParseError> {
     match cond {
         ConditionAst::YourTurn => Ok(mtg_ir::trigger::Condition::YourTurn),
+        ConditionAst::YouControl(np)
+            if matches!(
+                np.head,
+                HeadNounAst::ThatCreature | HeadNounAst::ThatPermanent
+            ) =>
+        {
+            Ok(mtg_ir::trigger::Condition::ObjectMatches {
+                object: ctx.resolve_ref(&np.head)?,
+                filter: Filter::Controller(TargetController::You),
+            })
+        }
         ConditionAst::YouControl(np) => {
             Ok(mtg_ir::trigger::Condition::YouControl(lower_filter(np)?))
         }
@@ -1030,7 +1140,8 @@ pub fn lower_condition(
             })
         }
         ConditionAst::Compare { lhs, cmp, rhs } => {
-            let previous = std::mem::replace(&mut ctx.its_is_source, true);
+            let its_is_source = ctx.named_object(&HeadNounAst::Its).is_none();
+            let previous = std::mem::replace(&mut ctx.its_is_source, its_is_source);
             let lowered = lower_value(lhs, ctx).and_then(|lhs| {
                 lower_value(rhs, ctx).map(|rhs| mtg_ir::trigger::Condition::Compare {
                     lhs,
@@ -1055,10 +1166,12 @@ pub fn lower_condition(
             .map(|part| lower_condition(part, ctx))
             .collect::<Result<_, _>>()
             .map(mtg_ir::trigger::Condition::All),
-        ConditionAst::HasCounter { counter } => Ok(mtg_ir::trigger::Condition::HasCounter {
-            target: ObjRef::Source,
-            counter: *counter,
-        }),
+        ConditionAst::HasCounter { object, counter } => {
+            Ok(mtg_ir::trigger::Condition::HasCounter {
+                target: ctx.resolve_ref(object).unwrap_or(ObjRef::Source),
+                counter: *counter,
+            })
+        }
         ConditionAst::TargetsMatch(np) => {
             Ok(mtg_ir::trigger::Condition::TargetsMatch(lower_filter(np)?))
         }
@@ -1306,6 +1419,18 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
                 .push(Effect::DealDamageExcessToController { target, amount });
             return Ok(());
         }
+        if let VerbAst::PumpAndKeywords { target, .. } = verb
+            && is_reference(target)
+            && let Some(ability) = ctx.steps.last_mut().and_then(aimed_reflexive_ability)
+        {
+            let mut of_ability = LoweringContext::with_scope(ctx.scope);
+            of_ability.is_triggered = true;
+            of_ability.steps = std::mem::take(&mut ability.effects);
+            let step = lower_verb(verb, sentence, &mut of_ability);
+            ability.effects = of_ability.steps;
+            ability.effects.push(step?);
+            return Ok(());
+        }
         let eff = lower_verb(verb, sentence, ctx)?;
         ctx.steps.push(eff);
         let attach_to = match verb {
@@ -1314,9 +1439,9 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
             _ => None,
         };
         let combat = match verb {
-            VerbAst::ReturnFromGraveyard { combat, .. } | VerbAst::CreateToken { combat, .. } => {
-                combat.as_ref()
-            }
+            VerbAst::ReturnFromGraveyard { combat, .. }
+            | VerbAst::CreateToken { combat, .. }
+            | VerbAst::CreateTokenCopy { combat, .. } => combat.as_ref(),
             _ => None,
         };
         if let Some(entry) = combat {
@@ -1348,6 +1473,18 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
     });
     ctx.x_binding = None;
     result
+}
+
+fn aimed_reflexive_ability(step: &mut Effect) -> Option<&mut mtg_ir::trigger::TriggeredAbility> {
+    match step {
+        Effect::ReflexiveTrigger { ability } => ability
+            .effects
+            .iter()
+            .any(|effect| effect.target_spec().is_some())
+            .then_some(&mut **ability),
+        Effect::UnlessPays { effects, .. } => effects.last_mut().and_then(aimed_reflexive_ability),
+        _ => None,
+    }
 }
 
 fn lower_combat_entry(
@@ -1671,7 +1808,12 @@ pub fn lower_verb(
             amount,
             target,
         } => {
-            let amount = amount_with_for_each(amount, sentence, ctx)?;
+            let about_source =
+                *source == SubjectAst::SelfToken && ctx.named_object(&HeadNounAst::Its).is_none();
+            let previous = std::mem::replace(&mut ctx.its_is_source, about_source);
+            let amount = amount_with_for_each(amount, sentence, ctx);
+            ctx.its_is_source = previous;
+            let amount = amount?;
             let target = lower_damage_target(target, ctx)?;
             Ok(if *source == SubjectAst::GranterToken {
                 Effect::DealDamageFrom {
@@ -1949,6 +2091,14 @@ pub fn lower_verb(
             let mut sub_ctx = ctx.sub_context();
             sub_ctx.is_triggered = ctx.is_triggered;
             sub_ctx.triggered_by_step = ctx.triggered_by_step;
+            if !*instead {
+                sub_ctx.steps = ctx.steps.clone();
+                sub_ctx.target_count = ctx.target_count;
+                sub_ctx.player_targets = ctx.player_targets;
+                sub_ctx.paid_from = ctx.paid_from;
+            } else if ctx.steps.last().and_then(Effect::target_spec).is_some() {
+                sub_ctx.replaced_target = ctx.named_object(&HeadNounAst::ThatCreature);
+            }
             lower_sentence(inner, &mut sub_ctx)?;
             if *instead {
                 let Some(previous) = ctx.steps.pop() else {
@@ -1976,9 +2126,11 @@ pub fn lower_verb(
                     replaced: Box::new(previous),
                 });
             }
+            ctx.target_count = sub_ctx.target_count;
+            ctx.player_targets = sub_ctx.player_targets;
             Ok(Effect::Conditional {
                 condition: cond,
-                effects: sub_ctx.steps,
+                effects: sub_ctx.steps.split_off(ctx.steps.len()),
             })
         }
         VerbAst::ChooseColor => Ok(Effect::ChooseColor),
@@ -2016,13 +2168,15 @@ pub fn lower_verb(
             exceptions,
             player,
             attach_to: _,
+            combat: _,
         } => {
             if is_reference(target) {
                 let mut exc_ir = Vec::new();
                 for ex in exceptions {
                     exc_ir.push(lower_continuous_modification(ex, ctx)?);
                 }
-                return Ok(Effect::CreateTokenCopyOfLastTarget {
+                return Ok(Effect::CreateTokenCopyOf {
+                    object: ctx.resolve_ref(&target.head)?,
                     count: lower_value(count, ctx)?,
                     exceptions: exc_ir,
                     player: ctx.resolve_player(player)?,
@@ -3329,6 +3483,8 @@ pub fn lower_affected(
 ) -> Result<Affected, ParseError> {
     if is_targeted(np) {
         Ok(Affected::Target(lower_target_spec(np, ctx)?))
+    } else if let Some(counted) = ctx.just_counted(np) {
+        Ok(Affected::Filtered(counted))
     } else if is_reference(np) {
         Ok(Affected::Ref(ctx.resolve_ref(&np.head)?))
     } else if np.head == HeadNounAst::SelfToken
@@ -3342,7 +3498,11 @@ pub fn lower_affected(
     {
         Ok(Affected::Ref(ObjRef::Granter))
     } else {
-        Ok(Affected::Filtered(lower_filter(np)?))
+        let filter = lower_filter(np)?;
+        Ok(match np.determiner {
+            Some(DeterminerAst::A | DeterminerAst::Another) => Affected::Chosen(filter),
+            _ => Affected::Filtered(filter),
+        })
     }
 }
 
@@ -3491,6 +3651,10 @@ fn head_filter(head: &HeadNounAst, domain: HeadDomain) -> Result<Option<Filter>,
         HeadNounAst::Battle => Some(Filter::HasType(CardType::Battle)),
         HeadNounAst::Commander => Some(Filter::Commander),
         HeadNounAst::Subtype(st) => Some(Filter::HasSubtype(st.clone())),
+        HeadNounAst::OfBothTypes(one, other) => Some(Filter::And(vec![
+            Filter::HasType(*one),
+            Filter::HasType(*other),
+        ])),
         HeadNounAst::ThatPermanent
         | HeadNounAst::ThatSpell
         | HeadNounAst::It
@@ -3523,6 +3687,7 @@ pub fn head_noun_to_string(head: &HeadNounAst) -> String {
         HeadNounAst::Artifact => "artifact".to_string(),
         HeadNounAst::Enchantment => "enchantment".to_string(),
         HeadNounAst::Land => "land".to_string(),
+        HeadNounAst::OfBothTypes(one, other) => format!("{one:?} {other:?}").to_lowercase(),
         HeadNounAst::Planeswalker => "planeswalker".to_string(),
         HeadNounAst::Battle => "battle".to_string(),
         HeadNounAst::Spell => "spell".to_string(),
@@ -3740,6 +3905,30 @@ fn lower_card_target_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
     )
 }
 
+/// The keyword in "artifact, enchantment, or creature with flying", which only the creature needs.
+fn keyword_of_last_creature(np: &NounPhraseAst) -> Option<Filter> {
+    let HeadNounAst::CompoundOr(heads) = &np.head else {
+        return None;
+    };
+    let (HeadNounAst::Creature, others) = heads.split_last()? else {
+        return None;
+    };
+    let each_is_another_type = others.iter().all(|noun| {
+        matches!(
+            noun,
+            HeadNounAst::Artifact
+                | HeadNounAst::Battle
+                | HeadNounAst::Enchantment
+                | HeadNounAst::Land
+                | HeadNounAst::Planeswalker
+        )
+    });
+    np.qualifiers.iter().find_map(|qualifier| match qualifier {
+        QualifierAst::WithKeyword(kinds) if each_is_another_type => Some(any_keyword(kinds)),
+        _ => None,
+    })
+}
+
 fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter, ParseError> {
     if is_targeted(np) && !policy.allow_target {
         return Err(unsupported("A target where a filter is meant"));
@@ -3758,8 +3947,21 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
         parts.push(Filter::Not(Box::new(Filter::SelfRef)));
     }
 
-    if let Some(f) = head_filter(&np.head, policy.domain)? {
-        parts.push(f);
+    let keyword_of_creature = keyword_of_last_creature(np);
+    match (&np.head, &keyword_of_creature) {
+        (HeadNounAst::CompoundOr(heads), Some(keyword)) => {
+            let (_, others) = heads.split_last().expect("a list of nouns has a last one");
+            let mut either = Vec::new();
+            for noun in others {
+                either.extend(head_filter(noun, policy.domain)?);
+            }
+            let creature = head_filter(&HeadNounAst::Creature, policy.domain)?;
+            either.push(Filter::And(
+                creature.into_iter().chain([keyword.clone()]).collect(),
+            ));
+            parts.push(Filter::Or(either));
+        }
+        _ => parts.extend(head_filter(&np.head, policy.domain)?),
     }
     for adj in &np.adjectives {
         parts.push(lower_adjective(adj)?);
@@ -3767,6 +3969,7 @@ fn lower_filter_with(np: &NounPhraseAst, policy: FilterPolicy) -> Result<Filter,
 
     for q in &np.qualifiers {
         match q {
+            QualifierAst::WithKeyword(_) if keyword_of_creature.is_some() => {}
             QualifierAst::YouControl => parts.push(Filter::Controller(TargetController::You)),
             QualifierAst::YouOwn => parts.push(Filter::Owner(TargetController::You)),
             QualifierAst::AnOpponentControls => {

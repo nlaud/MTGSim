@@ -1,0 +1,132 @@
+rule 608.2c
+rule 611.2c
+title "It", "that creature" and "they" in a later sentence are the objects of the sentence before
+
+card "Test Hardener" {0} Creature - Hydra 2/2: When ~ enters, put a +1/+1 counter on ~. It gains trample until end of turn.
+card "Test March" {0} Sorcery: Put seven +1/+1 counters on each creature you control. They gain trample until end of turn.
+card "Test Revolt" {0} Sorcery: Gain control of all creatures until end of turn. Untap those creatures. They gain haste until end of turn.
+card "Test Muster" {0} Sorcery: Create seven 1/1 black Soldier creature tokens. They gain flying until end of turn.
+card "Test Stun" {0} Sorcery: Target creature you control gets +5/+0 until end of turn. Tap target creature an opponent controls and put a stun counter on it.
+card "Test Guide" {0} Creature - Rabbit 1/1: When ~ enters, target opponent draws a card. Put a +1/+1 counter on target creature. It gains flying until end of turn.
+card "Test Vapors" {0} Sorcery: Target player sacrifices a nonblack creature of their choice. You gain life equal to that creature's toughness plus 1.
+card "Test Order" {0} Sorcery: Search your library for a Dinosaur or Bear creature card, put it onto the battlefield, then shuffle. It gains indestructible and haste until your next turn.
+card "Test Path" {0} Sorcery: Search your library for a basic Forest card, put it onto the battlefield tapped, then shuffle. Then if you control two or more lands, untap that land.
+card "Test Raid" {0} Sorcery: For each opponent, gain control of up to one target nonblack creature that player controls until end of turn. Untap those creatures. They gain haste until end of turn.
+card "Test Field" {0} Land
+card "Test Forest" Basic Land - Forest
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 4/4
+card "Test Rex" {0} Creature - Dinosaur 3/3
+
+test "the creature that got the counter gains the keyword"
+    given seat 1 hand: Test Hardener x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hardener
+    and all pass
+    then seat 1 "Test Hardener" is 3/3
+    and seat 1 "Test Hardener" has the keyword trample
+
+test "every creature of a pile gains the keyword"
+    given seat 1 hand: Test March x1
+    and seat 1 battlefield: Test Bear x3, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test March
+    and all pass
+    then seat 1 "Test Bear" has the keyword trample
+    and seat 1 "Test Ogre" has the keyword trample
+    and seat 1 "Test Bear" is 9/9
+
+test "every creature taken is untapped and has haste"
+    given seat 1 hand: Test Revolt x1
+    and seat 2 battlefield: Test Bear x3, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revolt
+    and all pass
+    then seat 1 battlefield has Test Bear x3
+    and seat 1 "Test Bear" has the keyword haste
+    and seat 1 "Test Ogre" has the keyword haste
+
+test "every token created gains the keyword"
+    given seat 1 hand: Test Muster x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 "Soldier" has the keyword flying
+
+test "the counter goes on the second target"
+    given seat 1 hand: Test Stun x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Stun targeting seat 1 "Test Bear" and seat 2 "Test Ogre"
+    and all pass
+    then seat 1 "Test Bear" is 7/2
+    and seat 2 "Test Ogre" has 1 stun counters
+
+test "the keyword goes to the targeted creature and not to the targeted player"
+    given seat 1 hand: Test Guide x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 library: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Guide
+    and all pass
+    and seat 1 targets seat 2 and seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 3/3
+    and seat 1 "Test Bear" has the keyword flying
+
+test "that creature is the one the target player sacrificed"
+    given seat 1 hand: Test Vapors x1
+    and seat 2 battlefield: Test Bear x1, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vapors targeting seat 2
+    and all pass
+    and seat 2 sacrifices Test Ogre
+    then seat 1 life is 25
+
+test "that creature is the only one the target player had"
+    given seat 1 hand: Test Vapors x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vapors targeting seat 2
+    and all pass
+    then seat 1 life is 25
+
+test "it is the card found in the library"
+    given seat 1 hand: Test Order x1
+    and seat 1 library: Test Bear x1, Test Rex x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Order
+    and all pass
+    and seat 1 chooses library cards Test Rex
+    then seat 1 "Test Rex" has the keyword indestructible
+
+test "that land is the one found in the library"
+    given seat 1 hand: Test Path x1
+    and seat 1 battlefield: Test Field x1
+    and seat 1 library: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Path
+    and all pass
+    and seat 1 chooses library cards Test Forest
+    then seat 1 battlefield has Test Forest x1
+    and Test Forest is untapped
+
+test "that land stays tapped when the condition is false"
+    given seat 1 hand: Test Path x1
+    and seat 1 library: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Path
+    and all pass
+    and seat 1 chooses library cards Test Forest
+    then Test Forest is tapped
+
+test "those creatures are the targets of every opponent"
+    given seat 1 hand: Test Raid x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raid targeting seat 2 "Test Bear" and seat 3 "Test Ogre"
+    and all pass
+    then seat 1 "Test Bear" has the keyword haste
+    and seat 1 "Test Ogre" has the keyword haste

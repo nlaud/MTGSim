@@ -17,7 +17,12 @@ export function withArticle(text: string): string {
   return /^[aeiou]/i.test(text) ? `an ${text}` : `a ${text}`;
 }
 
-const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
+const SKIPPED: TargetChoice = { kind: 'skipped' };
+
+export const sameChoice = (a: TargetChoice, b: TargetChoice) =>
+  a.kind === 'skipped' || b.kind === 'skipped'
+    ? a.kind === b.kind
+    : a.kind === b.kind && a.value === b.value;
 
 interface FilterParts {
   nouns: string[];
@@ -221,37 +226,60 @@ export interface TargetPromptOptions {
   retargets?: string | null;
   keepable?: boolean;
   askedFor?: string | null;
+  place?: number;
+  total?: number;
 }
 
 export function targetPromptText(
   specs: readonly TargetSpec[],
-  index: number,
+  open: readonly number[],
   names: readonly string[] = [],
-  { retargets = null, keepable = false, askedFor = null }: TargetPromptOptions = {},
+  {
+    retargets = null,
+    keepable = false,
+    askedFor = null,
+    place: position = (open[0] ?? specs.length) + 1,
+    total = specs.length,
+  }: TargetPromptOptions = {},
 ): string {
-  const spec = specs[index];
-  const place = specs.length > 1 ? ` (${(index + 1).toString()}/${specs.length.toString()})` : '';
+  const place = total > 1 ? ` (${position.toString()}/${total.toString()})` : '';
   const base = retargets === null ? 'Choose target' : `Choose a new target for ${retargets}`;
   const verb = askedFor ? `${base} for ${askedFor}` : base;
-  if (!spec) return `${verb}${place}`;
-  const target = describeTargetFilter(spec.filter, names);
-  const named = spec.differsFrom ? target.replace(/^(an?|any) /, otherThanEarlier) : target;
-  const text = `${verb}${place}: ${named}`;
+  const wanted = open.flatMap((index) => {
+    const spec = specs[index];
+    if (!spec) return [];
+    const target = describeTargetFilter(spec.filter, names);
+    return [spec.differsFrom ? target.replace(/^(an?|any) /, otherThanEarlier) : target];
+  });
+  if (wanted.length === 0) return `${verb}${place}`;
+  const text = `${verb}${place}: ${[...new Set(wanted)].join(' or ')}`;
   return keepable ? `${text}. Choose the current target to keep it` : text;
 }
 
+type TargetRequest = Extract<DecisionRequest, { kind: 'chooseTargets' }>;
+
+export const chosenCount = (chosen: readonly TargetChoice[]): number =>
+  chosen.filter((choice) => choice.kind !== 'skipped').length;
+
 export function targetRequestText(
-  request: Extract<DecisionRequest, { kind: 'chooseTargets' }>,
-  chosen: number,
+  request: TargetRequest,
+  open: readonly number[],
+  chosen: readonly TargetChoice[],
   names: readonly string[],
 ): string {
-  const current = request.current[chosen];
-  return targetPromptText(request.targets, chosen, names, {
-    retargets: request.current.length > 0 ? request.sourceName || 'the copy' : null,
+  const next = open[0] ?? chosen.length;
+  const current = request.current[next];
+  const retargets = request.current.length > 0;
+  const askable = request.targets.filter(
+    (spec, slot) => !spec.upTo || (request.legalChoices[slot]?.length ?? 0) > 0,
+  );
+  return targetPromptText(request.targets, open, names, {
+    retargets: retargets ? request.sourceName || 'the copy' : null,
     keepable:
       current !== undefined &&
-      (request.legalChoices[chosen]?.some((c) => sameChoice(c, current)) ?? false),
+      (request.legalChoices[next]?.some((c) => sameChoice(c, current)) ?? false),
     askedFor: request.askedFor === null ? null : seatLabel(request.askedFor, names),
+    ...(retargets ? {} : { place: chosenCount(chosen) + 1, total: askable.length }),
   });
 }
 
@@ -282,7 +310,11 @@ export function slotChoices(
   const groups = targetSlotGroups(specs);
   const earliest = index - (specs[index]?.differsFrom ?? 0);
   const taken = chosen.filter(
-    (_, i) => groups[i] === groups[index] || (i >= earliest && i < index),
+    (_, i) =>
+      i !== index &&
+      (groups[i] === groups[index] ||
+        (i >= earliest && i < index) ||
+        (i > index && i - (specs[i]?.differsFrom ?? 0) <= index)),
   );
   return (legalChoices[index] ?? []).filter((c) => {
     const times = taken.filter((t) => sameChoice(t, c)).length;
@@ -306,4 +338,45 @@ export function keepSingleChoices(
     out.push(only);
   }
   return out;
+}
+
+export function openSlots(
+  { targets, legalChoices, current }: Pick<TargetRequest, 'targets' | 'legalChoices' | 'current'>,
+  chosen: readonly TargetChoice[],
+  closed = 0,
+  pileSize: PileSize = onePerPile,
+): number[] {
+  if (current.length > 0) return chosen.length < targets.length ? [chosen.length] : [];
+  const open: number[] = [];
+  for (const [slot, spec] of targets.entries()) {
+    if (slot < closed || (chosen[slot] ?? SKIPPED).kind !== 'skipped') continue;
+    if (!spec.upTo) return [...open, slot];
+    if (slotChoices(targets, legalChoices, chosen, slot, pileSize).length > 0) open.push(slot);
+  }
+  return open;
+}
+
+export function chooseForSlot(
+  chosen: readonly TargetChoice[],
+  slot: number,
+  choice: TargetChoice,
+): TargetChoice[] {
+  const next = [...chosen];
+  while (next.length < slot) next.push(SKIPPED);
+  next[slot] = choice;
+  return next;
+}
+
+export function allMandatoryChosen(
+  specs: readonly TargetSpec[],
+  chosen: readonly TargetChoice[],
+): boolean {
+  return specs.every(
+    (spec, slot) => spec.upTo === true || (chosen[slot] ?? SKIPPED).kind !== 'skipped',
+  );
+}
+
+export function endOfGroup(specs: readonly TargetSpec[], slot: number): number {
+  const groups = targetSlotGroups(specs);
+  return groups.lastIndexOf(groups[slot] ?? 0) + 1;
 }

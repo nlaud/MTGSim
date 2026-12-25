@@ -162,7 +162,7 @@ impl PendingCast {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LogEvent {
     TurnStart {
         turn_number: u32,
@@ -237,6 +237,12 @@ pub enum LogEvent {
         reason: String,
     },
     Note(String),
+}
+
+impl LogEvent {
+    pub(crate) fn countered(name: &str) -> Self {
+        Self::Note(format!("{name} is countered"))
+    }
 }
 
 #[derive(Clone)]
@@ -413,6 +419,7 @@ pub struct Game {
     pub enlisters: Vec<crate::keywords::enlist::Enlister>,
     pub refused_assists: Vec<(u32, Step, GroupId)>,
     pub text_of_added_tokens: crate::catalog::RulesText,
+    pub decks_name_power_up: bool,
     pub next_spell_effects: Vec<(usize, crate::continuous::EffectId)>,
     pub ability_resolutions_this_turn: (u32, std::collections::HashMap<(GroupId, usize), u32>),
     pub declared_attackers_this_step: bool,
@@ -445,6 +452,9 @@ pub struct Game {
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
     pub queued_replacements: Vec<crate::replacement::PendingReplacementChoice>,
+    /// The effects of permanents that leave in one event. They still apply to the others that
+    /// leave in that event (rule 616.1), although the engine moves the permanents in turn.
+    pub(crate) replacements_leaving: Vec<crate::replacement::ReplacementEffectRecord>,
     pub commander_casts: Vec<u32>,
     pub commander_damage: Vec<Vec<Qty>>,
     pub commander_declined: Vec<GroupId>,
@@ -506,6 +516,10 @@ pub struct Game {
     /// the mana that attacking costs (rules 508.1f and 508.1i).
     pub(crate) declaring_attackers: Vec<GroupId>,
     pub cast_checkpoint: Option<Box<Game>>,
+    pub(crate) cast_logged_from: usize,
+    pub(crate) library_moved_at: Option<usize>,
+    pub(crate) color_questions: Vec<crate::triggers::ColorQuestion>,
+    pub(crate) combat_effects: crate::combat_damage::CombatEffects,
     pub pending_activation: Option<(Decision, DecisionRequest)>,
     pub activation_sacrifice: Option<Vec<(GroupId, Qty)>>,
     pub activation_crew: Option<Vec<(GroupId, Qty)>>,
@@ -596,6 +610,7 @@ impl Clone for Game {
             enlisters: self.enlisters.clone(),
             refused_assists: self.refused_assists.clone(),
             text_of_added_tokens: self.text_of_added_tokens.clone(),
+            decks_name_power_up: self.decks_name_power_up,
             next_spell_effects: self.next_spell_effects.clone(),
             ability_resolutions_this_turn: self.ability_resolutions_this_turn.clone(),
             declared_attackers_this_step: self.declared_attackers_this_step,
@@ -628,6 +643,7 @@ impl Clone for Game {
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: self.pending_replacement.clone(),
             queued_replacements: self.queued_replacements.clone(),
+            replacements_leaving: self.replacements_leaving.clone(),
             commander_casts: self.commander_casts.clone(),
             commander_damage: self.commander_damage.clone(),
             commander_declined: self.commander_declined.clone(),
@@ -679,6 +695,10 @@ impl Clone for Game {
             paid_x: self.paid_x.clone(),
             declaring_attackers: self.declaring_attackers.clone(),
             cast_checkpoint: self.cast_checkpoint.clone(),
+            cast_logged_from: self.cast_logged_from,
+            library_moved_at: self.library_moved_at,
+            color_questions: self.color_questions.clone(),
+            combat_effects: self.combat_effects.clone(),
             pending_activation: self.pending_activation.clone(),
             activation_sacrifice: self.activation_sacrifice.clone(),
             activation_crew: self.activation_crew.clone(),
@@ -732,6 +752,11 @@ impl Game {
         let starting_player = rng.next_bounded(player_count as u64) as usize;
         let mut players = Vec::with_capacity(player_count);
         let mut next_group_id = 1u64;
+
+        let decks_name_power_up = seat_decks
+            .iter()
+            .flat_map(SeatDeck::all_cards)
+            .any(|id| catalog.card_names_keyword(id, KeywordId::PowerUp));
 
         let mut attraction_decks: Vec<Vec<ObjectState>> = Vec::new();
         for (seat, seat_deck) in seat_decks.iter().enumerate() {
@@ -869,6 +894,7 @@ impl Game {
             enlisters: Vec::new(),
             refused_assists: Vec::new(),
             text_of_added_tokens: crate::catalog::RulesText::default(),
+            decks_name_power_up,
             next_spell_effects: Vec::new(),
             ability_resolutions_this_turn: (0, std::collections::HashMap::new()),
             declared_attackers_this_step: false,
@@ -901,6 +927,7 @@ impl Game {
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
             queued_replacements: Vec::new(),
+            replacements_leaving: Vec::new(),
             commander_casts: Vec::new(),
             commander_damage: Vec::new(),
             commander_declined: Vec::new(),
@@ -952,6 +979,10 @@ impl Game {
             paid_x: None,
             declaring_attackers: Vec::new(),
             cast_checkpoint: None,
+            cast_logged_from: 0,
+            library_moved_at: None,
+            color_questions: Vec::new(),
+            combat_effects: Default::default(),
             pending_activation: None,
             activation_sacrifice: None,
             activation_crew: None,
@@ -1484,6 +1515,9 @@ impl Game {
         if let Some(ref req) = self.pending_request {
             return req.clone();
         }
+        if let Some(question) = self.next_color_question() {
+            return question;
+        }
 
         if let GameStage::Over(ref go) = self.stage {
             return DecisionRequest::GameOver(go.clone());
@@ -1556,13 +1590,22 @@ impl Game {
         }
     }
 
+    /// An ability that is put on the stack can make others trigger, such as one that watches for
+    /// targets. Those are on the stack too before a player gets priority (rule 603.3b).
     pub(crate) fn priority_request_or_triggers(&mut self, seat: usize) -> DecisionRequest {
-        self.collect_triggers();
-        if let Some(req) = &self.pending_request {
-            return req.clone();
-        }
-        if let Some(req) = self.process_pending_triggers_apnap() {
-            return req;
+        const MOST_ROUNDS: usize = 64;
+        for _ in 0..MOST_ROUNDS {
+            self.collect_triggers();
+            if let Some(req) = &self.pending_request {
+                return req.clone();
+            }
+            let done = self.pending_triggers.is_empty();
+            if let Some(req) = self.process_pending_triggers_apnap() {
+                return req;
+            }
+            if done {
+                break;
+            }
         }
         self.priority_request(seat)
     }

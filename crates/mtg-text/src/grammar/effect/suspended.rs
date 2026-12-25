@@ -105,7 +105,7 @@ pub(crate) fn parse_may_play_exiled(stream: &mut TokenStream) -> Option<VerbAst>
     Some(VerbAst::PlayExiled)
 }
 
-fn play_window(stream: &mut TokenStream) -> Option<mtg_ir::PlayWindow> {
+pub(crate) fn play_window(stream: &mut TokenStream) -> Option<mtg_ir::PlayWindow> {
     if match_words(
         stream,
         &["until", "the", "end", "of", "your", "next", "turn"],

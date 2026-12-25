@@ -2,6 +2,9 @@ rule 607.2f
 title A choice between two words is what the other abilities of the same object refer to
 
 card "Test Forest" Land - Forest
+card "Test Isle" Land - Island
+card "Test Bog" Land - Swamp
+card "Test Roots" {0} Enchantment: As ~ enters, choose island or swamp.\nWhenever a land of the chosen type an opponent controls becomes tapped, you gain 4 life.
 card "Test Bolt" {G} Instant: You gain 1 life.
 card "Test Banner" {1} Enchantment: As this enchantment enters, choose Sun or Moon.\nWhenever you cast a spell, if you chose Sun, you gain 2 life.\nWhenever you cast a spell, if you chose Moon, you gain 5 life.
 
@@ -42,3 +45,20 @@ test "the player is asked which word"
     and seat 1 pays automatically
     and all pass
     then seat 1 is asked to choose a value
+
+test "a word that is a land type is the chosen type"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Roots x1
+    and seat 2 battlefield: Test Isle x1, Test Bog x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Roots
+    and all pass
+    and seat 1 chooses the option island
+    and seat 1 passes priority
+    and seat 2 activates Test Isle
+    and all pass
+    then seat 1 life is 24
+    when seat 1 passes priority
+    and seat 2 activates Test Bog
+    and all pass
+    then seat 1 life is 24

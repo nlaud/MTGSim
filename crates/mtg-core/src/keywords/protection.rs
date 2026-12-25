@@ -262,6 +262,7 @@ impl Game {
 
     pub(crate) fn protection_prevents_damage(&self, target: TargetChoice, source: GroupId) -> bool {
         match target {
+            TargetChoice::Skipped => false,
             TargetChoice::Player(seat) => self.player_protected_from(seat.0, source),
             TargetChoice::Object(id) => self
                 .battlefield
@@ -272,6 +273,7 @@ impl Game {
 
     pub(crate) fn has_protection(&self, target: TargetChoice) -> bool {
         match target {
+            TargetChoice::Skipped => false,
             TargetChoice::Player(seat) => {
                 let abilities = self.player_keyword_abilities(seat.0);
                 Holder::player(seat.0, &abilities)

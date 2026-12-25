@@ -1,0 +1,52 @@
+rule 704.3
+rule 704.4
+title State-based actions wait until a spell has done everything, also when a player chooses in the middle of it
+
+card "Test Grim Captain" {0} Legendary Creature - Human 2/2
+card "Test Mole Rat" {0} Creature - Rat 2/2
+card "Test Shy Cub" {0} Creature - Bear 1/2
+card "Test Rude Eviction" {0} Sorcery: Destroy target creature. Its controller discards a card.
+card "Test Thin Air" {0} Sorcery: All creatures get -2/-2 until end of turn. Discard a card. You gain 3 life for each creature you control.
+card "Test Den Raider" {0} Creature - Devil 3/3: Exploit\nWhen this creature exploits a creature, tap target creature.
+card "Test Snug Coat" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+
+test "the controller of a destroyed commander discards before the commander may move"
+    given seat 1 commander: Test Grim Captain
+    and seat 1 hand: Test Rude Eviction x1, Test Mole Rat x1, Test Shy Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grim Captain
+    and all pass
+    and seat 1 casts Test Rude Eviction targeting seat 1 "Test Grim Captain"
+    and all pass
+    then seat 1 is asked to discard
+    and seat 1 graveyard has Test Grim Captain x1
+    when seat 1 discards Test Mole Rat
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test Grim Captain x1
+    and seat 1 hand has Test Shy Cub x1
+    and seat 1 graveyard has Test Mole Rat x1
+
+test "a creature with toughness 0 is still there for the last sentence"
+    given seat 1 battlefield: Test Mole Rat x2
+    and seat 1 hand: Test Thin Air x1, Test Mole Rat x1, Test Shy Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Thin Air
+    and all pass
+    then seat 1 battlefield has Test Mole Rat x2
+    when seat 1 discards Test Shy Cub
+    then seat 1 life is 26
+    and seat 1 graveyard has Test Mole Rat x2
+
+test "an Aura without its creature leaves before the next target is chosen"
+    given seat 1 battlefield: Test Mole Rat x1
+    and seat 2 battlefield: Test Mole Rat x1, Test Shy Cub x1
+    and seat 1 hand: Test Snug Coat x1, Test Den Raider x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Snug Coat targeting seat 1 "Test Mole Rat"
+    and all pass
+    and seat 1 casts Test Den Raider
+    and all pass
+    and seat 1 chooses permanent seat 1 "Test Mole Rat"
+    then seat 1 is asked to choose targets
+    and seat 1 graveyard has Test Snug Coat x1

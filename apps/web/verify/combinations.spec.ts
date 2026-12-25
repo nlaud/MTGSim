@@ -190,7 +190,6 @@ test('each creature of a pile sees one of them sacrificed', async ({ page }) => 
     .locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Pallbearer' })
     .last()
     .click();
-  await page.getByRole('button', { name: 'Sacrifice 1' }).click();
   await page.locator('.pass-btn', { hasText: 'Sacrifice' }).click();
   await expect.poll(async () => (await currentView(page))?.stack.length).toBeGreaterThan(0);
   await pointerAway(page);

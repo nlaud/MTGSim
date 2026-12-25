@@ -242,7 +242,11 @@ export function ReplayPicker({ onFile, onNewRun, error, isLoading }: ReplayPicke
           .
         </p>
       </section>
-      {error && <div className="replay-error">{error}</div>}
+      {error && (
+        <div className="replay-error" role="alert">
+          {error}
+        </div>
+      )}
       {isLoading && <p className="replay-loading">Loading replay...</p>}
     </div>
   );

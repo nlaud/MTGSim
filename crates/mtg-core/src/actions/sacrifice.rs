@@ -1,4 +1,6 @@
 use crate::game::Game;
+use crate::object::{GroupId, ObjectState};
+use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::Filter;
 use mtg_ir::effect::{Affected, Effect};
@@ -45,7 +47,7 @@ impl Game {
                 })
                 .map(|g| (g.id, g.qty.clone(), g.state.clone()))
                 .collect(),
-            Affected::Target(_) | Affected::Ref(_) | Affected::Players(_) => {
+            Affected::Target(_) | Affected::Chosen(_) | Affected::Ref(_) | Affected::Players(_) => {
                 self.get_affected_groups(target, controller, context)
             }
         };
@@ -54,9 +56,14 @@ impl Game {
                 *by_its_controller || self.effective_controller(group) == controller
             })
         });
-        self.record_leaving_together(&affected);
-        for (gid, qty, _) in affected {
-            self.sacrifice_permanent(gid, &qty);
+        self.sacrifice_at_once(affected);
+    }
+
+    pub(crate) fn sacrifice_at_once(&mut self, leaving: Vec<(GroupId, Qty, ObjectState)>) {
+        self.record_leaving_together(&leaving);
+        for (id, qty, _) in leaving {
+            self.sacrifice_permanent(id, &qty);
         }
+        self.release_held_replacements();
     }
 }

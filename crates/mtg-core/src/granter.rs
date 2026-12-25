@@ -138,6 +138,33 @@ impl Game {
 
     /// The object the source of the context is attached to: none when it is not attached, or
     /// when it is no longer on the battlefield and was not attached when it left.
+    pub(crate) fn object_named(
+        &self,
+        named: &mtg_ir::obj_ref::ObjRef,
+        context: &crate::resolution::ResolutionContext,
+    ) -> Option<GroupId> {
+        use mtg_ir::obj_ref::ObjRef;
+        match named {
+            ObjRef::Target(slot) => match context.target_at(*slot)? {
+                crate::object::TargetChoice::Object(chosen) => Some(*chosen),
+                _ => None,
+            },
+            ObjRef::Source => Some(context.source_permanent()),
+            ObjRef::Result(_) | ObjRef::ActedOn(_) => context
+                .result_objects(named)
+                .first()
+                .map(|item| item.group_id),
+            ObjRef::Triggering => context
+                .trigger_context
+                .as_ref()?
+                .triggering_object
+                .as_ref()
+                .map(|snapshot| snapshot.old_group_id),
+            ObjRef::AttachedTo => self.attached_object(context),
+            ObjRef::Granter => self.granter_permanent(context.granter),
+        }
+    }
+
     pub(crate) fn attached_object(
         &self,
         context: &crate::resolution::ResolutionContext,

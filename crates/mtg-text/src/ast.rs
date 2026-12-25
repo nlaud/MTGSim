@@ -95,6 +95,7 @@ pub enum HeadNounAst {
     GranterToken,
     Subtype(String),
     CompoundOr(Vec<HeadNounAst>),
+    OfBothTypes(CardType, CardType),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -557,6 +558,7 @@ pub enum VerbAst {
         duration: DurationAst,
     },
     CreateTokenCopy {
+        combat: Option<CombatEntryAst>,
         target: NounPhraseAst,
         count: ValueAst,
         exceptions: Vec<ContinuousModificationAst>,
@@ -1526,6 +1528,7 @@ pub enum ConditionAst {
         value: ValueAst,
     },
     HasCounter {
+        object: HeadNounAst,
         counter: CounterKind,
     },
     Not(Box<ConditionAst>),

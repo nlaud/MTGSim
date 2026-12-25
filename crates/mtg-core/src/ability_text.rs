@@ -76,6 +76,14 @@ impl Game {
     }
 
     pub fn ability_texts(&self) -> Vec<AbilityText> {
+        self.ability_texts_with_hands(|_| true)
+    }
+
+    pub fn ability_texts_seen_by(&self, viewer: usize) -> Vec<AbilityText> {
+        self.ability_texts_with_hands(|seat| self.hand_is_seen_by(seat, viewer))
+    }
+
+    fn ability_texts_with_hands(&self, sees_hand: impl Fn(usize) -> bool) -> Vec<AbilityText> {
         let mut texts = Vec::new();
         for group in &self.battlefield.groups {
             let def = (!group.state.face_down)
@@ -129,7 +137,12 @@ impl Game {
                 }
             }
         }
-        for group in self.players.iter().flat_map(|p| p.hand.groups.iter()) {
+        for group in self
+            .players
+            .iter()
+            .filter(|p| sees_hand(p.seat))
+            .flat_map(|p| p.hand.groups.iter())
+        {
             let Some(def) = self.get_card_def(&group.state.kind) else {
                 continue;
             };

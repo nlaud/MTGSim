@@ -4,11 +4,11 @@ use crate::{AppState, error_response};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use mtg_core::{CardCatalog, ReplayFile};
+use mtg_core::ReplayFile;
 use mtg_replay::{PackReader, ReplayMeta};
 use mtg_sim::output::SUMMARY_FILE;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -509,8 +509,7 @@ pub async fn create_session(state: AppState, file: ReplayFile) -> Response {
     let id = state.replays.next_id();
     let worker_state = state.clone();
     let built = tokio::task::spawn_blocking(move || -> Result<ReplaySession, String> {
-        let ids: BTreeSet<String> = file.decks.iter().flatten().cloned().collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
+        let catalog = crate::games::replay_catalog(&worker_state, &file)?;
         ReplaySession::new(id, file, catalog)
     })
     .await;

@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 pub enum PlayWindow {
     ThisTurn,
     YourNextTurn,
+    WhileExiled,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -44,6 +45,7 @@ pub enum Affected {
     Target(TargetSpec),
     /// All objects matching filter with no targeting (locked in on resolution).
     Filtered(Filter),
+    Chosen(Filter),
     /// One object an earlier part of the ability named ("that creature", "it").
     Ref(crate::obj_ref::ObjRef),
     /// Players, for an effect that hits permanents and players alike, such as damage to
@@ -715,10 +717,11 @@ pub enum Effect {
         #[serde(default)]
         under_owner: bool,
     },
-    /// Creates a token that is a copy of the object the step before chose as its target
-    /// ("exile target creature, then create a token that's a copy of it"). Nothing is created
-    /// when that object no longer exists (rule 111.12).
-    CreateTokenCopyOfLastTarget {
+    /// Creates a token that is a copy of an object named before
+    /// ("exile target creature, then create a token that's a copy of it"). An object that has
+    /// left is copied as it last existed (rule 608.2h).
+    CreateTokenCopyOf {
+        object: crate::obj_ref::ObjRef,
         count: Value,
         exceptions: Vec<crate::continuous::ContinuousModification>,
         player: PlayerRef,
@@ -1263,6 +1266,72 @@ impl Effect {
                 mana,
                 restriction,
             } => Some((player, mana, Some(restriction))),
+            _ => None,
+        }
+    }
+
+    pub fn affected(&self) -> Option<&Affected> {
+        match self {
+            Self::DealDamage { target, .. }
+            | Self::DealDamageFrom { target, .. }
+            | Self::DealDamageExcessToController { target, .. }
+            | Self::PutCounters { target, .. }
+            | Self::Destroy { target, .. }
+            | Self::Regenerate { target }
+            | Self::ScalePt { target, .. }
+            | Self::DoubleCounters { target, .. }
+            | Self::ExchangeLifeWithToughness { target, .. }
+            | Self::Exile { target, .. }
+            | Self::ExileFaceDown { target }
+            | Self::Sacrifice { target, .. }
+            | Self::GrantToCards { cards: target, .. }
+            | Self::Tap { target }
+            | Self::Untap { target }
+            | Self::Transform { target }
+            | Self::Flip { target }
+            | Self::Flicker { target, .. }
+            | Self::UnlockDoor { target }
+            | Self::LockDoor { target }
+            | Self::TurnFaceDown { target }
+            | Self::TurnFaceUp { target }
+            | Self::RevealFaceDown { target, .. }
+            | Self::ReturnToHand { target }
+            | Self::PutOnTopOfLibrary { target }
+            | Self::ShuffleIntoLibrary {
+                objects: target, ..
+            }
+            | Self::SetPrepared { target, .. }
+            | Self::ContinuousMod {
+                affected: target, ..
+            }
+            | Self::PumpByValue {
+                affected: target, ..
+            }
+            | Self::ChangeText { target, .. }
+            | Self::ExchangeText { target }
+            | Self::Continuous {
+                affected: target, ..
+            }
+            | Self::ReselectAttack { target }
+            | Self::NoteCardName { card: target }
+            | Self::CastCopy { cards: target, .. }
+            | Self::Goad { target }
+            | Self::ExileHaunting { target }
+            | Self::Detain { target }
+            | Self::Explore { target }
+            | Self::Connive { target, .. }
+            | Self::HealDamage { target }
+            | Self::PhaseOut { target, .. }
+            | Self::BecomeBlocked { target }
+            | Self::Suspect { target }
+            | Self::EndSuspected { target }
+            | Self::Harness { target }
+            | Self::BecomeSaddled { target }
+            | Self::Endure { target, .. }
+            | Self::Airbend { target }
+            | Self::Assimilate { target }
+            | Self::GrantTrigger { target, .. }
+            | Self::RemoveCounters { target, .. } => Some(target),
             _ => None,
         }
     }

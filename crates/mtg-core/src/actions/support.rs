@@ -23,7 +23,7 @@ impl Game {
             .iter()
             .filter_map(|t| match t {
                 TargetChoice::Object(gid) => Some(*gid),
-                TargetChoice::Player(_) => None,
+                TargetChoice::Player(_) | TargetChoice::Skipped => None,
             })
             .collect();
         for gid in targets {

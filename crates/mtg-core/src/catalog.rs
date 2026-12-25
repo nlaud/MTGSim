@@ -413,6 +413,14 @@ impl TokenDef {
         }
     }
 
+    pub(crate) fn card(&self) -> Option<String> {
+        match self.copy_art.as_deref() {
+            Some(crate::copy::ArtSource::Card { oracle_id, .. }) => Some(oracle_id.clone()),
+            Some(crate::copy::ArtSource::Token(token)) => token.card(),
+            None => self.source.clone(),
+        }
+    }
+
     pub(crate) fn face_up(&self, face: usize) -> &TokenDef {
         match &self.back {
             Some(back) if face == 1 => back,
@@ -540,10 +548,11 @@ pub fn face_matches_oracle_filter(
         Filter::HasType(t) => face.card_types.contains(t),
         Filter::HasSupertype(s) => face.supertypes.contains(s),
         Filter::Named(name) => face.name.eq_ignore_ascii_case(name),
-        Filter::HasSubtype(st) => face
-            .subtypes
-            .iter()
-            .any(|s| s.eq_ignore_ascii_case(st) || s == mtg_ir::continuous::ALL_CREATURE_TYPES),
+        Filter::HasSubtype(st) => face.subtypes.iter().any(|s| {
+            s.eq_ignore_ascii_case(st)
+                || (s == mtg_ir::continuous::ALL_CREATURE_TYPES
+                    && mtg_ir::card_type::is_creature_type(st))
+        }),
         Filter::SubtypeBatch(mtg_ir::SubtypeBatchKind::Outlaw) => {
             mtg_ir::card_type::is_outlaw(&face.subtypes)
         }
@@ -665,13 +674,18 @@ pub fn choosable_names_of_def(
     out
 }
 
+fn is_joined_name(def: &CardDef, name: &str) -> bool {
+    let names: Vec<&str> = def.faces.iter().map(|face| face.name.as_str()).collect();
+    names.len() >= 2 && names.join(" // ").eq_ignore_ascii_case(name)
+}
+
 pub fn validate_card_def_name(
     def: &CardDef,
     name: &str,
     filter: Option<&mtg_ir::Filter>,
 ) -> Result<CardNameMatch, String> {
     let trimmed = name.trim();
-    if def.faces.len() >= 2 && def.name.eq_ignore_ascii_case(trimmed) {
+    if is_joined_name(def, trimmed) {
         return Err(format!(
             "Choose the name of one face or half, not '{trimmed}'"
         ));
@@ -737,6 +751,12 @@ pub trait CardCatalog: Send + Sync {
         true
     }
 
+    /// Whether the text of one card names the keyword. Rules that write to the game state ask this
+    /// about the cards of the game, because a catalog can also hold the cards of other games.
+    fn card_names_keyword(&self, _card_id: &str, _kind: KeywordId) -> bool {
+        true
+    }
+
     fn may_give_cards_abilities(&self) -> bool {
         true
     }
@@ -763,6 +783,11 @@ impl RulesText {
         );
     }
 
+    fn include(&mut self, other: &Self) {
+        self.keywords.extend(other.keywords.iter().copied());
+        self.gives_cards_abilities |= other.gives_cards_abilities;
+    }
+
     pub fn has_keyword(&self, kind: KeywordId) -> bool {
         self.keywords.contains(&kind)
     }
@@ -776,6 +801,7 @@ impl RulesText {
 pub struct SimpleCatalog {
     cards: HashMap<String, CardDef>,
     text: RulesText,
+    text_by_card: HashMap<String, RulesText>,
 }
 
 impl SimpleCatalog {
@@ -784,9 +810,12 @@ impl SimpleCatalog {
     }
 
     pub fn add(&mut self, def: CardDef) {
+        let mut text = RulesText::default();
         for face in std::iter::once(&def.face).chain(&def.faces) {
-            self.text.read(face);
+            text.read(face);
         }
+        self.text.include(&text);
+        self.text_by_card.insert(def.card_id.clone(), text);
         self.cards.insert(def.card_id.clone(), def);
     }
 
@@ -815,6 +844,12 @@ impl CardCatalog for SimpleCatalog {
 
     fn may_have_keyword(&self, kind: KeywordId) -> bool {
         self.text.has_keyword(kind)
+    }
+
+    fn card_names_keyword(&self, card_id: &str, kind: KeywordId) -> bool {
+        self.text_by_card
+            .get(card_id)
+            .is_some_and(|text| text.has_keyword(kind))
     }
 
     fn may_give_cards_abilities(&self) -> bool {
@@ -847,7 +882,7 @@ impl CardCatalog for SimpleCatalog {
         let trimmed = name.trim();
         let mut any_def: Option<&CardDef> = None;
         for def in self.cards.values() {
-            if def.faces.len() >= 2 && def.name.eq_ignore_ascii_case(trimmed) {
+            if is_joined_name(def, trimmed) {
                 any_def = Some(def);
                 continue;
             }
@@ -899,7 +934,9 @@ impl CardCatalog for SimpleCatalog {
                     || face.card_types.contains(&CardType::Kindred)
                 {
                     for st in &face.subtypes {
-                        if !out.iter().any(|s: &String| s.eq_ignore_ascii_case(st)) {
+                        if mtg_ir::card_type::is_creature_type(st)
+                            && !out.iter().any(|s: &String| s.eq_ignore_ascii_case(st))
+                        {
                             out.push(st.clone());
                         }
                     }

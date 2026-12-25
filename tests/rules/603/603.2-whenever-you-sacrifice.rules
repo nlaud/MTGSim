@@ -1,0 +1,22 @@
+rule 603.2
+title "Whenever you sacrifice" triggers only when the controller of the ability sacrifices
+
+card "Test Admiral" {0} Creature - Human 3/3: Whenever you sacrifice another permanent, put a +1/+1 counter on ~.
+card "Test Altar" {0} Artifact: Sacrifice a creature: You gain 1 life.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "another player's sacrifice does nothing"
+    given seat 1 battlefield: Test Admiral x1
+    and seat 2 battlefield: Test Altar x1, Test Bear x1
+    given turn 2 main1, seat 2
+    when seat 2 activates Test Altar sacrificing "Test Bear"
+    and all pass
+    then seat 2 life is 21
+    and Test Admiral is 3/3
+
+test "the player's own sacrifice triggers it"
+    given seat 1 battlefield: Test Admiral x1, Test Altar x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar sacrificing "Test Bear"
+    and all pass
+    then Test Admiral is 4/4

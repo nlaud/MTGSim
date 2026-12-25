@@ -1,10 +1,13 @@
 use crate::game::Game;
 use crate::object::{Group, ObjectKind, TargetChoice};
-use mtg_ir::Ability;
+use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::mentions::{Variant, mentions};
 use mtg_ir::obj_ref::{CounterKind, ObjRef, Value};
+use mtg_ir::replacement::{ReplacementEffect, ReplacementKind};
 use mtg_ir::trigger::{EventPattern, Trigger, TriggeredAbility};
+use mtg_ir::{Ability, ContinuousModification, Filter, ZoneKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BatchClass {
@@ -39,7 +42,7 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
                     Affected::Target(_) => {
                         targets.iter().all(|t| matches!(t, TargetChoice::Player(_)))
                     }
-                    Affected::Filtered(_) | Affected::Ref(_) => false,
+                    Affected::Filtered(_) | Affected::Chosen(_) | Affected::Ref(_) => false,
                 } =>
         {
             Some(BatchClass::DealDamage)
@@ -47,6 +50,9 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         Effect::CreateToken { count, .. } if value_is_static(count) => {
             Some(BatchClass::CreateToken)
         }
+        Effect::CreateTokenCopyOfSource {
+            count, exceptions, ..
+        } if value_is_static(count) && exceptions.is_empty() => Some(BatchClass::CreateToken),
         Effect::PutCounters {
             target: Affected::Target(_) | Affected::Ref(ObjRef::Source | ObjRef::Triggering),
             counter,
@@ -78,7 +84,12 @@ fn pattern_watches(pattern: &EventPattern, class: BatchClass) -> bool {
         ),
         BatchClass::CreateToken => matches!(
             pattern,
-            EventPattern::TokenCreated { .. } | EventPattern::ZoneChange { .. }
+            EventPattern::TokenCreated { .. }
+                | EventPattern::ZoneChange {
+                    from: None,
+                    to: None | Some(ZoneKind::Battlefield),
+                    ..
+                }
         ),
         BatchClass::PutCounters => matches!(pattern, EventPattern::CounterAdded { .. }),
         BatchClass::DrawCards => matches!(pattern, EventPattern::DrawCard { .. }),
@@ -86,13 +97,101 @@ fn pattern_watches(pattern: &EventPattern, class: BatchClass) -> bool {
     }
 }
 
-fn trigger_blocks(ta: &TriggeredAbility, classes: &[BatchClass]) -> bool {
+#[derive(Clone, Copy)]
+struct NewTokens<'a> {
+    types: &'a [Vec<CardType>],
+    may_be_copies_of_watcher: bool,
+}
+
+/// Whether the filter rules out every one of these tokens: a landfall ability does so for creature
+/// tokens, and "when this creature enters" does so for all but a copy of that creature.
+fn asks_for_another_object(filter: &Filter, tokens: NewTokens<'_>) -> bool {
+    match filter {
+        Filter::SelfRef => !tokens.may_be_copies_of_watcher,
+        Filter::HasType(wanted) => tokens.types.iter().all(|types| !types.contains(wanted)),
+        Filter::And(parts) => parts
+            .iter()
+            .any(|part| asks_for_another_object(part, tokens)),
+        _ => false,
+    }
+}
+
+fn token_types(game: &Game, group: &Group, effects: &[Effect]) -> Option<Vec<Vec<CardType>>> {
+    let changes_types = [
+        Variant::of(&ContinuousModification::AddType(CardType::Land)),
+        Variant::of(&ContinuousModification::SetType(CardType::Land)),
+    ];
+    let on_battlefield = || game.battlefield.groups.iter();
+    if mentions(&game.continuous_effects, &changes_types)
+        || on_battlefield().any(|g| {
+            (&game.abilities_in_play(g))
+                .into_iter()
+                .any(|ability| mentions(ability, &changes_types))
+        })
+    {
+        return None;
+    }
+    let mut found = Vec::new();
+    for effect in effects {
+        match effect {
+            Effect::CreateToken { card_types, .. } => {
+                let mut types = card_types.clone();
+                types.extend([CardType::Creature, CardType::Artifact]);
+                found.push(types);
+            }
+            Effect::CreateTokenCopyOfSource { .. } => {
+                let ObjectKind::Ability(ability) = &group.state.kind else {
+                    return None;
+                };
+                let source = game.battlefield.find(ability.source_group_id)?;
+                found.push(game.compute_characteristics(source).card_types.clone());
+            }
+            _ => {}
+        }
+    }
+    Some(found)
+}
+
+/// Whether the effect applies only to the permanent that has it, as that permanent enters or turns
+/// over: on the battlefield it no longer changes what the abilities on the stack do.
+fn only_as_it_enters(replacement: &ReplacementEffect) -> bool {
+    match &replacement.kind {
+        ReplacementKind::EntersTapped { filter }
+        | ReplacementKind::EntersWithCounters { filter, .. } => {
+            replacement.is_self || *filter == Some(Filter::SelfRef)
+        }
+        ReplacementKind::Amplify { .. }
+        | ReplacementKind::Tribute { .. }
+        | ReplacementKind::Devour { .. }
+        | ReplacementKind::Sunburst
+        | ReplacementKind::BecomesDay
+        | ReplacementKind::AsTurnedFaceUp { .. }
+        | ReplacementKind::AsTurnedFaceUpAttach { .. }
+        | ReplacementKind::AsTransformsGetEmblem { .. }
+        | ReplacementKind::AsEntersChoose { .. }
+        | ReplacementKind::EntersAsCopy { .. } => true,
+        _ => false,
+    }
+}
+
+fn trigger_blocks(
+    ta: &TriggeredAbility,
+    classes: &[BatchClass],
+    tokens: Option<NewTokens<'_>>,
+) -> bool {
     if ta.limit.is_some() || ta.intervening_if.is_some() {
         return true;
     }
     match &ta.trigger {
         Trigger::State(_) => true,
-        Trigger::Event { event, .. } => classes.iter().any(|c| pattern_watches(event, *c)),
+        Trigger::Event { event, .. } => {
+            let other_object = matches!(
+                (event, tokens),
+                (EventPattern::ZoneChange { filter, .. }, Some(tokens))
+                    if asks_for_another_object(filter, tokens)
+            );
+            !other_object && classes.iter().any(|c| pattern_watches(event, *c))
+        }
         Trigger::Phase { .. } | Trigger::VenturedIntoRoom => false,
     }
 }
@@ -115,6 +214,22 @@ fn stack_effects(game: &Game, group: &Group) -> Option<Vec<Effect>> {
 
 pub fn can_batch_resolve(game: &Game, group: &Group) -> bool {
     group.qty <= crate::qty::Qty::ONE || can_batch_effects(game, group)
+}
+
+/// The copies of a legendary permanent leave again one at a time (rule 704.5j), and the abilities
+/// of a source that left the battlefield are not among those that watch the copies enter.
+fn source_can_be_copied_at_once(game: &Game, group: &Group) -> bool {
+    let ObjectKind::Ability(ability) = &group.state.kind else {
+        return false;
+    };
+    game.battlefield
+        .find(ability.source_group_id)
+        .is_some_and(|source| {
+            !game
+                .compute_characteristics(source)
+                .supertypes
+                .contains(&mtg_ir::card_type::SuperType::Legendary)
+        })
 }
 
 pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
@@ -155,20 +270,43 @@ pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
         }
     }
 
+    let copies_source = |eff: &Effect| matches!(eff, Effect::CreateTokenCopyOfSource { .. });
+    if effects.iter().any(copies_source) && !source_can_be_copied_at_once(game, group) {
+        return false;
+    }
+
+    let copied = match &group.state.kind {
+        ObjectKind::Ability(ability) if effects.iter().any(copies_source) => {
+            Some(ability.source_group_id)
+        }
+        _ => None,
+    };
+
     if !game.replacement_effects.is_empty() {
         return false;
     }
+    let tokens = if classes.contains(&BatchClass::CreateToken) {
+        token_types(game, group, &effects)
+    } else {
+        None
+    };
+    let new_tokens = |may_be_copies_of_watcher| {
+        tokens.as_deref().map(|types| NewTokens {
+            types,
+            may_be_copies_of_watcher,
+        })
+    };
     if game
         .delayed_triggers
         .iter()
-        .any(|dt| trigger_blocks(&dt.ability, &classes))
+        .any(|dt| trigger_blocks(&dt.ability, &classes, new_tokens(true)))
     {
         return false;
     }
     if game
         .granted_triggers
         .iter()
-        .any(|gt| trigger_blocks(&gt.ability, &classes))
+        .any(|gt| trigger_blocks(&gt.ability, &classes, new_tokens(true)))
     {
         return false;
     }
@@ -184,11 +322,17 @@ pub(crate) fn can_batch_effects(game: &Game, group: &Group) -> bool {
         for ab in &def.active_face(&g.state).abilities {
             match ab {
                 ab if crate::keywords::triggered_abilities(ab)
-                    .any(|ta| trigger_blocks(&ta, &classes)) =>
+                    .any(|ta| trigger_blocks(&ta, &classes, new_tokens(Some(g.id) == copied))) =>
                 {
                     return false;
                 }
-                Ability::Static(s) if s.replacement.is_some() => return false,
+                Ability::Static(s)
+                    if s.replacement
+                        .as_ref()
+                        .is_some_and(|r| Some(g.id) == copied || !only_as_it_enters(r)) =>
+                {
+                    return false;
+                }
                 _ => {}
             }
         }

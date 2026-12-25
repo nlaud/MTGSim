@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { playReplay } from '../e2e/replay_setup';
@@ -415,4 +416,44 @@ test('the games list: rows open the game, and the pager has its own edge', async
   await rows.nth(2).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
+});
+
+test('Take over here: the message when the server refuses, and the game it opens', async ({
+  page,
+}) => {
+  await openGame(page, 1);
+  const scrubber = page.locator('.replay-scrubber');
+  const last = Number((await scrubber.getAttribute('max')) ?? '0');
+  await scrubber.fill((last - 4).toString());
+  await expect(page.locator('.replay-step-info')).toContainText(`Step ${(last - 4).toString()} /`);
+  const takeOver = page.getByRole('button', { name: 'Take over here' });
+  await page.route('**/api/games/replay', (route) =>
+    route.fulfill({ status: 400, json: { error: 'The server does not know this card' } }),
+  );
+  await takeOver.click();
+  await expect(page.locator('.replay-table-error')).toBeVisible();
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'take-over-refused', 'The viewer says why it did not open the game.');
+  await page.unroute('**/api/games/replay');
+  await takeOver.click();
+  await expect(page).toHaveURL(/\/\?game=/);
+  await expect(page.locator('.table-screen')).toBeVisible({ timeout: 15000 });
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'take-over', 'A game of a run goes on from the step of the viewer.');
+});
+
+test('a replay file with a card that the server does not know', async ({ page, serverDir }) => {
+  const file = JSON.parse(
+    await readFile(path.join(serverDir, 'run-replay-2seat.json'), 'utf8'),
+  ) as { decks: string[][] };
+  file.decks[0]?.push('00000000-0000-0000-0000-00000000ffff');
+  await page.goto('/replays');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'unknown-card.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(page.getByRole('alert')).toBeVisible({ timeout: 15000 });
+  await page.mouse.move(5, 5);
+  await shot(page, FEATURE, 'unknown-card', 'The file picker names the card it does not know.');
 });

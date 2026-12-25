@@ -102,7 +102,6 @@ test "shuffling an empty set of cards into a library still shuffles the library"
     and seat 1 life: 20
     given turn 1 main1, seat 1
     when seat 1 casts Test Grave Mix
-    and seat 1 targets no one
     and all pass
     then seat 1 life is 21
     and seat 1 library has Test Pebble x1

@@ -2,11 +2,12 @@ use crate::combat::{
     AttackTarget, CombatDamage, CombatDamageEvent, CombatDamageTarget, DamageMark,
     assign_combat_damage,
 };
+use crate::decision::{DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
 use crate::object::{GroupId, PlayerId, TargetChoice};
 use crate::qty::Qty;
-use crate::replacement::PendingEvent;
+use crate::replacement::{PendingEvent, PendingReplacementChoice, ReplacementId};
 use crate::zone::ZoneId;
 use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
@@ -48,6 +49,42 @@ impl Dealt {
     }
 }
 
+/// What the affected players answered about the order of the effects that change the same combat
+/// damage (rule 616.1). One answer counts for every source that hits the same object or player.
+#[derive(Clone, Debug, Default)]
+pub struct CombatEffects {
+    answers: Vec<FirstEffect>,
+    question: Option<PendingReplacementChoice>,
+}
+
+#[derive(Clone, Debug)]
+struct FirstEffect {
+    target: TargetChoice,
+    among: Vec<ReplacementId>,
+    first: ReplacementId,
+}
+
+impl CombatEffects {
+    fn answer(&self, choice: &PendingReplacementChoice) -> Option<ReplacementId> {
+        let target = damage_target(&choice.event)?;
+        self.answers
+            .iter()
+            .find(|answer| answer.target == target && answer.among == choice.candidate_ids)
+            .map(|answer| answer.first)
+    }
+
+    pub(crate) fn drop_question(&mut self, seat: usize) -> bool {
+        self.question.take_if(|asked| asked.seat == seat).is_some()
+    }
+}
+
+fn damage_target(event: &PendingEvent) -> Option<TargetChoice> {
+    match event {
+        PendingEvent::Damage { target, .. } => Some(*target),
+        _ => None,
+    }
+}
+
 type DealtEvent = (CombatDamageEvent, Dealt);
 
 struct Taken {
@@ -58,6 +95,54 @@ struct Taken {
 }
 
 impl Game {
+    /// The next question about the order of effects on the combat damage. It deals the damage in
+    /// a copy of the game to find the effects that meet.
+    pub(crate) fn combat_effects_request(
+        &mut self,
+        is_first_strike: bool,
+    ) -> Option<DecisionRequest> {
+        let effects = crate::replacement::collect_active_replacement_effects(self, None);
+        let on_damage = effects.iter().filter(|record| {
+            matches!(
+                record.effect.kind,
+                mtg_ir::replacement::ReplacementKind::Damage { .. }
+            )
+        });
+        if on_damage.count() < 2 {
+            return None;
+        }
+        let mut trial = self.clone();
+        trial.combat_effects.question = None;
+        trial.perform_combat_damage(is_first_strike);
+        let question = trial.combat_effects.question.take()?;
+        let request = self.replacement_request(&question);
+        self.combat_effects.question = Some(question);
+        Some(request)
+    }
+
+    pub(crate) fn order_combat_effects(
+        &mut self,
+        option_index: usize,
+    ) -> Result<bool, DecisionError> {
+        let Some(asked) = &self.combat_effects.question else {
+            return Ok(false);
+        };
+        let first = *asked
+            .candidate_ids
+            .get(option_index)
+            .ok_or(DecisionError::InvalidReplacementChoice)?;
+        if let Some(asked) = self.combat_effects.question.take()
+            && let Some(target) = damage_target(&asked.event)
+        {
+            self.combat_effects.answers.push(FirstEffect {
+                target,
+                among: asked.candidate_ids,
+                first,
+            });
+        }
+        Ok(true)
+    }
+
     pub fn perform_combat_damage(&mut self, is_first_strike: bool) {
         let chosen = self.damage_assignments.take().unwrap_or_default();
         let mut attackers = self.combat_attackers();
@@ -245,7 +330,16 @@ impl Game {
                 is_combat: true,
                 qty: Qty::ONE,
             };
-            match crate::replacement::apply_replacement_chain_in_order(self, pending) {
+            let changed =
+                crate::replacement::apply_replacement_chain_by(self, pending, |game, choice| {
+                    let effects = &mut game.combat_effects;
+                    let answer = effects.answer(choice);
+                    if answer.is_none() && effects.question.is_none() {
+                        effects.question = Some(choice.clone());
+                    }
+                    answer.or_else(|| choice.candidate_ids.first().copied())
+                });
+            match changed {
                 PendingEvent::Damage {
                     amount,
                     target: hurt,
@@ -539,6 +633,7 @@ fn redirect_damage(
     let target = match target {
         TargetChoice::Player(player) => CombatDamageTarget::Player(player.0),
         TargetChoice::Object(id) => CombatDamageTarget::Group(id),
+        TargetChoice::Skipped => return,
     };
     let same = redirected
         .iter_mut()

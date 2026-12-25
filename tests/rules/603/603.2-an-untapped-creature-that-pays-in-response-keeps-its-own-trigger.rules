@@ -1,0 +1,22 @@
+rule 603.2
+title Two creatures of a pile each have their own waiting trigger, also when one of them is tapped to pay for a spell in between
+
+card "Test Dryad" {1} Creature - Dryad 1/1: {T}: Add {G}.
+card "Test Curse" {1} Enchantment: Whenever a creature becomes untapped, put a +1/+1 counter on that creature.
+card "Test Spark" {G} Instant: You gain 1 life.
+card "Test Plain" Land - Plains
+
+test "each creature gets one counter"
+    given seat 1 battlefield: Test Dryad x2 tapped, Test Curse x1
+    and seat 1 hand: Test Spark x1
+    and seat 1 library: Test Plain x9
+    and seat 2 library: Test Plain x9
+    given turn 2 end step, seat 2
+    when the game reaches turn 3 upkeep
+    and seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    then Test Dryad is 2/2
+    and seat 1 has 2 piles of Test Dryad

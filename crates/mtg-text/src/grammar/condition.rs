@@ -392,7 +392,8 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     }
     stream.restore(cp);
 
-    if stream.match_exact_token(&Token::SelfRef) || stream.match_word("it") {
+    let itself = stream.match_exact_token(&Token::SelfRef);
+    if itself || stream.match_word("it") {
         if (stream.match_word("has") || stream.match_word("have"))
             && (stream.match_word("a") || stream.match_word("an"))
         {
@@ -401,7 +402,12 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
                     && stream.match_word("on")
                     && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("it"))
                 {
-                    return Ok(ConditionAst::HasCounter { counter });
+                    let object = if itself {
+                        HeadNounAst::SelfToken
+                    } else {
+                        HeadNounAst::It
+                    };
+                    return Ok(ConditionAst::HasCounter { object, counter });
                 }
             }
         }

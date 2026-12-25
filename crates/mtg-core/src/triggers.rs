@@ -45,6 +45,13 @@ pub struct GrantedTrigger {
     pub granter: Option<crate::granter::Granter>,
 }
 
+/// The color that a triggered mana ability still asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ColorQuestion {
+    pub request: Option<DecisionRequest>,
+    pub restriction: Option<mtg_ir::mana_production::ManaRestriction>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingTrigger {
     pub source_group_id: GroupId,
@@ -458,9 +465,31 @@ impl Game {
             let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
             ctx.trigger_context = Some(pt.trigger_context.clone());
             for eff in &pt.ability.effects {
+                let asked_before = self.pending_request.take();
                 self.execute_effect(eff, pt.controller, &mut ctx);
+                if matches!(
+                    self.pending_request,
+                    Some(DecisionRequest::ChooseColorChoice { .. })
+                ) {
+                    self.color_questions.push(ColorQuestion {
+                        request: self.pending_request.take(),
+                        restriction: self.color_choice_restriction.take(),
+                    });
+                }
+                if self.pending_request.is_none() {
+                    self.pending_request = asked_before;
+                }
             }
         }
+    }
+
+    pub(crate) fn next_color_question(&mut self) -> Option<DecisionRequest> {
+        if self.color_questions.is_empty() {
+            return None;
+        }
+        let question = self.color_questions.remove(0);
+        self.color_choice_restriction = question.restriction;
+        question.request
     }
 
     fn check_state_triggers(&mut self) {
@@ -1649,6 +1678,7 @@ impl Game {
                 }
 
                 let (damaged_snap, triggering_p) = match tgt {
+                    TargetChoice::Skipped => return None,
                     TargetChoice::Object(gid) => {
                         let snap = self.snapshot_object(gid, ZoneId::Battlefield);
                         match target {
@@ -1771,7 +1801,7 @@ impl Game {
                     triggering_object: None,
                     triggering_player: match hit {
                         TargetChoice::Player(p) => Some(p.0),
-                        TargetChoice::Object(_) => None,
+                        TargetChoice::Object(_) | TargetChoice::Skipped => None,
                     },
                     amount: Some(amount.clone()),
                     damaged_object: None,
@@ -2991,6 +3021,16 @@ impl Game {
         match cond {
             Condition::YourTurn => self.active_player == controller,
             Condition::TargetsMatch(_) => true,
+            Condition::ObjectMatches { object, filter } => {
+                let named = match object {
+                    ObjRef::Source => source,
+                    ObjRef::Triggering => ctx.triggering_object.as_ref().map(|o| o.old_group_id),
+                    _ => None,
+                };
+                named.is_some_and(|id| {
+                    self.object_matches_or_did(id, filter, source.unwrap_or(id), controller)
+                })
+            }
             Condition::SourceInZone(zone) => {
                 source.and_then(|id| self.zone_of(id)).map(|z| z.kind()) == Some(*zone)
             }
@@ -3398,6 +3438,8 @@ impl Game {
         for (id, _, state) in leaving {
             self.record_battlefield_lki(*id, state.clone());
         }
+        let ids: Vec<GroupId> = leaving.iter().map(|(id, ..)| *id).collect();
+        self.hold_replacements_of(&ids);
     }
 
     fn event_object_known(&self, event: &GameEvent) -> bool {
@@ -3769,13 +3811,16 @@ impl Game {
             if no_legal || !choosable {
                 return self.process_pending_triggers_apnap();
             }
-            if legal_choices.iter().all(Vec::is_empty) {
+            if Self::nothing_to_target(&target_specs, &legal_choices) {
                 self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
                 return self.process_pending_triggers_apnap();
             }
 
             let mut pt = pt;
-            let may_decline = target_specs.iter().any(|spec| spec.up_to);
+            let may_decline = target_specs
+                .iter()
+                .zip(&legal_choices)
+                .any(|(spec, legal)| spec.up_to && !legal.is_empty());
             let opponent_picks = target_specs
                 .iter()
                 .any(|s| s.chooser != mtg_ir::target::TargetChooser::Controller);
@@ -3797,10 +3842,12 @@ impl Game {
             if !opponent_picks
                 && !may_decline
                 && !pt.ability.optional
-                && legal_choices.iter().all(|c| c.len() == 1)
+                && legal_choices.iter().all(|c| c.len() <= 1)
             {
-                let chosen_targets: Vec<TargetChoice> =
-                    legal_choices.into_iter().map(|c| c[0]).collect();
+                let chosen_targets: Vec<TargetChoice> = legal_choices
+                    .into_iter()
+                    .map(|c| c.first().copied().unwrap_or(TargetChoice::Skipped))
+                    .collect();
                 self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
                 return self.process_pending_triggers_apnap();
             }
@@ -3912,7 +3959,7 @@ impl Game {
                 );
                 match choices.first() {
                     Some(choice) => chosen_targets.push(*choice),
-                    None if spec.up_to => {}
+                    None if spec.up_to => chosen_targets.push(TargetChoice::Skipped),
                     None => return,
                 }
             }

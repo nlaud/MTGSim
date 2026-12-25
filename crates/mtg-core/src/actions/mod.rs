@@ -9,6 +9,7 @@ mod behold;
 mod blight;
 mod bolster;
 mod cast_if_able;
+mod chosen_permanent;
 mod clash;
 pub(crate) mod connive;
 mod copy_effects;
@@ -129,7 +130,7 @@ impl Game {
             }
             Effect::CreateTokenCopy { .. }
             | Effect::CreateTokenCopyOfSource { .. }
-            | Effect::CreateTokenCopyOfLastTarget { .. } => {
+            | Effect::CreateTokenCopyOf { .. } => {
                 self.action_create_token_copy(eff, controller, context, step_res)
             }
             Effect::Sacrifice { .. } => self.action_sacrifice(eff, controller, context, step_res),

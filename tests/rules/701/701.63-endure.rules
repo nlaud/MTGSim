@@ -7,6 +7,8 @@ card "Test Order" {0} Instant: Target creature endures 2.
 card "Test Kill" {0} Instant: Destroy target creature.
 card "Test Elf" {0} Creature - Elf 1/1
 card "Test Zero" {0} Creature - Human 1/1: When this creature enters, it endures 0.
+card "Test Wastes" Land: {T}: Add {C}.
+card "Test Paymaster" {0} Creature - Human 2/2: Whenever this creature attacks, you may pay {1}{C}. If you do, it endures 2.
 
 test "enduring lets the controller put N +1/+1 counters on the permanent"
     given seat 1 hand: Test Monk x1
@@ -64,3 +66,15 @@ test "a permanent that left before it endures still gives its controller the tok
     then seat 1 graveyard has Test Monk x1
     and seat 1 battlefield has Spirit x1
 
+
+test "enduring after an optional payment still lets the controller choose"
+    given seat 1 battlefield: Test Paymaster x1, Test Wastes x2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Paymaster against seat 2
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 is asked to endure
+    when seat 1 chooses option 1
+    then seat 1 battlefield has Spirit x1
+    and Spirit is 2/2
+    and the stack is empty

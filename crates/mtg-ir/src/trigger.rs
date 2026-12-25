@@ -142,6 +142,12 @@ pub enum Condition {
     /// A target the spell has matches the filter, as in "if it targets an attacking creature".
     /// It is checked when the cost is determined, after the targets are chosen (rule 601.2c).
     TargetsMatch(Filter),
+    /// One object that the effect named before matches the filter, as in "if you control that
+    /// creature".
+    ObjectMatches {
+        object: ObjRef,
+        filter: Filter,
+    },
     Not(Box<Condition>),
     LifeTotal {
         player: PlayerRef,

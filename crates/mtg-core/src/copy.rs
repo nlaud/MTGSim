@@ -211,9 +211,13 @@ impl Game {
         &self,
         group_id: GroupId,
     ) -> Option<mtg_ir::CopiableValues> {
-        self.copiable_values_of(group_id).or_else(|| {
+        self.copiable_values_of_group(&self.permanent_as_it_last_was(group_id)?)
+    }
+
+    pub(crate) fn permanent_as_it_last_was(&self, group_id: GroupId) -> Option<Group> {
+        self.battlefield.find(group_id).cloned().or_else(|| {
             let state = self.lki.get(group_id)?.state.clone();
-            self.copiable_values_of_group(&Group::new(group_id, Qty::ONE, state))
+            Some(Group::new(group_id, Qty::ONE, state))
         })
     }
 

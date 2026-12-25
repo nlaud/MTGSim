@@ -10,16 +10,6 @@ fn singular_subtype(word: &str) -> String {
     if let Some(st) = lookup_creature_subtype(word) {
         return st;
     }
-    if let Some(stem) = word.strip_suffix("es")
-        && let Some(st) = lookup_creature_subtype(stem)
-    {
-        return st;
-    }
-    if let Some(stem) = word.strip_suffix('s')
-        && let Some(st) = lookup_creature_subtype(stem)
-    {
-        return st;
-    }
     let trimmed = word.strip_suffix('s').unwrap_or(word);
     let mut chars = trimmed.chars();
     match chars.next() {

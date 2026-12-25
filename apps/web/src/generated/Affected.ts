@@ -4,4 +4,4 @@ import type { ObjRef } from "./ObjRef";
 import type { PlayerRef } from "./PlayerRef";
 import type { TargetSpec } from "./TargetSpec";
 
-export type Affected = { "target": TargetSpec } | { "filtered": Filter } | { "ref": ObjRef } | { "players": PlayerRef };
+export type Affected = { "target": TargetSpec } | { "filtered": Filter } | { "chosen": Filter } | { "ref": ObjRef } | { "players": PlayerRef };

@@ -1,6 +1,7 @@
 use crate::game::Game;
+use crate::object::GroupId;
 use crate::queued_choices::QueuedChoice;
-use crate::resolution::{ResolutionContext, StepResult};
+use crate::resolution::{CastCopyState, PendingResolutionChoice, ResolutionContext, StepResult};
 use mtg_ir::effect::Effect;
 
 impl Game {
@@ -46,8 +47,30 @@ impl Game {
                 self.players[seat]
                     .revealed_draw_cards
                     .extend(drawn.iter().copied());
+                self.offer_one_free_cast(drawn, seat, context);
             }
         }
+    }
+
+    /// Offers the drawn cards for one free cast.
+    fn offer_one_free_cast(
+        &mut self,
+        cards: Vec<GroupId>,
+        seat: usize,
+        context: &mut ResolutionContext,
+    ) {
+        let queue = cards
+            .into_iter()
+            .filter(|card| !self.is_land_card(seat, *card))
+            .collect();
+        context.pending = Some(PendingResolutionChoice::CastCopy(CastCopyState {
+            queue,
+            free: true,
+            only_playable: true,
+            only_one: true,
+            ..CastCopyState::default()
+        }));
+        self.ask_next_cast_copy(context, seat);
     }
 
     pub(crate) fn action_each_player_loses_life_unless(

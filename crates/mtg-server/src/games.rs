@@ -364,26 +364,51 @@ pub async fn handle_game_create(
     }
 }
 
+/// The cards of every deck of the replay. A replay from a computer with other card data can name
+/// a card that is not here.
+pub(crate) fn replay_catalog(
+    state: &AppState,
+    replay: &mtg_core::ReplayFile,
+) -> Result<Arc<dyn CardCatalog>, String> {
+    let ids: BTreeSet<String> = replay
+        .seat_decks()
+        .iter()
+        .flat_map(|d| {
+            d.main
+                .iter()
+                .chain(&d.commanders)
+                .chain(&d.companion)
+                .chain(&d.sideboard)
+        })
+        .cloned()
+        .collect();
+    let mut unknown = Vec::new();
+    for id in &ids {
+        let card = state.db.get_card(id);
+        if card
+            .map_err(|e| format!("Card lookup failed: {e}"))?
+            .is_none()
+        {
+            unknown.push(id.clone());
+        }
+    }
+    if !unknown.is_empty() {
+        return Err(format!(
+            "The card data of this server does not have {} of the cards: {}",
+            unknown.len(),
+            unknown[..unknown.len().min(5)].join(", ")
+        ));
+    }
+    Ok(Arc::new(state.db.game_catalog(&ids)?))
+}
+
 pub async fn handle_game_replay_start(
     State(state): State<AppState>,
     Json(req): Json<ReplayGameRequest>,
 ) -> Response {
     let worker_state = state.clone();
     let built = tokio::task::spawn_blocking(move || -> Result<Game, String> {
-        let ids: BTreeSet<String> = req
-            .replay
-            .seat_decks()
-            .iter()
-            .flat_map(|d| {
-                d.main
-                    .iter()
-                    .chain(&d.commanders)
-                    .chain(&d.companion)
-                    .chain(&d.sideboard)
-            })
-            .cloned()
-            .collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
+        let catalog = replay_catalog(&worker_state, &req.replay)?;
         replay(&req.replay, catalog, req.upto).map_err(|e| e.to_string())
     })
     .await;
@@ -468,7 +493,7 @@ fn request_for(
 
 pub(crate) fn shown_seat_view(game: &Game, seat: usize) -> SeatView {
     let mut view = game.seat_view(seat);
-    view.ability_texts = Some(game.ability_texts());
+    view.ability_texts = Some(game.ability_texts_seen_by(seat));
     view.player_keywords = Some(game.shown_player_keywords());
     view
 }

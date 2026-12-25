@@ -161,7 +161,7 @@ impl Game {
                 .map(|snap| snap.old_group_id),
             Affected::Target(_) => context.current_targets.first().and_then(|t| match t {
                 TargetChoice::Object(gid) => Some(*gid),
-                TargetChoice::Player(_) => None,
+                TargetChoice::Player(_) | TargetChoice::Skipped => None,
             }),
             _ => None,
         }

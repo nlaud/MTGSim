@@ -187,6 +187,10 @@ impl Game {
             Some(PendingResolutionChoice::Populate { controller }) => {
                 self.create_token_copy_of(controller, choice, &res.context, &mut step_res);
             }
+            Some(PendingResolutionChoice::Affect(effect)) => {
+                res.context.chosen_permanent = self.split_and_pin_one(ZoneId::Battlefield, choice);
+                self.execute_effect(&effect, res.controller, &mut res.context);
+            }
             Some(PendingResolutionChoice::Exploit) => self.finish_exploit(choice, &res.context),
             Some(PendingResolutionChoice::Encode) => self.finish_encoding(choice, &res.context),
             Some(PendingResolutionChoice::Soulbond { seat }) => {
@@ -222,9 +226,8 @@ impl Game {
                 ));
             }
         }
-        if let Some(step) = res.context.steps.last_mut() {
-            step.objects.append(&mut step_res.objects);
-        }
+        res.context.acted_on_late.append(&mut step_res.objects);
+        res.context.record_late_objects();
         self.pending_resolution = Some(res);
         if self.pending_request.is_some() {
             return Ok(());

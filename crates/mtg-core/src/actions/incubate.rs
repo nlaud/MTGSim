@@ -1,7 +1,6 @@
 use crate::actions::create::make_incubator;
 use crate::catalog::TokenDef;
 use crate::game::Game;
-use crate::object::ObjectKind;
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::{ResolutionContext, StepResult};
@@ -25,14 +24,7 @@ impl Game {
         };
         let n = self.eval_amount(count, context);
         let recipients = self.eval_context_player(player, controller, context);
-        let source = context
-            .source_snapshot
-            .as_ref()
-            .and_then(|snap| match &snap.state.kind {
-                ObjectKind::Card(card_id) => Some(card_id.clone()),
-                ObjectKind::Token(_) => None,
-                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-            });
+        let source = context.source_card();
         let transform_ability = Ability::Activated {
             costs: vec![Cost::Mana(ManaCost {
                 generic: 2,

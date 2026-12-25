@@ -3,10 +3,18 @@ use crate::game::{Game, PendingCast};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::resolution::{CastCopyState, PendingResolutionChoice, ResolutionContext, StepResult};
+use crate::zone::ZoneId;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::obj_ref::ObjRef;
 
 const MOST_COPIES_AIMED: usize = 32;
+
+fn aim_all(targets: &[TargetChoice], at: TargetChoice) -> Vec<TargetChoice> {
+    targets
+        .iter()
+        .map(|target| if target.is_chosen() { at } else { *target })
+        .collect()
+}
 
 impl Game {
     pub(crate) fn copied_stack_object(
@@ -79,7 +87,6 @@ impl Game {
         let Some(run) = self.stack.find(original) else {
             return;
         };
-        let slot_count = run.state.targets.len();
         let current = run.state.targets.clone();
         let choices: Vec<TargetChoice> = self
             .get_legal_target_choices(controller, candidates, Some(Self::targeting_source(run)))
@@ -90,15 +97,26 @@ impl Game {
         for choice in choices {
             let objects = match &choice {
                 TargetChoice::Object(gid) => self.objects_in_pile(*gid, 1000).max(1),
-                TargetChoice::Player(_) => 1,
+                TargetChoice::Player(_) | TargetChoice::Skipped => 1,
             };
             for _ in 0..objects {
+                let own_target = self.aimed_at_one_member(choice);
                 self.push_copy_of_stack_object(
                     original,
                     controller,
-                    Some(vec![choice; slot_count]),
+                    Some(aim_all(&current, own_target)),
                 );
             }
+        }
+    }
+
+    fn aimed_at_one_member(&mut self, choice: TargetChoice) -> TargetChoice {
+        match choice {
+            TargetChoice::Object(pile) => TargetChoice::Object(
+                self.split_and_pin_one(ZoneId::Battlefield, pile)
+                    .unwrap_or(pile),
+            ),
+            TargetChoice::Player(_) | TargetChoice::Skipped => choice,
         }
     }
 
@@ -233,11 +251,11 @@ impl Game {
         let Some(run) = self.stack.find(original) else {
             return;
         };
-        let slot_count = run.state.targets.len();
+        let current = run.state.targets.clone();
         if !self.legal_for_every_target(original, controller, &choice) {
             return;
         }
-        self.push_copy_of_stack_object(original, controller, Some(vec![choice; slot_count]));
+        self.push_copy_of_stack_object(original, controller, Some(aim_all(&current, choice)));
     }
 
     pub(crate) fn last_known_card_state(&self, gid: GroupId) -> Option<ObjectState> {
@@ -508,6 +526,9 @@ impl Game {
         if let Some(PendingResolutionChoice::CastCopy(state)) = res.context.pending.as_mut() {
             state.asked = None;
             controller = state.must_cast_as.unwrap_or(controller);
+            if accept && state.only_one {
+                state.queue.clear();
+            }
         }
         if !accept {
             self.drop_card_copy(asked);
@@ -521,6 +542,7 @@ impl Game {
             return;
         }
         if self.is_land_card(controller, asked) {
+            self.cast_checkpoint = None;
             let _ = self.execute_play_land(controller, asked, 0);
             self.ask_next_cast_copy(&mut res.context, controller);
             let asking = self.pending_request.is_some();
@@ -568,11 +590,11 @@ impl Game {
             keyword_cast,
             ..PendingCast::new(seat, card)
         });
-        self.cast_checkpoint = None;
         match self.advance_cast(seat) {
             Ok(outcome) => self.store_decision_outcome(outcome),
             Err(_) => {
                 self.pending_cast = None;
+                self.cast_checkpoint = None;
                 self.drop_card_copy(card);
                 self.after_copy_cast(seat);
             }

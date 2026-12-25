@@ -171,6 +171,7 @@ impl ChosenValue {
             Self::CreatureType { creature_type } => subtypes.iter().any(|s| {
                 s.eq_ignore_ascii_case(creature_type) || s == crate::continuous::ALL_CREATURE_TYPES
             }),
+            Self::Word { word, .. } => subtypes.iter().any(|s| s.eq_ignore_ascii_case(word)),
             _ => false,
         }
     }

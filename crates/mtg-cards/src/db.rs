@@ -268,6 +268,37 @@ const WAL_SIZE_LIMIT: i64 = 64 * 1024 * 1024;
 
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Some names belong to two cards: a playtest card or an art card can share the name of a card
+/// that a deck may hold, and two names can differ in an accent only.
+fn the_card_a_deck_means(
+    conn: &Connection,
+    query_name: &str,
+    cards: Vec<String>,
+) -> Result<Vec<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT name, legalities FROM cards WHERE oracle_id = ?1")?;
+    let mut same_spelling = Vec::new();
+    let mut in_a_format = Vec::new();
+    for oracle_id in &cards {
+        let (name, legalities): (String, String) =
+            stmt.query_row(params![oracle_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        if name.eq_ignore_ascii_case(query_name.trim()) {
+            same_spelling.push(oracle_id.clone());
+        }
+        let legalities: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(&legalities).unwrap_or_default();
+        if legalities.values().any(|status| status != "not_legal") {
+            in_a_format.push(oracle_id.clone());
+        }
+    }
+    if same_spelling.len() == 1 {
+        return Ok(same_spelling);
+    }
+    if in_a_format.len() == 1 {
+        return Ok(in_a_format);
+    }
+    Ok(cards)
+}
+
 impl CardDatabase {
     pub fn open(path: &Path) -> Result<Self, rusqlite::Error> {
         if let Some(parent) = path.parent() {
@@ -611,6 +642,7 @@ impl CardDatabase {
             if primary_matches.len() == 1 {
                 return Ok(primary_matches);
             }
+            return the_card_a_deck_means(&conn, query_name, results);
         }
 
         Ok(results)
@@ -1831,6 +1863,10 @@ impl mtg_core::CardCatalog for DbCatalog {
         self.inner.may_have_keyword(kind)
     }
 
+    fn card_names_keyword(&self, card_id: &str, kind: mtg_ir::KeywordId) -> bool {
+        self.inner.card_names_keyword(card_id, kind)
+    }
+
     fn may_give_cards_abilities(&self) -> bool {
         self.inner.may_give_cards_abilities()
     }
@@ -1878,10 +1914,7 @@ impl mtg_core::CardCatalog for DbCatalog {
         filter: Option<&mtg_ir::Filter>,
         limit: usize,
     ) -> Vec<mtg_core::catalog::CardNameMatch> {
-        let mut out = self.inner.sample_card_names(filter, limit);
-        if out.len() >= limit {
-            return out;
-        }
+        let mut out: Vec<mtg_core::catalog::CardNameMatch> = Vec::new();
         for item in self
             .db
             .search_card_names("", filter, limit)
@@ -1903,6 +1936,9 @@ impl mtg_core::CardCatalog for DbCatalog {
             {
                 out.push(found);
             }
+        }
+        if out.is_empty() {
+            return self.inner.sample_card_names(filter, limit);
         }
         out
     }

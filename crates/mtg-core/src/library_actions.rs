@@ -703,7 +703,7 @@ impl Game {
                     self.shuffle_library_preserving_new_objects(owner);
                 }
                 for (_, state) in found_from_lib {
-                    self.move_card_from_library_to_dest(
+                    let landed = self.move_card_from_library_to_dest(
                         state,
                         LibraryMoveSpec {
                             controller: pick.seat,
@@ -716,9 +716,12 @@ impl Game {
                             from: ZoneId::Library(owner),
                         },
                     );
+                    context
+                        .acted_on_late
+                        .extend(self.as_acted_on(landed, &Qty::ONE));
                 }
                 for (_, state) in found_from_gy {
-                    self.move_card_from_library_to_dest(
+                    let landed = self.move_card_from_library_to_dest(
                         state,
                         LibraryMoveSpec {
                             controller: pick.seat,
@@ -731,7 +734,11 @@ impl Game {
                             from: ZoneId::Graveyard(pick.seat),
                         },
                     );
+                    context
+                        .acted_on_late
+                        .extend(self.as_acted_on(landed, &Qty::ONE));
                 }
+                context.record_late_objects();
                 if !pick.shuffle_before_put && (shuffle || pick.shuffle_after) {
                     self.shuffle_library_preserving_new_objects(owner);
                 }

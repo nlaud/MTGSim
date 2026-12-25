@@ -15,7 +15,7 @@ Casting a spell or activating an ability, from the click to the stack: targets, 
 - The stack entry of the spell, and its hover: arrows to its source and targets.
 - Modes: the dialog says how many to choose, Confirm waits for a valid pick, and the stack entry names the modes.
 - X: the dialog takes any number and reads it back. A value that is not a number cannot be confirmed.
-- A cost that sacrifices or exiles: what can pay it glows on the table, a pile asks how many of it, and the picked count shows on the tile.
+- A cost that sacrifices or exiles: what can pay it glows on the table, a pile asks how many of it when the cost takes more than one, and the picked count shows on the tile.
 - A cost to pay for another player's ability (ward, a tax), asked by a click on that permanent.
 - A target for each opponent, and two targets from one pile.
 - Dividing damage among targets, with plus and minus on the table.

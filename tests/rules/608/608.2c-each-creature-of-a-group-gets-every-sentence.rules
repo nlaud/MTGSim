@@ -1,0 +1,17 @@
+rule 608.2c
+title Creatures that become equal while a spell changes them each get the rest of its text
+
+card "Test Drill Order" {0} Sorcery: Put a +1/+1 counter on each nonblack creature you control. They gain indestructible until end of turn.
+card "Test Pebble Bear" {1} Creature - Bear 2/2
+card "Test Wide Quake" {0} Sorcery: Destroy all creatures.
+
+test "creatures with zero, one and two counters all survive"
+    given seat 1 battlefield: Test Pebble Bear x1, Test Pebble Bear x1 counters +1/+1: 1, Test Pebble Bear x1 counters +1/+1: 2
+    and seat 1 hand: Test Drill Order x1, Test Wide Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drill Order
+    and all pass
+    and seat 1 casts Test Wide Quake
+    and all pass
+    then seat 1 battlefield has Test Pebble Bear x3
+    and seat 1 has 3 piles of Test Pebble Bear

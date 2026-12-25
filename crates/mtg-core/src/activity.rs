@@ -379,6 +379,7 @@ pub fn condition_label(cond: &Condition) -> String {
         Condition::YourTurn => "your_turn".to_string(),
         Condition::YouControl(_) => "you_control".to_string(),
         Condition::TargetsMatch(_) => "targets_match".to_string(),
+        Condition::ObjectMatches { .. } => "object_matches".to_string(),
         Condition::Not(inner) => format!("not({})", condition_label(inner)),
         Condition::LifeTotal { .. } => "life_total".to_string(),
         Condition::HasCounter { counter, .. } => format!("has_{counter:?}").to_lowercase(),

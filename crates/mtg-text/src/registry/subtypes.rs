@@ -32,7 +32,9 @@ pub fn register_subtype(name: &str) {
 }
 
 pub fn register_creature_subtype(name: &str) {
-    insert_into(creature_store(), name);
+    if mtg_ir::card_type::is_creature_type(name) {
+        insert_into(creature_store(), name);
+    }
 }
 
 pub fn register_type_line(type_line: &str) {
@@ -70,14 +72,27 @@ pub fn register_type_line(type_line: &str) {
 
 pub fn lookup_creature_subtype(word: &str) -> Option<String> {
     let key = word.trim().to_lowercase();
-    creature_store().read().ok()?.get(&key).cloned()
+    let read = creature_store().read().ok()?;
+    singulars_of(&key)
+        .into_iter()
+        .chain([key])
+        .find_map(|name| read.get(&name).cloned())
 }
 
 pub fn all_creature_subtypes() -> Vec<String> {
     let Ok(read) = creature_store().read() else {
         return Vec::new();
     };
-    let mut all: Vec<String> = read.values().cloned().collect();
+    let is_plural_of_another = |name: &str| {
+        singulars_of(name)
+            .iter()
+            .any(|singular| read.contains_key(singular))
+    };
+    let mut all: Vec<String> = read
+        .iter()
+        .filter(|(key, _)| !is_plural_of_another(key))
+        .map(|(_, name)| name.clone())
+        .collect();
     all.sort();
     all
 }
@@ -86,24 +101,33 @@ pub fn subtype_count() -> usize {
     store().read().map(|m| m.len()).unwrap_or(0)
 }
 
+/// The type that a word names. A plural names the type itself, also when one card has the plural
+/// printed as its type.
 pub fn lookup_subtype(word: &str) -> Option<String> {
     let lower = word.to_lowercase();
     let read = store().read().ok()?;
-    let mut candidates: Vec<String> = vec![lower.clone()];
+    singulars_of(&lower)
+        .into_iter()
+        .chain([lower])
+        .find_map(|name| read.get(&name).cloned())
+}
+
+fn singulars_of(lower: &str) -> Vec<String> {
+    let mut singulars = Vec::new();
     if let Some(stem) = lower.strip_suffix("ves") {
-        candidates.push(format!("{stem}f"));
-        candidates.push(format!("{stem}fe"));
+        singulars.push(format!("{stem}f"));
+        singulars.push(format!("{stem}fe"));
     }
     if let Some(stem) = lower.strip_suffix("ies") {
-        candidates.push(format!("{stem}y"));
+        singulars.push(format!("{stem}y"));
     }
     if let Some(stem) = lower.strip_suffix("es") {
-        candidates.push(stem.to_string());
+        singulars.push(stem.to_string());
     }
     if let Some(stem) = lower.strip_suffix('s') {
-        candidates.push(stem.to_string());
+        singulars.push(stem.to_string());
     }
-    candidates.iter().find_map(|c| read.get(c).cloned())
+    singulars
 }
 
 pub(crate) fn lookup_or_capitalized_subtype(lower: &str, source: Option<&str>) -> Option<String> {
@@ -136,5 +160,29 @@ mod tests {
             Some("Hollowwolf")
         );
         assert_eq!(lookup_subtype("unknownword"), None);
+    }
+
+    #[test]
+    fn a_plural_names_the_type_also_when_a_card_has_the_plural_as_its_type() {
+        register_type_line("Creature - Bogwolves");
+        register_type_line("Creature - Bogwolf");
+        assert_eq!(lookup_subtype("Bogwolves").as_deref(), Some("Bogwolf"));
+        assert_eq!(
+            lookup_creature_subtype("Bogwolves").as_deref(),
+            Some("Bogwolf")
+        );
+        let all = all_creature_subtypes();
+        assert!(all.contains(&"Bogwolf".to_string()));
+        assert!(!all.contains(&"Bogwolves".to_string()));
+    }
+
+    #[test]
+    fn a_subtype_of_another_card_type_on_a_creature_is_no_creature_type() {
+        register_type_line("Enchantment Creature - Saga Quillfolk");
+        register_type_line("Land Creature - Forest Quillfolk");
+        assert_eq!(lookup_subtype("Sagas").as_deref(), Some("Saga"));
+        assert_eq!(lookup_creature_subtype("Saga"), None);
+        assert_eq!(lookup_creature_subtype("Forest"), None);
+        assert!(!all_creature_subtypes().contains(&"Saga".to_string()));
     }
 }

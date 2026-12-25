@@ -46,5 +46,6 @@ impl Game {
                 qty,
             });
         }
+        self.release_held_replacements();
     }
 }

@@ -115,7 +115,17 @@ import {
   evenDivision,
   isValidDivision,
 } from './table/divisionPlan';
-import { keepSingleChoices, slotChoices, targetRequestText } from './table/targetPrompt';
+import {
+  allMandatoryChosen,
+  chooseForSlot,
+  chosenCount,
+  endOfGroup,
+  keepSingleChoices,
+  openSlots,
+  slotChoices,
+  sameChoice,
+  targetRequestText,
+} from './table/targetPrompt';
 import { canCancel, declineLabel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
@@ -182,6 +192,7 @@ import {
   boardPickOf,
   canAddPartyMember,
   defaultPileQty,
+  mostOfPile,
   pickReady,
   pickStatus,
 } from './table/boardPick';
@@ -512,6 +523,7 @@ function ActiveGameScreen({
   const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
 
   const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
+  const [closedTargetSlots, setClosedTargetSlots] = useState(0);
   const [pickedFor, setPickedFor] = useState<{ index: number; picked: Map<GroupId, Qty> }>({
     index: -1,
     picked: new Map(),
@@ -1233,10 +1245,12 @@ function ActiveGameScreen({
     setPrevRequest(activeRequest);
     if (activeRequest?.kind !== 'chooseTargets') {
       setChosenTargets([]);
+      setClosedTargetSlots(0);
     } else if (
       prevRequest?.kind !== 'chooseTargets' ||
       prevRequest.spellGroupId !== activeRequest.spellGroupId
     ) {
+      setClosedTargetSlots(0);
       setChosenTargets(
         keepSingleChoices(
           activeRequest.targets,
@@ -1286,16 +1300,21 @@ function ActiveGameScreen({
     return group ? Number(group.qty) : 1;
   };
 
-  const currentTargetChoices =
+  const openTargetSlots =
     canViewerAct && activeRequest?.kind === 'chooseTargets'
+      ? openSlots(activeRequest, chosenTargets, closedTargetSlots, pileSize)
+      : [];
+  const choicesOfSlot = (slot: number): TargetChoice[] =>
+    activeRequest?.kind === 'chooseTargets'
       ? slotChoices(
           activeRequest.targets,
           activeRequest.legalChoices,
           chosenTargets,
-          chosenTargets.length,
+          slot,
           pileSize,
         )
       : [];
+  const currentTargetChoices = openTargetSlots.flatMap(choicesOfSlot);
   const legalTargetGroupIds = currentTargetChoices
     .filter((c) => c.kind === 'object')
     .map((c) => c.value);
@@ -1410,33 +1429,51 @@ function ActiveGameScreen({
   const clickableManaSourceIds = manaActions.map((a) => a.groupId);
   const activatableIds = viewerDecides ? activatableAbilityIds(activeRequest) : [];
 
+  const sendTargets = (targets: TargetChoice[]) => {
+    sendDecision({ action: 'chooseTargets', targets });
+    setChosenTargets([]);
+    setClosedTargetSlots(0);
+  };
+
   const handleSelectTargetChoice = (choice: TargetChoice) => {
     if (activeRequest?.kind !== 'chooseTargets') {
       return;
     }
+    const slot = openTargetSlots.find((open) =>
+      choicesOfSlot(open).some((c) => sameChoice(c, choice)),
+    );
+    if (slot === undefined) return;
     const nextTargets = keepSingleChoices(
       activeRequest.targets,
       activeRequest.legalChoices,
       activeRequest.current,
-      [...chosenTargets, choice],
+      chooseForSlot(chosenTargets, slot, choice),
       pileSize,
     );
-    if (nextTargets.length >= activeRequest.targets.length) {
-      sendDecision({ action: 'chooseTargets', targets: nextTargets });
-      setChosenTargets([]);
+    if (openSlots(activeRequest, nextTargets, closedTargetSlots, pileSize).length === 0) {
+      sendTargets(nextTargets);
     } else {
       setChosenTargets(nextTargets);
     }
   };
 
+  const firstOpenSlot = openTargetSlots[0];
+  const targetsComplete =
+    activeRequest?.kind === 'chooseTargets' &&
+    activeRequest.current.length === 0 &&
+    allMandatoryChosen(activeRequest.targets, chosenTargets);
   const canEndTargets =
     activeRequest?.kind === 'chooseTargets' &&
-    chosenTargets.length < activeRequest.targets.length &&
-    chosenTargets.length >=
-      activeRequest.targets.reduce((last, spec, index) => (spec.upTo ? last : index + 1), 0);
+    activeRequest.current.length === 0 &&
+    firstOpenSlot !== undefined &&
+    (targetsComplete || activeRequest.targets[firstOpenSlot]?.upTo === true);
   const handleDoneTargets = () => {
-    sendDecision({ action: 'chooseTargets', targets: chosenTargets });
-    setChosenTargets([]);
+    if (activeRequest?.kind !== 'chooseTargets' || firstOpenSlot === undefined) return;
+    if (targetsComplete) {
+      sendTargets(chosenTargets);
+    } else {
+      setClosedTargetSlots(endOfGroup(activeRequest.targets, firstOpenSlot));
+    }
   };
 
   const handleTargetPlayer = (seat: number) => {
@@ -1705,6 +1742,7 @@ function ActiveGameScreen({
 
   const handleCancelCast = () => {
     setChosenTargets([]);
+    setClosedTargetSlots(0);
     sendDecision({ action: 'cancelCast' });
   };
 
@@ -1744,7 +1782,7 @@ function ActiveGameScreen({
     if (!gameId) return;
     try {
       const replay = await fetchGameReplay(gameId);
-      const newGameId = await startReplayGame({ replay, upto });
+      const newGameId = await startReplayGame(replay, upto);
       onSwitchGame?.(newGameId, povRef.current);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Rewind failed');
@@ -1952,7 +1990,11 @@ function ActiveGameScreen({
       setPicked(next);
       return;
     }
-    const max = boardPick.max.get(group.id) ?? '1';
+    if (boardPick.kind === 'sacrifice' && boardPick.count === '1') {
+      setPicked(new Map([[group.id, '1']]));
+      return;
+    }
+    const max = mostOfPile(boardPick, picked, group.id).toString();
     if (max === '1') {
       next.set(group.id, '1');
       setPicked(next);
@@ -2665,13 +2707,18 @@ function ActiveGameScreen({
                   onConfirmBlockers={handleConfirmBlockers}
                   isTargeting={canViewerAct && activeRequest?.kind === 'chooseTargets'}
                   onDoneTargets={canEndTargets ? handleDoneTargets : undefined}
-                  targetCount={chosenTargets.length}
+                  targetCount={targetsComplete ? chosenCount(chosenTargets) : 0}
                   totalTargets={
                     activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
                   }
                   targetText={
                     activeRequest?.kind === 'chooseTargets'
-                      ? targetRequestText(activeRequest, chosenTargets.length, playerNames)
+                      ? targetRequestText(
+                          activeRequest,
+                          openTargetSlots,
+                          chosenTargets,
+                          playerNames,
+                        )
                       : undefined
                   }
                   targetAbility={targetAbility}
@@ -2891,7 +2938,7 @@ function ActiveGameScreen({
           canViewerAct &&
           offBoardTargetIds.length > 0 && (
             <CardTargetDialog
-              key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
+              key={`${currentView.decisionIndex.toString()}-${chosenCount(chosenTargets).toString()}-${closedTargetSlots.toString()}`}
               options={offBoardTargetIds.map((id) => {
                 const holder = currentView.players.findIndex((p) =>
                   p.graveyard.some((g) => g.id === id),
@@ -2907,7 +2954,7 @@ function ActiveGameScreen({
                     : {}),
                 };
               })}
-              prompt={targetRequestText(activeRequest, chosenTargets.length, playerNames)}
+              prompt={targetRequestText(activeRequest, openTargetSlots, chosenTargets, playerNames)}
               ability={targetAbility}
               current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
               onConfirm={(id) => {

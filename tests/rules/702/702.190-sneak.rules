@@ -1,5 +1,6 @@
 rule 702.190a
 rule 702.190b
+rule 903.8
 title A sneaking spell takes the place of an unblocked attacker
 
 card "Test Wastes" Land: {T}: Add {C}.
@@ -14,6 +15,8 @@ card "Test Twin Spell" {0} Instant: Copy target creature spell you control.
 card "Test Ogre" {4} Creature - Ogre 3/3
 card "Test Boss" {4} Legendary Creature - Ogre 3/3
 card "Test Deny" {0} Instant: Counter target spell.
+card "Test General" {2} Legendary Creature - Ninja 3/3: Sneak {1}
+card "Test Doom" {0} Instant: Destroy target creature.
 
 test "it enters tapped and attacking in place of the creature that returned"
     given seat 1 battlefield: Test Wastes x1, Test Goat x1
@@ -152,3 +155,39 @@ test "only in the declare blockers step of its own turn"
     and seat 1 declares no blockers
     and seat 2 passes priority
     then seat 1 cannot cast Test Ninja
+
+test "the commander tax is added to the sneak cost"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Wastes x4, Test Goat x1
+    and seat 1 hand: Test Doom x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 cannot cast Test General
+
+test "a commander is sneaked in when the tax fits too"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Wastes x5, Test Goat x1
+    and seat 1 hand: Test Doom x1
+    given turn 3 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Doom targeting seat 1 "Test General"
+    and all pass
+    and seat 1 puts the commander into the command zone
+    and the game reaches turn 3 declareattackers
+    and seat 1 attacks with Test Goat against seat 2
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 can cast Test General
