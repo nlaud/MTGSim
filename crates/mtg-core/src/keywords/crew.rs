@@ -82,7 +82,8 @@ pub(crate) fn check_crew(
                 .saturating_mul(i64::from(*each)),
         );
     }
-    if total < i64::from(power) {
+    let any_creature_will_do = power == 0;
+    if !any_creature_will_do && total < i64::from(power) {
         return wrong("The creatures do not have enough total power");
     }
     Ok(())

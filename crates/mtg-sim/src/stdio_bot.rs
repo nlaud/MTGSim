@@ -185,13 +185,18 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             }
         }
         DecisionRequest::ChooseTargets {
+            targets: specs,
             legal_choices,
             cancellable,
             ..
         } => {
-            let targets: Vec<TargetChoice> = legal_choices
+            let targets: Vec<TargetChoice> = specs
                 .iter()
-                .filter_map(|choices| choices.first().cloned())
+                .zip(legal_choices)
+                .filter_map(|(spec, choices)| {
+                    let left_out = spec.up_to.then_some(TargetChoice::Skipped);
+                    choices.first().copied().or(left_out)
+                })
                 .collect();
             if targets.len() == legal_choices.len() {
                 Decision::ChooseTargets { targets }
@@ -288,10 +293,14 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseDamageSource { options, .. } => Decision::ChooseDamageSource {
             source: options.first().copied().unwrap_or(GroupId(0)),
         },
-        DecisionRequest::ChooseNamed { .. } => Decision::ChooseNamed {
-            choice: 0,
-            name: None,
-        },
+        DecisionRequest::ChooseNamed { .. } => request
+            .named_choices()
+            .into_iter()
+            .next()
+            .unwrap_or(Decision::ChooseNamed {
+                choice: 0,
+                name: None,
+            }),
         DecisionRequest::ChooseGraveyardCards { .. } => Decision::ChooseGraveyardCards {
             choices: Vec::new(),
         },

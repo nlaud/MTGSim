@@ -213,6 +213,10 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
 
         if let Some(adj) = try_parse_adjective(stream) {
             let cp_or = stream.checkpoint();
+            if let Some(either) = subtype_or_typed_permanent(&adj, stream) {
+                head = Some(either);
+                break;
+            }
             if stream.match_word("or") {
                 if let Some(second_adj) = try_parse_adjective(stream) {
                     adjectives.push(AdjectiveAst::Or(vec![adj, second_adj]));
@@ -221,6 +225,14 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                     stream.restore(cp_or);
                 }
             }
+            if stream.match_word("and/or")
+                && let Some(second_adj) = try_parse_adjective(stream)
+                && names_an_object_next(stream)
+            {
+                adjectives.push(AdjectiveAst::Or(vec![adj, second_adj]));
+                continue;
+            }
+            stream.restore(cp_or);
             adjectives.push(adj);
             continue;
         }
@@ -286,12 +298,45 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
     })
 }
 
+/// "Saga or enchantment creature": a Saga is no creature, so only the second half needs both types.
+fn subtype_or_typed_permanent(
+    first: &AdjectiveAst,
+    stream: &mut TokenStream,
+) -> Option<HeadNounAst> {
+    let AdjectiveAst::Subtype(subtype) = first else {
+        return None;
+    };
+    if crate::registry::lookup_creature_subtype(subtype).is_some() {
+        return None;
+    }
+    let start = stream.checkpoint();
+    if stream.match_word("or")
+        && let Some(AdjectiveAst::CardType(also)) = try_parse_adjective(stream)
+        && let Some(HeadNounAst::Creature) = try_parse_head_noun(stream)
+    {
+        return Some(HeadNounAst::CompoundOr(vec![
+            HeadNounAst::Subtype(subtype.clone()),
+            HeadNounAst::OfBothTypes(also, CardType::Creature),
+        ]));
+    }
+    stream.restore(start);
+    None
+}
+
+fn names_an_object_next(stream: &mut TokenStream) -> bool {
+    let start = stream.checkpoint();
+    let named = try_parse_head_noun(stream).is_some();
+    stream.restore(start);
+    named
+}
+
 fn other_head_nouns(stream: &mut TokenStream) -> Vec<HeadNounAst> {
     let start = stream.checkpoint();
     let mut nouns = Vec::new();
     loop {
         let comma = stream.match_exact_token(&Token::Comma);
-        let last = stream.match_word("and") || stream.match_word("or");
+        let last =
+            stream.match_word("and") || stream.match_word("or") || stream.match_word("and/or");
         if !comma && !last {
             break;
         }
@@ -516,6 +561,7 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
             | "of"
             | "or"
             | "and"
+            | "and/or"
             | "with"
             | "without"
             | "from"

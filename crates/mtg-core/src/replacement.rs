@@ -157,6 +157,7 @@ impl PendingEvent {
                     .find(*gid)
                     .map(|g| game.effective_controller(g))
                     .unwrap_or(0),
+                TargetChoice::Skipped => 0,
             },
             Self::CreateTokens { seat, .. } => *seat,
             Self::LifeGain { player, .. } => *player,
@@ -319,6 +320,12 @@ pub fn collect_active_replacement_effects(
         }
     }
 
+    records.extend(
+        game.replacements_leaving
+            .iter()
+            .filter(|record| game.battlefield.find(record.source).is_none())
+            .cloned(),
+    );
     records
 }
 
@@ -1186,16 +1193,40 @@ pub fn apply_replacement_to_event(
     }
 }
 
-fn all_reduce_damage(effects: &[ReplacementEffectRecord]) -> bool {
-    effects.iter().all(|record| {
-        matches!(
-            record.effect.kind,
-            ReplacementKind::Damage {
-                modification: DamageModification::Reduce(_),
-                ..
-            }
-        )
-    })
+/// The effect to apply first when every order of the effects gives the same damage.
+fn first_of_equal_orders(effects: &[ReplacementEffectRecord]) -> Option<ReplacementId> {
+    let changes: Option<Vec<&DamageModification>> = effects
+        .iter()
+        .map(|record| match &record.effect.kind {
+            ReplacementKind::Damage { modification, .. } => Some(modification),
+            _ => None,
+        })
+        .collect();
+    let changes = changes?;
+    let first = changes.first()?;
+    if let Some(all) = changes
+        .iter()
+        .position(|change| matches!(change, DamageModification::PreventAll))
+    {
+        let only_amounts = changes.iter().all(|change| {
+            matches!(
+                change,
+                DamageModification::PreventAll
+                    | DamageModification::Reduce(_)
+                    | DamageModification::Double
+                    | DamageModification::Add(_)
+            )
+        });
+        return only_amounts.then_some(effects[all].id);
+    }
+    let same = changes
+        .iter()
+        .all(|change| std::mem::discriminant(*change) == std::mem::discriminant(*first));
+    let adds_up = matches!(
+        first,
+        DamageModification::Reduce(_) | DamageModification::Double | DamageModification::Add(_)
+    );
+    (same && adds_up).then_some(effects[0].id)
 }
 
 pub fn apply_replacement_chain(
@@ -1242,10 +1273,13 @@ pub fn apply_replacement_chain(
             candidates
         };
 
-        if viable_candidates.len() == 1 || all_reduce_damage(&viable_candidates) {
-            let chosen = &viable_candidates[0];
-            applied_ids.push(chosen.id);
-            apply_replacement_to_event(game, chosen.id, &mut event);
+        let settled = match viable_candidates.as_slice() {
+            [only] => Some(only.id),
+            several => first_of_equal_orders(several),
+        };
+        if let Some(chosen) = settled {
+            applied_ids.push(chosen);
+            apply_replacement_to_event(game, chosen, &mut event);
         } else {
             let seat = event.affected_player(game);
             return Err(Box::new(PendingReplacementChoice {
@@ -1258,10 +1292,8 @@ pub fn apply_replacement_chain(
     }
 }
 
-fn first_for_the_affected_player(
-    game: &Game,
-    candidates: &[ReplacementId],
-) -> Option<ReplacementId> {
+/// Puts the effect that is best for the affected player to apply first in front.
+pub(crate) fn sort_for_the_affected_player(game: &Game, candidates: &mut [ReplacementId]) {
     let rank = |kind: &ReplacementKind| match kind {
         ReplacementKind::Damage { modification, .. } => match modification {
             DamageModification::PreventAll | DamageModification::PreventAllThenGainLife => 0,
@@ -1279,28 +1311,36 @@ fn first_for_the_affected_player(
         _ => 0,
     };
     let active = collect_active_replacement_effects(game, None);
-    candidates
-        .iter()
-        .min_by_key(|id| {
-            active
-                .iter()
-                .find(|record| record.id == **id)
-                .map_or(0, |record| rank(&record.effect.kind))
-        })
-        .copied()
+    candidates.sort_by_key(|id| {
+        active
+            .iter()
+            .find(|record| record.id == *id)
+            .map_or(0, |record| rank(&record.effect.kind))
+    });
 }
 
 /// Applies the effects without asking, in the order that is best for the affected player.
 pub fn apply_replacement_chain_in_order(game: &mut Game, event: PendingEvent) -> PendingEvent {
+    apply_replacement_chain_by(game, event, |_, choice| {
+        choice.candidate_ids.first().copied()
+    })
+}
+
+pub(crate) fn apply_replacement_chain_by(
+    game: &mut Game,
+    mut event: PendingEvent,
+    mut pick: impl FnMut(&mut Game, &PendingReplacementChoice) -> Option<ReplacementId>,
+) -> PendingEvent {
     let mut applied_ids = Vec::new();
-    let mut event = event;
     loop {
         match apply_replacement_chain(game, event, applied_ids) {
             Ok(done) => return done,
-            Err(choice) => {
+            Err(mut choice) => {
+                sort_for_the_affected_player(game, &mut choice.candidate_ids);
+                let first = pick(game, &choice);
                 event = choice.event;
                 applied_ids = choice.applied_ids;
-                let Some(first) = first_for_the_affected_player(game, &choice.candidate_ids) else {
+                let Some(first) = first else {
                     return event;
                 };
                 applied_ids.push(first);
@@ -1320,6 +1360,11 @@ impl Game {
             self.queued_replacements.push(choice);
             return;
         }
+        self.pending_request = Some(self.replacement_request(&choice));
+        self.pending_replacement = Some(choice);
+    }
+
+    pub(crate) fn replacement_request(&self, choice: &PendingReplacementChoice) -> DecisionRequest {
         let active = collect_active_replacement_effects(self, None);
         let options = choice
             .candidate_ids
@@ -1335,14 +1380,38 @@ impl Game {
                 }
             })
             .collect();
-        let seat = choice.seat;
-        let event = choice.event.to_game_event();
-        self.pending_replacement = Some(choice);
-        self.pending_request = Some(DecisionRequest::ChooseReplacement {
-            seat,
-            event,
+        DecisionRequest::ChooseReplacement {
+            seat: choice.seat,
+            event: choice.event.to_game_event(),
             options,
-        });
+        }
+    }
+
+    /// Remembers the effects of permanents that are about to leave in one event.
+    pub(crate) fn hold_replacements_of(&mut self, leaving: &[GroupId]) {
+        if leaving.len() < 2 {
+            return;
+        }
+        let held = collect_active_replacement_effects(self, None)
+            .into_iter()
+            .filter(|record| {
+                matches!(record.id, ReplacementId::Static { source, .. } if leaving.contains(&source))
+                    && matches!(record.effect.kind, ReplacementKind::ZoneChange { .. })
+                    && !record.effect.is_self
+            });
+        for record in held.collect::<Vec<_>>() {
+            if !self.replacements_leaving.iter().any(|r| r.id == record.id) {
+                self.replacements_leaving.push(record);
+            }
+        }
+    }
+
+    /// Ends the event of [`Self::hold_replacements_of`]. While a player still chooses the order
+    /// of its effects, the event is not over.
+    pub(crate) fn release_held_replacements(&mut self) {
+        if self.pending_request.is_none() {
+            self.replacements_leaving.clear();
+        }
     }
 
     pub fn apply_and_execute_event(&mut self, mut event: PendingEvent) {
@@ -1762,6 +1831,7 @@ impl Game {
                         return;
                     }
                     match target {
+                        TargetChoice::Skipped => {}
                         TargetChoice::Player(p) => {
                             self.note_damage_taken(p.0, &amount);
                             if self.infects_for(source).is_some() {
@@ -2791,6 +2861,12 @@ impl Game {
         &mut self,
         option_index: usize,
     ) -> Result<(), DecisionError> {
+        if self.pending_replacement.is_none() && self.order_combat_effects(option_index)? {
+            self.pending_request = None;
+            self.decision_log
+                .push(Decision::ChooseReplacement { option_index });
+            return Ok(());
+        }
         let Some(pending) = self.pending_replacement.take() else {
             return Err(DecisionError::InvalidDecision(
                 "No pending replacement choice".to_string(),
@@ -2837,6 +2913,9 @@ impl Game {
 
     pub(crate) fn drop_replacement_choices(&mut self, seat: usize) {
         self.queued_replacements.retain(|r| r.seat != seat);
+        if self.combat_effects.drop_question(seat) {
+            self.pending_request = None;
+        }
         if self
             .pending_replacement
             .as_ref()

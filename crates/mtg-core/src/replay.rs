@@ -139,6 +139,14 @@ impl SeatDeck {
     pub fn from_mains(mains: Vec<Vec<String>>) -> Vec<SeatDeck> {
         mains.into_iter().map(SeatDeck::new).collect()
     }
+
+    pub fn all_cards(&self) -> impl Iterator<Item = &String> {
+        self.main
+            .iter()
+            .chain(&self.commanders)
+            .chain(&self.companion)
+            .chain(&self.sideboard)
+    }
 }
 
 /// A complete replay file capable of exactly reproducing a game.
@@ -218,7 +226,7 @@ pub fn replay(
         .min(file.decisions.len());
     for decision in &file.decisions[..limit] {
         game.advance();
-        game.submit(decision.clone())?;
+        game.submit_replayed(decision.clone())?;
     }
     game.advance();
     Ok(game)

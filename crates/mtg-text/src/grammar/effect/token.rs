@@ -125,6 +125,7 @@ pub(crate) fn parse_create_token(
             exceptions,
             player: default_player,
             attach_to,
+            combat: leading_combat,
         });
     }
     stream.restore(cp_token_copy);
@@ -193,12 +194,14 @@ pub(crate) fn parse_create_token(
                     abilities: Vec::new(),
                     name: Some("Walker".to_string()),
                     player: default_player,
-                    combat: None,
+                    combat: leading_combat,
                 });
             }
             if predefined_token_abilities(&word).is_some() {
                 stream.next();
-                let combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
+                let combat = leading_combat
+                    .clone()
+                    .or_else(|| crate::grammar::effect::combat_entry::parse_combat_entry(stream));
                 if let Some(verb) =
                     predefined_token_verb(&word, count.clone(), default_player.clone(), combat)?
                 {

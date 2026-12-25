@@ -152,6 +152,24 @@ impl Game {
         self.chars_match(&chars, group, filter, source, viewer)
     }
 
+    /// Whether the permanent matches, or matched as it last existed on the battlefield (rule
+    /// 608.2h).
+    pub(crate) fn object_matches_or_did(
+        &self,
+        id: GroupId,
+        filter: &Filter,
+        source: GroupId,
+        viewer: usize,
+    ) -> bool {
+        match self.battlefield.find(id) {
+            Some(group) => self.matches_static_ability_filter(group, filter, source, viewer),
+            None => self
+                .lki
+                .get(id)
+                .is_some_and(|before| self.snapshot_matches_filter(before, filter, source, viewer)),
+        }
+    }
+
     /// How many permanents of `group` match, seen from one member of the pile `source`.
     pub(crate) fn matching_in_group(
         &self,
@@ -249,7 +267,9 @@ impl Game {
                     source.and_then(|s| self.source_name_key(s)).as_deref(),
                 )
             }
-            Filter::TargetCount(n) => state.targets.len() == *n as usize,
+            Filter::TargetCount(n) => {
+                state.targets.iter().filter(|t| t.is_chosen()).count() == *n as usize
+            }
             Filter::Targets(inner) => state
                 .targets
                 .iter()
@@ -259,6 +279,7 @@ impl Game {
                     && state
                         .targets
                         .iter()
+                        .filter(|t| t.is_chosen())
                         .all(|t| self.target_matches_filter(t, inner, source, viewer))
             }
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
@@ -381,12 +402,15 @@ impl Game {
         viewer: usize,
     ) -> bool {
         match target {
-            TargetChoice::Object(gid) => self
-                .battlefield
-                .find(*gid)
-                .or_else(|| self.stack.find(*gid))
-                .map(|g| self.state_matches_filter(&g.state, filter, source, viewer))
-                .unwrap_or(false),
+            TargetChoice::Object(gid) => match (self.battlefield.find(*gid), source) {
+                (Some(group), Some(source)) => {
+                    self.matches_static_ability_filter(group, filter, source, viewer)
+                }
+                (permanent, _) => permanent
+                    .or_else(|| self.stack.find(*gid))
+                    .is_some_and(|g| self.state_matches_filter(&g.state, filter, source, viewer)),
+            },
+            TargetChoice::Skipped => false,
             TargetChoice::Player(_) => matches!(filter, Filter::And(parts) if parts.is_empty()),
         }
     }
@@ -498,6 +522,7 @@ impl Game {
             }
         }
         choices.retain(|c| match c {
+            TargetChoice::Skipped => false,
             TargetChoice::Player(p) => !self.player_forbids_target(p.0, from, seat),
             TargetChoice::Object(gid) => self
                 .battlefield

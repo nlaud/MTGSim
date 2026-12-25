@@ -2200,6 +2200,7 @@ fn eval_condition_settled(
     match cond {
         Condition::YourTurn => controller == players.active_player,
         Condition::TargetsMatch(_) => true,
+        Condition::ObjectMatches { .. } => false,
         Condition::YouControl(filter) => battlefield.iter().any(|g| {
             controlled_matches(g, filter, controller, source, battlefield, current_chars)
                 .is_positive()

@@ -541,12 +541,20 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
             }
             v.visit_player_ref(player);
         }
-        Effect::CreateTokenCopyOfLastTarget {
+        Effect::CreateTokenCopyOf {
+            object,
             count,
             exceptions,
             player,
+        } => {
+            v.visit_obj_ref(object);
+            v.visit_value(count);
+            for ex in exceptions {
+                v.visit_continuous_modification(ex);
+            }
+            v.visit_player_ref(player);
         }
-        | Effect::CreateTokenCopyOfSource {
+        Effect::CreateTokenCopyOfSource {
             count,
             exceptions,
             player,
@@ -891,7 +899,7 @@ pub fn visit_effect_mut<V: VisitMut>(v: &mut V, node: &mut Effect) {
 pub fn visit_affected_mut<V: VisitMut>(v: &mut V, node: &mut Affected) {
     match node {
         Affected::Target(spec) => v.visit_target_spec(spec),
-        Affected::Filtered(filter) => v.visit_filter(filter),
+        Affected::Filtered(filter) | Affected::Chosen(filter) => v.visit_filter(filter),
         Affected::Players(player) => v.visit_player_ref(player),
         Affected::Ref(obj) => v.visit_obj_ref(obj),
     }
@@ -1215,6 +1223,10 @@ pub fn visit_condition_mut<V: VisitMut>(v: &mut V, node: &mut Condition) {
             }
         }
         Condition::HasCounter { target, .. } => v.visit_obj_ref(target),
+        Condition::ObjectMatches { object, filter } => {
+            v.visit_obj_ref(object);
+            v.visit_filter(filter);
+        }
         Condition::WasKicked { with, .. } => {
             for cost in with.iter_mut().flatten() {
                 v.visit_cost(cost);

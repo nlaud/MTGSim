@@ -213,7 +213,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(page.locator('.outside-hand')).toHaveCount(0);
   });
 
-  test('a sacrifice cost takes a quantity from a pile', async ({ page }) => {
+  test('a sacrifice cost takes one creature from a pile with one click', async ({ page }) => {
     const { me } = await startSandboxGame(page, [SACRIFICE_DECK, SACRIFICE_DECK], {
       needs: [CARD.altar],
     });
@@ -229,10 +229,6 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     const squires = tile(page, 'viewer', 'Synthetic Squire');
     await expect(squires).toHaveClass(/target-legal/);
     await squires.click();
-    const howMany = page.getByRole('dialog', { name: 'Sacrifice Synthetic Squire' });
-    await expect(howMany.getByLabel('How many Synthetic Squire')).toHaveValue('1');
-    await takeScreenshot(page, 'phase4-sacrifice-pile.png');
-    await howMany.getByRole('button', { name: 'Sacrifice 1' }).click();
     await expect(status).toHaveText('Sacrifice 1: creature (1/1 chosen)');
     await expect(squires.locator('.badge-picked')).toHaveText('1 chosen');
     await expect(squires).toHaveClass(/picked/);

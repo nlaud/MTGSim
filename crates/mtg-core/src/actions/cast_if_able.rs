@@ -97,6 +97,7 @@ impl Game {
             return;
         }
         self.pending_request = None;
+        self.cast_checkpoint = None;
         self.start_resolution_cast(seat, card);
     }
 }

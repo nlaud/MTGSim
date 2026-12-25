@@ -1,5 +1,6 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{DecisionOutcome, Game};
+use crate::object::TargetChoice;
 use crate::resolution::ResolutionContext;
 use mtg_ir::Effect;
 use mtg_ir::card_face::CardFace;
@@ -34,7 +35,12 @@ impl Game {
             seat,
             spell_group_id: pending.spell_group_id,
             total,
-            targets: pending.chosen_targets.clone(),
+            targets: pending
+                .chosen_targets
+                .iter()
+                .copied()
+                .filter(TargetChoice::is_chosen)
+                .collect(),
             cancellable: true,
             source_name,
             text,

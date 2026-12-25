@@ -5,7 +5,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static RE_CARD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s+loyalty\s+(\d+))?(?:\s+defense\s+(\d+))?(?:\s*:\s*(.+))?$"#)
+    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(-?\d+)/(-?\d+))?(?:\s+loyalty\s+(\d+))?(?:\s+defense\s+(\d+))?(?:\s*:\s*(.+))?$"#)
         .unwrap()
 });
 

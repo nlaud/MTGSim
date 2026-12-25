@@ -88,7 +88,7 @@ pub struct InvariantsChecker {
     pub seen_pass_trigger_fingerprints: HashMap<String, usize>,
     pub prev_attachments: HashMap<GroupId, GroupId>,
     pub prev_traits: HashMap<GroupId, (bool, bool)>,
-    pub prev_optional_stack: HashMap<GroupId, String>,
+    pub prev_optional_stack: HashMap<GroupId, (usize, String)>,
     pub log_cursor: usize,
 }
 
@@ -173,7 +173,8 @@ impl InvariantsChecker {
                             ))
                             .map(|d| d.name.clone())
                             .unwrap_or_else(|| format!("{}", a.source_group_id));
-                        self.prev_optional_stack.insert(g.id, name);
+                        self.prev_optional_stack
+                            .insert(g.id, (g.state.controller.0, name));
                     }
                 }
             }
@@ -202,11 +203,12 @@ impl InvariantsChecker {
 
     fn check_created_artifact_tokens_remain(&self, game: &Game) -> Result<(), InvariantError> {
         for ev in game.log_events.iter().skip(self.log_cursor) {
-            if let crate::game::LogEvent::CreateTokens { name, .. } = ev {
-                let first = name.split_whitespace().next().unwrap_or("");
+            if let crate::game::LogEvent::CreateTokens { name, seat, .. } = ev
+                && !game.players[*seat].lost
+            {
                 if let Some(sub) = ARTIFACT_TOKEN_SUBTYPES
                     .iter()
-                    .find(|t| t.eq_ignore_ascii_case(first))
+                    .find(|t| t.eq_ignore_ascii_case(name.trim_end_matches(" Token")))
                 {
                     let named =
                         |subtypes: &[String]| subtypes.iter().any(|s| s.eq_ignore_ascii_case(sub));
@@ -256,7 +258,14 @@ impl InvariantsChecker {
                 continue;
             }
             let chars = game.compute_characteristics(g);
-            if !was_creature && chars.card_types.contains(&CardType::Creature) {
+            let is_copy = game
+                .get_card_def(&g.state.kind)
+                .is_some_and(|d| d.active_name(&g.state) != chars.name);
+            if is_copy {
+                continue;
+            }
+            let is_vehicle = chars.subtypes.iter().any(|t| t == "Vehicle");
+            if !was_creature && !is_vehicle && chars.card_types.contains(&CardType::Creature) {
                 animated.push(chars.name.clone());
             }
             if !was_haste && chars.keywords.contains(&KeywordId::Haste) {
@@ -281,8 +290,15 @@ impl InvariantsChecker {
     }
 
     fn check_optional_triggers_were_asked(&self, game: &Game) -> Result<(), InvariantError> {
-        for (id, name) in &self.prev_optional_stack {
-            if !game.stack.iter_top_to_bottom().any(|g| g.id == *id) {
+        for (id, (controller, name)) in &self.prev_optional_stack {
+            if game.players[*controller].lost {
+                continue;
+            }
+            let was_countered = || {
+                let countered = crate::game::LogEvent::countered(name);
+                game.log_events[self.log_cursor.min(game.log_events.len())..].contains(&countered)
+            };
+            if !game.stack.iter_top_to_bottom().any(|g| g.id == *id) && !was_countered() {
                 return Err(InvariantError::OptionalTriggerNotAsked {
                     source_name: name.clone(),
                 });
@@ -413,6 +429,23 @@ fn check_animated_permanents_have_toughness(game: &Game) -> Result<(), Invariant
     Ok(())
 }
 
+/// A creature token that another permanent gives a type such as Clue.
+fn is_plain_creature_token(kind: &crate::object::ObjectKind) -> bool {
+    matches!(kind, crate::object::ObjectKind::Token(token)
+    if token.card_types.contains(&CardType::Creature)
+        && !token.subtypes.iter().any(|own| {
+            ARTIFACT_TOKEN_SUBTYPES.iter().any(|t| own.eq_ignore_ascii_case(t))
+        }))
+}
+
+fn is_card_or_copy(kind: &crate::object::ObjectKind) -> bool {
+    match kind {
+        crate::object::ObjectKind::Card(_) => true,
+        crate::object::ObjectKind::Token(token) => token.copy_art.is_some(),
+        crate::object::ObjectKind::Ability(_) => false,
+    }
+}
+
 fn check_artifact_tokens_are_not_creatures(game: &Game) -> Result<(), InvariantError> {
     for g in &game.battlefield.groups {
         let chars = game.compute_characteristics(g);
@@ -422,10 +455,11 @@ fn check_artifact_tokens_are_not_creatures(game: &Game) -> Result<(), InvariantE
                     .iter()
                     .any(|t| s.eq_ignore_ascii_case(t))
             })
-            && !(matches!(g.state.kind, crate::object::ObjectKind::Card(_))
+            && !(is_card_or_copy(&g.state.kind)
                 && game
                     .get_card_def(&g.state.kind)
                     .is_some_and(|d| d.face.card_types.contains(&CardType::Creature)))
+            && !is_plain_creature_token(&g.state.kind)
         {
             return Err(InvariantError::ArtifactTokenIsCreature {
                 id: g.id,
@@ -607,6 +641,10 @@ fn check_attachments_on_battlefield(
     game: &Game,
     all: &[(&Group, String)],
 ) -> Result<(), InvariantError> {
+    let state_based_actions_wait = game.pending_resolution.is_some();
+    if state_based_actions_wait {
+        return Ok(());
+    }
     let battlefield_ids: HashSet<GroupId> = game.battlefield.groups.iter().map(|g| g.id).collect();
     for (g, _) in all.iter().filter(|(_, place)| place != PHASED_OUT) {
         if let Some(target_id) = g.state.attached_to
@@ -1180,11 +1218,13 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
         DecisionRequest::ChooseTargets {
             targets,
             legal_choices,
+            current,
             ..
         } => {
             if targets.len() != legal_choices.len() {
                 return None;
             }
+            let retargets = !current.is_empty();
             let mut chosen = Vec::new();
             for (i, spec) in targets.iter().enumerate() {
                 if spec.count == 0 {
@@ -1192,9 +1232,14 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 }
                 if legal_choices[i].is_empty() {
                     if spec.up_to {
-                        break;
+                        chosen.push(TargetChoice::Skipped);
+                        continue;
                     }
                     return None;
+                }
+                if spec.up_to && !retargets && rng.next_bounded(4) == 0 {
+                    chosen.push(TargetChoice::Skipped);
+                    continue;
                 }
                 let fresh: Vec<_> = legal_choices[i]
                     .iter()
@@ -1206,14 +1251,15 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                                 .find(*id)
                                 .and_then(|group| group.qty.to_usize())
                                 .unwrap_or(1),
-                            TargetChoice::Player(_) => 1,
+                            TargetChoice::Player(_) | TargetChoice::Skipped => 1,
                         };
                         picked < copies
                     })
                     .copied()
                     .collect();
                 if fresh.is_empty() && spec.up_to {
-                    break;
+                    chosen.push(TargetChoice::Skipped);
+                    continue;
                 }
                 let pool = if fresh.is_empty() {
                     &legal_choices[i]
@@ -1802,7 +1848,7 @@ pub struct EffectSnapshot {
     pub source_on_stack: bool,
     pub source_in_graveyard: Option<(usize, Qty)>,
     pub granter_location: Option<(crate::zone::ZoneId, GroupId, usize, bool)>,
-    pub triggering_exile_target: Option<(crate::zone::ZoneId, GroupId)>,
+    pub triggering_exile_target: Option<(crate::zone::ZoneId, GroupId, Qty)>,
     pub damage_recipients: Vec<(TargetChoice, Qty)>,
     pub divided_damage_targets: Vec<(TargetChoice, i64)>,
     pub excess_damage_targets: Vec<ExcessDamageTarget>,
@@ -1996,10 +2042,8 @@ impl EffectSnapshot {
             Effect::CreateToken { count, .. }
             | Effect::CreateTokenCopy { count, .. }
             | Effect::CreateTokenCopyOfSource { count, .. }
-            | Effect::CreateTokenCopyOfLastTarget { count, .. } => Some(
-                game.eval_context_value(count, context)
-                    .to_usize()
-                    .unwrap_or(1)
+            | Effect::CreateTokenCopyOf { count, .. } => Some(
+                game.eval_amount(count, context).to_usize().unwrap_or(1)
                     * context.batch_qty.to_usize().unwrap_or(1),
             ),
             Effect::CreateNamedToken { .. } => Some(context.batch_qty.to_usize().unwrap_or(1)),
@@ -2019,13 +2063,9 @@ impl EffectSnapshot {
             Effect::CreateTokenCopyOfSource { .. } => game
                 .last_copiable_values_of(context.source_permanent())
                 .is_some_and(|copied| !game.token_copy_would_enchant_nothing(copied, controller)),
-            Effect::CreateTokenCopyOfLastTarget { .. } => context
-                .targets
-                .get(context.claimed_from(1))
-                .and_then(|t| match t {
-                    TargetChoice::Object(gid) => game.copiable_values_of(*gid),
-                    _ => None,
-                })
+            Effect::CreateTokenCopyOf { object, .. } => game
+                .object_named(object, context)
+                .and_then(|gid| game.last_copiable_values_of(gid))
                 .is_some_and(|copied| !game.token_copy_would_enchant_nothing(copied, controller)),
             _ => true,
         };
@@ -2121,7 +2161,7 @@ impl EffectSnapshot {
                         {
                             let objs = match choice {
                                 TargetChoice::Object(gid) => game.objects_in_pile(gid, 1000).max(1),
-                                TargetChoice::Player(_) => 1,
+                                TargetChoice::Player(_) | TargetChoice::Skipped => 1,
                             };
                             total += objs;
                         }
@@ -2233,7 +2273,7 @@ impl EffectSnapshot {
                             .battlefield
                             .find(gid)
                             .map(|g| game.effective_controller(g)),
-                        TargetChoice::Player(_) => None,
+                        TargetChoice::Player(_) | TargetChoice::Skipped => None,
                     };
                     list.push((
                         t,
@@ -2472,7 +2512,8 @@ impl EffectSnapshot {
                     if game.battlefield.find(s.old_group_id).is_some() {
                         None
                     } else {
-                        game.lki.moved_to(s.old_group_id)
+                        let (zone, id) = game.lki.moved_to(s.old_group_id)?;
+                        Some((zone, id, cards_off_battlefield(game, zone, id)))
                     }
                 }),
             _ => None,
@@ -2678,8 +2719,8 @@ pub fn verify_effect(
         Effect::CreateTokenCopyOfSource { player, .. } => {
             verify_token_creation(&check, "CreateTokenCopyOfSource", player)?
         }
-        Effect::CreateTokenCopyOfLastTarget { player, .. } => {
-            verify_token_creation(&check, "CreateTokenCopyOfLastTarget", player)?
+        Effect::CreateTokenCopyOf { player, .. } => {
+            verify_token_creation(&check, "CreateTokenCopyOf", player)?
         }
         Effect::CreateEmblem { player, .. } => verify_create_emblem(&check, player)?,
         Effect::BecomeCopy { .. } => verify_become_copy(&check)?,
@@ -2779,6 +2820,7 @@ fn verify_effect_stays_on_targets(check: &EffectCheck, eff: &Effect) -> Result<(
                 TargetChoice::Player(p) => {
                     target_players.insert(p.0);
                 }
+                TargetChoice::Skipped => {}
             }
         }
 
@@ -2848,6 +2890,7 @@ fn verify_damage_recipient(
     }
 
     match recipient {
+        TargetChoice::Skipped => {}
         TargetChoice::Player(p) => {
             if snap.players[p.0].lost {
                 return Ok(());
@@ -3062,6 +3105,7 @@ fn verify_deal_damage(
         for &(recipient, ref qty) in &snap.damage_recipients {
             let q = qty.to_i64().unwrap_or(1).max(1);
             match recipient {
+                TargetChoice::Skipped => {}
                 TargetChoice::Player(p) => {
                     target_players.insert(p.0);
                     *player_totals.entry(p.0).or_insert(0) += expected_amt * q;
@@ -3100,6 +3144,7 @@ fn verify_deal_damage_divided(check: &EffectCheck) -> Result<(), String> {
 
     for &(recipient, amt) in &snap.divided_damage_targets {
         match recipient {
+            TargetChoice::Skipped => {}
             TargetChoice::Player(p) => {
                 target_players.insert(p.0);
                 *player_totals.entry(p.0).or_insert(0) += amt;
@@ -3155,6 +3200,7 @@ fn verify_deal_damage_excess_to_controller(
 
     for &(recipient, main, excess) in &snap.excess_damage_targets {
         match recipient {
+            TargetChoice::Skipped => {}
             TargetChoice::Player(p) => {
                 target_players.insert(p.0);
                 *excess_by_player.entry(p.0).or_insert(0) += main;
@@ -3216,6 +3262,7 @@ fn verify_deal_damage_from(
 
     for &(recipient, _) in &snap.damage_recipients {
         match recipient {
+            TargetChoice::Skipped => {}
             TargetChoice::Player(p) => {
                 target_players.insert(p.0);
             }
@@ -4477,6 +4524,16 @@ fn verify_sacrifice_choice(
     Ok(())
 }
 
+fn cards_off_battlefield(game: &Game, zone: crate::zone::ZoneId, card: GroupId) -> Qty {
+    let pile = match zone {
+        crate::zone::ZoneId::Graveyard(seat) => game.players[seat].graveyard.find(card),
+        crate::zone::ZoneId::Hand(seat) => game.players[seat].hand.find(card),
+        crate::zone::ZoneId::Library(seat) => game.players[seat].library.find(card),
+        _ => None,
+    };
+    pile.map_or(Qty::ZERO, |pile| pile.qty.clone())
+}
+
 fn verify_exile(
     check: &EffectCheck,
     target: &Affected,
@@ -4507,15 +4564,10 @@ fn verify_exile(
         return Ok(());
     }
 
-    if let Some((zone, gid)) = snap.triggering_exile_target {
+    if let Some((zone, gid, before)) = snap.triggering_exile_target.clone() {
         if zone != crate::zone::ZoneId::Exile && !modified_by_other_rules {
-            let still_in_old = match zone {
-                crate::zone::ZoneId::Graveyard(s) => game.players[s].graveyard.find(gid).is_some(),
-                crate::zone::ZoneId::Hand(s) => game.players[s].hand.find(gid).is_some(),
-                crate::zone::ZoneId::Library(s) => game.players[s].library.find(gid).is_some(),
-                _ => false,
-            };
-            if still_in_old {
+            let left = cards_off_battlefield(game, zone, gid);
+            if left.is_positive() && left >= before {
                 return Err(format!(
                     "Exile: triggering object {} remained in {:?}",
                     gid, zone

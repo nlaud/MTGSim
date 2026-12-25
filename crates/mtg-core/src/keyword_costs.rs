@@ -294,7 +294,10 @@ impl Game {
 
     fn discardable(&self, payer: &KeywordCostPayer) -> Vec<GroupId> {
         let mut cards = self.hand_cards(payer.seat);
-        if let Some(own) = cards.iter().position(|id| payer.source == Some(*id)) {
+        if let Some(own) = cards
+            .iter()
+            .position(|id| payer.source == Some(*id) && !self.is_being_cast(*id))
+        {
             cards.remove(own);
         }
         cards

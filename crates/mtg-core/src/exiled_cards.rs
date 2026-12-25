@@ -36,8 +36,9 @@ impl Game {
                         Some((ZoneId::Exile, landed)) => landed,
                         _ => item.group_id,
                     };
-                    if cards.iter().all(|(known, _)| *known != card) {
-                        cards.push((card, item.qty.clone()));
+                    match cards.iter_mut().find(|(known, _)| *known == card) {
+                        Some((_, qty)) => *qty += &item.qty,
+                        None => cards.push((card, item.qty.clone())),
                     }
                 }
                 cards

@@ -350,6 +350,7 @@ pub fn layers_condition_unevaluated(condition: &Condition) -> Option<&'static st
         | Condition::AbilityResolvedThisTurn(_)
         | Condition::PaidAsEntered
         | Condition::CanMeldWith { .. }
+        | Condition::ObjectMatches { .. }
         | Condition::WonClash
         | Condition::WonVote { .. } => Some("always false"),
         Condition::LifeTotal { player, .. } if !matches!(player, PlayerRef::You) => {

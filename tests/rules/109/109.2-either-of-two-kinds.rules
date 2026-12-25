@@ -1,0 +1,38 @@
+rule 109.2
+title "Merfolk and/or Knights" are the objects with one of the two qualities or both
+
+card "Test Douser" {0} Sorcery: You gain X life, where X is the number of Merfolk and/or Faeries you control.
+card "Test Glitter" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +2/+1 for each artifact and/or enchantment you control.
+card "Test Vapor" {0} Sorcery: ~ deals 1 damage to each white and/or blue creature.
+card "Test Fish" {0} Creature - Merfolk 1/1
+card "Test Pixie" {0} Creature - Faerie Merfolk 1/1
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Gear" {0} Artifact
+card "Test Cleric" {W} Creature - Cleric 1/1
+card "Test Wizard" {U} Creature - Wizard 1/1
+card "Test Goblin" {R} Creature - Goblin 1/1
+
+test "either subtype counts once"
+    given seat 1 hand: Test Douser x1
+    and seat 1 battlefield: Test Fish x2, Test Pixie x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Douser
+    and all pass
+    then seat 1 life is 23
+
+test "either card type counts"
+    given seat 1 hand: Test Glitter x1
+    and seat 1 battlefield: Test Bear x1, Test Gear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Glitter targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 8/5
+
+test "a creature of either color is dealt damage"
+    given seat 1 hand: Test Vapor x1
+    and seat 2 battlefield: Test Cleric x1, Test Wizard x1, Test Goblin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vapor
+    and all pass
+    then seat 2 battlefield has Test Goblin x1
+    and seat 2 graveyard has Test Cleric x1, Test Wizard x1

@@ -870,8 +870,9 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::PutTopOntoBattlefield")?;
             check_player_ref(player)?;
         }
-        Effect::CreateTokenCopyOfLastTarget { .. } => {
-            check_variant("Effect::CreateTokenCopyOfLastTarget")?;
+        Effect::CreateTokenCopyOf { object, .. } => {
+            check_variant("Effect::CreateTokenCopyOf")?;
+            check_obj_ref(object)?;
         }
         Effect::CreateTokenCopyOfSource { .. } => {
             check_variant("Effect::CreateTokenCopyOfSource")?;
@@ -1805,6 +1806,10 @@ fn check_affected(affected: &Affected) -> Result<(), Unsupported> {
             check_variant("Affected::Filtered")?;
             check_filter(filter)
         }
+        Affected::Chosen(filter) => {
+            check_variant("Affected::Chosen")?;
+            check_filter(filter)
+        }
         Affected::Ref(obj) => {
             check_variant("Affected::Ref")?;
             check_obj_ref(obj)
@@ -1944,6 +1949,11 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
         }
         Condition::TargetsMatch(filter) => {
             check_variant("Condition::TargetsMatch")?;
+            check_filter(filter)?;
+        }
+        Condition::ObjectMatches { object, filter } => {
+            check_variant("Condition::ObjectMatches")?;
+            check_obj_ref(object)?;
             check_filter(filter)?;
         }
         Condition::Not(inner) => {

@@ -1,0 +1,28 @@
+rule 608.2h
+title "If its mana value" after a target was destroyed reads the permanent as it last existed
+
+card "Test Breach" {1} Sorcery: Destroy target artifact. If its mana value is 2 or less, you gain 5 life.
+card "Test Field" Land - Mountain
+card "Test Trinket" {2} Artifact
+card "Test Engine" {5} Artifact
+
+test "a cheap artifact"
+    given seat 1 hand: Test Breach x1
+    and seat 1 battlefield: Test Field x1
+    and seat 2 battlefield: Test Trinket x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breach targeting seat 2 "Test Trinket"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 25
+
+test "an expensive artifact"
+    given seat 1 hand: Test Breach x1
+    and seat 1 battlefield: Test Field x1
+    and seat 2 battlefield: Test Engine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Breach targeting seat 2 "Test Engine"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Engine x1
+    and seat 1 life is 20

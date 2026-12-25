@@ -21,6 +21,7 @@ Cycling, kicker, buyback, flashback and madness: the abilities a player uses on 
 - Overload is a second cost in the dialog "Cast <card>", and the stack entry has the note "Overload".
 - Conspire is an additional cost, and the creatures it taps are clicks on the table.
 - Miracle: a dialog asks to reveal the card at the moment of the draw, every player sees the revealed card, and its trigger asks to cast it.
+- A cast that an effect offers can be canceled while its cost is paid, and the question then comes back.
 - Cascade: the exiled cards show as they are revealed, and a dialog offers the card that can be cast.
 - Rebound: the spell waits face up in exile, and its trigger in the next upkeep of its owner asks to cast it.
 - Retrace, unearth and scavenge: the card is in the second hand with the tag "Graveyard". The land for retrace is a pick in the hand.

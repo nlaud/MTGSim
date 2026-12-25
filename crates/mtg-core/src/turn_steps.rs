@@ -349,7 +349,11 @@ impl Game {
             if let Some(req) = self.damage_assignment_request(true) {
                 return Some(req);
             }
+            if let Some(req) = self.combat_effects_request(true) {
+                return Some(req);
+            }
             self.perform_combat_damage(true);
+            self.combat_effects = Default::default();
             self.first_strike_damage_done = true;
             if let Some(go) = self.check_state_based_actions() {
                 return Some(self.end_game(go));
@@ -367,7 +371,11 @@ impl Game {
             if let Some(req) = self.damage_assignment_request(false) {
                 return Some(req);
             }
+            if let Some(req) = self.combat_effects_request(false) {
+                return Some(req);
+            }
             self.perform_combat_damage(false);
+            self.combat_effects = Default::default();
             self.regular_damage_done = true;
             if let Some(go) = self.check_state_based_actions() {
                 return Some(self.end_game(go));

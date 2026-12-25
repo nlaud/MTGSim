@@ -675,10 +675,8 @@ impl Game {
                 let snow = if tap.snow { amount } else { Qty::ZERO };
                 self.produce_mana(seat, &tap, mana, snow);
                 self.resolve_mana_triggers();
-                if let Some((eff_seat, mut eff_ctx, effs)) = self.pending_mana_effects.take() {
-                    for eff in &effs {
-                        self.execute_effect(eff, eff_seat, &mut eff_ctx);
-                    }
+                if let Some((seat, context, effects)) = self.pending_mana_effects.take() {
+                    self.finish_mana_effects(seat, context, &effects);
                 }
             }
             None => {
@@ -691,6 +689,9 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseColorChoice { choices });
+        if let Some(question) = self.next_color_question() {
+            return Ok(crate::game::DecisionOutcome::Ask(question));
+        }
         if let Some(after) = self.pending_after_color.take() {
             return Ok(crate::game::DecisionOutcome::Ask(*after));
         }

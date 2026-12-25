@@ -1,0 +1,75 @@
+rule 603.2
+rule 601.2c
+rule 109.5
+title An ability that watches for a spell with a target looks at the target as it is now
+
+card "Test Hero" {0} Creature - Human 1/1: Whenever you cast a spell that targets ~, put a +1/+1 counter on ~.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 3/3
+card "Test Charm" {0} Instant: Target creature gains trample, reach, and menace until end of turn.
+card "Test Wings" {0} Instant: Target creature gains flying, reach, and trample until end of turn.
+card "Test Theft" {0} Sorcery: Gain control of target creature.
+card "Test Watcher" {0} Enchantment: Whenever you cast a spell that targets a creature you control, you gain 3 life.
+card "Test Falconer" {0} Enchantment: Whenever you cast a spell that targets a creature with flying, you gain 5 life.
+card "Test Tuner" {0} Enchantment: Whenever you cast a spell that targets a modified creature, you gain 7 life.
+card "Test Growth" {0} Instant: Put a +1/+1 counter on target creature.
+
+test "a spell on another creature does not trigger it"
+    given seat 1 battlefield: Test Hero x1, Test Bear x1
+    and seat 1 hand: Test Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm targeting seat 1 "Test Bear"
+    and all pass
+    then Test Hero has 0 +1/+1 counters
+
+test "a spell on this creature triggers it"
+    given seat 1 battlefield: Test Hero x1, Test Bear x1
+    and seat 1 hand: Test Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm targeting seat 1 "Test Hero"
+    and all pass
+    then Test Hero has 1 +1/+1 counters
+
+test "only the creature of a pile that is the target gets the trigger"
+    given seat 1 battlefield: Test Hero x3
+    and seat 1 hand: Test Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm targeting seat 1 "Test Hero"
+    and all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Hero x3
+    and seat 1 has 2 piles of Test Hero
+
+test "a creature that changed sides belongs to its new controller"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 1 hand: Test Theft x1, Test Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Theft targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Charm targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 life is 23
+
+test "a keyword that an effect gave counts"
+    given seat 1 battlefield: Test Falconer x1, Test Bear x1
+    and seat 1 hand: Test Wings x1, Test Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wings targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Charm targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 life is 25
+
+test "a creature with a counter is modified"
+    given seat 1 battlefield: Test Tuner x1, Test Bear x1
+    and seat 1 hand: Test Growth x1, Test Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Charm targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 life is 27

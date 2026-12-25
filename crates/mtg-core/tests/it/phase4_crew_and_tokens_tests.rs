@@ -105,6 +105,7 @@ fn crew_asks_which_creatures_to_tap() {
         b_id,
     );
     game.advance();
+    let decisions = game.decision_log.len();
     game.submit(Decision::ActivateAbility {
         group_id: rig_id,
         ability_index: 0,
@@ -121,6 +122,7 @@ fn crew_asks_which_creatures_to_tap() {
     assert_eq!(options.len(), 2);
 
     game.submit(Decision::CancelCast).expect("cancel");
+    assert_eq!(game.decision_log.len(), decisions);
     assert!(matches!(
         game.pending_request,
         Some(DecisionRequest::Priority { .. })

@@ -1,0 +1,64 @@
+rule 616.1
+rule 101.4
+rule 704.3
+title An effect that replaces a death also works on what dies at the same time as its source
+
+card "Test Ox" {0} Creature - Ox 3/3
+card "Test Warden" {0} Creature - Cleric 3/3: If a nonblack creature an opponent controls would die, exile it instead.
+card "Test Wrath" {0} Sorcery: Destroy all creatures. You gain 1 life.
+card "Test Fire" {0} Sorcery: ~ deals 3 damage to each creature. You gain 1 life.
+card "Test Edict" {0} Instant: Each player sacrifices a creature. You gain 1 life.
+card "Test Kill" {0} Instant: Destroy target creature.
+
+test "all creatures are destroyed at once"
+    given seat 1 battlefield: Test Warden x1
+    and seat 2 battlefield: Test Ox x2
+    and seat 1 hand: Test Wrath x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wrath
+    and all pass
+    then seat 2 exile has Test Ox x2
+    and seat 1 graveyard has Test Warden x1
+
+test "damage kills all of them at once"
+    given seat 1 battlefield: Test Warden x1
+    and seat 2 battlefield: Test Ox x2
+    and seat 1 hand: Test Fire x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fire
+    and all pass
+    then seat 2 exile has Test Ox x2
+
+test "each player chooses and then all sacrifice at once"
+    given seat 1 battlefield: Test Warden x1, Test Ox x1
+    and seat 2 battlefield: Test Ox x1, Test Warden x1
+    and seat 1 hand: Test Edict x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict
+    and all pass
+    and seat 1 sacrifices Test Warden
+    then seat 1 battlefield has Test Warden x1
+    when seat 2 sacrifices Test Ox
+    then seat 2 exile has Test Ox x1
+    and seat 1 exile has Test Warden x1
+    and seat 1 life is 21
+
+test "the effect ends with its source"
+    given seat 1 battlefield: Test Warden x1
+    and seat 2 battlefield: Test Ox x2
+    and seat 1 hand: Test Wrath x1, Test Kill x1
+    and seat 2 hand: Test Ox x1
+    and seat 1 library: Test Ox x3
+    and seat 2 library: Test Kill x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wrath
+    and all pass
+    then seat 2 exile has Test Ox x2
+    when the game reaches turn 2 main1
+    and seat 2 casts Test Ox
+    and all pass
+    and seat 2 passes priority
+    and seat 1 casts Test Kill targeting seat 2 "Test Ox"
+    and all pass
+    then seat 2 graveyard has Test Ox x1
+    and seat 2 exile has Test Ox x2

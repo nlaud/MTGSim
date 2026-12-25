@@ -302,8 +302,8 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         ..Default::default()
     };
     let decks = vec![
-        vec!["synthetic-plains".to_string(); 40],
-        vec!["synthetic-plains".to_string(); 40],
+        vec!["00000000-0000-0000-0000-000000000002".to_string(); 40],
+        vec!["00000000-0000-0000-0000-000000000002".to_string(); 40],
     ];
     let replay_file = ReplayFile {
         format_version: 1,

@@ -1,0 +1,44 @@
+rule 603.12
+rule 608.2c
+title "When you do" names the object that the effect acted on before
+
+card "Test Curse" {0} Sorcery: Put a +1/+1 counter on target Bear you control. When you do, that creature fights up to one target Ogre you don't control.
+card "Test Return" {0} Sorcery: Return target Ogre card from your graveyard to the battlefield. When you do, it fights up to one target Bear you don't control.
+card "Test Saurian" {0} Creature - Dinosaur 1/1: At the beginning of combat on your turn, you may pay {0}. When you do, put a +1/+1 counter on target Bear. That creature gains trample and reach until end of turn.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 3/3
+
+test "the creature that got the counter fights"
+    given seat 1 hand: Test Curse x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Curse targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 targets seat 2 "Test Ogre"
+    and all pass
+    then seat 2 graveyard has Test Ogre x1
+    and seat 1 graveyard has Test Bear x1
+
+test "the creature that came back fights"
+    given seat 1 hand: Test Return x1
+    and seat 1 graveyard: Test Ogre x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Return targeting seat 1 "Test Ogre"
+    and all pass
+    and seat 1 targets seat 2 "Test Bear"
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and seat 1 battlefield has Test Ogre x1
+
+test "the sentence after it is about its own target"
+    given seat 1 battlefield: Test Saurian x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when the game reaches turn 1 beginningofcombat
+    and all pass
+    and seat 1 pays the cost
+    and all pass
+    then seat 1 "Test Bear" is 3/3
+    and seat 1 "Test Bear" has the keyword trample
+    and seat 1 "Test Saurian" does not have the keyword trample

@@ -54,3 +54,10 @@ test "another target after an earlier target can be the source"
     and all pass
     then Test Bear is 9/7
     and Test Herald is 7/10
+
+test "one creature is refused as both targets"
+    given seat 1 battlefield: Test Bear x1, Test Ox x1
+    and seat 1 hand: Test Tug x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tug
+    then seat 1 is refused targeting seat 1 "Test Ox" and seat 1 "Test Ox"

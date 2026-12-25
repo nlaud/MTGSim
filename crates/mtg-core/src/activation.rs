@@ -40,6 +40,33 @@ struct ManaAbilityOutput {
     extra_effects: Vec<Effect>,
 }
 
+const MOST_EFFECTS_AT_ONCE: u32 = 10_000;
+
+/// How many permanents of a pile can activate the ability in one step. Only a cost that each of
+/// them pays with itself is paid that many times. Mana, life, cards and other permanents are paid
+/// for one activation, so such an ability is activated one permanent at a time.
+pub(crate) fn activations_at_once(
+    costs: &[Cost],
+    effects: &[Effect],
+    is_mana_ability: bool,
+    pile: &Qty,
+) -> Qty {
+    let each_pays_with_itself = costs.iter().all(|cost| match cost {
+        Cost::Mana(mana) => mana.is_empty(),
+        Cost::Tap | Cost::Untap | Cost::SacrificeSelf | Cost::RemoveCounters { .. } => true,
+        _ => false,
+    });
+    if !each_pays_with_itself {
+        return Qty::ONE;
+    }
+    let most = Qty::from(MOST_EFFECTS_AT_ONCE);
+    let has_other_effects = effects.iter().any(|effect| effect.added_mana().is_none());
+    if is_mana_ability && has_other_effects && pile > &most {
+        return most;
+    }
+    pile.clone()
+}
+
 impl Game {
     pub(crate) fn apply_activate_ability(
         &mut self,
@@ -227,6 +254,9 @@ impl Game {
             ));
         }
         let costs = self.activation_costs(&group, &costs, is_mana_ability, keyword);
+        if &activations_at_once(&costs, &effects, is_mana_ability, qty) < qty {
+            return Err(DecisionError::InsufficientQuantity);
+        }
         let mut changed = ability;
         if let Ability::Activated { costs: own, .. } = &mut changed {
             own.clone_from(&costs);
@@ -285,10 +315,7 @@ impl Game {
         qty: Qty,
         color_choices: Option<Vec<(ManaColor, Qty)>>,
     ) -> Result<DecisionOutcome, DecisionError> {
-        let mut checkpoint = self.clone();
-        checkpoint.cast_checkpoint = None;
-        checkpoint.decision_log = Vec::new();
-        self.cast_checkpoint = Some(Box::new(checkpoint));
+        self.keep_cast_checkpoint();
 
         let pending_act = PendingActivation {
             source_group_id: act.group_id,
@@ -396,6 +423,15 @@ impl Game {
             .split_off_in_place(act.group_id, qty, new_split_id)
             .ok_or(DecisionError::ObjectNotFound(act.group_id.0))?;
         let source_state = split_group.state.clone();
+        if let Ability::Activated { restrictions, .. } = &act.ability
+            && restrictions.contains(&mtg_ir::ActivationRestriction::OncePerTurn)
+        {
+            *split_group
+                .state
+                .activations_this_turn
+                .entry(act.ability_index)
+                .or_insert(0) += 1;
+        }
         self.note_only_once(
             &act.ability,
             act.ability_index,
@@ -447,7 +483,12 @@ impl Game {
                     }
                 }
                 Cost::Mana(mc) => {
-                    if !self.players[seat].mana_pool.pay(&mc) {
+                    let accepted = self.accepted_restrictions(seat, None);
+                    if self.players[seat]
+                        .mana_pool
+                        .pay_with_life_for(&mc, &|r| accepted.contains(r))
+                        .is_none()
+                    {
                         return Err(DecisionError::InvalidDecision(
                             "Cannot pay mana cost".to_string(),
                         ));
@@ -649,6 +690,9 @@ impl Game {
         }
         if !extra_effects.is_empty() {
             mana_context = Some(context);
+            extra_effects = std::iter::repeat_n(extra_effects, qty.to_usize().unwrap_or(1))
+                .flatten()
+                .collect();
         }
         if snow_source {
             let added = &self.players[seat].mana_pool.total() - &pool_before;
@@ -716,16 +760,12 @@ impl Game {
     ) -> Result<DecisionOutcome, DecisionError> {
         if out.color_request.is_none() {
             self.resolve_mana_triggers();
-            if let Some(mut ctx) = out.mana_context {
-                self.cast_checkpoint = None;
-                for eff in &out.extra_effects {
-                    self.execute_effect(eff, seat, &mut ctx);
-                }
+            if let Some(ctx) = out.mana_context {
+                self.finish_mana_effects(seat, ctx, &out.extra_effects);
             }
         } else if !out.extra_effects.is_empty()
             && let Some(ctx) = out.mana_context
         {
-            self.cast_checkpoint = None;
             self.pending_mana_effects = Some((seat, ctx, out.extra_effects));
         }
         if let Some(req) = out.color_request {
@@ -733,6 +773,10 @@ impl Game {
                 self.pending_after_color = Some(Box::new(prev));
             }
             return Ok(DecisionOutcome::Ask(req));
+        }
+        if let Some(question) = self.next_color_question() {
+            self.pending_after_color = resume_request.map(Box::new);
+            return Ok(DecisionOutcome::Ask(question));
         }
         if let Some(prev) = resume_request {
             return Ok(DecisionOutcome::Ask(prev));
@@ -745,6 +789,30 @@ impl Game {
             return self.continue_payment();
         }
         Ok(DecisionOutcome::Handled)
+    }
+
+    pub(crate) fn finish_mana_effects(
+        &mut self,
+        seat: usize,
+        mut context: crate::resolution::ResolutionContext,
+        effects: &[mtg_ir::effect::Effect],
+    ) {
+        let libraries = |game: &Game| -> Vec<Vec<(GroupId, Qty)>> {
+            let libraries = game.players.iter().map(|player| &player.library);
+            libraries
+                .map(|library| {
+                    let cards = library.iter_top_to_bottom();
+                    cards.map(|g| (g.id, g.qty.clone())).collect()
+                })
+                .collect()
+        };
+        let before = libraries(self);
+        for effect in effects {
+            self.execute_effect(effect, seat, &mut context);
+        }
+        if self.cast_checkpoint.is_some() && libraries(self) != before {
+            self.library_moved_at = Some(self.decision_log.len());
+        }
     }
 
     fn activation_taps_for_station(&self, activation: &Decision) -> bool {
@@ -823,5 +891,38 @@ impl Game {
         self.activation_keyword_cost = Default::default();
         self.activation_discard = None;
         self.activation_answers.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mtg_ir::Filter;
+    use mtg_ir::mana::ManaCost;
+
+    fn at_once(costs: &[Cost]) -> Qty {
+        activations_at_once(costs, &[], false, &Qty::from(3u32))
+    }
+
+    #[test]
+    fn a_pile_pays_together_only_what_each_permanent_pays_with_itself() {
+        let one_mana = ManaCost {
+            generic: 1,
+            ..ManaCost::default()
+        };
+        assert_eq!(at_once(&[Cost::Tap, Cost::SacrificeSelf]), Qty::from(3u32));
+        assert_eq!(at_once(&[Cost::Mana(ManaCost::default())]), Qty::from(3u32));
+        for cost in [
+            Cost::Mana(one_mana),
+            Cost::PayLife(Value::Fixed(Qty::ONE)),
+            Cost::DiscardCard(Value::Fixed(Qty::ONE)),
+            Cost::Mill(1),
+            Cost::Sacrifice {
+                filter: Filter::And(Vec::new()),
+                count: Value::Fixed(Qty::ONE),
+            },
+        ] {
+            assert_eq!(at_once(&[Cost::Tap, cost]), Qty::ONE);
+        }
     }
 }

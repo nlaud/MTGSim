@@ -1,3 +1,4 @@
+use crate::activation::activations_at_once;
 use crate::decision::{AbilityBlock, BlockedAbility, BlockedCard, CastBlock, PriorityAction};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, PendingCast};
@@ -350,19 +351,25 @@ impl Game {
             return Some(CastBlock::NoLegalTargets);
         }
 
-        for cost in &face.additional_costs {
-            if let Cost::Sacrifice { filter, count } = cost
-                && !self.can_pay_sacrifice(seat, group_id, filter, count)
-            {
-                return Some(CastBlock::CannotPayCost);
-            }
-            if let Cost::PayLife(Value::Fixed(q)) = cost
-                && !self.can_pay_life(seat, q)
-            {
-                return Some(CastBlock::CannotPayCost);
-            }
+        if !self.can_pay_additional_costs(seat, group_id, face) {
+            return Some(CastBlock::CannotPayCost);
         }
         None
+    }
+
+    pub(crate) fn can_pay_additional_costs(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        face: &CardFace,
+    ) -> bool {
+        face.additional_costs.iter().all(|cost| match cost {
+            Cost::Sacrifice { filter, count } => {
+                self.can_pay_sacrifice(seat, group_id, filter, count)
+            }
+            Cost::PayLife(Value::Fixed(life)) => self.can_pay_life(seat, life),
+            _ => true,
+        })
     }
 
     fn castable_outside_hand(&self, seat: usize) -> Vec<OutsideHandCast> {
@@ -805,7 +812,6 @@ impl Game {
         sorcery_time: bool,
         keyword: Option<mtg_ir::KeywordId>,
     ) -> Result<Vec<Cost>, AbilityBlock> {
-        use mtg_ir::ability::ActivationRestriction as R;
         let adjusted = self.activation_costs(group, costs, false, keyword);
         if self.activation_prohibited(group, false) {
             return Err(if self.split_second_holds() {
@@ -814,51 +820,14 @@ impl Game {
                 AbilityBlock::Prohibited
             });
         }
-        if (is_loyalty || restrictions.contains(&R::SorcerySpeed)) && !sorcery_time {
+        if is_loyalty && !sorcery_time {
             return Err(AbilityBlock::WrongTiming);
         }
-        if restrictions.contains(&R::YourUpkeep) && !self.is_upkeep_of(seat) {
-            return Err(AbilityBlock::WrongTiming);
-        }
-        if restrictions
-            .iter()
-            .any(|r| matches!(r, R::CombatTiming(t) if !self.combat_timing_allows(t)))
-        {
-            return Err(AbilityBlock::WrongTiming);
-        }
-        let used = group
-            .state
-            .activations_this_turn
-            .get(&idx)
-            .copied()
-            .unwrap_or(0)
-            > 0;
-        if restrictions.contains(&R::OncePerTurn) && used {
-            return Err(AbilityBlock::OncePerTurn);
-        }
-        if self.is_used_up(seat, group, idx, restrictions, keyword) {
-            return Err(AbilityBlock::AlreadyUsed);
+        if let Some(block) = self.restriction_blocker(seat, group, idx, restrictions, keyword) {
+            return Err(block);
         }
         if is_loyalty && group.state.loyalty_activated_this_turn {
             return Err(AbilityBlock::OncePerTurn);
-        }
-        let class_level = group.state.class_level.max(1);
-        let charge = group
-            .state
-            .counters
-            .get(&CounterKind::Charge)
-            .and_then(|q| q.to_i64())
-            .unwrap_or(0);
-        if restrictions.iter().any(|r| match r {
-            R::ClassLevelIs(n) => class_level != *n,
-            R::ClassLevelAtLeast(n) => class_level < *n,
-            R::Solved => !group.state.solved,
-            R::ChargeAtLeast(n) => charge < i64::from(*n),
-            R::AttackedThisTurn => !group.state.attacked_this_turn,
-            R::OnlyIf(_) => !self.activation_condition_holds(seat, group.id, r),
-            _ => false,
-        }) {
-            return Err(AbilityBlock::ConditionNotMet);
         }
         for cost in &adjusted {
             self.cost_blocker(seat, group, idx, cost, &adjusted)?;
@@ -1111,8 +1080,7 @@ impl Game {
     ) -> (Vec<PriorityAction>, Vec<BlockedAbility>) {
         let mut actions = Vec::new();
         let mut blocked = Vec::new();
-        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        let sorcery_time = main_phase && seat == self.active_player && self.stack.is_empty();
+        let sorcery_time = self.is_sorcery_time(seat);
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
                 continue;
@@ -1160,7 +1128,7 @@ impl Game {
                 actions.push(PriorityAction::ActivateAbility {
                     group_id: group.id,
                     ability_index: idx,
-                    qty: activation_qty(&costs, group),
+                    qty: activations_at_once(&costs, effects, false, &group.qty),
                     is_mana_ability: false,
                 });
             }
@@ -1175,14 +1143,15 @@ impl Game {
                 for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
                     if let Ability::Activated {
                         costs,
+                        effects,
                         restrictions,
                         is_mana_ability: true,
                         keyword,
-                        ..
                     } = ab
                         && !self.activation_prohibited(group, true)
-                        && !self.is_used_up(seat, group, idx, restrictions, *keyword)
-                        && self.activation_conditions_hold(seat, group.id, restrictions)
+                        && self
+                            .restriction_blocker(seat, group, idx, restrictions, *keyword)
+                            .is_none()
                     {
                         let mut can_pay = true;
                         for cost in costs {
@@ -1229,7 +1198,7 @@ impl Game {
                                     }
                                 }
                                 Cost::Mana(mc) => {
-                                    if !self.players[seat].mana_pool.can_pay(mc) {
+                                    if !self.spendable_pool(seat, None).can_pay(mc) {
                                         can_pay = false;
                                         break;
                                     }
@@ -1297,7 +1266,7 @@ impl Game {
                             actions.push(PriorityAction::ActivateAbility {
                                 group_id: group.id,
                                 ability_index: idx,
-                                qty: activation_qty(costs, group),
+                                qty: activations_at_once(costs, effects, true, &group.qty),
                                 is_mana_ability: true,
                             });
                         }
@@ -1307,14 +1276,6 @@ impl Game {
         }
 
         actions
-    }
-}
-
-fn activation_qty(costs: &[Cost], group: &crate::object::Group) -> crate::qty::Qty {
-    if costs.contains(&Cost::SacrificeGranter) {
-        crate::qty::Qty::ONE
-    } else {
-        group.qty.clone()
     }
 }
 
@@ -1338,6 +1299,12 @@ impl Game {
                     if !self.stack.is_empty() {
                         self.resolve_top_of_stack();
                         self.release_pins();
+                        if self.pending_request.is_some() {
+                            if !self.copy_choice_holds_entering_permanent() {
+                                self.collect_triggers();
+                            }
+                            return Ok(());
+                        }
                         if let Some(go) = self.check_state_based_actions() {
                             self.end_game(go);
                             return Ok(());

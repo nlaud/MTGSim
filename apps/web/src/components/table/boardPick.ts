@@ -339,6 +339,18 @@ export function pickReady(pick: BoardPick, picked: Picked): boolean {
   return false;
 }
 
+export function mostOfPile(
+  pick: Extract<BoardPick, { max: ReadonlyMap<GroupId, Qty> }>,
+  picked: Picked,
+  id: GroupId,
+): bigint {
+  const held = BigInt(pick.max.get(id) ?? '1');
+  if (pick.kind !== 'sacrifice') return held;
+  const missing = BigInt(pick.count) - sum(picked);
+  if (missing < 1n) return 1n;
+  return missing < held ? missing : held;
+}
+
 export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bigint {
   const max = BigInt(
     pick.kind === 'sacrifice' ||
@@ -426,8 +438,14 @@ export function pickStatus(
           return `Harmonize: click an untapped creature you control to tap. Its power lowers the cost of the spell${pick.purpose.mayDecline ? ', or decline' : ''}`;
         case 'returnToHand':
           return pick.purpose.count === 1
-            ? `${sourceName || 'The cost'}: click a permanent to return to its owner's hand`
+            ? `${sourceName || 'The effect'}: click a permanent to return to its owner's hand`
             : `${sourceName || 'The cost'}: click ${pick.purpose.count.toString()} permanents to return to their owner's hand`;
+        case 'putCounters':
+          return `${sourceName || 'The effect'}: click the permanent to put the counters on`;
+        case 'exile':
+          return `${sourceName || 'The effect'}: click the permanent to exile`;
+        case 'affect':
+          return `${sourceName || 'The effect'}: click the permanent it affects`;
         case 'blight':
           return `Blight ${pick.purpose.count.toString()}: click a creature you control to put ${pick.purpose.count === 1 ? 'a -1/-1 counter' : `${pick.purpose.count.toString()} -1/-1 counters`} on it`;
         case 'tap':

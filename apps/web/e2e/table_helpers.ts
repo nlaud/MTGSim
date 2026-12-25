@@ -411,6 +411,15 @@ export const CARD = {
   rehearsal: 1206,
   pallbearer: 1207,
   rootcaller: 1208,
+  culling: 1209,
+  homebody: 1210,
+  kindling: 1211,
+  doubleToll: 1212,
+  gauze: 1213,
+  bruiser: 1214,
+  lens: 1215,
+  glowcap: 1216,
+  stag: 1217,
 } as const;
 
 export function printingOf(number: number): string {

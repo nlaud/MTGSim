@@ -1,0 +1,29 @@
+rule 605.3b
+title Mana abilities activated together each do their other effects too
+
+card "Test Sore Land" Land: {T}: Add {R}. ~ deals 1 damage to you.
+card "Test Shield" {W} Enchantment: If a source would deal damage to you, prevent 2 of that damage.
+card "Test Spark" {R}{R} Instant: You gain 5 life.
+
+test "two lands of a pile tapped at the same time deal their damage each"
+    given seat 1 battlefield: Test Sore Land x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sore Land x2
+    then seat 1 has 2 red mana
+    and seat 1 life is 18
+
+test "the damage of each land is prevented by itself"
+    given seat 1 battlefield: Test Sore Land x3, Test Shield x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sore Land x3
+    then seat 1 life is 20
+
+test "lands that pay for a spell deal their damage"
+    given seat 1 battlefield: Test Sore Land x3
+    and seat 1 hand: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark without paying
+    and seat 1 pays by hand
+    then seat 1 life is 18
+    when all pass
+    then seat 1 life is 23

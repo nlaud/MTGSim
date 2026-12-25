@@ -251,11 +251,11 @@ impl Filter {
             Self::SpellCast(_) => Some(false),
             Self::HasType(t) => Some(card_types.contains(t)),
             Self::HasSupertype(s) => Some(supertypes.contains(s)),
-            Self::HasSubtype(st) => {
-                Some(subtypes.iter().any(|s| {
-                    s.eq_ignore_ascii_case(st) || s == crate::continuous::ALL_CREATURE_TYPES
-                }))
-            }
+            Self::HasSubtype(st) => Some(subtypes.iter().any(|s| {
+                s.eq_ignore_ascii_case(st)
+                    || (s == crate::continuous::ALL_CREATURE_TYPES
+                        && crate::card_type::is_creature_type(st))
+            })),
             Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => Some(is_outlaw(subtypes)),
             Self::Controller(TargetController::You) => Some(is_owned_by_viewer),
             Self::Controller(TargetController::Opponent) => Some(!is_owned_by_viewer),

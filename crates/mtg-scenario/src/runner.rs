@@ -477,10 +477,11 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         }
                         DecisionRequest::ChooseTargets { .. } if targets.is_empty() => break,
                         DecisionRequest::ChooseTargets { .. } => {
-                            let mut chosen = Vec::new();
-                            for t in &targets {
-                                chosen.push(resolve_target_arg(game, t)?);
-                            }
+                            let chosen = targets
+                                .iter()
+                                .map(|t| resolve_target_arg(game, t))
+                                .collect::<Result<Vec<_>>>()?;
+                            let chosen = targets_in_their_slots(game, chosen);
                             game.submit(Decision::ChooseTargets { targets: chosen })
                                 .map_err(|e| {
                                     anyhow::Error::new(e)
@@ -672,6 +673,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .iter()
                     .map(|t| resolve_target_arg(game, t))
                     .collect::<Result<Vec<_>>>()?;
+                let chosen_targets = targets_in_their_slots(game, chosen_targets);
                 game.submit(Decision::ChooseTargets {
                     targets: chosen_targets,
                 })
@@ -1127,6 +1129,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     }
                 }
             }
+            let chosen = targets_in_their_slots(game, chosen);
             game.submit(Decision::ChooseTargets { targets: chosen })
                 .map_err(|e| anyhow::Error::new(e).context("Failed to choose targets"))?;
         }
@@ -2914,19 +2917,28 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     (_, true) => Some(false),
                     _ => None,
                 };
-                let actual_qty = match (zone.as_str(), tapped) {
-                    ("battlefield", Some(tapped)) => game
-                        .battlefield
-                        .groups
-                        .iter()
-                        .filter(|g| {
-                            game.effective_controller(g) == s
-                                && g.state.tapped == tapped
-                                && group_has_name(game, g, &item.name)
-                        })
-                        .fold(Qty::ZERO, |sum, g| &sum + &g.qty),
-                    _ => count_in_zone(game, s, &zone, &item.name),
-                };
+                let counters = item
+                    .counters
+                    .iter()
+                    .map(|c| Ok((counter_kind(&c.kind)?, Qty::from(c.count))))
+                    .collect::<Result<Vec<_>>>()?;
+                let actual_qty =
+                    if zone == "battlefield" && (tapped.is_some() || !counters.is_empty()) {
+                        game.battlefield
+                            .groups
+                            .iter()
+                            .filter(|g| {
+                                game.effective_controller(g) == s
+                                    && tapped.is_none_or(|tapped| g.state.tapped == tapped)
+                                    && counters
+                                        .iter()
+                                        .all(|(kind, n)| g.state.counters.get(kind) == Some(n))
+                                    && group_has_name(game, g, &item.name)
+                            })
+                            .fold(Qty::ZERO, |sum, g| &sum + &g.qty)
+                    } else {
+                        count_in_zone(game, s, &zone, &item.name)
+                    };
                 let expected_qty = Qty::from(item.qty);
                 if actual_qty != expected_qty {
                     return Err(anyhow!(
@@ -3468,6 +3480,25 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn targets_in_their_slots(game: &Game, chosen: Vec<TargetChoice>) -> Vec<TargetChoice> {
+    let Some(DecisionRequest::ChooseTargets {
+        targets,
+        legal_choices,
+        ..
+    }) = &game.pending_request
+    else {
+        return chosen;
+    };
+    let mut slots = Vec::new();
+    for choice in &chosen {
+        let next = (slots.len()..targets.len())
+            .find(|&slot| legal_choices[slot].contains(choice) || !targets[slot].up_to);
+        slots.resize(next.unwrap_or(slots.len()), TargetChoice::Skipped);
+        slots.push(*choice);
+    }
+    slots
 }
 
 fn resolve_target_arg(game: &Game, target: &TargetArg) -> Result<TargetChoice> {

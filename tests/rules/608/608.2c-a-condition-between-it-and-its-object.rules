@@ -1,0 +1,58 @@
+rule 608.2c
+title "It" after an "if" is still the object of the sentence before
+
+card "Test Wit" {0} Instant: Tap target creature. If it's your turn, put a stun counter on it.
+card "Test Bite" {0} Instant: Kicker {0}\nTarget creature gets +5/+3 until end of turn. If this spell was kicked, that creature gains lifelink and reach until end of turn.
+card "Test Sprite" {0} Creature - Faerie 1/1: When ~ enters, tap target creature. If you control a Bear, put a stun counter on it.
+card "Test Spiral" {0} Sorcery: Target player gains 3 life. If you control a Bear, tap target creature an opponent controls and put a stun counter on it.
+card "Test Kidnap" {0} Enchantment - Aura: Enchant creature\nWhen ~ enters, tap enchanted creature. If you control a Bear, put three stun counters on it.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 4/4
+
+test "the tapped creature is stunned"
+    given seat 1 hand: Test Wit x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Wit targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 2 "Test Ogre" has 1 stun counters
+
+test "a kicked spell gives the keyword to its target"
+    given seat 1 hand: Test Bite x1
+    and seat 1 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Bite (Kicked)" targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 "Test Ogre" is 9/7
+    and seat 1 "Test Ogre" has the keyword lifelink
+
+test "in a triggered ability it is not the source"
+    given seat 1 hand: Test Sprite x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprite
+    and all pass
+    and seat 1 targets seat 2 "Test Ogre"
+    and all pass
+    then seat 2 "Test Ogre" has 1 stun counters
+    and seat 1 "Test Sprite" has 0 stun counters
+
+test "it is the target after the if and not the player before it"
+    given seat 1 hand: Test Spiral x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spiral targeting seat 1 and seat 2 "Test Ogre"
+    and all pass
+    then seat 1 life is 23
+    and seat 2 "Test Ogre" has 1 stun counters
+
+test "it is the enchanted creature and not the Aura"
+    given seat 1 hand: Test Kidnap x1
+    and seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Kidnap targeting seat 2 "Test Ogre"
+    and all pass
+    then seat 2 "Test Ogre" has 3 stun counters

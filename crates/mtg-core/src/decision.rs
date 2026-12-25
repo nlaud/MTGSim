@@ -114,6 +114,9 @@ pub enum PermanentPickPurpose {
     JaceToken { count: u32 },
     Bolster { count: u32 },
     Amass { subtype: String, count: u32 },
+    PutCounters,
+    Exile,
+    Affect,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -899,7 +902,45 @@ pub struct FaceOption {
     pub unaffordable: bool,
 }
 
+/// The list of card names or creature types to choose from depends on the card database, so a
+/// recorded choice says the name and not only its place in the list.
+pub(crate) fn name_to_record(
+    value: &mtg_ir::ChosenValue,
+    choice_kind: Option<&mtg_ir::NamedChoiceKind>,
+) -> Option<String> {
+    match (choice_kind?, value) {
+        (mtg_ir::NamedChoiceKind::CardName { .. }, mtg_ir::ChosenValue::CardName { name, .. })
+        | (
+            mtg_ir::NamedChoiceKind::CreatureType,
+            mtg_ir::ChosenValue::CreatureType {
+                creature_type: name,
+            },
+        ) => Some(name.clone()),
+        _ => None,
+    }
+}
+
 impl DecisionRequest {
+    /// The answers to a question for a name or a value: one for each option.
+    pub fn named_choices(&self) -> Vec<Decision> {
+        let DecisionRequest::ChooseNamed {
+            options,
+            choice_kind,
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        options
+            .iter()
+            .enumerate()
+            .map(|(choice, value)| Decision::ChooseNamed {
+                choice,
+                name: name_to_record(value, choice_kind.as_ref()),
+            })
+            .collect()
+    }
+
     pub fn seat(&self) -> Option<usize> {
         match self {
             DecisionRequest::Mulligan { seat, .. } => Some(*seat),

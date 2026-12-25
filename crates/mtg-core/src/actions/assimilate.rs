@@ -93,7 +93,7 @@ impl Game {
                 .iter()
                 .filter_map(|t| match t {
                     TargetChoice::Object(id) => Some(*id),
-                    TargetChoice::Player(_) => None,
+                    TargetChoice::Player(_) | TargetChoice::Skipped => None,
                 })
                 .collect(),
             Affected::Ref(obj_ref) => context

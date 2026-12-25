@@ -1620,6 +1620,24 @@ fn parse_verb_clause_with_may(
                 if !one_turn {
                     return Err(ParseError::Unparsed(stream.remaining_span()));
                 }
+                if target.determiner.is_none()
+                    && !crate::lower::is_reference(&target)
+                    && !crate::lower::is_targeted(&target)
+                {
+                    return Ok(VerbAst::CreateReplacement {
+                        replacement: ReplacementEffectAst {
+                            is_self: false,
+                            condition: None,
+                            kind: ReplacementKindAst::Damage {
+                                source_filter: Some(target),
+                                target_filter: None,
+                                is_combat: None,
+                                modification: DamageModificationAst::PreventAll,
+                            },
+                        },
+                        duration: DurationAst::UntilEndOfTurn,
+                    });
+                }
                 return Ok(VerbAst::PreventAllDamageFrom {
                     target,
                     duration: DurationAst::UntilEndOfTurn,

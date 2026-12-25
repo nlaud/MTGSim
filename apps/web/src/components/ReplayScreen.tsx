@@ -182,9 +182,10 @@ export function ReplayScreen() {
   const handleTakeOver = useCallback(async () => {
     if (!replayId) return;
     setIsLoading(true);
+    setError(null);
     try {
       const replay = await fetchReplayFile(replayId);
-      const gameId = await startReplayGame({ replay, upto: step });
+      const gameId = await startReplayGame(replay, step);
       void navigate(`/?game=${encodeURIComponent(gameId)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to take over replay');
@@ -238,6 +239,11 @@ export function ReplayScreen() {
               void changePerspective(newPov === 'sandbox' ? 'full' : newPov);
             }}
           />
+          {error && (
+            <div className="replay-table-error" role="alert">
+              {error}
+            </div>
+          )}
         </div>
         <ReplayControlsBar
           totalSteps={totalSteps}

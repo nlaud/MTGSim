@@ -4,7 +4,7 @@ use crate::mana_payment::{PHYREXIAN_LIFE, Pip, fixed_mana_units, pips_of};
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectState};
 use crate::qty::Qty;
-use mtg_ir::ability::Ability;
+use mtg_ir::ability::{Ability, ActivationRestriction};
 use mtg_ir::cost::Cost;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
@@ -506,7 +506,9 @@ impl Game {
         spell: Option<GroupId>,
         without: Option<GroupId>,
     ) -> Stock {
-        let spell_in_hand = spell.is_some_and(|card| self.players[seat].hand.find(card).is_some());
+        let spell_in_hand = spell.is_some_and(|card| {
+            self.players[seat].hand.find(card).is_some() && !self.is_being_cast(card)
+        });
         let mut stock = Stock {
             permanents: Vec::new(),
             cards: self
@@ -582,8 +584,9 @@ impl Game {
                 else {
                     continue;
                 };
-                if !self.activation_conditions_hold(seat, group.id, restrictions)
-                    || self.is_used_up(seat, group, index, restrictions, *keyword)
+                if self
+                    .restriction_blocker(seat, group, index, restrictions, *keyword)
+                    .is_some()
                 {
                     continue;
                 }
@@ -634,6 +637,12 @@ impl Game {
                         }
                     })
                     .collect();
+                let once_each = restrictions.iter().any(|r| {
+                    matches!(
+                        r,
+                        ActivationRestriction::OncePerTurn | ActivationRestriction::OnlyOnce
+                    )
+                });
                 let uses_up = costs
                     .iter()
                     .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
@@ -644,7 +653,9 @@ impl Game {
                 } else if !new.is_empty() && uses > 0 {
                     sources.push(Source {
                         group: group.id,
-                        uses: if wants.is_empty() {
+                        uses: if once_each {
+                            uses
+                        } else if wants.is_empty() {
                             MOST_USES_OF_A_FREE_UNTAPPED_ABILITY
                         } else {
                             MOST_USES_OF_A_TAKING_UNTAPPED_ABILITY
@@ -803,11 +814,10 @@ impl Game {
                 "The cost cannot be paid".to_string(),
             ));
         }
-        let mut checkpoint = self.clone();
-        checkpoint.cast_checkpoint = None;
-        checkpoint.decision_log = Vec::new();
-        checkpoint.declaring_attackers.clear();
-        self.cast_checkpoint = Some(Box::new(checkpoint));
+        self.keep_cast_checkpoint();
+        if let Some(checkpoint) = self.cast_checkpoint.as_mut() {
+            checkpoint.declaring_attackers.clear();
+        }
         self.pending_cast = Some(PendingCast {
             action: Some(Box::new(PaidAction {
                 decision: action.clone(),

@@ -1,0 +1,64 @@
+rule 309.5a
+rule 608.2g
+title A room that exiles cards to play, and a room that casts a drawn card for free
+
+card "Test Delver" {0} Creature - Scout 1/1: When ~ enters, venture into the dungeon.
+card "Test Giant" {4}{B} Creature - Giant 5/5
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Field" Land
+card "Test Cavern" Dungeon: Cave -> End: Exile the top three cards of your library. You may play them.\nEnd: You gain 1 life.
+card "Test Lair" Dungeon: Lair -> End: Draw two cards and reveal them. You may cast one of those cards without paying its mana cost.\nEnd: You gain 1 life.
+
+test "the exiled cards stay playable and nothing is cast at once"
+    given seat 1 dungeons: Test Cavern
+    and seat 1 hand: Test Delver x1
+    and seat 1 library: Test Giant x1, Test Bear x1, Test Field x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delver
+    and all pass
+    then seat 1 exile has Test Giant x1
+    and seat 1 cannot cast Test Giant
+    when seat 1 casts Test Bear
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    when seat 1 plays the land Test Field
+    then seat 1 battlefield has Test Field x1
+
+test "the permission lasts for later turns"
+    given seat 1 dungeons: Test Cavern
+    and seat 1 hand: Test Delver x1
+    and seat 1 library: Test Field x5
+    and seat 2 library: Test Field x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delver
+    and all pass
+    and seat 1 plays the land Test Field
+    then seat 1 exile has Test Field x2
+    when the game reaches turn 3 main1
+    and seat 1 plays the land Test Field
+    then seat 1 battlefield has Test Field x2
+
+test "one drawn card is cast for free"
+    given seat 1 dungeons: Test Lair
+    and seat 1 hand: Test Delver x1
+    and seat 1 library: Test Giant x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delver
+    and all pass
+    then seat 1 is asked to choose optional
+    when seat 1 accepts the optional effect
+    and all pass
+    then seat 1 battlefield has Test Giant x1
+    and seat 1 hand has Test Giant x1
+
+test "the free cast may be declined"
+    given seat 1 dungeons: Test Lair
+    and seat 1 hand: Test Delver x1
+    and seat 1 library: Test Giant x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delver
+    and all pass
+    then seat 1 is asked to choose optional
+    when seat 1 declines the optional effect
+    then seat 1 hand has Test Giant x2
+    and the stack is empty

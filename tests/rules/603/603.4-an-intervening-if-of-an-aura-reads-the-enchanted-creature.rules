@@ -1,0 +1,28 @@
+rule 603.4
+title "Its" in the condition of a trigger about the enchanted creature is that creature and not the Aura
+
+card "Test Writ" {0} Enchantment - Aura: Enchant creature\nWhenever enchanted creature attacks, if its power is 2 or less, put a +1/+1 counter on it.
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Ogre" {0} Creature - Ogre 4/4
+
+test "a small creature triggers it"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Writ x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Writ targeting seat 1 "Test Bear"
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 "Test Bear" is 3/3
+
+test "a big creature does not"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 1 hand: Test Writ x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Writ targeting seat 1 "Test Ogre"
+    and all pass
+    and the game reaches turn 1 declareattackers
+    and seat 1 attacks with Test Ogre against seat 2
+    and all pass
+    then seat 1 "Test Ogre" is 4/4

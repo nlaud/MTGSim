@@ -425,18 +425,16 @@ impl HeuristicBot {
 
             if let Some(target) = best_target {
                 chosen_targets.push(target);
-            } else if let Some(first) = choices.first() {
-                chosen_targets.push(*first);
+            } else {
+                chosen_targets.push(choices.first().copied().unwrap_or(TargetChoice::Skipped));
             }
         }
 
-        if chosen_targets.len() == legal_choices.len() {
-            let dec = Decision::ChooseTargets {
-                targets: chosen_targets,
-            };
-            if ctx.is_legal(&dec) {
-                return dec;
-            }
+        let dec = Decision::ChooseTargets {
+            targets: chosen_targets,
+        };
+        if ctx.is_legal(&dec) {
+            return dec;
         }
 
         first_choice(ctx.candidate_decisions())

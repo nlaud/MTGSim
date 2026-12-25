@@ -35,27 +35,29 @@ pub(crate) struct CopiedFace {
 
 impl Game {
     fn copied_permanent(&self, copied: crate::object::GroupId) -> CopiedFrom {
+        let original = self.permanent_as_it_last_was(copied);
         CopiedFrom {
-            room: self
-                .battlefield
-                .find(copied)
-                .and_then(|g| match &g.state.kind {
-                    ObjectKind::Card(id) if self.catalog.peek(id).is_some_and(|d| d.is_room()) => {
-                        Some(id.clone())
-                    }
-                    ObjectKind::Token(t) => t.room.clone(),
-                    _ => None,
-                }),
-            art: self.art_source_of_object(copied),
-            other_face: self.other_face_of(copied),
-            back_up: self.battlefield.find(copied).is_some_and(|group| {
+            room: original.as_ref().and_then(|g| match &g.state.kind {
+                ObjectKind::Card(id) if self.catalog.peek(id).is_some_and(|d| d.is_room()) => {
+                    Some(id.clone())
+                }
+                ObjectKind::Token(t) => t.room.clone(),
+                _ => None,
+            }),
+            art: original
+                .as_ref()
+                .and_then(|group| self.art_source_of_group(group)),
+            other_face: original
+                .as_ref()
+                .and_then(|group| self.other_face_of(group)),
+            back_up: original.as_ref().is_some_and(|group| {
                 crate::multiface::is_transformed_permanent(self.catalog.as_ref(), &group.state)
             }),
         }
     }
 
-    fn other_face_of(&self, copied: crate::object::GroupId) -> Option<CopiedFace> {
-        let mut group = self.battlefield.find(copied)?.clone();
+    fn other_face_of(&self, copied: &crate::object::Group) -> Option<CopiedFace> {
+        let mut group = copied.clone();
         if group.state.face_down || !crate::multiface::is_double_faced(self, &group.state) {
             return None;
         }
@@ -94,6 +96,27 @@ impl Game {
         self.battlefield.groups.iter().map(|g| g.id).collect()
     }
 
+    pub(crate) fn finds_what_it_created(&self, source: crate::object::GroupId) -> bool {
+        let wanted = [mtg_ir::mentions::Variant::of(
+            &mtg_ir::Filter::CreatedWithSource,
+        )];
+        let Some(group) = self.battlefield.find(source) else {
+            return true;
+        };
+        let printed = match &group.state.kind {
+            ObjectKind::Card(card_id) => self
+                .catalog
+                .peek(card_id)
+                .is_some_and(|def| mtg_ir::mentions::mentions(def, &wanted)),
+            kind => mtg_ir::mentions::mentions(kind, &wanted),
+        };
+        printed
+            || mtg_ir::mentions::mentions(&group.state, &wanted)
+            || (&self.abilities_in_play(group))
+                .into_iter()
+                .any(|ability| mtg_ir::mentions::mentions(ability, &wanted))
+    }
+
     fn mark_created_with(
         &mut self,
         before: &std::collections::HashSet<crate::object::GroupId>,
@@ -101,7 +124,7 @@ impl Game {
     ) {
         let source_is_permanent =
             before.contains(&source) || self.battlefield.groups.iter().any(|g| g.id == source);
-        if !source_is_permanent {
+        if !source_is_permanent || !self.finds_what_it_created(source) {
             return;
         }
         let source = self.hold_one(source);
@@ -185,14 +208,7 @@ impl Game {
                     None => abilities.clone(),
                 },
                 mana_cost: None,
-                source: context
-                    .source_snapshot
-                    .as_ref()
-                    .and_then(|snap| match &snap.state.kind {
-                        ObjectKind::Card(card_id) => Some(card_id.clone()),
-                        ObjectKind::Token(_) => None,
-                        ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-                    }),
+                source: context.source_card(),
                 copy_art: None,
                 back: None,
                 room: None,
@@ -312,36 +328,29 @@ impl Game {
                 exceptions,
                 player,
             }
-            | Effect::CreateTokenCopyOfLastTarget {
+            | Effect::CreateTokenCopyOf {
                 count,
                 exceptions,
                 player,
+                ..
             } => (count, exceptions, player),
             _ => return,
         };
         let cnt = self.eval_amount(count, context);
         let total_cnt = &cnt * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
-        let chosen = if matches!(eff, Effect::CreateTokenCopyOfLastTarget { .. }) {
-            context.targets.get(context.claimed_from(1)).copied()
-        } else {
-            context.current_targets.first().copied()
-        };
-        let of_source = matches!(eff, Effect::CreateTokenCopyOfSource { .. });
-        let target_gid = if of_source {
-            Some(context.source_permanent())
-        } else {
-            chosen.and_then(|t| match t {
-                TargetChoice::Object(gid) => Some(gid),
+        let target_gid = match eff {
+            Effect::CreateTokenCopyOf { object, .. } => self.object_named(object, context),
+            Effect::CreateTokenCopyOfSource { .. } => Some(context.source_permanent()),
+            _ => match context.current_targets.first() {
+                Some(TargetChoice::Object(gid)) if self.battlefield.find(*gid).is_some() => {
+                    Some(*gid)
+                }
                 _ => None,
-            })
+            },
         };
         if let Some(tgid) = target_gid {
-            let copied = if of_source {
-                self.last_copiable_values_of(tgid)
-            } else {
-                self.copiable_values_of(tgid)
-            };
+            let copied = self.last_copiable_values_of(tgid);
             if let Some(copiable) = copied {
                 let mut final_copiable = copiable;
                 self.apply_copy_exceptions(&mut final_copiable, exceptions, context);
@@ -467,14 +476,7 @@ impl Game {
         context: &ResolutionContext,
         step_res: &mut StepResult,
     ) {
-        let source = context
-            .source_snapshot
-            .as_ref()
-            .and_then(|snap| match &snap.state.kind {
-                ObjectKind::Card(card_id) => Some(card_id.clone()),
-                ObjectKind::Token(_) => None,
-                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-            });
+        let source = context.source_card();
         let CopiedFrom {
             room,
             art,
@@ -483,7 +485,7 @@ impl Game {
         } = copied;
         let as_token = |values: mtg_ir::CopiableValues, art: Option<crate::copy::ArtSource>| {
             crate::catalog::TokenDef {
-                source: source.clone(),
+                source: source.clone().filter(|_| art.is_none()),
                 copy_art: art.map(Box::new),
                 room: room.clone(),
                 ..crate::catalog::TokenDef::copying(values)

@@ -8,6 +8,7 @@ card "Test Filler" {1} Artifact
 
 test "a spell with up to one target is cast with no target and resolves"
     given seat 1 battlefield: Test Island x1
+    and seat 2 battlefield: Test Bear x1
     and seat 1 hand: Test Lift x1
     and seat 1 library: Test Filler x3
     given turn 1 main1, seat 1

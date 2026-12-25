@@ -62,9 +62,9 @@ export function StackPanel({
   const links = useMemo(() => {
     const onStack = new Set(stack.map((g) => g.id));
     return stack.flatMap((g) =>
-      g.state.targets
-        .filter((t) => t.kind === 'object' && onStack.has(t.value))
-        .map((t) => ({ from: g.id, to: t.value })),
+      g.state.targets.flatMap((t) =>
+        t.kind === 'object' && onStack.has(t.value) ? [{ from: g.id, to: t.value }] : [],
+      ),
     );
   }, [stack]);
   const hoveredId = useRef<GroupId | null>(null);

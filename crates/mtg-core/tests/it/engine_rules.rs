@@ -605,3 +605,56 @@ fn views_carry_each_life_change_until_the_next_update_clears_them() {
     game.clear_life_changes();
     assert!(game.full_view().life_changes.is_empty());
 }
+
+#[test]
+fn cards_of_other_games_in_the_catalog_do_not_change_a_game() {
+    let play = |catalog: SimpleCatalog| {
+        let deck = vec!["test-forest".to_string(); 40];
+        let decks = mtg_core::SeatDeck::from_mains(vec![deck; 2]);
+        let config = FormatConfig::default();
+        let mut game = Game::new(config, decks, 7, Arc::new(catalog)).expect("game");
+        let mut states = Vec::new();
+        while game.turn_number < 6 {
+            let request = game.advance();
+            let decision = match &request {
+                DecisionRequest::Mulligan { .. } => Decision::Keep,
+                DecisionRequest::Priority { actions, .. } => actions
+                    .iter()
+                    .find_map(|action| match action {
+                        PriorityAction::PlayLand { group_id } => Some(Decision::PlayLand {
+                            group_id: *group_id,
+                        }),
+                        _ => None,
+                    })
+                    .unwrap_or(Decision::PassPriority),
+                DecisionRequest::DiscardToHandSize { count, cards, .. } => Decision::Discard {
+                    card_ids: vec![cards[0]; *count],
+                },
+                _ => Decision::PassPriority,
+            };
+            game.submit(decision).expect("legal decision");
+            states.push(serde_json::to_string(&game.battlefield).expect("battlefield"));
+        }
+        assert!(game.battlefield.total_count() > Qty::ONE);
+        states
+    };
+    let forest = || CardDef::new("test-forest", "Test Forest", vec![CardType::Land]);
+    let mut own = SimpleCatalog::new();
+    own.add(forest());
+    let mut shared = SimpleCatalog::new();
+    shared.add(forest());
+    let mut hero = CardFace {
+        name: "Test Hero".to_string(),
+        card_types: vec![CardType::Creature],
+        ..CardFace::default()
+    };
+    hero.abilities = vec![mtg_ir::Ability::Activated {
+        costs: Vec::new(),
+        effects: Vec::new(),
+        is_mana_ability: false,
+        restrictions: Vec::new(),
+        keyword: Some(mtg_ir::KeywordId::PowerUp),
+    }];
+    shared.add(CardDef::from_face("test-hero", hero));
+    assert_eq!(play(own), play(shared));
+}

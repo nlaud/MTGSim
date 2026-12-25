@@ -1,0 +1,36 @@
+rule 614.15
+rule 608.2c
+title "That creature" in an "instead" sentence is the target of the sentence before
+
+card "Test Field" Land
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Heal" {0} Instant: You gain 1 life.
+card "Test Shaper" {0} Creature - Elf 1/1: Landfall - Whenever a land you control enters, target creature has base power and toughness 4/6 until end of turn. If you control three or more lands, that creature has base power and toughness 7/7 until end of turn instead.
+card "Test Mage" {0} Creature - Cat 1/1: Whenever you gain life, put a +1/+1 counter on target Bear you control. If you control three or more lands, put four +1/+1 counters on that creature instead.
+
+test "the target changes, not the land"
+    given seat 1 battlefield: Test Shaper x1, Test Bear x1, Test Field x2
+    and seat 1 hand: Test Field x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Field
+    and seat 1 targets seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 7/7
+
+test "without the condition the target gets the first size"
+    given seat 1 battlefield: Test Shaper x1, Test Bear x1
+    and seat 1 hand: Test Field x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Field
+    and seat 1 targets seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 4/6
+
+test "a trigger without a triggering object finds the target too"
+    given seat 1 battlefield: Test Mage x1, Test Bear x1, Test Field x3
+    and seat 1 hand: Test Heal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Heal
+    and all pass
+    and all pass
+    then seat 1 "Test Bear" is 6/6

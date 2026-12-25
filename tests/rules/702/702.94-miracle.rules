@@ -9,6 +9,7 @@ card "Test Study" {0} Instant: Draw a card.
 card "Test Wastes" Land: {T}: Add {C}.
 card "Test Filler" {9} Artifact
 card "Test Purge" {0} Instant: Target player discards a card.
+card "Test Marvel" {X}{X}{9} Sorcery: You gain X life.\nMiracle {X}{1}
 card "Test Vision" {6} Instant: You gain 4 life.\nMiracle {5}
 
 test "the card drawn first is revealed and cast for the miracle cost"
@@ -118,3 +119,23 @@ test "the lower of two miracle costs is offered"
     and seat 1 accepts the optional effect
     and all pass
     then seat 1 life is 24
+
+test "a cast that cannot be finished goes back to the question"
+    given seat 1 battlefield: Test Wastes x2
+    and seat 1 library: Test Filler x1, Test Marvel x1
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 reveals the drawn card
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 accepts the optional effect
+    and seat 1 chooses X 2
+    and seat 1 activates Test Wastes ability 0
+    and seat 1 cancels the cast
+    then seat 1 is asked to choose optional
+    and Test Wastes is untapped
+    when seat 1 accepts the optional effect
+    and seat 1 chooses X 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21

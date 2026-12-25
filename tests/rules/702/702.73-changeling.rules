@@ -13,6 +13,7 @@ card "Test Seek Goblin" {0} Sorcery: Search your library for a Goblin card, reve
 card "Test Blank" {0} Enchantment: All creatures lose all abilities.
 card "Test Spawn" {0} Sorcery: Create a 2/1 colorless Shapeshifter creature token with changeling.
 card "Test Bear" {0} Creature - Bear 2/2
+card "Test Gear Break" {0} Sorcery: Destroy all Equipment. Destroy all Sagas. Destroy all Forests. You gain 1 life.
 card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of any creature you control, except it has changeling.
 
 test "it has every type on the battlefield, also after it lost its abilities"
@@ -68,3 +69,12 @@ test "tokens and copies with changeling have every type"
     and all pass
     and seat 1 copies seat 1 "Test Bear"
     then seat 1 has 2 piles of Test Bear
+
+test "it is no Equipment, Saga or Forest"
+    given seat 1 battlefield: Test Mimic x1
+    and seat 1 hand: Test Gear Break x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gear Break
+    and all pass
+    then seat 1 life is 21
+    and seat 1 battlefield has Test Mimic x1

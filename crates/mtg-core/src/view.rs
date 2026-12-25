@@ -229,7 +229,13 @@ impl GroupView {
                 effective_toughness: chars.and_then(|c| c.toughness),
                 effective_keywords: chars.map(|c| c.keywords.clone()).unwrap_or_default(),
                 applied_effects: g.state.applied_effects.clone(),
-                targets: g.state.targets.clone(),
+                targets: g
+                    .state
+                    .targets
+                    .iter()
+                    .copied()
+                    .filter(TargetChoice::is_chosen)
+                    .collect(),
                 attacking: g.state.attacking,
                 band: g.state.band,
                 blocking: g.state.blocking,
@@ -313,6 +319,10 @@ impl GroupView {
 }
 
 impl Game {
+    pub(crate) fn hand_is_seen_by(&self, seat: usize, viewer: usize) -> bool {
+        seat == viewer || self.deciding_seat(seat) == viewer
+    }
+
     fn revealed_hand_cards(&self, p: &crate::game::PlayerState) -> Option<Vec<GroupView>> {
         let opening = self.stage == crate::game::GameStage::Mulligan;
         let shown: Vec<GroupView> = p
@@ -671,7 +681,7 @@ impl Game {
                 life: p.life.clone(),
                 mana_pool: p.mana_pool.clone(),
                 hand_count: p.hand.total_count(),
-                hand: if p.seat == viewer_seat || self.deciding_seat(p.seat) == viewer_seat {
+                hand: if self.hand_is_seen_by(p.seat, viewer_seat) {
                     Some(p.hand.groups.iter().map(GroupView::from_group).collect())
                 } else {
                     None

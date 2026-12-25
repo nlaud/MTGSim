@@ -6,7 +6,7 @@ use mtg_core::decision::{
 };
 use mtg_core::game::Game;
 use mtg_core::keywords::crew::fewest_to_tap;
-use mtg_core::object::GroupId;
+use mtg_core::object::{GroupId, TargetChoice};
 use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
 use mtg_core::view::SeatView;
@@ -385,13 +385,15 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                         .filter(|c| !chosen.contains(*c))
                         .copied()
                         .collect();
-                    let pool = if fresh.is_empty() {
+                    let pool = if fresh.is_empty() && !spec.up_to {
                         &legal_choices[i]
                     } else {
                         &fresh
                     };
-                    if let Some(&first) = pool.first() {
-                        chosen.push(first);
+                    match pool.first() {
+                        Some(&first) => chosen.push(first),
+                        None if spec.up_to => chosen.push(TargetChoice::Skipped),
+                        None => {}
                     }
                 }
                 if chosen.len() == targets.iter().filter(|t| t.count > 0).count() {
@@ -408,13 +410,15 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                         .filter(|c| !rev_chosen.contains(*c))
                         .copied()
                         .collect();
-                    let pool = if fresh.is_empty() {
+                    let pool = if fresh.is_empty() && !spec.up_to {
                         &legal_choices[i]
                     } else {
                         &fresh
                     };
-                    if let Some(&last) = pool.last() {
-                        rev_chosen.push(last);
+                    match pool.last() {
+                        Some(&last) => rev_chosen.push(last),
+                        None if spec.up_to => rev_chosen.push(TargetChoice::Skipped),
+                        None => {}
                     }
                 }
                 if rev_chosen.len() == targets.iter().filter(|t| t.count > 0).count() {
@@ -710,11 +714,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             raw.push(Decision::PayUnless { pay: true });
             raw.push(Decision::PayUnless { pay: false });
         }
-        DecisionRequest::ChooseNamed { options, .. } => {
-            for choice in 0..options.len() {
-                raw.push(Decision::ChooseNamed { choice, name: None });
-            }
-        }
+        DecisionRequest::ChooseNamed { .. } => raw.extend(req.named_choices()),
         DecisionRequest::ChooseCopy {
             candidates,
             optional,
@@ -727,14 +727,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::ChooseCopy { choice: Some(c) });
             }
         }
-        DecisionRequest::ChooseGraveyardCards { options, max, .. } => {
-            raw.push(Decision::ChooseGraveyardCards {
-                choices: Vec::new(),
-            });
-            raw.push(Decision::ChooseGraveyardCards {
-                choices: most_cards(game, options, *max),
-            });
-        }
+        DecisionRequest::ChooseGraveyardCards { .. } => raw.extend(graveyard_choices(game, req)),
         DecisionRequest::ChooseDamageSource { options, .. } => {
             for &source in options {
                 raw.push(Decision::ChooseDamageSource { source });
@@ -993,7 +986,6 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             | DecisionRequest::ChooseCommandZone { .. }
             | DecisionRequest::ChooseCopy { .. }
             | DecisionRequest::ChooseNamed { .. }
-            | DecisionRequest::ChooseGraveyardCards { .. }
             | DecisionRequest::ChooseDamageSource { .. }
             | DecisionRequest::SeparatePiles { .. }
             | DecisionRequest::ChoosePile { .. }
@@ -1185,6 +1177,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
         DecisionRequest::ChooseTargets {
             targets,
             legal_choices,
+            current,
             cancellable,
             ..
         } => {
@@ -1206,7 +1199,11 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 let mut per_slot = Vec::new();
                 for &slot in &active_slots {
                     if slot < legal_choices.len() {
-                        per_slot.push(legal_choices[slot].clone());
+                        let mut choices = legal_choices[slot].clone();
+                        if targets[slot].up_to && current.is_empty() {
+                            choices.push(TargetChoice::Skipped);
+                        }
+                        per_slot.push(choices);
                     } else {
                         per_slot.push(Vec::new());
                     }
@@ -1521,23 +1518,10 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             ]
             .into_iter(),
         ),
-        DecisionRequest::ChooseNamed { options, .. } => Box::new(
-            (0..options.len())
-                .map(|choice| Decision::ChooseNamed { choice, name: None })
-                .collect::<Vec<_>>()
-                .into_iter(),
-        ),
-        DecisionRequest::ChooseGraveyardCards { options, max, .. } => Box::new(
-            vec![
-                Decision::ChooseGraveyardCards {
-                    choices: Vec::new(),
-                },
-                Decision::ChooseGraveyardCards {
-                    choices: most_cards(game, options, *max),
-                },
-            ]
-            .into_iter(),
-        ),
+        DecisionRequest::ChooseNamed { .. } => Box::new(req.named_choices().into_iter()),
+        DecisionRequest::ChooseGraveyardCards { .. } => {
+            Box::new(graveyard_choices(game, req).into_iter())
+        }
         DecisionRequest::ChooseDamageSource { options, .. } => Box::new(
             options
                 .iter()
@@ -1848,6 +1832,33 @@ fn cartesian_product<T: Clone>(pools: &[Vec<T>]) -> Vec<Vec<T>> {
         result = next;
     }
     result
+}
+
+fn graveyard_choices(game: &Game, request: &DecisionRequest) -> Vec<Decision> {
+    let DecisionRequest::ChooseGraveyardCards {
+        options,
+        max,
+        min_mana_value,
+        min_cards,
+        cancellable,
+        ..
+    } = request
+    else {
+        return Vec::new();
+    };
+    let mut choices = Vec::new();
+    if *min_cards == 0 && *min_mana_value == 0 {
+        choices.push(Vec::new());
+    } else if *min_cards > 0 && *min_mana_value == 0 {
+        choices.push(most_cards(game, options, Some(*min_cards)));
+    }
+    choices.push(most_cards(game, options, *max));
+    let cancel = cancellable.then_some(Decision::CancelCast);
+    choices
+        .into_iter()
+        .map(|choices| Decision::ChooseGraveyardCards { choices })
+        .chain(cancel)
+        .collect()
 }
 
 fn most_cards(game: &Game, options: &[GroupId], max: Option<u32>) -> Vec<GroupId> {

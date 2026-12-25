@@ -211,6 +211,22 @@ test('a miracle is revealed at the moment of the draw', async ({ page }) => {
   await passUntilRequest(page, 'chooseOptional');
   await pointerAway(page);
   await shot(page, FEATURE, 'miracle-cast', 'The card may be cast for its miracle cost.');
+  const cast = page.getByRole('button', { name: /^(Yes|Cast)/ });
+  await cast.click();
+  await waitForRequest(page, 'payMana');
+  await pointerAway(page);
+  await shot(
+    page,
+    FEATURE,
+    'miracle-pay',
+    'The miracle cost is paid, and the cast can be canceled.',
+  );
+  const cancel = page.getByRole('button', { name: /^Cancel/ });
+  await hoverShot(page, FEATURE, 'miracle-pay-cancel-hover', 'Hover on canceling.', cancel);
+  await cancel.click();
+  await waitForRequest(page, 'chooseOptional');
+  await pointerAway(page);
+  await shot(page, FEATURE, 'miracle-cast-again', 'A canceled cast goes back to the question.');
 });
 
 test('cascade shows the cards and offers the one that can be cast', async ({ page }) => {

@@ -1007,25 +1007,7 @@ pub(crate) fn parse_draw_reveal_may_cast(
 ) -> Option<VerbAst> {
     let cp = stream.checkpoint();
     if stream.match_word("and") && stream.match_word("reveal") && stream.match_word("them") {
-        let mut may_cast_one_free = false;
-        let cp_cast = stream.checkpoint();
-        let _ = stream.match_exact_token(&Token::Period);
-        if stream.match_word("you")
-            && stream.match_word("may")
-            && stream.match_word("cast")
-            && (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
-            && stream.match_word("of")
-            && stream.match_word("them")
-            && stream.match_word("without")
-            && stream.match_word("paying")
-            && stream.match_word("its")
-            && stream.match_word("mana")
-            && stream.match_word("cost")
-        {
-            may_cast_one_free = true;
-        } else {
-            stream.restore(cp_cast);
-        }
+        let may_cast_one_free = may_cast_one_of_them_free(stream);
         return Some(VerbAst::DrawAndReveal {
             count: count.clone(),
             player: subject.clone(),
@@ -1034,6 +1016,25 @@ pub(crate) fn parse_draw_reveal_may_cast(
     }
     stream.restore(cp);
     None
+}
+
+pub(super) fn may_cast_one_of_them_free(stream: &mut TokenStream<'_>) -> bool {
+    let cp = stream.checkpoint();
+    while stream.match_exact_token(&Token::Period) {}
+    let offered = ["you", "may", "cast"]
+        .into_iter()
+        .all(|word| stream.match_word(word))
+        && (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
+        && stream.match_word("of")
+        && (stream.match_word("them")
+            || (stream.match_word("those") && stream.match_word("cards")))
+        && ["without", "paying", "its", "mana", "cost"]
+            .into_iter()
+            .all(|word| stream.match_word(word));
+    if !offered {
+        stream.restore(cp);
+    }
+    offered
 }
 
 #[cfg(test)]

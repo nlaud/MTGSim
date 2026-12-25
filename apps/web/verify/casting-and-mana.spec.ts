@@ -182,23 +182,13 @@ test('a cost that sacrifices part of a pile', async ({ page }) => {
     'A sacrifice cost: the creatures that can pay it glow on the table.',
   );
   await squires.click();
-  const howMany = page.getByRole('dialog', { name: 'Sacrifice Synthetic Squire' });
-  await page.mouse.move(5, 5);
-  await shot(
-    page,
-    FEATURE,
-    'sacrifice-how-many',
-    'A pile asks how many of it to sacrifice.',
-    howMany,
-  );
-  await howMany.getByRole('button', { name: 'Sacrifice 1' }).click();
   await expect(squires.locator('.badge-picked')).toHaveText('1 chosen');
   await page.mouse.move(5, 5);
   await shot(
     page,
     FEATURE,
     'sacrifice-picked',
-    'The pile shows how many are chosen.',
+    'One click chooses the one creature that the cost takes from the pile.',
     page.locator('.viewer-seat-area'),
   );
 });

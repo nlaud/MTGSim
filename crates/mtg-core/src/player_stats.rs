@@ -251,6 +251,7 @@ impl Game {
 
     pub(crate) fn targets_commit_crime(&self, actor: usize, targets: &[TargetChoice]) -> bool {
         targets.iter().any(|t| match t {
+            TargetChoice::Skipped => false,
             TargetChoice::Player(p) => p.0 != actor,
             TargetChoice::Object(gid) => {
                 if let Some(g) = self.battlefield.find(*gid) {

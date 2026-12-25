@@ -116,7 +116,7 @@ impl StateSnapshot {
                 TargetChoice::Object(gid) => game
                     .last_known_card_state(*gid)
                     .is_some_and(|state| matches!(state.kind, ObjectKind::Card(_))),
-                TargetChoice::Player(_) => false,
+                TargetChoice::Player(_) | TargetChoice::Skipped => false,
             });
         let stored_dice = game
             .battlefield

@@ -116,27 +116,38 @@ impl Game {
         seat: usize,
         specs: Vec<TargetSpec>,
     ) -> Vec<TargetSpec> {
-        let mut slots = Vec::new();
-        for spec in TargetSpec::into_slots(specs) {
-            if let TargetFilter::PerOpponent(inner) = &spec.filter {
-                for other_seat in 0..self.players.len() {
-                    if other_seat == seat {
-                        continue;
-                    }
-                    let filter = match &**inner {
-                        TargetFilter::Permanent(f) => TargetFilter::Permanent(Filter::And(vec![
-                            f.clone(),
-                            Filter::ControlledByPlayer(other_seat),
-                        ])),
-                        other => other.clone(),
-                    };
-                    slots.push(TargetSpec {
-                        up_to: spec.up_to,
-                        ..TargetSpec::single(filter)
-                    });
-                }
-            } else {
-                slots.push(spec);
+        self.slots_by_opponent(seat, specs)
+            .into_iter()
+            .map(|(slot, _)| slot)
+            .collect()
+    }
+
+    fn slots_by_opponent(&self, seat: usize, specs: Vec<TargetSpec>) -> Vec<(TargetSpec, bool)> {
+        let mut slots: Vec<(TargetSpec, bool)> = Vec::new();
+        let mut starts = Vec::new();
+        for (place, spec) in TargetSpec::into_slots(specs).into_iter().enumerate() {
+            starts.push(slots.len());
+            let differs_from = match spec.differs_from as usize {
+                0 => 0,
+                earlier => slots.len() - starts[place.saturating_sub(earlier)],
+            };
+            let TargetFilter::PerOpponent(inner) = &spec.filter else {
+                slots.push((spec.differs_from(differs_from), false));
+                continue;
+            };
+            for opponent in (0..self.players.len()).filter(|other| *other != seat) {
+                let filter = match &**inner {
+                    TargetFilter::Permanent(f) => TargetFilter::Permanent(Filter::And(vec![
+                        f.clone(),
+                        Filter::ControlledByPlayer(opponent),
+                    ])),
+                    other => other.clone(),
+                };
+                let slot = TargetSpec {
+                    up_to: spec.up_to,
+                    ..TargetSpec::single(filter)
+                };
+                slots.push((slot, true));
             }
         }
         slots
@@ -150,20 +161,35 @@ impl Game {
         specs: Vec<TargetSpec>,
         source: Source,
     ) -> Vec<TargetSpec> {
-        specs
+        self.slots_by_opponent(seat, specs)
             .into_iter()
-            .flat_map(|spec| {
-                let per_opponent = matches!(spec.filter, TargetFilter::PerOpponent(_));
-                let mut slots = self.expand_target_slots(seat, vec![spec]);
-                slots.retain(|slot| {
-                    !per_opponent
-                        || !self
-                            .get_legal_target_choices(seat, &slot.filter, Some(source))
-                            .is_empty()
-                });
-                slots
+            .map(|(mut slot, per_opponent)| {
+                slot.up_to |= per_opponent
+                    && self
+                        .get_legal_target_choices(seat, &slot.filter, Some(source))
+                        .is_empty();
+                slot
             })
             .collect()
+    }
+
+    pub(crate) fn nothing_to_target(slots: &[TargetSpec], legal: &[Vec<TargetChoice>]) -> bool {
+        slots
+            .iter()
+            .zip(legal)
+            .all(|(slot, choices)| slot.up_to && choices.is_empty())
+    }
+
+    pub(crate) fn fill_target_slots(
+        slots: &[TargetSpec],
+        answer: &[TargetChoice],
+    ) -> Vec<TargetChoice> {
+        let mut targets = answer.to_vec();
+        targets.resize(slots.len(), TargetChoice::Skipped);
+        for group in TargetSpec::slot_groups(slots) {
+            targets[group].sort_by_key(|target| !target.is_chosen());
+        }
+        targets
     }
 
     pub(crate) fn targets_choosable(
@@ -202,12 +228,15 @@ impl Game {
         index: usize,
     ) -> bool {
         let target = &targets[index];
+        if !target.is_chosen() {
+            return true;
+        }
         let times = 1 + TargetSpec::slots_that_differ(slots, index)
             .filter(|earlier| targets[*earlier] == *target)
             .count();
         times
             <= match target {
-                TargetChoice::Player(_) => 1,
+                TargetChoice::Player(_) | TargetChoice::Skipped => 1,
                 TargetChoice::Object(gid) => self.objects_in_pile(*gid, times).max(1),
             }
     }
@@ -256,7 +285,7 @@ impl Game {
         let mut total = 0usize;
         for choice in choices {
             total += match choice {
-                TargetChoice::Player(_) => 1,
+                TargetChoice::Player(_) | TargetChoice::Skipped => 1,
                 TargetChoice::Object(gid) => self.objects_in_pile(*gid, needed),
             };
             if total >= needed {
@@ -532,7 +561,7 @@ impl Game {
                         .battlefield
                         .find(*gid)
                         .is_some_and(|g| self.matches_filter_static(g, filter, controller)),
-                    TargetChoice::Player(_) => false,
+                    TargetChoice::Player(_) | TargetChoice::Skipped => false,
                 }),
                 None => self
                     .battlefield
@@ -782,7 +811,7 @@ impl Game {
             .pending_cast
             .as_ref()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
-        let cancellable = self.pending_resolution.is_none();
+        let cancellable = self.cast_can_be_taken_back();
         let printed_face = Self::cast_active_face(def, pending);
         let asker = Self::cast_asker(def, printed_face, pending);
         if let Some(req) = self.emerge_request(pending, asker, cancellable) {
@@ -1024,6 +1053,9 @@ impl Game {
                 Some(Source::ability_of(spell_group_id)),
             ));
         }
+        if Self::nothing_to_target(&targets, &legal_choices) {
+            return None;
+        }
         Some(self.targets_request(
             seat,
             spell_group_id,
@@ -1092,7 +1124,7 @@ impl Game {
                 seat,
                 spell_group_id: group_id,
                 options,
-                cancellable: self.pending_resolution.is_none(),
+                cancellable: self.cast_can_be_taken_back(),
             }));
         }
         let Some(opt) = options.first() else {
@@ -1280,6 +1312,16 @@ impl Game {
             && self.can_pay_keyword_cast(form.seat, form.spell_group_id, cast)
     }
 
+    fn can_choose_modes_and_targets(&self, seat: usize, card: GroupId, face: &CardFace) -> bool {
+        match face.modal_modes() {
+            Some(modes) => {
+                let legal = self.legal_mode_indices(seat, modes, Some(Source::spell(card, face)));
+                legal.len() >= modes.min_max().0
+            }
+            None => self.spell_targets_choosable(seat, card, face, None),
+        }
+    }
+
     fn can_cast_face_free(&self, cast: &PendingCast, def: &CardDef, opt: &FaceOption) -> bool {
         if opt.is_land
             || opt.is_alternative
@@ -1297,7 +1339,9 @@ impl Game {
         };
         let face = Self::cast_active_face(def, &form);
         let mana_value = face.mana_cost.as_ref().map_or(0, ManaCost::mana_value);
-        if cast.max_mana_value.is_some_and(|max| mana_value > max) {
+        if cast.max_mana_value.is_some_and(|max| mana_value > max)
+            || !self.can_choose_modes_and_targets(cast.seat, cast.spell_group_id, face)
+        {
             return false;
         }
         let cost = self.compute_spell_cost_for(
@@ -1401,8 +1445,9 @@ impl Game {
             });
         has_timing
             && faces.iter().all(|face| {
-                face.modal_modes().is_some()
-                    || self.spell_targets_choosable(seat, group.id, face, cast_for)
+                self.can_pay_additional_costs(seat, group.id, face)
+                    && (face.modal_modes().is_some()
+                        || self.spell_targets_choosable(seat, group.id, face, cast_for))
             })
     }
 
@@ -1454,16 +1499,7 @@ impl Game {
         if !can_afford {
             return false;
         }
-        if let Some(modes) = face.modal_modes()
-            && self
-                .legal_mode_indices(seat, modes, Some(Source::spell(group.id, face)))
-                .len()
-                < modes.min_max().0
-        {
-            return false;
-        }
-        if face.modal_modes().is_none() && !self.spell_targets_choosable(seat, group.id, face, None)
-        {
+        if !self.can_choose_modes_and_targets(seat, group.id, face) {
             return false;
         }
         for cost in &face.additional_costs {
@@ -1638,6 +1674,9 @@ impl Game {
                 &spec.filter,
                 Some(Source::spell(group_id, active_face)),
             ));
+        }
+        if Self::nothing_to_target(targets, &legal_choices) {
+            return None;
         }
         Some(self.targets_request(
             seat,
@@ -1885,7 +1924,7 @@ impl Game {
             convoke: self.convoke_options(seat, spell.as_ref(), &cost),
             payable_with_life: self.symbols_payable_with_life(&pending),
             cost,
-            cancellable: self.pending_resolution.is_none(),
+            cancellable: self.cast_can_be_taken_back(),
         }))
     }
 
@@ -2002,13 +2041,13 @@ impl Game {
                 continue;
             }
             let mut abilities = Vec::new();
-            for ab in &self.abilities_in_play(g) {
+            for (index, ab) in self.abilities_in_play(g).iter().enumerate() {
                 let Ability::Activated {
                     costs,
                     effects,
                     restrictions,
                     is_mana_ability: true,
-                    ..
+                    keyword,
                 } = ab
                 else {
                     continue;
@@ -2016,7 +2055,10 @@ impl Game {
                 if costs.as_slice() != [Cost::Tap]
                     || effects.len() != 1
                     || restrictions.contains(&mtg_ir::ActivationRestriction::OnlyOnce)
-                    || !self.activation_conditions_hold(seat, g.id, restrictions)
+                    || restrictions.contains(&mtg_ir::ActivationRestriction::OncePerTurn)
+                    || self
+                        .restriction_blocker(seat, g, index, restrictions, *keyword)
+                        .is_some()
                 {
                     continue;
                 }
@@ -2076,7 +2118,11 @@ impl Game {
                     ChoiceMode::Same,
                 )
             }
-            ManaProduction::CouldProduce { .. } => return None,
+            ManaProduction::CouldProduce { filter, any_type } => (
+                1,
+                self.mana_types_could_produce(seat, g.id, filter, *any_type),
+                ChoiceMode::Same,
+            ),
             ManaProduction::Circled => (1, self.circled_colors(g.id), ChoiceMode::Same),
             ManaProduction::Flexible {
                 amount,
@@ -2191,7 +2237,7 @@ impl Game {
                     self.record_mana_activation(&split.state, ab_idx, true);
                 }
             }
-            let tapped_id = self.battlefield.put_back(place, split);
+            let tapped_id = self.put_back_paying_source(tap.group, split, place, &Qty::ONE);
             self.emit_becomes_tapped(tapped_id, Qty::ONE);
             let mana: Vec<_> = tap
                 .mana
@@ -2766,13 +2812,12 @@ impl Game {
         self.continue_payment()
     }
 
-    pub(crate) fn return_paying_source(
+    fn put_back_paying_source(
         &mut self,
         pile: GroupId,
         source: crate::object::Group,
         place: crate::zone::TableSlot,
         qty: &Qty,
-        status_paid: PaidStatus,
     ) -> GroupId {
         let others = self
             .battlefield
@@ -2782,6 +2827,18 @@ impl Game {
         if returned != pile {
             self.move_waiting_abilities(pile, returned, qty, &(&others + qty));
         }
+        returned
+    }
+
+    pub(crate) fn return_paying_source(
+        &mut self,
+        pile: GroupId,
+        source: crate::object::Group,
+        place: crate::zone::TableSlot,
+        qty: &Qty,
+        status_paid: PaidStatus,
+    ) -> GroupId {
+        let returned = self.put_back_paying_source(pile, source, place, qty);
         // The cost changed the source in place: its tapped status, counters or activations.
         self.bump_characteristics_generation();
         match status_paid {
@@ -2993,11 +3050,22 @@ impl Game {
         }
     }
 
+    pub(crate) fn is_being_cast(&self, card: GroupId) -> bool {
+        self.pending_cast
+            .as_ref()
+            .is_some_and(|cast| cast.spell_group_id == card)
+    }
+
+    /// The cards that can pay a cost: a card that is being cast is on the stack already
+    /// (rule 601.2a).
     pub(crate) fn hand_cards(&self, seat: usize) -> Vec<GroupId> {
         let mut cards = Vec::new();
         for g in &self.players[seat].hand.groups {
             let copies = g.qty.to_i64().unwrap_or(1).max(0) as usize;
             cards.extend(std::iter::repeat_n(g.id, copies));
+        }
+        if let Some(own) = cards.iter().position(|id| self.is_being_cast(*id)) {
+            cards.remove(own);
         }
         cards
     }
@@ -3217,7 +3285,6 @@ impl Game {
         }
         if let Some((_, prior_request)) = self.pending_activation.take() {
             self.clear_activation_answers();
-            self.decision_log.push(Decision::CancelCast);
             return Ok(DecisionOutcome::Ask(prior_request));
         }
         if self.pending_cast.is_none() {
@@ -3230,7 +3297,47 @@ impl Game {
         Ok(DecisionOutcome::Handled)
     }
 
+    /// A player who can't finish a cast takes it back (rule 733.1). A cast that an effect offers
+    /// goes back to the offer. An effect that says to cast the spell leaves no way back.
+    fn cast_can_be_taken_back(&self) -> bool {
+        self.pending_resolution.is_none()
+            || self.cast_checkpoint.is_some() && self.library_moved_at.is_none()
+    }
+
+    pub(crate) fn keep_cast_checkpoint(&mut self) {
+        let mut checkpoint = self.clone();
+        checkpoint.cast_checkpoint = None;
+        checkpoint.decision_log = Vec::new();
+        checkpoint.library_moved_at = None;
+        self.library_moved_at = None;
+        self.cast_logged_from = self.decision_log.len();
+        self.cast_checkpoint = Some(Box::new(checkpoint));
+    }
+
+    /// The mana abilities that stay activated when the cast is taken back: a player can't undo
+    /// what moved a card out of a library.
+    fn mana_that_stays(&self) -> Vec<Decision> {
+        let Some(until) = self.library_moved_at else {
+            return Vec::new();
+        };
+        let mut kept = Vec::new();
+        let mut keeps = false;
+        let cast = self.decision_log.iter().enumerate();
+        for (index, decision) in cast.skip(self.cast_logged_from + 1) {
+            match decision {
+                Decision::ActivateAbility { .. } => keeps = index < until,
+                Decision::ConvokeWith { .. } | Decision::PaySymbolWithLife { .. } => keeps = false,
+                _ => {}
+            }
+            if keeps {
+                kept.push(decision.clone());
+            }
+        }
+        kept
+    }
+
     pub(crate) fn restore_cast_checkpoint(&mut self) -> Result<(), DecisionError> {
+        let kept = self.mana_that_stays();
         let checkpoint = self.cast_checkpoint.take().ok_or_else(|| {
             DecisionError::InvalidDecision("This cast cannot be undone".to_string())
         })?;
@@ -3238,9 +3345,13 @@ impl Game {
         let activity = self.activity.take();
         *self = *checkpoint;
         self.activity = activity;
-        self.decision_log = log;
         self.pending_activation = None;
         self.clear_activation_answers();
+        for decision in kept {
+            self.advance();
+            self.submit(decision)?;
+        }
+        self.decision_log = log;
         Ok(())
     }
 
@@ -3311,10 +3422,7 @@ impl Game {
             .peek(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
-        let mut checkpoint = self.clone();
-        checkpoint.cast_checkpoint = None;
-        checkpoint.decision_log = Vec::new();
-        self.cast_checkpoint = Some(Box::new(checkpoint));
+        self.keep_cast_checkpoint();
 
         self.pending_cast = Some(PendingCast {
             from_graveyard,
@@ -3342,6 +3450,7 @@ impl Game {
             spell_group_id,
             targets: specs,
             legal_choices,
+            current,
             ..
         } = req
         else {
@@ -3352,9 +3461,15 @@ impl Game {
         let mut seat = *seat;
         let spell_group_id = *spell_group_id;
 
-        let required = specs
-            .iter()
-            .rposition(|spec| !spec.up_to)
+        let retargets = self.pending_retarget.is_some();
+        let required = (0..specs.len())
+            .rposition(|slot| {
+                if retargets {
+                    current.get(slot).is_some_and(TargetChoice::is_chosen)
+                } else {
+                    !specs[slot].up_to
+                }
+            })
             .map_or(0, |last| last + 1);
         if targets.len() > specs.len() || targets.len() < required {
             return Err(DecisionError::InvalidDecision(
@@ -3362,7 +3477,8 @@ impl Game {
             ));
         }
         for (idx, target) in targets.iter().enumerate() {
-            if !legal_choices[idx].contains(target) {
+            let left_out = !target.is_chosen() && specs[idx].up_to && !retargets;
+            if !left_out && !legal_choices[idx].contains(target) {
                 return Err(DecisionError::InvalidDecision(
                     "Illegal target choice".to_string(),
                 ));
@@ -3395,9 +3511,9 @@ impl Game {
                 ));
             }
         }
-        self.decision_log.push(Decision::ChooseTargets {
-            targets: targets.clone(),
-        });
+        let filled = Self::fill_target_slots(specs, &targets);
+        self.decision_log.push(Decision::ChooseTargets { targets });
+        let targets = filled;
         let targets = match self.advance_target_stage(&targets) {
             crate::target_choice::StageOutcome::NotStaged => targets,
             crate::target_choice::StageOutcome::Asked => return Ok(DecisionOutcome::Handled),
@@ -3406,7 +3522,11 @@ impl Game {
                 all
             }
         };
-        let targets = self.hold_targets(targets);
+        let targets = if targets.iter().any(TargetChoice::is_chosen) {
+            self.hold_targets(targets)
+        } else {
+            Vec::new()
+        };
         if let Some(copy) = self.pending_retarget.take() {
             self.pending_retarget_one = false;
             let before = self
@@ -3583,11 +3703,25 @@ impl Game {
             return self.resume_activation(Decision::ChooseSacrifice { choices });
         }
 
-        for (gid, qty) in &choices {
+        let waits_for_others = self.pending_cast.is_none()
+            && self
+                .pending_resolution
+                .as_mut()
+                .is_some_and(|res| res.context.sacrifice_later(&choices));
+        for (gid, qty) in choices.iter().filter(|_| !waits_for_others) {
+            let sacrificed = self.as_acted_on(*gid, qty);
+            if self.pending_cast.is_none()
+                && let Some(res) = &mut self.pending_resolution
+            {
+                res.context.acted_on_late.extend(sacrificed);
+            }
             self.sacrifice_permanent(*gid, qty);
         }
 
-        if self.pending_cast.is_none() && self.pending_resolution.is_some() {
+        if self.pending_cast.is_none()
+            && let Some(res) = &mut self.pending_resolution
+        {
+            res.context.record_late_objects();
             self.decision_log
                 .push(Decision::ChooseSacrifice { choices });
             self.pending_request = None;

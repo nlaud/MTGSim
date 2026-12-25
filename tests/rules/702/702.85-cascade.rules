@@ -18,6 +18,7 @@ card "Test Mote" {1} Artifact
 card "Test Knight" {1} Creature - Human Knight 2/2
 card "Test Charge" {4} Instant - Adventure: You gain 7 life.
 card "Test Spring" {X} Sorcery: You gain X life.
+card "Test Fork" {2} Instant: Choose one or both -\n• Destroy target artifact.\n• Destroy target enchantment.
 multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
 
 test "lands and cards of the same mana value or more are passed over, and the hit is cast for free"
@@ -171,3 +172,25 @@ test "the land may stay with the exiled cards, and it is also asked when nothing
     and seat 1 library has Test Wastes x1
     and seat 1 library has Test Heavy x1
     and seat 1 exile is empty
+
+test "a modal spell without a legal mode is not cast"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Fork x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and all pass
+    then the stack is empty
+    and seat 1 life is 21
+    and seat 1 library has Test Fork x1
+
+test "a modal spell with one legal mode can be cast"
+    given seat 1 battlefield: Test Wastes x3
+    and seat 2 battlefield: Test Mote x1
+    and seat 1 hand: Test Rapids x1
+    and seat 1 library: Test Fork x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rapids
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to choose optional

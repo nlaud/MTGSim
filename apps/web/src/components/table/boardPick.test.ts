@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { PermanentPickPurpose } from '../../generated/PermanentPickPurpose';
 import {
   attackCostOf,
   boardPickOf,
   canAddPartyMember,
   defaultPileQty,
+  mostOfPile,
   pickReady,
   pickStatus,
 } from './boardPick';
@@ -148,6 +150,14 @@ describe('a sacrifice cost picked on the board', () => {
     expect(defaultPileQty(pick, new Map(), 1)).toBe(2n);
     expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(1n);
     expect(pickStatus(pick, new Map([[2, '1']]))).toBe('Sacrifice 2: creature (1/2 chosen)');
+  });
+
+  it('never offers more of a pile than the cost still needs', () => {
+    if (pick.kind !== 'sacrifice') throw new Error('not a sacrifice');
+    expect(mostOfPile(pick, new Map(), 1)).toBe(2n);
+    expect(mostOfPile(pick, new Map([[2, '1']]), 1)).toBe(1n);
+    expect(mostOfPile(pick, new Map(), 2)).toBe(1n);
+    expect(mostOfPile(pick, new Map([[1, '2']]), 2)).toBe(1n);
   });
 });
 
@@ -433,6 +443,29 @@ describe('boardPickOf for proliferate and permanent picks', () => {
     expect(pick && pickReady(pick, new Map())).toBe(true);
     expect(pick && pickStatus(pick, new Map([[3, '1']]))).toBe(
       'Proliferate: click permanents and players with counters (1 chosen)',
+    );
+  });
+
+  it('says what happens to the one permanent that an effect asks for', () => {
+    const statusOf = (purpose: PermanentPickPurpose) => {
+      const pick = boardPickOf({
+        kind: 'choosePermanent',
+        seat: 0,
+        cancellable: false,
+        purpose,
+        options: [2, 4],
+        sourceName: 'Test Grove',
+        text: '',
+      });
+      return pick && pickStatus(pick, new Map(), 'Test Grove');
+    };
+    expect(statusOf({ kind: 'putCounters' })).toBe(
+      'Test Grove: click the permanent to put the counters on',
+    );
+    expect(statusOf({ kind: 'exile' })).toBe('Test Grove: click the permanent to exile');
+    expect(statusOf({ kind: 'affect' })).toBe('Test Grove: click the permanent it affects');
+    expect(statusOf({ kind: 'returnToHand', count: 1 })).toBe(
+      "Test Grove: click a permanent to return to its owner's hand",
     );
   });
 

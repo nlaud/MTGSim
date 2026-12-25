@@ -66,6 +66,17 @@ pub fn check_decision(game: &Game, decision: &Decision) -> PileCheck {
 }
 
 pub fn check_step(before: &Game, decision: &Decision, after: &Game) -> PileCheck {
+    if matches!(decision, Decision::ActivateAbility { qty, .. } if *qty != Qty::ONE)
+        && !matches!(
+            after.pending_request,
+            Some(DecisionRequest::Priority { .. })
+        )
+    {
+        return PileCheck::Skipped("one answer stands for several activations");
+    }
+    if matches!(decision, Decision::CancelCast) && before.library_moved_at.is_some() {
+        return PileCheck::Skipped("the mana abilities that stay name objects of the merged game");
+    }
     let mut split = match split_game(before) {
         Ok(game) => game,
         Err(reason) => return PileCheck::Skipped(reason),
@@ -139,7 +150,11 @@ fn source_in_use(before: &Game) -> Option<GroupId> {
         return Some(*group_id);
     }
     let cast = before.pending_cast.as_ref()?;
-    cast.activation.as_ref().map(|act| act.source_group_id)
+    Some(
+        cast.activation
+            .as_ref()
+            .map_or(cast.spell_group_id, |act| act.source_group_id),
+    )
 }
 
 /// How many members of each pile the chosen costs name. The merged game targets another member
@@ -240,9 +255,16 @@ fn answer_choices_between_equal_objects(
                 Some(DecisionRequest::ChooseHandCards { .. }),
                 Some(DecisionRequest::ChooseHandCards { .. }),
             ) => return Ok(()),
-            (Some(DecisionRequest::ChooseHandCards { .. }), _) => Decision::ChooseHandCards {
-                choices: split.default_hand_cards(false),
-            },
+            (Some(DecisionRequest::ChooseHandCards { .. }), _) => {
+                let fewest = split.default_hand_cards(false);
+                Decision::ChooseHandCards {
+                    choices: if fewest.is_empty() {
+                        split.default_hand_cards(true)
+                    } else {
+                        fewest
+                    },
+                }
+            }
             (Some(DecisionRequest::ChooseTargets { legal_choices, .. }), asked)
                 if (!matches!(asked, Some(DecisionRequest::ChooseTargets { .. }))
                     || split.stack.total_count() < after.stack.total_count())
@@ -263,6 +285,24 @@ fn answer_choices_between_equal_objects(
                 Decision::ChoosePermanent {
                     choice: *other.unwrap_or(&options[0]),
                 }
+            }
+            (Some(DecisionRequest::DiscardToHandSize { cards, count, .. }), asked)
+                if !matches!(asked, Some(DecisionRequest::DiscardToHandSize { .. })) =>
+            {
+                Decision::Discard {
+                    card_ids: cards[..*count].to_vec(),
+                }
+            }
+            (Some(DecisionRequest::ChooseReplacement { .. }), asked)
+                if !matches!(asked, Some(DecisionRequest::ChooseReplacement { .. })) =>
+            {
+                Decision::ChooseReplacement { option_index: 0 }
+            }
+            (Some(DecisionRequest::ChooseLegend { options, .. }), asked)
+                if !matches!(asked, Some(DecisionRequest::ChooseLegend { .. }))
+                    && !options.is_empty() =>
+            {
+                Decision::ChooseLegend { keep: options[0] }
             }
             _ => return Ok(()),
         };
@@ -602,6 +642,22 @@ fn pile_sizes(game: &Game) -> HashMap<GroupId, usize> {
     sizes
 }
 
+fn one_item_for_each_member(
+    item: crate::resolution::StepResultItem,
+    sizes: &HashMap<GroupId, usize>,
+) -> Vec<crate::resolution::StepResultItem> {
+    match sizes.get(&item.group_id) {
+        Some(size) if item.qty.to_usize() == Some(*size) => members_of(item.group_id, sizes)
+            .map(|member| crate::resolution::StepResultItem {
+                group_id: member,
+                qty: Qty::ONE,
+                snapshot: item.snapshot.clone(),
+            })
+            .collect(),
+        _ => vec![item],
+    }
+}
+
 fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
     if let Some(checkpoint) = game.cast_checkpoint.as_mut() {
         split_into_singles(checkpoint)?;
@@ -652,6 +708,14 @@ fn split_into_singles(game: &mut Game) -> Result<(), &'static str> {
             let index = taken.entry(*id).or_default();
             *id = member_id(*id, *index % size);
             *index += 1;
+        }
+    }
+    if let Some(resolution) = &mut game.pending_resolution {
+        for step in &mut resolution.context.steps {
+            step.objects = std::mem::take(&mut step.objects)
+                .into_iter()
+                .flat_map(|item| one_item_for_each_member(item, &sizes))
+                .collect();
         }
     }
     let attacks = std::mem::take(&mut game.attacks);
@@ -1138,6 +1202,14 @@ pub fn canonical_form(game: &Game) -> CanonicalForm {
                 ability.ability_index = ability.ability_index.filter(|_| ability.ability.is_none());
                 if let Some(snapshot) = &mut ability.source_snapshot {
                     snapshot.types = None;
+                }
+                let context = ability.trigger_context.as_mut();
+                let objects = context
+                    .into_iter()
+                    .flat_map(|c| [&mut c.triggering_object, &mut c.damaged_object]);
+                for types in objects.flatten().filter_map(|s| s.types.as_mut()) {
+                    types.attachments.clear();
+                    types.triggers.clear();
                 }
             }
             let triggered: u32 = std::mem::take(&mut state.triggers_this_turn)

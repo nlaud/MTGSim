@@ -3168,6 +3168,16 @@ html.vt-pov .hand-dock {
   z-index: 5;
 }
 
+.bf-badges .badge {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: min(11px, 1.05em);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -3700,6 +3710,12 @@ button.band-chip:focus-visible {
 
 .bf-tile.has-attachments .rot {
   isolation: isolate;
+}
+
+.bf-tile.has-attachments.tapped {
+  margin-inline-start: calc(
+    max(0px, (var(--tile-h) - var(--tile-w)) / 2) + var(--att-n, 0) * 1.55em + 2px
+  );
 }
 
 .bf-attachments {
@@ -5078,7 +5094,23 @@ button.band-chip:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  position: relative;
   overflow: clip;
+}
+
+.replay-table-error {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 200;
+  max-width: min(560px, calc(100% - 32px));
+  padding: 8px 14px;
+  border: 1px solid var(--t-danger);
+  border-radius: 6px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font-size: 13px;
+  translate: -50% 0;
 }
 
 .seat-commander-damage,

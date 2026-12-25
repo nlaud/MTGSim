@@ -56,11 +56,12 @@ impl Game {
             Some(buried) => self.sneak_from_graveyard(seat, buried),
             None => self.alternative_casts(seat, card_id, face),
         };
+        let tax = self.commander_tax_cost(card);
         casts
             .iter()
             .filter(|cast| cast.keyword == KeywordId::Sneak)
             .filter(|cast| self.can_pay_keyword_cast(seat, card, cast))
-            .map(|cast| self.keyword_mana(seat, cast.keyword, cast.mana()))
+            .map(|cast| self.keyword_mana(seat, cast.keyword, cast.mana()).add(&tax))
             .collect()
     }
 

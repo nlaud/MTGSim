@@ -16,6 +16,7 @@ impl PlayPermit {
     fn ends_with(self, turn: u32, players_own_turn: bool) -> bool {
         match self.window {
             PlayWindow::ThisTurn => true,
+            PlayWindow::WhileExiled => false,
             PlayWindow::YourNextTurn => players_own_turn && turn > self.given_on_turn,
         }
     }

@@ -158,7 +158,7 @@ impl Game {
             choices.retain(|choice| {
                 let taken = earlier.iter().filter(|other| *other == choice).count();
                 match choice {
-                    TargetChoice::Player(_) => taken == 0,
+                    TargetChoice::Player(_) | TargetChoice::Skipped => taken == 0,
                     TargetChoice::Object(gid) => self.objects_in_pile(*gid, taken + 1) > taken,
                 }
             });
@@ -175,7 +175,7 @@ impl Game {
                     .iter()
                     .find(|g| g.id == *gid)
                     .is_some_and(|g| self.compute_characteristics(g).controller == seat),
-                TargetChoice::Player(_) => true,
+                TargetChoice::Player(_) | TargetChoice::Skipped => true,
             });
         }
         choices
@@ -237,7 +237,11 @@ impl Game {
             return StageOutcome::Asked;
         }
         let stage = self.target_stage.take().expect("the stage is still open");
-        let targets = stage.chosen.into_iter().flatten().collect();
+        let targets = stage
+            .chosen
+            .into_iter()
+            .map(|chosen| chosen.unwrap_or(TargetChoice::Skipped))
+            .collect();
         StageOutcome::Done(stage.controller, targets)
     }
 }

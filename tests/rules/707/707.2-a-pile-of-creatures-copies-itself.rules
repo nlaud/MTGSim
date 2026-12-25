@@ -1,0 +1,61 @@
+rule 707.2
+title Every creature of a pile makes a copy of itself, and the copies join one pile
+
+card "Test Forest" Land - Forest
+card "Test Beetle" {1} Creature - Insect 1/1: Whenever a land you control enters, create a token that's a copy of this creature.
+card "Test Queen" {1} Legendary Creature - Insect 1/1: Whenever a land you control enters, create a token that's a copy of this creature.
+card "Test Dunes" Land: This land enters tapped.
+card "Test Herald" {1} Creature - Bird 1/1: When this creature enters, you gain 5 life.
+card "Test Moth" {1} Creature - Insect 1/1: When this creature enters, you gain 1 life.\nWhenever a land you control enters, create a token that's a copy of this creature.
+card "Test Chorus" {1} Enchantment: Whenever an Insect you control enters, you gain 1 life.
+
+test "three thousand beetles make three thousand more"
+    given seat 1 battlefield: Test Beetle x3000
+    and seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    then seat 1 battlefield has Test Forest x1, Test Beetle x6000
+    and seat 1 has 2 piles of Test Beetle
+
+test "an ability that watches creatures enter triggers once for each copy"
+    given seat 1 battlefield: Test Beetle x3, Test Chorus x1
+    and seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Forest x1, Test Beetle x6, Test Chorus x1
+    and seat 1 life is 23
+
+test "the copy of a legendary creature is subject to the legend rule"
+    given seat 1 battlefield: Test Queen x1
+    and seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    and seat 1 keeps legend 1
+    then seat 1 battlefield has Test Forest x1, Test Queen x1
+
+test "permanents that do something only as they enter do not change that"
+    given seat 1 battlefield: Test Beetle x3000, Test Dunes x1, Test Herald x1
+    and seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    then seat 1 battlefield has Test Forest x1, Test Beetle x6000, Test Dunes x1, Test Herald x1
+
+test "copies of a creature with an ability that triggers as it enters all trigger"
+    given seat 1 battlefield: Test Moth x3
+    and seat 1 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Forest x1, Test Moth x6
+    and seat 1 life is 23

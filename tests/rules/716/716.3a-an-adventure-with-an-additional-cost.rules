@@ -1,0 +1,32 @@
+rule 716.3a
+rule 601.2b
+rule 601.2h
+title The Adventure half is offered only when its additional cost can be paid
+
+card "Test Plains" Land - Plains
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Charm" {1} Artifact
+card "Test Ritual" {W} Instant - Adventure: As an additional cost to cast this spell, sacrifice a Bear.\nYou gain 5 life.
+multiface adventure "Test Charm // Test Ritual" = "Test Charm" + "Test Ritual"
+
+test "without a creature only the artifact can be cast"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Charm // Test Ritual x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Charm x1
+    and seat 1 life is 20
+
+test "with a creature the Adventure can be cast"
+    given seat 1 battlefield: Test Plains x2, Test Bear x1
+    and seat 1 hand: Test Charm // Test Ritual x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ritual
+    and seat 1 sacrifices Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 25
+    and seat 1 battlefield has Test Bear x0
+    and seat 1 exile has Test Charm // Test Ritual x1

@@ -355,7 +355,7 @@ impl Game {
                     .iter()
                     .filter_map(|target| match target {
                         TargetChoice::Object(card) => Some(*card),
-                        TargetChoice::Player(_) => None,
+                        TargetChoice::Player(_) | TargetChoice::Skipped => None,
                     })
                     .collect(),
                 false,

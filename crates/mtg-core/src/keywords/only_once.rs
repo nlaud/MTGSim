@@ -10,7 +10,7 @@ use mtg_ir::keyword::KeywordId;
 
 impl Game {
     pub(crate) fn note_permanents_entered(&mut self, events: &[GameEvent]) {
-        if !self.may_have_keyword(KeywordId::PowerUp) {
+        if !self.decks_name_power_up && !self.text_of_added_tokens.has_keyword(KeywordId::PowerUp) {
             return;
         }
         for event in events {

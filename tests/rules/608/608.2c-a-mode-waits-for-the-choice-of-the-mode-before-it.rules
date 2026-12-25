@@ -1,0 +1,55 @@
+rule 608.2c
+rule 700.2
+title The parts of a spell happen in order, also when a player chooses something in the first part
+
+card "Test Twofold Verdict" {0} Sorcery: Choose two - \n• Target opponent discards a card.\n• Target opponent sacrifices a creature.\n• Create a 1/1 white Soldier creature token.\n• You gain 3 life.
+card "Test Lucky Toss" {0} Sorcery: Flip a coin. If it comes up heads, discard a card and you gain 3 life. If it comes up tails, discard a card and you gain 3 life.
+card "Test Lucky Cube" {0} Sorcery: Roll a d20.\n1-20 | Discard a card. You gain 3 life.
+card "Test Shy Cub" {0} Creature - Bear 1/2
+card "Test Mole Rat" {0} Creature - Rat 2/2
+
+test "the opponent discards and then sacrifices"
+    given seat 2 battlefield: Test Shy Cub x1, Test Mole Rat x1
+    and seat 2 hand: Test Shy Cub x1, Test Mole Rat x1
+    and seat 1 hand: Test Twofold Verdict x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twofold Verdict targeting seat 2 and seat 2 modes 0,1
+    and all pass
+    then seat 2 is asked to discard
+    when seat 2 discards Test Mole Rat
+    then seat 2 is asked to sacrifice
+    when seat 2 sacrifices Test Shy Cub
+    then seat 2 graveyard has Test Mole Rat x1, Test Shy Cub x1
+    and seat 2 battlefield has Test Mole Rat x1
+    and the stack is empty
+
+test "the token of the later mode is not there while the first mode waits"
+    given seat 2 hand: Test Shy Cub x1, Test Mole Rat x1
+    and seat 1 hand: Test Twofold Verdict x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twofold Verdict targeting seat 2 modes 0,3
+    and all pass
+    then seat 2 is asked to discard
+    and seat 1 life is 20
+    when seat 2 discards Test Mole Rat
+    then seat 1 life is 23
+
+test "the second effect of a coin side waits for the first"
+    given seat 1 hand: Test Lucky Toss x1, Test Shy Cub x1, Test Mole Rat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lucky Toss
+    and all pass
+    then seat 1 is asked to discard
+    and seat 1 life is 20
+    when seat 1 discards Test Mole Rat
+    then seat 1 life is 23
+
+test "the second effect of a row of a die table waits for the first"
+    given seat 1 hand: Test Lucky Cube x1, Test Shy Cub x1, Test Mole Rat x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lucky Cube
+    and all pass
+    then seat 1 is asked to discard
+    and seat 1 life is 20
+    when seat 1 discards Test Mole Rat
+    then seat 1 life is 23

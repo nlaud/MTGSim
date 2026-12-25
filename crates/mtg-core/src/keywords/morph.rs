@@ -40,10 +40,7 @@ impl Game {
         if self.cost_prepaid || mana.x == 0 && queued_costs(costs).is_empty() {
             return self.pay_for_special(seat, &mana, permanent, special);
         }
-        let mut checkpoint = self.clone();
-        checkpoint.cast_checkpoint = None;
-        checkpoint.decision_log = Vec::new();
-        self.cast_checkpoint = Some(Box::new(checkpoint));
+        self.keep_cast_checkpoint();
         let decision = Decision::Special {
             group_id: permanent,
             special,
